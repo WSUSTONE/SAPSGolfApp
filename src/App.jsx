@@ -1,0 +1,133 @@
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import Layout from './components/Layout';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import './App.css';
+
+// Lazy load pages for better performance
+import React from 'react';
+const Dashboard = React.lazy(() => import('./pages/Dashboard'));
+const Login = React.lazy(() => import('./pages/Login'));
+const Register = React.lazy(() => import('./pages/Register'));
+const ResetPassword = React.lazy(() => import('./pages/ResetPassword'));
+const Matches = React.lazy(() => import('./pages/Matches'));
+const Teams = React.lazy(() => import('./pages/Teams'));
+const Leaderboard = React.lazy(() => import('./pages/Leaderboard'));
+const Settings = React.lazy(() => import('./pages/Settings'));
+const Admin = React.lazy(() => import('./pages/Admin'));
+const PlayerProfile = React.lazy(() => import('./pages/PlayerProfile'));
+const NotFound = React.lazy(() => import('./pages/NotFound'));
+
+// Protected route component
+const ProtectedRoute = ({ children }) => {
+  const { user, isLoading } = useAuth();
+  
+  if (isLoading) {
+    return <div>Loading...</div>;
+  }
+  
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  
+  return children;
+};
+
+// Admin route component
+const AdminRoute = ({ children }) => {
+  const { user, isLoading } = useAuth();
+  
+  if (isLoading) {
+    return <div>Loading...</div>;
+  }
+  
+  if (!user || user.app_metadata?.role !== 'admin') {
+    return <Navigate to="/" replace />;
+  }
+  
+  return children;
+};
+
+function App() {
+  return (
+    <AuthProvider>
+      <Router>
+        <React.Suspense fallback={<div>Loading...</div>}>
+          <Routes>
+            {/* Public routes */}
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
+            
+            {/* Protected routes */}
+            <Route path="/" element={
+              <ProtectedRoute>
+                <Layout>
+                  <Dashboard />
+                </Layout>
+              </ProtectedRoute>
+            } />
+            <Route path="/matches" element={
+              <ProtectedRoute>
+                <Layout>
+                  <Matches />
+                </Layout>
+              </ProtectedRoute>
+            } />
+            <Route path="/teams" element={
+              <ProtectedRoute>
+                <Layout>
+                  <Teams />
+                </Layout>
+              </ProtectedRoute>
+            } />
+            <Route path="/leaderboard" element={
+              <ProtectedRoute>
+                <Layout>
+                  <Leaderboard />
+                </Layout>
+              </ProtectedRoute>
+            } />
+            <Route path="/settings" element={
+              <ProtectedRoute>
+                <Layout>
+                  <Settings />
+                </Layout>
+              </ProtectedRoute>
+            } />
+            
+            {/* Player Profile routes */}
+            <Route path="/player/:id" element={
+              <ProtectedRoute>
+                <Layout>
+                  <PlayerProfile />
+                </Layout>
+              </ProtectedRoute>
+            } />
+            <Route path="/profile" element={
+              <ProtectedRoute>
+                <Layout>
+                  <PlayerProfile />
+                </Layout>
+              </ProtectedRoute>
+            } />
+            
+            {/* Admin routes */}
+            <Route path="/admin" element={
+              <AdminRoute>
+                <Layout>
+                  <Admin />
+                </Layout>
+              </AdminRoute>
+            } />
+            
+            {/* 404 route */}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </React.Suspense>
+      </Router>
+    </AuthProvider>
+  );
+}
+
+export default App
