@@ -204,9 +204,6 @@ const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
                       My Team
                     </Button>
                   )}
-                  <Button variant="outlined" onClick={() => navigate('/test-data')}>
-                    Test Data Generator
-                  </Button>
                 </Stack>
               </CardContent>
             </Card>
@@ -221,16 +218,9 @@ const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
             It looks like you don't have a player profile yet.
           </Typography>
           <Typography variant="body2" color="text.secondary" paragraph>
-            Please contact an administrator to set up your player profile or use the Test Data Generator to create test data.
+            Please contact an administrator to set up your player profile.
           </Typography>
-          <Button 
-            variant="contained" 
-            color="primary" 
-            onClick={() => navigate('/test-data')}
-            sx={{ mt: 2 }}
-          >
-            Go to Test Data Generator
-          </Button>
+
         </Paper>
       )}
     </Box>

@@ -38,6 +38,8 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../utils/supabaseClient';
 import { checkAdminStatus } from '../utils/auth';
+import { generateTestData, simulateMatchResults } from '../utils/generateTestData';
+import CourseSelector from '../components/CourseSelector';
 import { useAuth } from '../contexts/AuthContext';
 
 interface TabPanelProps {
@@ -67,6 +69,11 @@ function TabPanel(props: TabPanelProps) {
 }
 
 const Admin = () => {
+  // Test data generator state
+  const [generating, setGenerating] = useState(false);
+  const [simulating, setSimulating] = useState(false);
+  const [testResult, setTestResult] = useState<{ success?: boolean; message?: string; error?: any } | null>(null);
+
   const { user } = useAuth();
   const navigate = useNavigate();
   const [tabValue, setTabValue] = useState(0);
@@ -464,10 +471,10 @@ const Admin = () => {
   if (!isAdmin) {
     return (
       <Box textAlign="center" p={3}>
-        <Typography variant="h5" gutterBottom>
+        <Typography component="span" variant="h5" gutterBottom>
           Access Denied
         </Typography>
-        <Typography variant="body1">
+        <Typography component="span" variant="body2">
           You do not have administrator privileges to access this page.
         </Typography>
         <Button 
@@ -486,17 +493,44 @@ const Admin = () => {
       <Typography variant="h4" gutterBottom>
         Admin Dashboard
       </Typography>
-      
-      {notification.show && (
-        <Alert 
-          severity={notification.severity}
-          sx={{ mb: 2 }}
-          onClose={() => setNotification({ ...notification, show: false })}
-        >
-          {notification.message}
-        </Alert>
+
+      {/* Admin-only tools */}
+      {isAdmin && (
+        <>
+          <CourseSelector />
+          <Paper sx={{ p: 2, mb: 2, backgroundColor: '#f5f5f5' }}>
+            <Typography variant="h6" gutterBottom>
+              Test Data Generator
+            </Typography>
+            <Button
+              variant="contained"
+              color="primary"
+              onClick={async () => {
+                setGenerating(true);
+                setTestResult(null);
+                try {
+                  const result = await generateTestData();
+                  setTestResult({ success: true, message: 'Test data generated successfully!' });
+                } catch (error: any) {
+                  setTestResult({ success: false, message: 'Failed to generate test data', error });
+                } finally {
+                  setGenerating(false);
+                }
+              }}
+              disabled={generating}
+              sx={{ mt: 1 }}
+            >
+              {generating ? <CircularProgress size={20} /> : 'Generate Test Data'}
+            </Button>
+            {testResult && (
+              <Alert severity={testResult.success ? 'success' : 'error'} sx={{ mt: 2 }}>
+                {testResult.message}
+              </Alert>
+            )}
+          </Paper>
+        </>
       )}
-      
+
       <Paper elevation={2}>
         <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
           <Tabs value={tabValue} onChange={handleTabChange} aria-label="admin tabs">
@@ -571,23 +605,19 @@ const Admin = () => {
             {filterData(players, 'players').map((player) => (
               <React.Fragment key={player.id}>
                 <ListItem>
-                  <ListItemText
-                    primary={player.name}
-                    secondary={
-                      <>
-                        <Typography component="span" variant="body2">
-                          Email: {player.email} | Index: {player.index} | Years Active: {player.years_active}
-                        </Typography>
-                        <br />
-                        <Chip 
-                          label={player.is_active ? 'Active' : 'Inactive'} 
-                          color={player.is_active ? 'success' : 'default'} 
-                          size="small" 
-                          sx={{ mt: 1 }} 
-                        />
-                      </>
-                    }
-                  />
+                  <Box sx={{ flexGrow: 1 }}>
+                    <Typography variant="body1">{player.name}</Typography>
+                    <Typography component="span" variant="body2" sx={{ display: 'block' }}>
+                      Email: {player.email} | Index: {player.index} | Years Active: {player.years_active}
+                    </Typography>
+                    <Box sx={{ mt: 1 }}>
+                      <Chip
+                        label={player.is_active ? 'Active' : 'Inactive'}
+                        color={player.is_active ? 'success' : 'default'}
+                        size="small"
+                      />
+                    </Box>
+                  </Box>
                   <ListItemSecondaryAction>
                     <IconButton edge="end" onClick={() => handleOpenPlayerDialog(player)}>
                       <EditIcon />
@@ -644,7 +674,7 @@ const Admin = () => {
             </List>
           ) : (
             <Box textAlign="center" p={3}>
-              <Typography variant="body1">
+              <Typography component="span" variant="body2">
                 No active season. Please create or activate a season first.
               </Typography>
             </Box>
@@ -690,7 +720,7 @@ const Admin = () => {
 
         <TabPanel value={tabValue} index={3}>
           <Box textAlign="center" p={3}>
-            <Typography variant="body1">
+            <Typography component="span" variant="body2">
               Match scheduling functionality is under development.
             </Typography>
           </Box>
