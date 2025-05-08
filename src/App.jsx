@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import Layout from './components/Layout';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -50,10 +50,8 @@ const AdminRoute = ({ children }) => {
 
 function App() {
   return (
-    <AuthProvider>
-      <Router>
-        <React.Suspense fallback={<div>Loading...</div>}>
-          <Routes>
+    <React.Suspense fallback={<div>Loading...</div>}>
+      <Routes>
             {/* Public routes */}
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
@@ -123,10 +121,8 @@ function App() {
             
             {/* 404 route */}
             <Route path="*" element={<NotFound />} />
-          </Routes>
-        </React.Suspense>
-      </Router>
-    </AuthProvider>
+      </Routes>
+    </React.Suspense>
   );
 }
 
