@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+
 import Layout from './components/Layout';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import './App.css';
@@ -14,8 +14,10 @@ const Matches = React.lazy(() => import('./pages/Matches'));
 const Teams = React.lazy(() => import('./pages/Teams'));
 const Leaderboard = React.lazy(() => import('./pages/Leaderboard'));
 const Settings = React.lazy(() => import('./pages/Settings'));
+const PlayerSetup = React.lazy(() => import('./pages/PlayerSetup'));
 const Admin = React.lazy(() => import('./pages/Admin'));
 const PlayerProfile = React.lazy(() => import('./pages/PlayerProfile'));
+const TestDataGenerator = React.lazy(() => import('./pages/TestDataGenerator'));
 const NotFound = React.lazy(() => import('./pages/NotFound'));
 
 // Protected route component
@@ -62,6 +64,13 @@ function App() {
               <ProtectedRoute>
                 <Layout>
                   <Dashboard />
+                </Layout>
+              </ProtectedRoute>
+            } />
+            <Route path="/player-setup" element={
+              <ProtectedRoute>
+                <Layout>
+                  <PlayerSetup />
                 </Layout>
               </ProtectedRoute>
             } />
@@ -115,6 +124,15 @@ function App() {
               <AdminRoute>
                 <Layout>
                   <Admin />
+                </Layout>
+              </AdminRoute>
+            } />
+            
+            {/* Test Data Generator */}
+            <Route path="/test-data" element={
+              <AdminRoute>
+                <Layout>
+                  <TestDataGenerator />
                 </Layout>
               </AdminRoute>
             } />

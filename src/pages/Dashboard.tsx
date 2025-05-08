@@ -3,31 +3,50 @@ import {
   Typography, 
   Box, 
   Paper, 
-  Grid, 
   Card, 
+  CardHeader, 
   CardContent, 
-  CardHeader,
-  Divider,
-  List,
-  ListItem,
-  ListItemText,
-  Chip,
-  Button,
-  CircularProgress
+  Button, 
+  Divider, 
+  CircularProgress,
+  Stack
 } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../utils/supabaseClient';
-import { format } from 'date-fns';
 
 const Dashboard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
-  const [playerData, setPlayerData] = useState<any>(null);
-  const [upcomingMatches, setUpcomingMatches] = useState<any[]>([]);
-  const [recentMatches, setRecentMatches] = useState<any[]>([]);
-  const [teamData, setTeamData] = useState<any>(null);
+  interface PlayerData {
+  id: string;
+  name: string;
+  index: number;
+  years_active?: number;
+  // Add any other fields you use from the player object
+}
+
+const [playerData, setPlayerData] = useState<PlayerData | null>(null);
+  interface TeamData {
+  team_id: string;
+  rank: number;
+  teams?: {
+    name: string;
+    // Add other properties as needed
+  };
+  // Add other properties as needed
+}
+const [teamData, setTeamData] = useState<TeamData | null>(null);
+  interface Season {
+  id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  is_active: boolean;
+  // add any other fields as needed
+}
+const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -38,50 +57,46 @@ const Dashboard = () => {
           const { data: playerData, error: playerError } = await supabase
             .from('players')
             .select('*')
-            .eq('email', user.email)
-            .single();
+            .eq('email', user.email);
 
           if (playerError) throw playerError;
-          setPlayerData(playerData);
+          
+          // Check if player exists
+          if (playerData && playerData.length > 0) {
+            setPlayerData(playerData[0]);
+          } else {
+            // Handle case when player doesn't exist yet
+            console.log('No player record found for this user');
+            setPlayerData(null);
+            navigate('/player-setup', { replace: true });
+          }
 
-          if (playerData) {
-            // Fetch team data
-            const { data: teamMemberData, error: teamMemberError } = await supabase
-              .from('team_members')
+          // Fetch current active season
+          const { data: seasonData, error: seasonError } = await supabase
+            .from('seasons')
+            .select('*')
+            .eq('is_active', true)
+            .limit(1);
+
+          if (seasonError) throw seasonError;
+          
+          if (seasonData && seasonData.length > 0) {
+            setCurrentSeason(seasonData[0]);
+          }
+
+          // If player exists, fetch their team data
+          if (playerData && playerData.length > 0) {
+            const player = playerData[0];
+            const { data: teamPlayerData, error: teamPlayerError } = await supabase
+              .from('team_players')
               .select('*, teams(*)')
-              .eq('player_id', playerData.id)
-              .order('created_at', { ascending: false })
-              .limit(1);
+              .eq('player_id', player.id);
 
-            if (teamMemberError) throw teamMemberError;
-            if (teamMemberData && teamMemberData.length > 0) {
-              setTeamData(teamMemberData[0]);
+            if (teamPlayerError) throw teamPlayerError;
+            
+            if (teamPlayerData && teamPlayerData.length > 0) {
+              setTeamData(teamPlayerData[0]);
             }
-
-            // Fetch upcoming matches
-            const today = new Date();
-            const { data: upcomingMatchesData, error: upcomingMatchesError } = await supabase
-              .from('matches')
-              .select('*, courses(*), player1:players!player1_id(*), player2:players!player2_id(*)')
-              .or(`player1_id.eq.${playerData.id},player2_id.eq.${playerData.id}`)
-              .gte('date', today.toISOString().split('T')[0])
-              .order('date', { ascending: true })
-              .limit(5);
-
-            if (upcomingMatchesError) throw upcomingMatchesError;
-            setUpcomingMatches(upcomingMatchesData || []);
-
-            // Fetch recent matches
-            const { data: recentMatchesData, error: recentMatchesError } = await supabase
-              .from('matches')
-              .select('*, courses(*), player1:players!player1_id(*), player2:players!player2_id(*)')
-              .or(`player1_id.eq.${playerData.id},player2_id.eq.${playerData.id}`)
-              .lt('date', today.toISOString().split('T')[0])
-              .order('date', { ascending: false })
-              .limit(5);
-
-            if (recentMatchesError) throw recentMatchesError;
-            setRecentMatches(recentMatchesData || []);
           }
         }
       } catch (error) {
@@ -111,174 +126,111 @@ const Dashboard = () => {
       {playerData ? (
         <>
           <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
-            <Grid container spacing={2}>
-              <Grid item xs={12} md={6}>
-                <Typography variant="h5">{playerData.name}</Typography>
-                <Typography variant="body1" color="text.secondary">
-                  Current Index: {playerData.index}
-                </Typography>
+            <Stack spacing={2}>
+              <Typography variant="h5">{playerData.name}</Typography>
+              <Typography variant="body1">
+                Current Index: {playerData.index}
+              </Typography>
+              {playerData.years_active && (
                 <Typography variant="body2" color="text.secondary">
                   Member for {playerData.years_active} years
                 </Typography>
-              </Grid>
+              )}
               
-              <Grid item xs={12} md={6}>
-                {teamData ? (
-                  <Box>
-                    <Typography variant="h6">Current Team</Typography>
-                    <Typography variant="body1">
-                      {teamData.teams.name} - Rank {teamData.rank}
-                    </Typography>
-                    <Button 
-                      variant="outlined" 
-                      size="small" 
-                      sx={{ mt: 1 }}
-                      onClick={() => navigate('/teams')}
-                    >
-                      View Team
-                    </Button>
-                  </Box>
-                ) : (
-                  <Typography variant="body1">Not currently assigned to a team</Typography>
-                )}
-              </Grid>
-            </Grid>
+              {teamData ? (
+                <Box>
+                  <Typography variant="h6">Current Team</Typography>
+                  <Typography variant="body1">
+                    {teamData.teams?.name ?? 'Unknown Team'} - Rank {teamData.rank ?? 'N/A'}
+                  </Typography>
+                  <Button 
+                    variant="outlined" 
+                    size="small" 
+                    sx={{ mt: 1 }} 
+                    onClick={() => navigate(`/teams/${teamData.team_id}`)}
+                  >
+                    View Team
+                  </Button>
+                </Box>
+              ) : (
+                <Box>
+                  <Typography variant="body1" color="text.secondary">
+                    You are not currently assigned to a team.
+                  </Typography>
+                </Box>
+              )}
+            </Stack>
           </Paper>
 
-          <Grid container spacing={3}>
-            <Grid item xs={12} md={6}>
-              <Card>
-                <CardHeader title="Upcoming Matches" />
-                <Divider />
-                <CardContent>
-                  {upcomingMatches.length > 0 ? (
-                    <List>
-                      {upcomingMatches.map((match) => (
-                        <React.Fragment key={match.id}>
-                          <ListItem>
-                            <ListItemText
-                              primary={
-                                <>
-                                  <Typography variant="body1">
-                                    {match.player1.name} vs {match.player2.name}
-                                  </Typography>
-                                  <Typography variant="body2" color="text.secondary">
-                                    {match.courses.name} - {format(new Date(match.date), 'MMM dd, yyyy')}
-                                  </Typography>
-                                </>
-                              }
-                              secondary={
-                                <Button 
-                                  variant="outlined" 
-                                  size="small" 
-                                  sx={{ mt: 1 }}
-                                  onClick={() => navigate(`/matches/${match.id}`)}
-                                >
-                                  View Match
-                                </Button>
-                              }
-                            />
-                            {match.is_completed ? (
-                              <Chip label="Completed" color="success" size="small" />
-                            ) : (
-                              <Chip label="Upcoming" color="primary" size="small" />
-                            )}
-                          </ListItem>
-                          <Divider />
-                        </React.Fragment>
-                      ))}
-                    </List>
-                  ) : (
-                    <Typography variant="body1">No upcoming matches</Typography>
-                  )}
-                  
-                  <Box display="flex" justifyContent="center" mt={2}>
+          <Stack spacing={3} direction={{ xs: 'column', md: 'row' }}>
+            <Card sx={{ flex: 1 }}>
+              <CardHeader title="Current Season" />
+              <Divider />
+              <CardContent>
+                {currentSeason ? (
+                  <Stack spacing={2}>
+                    <Typography variant="h6">{currentSeason.name}</Typography>
+                    <Typography variant="body1">
+                      {new Date(currentSeason.start_date).toLocaleDateString()} - {new Date(currentSeason.end_date).toLocaleDateString()}
+                    </Typography>
                     <Button 
                       variant="contained" 
                       onClick={() => navigate('/matches')}
                     >
-                      View All Matches
+                      View Matches
                     </Button>
-                  </Box>
-                </CardContent>
-              </Card>
-            </Grid>
+                  </Stack>
+                ) : (
+                  <Typography variant="body1" color="text.secondary" align="center">
+                    No active season found.
+                  </Typography>
+                )}
+              </CardContent>
+            </Card>
             
-            <Grid item xs={12} md={6}>
-              <Card>
-                <CardHeader title="Recent Results" />
-                <Divider />
-                <CardContent>
-                  {recentMatches.length > 0 ? (
-                    <List>
-                      {recentMatches.map((match) => {
-                        const isPlayer1 = match.player1_id === playerData.id;
-                        const playerPoints = isPlayer1 ? match.player1_points : match.player2_points;
-                        const opponentPoints = isPlayer1 ? match.player2_points : match.player1_points;
-                        const result = playerPoints > opponentPoints ? 'Win' : playerPoints < opponentPoints ? 'Loss' : 'Tie';
-                        const resultColor = result === 'Win' ? 'success' : result === 'Loss' ? 'error' : 'warning';
-                        
-                        return (
-                          <React.Fragment key={match.id}>
-                            <ListItem>
-                              <ListItemText
-                                primary={
-                                  <>
-                                    <Typography variant="body1">
-                                      {match.player1.name} vs {match.player2.name}
-                                    </Typography>
-                                    <Typography variant="body2" color="text.secondary">
-                                      {match.courses.name} - {format(new Date(match.date), 'MMM dd, yyyy')}
-                                    </Typography>
-                                    <Typography variant="body2">
-                                      Score: {playerPoints} - {opponentPoints}
-                                    </Typography>
-                                  </>
-                                }
-                                secondary={
-                                  <Button 
-                                    variant="outlined" 
-                                    size="small" 
-                                    sx={{ mt: 1 }}
-                                    onClick={() => navigate(`/matches/${match.id}`)}
-                                  >
-                                    View Details
-                                  </Button>
-                                }
-                              />
-                              <Chip label={result} color={resultColor as any} size="small" />
-                            </ListItem>
-                            <Divider />
-                          </React.Fragment>
-                        );
-                      })}
-                    </List>
-                  ) : (
-                    <Typography variant="body1">No recent matches</Typography>
-                  )}
-                  
-                  <Box display="flex" justifyContent="center" mt={2}>
-                    <Button 
-                      variant="contained" 
-                      onClick={() => navigate('/leaderboard')}
-                    >
-                      View Leaderboard
+            <Card sx={{ flex: 1 }}>
+              <CardHeader title="Quick Links" />
+              <Divider />
+              <CardContent>
+                <Stack spacing={2}>
+                  <Button variant="outlined" onClick={() => navigate('/teams')}>
+                    View Teams
+                  </Button>
+                  <Button variant="outlined" onClick={() => navigate('/leaderboard')}>
+                    View Leaderboard
+                  </Button>
+                  {teamData && (
+                    <Button variant="outlined" onClick={() => navigate(`/teams/${teamData.team_id}`)}>
+                      My Team
                     </Button>
-                  </Box>
-                </CardContent>
-              </Card>
-            </Grid>
-          </Grid>
+                  )}
+                  <Button variant="outlined" onClick={() => navigate('/test-data')}>
+                    Test Data Generator
+                  </Button>
+                </Stack>
+              </CardContent>
+            </Card>
+          </Stack>
         </>
       ) : (
-        <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
-          <Typography variant="h6">Welcome to SAPS Golf App</Typography>
+        <Paper elevation={2} sx={{ p: 3, textAlign: 'center' }}>
+          <Typography variant="h6" gutterBottom>
+            Welcome to SAPS Golf App!
+          </Typography>
           <Typography variant="body1" paragraph>
-            It looks like your player profile hasn't been set up yet.
+            It looks like you don't have a player profile yet.
           </Typography>
-          <Typography variant="body2" paragraph>
-            Please contact an administrator to complete your profile setup.
+          <Typography variant="body2" color="text.secondary" paragraph>
+            Please contact an administrator to set up your player profile or use the Test Data Generator to create test data.
           </Typography>
+          <Button 
+            variant="contained" 
+            color="primary" 
+            onClick={() => navigate('/test-data')}
+            sx={{ mt: 2 }}
+          >
+            Go to Test Data Generator
+          </Button>
         </Paper>
       )}
     </Box>
