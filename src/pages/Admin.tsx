@@ -37,6 +37,7 @@ import {
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../utils/supabaseClient';
+import { checkAdminStatus } from '../utils/auth';
 import { useAuth } from '../contexts/AuthContext';
 
 interface TabPanelProps {
@@ -128,15 +129,15 @@ const Admin = () => {
   };
 
   useEffect(() => {
-    const checkAdminStatus = async () => {
-      if (user) {
-        // Check if user is admin
-        const { data, error } = await supabase.auth.getUser();
-        if (!error && data.user) {
-          setIsAdmin(data.user.app_metadata?.role === 'admin');
-        }
+    const checkAdmin = async () => {
+      const isAdminResult = user ? await checkAdminStatus(user) : false;
+      setIsAdmin(isAdminResult);
+      if (!isAdminResult) {
+        // Optionally, you can redirect or show a message here
+        console.log('Access denied: not an admin');
       }
     };
+    checkAdmin();
 
     const fetchAdminData = async () => {
       setLoading(true);
@@ -161,28 +162,21 @@ const Admin = () => {
         
         // Fetch active season
         const activeSeason = seasonsData?.find(season => season.is_active);
-        
         if (activeSeason) {
           // Fetch teams for active season
           const { data: teamsData, error: teamsError } = await supabase
             .from('teams')
-            .select(`
-              *,
-              team_members(*, players(*))
-            `)
+            .select(`*, team_members(*, players(*))`)
             .eq('season_id', activeSeason.id)
             .order('rank');
-          
           if (teamsError) throw teamsError;
           setTeams(teamsData || []);
         }
-        
         // Fetch courses
         const { data: coursesData, error: coursesError } = await supabase
           .from('courses')
           .select('*')
           .order('name');
-        
         if (coursesError) throw coursesError;
         setCourses(coursesData || []);
       } catch (error) {
@@ -192,7 +186,6 @@ const Admin = () => {
       }
     };
 
-    checkAdminStatus();
     fetchAdminData();
   }, [user]);
 

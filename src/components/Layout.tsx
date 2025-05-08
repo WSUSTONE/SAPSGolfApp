@@ -26,6 +26,8 @@ import {
 } from '@mui/icons-material';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../utils/supabaseClient';
+import { checkAdminStatus } from '../utils/auth';
 
 const drawerWidth = 240;
 
@@ -35,6 +37,7 @@ interface LayoutProps {
 }
 
 export default function Layout({ children, window }: LayoutProps) {
+  const [isAdmin, setIsAdmin] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
@@ -56,8 +59,21 @@ export default function Layout({ children, window }: LayoutProps) {
     { text: 'Settings', icon: <SettingsIcon />, path: '/settings' },
   ];
 
-  // Add admin menu items if user has admin role
-  if (user?.app_metadata?.role === 'admin') {
+  React.useEffect(() => {
+    const checkAdmin = async () => {
+      console.log('Checking admin status for user:', user);
+      const isAdminResult = user ? await checkAdminStatus(user) : false;
+      setIsAdmin(isAdminResult);
+      if (isAdminResult) {
+        console.log('Admin check PASSED');
+      } else {
+        console.log('Admin check FAILED');
+      }
+    };
+    checkAdmin();
+  }, [user]);
+
+  if (isAdmin) {
     menuItems.push(
       { text: 'Admin', icon: <SettingsIcon />, path: '/admin' }
     );
