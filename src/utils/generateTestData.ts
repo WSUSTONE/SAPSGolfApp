@@ -443,14 +443,36 @@ const determinePlayerTee = async (player: any, rank: number) => {
 };
 
 // Function to simulate match results for testing
-export const simulateMatchResults = async () => {
+export const simulateMatchResults = async (weekNumber?: number) => {
   try {
-    // Get scheduled matches
-    const { data: matches, error: matchesError } = await supabase
+    // Get scheduled matches for the specified week or the earliest scheduled week
+    let query = supabase
       .from('matches')
-      .select('*')
+      .select('*, home_team:home_team_id(name), away_team:away_team_id(name)')
       .eq('status', 'scheduled')
-      .limit(5); // Simulate 5 matches at a time
+      .order('week_number', { ascending: true });
+    
+    if (weekNumber) {
+      // If a specific week is requested, filter by that week
+      query = query.eq('week_number', weekNumber);
+    } else {
+      // Otherwise, get the earliest scheduled week
+      const { data: earliestMatch, error: earliestError } = await supabase
+        .from('matches')
+        .select('week_number')
+        .eq('status', 'scheduled')
+        .order('week_number', { ascending: true })
+        .limit(1);
+      
+      if (earliestError) throw earliestError;
+      if (earliestMatch && earliestMatch.length > 0) {
+        weekNumber = earliestMatch[0].week_number;
+        query = query.eq('week_number', weekNumber);
+      }
+    }
+    
+    // Execute the query
+    const { data: matches, error: matchesError } = await query;
     
     if (matchesError) throw matchesError;
     if (!matches || matches.length === 0) {

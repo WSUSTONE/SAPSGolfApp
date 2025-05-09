@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Container, 
   Typography, 
@@ -8,17 +8,55 @@ import {
   Divider, 
   Alert, 
   CircularProgress,
-  Stack
+  Stack,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  SelectChangeEvent
 } from '@mui/material';
 import { generateTestData, simulateMatchResults } from '../utils/generateTestData';
 import { useAuth } from '../contexts/AuthContext';
 import { Navigate } from 'react-router-dom';
+import { supabase } from '../utils/supabaseClient';
 
 const TestDataGenerator: React.FC = () => {
   const { user, isLoading } = useAuth();
   const [generating, setGenerating] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [result, setResult] = useState<{ success?: boolean; message?: string; error?: any } | null>(null);
+  const [availableWeeks, setAvailableWeeks] = useState<number[]>([]);
+  const [selectedWeek, setSelectedWeek] = useState<number | ''>('');
+  
+  useEffect(() => {
+    // Fetch available weeks with scheduled matches
+    const fetchAvailableWeeks = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('matches')
+          .select('week_number')
+          .eq('status', 'scheduled')
+          .order('week_number', { ascending: true });
+        
+        if (error) throw error;
+        
+        if (data && data.length > 0) {
+          // Extract unique week numbers
+          const weeks = [...new Set(data.map(match => match.week_number))] as number[];
+          setAvailableWeeks(weeks);
+          
+          // Set the first week as default
+          if (weeks.length > 0 && selectedWeek === '') {
+            setSelectedWeek(weeks[0] as number);
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching available weeks:', error);
+      }
+    };
+    
+    fetchAvailableWeeks();
+  }, [result]); // Refresh when results change
 
   if (isLoading) {
     return (
@@ -56,7 +94,8 @@ const TestDataGenerator: React.FC = () => {
     setResult(null);
     
     try {
-      const result = await simulateMatchResults();
+      const weekToSimulate = selectedWeek !== '' ? Number(selectedWeek) : undefined;
+      const result = await simulateMatchResults(weekToSimulate);
       setResult(result);
     } catch (error) {
       setResult({ 
@@ -67,6 +106,10 @@ const TestDataGenerator: React.FC = () => {
     } finally {
       setSimulating(false);
     }
+  };
+  
+  const handleWeekChange = (event: SelectChangeEvent<number | string>) => {
+    setSelectedWeek(event.target.value as number);
   };
 
   return (
@@ -122,15 +165,36 @@ const TestDataGenerator: React.FC = () => {
               <li>Mark matches as completed</li>
             </ul>
           </Typography>
-          <Button 
-            variant="contained" 
-            color="secondary" 
-            onClick={handleSimulateMatches}
-            disabled={simulating}
-            startIcon={simulating ? <CircularProgress size={20} color="inherit" /> : null}
-          >
-            {simulating ? 'Simulating...' : 'Simulate Match Results'}
-          </Button>
+          <Box sx={{ mt: 2 }}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="center">
+              <FormControl sx={{ minWidth: 150 }}>
+                <InputLabel id="week-select-label">Week</InputLabel>
+                <Select
+                  labelId="week-select-label"
+                  value={selectedWeek}
+                  onChange={handleWeekChange}
+                  label="Week"
+                  disabled={simulating || availableWeeks.length === 0}
+                >
+                  {availableWeeks.map((week) => (
+                    <MenuItem key={week} value={week}>
+                      Week {week}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              
+              <Button 
+                variant="contained" 
+                color="secondary"
+                onClick={handleSimulateMatches}
+                disabled={simulating || availableWeeks.length === 0}
+                startIcon={simulating ? <CircularProgress size={20} /> : null}
+              >
+                {simulating ? 'Simulating...' : 'Simulate Week Matches'}
+              </Button>
+            </Stack>
+          </Box>
         </Box>
         
         {result && (
