@@ -55,6 +55,7 @@ export default function Layout({ children, window }: LayoutProps) {
     { text: 'Dashboard', icon: <DashboardIcon />, path: '/' },
     { text: 'Matches', icon: <SportsGolfIcon />, path: '/matches' },
     { text: 'Teams', icon: <PeopleIcon />, path: '/teams' },
+    { text: 'Schedule', icon: <SportsGolfIcon />, path: '/schedule' },
     { text: 'Leaderboard', icon: <EmojiEventsIcon />, path: '/leaderboard' },
     { text: 'Settings', icon: <SettingsIcon />, path: '/settings' },
   ];

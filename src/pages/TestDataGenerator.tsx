@@ -94,7 +94,7 @@ const TestDataGenerator: React.FC = () => {
               <li>1 test season</li>
               <li>4 teams with unique names</li>
               <li>24 random players (6 per team)</li>
-              <li>10 weeks of scheduled matches</li>
+              <li>3 weeks of scheduled matches (round-robin format)</li>
             </ul>
           </Typography>
           <Button 

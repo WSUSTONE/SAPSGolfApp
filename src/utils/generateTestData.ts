@@ -374,8 +374,12 @@ export const generateTestData = async () => {
       [6, 6, 6, 4] // custom distribution
     );
     
-    // Create 10 weeks of matches
-    await createMatches(season, teams, 10);
+    // Calculate weeks needed for round-robin (n-1 where n is number of teams)
+    const weeksNeeded = teams.length - 1;
+    console.log(`Creating ${weeksNeeded} weeks of matches for round-robin schedule`);
+    
+    // Create matches for a single round-robin (each team plays each other once)
+    await createMatches(season, teams, weeksNeeded);
     
     console.log('Test data generation completed successfully!');
     return { success: true, message: 'Test data generated successfully' };

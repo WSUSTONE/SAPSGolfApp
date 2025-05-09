@@ -54,8 +54,7 @@ const PlayerManagement: React.FC<PlayerManagementProps> = ({
     phone: '',
     index: 0,
     dateOfBirth: '',
-    yearsActive: 0,
-    isActive: true
+    yearsActive: 0
   });
 
   const handleOpenPlayerDialog = (player?: any) => {
@@ -67,8 +66,7 @@ const PlayerManagement: React.FC<PlayerManagementProps> = ({
         phone: player.phone || '',
         index: player.index || 0,
         dateOfBirth: player.date_of_birth || '',
-        yearsActive: player.years_active || 0,
-        isActive: player.is_active
+        yearsActive: player.years_active || 0
       });
     } else {
       setPlayerForm({
@@ -78,8 +76,7 @@ const PlayerManagement: React.FC<PlayerManagementProps> = ({
         phone: '',
         index: 0,
         dateOfBirth: '',
-        yearsActive: 0,
-        isActive: true
+        yearsActive: 0
       });
     }
     setPlayerDialog(true);
@@ -106,8 +103,7 @@ const PlayerManagement: React.FC<PlayerManagementProps> = ({
             phone: playerData.phone,
             index: playerData.index,
             date_of_birth: playerData.dateOfBirth,
-            years_active: playerData.yearsActive,
-            is_active: playerData.isActive
+            years_active: playerData.yearsActive
           })
           .eq('id', id));
       } else {
@@ -120,8 +116,7 @@ const PlayerManagement: React.FC<PlayerManagementProps> = ({
             phone: playerData.phone,
             index: playerData.index,
             date_of_birth: playerData.dateOfBirth,
-            years_active: playerData.yearsActive,
-            is_active: playerData.isActive
+            years_active: playerData.yearsActive
           }));
       }
       
@@ -258,19 +253,7 @@ const PlayerManagement: React.FC<PlayerManagementProps> = ({
                 onChange={(e) => setPlayerForm({ ...playerForm, yearsActive: parseInt(e.target.value) })}
               />
             </Grid>
-            <Grid item xs={12}>
-              <FormControl fullWidth>
-                <InputLabel>Status</InputLabel>
-                <Select
-                  value={playerForm.isActive}
-                  label="Status"
-                  onChange={(e) => setPlayerForm({ ...playerForm, isActive: e.target.value === 'true' })}
-                >
-                  <MenuItem value="true">Active</MenuItem>
-                  <MenuItem value="false">Inactive</MenuItem>
-                </Select>
-              </FormControl>
-            </Grid>
+            {/* Status field removed as it's not in the database schema */}
           </Grid>
         </DialogContent>
         <DialogActions>

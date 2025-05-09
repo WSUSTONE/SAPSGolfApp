@@ -1,0 +1,371 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Typography,
+  Box,
+  Paper,
+  Grid,
+  Select,
+  MenuItem,
+  FormControl,
+  InputLabel,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Chip,
+  CircularProgress,
+  Divider
+} from '@mui/material';
+import {
+  CalendarMonth as CalendarIcon,
+  SportsTennis as GolfIcon
+} from '@mui/icons-material';
+import { format } from 'date-fns';
+import { supabase } from '../utils/supabaseClient';
+import { useAuth } from '../contexts/AuthContext';
+
+const Schedule = () => {
+  const { user } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [seasons, setSeasons] = useState<any[]>([]);
+  const [selectedSeason, setSelectedSeason] = useState<string>('');
+  const [teamMatches, setTeamMatches] = useState<any[]>([]);
+  const [weeklySchedule, setWeeklySchedule] = useState<any[]>([]);
+  const [playerTeam, setPlayerTeam] = useState<any>(null);
+  const [teams, setTeams] = useState<{[key: string]: any}>({});
+  const [courses, setCourses] = useState<{[key: string]: any}>({});
+
+  useEffect(() => {
+    const fetchData = async () => {
+      setLoading(true);
+      try {
+        // Fetch seasons
+        const { data: seasonsData, error: seasonsError } = await supabase
+          .from('seasons')
+          .select('*')
+          .order('start_date', { ascending: false });
+        
+        if (seasonsError) throw seasonsError;
+        setSeasons(seasonsData || []);
+        
+        // Fetch all teams
+        const { data: teamsData, error: teamsError } = await supabase
+          .from('teams')
+          .select('*');
+        
+        if (teamsError) throw teamsError;
+        
+        // Create a map of team ID to team object
+        const teamsMap: {[key: string]: any} = {};
+        teamsData?.forEach(team => {
+          teamsMap[team.id] = team;
+        });
+        setTeams(teamsMap);
+        
+        // Fetch all courses
+        const { data: coursesData, error: coursesError } = await supabase
+          .from('courses')
+          .select('*');
+        
+        if (coursesError) throw coursesError;
+        
+        // Create a map of course ID to course object
+        const coursesMap: {[key: string]: any} = {};
+        coursesData?.forEach(course => {
+          coursesMap[course.id] = course;
+        });
+        setCourses(coursesMap);
+        
+        // Get active season
+        const activeSeason = seasonsData?.find(season => season.is_active);
+        if (activeSeason) {
+          setSelectedSeason(activeSeason.id);
+          
+          // If user is logged in, get their team
+          if (user) {
+            const { data: playerData, error: playerError } = await supabase
+              .from('players')
+              .select('*')
+              .eq('email', user.email)
+              .single();
+            
+            if (playerError && playerError.code !== 'PGRST116') throw playerError;
+            
+            if (playerData) {
+              // Get player's team for the active season
+              const { data: teamPlayerData, error: teamPlayerError } = await supabase
+                .from('team_players')
+                .select('*')
+                .eq('player_id', playerData.id)
+                .eq('team_id.season_id', activeSeason.id)
+                .single();
+              
+              if (teamPlayerError && teamPlayerError.code !== 'PGRST116') {
+                console.error('Error fetching team player data:', teamPlayerError);
+              } else if (teamPlayerData) {
+                console.log('Team player query result:', teamPlayerData);
+                
+                // Get the team details
+                const { data: teamData, error: teamError } = await supabase
+                  .from('teams')
+                  .select('*')
+                  .eq('id', teamPlayerData.team_id)
+                  .single();
+                
+                if (teamError) {
+                  console.error('Error fetching team data:', teamError);
+                } else if (teamData) {
+                  console.log('Found player team for current season:', teamData);
+                  setPlayerTeam(teamData);
+                }
+              }
+            }
+          }
+          
+          // Fetch team matches for active season
+          await fetchTeamMatches(activeSeason.id);
+        }
+      } catch (error) {
+        console.error('Error fetching data:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchData();
+  }, [user]);
+
+  const fetchTeamMatches = async (seasonId: string) => {
+    try {
+      // Make sure we have teams and courses data first
+      if (Object.keys(teams).length === 0) {
+        // Fetch all teams if not already loaded
+        const { data: teamsData, error: teamsError } = await supabase
+          .from('teams')
+          .select('*');
+        
+        if (teamsError) throw teamsError;
+        
+        // Create a map of team ID to team object
+        const teamsMap: {[key: string]: any} = {};
+        teamsData?.forEach(team => {
+          teamsMap[team.id] = team;
+        });
+        setTeams(teamsMap);
+      }
+      
+      if (Object.keys(courses).length === 0) {
+        // Fetch all courses if not already loaded
+        const { data: coursesData, error: coursesError } = await supabase
+          .from('courses')
+          .select('*');
+        
+        if (coursesError) throw coursesError;
+        
+        // Create a map of course ID to course object
+        const coursesMap: {[key: string]: any} = {};
+        coursesData?.forEach(course => {
+          coursesMap[course.id] = course;
+        });
+        setCourses(coursesMap);
+      }
+      
+      // Get all matches for the season
+      const { data: matchesData, error: matchesError } = await supabase
+        .from('matches')
+        .select('*')
+        .eq('season_id', seasonId)
+        .order('week_number', { ascending: true })
+        .order('date', { ascending: true });
+
+      if (matchesError) throw matchesError;
+
+      // Transform the data to match the expected format
+      const transformedData = matchesData?.map(match => {
+        // Get team objects from the teams map
+        const team1 = teams[match.home_team_id] || { id: match.home_team_id, name: `Team ${match.home_team_id}` };
+        const team2 = teams[match.away_team_id] || { id: match.away_team_id, name: `Team ${match.away_team_id}` };
+        
+        // Get course object from the courses map if course_id exists
+        let courseObj;
+        if (match.course_id && courses[match.course_id]) {
+          courseObj = courses[match.course_id];
+        } else {
+          // If no course_id or not found in map, use the course name from match data
+          courseObj = { name: match.course || 'TBD' };
+        }
+        
+        return {
+          id: match.id,
+          date: match.date,
+          week: match.week_number,
+          team1_id: match.home_team_id,
+          team2_id: match.away_team_id,
+          team1: team1,
+          team2: team2,
+          course: courseObj,
+          status: match.status || 'scheduled'
+        };
+      }) || [];
+
+      setTeamMatches(transformedData);
+      organizeByWeek(transformedData);
+    } catch (error) {
+      console.error('Error fetching team matches:', error);
+    }
+  };
+
+  const organizeByWeek = (matches: any[]) => {
+    const weekMap = new Map<number, any[]>();
+    
+    matches.forEach(match => {
+      const week = match.week || 0;
+      if (!weekMap.has(week)) {
+        weekMap.set(week, []);
+      }
+      weekMap.get(week)?.push(match);
+    });
+    
+    const weeklyData = Array.from(weekMap.entries())
+      .sort(([weekA], [weekB]) => weekA - weekB)
+      .map(([week, matches]) => ({
+        week,
+        matches: matches.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      }));
+    
+    setWeeklySchedule(weeklyData);
+  };
+
+  const handleSeasonChange = (event: React.ChangeEvent<{ value: unknown }>) => {
+    const seasonId = event.target.value as string;
+    setSelectedSeason(seasonId);
+    fetchTeamMatches(seasonId);
+  };
+
+  const getStatusChip = (status: string) => {
+    switch (status) {
+      case 'completed':
+        return <Chip label="Completed" color="success" size="small" />;
+      case 'in_progress':
+        return <Chip label="In Progress" color="warning" size="small" />;
+      case 'scheduled':
+      default:
+        return <Chip label="Scheduled" color="primary" size="small" />;
+    }
+  };
+
+  // Highlight matches involving the player's team
+  const isPlayerTeamMatch = (match: any) => {
+    if (!playerTeam) return false;
+    return match.team1_id === playerTeam.id || match.team2_id === playerTeam.id;
+  };
+
+  if (loading) {
+    return (
+      <Box display="flex" justifyContent="center" alignItems="center" minHeight="80vh">
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  return (
+    <Box>
+      <Typography variant="h4" gutterBottom>Season Schedule</Typography>
+      
+      <Box sx={{ mb: 3 }}>
+        <Grid container spacing={2} alignItems="center">
+          <Grid sx={{ gridColumn: { xs: 'span 12', md: 'span 4' } }}>
+            <FormControl fullWidth size="small">
+              <InputLabel>Season</InputLabel>
+              <Select
+                value={selectedSeason}
+                onChange={handleSeasonChange as any}
+                label="Season"
+              >
+                {seasons.map(season => (
+                  <MenuItem key={season.id} value={season.id}>
+                    {season.name} {season.is_active && '(Active)'}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Grid>
+        </Grid>
+      </Box>
+      
+      {weeklySchedule.length > 0 ? (
+        weeklySchedule.map(week => (
+          <Paper key={week.week} sx={{ mb: 3, overflow: 'hidden' }}>
+            <Box sx={{ p: 2, bgcolor: 'primary.main', color: 'white' }}>
+              <Typography variant="h6">
+                Week {week.week}
+              </Typography>
+            </Box>
+            <TableContainer>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Date</TableCell>
+                    <TableCell>Teams</TableCell>
+                    <TableCell>Course</TableCell>
+                    <TableCell align="center">Status</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {week.matches.map((match: any) => (
+                    <TableRow 
+                      key={match.id}
+                      sx={{ 
+                        bgcolor: isPlayerTeamMatch(match) ? 'rgba(25, 118, 210, 0.08)' : 'inherit',
+                        '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.04)' }
+                      }}
+                    >
+                      <TableCell>
+                        {format(new Date(match.date), 'MMM dd, yyyy')}
+                      </TableCell>
+                      <TableCell>
+                        <Box display="flex" alignItems="center">
+                          <Typography 
+                            variant="body2" 
+                            sx={{ 
+                              fontWeight: match.team1_id === playerTeam?.id ? 'bold' : 'normal',
+                              color: match.team1_id === playerTeam?.id ? 'primary.main' : 'inherit'
+                            }}
+                          >
+                            {match.team1?.name || 'Team 1'}
+                          </Typography>
+                          <Typography variant="body2" sx={{ mx: 1 }}>vs</Typography>
+                          <Typography 
+                            variant="body2"
+                            sx={{ 
+                              fontWeight: match.team2_id === playerTeam?.id ? 'bold' : 'normal',
+                              color: match.team2_id === playerTeam?.id ? 'primary.main' : 'inherit'
+                            }}
+                          >
+                            {match.team2?.name || 'Team 2'}
+                          </Typography>
+                        </Box>
+                      </TableCell>
+                      <TableCell>{match.course?.name || 'TBD'}</TableCell>
+                      <TableCell align="center">{getStatusChip(match.status)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Paper>
+        ))
+      ) : (
+        <Paper sx={{ p: 3, textAlign: 'center' }}>
+          <Typography variant="body1">
+            No schedule available for this season yet.
+          </Typography>
+        </Paper>
+      )}
+    </Box>
+  );
+};
+
+export default Schedule;

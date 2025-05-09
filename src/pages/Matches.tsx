@@ -10,7 +10,6 @@ import {
   ListItemText,
   Divider,
   Chip,
-  Button,
   CircularProgress,
   TextField,
   InputAdornment,
@@ -18,14 +17,12 @@ import {
 } from '@mui/material';
 import {
   Search as SearchIcon,
-  Add as AddIcon,
   FilterList as FilterListIcon
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { supabase } from '../utils/supabaseClient';
 import { useAuth } from '../contexts/AuthContext';
-import { Match } from '../types/match';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -90,7 +87,7 @@ const Matches = () => {
               .from('matches')
               .select(`
                 *,
-                courses(*),
+                course:course_id(*),
                 player1:players!player1_id(*),
                 player2:players!player2_id(*),
                 team_match:team_matches(*)
@@ -107,7 +104,7 @@ const Matches = () => {
               .from('matches')
               .select(`
                 *,
-                courses(*),
+                course:course_id(*),
                 player1:players!player1_id(*),
                 player2:players!player2_id(*),
                 team_match:team_matches(*)
@@ -137,7 +134,7 @@ const Matches = () => {
     return matches.filter(match => 
       match.player1.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       match.player2.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      match.courses.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (match.course?.name && match.course.name.toLowerCase().includes(searchQuery.toLowerCase())) ||
       format(new Date(match.date), 'MMM dd, yyyy').toLowerCase().includes(searchQuery.toLowerCase())
     );
   };
@@ -154,13 +151,6 @@ const Matches = () => {
     <Box>
       <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
         <Typography variant="h4">Matches</Typography>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => navigate('/matches/new')}
-        >
-          New Match
-        </Button>
       </Box>
 
       <Paper elevation={2}>
@@ -206,9 +196,9 @@ const Matches = () => {
                 return (
                   <React.Fragment key={match.id}>
                     <ListItem 
-                      button 
                       onClick={() => navigate(`/matches/${match.id}`)}
                       sx={{ 
+                        cursor: 'pointer',
                         '&:hover': { 
                           backgroundColor: 'rgba(0, 0, 0, 0.04)' 
                         } 
@@ -228,7 +218,7 @@ const Matches = () => {
                         secondary={
                           <>
                             <Typography variant="body2" color="text.secondary">
-                              {match.courses.name}
+                              {match.course?.name || 'Course not specified'}
                             </Typography>
                             <Typography variant="body2" color="text.secondary">
                               Team Match: {match.team_match[0]?.id ? `Team ${match.team_match[0]?.team1_id} vs Team ${match.team_match[0]?.team2_id}` : 'Individual Match'}
@@ -260,17 +250,17 @@ const Matches = () => {
             <List>
               {filterMatches(completedMatches).map((match) => {
                 const isPlayer1 = match.player1_id === playerData?.id;
-                const playerPoints = isPlayer1 ? match.player1_points : match.player2_points;
-                const opponentPoints = isPlayer1 ? match.player2_points : match.player1_points;
-                const result = playerPoints > opponentPoints ? 'Win' : playerPoints < opponentPoints ? 'Loss' : 'Tie';
-                const resultColor = result === 'Win' ? 'success' : result === 'Loss' ? 'error' : 'warning';
+                const opponent = isPlayer1 ? match.player2 : match.player1;
+                const playerScore = isPlayer1 ? match.player1_score : match.player2_score;
+                const opponentScore = isPlayer1 ? match.player2_score : match.player1_score;
+                const isWinner = playerScore > opponentScore;
                 
                 return (
                   <React.Fragment key={match.id}>
                     <ListItem 
-                      button 
                       onClick={() => navigate(`/matches/${match.id}`)}
                       sx={{ 
+                        cursor: 'pointer',
                         '&:hover': { 
                           backgroundColor: 'rgba(0, 0, 0, 0.04)' 
                         } 
@@ -290,17 +280,17 @@ const Matches = () => {
                         secondary={
                           <>
                             <Typography variant="body2" color="text.secondary">
-                              {match.courses.name}
+                              {match.course?.name || 'Course not specified'}
                             </Typography>
-                            <Typography variant="body2">
-                              Score: {playerPoints} - {opponentPoints}
+                            <Typography variant="body2" color="text.secondary">
+                              Score: {playerScore} - {opponentScore}
                             </Typography>
                           </>
                         }
                       />
                       <Chip 
-                        label={result} 
-                        color={resultColor as any} 
+                        label={isWinner ? "Won" : (playerScore === opponentScore ? "Tied" : "Lost")} 
+                        color={isWinner ? "success" : (playerScore === opponentScore ? "primary" : "error")} 
                         size="small" 
                         sx={{ ml: 1 }} 
                       />
