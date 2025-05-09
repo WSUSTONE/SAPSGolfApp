@@ -28,6 +28,7 @@ import PlayerManagement from './PlayerManagement';
 import TeamManagement from './TeamManagement';
 import SeasonManagement from './SeasonManagement';
 import CourseManagement from './CourseManagement';
+import ScheduleManagement from './ScheduleManagement';
 import TestDataTools from './TestDataTools';
 import UpdateTools from './UpdateTools';
 
@@ -272,7 +273,7 @@ const AdminPage: React.FC = () => {
           <Tab label="Players" />
           <Tab label="Teams" />
           <Tab label="Seasons" />
-          <Tab label="Matches" />
+          <Tab label="Schedule" />
           <Tab label="Courses" />
           <Tab label="Update" />
         </Tabs>
@@ -334,11 +335,7 @@ const AdminPage: React.FC = () => {
         </TabPanel>
 
         <TabPanel value={tabValue} index={3}>
-          <Box textAlign="center" p={3}>
-            <Typography component="span" variant="body2">
-              Match scheduling functionality is under development.
-            </Typography>
-          </Box>
+          <ScheduleManagement />
         </TabPanel>
 
         <TabPanel value={tabValue} index={4}>

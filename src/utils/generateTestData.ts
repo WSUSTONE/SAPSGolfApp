@@ -276,19 +276,23 @@ const createMatches = async (season: Season, teams: Team[], weeks: number): Prom
   const matches: Match[] = [];
   const courses = ['Blue Course', 'Green Course'];
   
-  // Generate a round-robin schedule
-  for (let week = 1; week <= weeks; week++) {
+  // Import the round-robin scheduling algorithm
+  const { generateRoundRobinSchedule } = require('./scheduleGenerator');
+  
+  // Generate a proper round-robin schedule
+  const schedule = generateRoundRobinSchedule(teams);
+  
+  // Convert schedule to match objects
+  schedule.forEach((roundMatches: any, roundIndex: number) => {
+    const week = roundIndex + 1;
+    
+    // Skip if we've reached the maximum number of weeks
+    if (week > weeks) return;
+    
     const matchDate = new Date(season.start_date);
     matchDate.setDate(matchDate.getDate() + (week - 1) * 7); // One week apart
     
-    // For each week, create matches between teams
-    // In a round-robin, each team plays every other team once
-    const teamsForWeek = [...teams];
-    
-    while (teamsForWeek.length > 1) {
-      const homeTeam = teamsForWeek.shift()!;
-      const awayTeam = teamsForWeek.shift()!;
-      
+    roundMatches.forEach((matchup: { home: Team; away: Team }) => {
       const teeHour = 15 + Math.floor(Math.random() * 4); // 3pm to 6pm
       const teeMinute = Math.floor(Math.random() * 12) * 5; // 0, 5, 10, ..., 55
       
@@ -296,20 +300,15 @@ const createMatches = async (season: Season, teams: Team[], weeks: number): Prom
         id: uuidv4(),
         date: matchDate.toISOString().split('T')[0],
         season_id: season.id,
-        home_team_id: homeTeam.id,
-        away_team_id: awayTeam.id,
+        home_team_id: matchup.home.id,
+        away_team_id: matchup.away.id,
         course: courses[Math.floor(Math.random() * courses.length)],
         tee_time: `${teeHour.toString().padStart(2, '0')}:${teeMinute.toString().padStart(2, '0')}`,
         status: 'scheduled',
         week_number: week
       });
-      
-      // If there's an odd number of teams, one team gets a bye
-      if (teamsForWeek.length === 1) {
-        teamsForWeek.shift(); // Remove the last team (bye)
-      }
-    }
-  }
+    });
+  });
 
   const { data, error } = await supabase
     .from('matches')
