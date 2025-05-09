@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient';
 import { v4 as uuidv4 } from 'uuid';
+import { generateRoundRobinSchedule } from './scheduleGenerator';
 
 // Types
 interface Player {
@@ -82,10 +83,10 @@ interface PlayerMatch {
   match_id: string;
   player_id: string;
   opponent_id: string;
-  tee_id?: string;
   points: number;
   gross_score: number;
   net_score: number;
+  nine_played: 'front' | 'back'; // Track which 9 holes are being played
   created_at?: string;
   updated_at?: string;
 }
@@ -272,41 +273,68 @@ const assignPlayersToTeams = async (teams: Team[], players: Player[], playersPer
   return data as TeamPlayer[];
 };
 
-const createMatches = async (season: Season, teams: Team[], weeks: number): Promise<Match[]> => {
+const createMatches = async (season: Season, teams: Team[]): Promise<Match[]> => {
   const matches: Match[] = [];
   const courses = ['Blue Course', 'Green Course'];
   
-  // Import the round-robin scheduling algorithm
-  const { generateRoundRobinSchedule } = require('./scheduleGenerator');
+  // Calculate season length in weeks
+  const startDate = new Date(season.start_date);
+  const endDate = new Date(season.end_date);
+  
+  // Calculate the number of weeks in the season
+  const seasonWeeks = Math.floor((endDate.getTime() - startDate.getTime()) / (7 * 24 * 60 * 60 * 1000));
+  console.log(`Season length: ${seasonWeeks} weeks`);
   
   // Generate a proper round-robin schedule
-  const schedule = generateRoundRobinSchedule(teams);
+  const roundRobinSchedule = generateRoundRobinSchedule(teams);
   
-  // Convert schedule to match objects
-  schedule.forEach((roundMatches: any, roundIndex: number) => {
-    const week = roundIndex + 1;
-    
-    // Skip if we've reached the maximum number of weeks
-    if (week > weeks) return;
-    
+  // Calculate how many full round-robins we can fit in the season
+  const matchesPerRoundRobin = roundRobinSchedule.reduce((total, round) => total + round.length, 0);
+  const totalMatchesNeeded = seasonWeeks;
+  
+  // Create a schedule that repeats the round-robin as needed to fill the season
+  const fullSchedule: Array<{home: Team, away: Team}> = [];
+  
+  // Flatten the round-robin schedule into a single array of matchups
+  const allMatchups = roundRobinSchedule.flatMap(round => round);
+  
+  // Fill the schedule with matchups, repeating as necessary
+  for (let i = 0; i < totalMatchesNeeded; i++) {
+    const matchupIndex = i % allMatchups.length;
+    fullSchedule.push(allMatchups[matchupIndex]);
+  }
+  
+  // Schedule matches on Mondays between 3:00pm and 5:30pm at 10-minute intervals
+  fullSchedule.forEach((matchup, index) => {
+    // Find the first Monday of the season
     const matchDate = new Date(season.start_date);
-    matchDate.setDate(matchDate.getDate() + (week - 1) * 7); // One week apart
+    const dayOfWeek = matchDate.getDay(); // 0 = Sunday, 1 = Monday, ...
+    const daysUntilMonday = (dayOfWeek === 1) ? 0 : (8 - dayOfWeek) % 7;
+    matchDate.setDate(matchDate.getDate() + daysUntilMonday); // Move to first Monday
     
-    roundMatches.forEach((matchup: { home: Team; away: Team }) => {
-      const teeHour = 15 + Math.floor(Math.random() * 4); // 3pm to 6pm
-      const teeMinute = Math.floor(Math.random() * 12) * 5; // 0, 5, 10, ..., 55
-      
-      matches.push({
-        id: uuidv4(),
-        date: matchDate.toISOString().split('T')[0],
-        season_id: season.id,
-        home_team_id: matchup.home.id,
-        away_team_id: matchup.away.id,
-        course: courses[Math.floor(Math.random() * courses.length)],
-        tee_time: `${teeHour.toString().padStart(2, '0')}:${teeMinute.toString().padStart(2, '0')}`,
-        status: 'scheduled',
-        week_number: week
-      });
+    // Add weeks based on the match index
+    matchDate.setDate(matchDate.getDate() + (index * 7));
+    
+    // Calculate tee time (3:00pm to 5:30pm in 10-minute intervals)
+    // 3:00pm = 15:00, 5:30pm = 17:30
+    // Total range is 150 minutes, with 10-minute intervals = 16 possible slots
+    const minutesAfter3pm = (index % 16) * 10;
+    const teeHour = 15 + Math.floor(minutesAfter3pm / 60);
+    const teeMinute = minutesAfter3pm % 60;
+    
+    // Alternate courses based on week number
+    const courseIndex = Math.floor(index / teams.length) % courses.length;
+    
+    matches.push({
+      id: uuidv4(),
+      date: matchDate.toISOString().split('T')[0],
+      season_id: season.id,
+      home_team_id: matchup.home.id,
+      away_team_id: matchup.away.id,
+      course: courses[courseIndex],
+      tee_time: `${teeHour.toString().padStart(2, '0')}:${teeMinute.toString().padStart(2, '0')}`,
+      status: 'scheduled',
+      week_number: index + 1
     });
   });
 
@@ -349,10 +377,142 @@ const createCourseData = async () => {
   }
 };
 
-// Main function to generate test data
+// Function to generate test players
+export const generateTestPlayers = async (count: number) => {
+  try {
+    console.log(`Starting test player generation for ${count} players...`);
+    
+    // Create random players
+    const players = await createPlayers(count);
+    
+    console.log('Test player generation completed successfully!');
+    return { success: true, message: `${count} test players generated successfully`, players };
+  } catch (error) {
+    console.error('Error generating test players:', error);
+    return { success: false, message: 'Error generating test players', error };
+  }
+};
+
+// Function to generate teams and assign players
+export const generateTeams = async (teamCount: number, autoGeneratePlayers: boolean = false) => {
+  try {
+    console.log(`Starting team generation for ${teamCount} teams...`);
+    
+    // Check if we have an active season
+    const { data: activeSeason, error: seasonError } = await supabase
+      .from('seasons')
+      .select('*')
+      .eq('is_active', true)
+      .single();
+    
+    if (seasonError && seasonError.code !== 'PGRST116') { // PGRST116 is "not found"
+      throw seasonError;
+    }
+    
+    // Create a season if none exists
+    const season = activeSeason || await createSeason();
+    
+    // Create teams
+    const teams = await createTeams(season.id, teamCount);
+    
+    // Get existing players from database who don't have [test] in their name
+    const { data: existingPlayers, error: playersError } = await supabase
+      .from('players')
+      .select('*')
+      .not('name', 'ilike', '%[test]%')
+      .order('name');
+    
+    if (playersError) {
+      throw playersError;
+    }
+    
+    // Get all players including test players if needed
+    let allPlayers = existingPlayers || [];
+    
+    // If we don't have enough players and autoGeneratePlayers is true, create more
+    const playersNeeded = teamCount * 6; // Assuming 6 players per team
+    if (autoGeneratePlayers && allPlayers.length < playersNeeded) {
+      const additionalPlayersNeeded = playersNeeded - allPlayers.length;
+      console.log(`Not enough players, generating ${additionalPlayersNeeded} more test players...`);
+      
+      // Get existing test players
+      const { data: testPlayers, error: testPlayersError } = await supabase
+        .from('players')
+        .select('*')
+        .ilike('name', '%[test]%')
+        .order('name');
+      
+      if (testPlayersError) {
+        throw testPlayersError;
+      }
+      
+      // Add test players to our pool
+      allPlayers = [...allPlayers, ...(testPlayers || [])];
+      
+      // If we still need more players, generate them
+      if (allPlayers.length < playersNeeded) {
+        const morePlayersNeeded = playersNeeded - allPlayers.length;
+        const newPlayers = await createPlayers(morePlayersNeeded);
+        allPlayers = [...allPlayers, ...newPlayers];
+      }
+    }
+    
+    // Shuffle the players to randomize team assignments
+    // But prioritize real players (those without [test] in name)
+    const realPlayers = allPlayers.filter(p => !p.name.includes('[test]'));
+    const testPlayers = allPlayers.filter(p => p.name.includes('[test]'));
+    
+    // Shuffle both arrays
+    const shuffledRealPlayers = [...realPlayers].sort(() => Math.random() - 0.5);
+    const shuffledTestPlayers = [...testPlayers].sort(() => Math.random() - 0.5);
+    
+    // Combine them with real players first
+    const shuffledPlayers = [...shuffledRealPlayers, ...shuffledTestPlayers];
+    
+    // Calculate how many players per team
+    const playersPerTeam: number[] = [];
+    for (let i = 0; i < teamCount; i++) {
+      playersPerTeam.push(Math.min(6, Math.floor(shuffledPlayers.length / teamCount)));
+    }
+    
+    // Distribute any remaining players
+    let remainingPlayers = shuffledPlayers.length - (playersPerTeam.reduce((a, b) => a + b, 0));
+    let teamIndex = 0;
+    while (remainingPlayers > 0 && teamIndex < teamCount) {
+      if (playersPerTeam[teamIndex] < 6) { // Max 6 players per team
+        playersPerTeam[teamIndex]++;
+        remainingPlayers--;
+      }
+      teamIndex = (teamIndex + 1) % teamCount;
+    }
+    
+    // Assign players to teams
+    await assignPlayersToTeams(teams, shuffledPlayers, playersPerTeam);
+    
+    // Calculate weeks needed for round-robin (n-1 where n is number of teams)
+    const weeksNeeded = teams.length - 1;
+    console.log(`Creating ${weeksNeeded} weeks of matches for round-robin schedule`);
+    
+    // Create matches for a single round-robin (each team plays each other once)
+    await createMatches(season, teams);
+    
+    console.log('Team generation completed successfully!');
+    return { 
+      success: true, 
+      message: `${teamCount} teams generated successfully with ${shuffledPlayers.length} players assigned`, 
+      teams,
+      playersUsed: shuffledPlayers.length
+    };
+  } catch (error) {
+    console.error('Error generating teams:', error);
+    return { success: false, message: 'Error generating teams', error };
+  }
+};
+
+// Legacy function for backward compatibility
 export const generateTestData = async () => {
   try {
-    console.log('Starting test data generation...');
+    console.log('Starting legacy test data generation...');
     
     // Create course data for each tee
     await createCourseData();
@@ -378,7 +538,7 @@ export const generateTestData = async () => {
     console.log(`Creating ${weeksNeeded} weeks of matches for round-robin schedule`);
     
     // Create matches for a single round-robin (each team plays each other once)
-    await createMatches(season, teams, weeksNeeded);
+    await createMatches(season, teams);
     
     console.log('Test data generation completed successfully!');
     return { success: true, message: 'Test data generated successfully' };
@@ -445,6 +605,78 @@ const determinePlayerTee = async (player: any, rank: number) => {
 // Function to simulate match results for testing
 export const simulateMatchResults = async (weekNumber?: number) => {
   try {
+    // First, get all available courses from the database
+    const { data: availableCourseData, error: coursesError } = await supabase
+      .from('course_data')
+      .select('course, hole_number, par, stroke_index, yardage')
+      .order('course, hole_number');
+    
+    if (coursesError) {
+      console.error('Error fetching available courses:', coursesError);
+      throw coursesError;
+    }
+    
+    // Group course data by course name
+    const courseDataByName: Record<string, any[]> = {};
+    availableCourseData?.forEach(hole => {
+      if (!courseDataByName[hole.course]) {
+        courseDataByName[hole.course] = [];
+      }
+      courseDataByName[hole.course].push(hole);
+    });
+    
+    // Get unique course names
+    const availableCourses = Object.keys(courseDataByName);
+    console.log('Available courses in database:', availableCourses);
+    
+    // Create a course mapping function
+    const mapCourseToAvailable = (courseName: string) => {
+      // If exact match exists, use it
+      if (availableCourses.includes(courseName)) {
+        return courseName;
+      }
+      
+      // Try to find a similar course name
+      console.log(`Course '${courseName}' not found, looking for alternatives...`);
+      
+      // For Heron Lakes courses
+      if (courseName.includes('Heron')) {
+        const heronCourses = availableCourses.filter(c => c.includes('Heron'));
+        if (heronCourses.length > 0) {
+          console.log(`Using '${heronCourses[0]}' instead of '${courseName}'`);
+          return heronCourses[0];
+        }
+      }
+      
+      // For Blue Course
+      if (courseName.includes('Blue')) {
+        const blueCourses = availableCourses.filter(c => c.includes('Blue'));
+        if (blueCourses.length > 0) {
+          console.log(`Using '${blueCourses[0]}' instead of '${courseName}'`);
+          return blueCourses[0];
+        }
+      }
+      
+      // For Green Course
+      if (courseName.includes('Green')) {
+        const greenCourses = availableCourses.filter(c => c.includes('Green'));
+        if (greenCourses.length > 0) {
+          console.log(`Using '${greenCourses[0]}' instead of '${courseName}'`);
+          return greenCourses[0];
+        }
+      }
+      
+      // Last resort: use the first available course
+      if (availableCourses.length > 0) {
+        console.log(`Using '${availableCourses[0]}' as fallback for '${courseName}'`);
+        return availableCourses[0];
+      }
+      
+      // If we somehow have no courses at all, create a default course
+      console.log('No courses found in database, creating a default course');
+      return 'Default Course';
+    };
+    
     // Get scheduled matches for the specified week or the earliest scheduled week
     let query = supabase
       .from('matches')
@@ -495,6 +727,25 @@ export const simulateMatchResults = async (weekNumber?: number) => {
       
       if (homeError || awayError) throw homeError || awayError;
       
+      // Map the match course to an available course
+      const mappedCourseName = mapCourseToAvailable(match.course);
+      console.log(`Match course: ${match.course} -> Mapped to: ${mappedCourseName}`);
+      
+      // Get the course data for this match
+      let courseData = courseDataByName[mappedCourseName] || [];
+      
+      // If we don't have course data for some reason, create a default course
+      if (courseData.length === 0) {
+        console.log('Creating default course data for simulation');
+        courseData = Array.from({ length: 18 }, (_, i) => ({
+          course: 'Default Course',
+          hole_number: i + 1,
+          par: i % 3 === 0 ? 3 : (i % 3 === 1 ? 4 : 5), // Mix of par 3, 4, and 5 holes
+          stroke_index: i + 1,
+          yardage: i % 3 === 0 ? 180 : (i % 3 === 1 ? 380 : 520) // Reasonable yardages
+        }));
+      }
+      
       // Create player matches with simulated results
       const playerMatches: PlayerMatch[] = [];
       
@@ -502,17 +753,70 @@ export const simulateMatchResults = async (weekNumber?: number) => {
         const homePlayer = homeTeamPlayers![i];
         const awayPlayer = awayTeamPlayers![i];
         
-        // Simulate hole-by-hole scores for 9 holes
-        const holes = Array.from({ length: 9 }, (_, i) => ({
-          number: i + 1,
-          par: 4, // Default par 4 for all holes
-          yardage: 350 + Math.floor(Math.random() * 100), // Random yardage between 350-450
-          strokeIndex: i + 1 // Stroke index matches hole number for simplicity
-        }));
+        // Determine if we're playing front 9 or back 9 based on the week number
+        // Week 1: Blue Course (1-3 Front, 4-6 Back)
+        // Week 2: Green Course (1-3 Front, 4-6 Back)
+        // Week 3: Blue Course (1-3 Back, 4-6 Front)
+        // Week 4: Green Course (1-3 Back, 4-6 Front)
+        const isOddCourseRotation = Math.floor((match.week_number - 1) / 2) % 2 === 0;
         
-        // Calculate handicap for each player (for 9 holes)
-        const homeHandicap = Math.floor(homePlayer.players.index / 2);
-        const awayHandicap = Math.floor(awayPlayer.players.index / 2);
+        // Determine which 9 holes to play based on player rank and week number
+        const homeRank = homePlayer.rank;
+        const playFront9 = (homeRank <= 3 && isOddCourseRotation) || (homeRank > 3 && !isOddCourseRotation);
+        
+        // Filter course data to get only the 9 holes we're playing (front or back 9)
+        const holes = courseData.filter(hole => 
+          playFront9 ? (hole.hole_number <= 9) : (hole.hole_number > 9 && hole.hole_number <= 18)
+        );
+        
+        // If we're playing back 9, adjust hole numbers to be 1-9 for easier processing
+        if (!playFront9) {
+          holes.forEach((hole, index) => {
+            hole.hole_number = index + 1;
+          });
+        }
+        
+        // Determine tees for each player based on their rank and age
+        const homeTeeId = await determinePlayerTee(homePlayer.players, homePlayer.rank);
+        const awayTeeId = await determinePlayerTee(awayPlayer.players, awayPlayer.rank);
+        
+        // Fetch tee data to get slope ratings
+        const { data: homeTee, error: homeTeeError } = await supabase
+          .from('tees')
+          .select('*')
+          .eq('id', homeTeeId)
+          .single();
+        
+        const { data: awayTee, error: awayTeeError } = await supabase
+          .from('tees')
+          .select('*')
+          .eq('id', awayTeeId)
+          .single();
+        
+        if (homeTeeError || awayTeeError) {
+          console.error('Error fetching tee data:', homeTeeError || awayTeeError);
+          throw homeTeeError || awayTeeError;
+        }
+        
+        // Calculate total par for the 9 holes
+        const totalPar = holes.reduce((sum, hole) => sum + hole.par, 0);
+        
+        // Calculate course rating for the 9 holes (assuming course rating is proportional to par)
+        // This is a simplification - ideally we would have the actual 9-hole course rating
+        const homeCourseRating = (homeTee.rating / 18) * 9;
+        const awayCourseRating = (awayTee.rating / 18) * 9;
+        
+        // Calculate handicap for each player using the proper formula for 9 holes:
+        // (Handicap Index × (Slope Rating ÷ 113) × (9 ÷ 18)) + (9-hole Course Rating - 9-hole par)
+        const homeHandicap = Math.round(
+          (homePlayer.players.index * (homeTee.slope / 113) * (9 / 18)) + 
+          (homeCourseRating - totalPar)
+        );
+        
+        const awayHandicap = Math.round(
+          (awayPlayer.players.index * (awayTee.slope / 113) * (9 / 18)) + 
+          (awayCourseRating - totalPar)
+        );
         
         // Generate hole-by-hole scores
         const homeHoleScores: any[] = [];
@@ -526,13 +830,48 @@ export const simulateMatchResults = async (weekNumber?: number) => {
         
         // Simulate scores for each hole and calculate points
         for (const hole of holes) {
-          // Generate random gross scores for the hole (3-7 over par)
-          const homeGross = hole.par + Math.floor(Math.random() * 5) + 3;
-          const awayGross = hole.par + Math.floor(Math.random() * 5) + 3;
-          
           // Calculate strokes received for this hole
-          const homeStrokesReceived = homeHandicap >= hole.strokeIndex ? 1 : 0;
-          const awayStrokesReceived = awayHandicap >= hole.strokeIndex ? 1 : 0;
+          // In match play, strokes are given based on the hole's stroke index
+          // If a player's handicap is >= the stroke index, they get a stroke
+          // If handicap is >= stroke index + 18, they get 2 strokes, etc.
+          const homeStrokesReceived = Math.floor(homeHandicap / 18) + (homeHandicap % 18 >= hole.stroke_index ? 1 : 0);
+          const awayStrokesReceived = Math.floor(awayHandicap / 18) + (awayHandicap % 18 >= hole.stroke_index ? 1 : 0);
+          
+          // Generate more realistic gross scores based on player handicap
+          // Better players (lower index) will score closer to par
+          // For a 9-hole round, the expected score is roughly par + (handicap/2)
+          // We'll add some randomness around that expected score
+          
+          // Calculate expected score relative to par based on handicap
+          const homeExpectedOverPar = Math.max(0, Math.floor(homePlayer.players.index / 18)) + 1;
+          const awayExpectedOverPar = Math.max(0, Math.floor(awayPlayer.players.index / 10)) + 1;
+          
+          // Generate random gross scores with more variance for higher handicaps
+          // Lower handicap players will be more consistent
+          const homeVariance = Math.max(1, Math.floor(homePlayer.players.index / 10));
+          const awayVariance = Math.max(1, Math.floor(awayPlayer.players.index / 10));
+          
+          // Generate initial gross scores
+          let homeGross = hole.par + homeExpectedOverPar + Math.floor(Math.random() * (homeVariance * 2 + 1)) - homeVariance;
+          let awayGross = hole.par + awayExpectedOverPar + Math.floor(Math.random() * (awayVariance * 2 + 1)) - awayVariance;
+          
+          // Calculate net double bogey maximum score (par + 2 + strokes received)
+          // This is the maximum score that counts for handicap purposes
+          const homeNetDoubleBogie = hole.par + 2 + homeStrokesReceived;
+          const awayNetDoubleBogie = hole.par + 2 + awayStrokesReceived;
+          
+          // Cap scores at net double bogey
+          // If the net score (gross - strokes received) would be higher than net double bogey,
+          // then cap the gross score at the net double bogey max
+          if (homeGross - homeStrokesReceived > hole.par + 2) {
+            homeGross = homeNetDoubleBogie;
+          }
+          
+          if (awayGross - awayStrokesReceived > hole.par + 2) {
+            awayGross = awayNetDoubleBogie;
+          }
+          
+          // No need to recalculate strokes received here as they are already calculated above
           
           // Calculate net scores
           const homeNet = homeGross - homeStrokesReceived;
@@ -556,14 +895,14 @@ export const simulateMatchResults = async (weekNumber?: number) => {
           
           // Store the hole scores
           homeHoleScores.push({
-            hole_number: hole.number,
+            hole_number: hole.hole_number,
             gross_score: homeGross,
             net_score: homeNet,
             strokes_received: homeStrokesReceived
           });
           
           awayHoleScores.push({
-            hole_number: hole.number,
+            hole_number: hole.hole_number,
             gross_score: awayGross,
             net_score: awayNet,
             strokes_received: awayStrokesReceived
@@ -583,19 +922,40 @@ export const simulateMatchResults = async (weekNumber?: number) => {
           awayOverallPoints = 1.5;
         }
         
+        // For 9-hole matches, we have 9 points for holes (1 point per hole) and 3 points for overall
+        // So the total should be exactly 12 points
+        
+        // Ensure hole points add up to 9 (this should already be the case if the logic is correct)
+        const totalHolePoints = homeHolePoints + awayHolePoints;
+        if (totalHolePoints !== 9) {
+          console.warn(`Total hole points (${totalHolePoints}) does not equal 9. Adjusting...`);
+          const holeAdjustment = (9 - totalHolePoints) / 2;
+          homeHolePoints += holeAdjustment;
+          awayHolePoints += holeAdjustment;
+        }
+        
+        // Ensure overall points add up to 3 (this should already be the case if the logic is correct)
+        const totalOverallPoints = homeOverallPoints + awayOverallPoints;
+        if (totalOverallPoints !== 3) {
+          console.warn(`Total overall points (${totalOverallPoints}) does not equal 3. Adjusting...`);
+          const overallAdjustment = (3 - totalOverallPoints) / 2;
+          homeOverallPoints += overallAdjustment;
+          awayOverallPoints += overallAdjustment;
+        }
+        
         // Calculate total points (hole points + overall points)
         let homePoints = homeHolePoints + homeOverallPoints;
         let awayPoints = awayHolePoints + awayOverallPoints;
         
-        // Ensure total points equals 12
-        if (homePoints + awayPoints !== 12) {
-          console.warn(`Total points (${homePoints + awayPoints}) does not equal 12. Adjusting...`);
+        // Final check to ensure total points equals 12
+        if (Math.abs((homePoints + awayPoints) - 12) > 0.01) {
+          console.warn(`Total points (${homePoints + awayPoints}) does not equal 12. Performing final adjustment...`);
           const adjustment = (12 - (homePoints + awayPoints)) / 2;
           homePoints += adjustment;
           awayPoints += adjustment;
         }
         
-        // Add home player match
+        // Add home player match with nine_played information
         playerMatches.push({
           id: uuidv4(),
           match_id: match.id,
@@ -603,10 +963,11 @@ export const simulateMatchResults = async (weekNumber?: number) => {
           opponent_id: awayPlayer.player_id,
           points: homePoints,
           gross_score: homeGrossTotal,
-          net_score: homeNetTotal
+          net_score: homeNetTotal,
+          nine_played: playFront9 ? 'front' : 'back' // Add which 9 holes are being played
         });
         
-        // Add away player match
+        // Add away player match with nine_played information
         playerMatches.push({
           id: uuidv4(),
           match_id: match.id,
@@ -614,7 +975,8 @@ export const simulateMatchResults = async (weekNumber?: number) => {
           opponent_id: homePlayer.player_id,
           points: awayPoints,
           gross_score: awayGrossTotal,
-          net_score: awayNetTotal
+          net_score: awayNetTotal,
+          nine_played: playFront9 ? 'front' : 'back' // Add which 9 holes are being played
         });
       }
       

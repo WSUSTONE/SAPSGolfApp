@@ -4,6 +4,16 @@ export interface Hole {
   yardage: number;
   strokeIndex: number; // Also known as handicap
   tee?: string;
+  tee_id?: string; // Reference to the tee this hole data is for
+  course?: string; // Course name
+  course_id?: string; // Reference to the course
+  tee_info?: {
+    id: string;
+    name: string;
+    color: string;
+    slope: number;
+    rating: number;
+  };
 }
 
 export interface PlayerMatch {
@@ -14,6 +24,8 @@ export interface PlayerMatch {
   rank: number;
   team_id: string;
   team_name: string;
+  nine_played?: 'front' | 'back'; // Which 9 holes the player is playing
+  tee_id?: string; // Reference to the tee this player is using
 }
 
 export interface Score {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   Box, 
   Typography, 
@@ -12,7 +12,7 @@ import {
   Button, 
   TextField,
   Tooltip,
-  IconButton
+  CircularProgress
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import SaveIcon from '@mui/icons-material/Save';
@@ -43,11 +43,127 @@ const Scorecard: React.FC<ScorecardProps> = ({
   } | null>(null);
   const [saving, setSaving] = useState(false);
   const [matchScores, setMatchScores] = useState<MatchScore[]>([]);
-
+  // We'll calculate low net winners directly in the render
+  
+  // Group players by which 9 they're playing (front or back)
+  const playersByNine = useMemo(() => {
+    const groups: { front: PlayerMatch[], back: PlayerMatch[] } = {
+      front: [],
+      back: []
+    };
+    
+    players.forEach(player => {
+      const nine = player.nine_played || 'front';
+      groups[nine].push(player);
+    });
+    
+    return groups;
+  }, [players]);
+  
+  // Group holes by tee and nine played
+  const holesByTeeAndNine = useMemo(() => {
+    // Group holes by tee_id first
+    const holesByTee: Record<string, Hole[]> = {};
+    
+    holes.forEach(hole => {
+      const teeId = hole.tee_id || 'default';
+      if (!holesByTee[teeId]) {
+        holesByTee[teeId] = [];
+      }
+      holesByTee[teeId].push(hole);
+    });
+    
+    // Then for each tee, separate front and back nine
+    const result: Record<string, { front: Hole[], back: Hole[] }> = {};
+    
+    Object.entries(holesByTee).forEach(([teeId, teeHoles]) => {
+      const frontNineHoles = teeHoles.filter(hole => hole.number >= 1 && hole.number <= 9);
+      const backNineHoles = teeHoles.filter(hole => hole.number >= 10 && hole.number <= 18);
+      
+      result[teeId] = {
+        front: frontNineHoles.length > 0 ? frontNineHoles : [],
+        back: backNineHoles.length > 0 ? backNineHoles : []
+      };
+    });
+    
+    console.log('Holes grouped by tee and nine:', result);
+    return result;
+  }, [holes]);
+  
+  // Get holes for a specific player based on their tee and nine played
+  const getHolesForPlayer = useCallback((player: PlayerMatch) => {
+    const teeId = player.tee_id || 'default';
+    const nine = player.nine_played || 'front';
+    
+    // If we have holes for this tee, return them
+    if (holesByTeeAndNine[teeId]) {
+      return holesByTeeAndNine[teeId][nine];
+    }
+    
+    // If not, return an empty array
+    return [];
+  }, [holesByTeeAndNine]);
+  
+  // Get all unique holes for a specific nine (front or back)
+  const getAllHolesForNine = useCallback((nine: 'front' | 'back') => {
+    // For each hole number, we'll only show one entry in the scorecard
+    // The range is 1-9 for front nine and 10-18 for back nine
+    const startHole = nine === 'front' ? 1 : 10;
+    const endHole = nine === 'front' ? 9 : 18;
+    
+    // Create a standard set of holes with the correct numbers
+    const standardHoles: Hole[] = [];
+    
+    for (let holeNum = startHole; holeNum <= endHole; holeNum++) {
+      // Find any hole with this number from any tee
+      let holeFound = false;
+      
+      // Try to find this hole number in any of the tees
+      Object.values(holesByTeeAndNine).forEach(teeHoles => {
+        if (holeFound) return; // Skip if we already found a hole
+        
+        const hole = teeHoles[nine].find(h => h.number === holeNum);
+        if (hole) {
+          standardHoles.push(hole);
+          holeFound = true;
+        }
+      });
+      
+      // If no hole was found with this number, create a default one
+      if (!holeFound) {
+        standardHoles.push({
+          number: holeNum,
+          par: 4, // Default par
+          yardage: 400, // Default yardage
+          strokeIndex: holeNum // Simple stroke index
+        });
+      }
+    }
+    
+    return standardHoles;
+  }, [holesByTeeAndNine]);
+  
   useEffect(() => {
+    // Update local scores when scores prop changes
     setLocalScores(scores);
+    
+    // Calculate match scores
     calculateMatchScores(scores);
-  }, [scores, players, holes]);
+    
+    // Load scores from localStorage if available
+    const savedScores = localStorage.getItem(`match_scores_${matchId}`);
+    if (savedScores && scores.length === 0) {
+      try {
+        const parsedScores = JSON.parse(savedScores);
+        setLocalScores(parsedScores);
+        calculateMatchScores(parsedScores);
+        // Update parent component
+        onScoresChange(parsedScores);
+      } catch (error) {
+        console.error('Error parsing saved scores:', error);
+      }
+    }
+  }, [scores, matchId, onScoresChange]);
 
   const getScoreColor = (score: number | null, par: number) => {
     if (score === null || score === undefined) return 'inherit';
@@ -78,11 +194,10 @@ const Scorecard: React.FC<ScorecardProps> = ({
     return typeof grossScore === 'string' ? parseInt(grossScore, 10) - strokesReceived : grossScore - strokesReceived;
   };
 
-  const getPointsForPlayerAndHole = (playerId: string, holeNumber: number) => {
-    const score = localScores.find(
-      s => s.player_id === playerId && s.hole_number === holeNumber
-    );
-    return score && score.points !== undefined ? score.points : '';
+  const getPointsForPlayerAndHole = (playerId: string, holeNumber: number): number | null => {
+    const score = localScores.find(s => s.player_id === playerId && s.hole_number === holeNumber);
+    // Only return points if they are greater than 0
+    return (score?.points && score.points > 0) ? score.points : null;
   };
 
   const calculateMatchScores = (scores: Score[]) => {
@@ -254,36 +369,9 @@ const Scorecard: React.FC<ScorecardProps> = ({
         }
       }
       
-      // Save match results to Supabase
-      try {
-        // First, delete any existing match results for this match
-        const { error: deleteError } = await supabase
-          .from('match_results')
-          .delete()
-          .eq('match_id', matchId);
-        
-        if (deleteError && deleteError.code !== '42P01' && deleteError.code !== '404' && (deleteError as any).status !== 404) {
-          console.error('Error deleting existing match results:', deleteError);
-        }
-        
-        // Then insert the new match results
-        const { error: insertError } = await supabase
-          .from('match_results')
-          .insert(matchResults);
-        
-        if (insertError) {
-          // Handle various error cases including table not found (404) and PostgreSQL undefined table (42P01)
-          if (insertError.code === '42P01' || insertError.code === '404' || (insertError as any).status === 404) {
-            console.warn('match_results table does not exist. Using local state only.');
-          } else {
-            console.error('Error inserting match results:', insertError);
-          }
-        } else {
-          console.log('Match results saved successfully');
-        }
-      } catch (error) {
-        console.error('Error saving match results:', error);
-      }
+      // Save to localStorage
+      localStorage.setItem(`match_scores_${matchId}`, JSON.stringify(updatedScores));
+      console.log('Scores saved to local storage');
       
       // Exit edit mode after saving
       setEditMode(false);
@@ -428,6 +516,240 @@ const Scorecard: React.FC<ScorecardProps> = ({
     return scoresWithPoints;
   };
 
+  const renderScorecardTable = (nineType: 'front' | 'back') => {
+    const playersForNine = playersByNine[nineType];
+    const holesForNine = getAllHolesForNine(nineType);
+    
+    if (playersForNine.length === 0 || holesForNine.length === 0) return null;
+    
+    return (
+      <TableContainer component={Paper} sx={{ mb: 3, overflowX: 'auto' }}>
+        <Typography variant="h6" sx={{ p: 2, bgcolor: 'primary.main', color: 'white' }}>
+          {nineType === 'front' ? 'Front Nine (Holes 1-9)' : 'Back Nine (Holes 10-18)'}
+        </Typography>
+        <Table size="small" sx={{ minWidth: 650 }}>
+          <TableHead>
+            <TableRow>
+              <TableCell sx={{ minWidth: 100 }}>Player</TableCell>
+              <TableCell align="center" sx={{ minWidth: 60 }}>HCP</TableCell>
+              {holesForNine.map(hole => (
+                <TableCell key={`hole-${hole.number}`} align="center" sx={{ minWidth: 40 }}>
+                  {nineType === 'front' ? hole.number : (hole.number % 9 === 0 ? 9 : hole.number % 9)}
+                </TableCell>
+              ))}
+              <TableCell align="center" sx={{ minWidth: 50 }}>Total</TableCell>
+              <TableCell align="center" sx={{ minWidth: 50 }}>Net</TableCell>
+              <TableCell align="center" sx={{ minWidth: 50 }}>Pts</TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell>Par</TableCell>
+              <TableCell align="center"></TableCell>
+              {holesForNine.map(hole => (
+                <TableCell key={`par-${hole.number}`} align="center">
+                  {hole.par}
+                </TableCell>
+              ))}
+              <TableCell align="center">
+                {holesForNine.reduce((sum, hole) => sum + hole.par, 0)}
+              </TableCell>
+              <TableCell align="center"></TableCell>
+              <TableCell align="center"></TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell>Yardage</TableCell>
+              <TableCell align="center"></TableCell>
+              {holesForNine.map(hole => (
+                <TableCell key={`yardage-${hole.number}`} align="center">
+                  {hole.yardage}
+                </TableCell>
+              ))}
+              <TableCell align="center">
+                {holesForNine.reduce((sum, hole) => sum + hole.yardage, 0)}
+              </TableCell>
+              <TableCell align="center"></TableCell>
+              <TableCell align="center"></TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell>S.I.</TableCell>
+              <TableCell align="center"></TableCell>
+              {holesForNine.map(hole => (
+                <TableCell key={`si-${hole.number}`} align="center">
+                  {hole.strokeIndex}
+                </TableCell>
+              ))}
+              <TableCell align="center"></TableCell>
+              <TableCell align="center"></TableCell>
+              <TableCell align="center"></TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {playersForNine.map(player => {
+              const playerScore = matchScores.find(ms => ms.player_id === player.player_id) || {
+                gross_total: 0,
+                net_total: 0,
+                points_total: 0
+              };
+              
+              return (
+                <TableRow key={player.player_id}>
+                  <TableCell component="th" scope="row">
+                    <Tooltip title={`${player.team_name} - Rank ${player.rank}`}>
+                      <Typography variant="body2">{player.name}</Typography>
+                    </Tooltip>
+                  </TableCell>
+                  <TableCell align="center">{player.handicap}</TableCell>
+                  
+                  {holesForNine.map(hole => {
+                    const score = getScoreForPlayerAndHole(player.player_id, hole.number);
+                    const netScore = getNetScoreForPlayerAndHole(player, hole);
+                    const points = getPointsForPlayerAndHole(player.player_id, hole.number);
+                    const isEditing = editingScore && 
+                      editingScore.playerId === player.player_id && 
+                      editingScore.holeNumber === hole.number;
+                    
+                    return (
+                      <TableCell 
+                        key={`score-${player.player_id}-${hole.number}`} 
+                        align="center"
+                        onClick={() => editMode && handleScoreClick(player.player_id, hole.number, score === '' ? null : Number(score))}
+                        sx={{
+                          cursor: editMode ? 'pointer' : 'default',
+                          backgroundColor: isEditing ? 'rgba(0, 0, 0, 0.04)' : 'inherit',
+                          position: 'relative'
+                        }}
+                      >
+                        {isEditing ? (
+                          <TextField
+                            autoFocus
+                            variant="standard"
+                            type="number"
+                            value={editingScore.currentValue === null ? '' : editingScore.currentValue}
+                            onChange={(e) => {
+                              if (editingScore) {
+                                const value = e.target.value === '' ? null : parseInt(e.target.value, 10);
+                                setEditingScore({
+                                  ...editingScore,
+                                  currentValue: isNaN(value as number) ? null : value
+                                });
+                              }
+                            }}
+                            onBlur={saveCurrentScore}
+                            onKeyDown={handleKeyDown}
+                            InputProps={{
+                              disableUnderline: true,
+                              sx: { textAlign: 'center' }
+                            }}
+                            sx={{ width: '40px' }}
+                          />
+                        ) : (
+                          <>
+                            <Typography 
+                              variant="body2" 
+                              sx={{ 
+                                color: getScoreColor(score ? Number(score) : null, hole.par),
+                                fontWeight: 'medium'
+                              }}
+                            >
+                              {score}
+                            </Typography>
+                            {netScore !== null && (
+                              <Typography 
+                                variant="caption" 
+                                sx={{ 
+                                  display: 'block', 
+                                  color: 'text.secondary',
+                                  fontSize: '0.7rem'
+                                }}
+                              >
+                                {netScore}
+                              </Typography>
+                            )}
+                            {points && Number(points) > 0 && (
+                              <Typography 
+                                variant="caption" 
+                                sx={{ 
+                                  position: 'absolute', 
+                                  top: 2, 
+                                  right: 2, 
+                                  fontSize: '0.6rem',
+                                  color: 'primary.main',
+                                  fontWeight: 'bold'
+                                }}
+                              >
+                                {typeof points === 'number' ? points.toFixed(1) : points}
+                              </Typography>
+                            )}
+                          </>
+                        )}
+                      </TableCell>
+                    );
+                  })}
+                  
+                  <TableCell align="center">
+                    <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
+                      {playerScore.gross_total}
+                    </Typography>
+                  </TableCell>
+                  <TableCell align="center" sx={{ position: 'relative' }}>
+                    <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
+                      {playerScore.net_total}
+                    </Typography>
+                    {/* Show low net points in the same format as hole columns */}
+                    {playerScore.points_total >= 3 && (
+                      <Typography 
+                        variant="caption" 
+                        sx={{ 
+                          position: 'absolute', 
+                          top: 2, 
+                          right: 2, 
+                          fontSize: '0.6rem',
+                          color: 'primary.main',
+                          fontWeight: 'bold'
+                        }}
+                      >
+                        3.0
+                      </Typography>
+                    )}
+                    {playerScore.points_total === 1.5 && (
+                      <Typography 
+                        variant="caption" 
+                        sx={{ 
+                          position: 'absolute', 
+                          top: 2, 
+                          right: 2, 
+                          fontSize: '0.6rem',
+                          color: 'primary.main',
+                          fontWeight: 'bold'
+                        }}
+                      >
+                        1.5
+                      </Typography>
+                    )}
+                  </TableCell>
+                  <TableCell align="center">
+                    <Typography 
+                      variant="body2" 
+                      sx={{ 
+                        fontWeight: 'bold', 
+                        color: 'primary.main'
+                      }}
+                    >
+                      {playerScore.points_total > 0 && (
+                        <span style={{ color: 'blue' }}>
+                          {playerScore.points_total.toFixed(1)}
+                        </span>
+                      )}
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    );
+  };
+
   return (
     <Box sx={{ width: '100%', mb: 4 }}>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', mb: 2 }}>
@@ -440,198 +762,32 @@ const Scorecard: React.FC<ScorecardProps> = ({
         >
           {editMode ? "Save Scores" : "Edit Scores"}
         </Button>
+        
+        {!editMode && (
+          <Button
+            variant="contained"
+            color="primary"
+            startIcon={<SaveIcon />}
+            onClick={saveScores}
+            disabled={saving}
+            sx={{ ml: 2 }}
+          >
+            {saving ? 'Saving...' : 'Save to Local Storage'}
+          </Button>
+        )}
       </Box>
       
-      <TableContainer component={Paper} sx={{ mb: 3, overflowX: 'auto' }}>
-        <Table size="small" sx={{ minWidth: 650 }}>
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ minWidth: 100 }}>Player</TableCell>
-              <TableCell align="center" sx={{ minWidth: 60 }}>HCP</TableCell>
-              {holes.map(hole => (
-                <TableCell key={`hole-${hole.number}`} align="center" sx={{ minWidth: 40 }}>
-                  {hole.number}
-                </TableCell>
-              ))}
-              <TableCell align="center" sx={{ minWidth: 50 }}>Total</TableCell>
-              <TableCell align="center" sx={{ minWidth: 50 }}>Net</TableCell>
-              <TableCell align="center" sx={{ minWidth: 50 }}>Pts</TableCell>
-            </TableRow>
-            <TableRow>
-              <TableCell>Par</TableCell>
-              <TableCell align="center"></TableCell>
-              {holes.map(hole => (
-                <TableCell key={`par-${hole.number}`} align="center">
-                  {hole.par}
-                </TableCell>
-              ))}
-              <TableCell align="center">
-                {holes.reduce((sum, hole) => sum + hole.par, 0)}
-              </TableCell>
-              <TableCell align="center"></TableCell>
-              <TableCell align="center"></TableCell>
-            </TableRow>
-            <TableRow>
-              <TableCell>Yardage</TableCell>
-              <TableCell align="center"></TableCell>
-              {holes.map(hole => (
-                <TableCell key={`yardage-${hole.number}`} align="center">
-                  {hole.yardage}
-                </TableCell>
-              ))}
-              <TableCell align="center">
-                {holes.reduce((sum, hole) => sum + hole.yardage, 0)}
-              </TableCell>
-              <TableCell align="center"></TableCell>
-              <TableCell align="center"></TableCell>
-            </TableRow>
-            <TableRow>
-              <TableCell>S.I.</TableCell>
-              <TableCell align="center"></TableCell>
-              {holes.map(hole => (
-                <TableCell key={`si-${hole.number}`} align="center">
-                  {hole.strokeIndex}
-                </TableCell>
-              ))}
-              <TableCell align="center"></TableCell>
-              <TableCell align="center"></TableCell>
-              <TableCell align="center"></TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {players.map(player => {
-              const playerScore = matchScores.find(s => s.player_id === player.player_id) || {
-                gross_total: 0,
-                net_total: 0,
-                points_total: 0
-              };
-              
-              return (
-                <TableRow key={player.player_id}>
-                  <TableCell>{player.name}</TableCell>
-                  <TableCell align="center">{player.handicap}</TableCell>
-                  
-                  {holes.map(hole => {
-                    const strokesReceived = getPlayerStrokesReceived(player, hole);
-                    const grossScore = getScoreForPlayerAndHole(player.player_id, hole.number);
-                    const netScore = getNetScoreForPlayerAndHole(player, hole);
-                    const points = getPointsForPlayerAndHole(player.player_id, hole.number);
-                    
-                    const isEditing = editingScore && 
-                      editingScore.playerId === player.player_id && 
-                      editingScore.holeNumber === hole.number;
-                    
-                    return (
-                      <TableCell 
-                        key={`score-${player.player_id}-${hole.number}`}
-                        align="center"
-                        onClick={() => handleScoreClick(player.player_id, hole.number, grossScore === '' ? null : Number(grossScore))}
-                        sx={editMode && !isEditing ? { 
-                          cursor: 'pointer',
-                          '&:hover': { backgroundColor: 'rgba(0, 0, 0, 0.04)' },
-                          position: 'relative'
-                        } : { position: 'relative' }}
-                      >
-                        {isEditing ? (
-                          <TextField
-                            autoFocus
-                            variant="standard"
-                            value={editingScore.currentValue === null ? '' : editingScore.currentValue}
-                            onChange={(e) => handleScoreChange(e.target.value)}
-                            onBlur={saveCurrentScore}
-                            onKeyDown={handleKeyDown}
-                            inputProps={{ 
-                              style: { textAlign: 'center' },
-                              min: 1,
-                              max: 15
-                            }}
-                            sx={{ width: '40px' }}
-                          />
-                        ) : (
-                          <>
-                            <Typography
-                              variant="body2"
-                              sx={{
-                                color: hole.par && grossScore !== '' ? 
-                                  getScoreColor(Number(grossScore), hole.par) : 'inherit',
-                                fontWeight: strokesReceived > 0 ? 'bold' : 'normal'
-                              }}
-                            >
-                              {grossScore !== '' ? String(grossScore) : '-'}
-                            </Typography>
-                            {strokesReceived > 0 && (
-                              <Typography 
-                                variant="caption" 
-                                sx={{ 
-                                  color: 'green',
-                                  position: 'absolute',
-                                  top: 2,
-                                  right: 2,
-                                  fontSize: '0.7rem'
-                                }}
-                              >
-                                *
-                              </Typography>
-                            )}
-                            {points && (typeof points === 'string' ? points !== '' : true) && Number(points) > 0 && (
-                              <Typography 
-                                variant="caption" 
-                                sx={{ 
-                                  color: 'blue',
-                                  position: 'absolute',
-                                  bottom: 2,
-                                  right: 2,
-                                  fontSize: '0.7rem'
-                                }}
-                              >
-                                {points}
-                              </Typography>
-                            )}
-                          </>
-                        )}
-                      </TableCell>
-                    );
-                  })}
-                  
-                  <TableCell align="center" sx={{ fontWeight: 'bold' }}>
-                    {playerScore.gross_total || '-'}
-                  </TableCell>
-                  <TableCell align="center" sx={{ fontWeight: 'bold', position: 'relative' }}>
-                    {playerScore.net_total || '-'}
-                    {(() => {
-                      const netWinner = getOverallNetWinner();
-                      if (netWinner && netWinner.playerIds.includes(player.player_id)) {
-                        return (
-                          <Typography 
-                            variant="caption" 
-                            sx={{ 
-                              color: 'blue',
-                              position: 'absolute',
-                              bottom: 2,
-                              right: 2,
-                              fontSize: '0.7rem'
-                            }}
-                          >
-                            {netWinner.points}
-                          </Typography>
-                        );
-                      }
-                      return null;
-                    })()}
-                  </TableCell>
-                  <TableCell align="center" sx={{ fontWeight: 'bold' }}>
-                    {playerScore.points_total || '-'}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      {/* Render Front Nine Scorecard if there are players playing the front nine */}
+      {renderScorecardTable('front')}
       
-      <Typography variant="body2" color="text.secondary">
-        * Indicates holes where player receives a stroke based on handicap
-      </Typography>
+      {/* Render Back Nine Scorecard if there are players playing the back nine */}
+      {renderScorecardTable('back')}
+      
+      {saving && (
+        <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
+          <CircularProgress size={24} />
+        </Box>
+      )}
     </Box>
   );
 };

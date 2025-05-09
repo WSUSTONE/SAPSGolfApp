@@ -8,7 +8,12 @@ import {
   CircularProgress,
   Alert,
   Tabs,
-  Tab
+  Tab,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { supabase } from '../utils/supabaseClient';
@@ -54,8 +59,24 @@ const MatchScorecard: React.FC = () => {
   const [scores, setScores] = useState<Score[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [tabValue, setTabValue] = useState(0);
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
+  const [scoresToConfirm, setScoresToConfirm] = useState<Score[]>([]);
+  const [savingScores, setSavingScores] = useState(false);
 
   useEffect(() => {
+    // Check if we have scores in localStorage
+    if (id) {
+      const savedScores = localStorage.getItem(`match_scores_${id}`);
+      if (savedScores) {
+        try {
+          const parsedScores = JSON.parse(savedScores);
+          setScores(parsedScores);
+        } catch (error) {
+          console.error('Error parsing saved scores:', error);
+        }
+      }
+    }
+    
     const fetchMatchData = async () => {
       setLoading(true);
       setError(null);
@@ -188,44 +209,146 @@ const MatchScorecard: React.FC = () => {
         
         setPlayers(playerMatches);
         
+        // Fetch player_matches to get nine_played information for each player
+        const { data: playerMatchesData, error: playerMatchesError } = await supabase
+          .from('player_matches')
+          .select('*')
+          .eq('match_id', id);
+        
+        if (playerMatchesError) {
+          console.error('Error fetching player_matches:', playerMatchesError);
+        }
+        
+        // This block is replaced by the code below
+        
+        // Since course_data now has the correct course names and course_id, we can query directly
+        console.log('Fetching course data for:', matchData.course);
+        
+        // First, collect all tee_ids used by players in this match
+        const teeIds = new Set<string>();
+        
+        if (playerMatchesData && playerMatchesData.length > 0) {
+          playerMatchesData.forEach(pm => {
+            if (pm.tee_id) teeIds.add(pm.tee_id);
+          });
+        }
+        
+        console.log('Tee IDs used in this match:', Array.from(teeIds));
+        
+        // Fetch course data using course name and filtering by the tee_ids used
+        let query = supabase
+          .from('course_data')
+          .select('*, tee:tee_id(id, name, color, slope, rating)')
+          .eq('course', matchData.course);
+          
+        // If we have tee IDs, filter by them
+        if (teeIds.size > 0) {
+          query = query.in('tee_id', Array.from(teeIds));
+        }
+        
+        // Execute the query
+        const { data: courseData, error: courseError } = await query.order('hole_number');
+        
+        if (courseError) {
+          console.error('Error fetching course data:', courseError);
+        }
+        
+        console.log('Course data received:', courseData);
+        
         // Create holes based on course data
-        // For now, we'll create a default 9-hole course
-        // In a real app, you would fetch this from a courses table
         const courseHoles: Hole[] = [];
         
-        // Determine if we're playing front or back 9
-        const isBack9 = matchData.is_back_nine || false;
-        const startHole = isBack9 ? 10 : 1;
+        // Determine which 9 holes each player is playing based on their rank and the week number
+        // Week 1: Blue Course (1-3 Front, 4-6 Back)
+        // Week 2: Green Course (1-3 Front, 4-6 Back)
+        // Week 3: Blue Course (1-3 Back, 4-6 Front)
+        // Week 4: Green Course (1-3 Back, 4-6 Front)
+        const isOddCourseRotation = Math.floor((matchData.week_number - 1) / 2) % 2 === 0;
         
-        for (let i = 0; i < 9; i++) {
-          const holeNumber = startHole + i;
-          courseHoles.push({
-            number: holeNumber,
-            par: 4, // Default par, would come from course data
-            yardage: 400, // Default yardage, would come from course data
-            strokeIndex: ((holeNumber - 1) % 18) + 1 // Simple stroke index calculation
+        // If we have player_matches data, use that to determine which 9 each player is playing
+        // Otherwise, calculate it based on player rank and week number
+        const playerNineMap = new Map<string, 'front' | 'back'>();
+        
+        if (playerMatchesData && playerMatchesData.length > 0) {
+          // Use the nine_played field from player_matches
+          playerMatchesData.forEach(pm => {
+            playerNineMap.set(pm.player_id, pm.nine_played);
           });
+        } else {
+          // Calculate which 9 each player plays based on rank and week number
+          playerMatches.forEach(player => {
+            const playFront9 = (player.rank <= 3 && isOddCourseRotation) || (player.rank > 3 && !isOddCourseRotation);
+            playerNineMap.set(player.player_id, playFront9 ? 'front' : 'back');
+          });
+        }
+        
+        console.log(`Match ${id} week ${matchData.week_number} - Players playing different 9s based on rank`);
+        
+        // If we have course data, use it to create the holes
+        if (courseData && courseData.length > 0) {
+          // Get all holes for the course - we'll filter them per player in the Scorecard component
+          const relevantHoles = courseData;
+          
+          relevantHoles.forEach(hole => {
+            courseHoles.push({
+              number: hole.hole_number,
+              par: hole.par,
+              yardage: hole.yardage,
+              strokeIndex: hole.stroke_index
+            });
+          });
+        } else {
+          // If we don't have course data, create default holes for both front and back 9
+          // We'll create all 18 holes and let the Scorecard component filter them
+          
+          // Create all 18 holes with default values
+          for (let i = 1; i <= 18; i++) {
+            courseHoles.push({
+              number: i,
+              par: 4, // Default par
+              yardage: 400, // Default yardage
+              strokeIndex: ((i - 1) % 18) + 1 // Simple stroke index calculation
+            });
+          }
         }
         
         setHoles(courseHoles);
         
-        // Fetch scores from match_scores table
-        try {
-          const { data: scoresData, error: scoresError } = await supabase
-            .from('match_scores')
-            .select('*')
-            .eq('match_id', id);
-          
-          if (scoresError && scoresError.code !== '42P01' && scoresError.code !== '404' && (scoresError as any).status !== 404) {
-            console.error('Error fetching scores:', scoresError);
+        // Set the nine_played field for each player based on the playerNineMap
+        const updatedPlayers = playerMatches.map(player => ({
+          ...player,
+          nine_played: playerNineMap.get(player.player_id) || 'front'
+        }));
+        
+        // Update the players state with the nine_played information
+        setPlayers(updatedPlayers);
+        
+        // We don't need to fetch scores from match_scores table anymore
+        // Instead, we'll use the data from player_matches
+        
+        // Check if we have scores in localStorage
+        if (id) {
+          const savedScores = localStorage.getItem(`match_scores_${id}`);
+          if (savedScores) {
+            try {
+              const parsedScores = JSON.parse(savedScores);
+              setScores(parsedScores);
+            } catch (error) {
+              console.error('Error parsing saved scores:', error);
+              // Initialize with an empty scores array if there's an error
+              setScores([]);
+            }
+          } else {
+            // Initialize with an empty scores array
+            setScores([]);
           }
-          
-          setScores(scoresData || []);
-        } catch (error) {
-          console.error('Error fetching scores:', error);
-          // Continue with empty scores array
+        } else {
+          // Initialize with an empty scores array
           setScores([]);
         }
+        
+        // If we need to display any score data, we can use the gross_score and net_score
+        // fields from the player_matches table that we've already fetched
       } catch (error: any) {
         console.error('Error fetching match data:', error);
         setError(error.message || 'Failed to load match data');
@@ -249,6 +372,75 @@ const MatchScorecard: React.FC = () => {
 
   const handleScoresChange = (updatedScores: Score[]) => {
     setScores(updatedScores);
+    
+    // Save scores to localStorage
+    if (id) {
+      localStorage.setItem(`match_scores_${id}`, JSON.stringify(updatedScores));
+    }
+  };
+  
+  const handleConfirmScores = (scoresToSave: Score[]) => {
+    setScoresToConfirm(scoresToSave);
+    setConfirmDialogOpen(true);
+  };
+  
+  const handleConfirmationClose = () => {
+    setConfirmDialogOpen(false);
+  };
+  
+  const handleConfirmationConfirm = async () => {
+    setSavingScores(true);
+    try {
+      // Calculate match results for each player
+      const playerResults = players.map(player => {
+        const playerScores = scoresToConfirm.filter(s => s.player_id === player.player_id);
+        const grossTotal = playerScores.reduce((sum, score) => sum + (score.gross_score || 0), 0);
+        const netTotal = playerScores.reduce((sum, score) => sum + (score.net_score || 0), 0);
+        const pointsTotal = playerScores.reduce((sum, score) => sum + (score.points || 0), 0);
+        
+        return {
+          gross_score: grossTotal,
+          net_score: netTotal,
+          points: pointsTotal
+        };
+      });
+      
+      // Update player_matches with the final scores
+      for (let i = 0; i < players.length; i++) {
+        const player = players[i];
+        const results = playerResults[i];
+        
+        const { error } = await supabase
+          .from('player_matches')
+          .update({
+            gross_score: results.gross_score,
+            net_score: results.net_score,
+            points: results.points
+          })
+          .eq('match_id', id)
+          .eq('player_id', player.player_id);
+          
+        if (error) {
+          console.error(`Error updating player_match for player ${player.name}:`, error);
+        }
+      }
+      
+      // Clear the confirmation dialog
+      setConfirmDialogOpen(false);
+      
+      // Show success message
+      alert('Scores saved successfully!');
+      
+      // Clear local storage for this match
+      if (id) {
+        localStorage.removeItem(`match_scores_${id}`);
+      }
+    } catch (error) {
+      console.error('Error saving confirmed scores:', error);
+      alert('Error saving scores. Please try again.');
+    } finally {
+      setSavingScores(false);
+    }
   };
 
   const handleNavigateToScorecard = () => {
@@ -344,11 +536,19 @@ const MatchScorecard: React.FC = () => {
       </Paper>
 
       <Paper elevation={2}>
-        <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+        <Box sx={{ borderBottom: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center', pr: 2 }}>
           <Tabs value={tabValue} onChange={handleTabChange} aria-label="match scorecard tabs">
             <Tab label="Scorecard" id="match-scorecard-tab-0" aria-controls="match-scorecard-tabpanel-0" />
             <Tab label="Hole by Hole" id="match-scorecard-tab-1" aria-controls="match-scorecard-tabpanel-1" />
           </Tabs>
+          <Button 
+            variant="contained" 
+            color="primary" 
+            onClick={() => handleConfirmScores(scores)}
+            disabled={scores.length === 0 || savingScores}
+          >
+            {savingScores ? 'Saving...' : 'Confirm Scorecard'}
+          </Button>
         </Box>
 
         <TabPanel value={tabValue} index={0}>
@@ -372,6 +572,36 @@ const MatchScorecard: React.FC = () => {
           />
         </TabPanel>
       </Paper>
+      {/* Confirmation Dialog */}
+      <Dialog
+        open={confirmDialogOpen}
+        onClose={handleConfirmationClose}
+        aria-labelledby="confirm-scorecard-dialog-title"
+        aria-describedby="confirm-scorecard-dialog-description"
+      >
+        <DialogTitle id="confirm-scorecard-dialog-title">
+          Confirm Scorecard
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText id="confirm-scorecard-dialog-description">
+            By confirming this scorecard, you attest that all scores are correct and final. 
+            This data will be saved to the database and used for official match results.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleConfirmationClose} color="primary">
+            Cancel
+          </Button>
+          <Button 
+            onClick={handleConfirmationConfirm} 
+            color="primary" 
+            variant="contained"
+            disabled={savingScores}
+          >
+            {savingScores ? 'Saving...' : 'Confirm'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

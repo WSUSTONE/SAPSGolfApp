@@ -15,9 +15,13 @@ import {
   Select,
   FormControl,
   InputLabel,
-  FormHelperText
+  FormHelperText,
+  TextField,
+  Checkbox,
+  FormControlLabel,
+  Divider
 } from '@mui/material';
-import { generateTestData, simulateMatchResults } from '../../utils/generateTestData';
+import { generateTestData, simulateMatchResults, generateTeams, generateTestPlayers } from '../../utils/generateTestData';
 import { resetSeason } from '../../utils/resetSeason';
 import { supabase } from '../../utils/supabaseClient';
 
@@ -26,13 +30,29 @@ interface TestDataToolsProps {
 }
 
 const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification }) => {
+  // State for operations
   const [generating, setGenerating] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [generatingTeams, setGeneratingTeams] = useState(false);
+  const [generatingPlayers, setGeneratingPlayers] = useState(false);
+  
+  // Result state
   const [testResult, setTestResult] = useState<{ success?: boolean; message?: string; error?: any } | null>(null);
+  
+  // Season state
   const [seasons, setSeasons] = useState<any[]>([]);
   const [selectedSeason, setSelectedSeason] = useState<string>('');
+  
+  // Dialog states
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
+  const [teamDialogOpen, setTeamDialogOpen] = useState(false);
+  const [playerDialogOpen, setPlayerDialogOpen] = useState(false);
+  
+  // Form states
+  const [teamCount, setTeamCount] = useState<number>(4);
+  const [autoGeneratePlayers, setAutoGeneratePlayers] = useState<boolean>(true);
+  const [playerCount, setPlayerCount] = useState<number>(10);
 
   const handleGenerateTestData = async () => {
     setGenerating(true);
@@ -55,6 +75,56 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification }) => {
       });
     } finally {
       setGenerating(false);
+    }
+  };
+  
+  const handleGenerateTeams = async () => {
+    setGeneratingTeams(true);
+    setTestResult(null);
+    setTeamDialogOpen(false);
+    
+    try {
+      const result = await generateTeams(teamCount, autoGeneratePlayers);
+      setTestResult({ success: result.success, message: result.message });
+      setNotification({
+        show: true,
+        message: result.message,
+        severity: 'success'
+      });
+    } catch (error: any) {
+      setTestResult({ success: false, message: 'Failed to generate teams', error });
+      setNotification({
+        show: true,
+        message: error.message || 'Failed to generate teams',
+        severity: 'error'
+      });
+    } finally {
+      setGeneratingTeams(false);
+    }
+  };
+  
+  const handleGeneratePlayers = async () => {
+    setGeneratingPlayers(true);
+    setTestResult(null);
+    setPlayerDialogOpen(false);
+    
+    try {
+      const result = await generateTestPlayers(playerCount);
+      setTestResult({ success: result.success, message: result.message });
+      setNotification({
+        show: true,
+        message: result.message,
+        severity: 'success'
+      });
+    } catch (error: any) {
+      setTestResult({ success: false, message: 'Failed to generate players', error });
+      setNotification({
+        show: true,
+        message: error.message || 'Failed to generate players',
+        severity: 'error'
+      });
+    } finally {
+      setGeneratingPlayers(false);
     }
   };
 
@@ -143,15 +213,37 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification }) => {
           These tools help you quickly populate the database with test data for development and testing purposes.
         </Typography>
       </Box>
+      
+      {/* Team and Player Generation */}
+      <Typography variant="subtitle1" gutterBottom sx={{ mt: 3 }}>
+        Team & Player Management
+      </Typography>
       <Stack direction="row" spacing={2} sx={{ mb: 2 }}>
         <Button
           variant="contained"
           color="primary"
-          onClick={handleGenerateTestData}
-          disabled={generating}
+          onClick={() => setTeamDialogOpen(true)}
+          disabled={generatingTeams}
         >
-          {generating ? <CircularProgress size={24} /> : 'Generate Test Data'}
+          {generatingTeams ? <CircularProgress size={24} /> : 'Generate Teams'}
         </Button>
+        <Button
+          variant="contained"
+          color="primary"
+          onClick={() => setPlayerDialogOpen(true)}
+          disabled={generatingPlayers}
+        >
+          {generatingPlayers ? <CircularProgress size={24} /> : 'Add Test Players'}
+        </Button>
+      </Stack>
+      
+      <Divider sx={{ my: 2 }} />
+      
+      {/* Match Management */}
+      <Typography variant="subtitle1" gutterBottom>
+        Match Management
+      </Typography>
+      <Stack direction="row" spacing={2} sx={{ mb: 2 }}>
         <Button
           variant="contained"
           color="secondary"
@@ -170,6 +262,24 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification }) => {
         </Button>
       </Stack>
       
+      <Divider sx={{ my: 2 }} />
+      
+      {/* Legacy Button */}
+      <Typography variant="subtitle1" gutterBottom>
+        Legacy Tools
+      </Typography>
+      <Stack direction="row" spacing={2} sx={{ mb: 2 }}>
+        <Button
+          variant="outlined"
+          color="primary"
+          onClick={handleGenerateTestData}
+          disabled={generating}
+          size="small"
+        >
+          {generating ? <CircularProgress size={20} /> : 'Generate All Test Data (Legacy)'}
+        </Button>
+      </Stack>
+      
       {testResult && (
         <Box sx={{ mt: 2 }}>
           <Alert severity={testResult.success ? 'success' : 'error'}>
@@ -185,6 +295,85 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification }) => {
         </Box>
       )}
       
+      {/* Generate Teams Dialog */}
+      <Dialog open={teamDialogOpen} onClose={() => setTeamDialogOpen(false)}>
+        <DialogTitle>Generate Teams</DialogTitle>
+        <DialogContent>
+          <Typography paragraph sx={{ mb: 2 }}>
+            This will create new teams for the current season and assign players to them. If there is no active season, a new one will be created.
+          </Typography>
+          <Box sx={{ mt: 3 }}>
+            <TextField
+              label="Number of Teams"
+              type="number"
+              fullWidth
+              value={teamCount}
+              onChange={(e) => setTeamCount(Math.max(2, Math.min(18, parseInt(e.target.value) || 4)))}
+              inputProps={{ min: 2, max: 18 }}
+              helperText="Enter a number between 2 and 18"
+              margin="normal"
+            />
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={autoGeneratePlayers}
+                  onChange={(e) => setAutoGeneratePlayers(e.target.checked)}
+                />
+              }
+              label="Auto-generate players if needed"
+              sx={{ mt: 2 }}
+            />
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              If checked, test players will be automatically generated if there aren't enough players in the database.
+            </Typography>
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setTeamDialogOpen(false)}>Cancel</Button>
+          <Button 
+            onClick={handleGenerateTeams} 
+            color="primary" 
+            variant="contained"
+            disabled={generatingTeams}
+          >
+            {generatingTeams ? <CircularProgress size={20} /> : 'Generate Teams'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Generate Players Dialog */}
+      <Dialog open={playerDialogOpen} onClose={() => setPlayerDialogOpen(false)}>
+        <DialogTitle>Add Test Players</DialogTitle>
+        <DialogContent>
+          <Typography paragraph sx={{ mb: 2 }}>
+            This will create new test players with random data. These players will be marked with "[test]" in their names.
+          </Typography>
+          <Box sx={{ mt: 3 }}>
+            <TextField
+              label="Number of Players"
+              type="number"
+              fullWidth
+              value={playerCount}
+              onChange={(e) => setPlayerCount(Math.max(1, Math.min(50, parseInt(e.target.value) || 10)))}
+              inputProps={{ min: 1, max: 50 }}
+              helperText="Enter a number between 1 and 50"
+              margin="normal"
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPlayerDialogOpen(false)}>Cancel</Button>
+          <Button 
+            onClick={handleGeneratePlayers} 
+            color="primary" 
+            variant="contained"
+            disabled={generatingPlayers}
+          >
+            {generatingPlayers ? <CircularProgress size={20} /> : 'Add Test Players'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       {/* Reset Season Dialog */}
       <Dialog open={resetDialogOpen} onClose={() => setResetDialogOpen(false)}>
         <DialogTitle>Reset Season</DialogTitle>

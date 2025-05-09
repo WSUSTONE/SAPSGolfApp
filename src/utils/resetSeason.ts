@@ -34,15 +34,7 @@ export const resetSeason = async (seasonId?: string) => {
     const matchIds = matches.map(match => match.id);
     
     // Start a transaction to delete all related data
-    // 1. Delete match_results
-    const { error: resultsError } = await supabase
-      .from('match_results')
-      .delete()
-      .in('match_id', matchIds);
-    
-    if (resultsError) throw resultsError;
-    
-    // 2. Delete player_matches
+    // Delete player_matches (the only table with match data)
     const { error: playerMatchesError } = await supabase
       .from('player_matches')
       .delete()
@@ -58,8 +50,8 @@ export const resetSeason = async (seasonId?: string) => {
     
     if (matchUpdateError) throw matchUpdateError;
     
-    // Note: We previously had match_scores table, but it's been replaced by match_results
-    // which we've already deleted above
+    // Note: We previously had match_scores and match_results tables, but these have been
+    // consolidated into the player_matches table which we've already deleted above
     
     return { 
       success: true, 
