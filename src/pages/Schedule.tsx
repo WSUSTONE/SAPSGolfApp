@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Typography,
   Box,
@@ -27,6 +28,7 @@ import { supabase } from '../utils/supabaseClient';
 import { useAuth } from '../contexts/AuthContext';
 
 const Schedule = () => {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [seasons, setSeasons] = useState<any[]>([]);
@@ -225,15 +227,18 @@ const Schedule = () => {
         return {
           id: match.id,
           date: match.date,
-          week: match.week_number,
-          team1_id: match.home_team_id,
-          team2_id: match.away_team_id,
-          team1: team1,
-          team2: team2,
+          week_number: match.week_number,
+          home_team_id: match.home_team_id,
+          away_team_id: match.away_team_id,
           home_team: match.home_team,
           away_team: match.away_team,
           course: courseObj,
-          status: match.status || 'scheduled'
+          status: match.status || 'scheduled',
+          // Keep these for backward compatibility
+          team1_id: match.home_team_id,
+          team2_id: match.away_team_id,
+          team1: team1,
+          team2: team2
         };
       }) || [];
 
@@ -344,9 +349,11 @@ const Schedule = () => {
                   {week.matches.map((match: any) => (
                     <TableRow 
                       key={match.id}
+                      onClick={() => navigate(`/matches/${match.id}`)}
                       sx={{ 
                         bgcolor: isPlayerTeamMatch(match) ? 'rgba(25, 118, 210, 0.08)' : 'inherit',
-                        '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.04)' }
+                        '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.04)' },
+                        cursor: 'pointer'
                       }}
                     >
                       <TableCell>
@@ -361,7 +368,7 @@ const Schedule = () => {
                               color: match.home_team_id === playerTeam?.id ? 'primary.main' : 'inherit'
                             }}
                           >
-                            {match.team1?.name || `Team ${match.team1_id?.substring(0, 8)}`}
+                            {match.home_team?.name || `Team ${match.home_team_id?.substring(0, 8)}`}
                           </Typography>
                           <Typography variant="body2" sx={{ mx: 1 }}>vs</Typography>
                           <Typography 
@@ -371,7 +378,7 @@ const Schedule = () => {
                               color: match.away_team_id === playerTeam?.id ? 'primary.main' : 'inherit'
                             }}
                           >
-                            {match.team2?.name || `Team ${match.team2_id?.substring(0, 8)}`}
+                            {match.away_team?.name || `Team ${match.away_team_id?.substring(0, 8)}`}
                           </Typography>
                         </Box>
                       </TableCell>

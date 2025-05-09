@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Typography,
   Box,
@@ -6,9 +6,20 @@ import {
   Paper,
   Alert,
   CircularProgress,
-  Stack
+  Stack,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  MenuItem,
+  Select,
+  FormControl,
+  InputLabel,
+  FormHelperText
 } from '@mui/material';
 import { generateTestData, simulateMatchResults } from '../../utils/generateTestData';
+import { resetSeason } from '../../utils/resetSeason';
+import { supabase } from '../../utils/supabaseClient';
 
 interface TestDataToolsProps {
   setNotification: (notification: { show: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }) => void;
@@ -17,7 +28,11 @@ interface TestDataToolsProps {
 const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification }) => {
   const [generating, setGenerating] = useState(false);
   const [simulating, setSimulating] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [testResult, setTestResult] = useState<{ success?: boolean; message?: string; error?: any } | null>(null);
+  const [seasons, setSeasons] = useState<any[]>([]);
+  const [selectedSeason, setSelectedSeason] = useState<string>('');
+  const [resetDialogOpen, setResetDialogOpen] = useState(false);
 
   const handleGenerateTestData = async () => {
     setGenerating(true);
@@ -67,6 +82,57 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification }) => {
     }
   };
 
+  const handleResetSeason = async () => {
+    setResetting(true);
+    setTestResult(null);
+    
+    try {
+      const result = await resetSeason(selectedSeason || undefined);
+      setTestResult({ success: result.success, message: result.message });
+      setNotification({
+        show: true,
+        message: result.message,
+        severity: result.success ? 'success' : 'error'
+      });
+    } catch (error: any) {
+      setTestResult({ success: false, message: 'Failed to reset season', error });
+      setNotification({
+        show: true,
+        message: error.message || 'Failed to reset season',
+        severity: 'error'
+      });
+    } finally {
+      setResetting(false);
+      setResetDialogOpen(false);
+    }
+  };
+
+  useEffect(() => {
+    const fetchSeasons = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('seasons')
+          .select('id, name, is_active')
+          .order('start_date', { ascending: false });
+        
+        if (error) throw error;
+        setSeasons(data || []);
+        
+        // Set the active season as default selected
+        const activeSeason = data?.find(season => season.is_active);
+        if (activeSeason) {
+          setSelectedSeason(activeSeason.id);
+        } else if (data && data.length > 0) {
+          setSelectedSeason(data[0].id);
+        }
+      } catch (error) {
+        console.error('Error fetching seasons:', error);
+      }
+    };
+    
+    fetchSeasons();
+  }, []);
+
   return (
     <Paper sx={{ p: 2, mb: 2, backgroundColor: '#f5f5f5' }}>
       <Typography variant="h6" gutterBottom>
@@ -94,6 +160,14 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification }) => {
         >
           {simulating ? <CircularProgress size={24} /> : 'Simulate Match Results'}
         </Button>
+        <Button
+          variant="contained"
+          color="warning"
+          onClick={() => setResetDialogOpen(true)}
+          disabled={resetting || seasons.length === 0}
+        >
+          {resetting ? <CircularProgress size={24} /> : 'Reset Season'}
+        </Button>
       </Stack>
       
       {testResult && (
@@ -110,6 +184,46 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification }) => {
           )}
         </Box>
       )}
+      
+      {/* Reset Season Dialog */}
+      <Dialog open={resetDialogOpen} onClose={() => setResetDialogOpen(false)}>
+        <DialogTitle>Reset Season</DialogTitle>
+        <DialogContent>
+          <Typography paragraph sx={{ mb: 2 }}>
+            This will reset all match data for the selected season while keeping teams intact. All match results, scores, and points will be deleted, and matches will be reset to 'scheduled' status.
+          </Typography>
+          <Typography variant="body2" color="error" paragraph>
+            Warning: This action cannot be undone. Make sure you have a backup if needed.
+          </Typography>
+          <FormControl fullWidth sx={{ mt: 2 }}>
+            <InputLabel id="season-select-label">Season</InputLabel>
+            <Select
+              labelId="season-select-label"
+              value={selectedSeason}
+              label="Season"
+              onChange={(e) => setSelectedSeason(e.target.value)}
+            >
+              {seasons.map((season) => (
+                <MenuItem key={season.id} value={season.id}>
+                  {season.name}{season.is_active ? ' (Active)' : ''}
+                </MenuItem>
+              ))}
+            </Select>
+            <FormHelperText>Select the season to reset</FormHelperText>
+          </FormControl>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setResetDialogOpen(false)}>Cancel</Button>
+          <Button 
+            onClick={handleResetSeason} 
+            color="warning" 
+            variant="contained"
+            disabled={!selectedSeason || resetting}
+          >
+            {resetting ? <CircularProgress size={20} /> : 'Reset Season'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Paper>
   );
 };

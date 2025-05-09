@@ -502,25 +502,97 @@ export const simulateMatchResults = async (weekNumber?: number) => {
         const homePlayer = homeTeamPlayers![i];
         const awayPlayer = awayTeamPlayers![i];
         
-        // Simulate scores
-        const homeGrossScore = Math.floor(Math.random() * 15) + 36; // 36-50
-        const awayGrossScore = Math.floor(Math.random() * 15) + 36; // 36-50
+        // Simulate hole-by-hole scores for 9 holes
+        const holes = Array.from({ length: 9 }, (_, i) => ({
+          number: i + 1,
+          par: 4, // Default par 4 for all holes
+          yardage: 350 + Math.floor(Math.random() * 100), // Random yardage between 350-450
+          strokeIndex: i + 1 // Stroke index matches hole number for simplicity
+        }));
         
-        // Calculate net scores based on player index (handicap)
-        const homeNetScore = Math.max(0, homeGrossScore - Math.floor(homePlayer.players.index / 2));
-        const awayNetScore = Math.max(0, awayGrossScore - Math.floor(awayPlayer.players.index / 2));
+        // Calculate handicap for each player (for 9 holes)
+        const homeHandicap = Math.floor(homePlayer.players.index / 2);
+        const awayHandicap = Math.floor(awayPlayer.players.index / 2);
         
-        // Determine points (winner gets 1 point, tie is 0.5 each)
-        let homePoints = 0;
-        let awayPoints = 0;
+        // Generate hole-by-hole scores
+        const homeHoleScores: any[] = [];
+        const awayHoleScores: any[] = [];
+        let homeGrossTotal = 0;
+        let awayGrossTotal = 0;
+        let homeNetTotal = 0;
+        let awayNetTotal = 0;
+        let homeHolePoints = 0;
+        let awayHolePoints = 0;
         
-        if (homeNetScore < awayNetScore) {
-          homePoints = 1;
-        } else if (awayNetScore < homeNetScore) {
-          awayPoints = 1;
+        // Simulate scores for each hole and calculate points
+        for (const hole of holes) {
+          // Generate random gross scores for the hole (3-7 over par)
+          const homeGross = hole.par + Math.floor(Math.random() * 5) + 3;
+          const awayGross = hole.par + Math.floor(Math.random() * 5) + 3;
+          
+          // Calculate strokes received for this hole
+          const homeStrokesReceived = homeHandicap >= hole.strokeIndex ? 1 : 0;
+          const awayStrokesReceived = awayHandicap >= hole.strokeIndex ? 1 : 0;
+          
+          // Calculate net scores
+          const homeNet = homeGross - homeStrokesReceived;
+          const awayNet = awayGross - awayStrokesReceived;
+          
+          // Track totals
+          homeGrossTotal += homeGross;
+          awayGrossTotal += awayGross;
+          homeNetTotal += homeNet;
+          awayNetTotal += awayNet;
+          
+          // Determine points for this hole (1 point per hole, 0.5 each for ties)
+          if (homeNet < awayNet) {
+            homeHolePoints += 1;
+          } else if (awayNet < homeNet) {
+            awayHolePoints += 1;
+          } else {
+            homeHolePoints += 0.5;
+            awayHolePoints += 0.5;
+          }
+          
+          // Store the hole scores
+          homeHoleScores.push({
+            hole_number: hole.number,
+            gross_score: homeGross,
+            net_score: homeNet,
+            strokes_received: homeStrokesReceived
+          });
+          
+          awayHoleScores.push({
+            hole_number: hole.number,
+            gross_score: awayGross,
+            net_score: awayNet,
+            strokes_received: awayStrokesReceived
+          });
+        }
+        
+        // Calculate overall low net points (3 points, or 1.5 each for ties)
+        let homeOverallPoints = 0;
+        let awayOverallPoints = 0;
+        
+        if (homeNetTotal < awayNetTotal) {
+          homeOverallPoints = 3;
+        } else if (awayNetTotal < homeNetTotal) {
+          awayOverallPoints = 3;
         } else {
-          homePoints = 0.5;
-          awayPoints = 0.5;
+          homeOverallPoints = 1.5;
+          awayOverallPoints = 1.5;
+        }
+        
+        // Calculate total points (hole points + overall points)
+        let homePoints = homeHolePoints + homeOverallPoints;
+        let awayPoints = awayHolePoints + awayOverallPoints;
+        
+        // Ensure total points equals 12
+        if (homePoints + awayPoints !== 12) {
+          console.warn(`Total points (${homePoints + awayPoints}) does not equal 12. Adjusting...`);
+          const adjustment = (12 - (homePoints + awayPoints)) / 2;
+          homePoints += adjustment;
+          awayPoints += adjustment;
         }
         
         // Add home player match
@@ -530,8 +602,8 @@ export const simulateMatchResults = async (weekNumber?: number) => {
           player_id: homePlayer.player_id,
           opponent_id: awayPlayer.player_id,
           points: homePoints,
-          gross_score: homeGrossScore,
-          net_score: homeNetScore
+          gross_score: homeGrossTotal,
+          net_score: homeNetTotal
         });
         
         // Add away player match
@@ -541,8 +613,8 @@ export const simulateMatchResults = async (weekNumber?: number) => {
           player_id: awayPlayer.player_id,
           opponent_id: homePlayer.player_id,
           points: awayPoints,
-          gross_score: awayGrossScore,
-          net_score: awayNetScore
+          gross_score: awayGrossTotal,
+          net_score: awayNetTotal
         });
       }
       

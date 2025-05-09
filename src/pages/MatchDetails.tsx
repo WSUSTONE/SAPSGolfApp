@@ -17,11 +17,14 @@ import {
   Card,
   CardContent,
   Avatar,
-  Alert
+  Alert,
+  Grid
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
-  Person as PersonIcon
+  Person as PersonIcon,
+  Edit as EditIcon,
+  Score as ScoreIcon
 } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { supabase } from '../utils/supabaseClient';
@@ -136,34 +139,161 @@ const MatchDetails: React.FC = () => {
       );
     }
     
+    // Group player matches by rank to create head-to-head matchups
+    const matchupsByRank: Record<number, any[]> = {};
+    
+    // First, organize players by rank and team
+    homeTeamPlayers.forEach(player => {
+      if (!matchupsByRank[player.rank]) {
+        matchupsByRank[player.rank] = [];
+      }
+      const matchResult = playerMatches.find(pm => pm.player_id === player.player_id);
+      if (matchResult) {
+        matchupsByRank[player.rank].push({
+          ...matchResult,
+          team: match.home_team.name,
+          isHomeTeam: true
+        });
+      }
+    });
+    
+    awayTeamPlayers.forEach(player => {
+      if (!matchupsByRank[player.rank]) {
+        matchupsByRank[player.rank] = [];
+      }
+      const matchResult = playerMatches.find(pm => pm.player_id === player.player_id);
+      if (matchResult) {
+        matchupsByRank[player.rank].push({
+          ...matchResult,
+          team: match.away_team.name,
+          isHomeTeam: false
+        });
+      }
+    });
+    
     return (
       <TableContainer component={Paper} sx={{ mt: 3 }}>
         <Table size="small">
           <TableHead>
             <TableRow>
+              <TableCell colSpan={4} align="center" sx={{ backgroundColor: 'primary.light', color: 'white' }}>
+                {match.home_team.name}
+              </TableCell>
+              <TableCell align="center" sx={{ backgroundColor: 'grey.500', color: 'white' }}>
+                vs
+              </TableCell>
+              <TableCell colSpan={4} align="center" sx={{ backgroundColor: 'secondary.light', color: 'white' }}>
+                {match.away_team.name}
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              {/* Home player columns */}
               <TableCell>Player</TableCell>
-              <TableCell>Team</TableCell>
-              <TableCell align="center">Gross Score</TableCell>
-              <TableCell align="center">Net Score</TableCell>
-              <TableCell align="center">Points</TableCell>
+              <TableCell align="center">Gross</TableCell>
+              <TableCell align="center">Net</TableCell>
+              <TableCell align="center">Pts</TableCell>
+              {/* Divider */}
+              <TableCell align="center">Rank</TableCell>
+              {/* Away player columns */}
+              <TableCell>Player</TableCell>
+              <TableCell align="center">Gross</TableCell>
+              <TableCell align="center">Net</TableCell>
+              <TableCell align="center">Pts</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {playerMatches.map((playerMatch) => (
-              <TableRow key={playerMatch.id}>
-                <TableCell>
-                  {playerMatch.player?.name || 'Unknown Player'}
+            {Object.entries(matchupsByRank).sort(([rankA], [rankB]) => Number(rankA) - Number(rankB)).map(([rank, players]) => {
+              // Sort players so home team player is first
+              const sortedPlayers = [...players].sort((a, b) => a.isHomeTeam ? -1 : 1);
+              const homePlayer = sortedPlayers.find(p => p.isHomeTeam) || null;
+              const awayPlayer = sortedPlayers.find(p => !p.isHomeTeam) || null;
+              
+              return (
+                <TableRow key={`rank-${rank}`} 
+                  sx={{
+                    '&:nth-of-type(odd)': { backgroundColor: 'rgba(0, 0, 0, 0.04)' },
+                    '&:hover': { backgroundColor: 'rgba(0, 0, 0, 0.08)' }
+                  }}
+                >
+                  {/* Home player data */}
+                  <TableCell>
+                    {homePlayer ? homePlayer.player?.name || 'Unknown Player' : '-'}
+                  </TableCell>
+                  <TableCell align="center">
+                    {homePlayer ? homePlayer.gross_score : '-'}
+                  </TableCell>
+                  <TableCell align="center">
+                    {homePlayer ? homePlayer.net_score : '-'}
+                  </TableCell>
+                  <TableCell align="center" sx={{ 
+                    fontWeight: 'bold',
+                    color: homePlayer && homePlayer.points > (awayPlayer?.points || 0) ? 'success.main' : 
+                           homePlayer && homePlayer.points < (awayPlayer?.points || 0) ? 'error.main' : 'inherit'
+                  }}>
+                    {homePlayer ? homePlayer.points : '-'}
+                  </TableCell>
+                  {/* Rank divider */}
+                  <TableCell align="center" sx={{ backgroundColor: 'grey.200', fontWeight: 'bold' }}>
+                    {rank}
+                  </TableCell>
+                  {/* Away player data */}
+                  <TableCell>
+                    {awayPlayer ? awayPlayer.player?.name || 'Unknown Player' : '-'}
+                  </TableCell>
+                  <TableCell align="center">
+                    {awayPlayer ? awayPlayer.gross_score : '-'}
+                  </TableCell>
+                  <TableCell align="center">
+                    {awayPlayer ? awayPlayer.net_score : '-'}
+                  </TableCell>
+                  <TableCell align="center" sx={{ 
+                    fontWeight: 'bold',
+                    color: awayPlayer && awayPlayer.points > (homePlayer?.points || 0) ? 'success.main' : 
+                           awayPlayer && awayPlayer.points < (homePlayer?.points || 0) ? 'error.main' : 'inherit'
+                  }}>
+                    {awayPlayer ? awayPlayer.points : '-'}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+            {/* Add a total row if there are matches */}
+            {Object.keys(matchupsByRank).length > 0 && (
+              <TableRow sx={{ backgroundColor: 'grey.100', fontWeight: 'bold' }}>
+                <TableCell>Total</TableCell>
+                <TableCell align="center">
+                  {playerMatches
+                    .filter(pm => homeTeamPlayers.some(p => p.player_id === pm.player_id))
+                    .reduce((sum, pm) => sum + (pm.gross_score || 0), 0)}
                 </TableCell>
-                <TableCell>
-                  {playerMatch.player_id === homeTeamPlayers[0]?.player_id 
-                    ? match.home_team.name 
-                    : match.away_team.name}
+                <TableCell align="center">
+                  {playerMatches
+                    .filter(pm => homeTeamPlayers.some(p => p.player_id === pm.player_id))
+                    .reduce((sum, pm) => sum + (pm.net_score || 0), 0)}
                 </TableCell>
-                <TableCell align="center">{playerMatch.gross_score}</TableCell>
-                <TableCell align="center">{playerMatch.net_score}</TableCell>
-                <TableCell align="center">{playerMatch.points}</TableCell>
+                <TableCell align="center">
+                  {playerMatches
+                    .filter(pm => homeTeamPlayers.some(p => p.player_id === pm.player_id))
+                    .reduce((sum, pm) => sum + (pm.points || 0), 0)}
+                </TableCell>
+                <TableCell align="center">-</TableCell>
+                <TableCell>Total</TableCell>
+                <TableCell align="center">
+                  {playerMatches
+                    .filter(pm => awayTeamPlayers.some(p => p.player_id === pm.player_id))
+                    .reduce((sum, pm) => sum + (pm.gross_score || 0), 0)}
+                </TableCell>
+                <TableCell align="center">
+                  {playerMatches
+                    .filter(pm => awayTeamPlayers.some(p => p.player_id === pm.player_id))
+                    .reduce((sum, pm) => sum + (pm.net_score || 0), 0)}
+                </TableCell>
+                <TableCell align="center">
+                  {playerMatches
+                    .filter(pm => awayTeamPlayers.some(p => p.player_id === pm.player_id))
+                    .reduce((sum, pm) => sum + (pm.points || 0), 0)}
+                </TableCell>
               </TableRow>
-            ))}
+            )}
           </TableBody>
         </Table>
       </TableContainer>
@@ -171,7 +301,7 @@ const MatchDetails: React.FC = () => {
   };
 
   const renderPlayerMatchups = () => {
-    const matchups = [];
+    const matchups: React.ReactNode[] = [];
     const maxPlayers = Math.min(homeTeamPlayers.length, awayTeamPlayers.length);
     
     for (let i = 0; i < maxPlayers; i++) {
@@ -299,6 +429,19 @@ const MatchDetails: React.FC = () => {
             <Typography variant="body1" gutterBottom>
               Week: {match.week_number || 'N/A'}
             </Typography>
+            
+            {/* Scorecard Button */}
+            <Box sx={{ mt: 2 }}>
+              <Button
+                variant="contained"
+                color="primary"
+                startIcon={<ScoreIcon />}
+                onClick={() => navigate(`/matches/${id}/scorecard`)}
+                sx={{ mr: 1 }}
+              >
+                Enter Scores
+              </Button>
+            </Box>
           </Box>
         </Box>
       </Paper>

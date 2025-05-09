@@ -33,6 +33,18 @@ import { supabase } from '../utils/supabaseClient';
 import { useAuth } from '../contexts/AuthContext';
 import { Team, TeamMember } from '../types/team';
 
+// Define the MatchResult interface to match our database schema
+interface MatchResult {
+  id?: string;
+  match_id: string;
+  player_id: string;
+  gross_score: number;
+  net_score: number;
+  points: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
 interface TabPanelProps {
   children?: React.ReactNode;
   index: number;
@@ -113,11 +125,68 @@ const Teams = () => {
               .eq('season_id', seasonData.id);
 
             if (teamsError) throw teamsError;
-            setTeams(teamsData || []);
+            
+            // Fetch completed matches for the current season
+            const { data: matchesData, error: matchesError } = await supabase
+              .from('matches')
+              .select('id, season_id, home_team_id, away_team_id, date, status')
+              .eq('season_id', seasonData.id)
+              .eq('status', 'completed');
+              
+            if (matchesError) throw matchesError;
+            
+            // Fetch match results for these matches
+            let matchResults: MatchResult[] = [];
+            if (matchesData && matchesData.length > 0) {
+              const matchIds = matchesData.map(match => match.id);
+              
+              // Fetch from player_matches table
+              const { data: playerMatchesData, error: playerMatchesError } = await supabase
+                .from('player_matches')
+                .select('*')
+                .in('match_id', matchIds);
+                
+              if (playerMatchesError) {
+                console.error('Error fetching player_matches:', playerMatchesError);
+              } else {
+                matchResults = playerMatchesData || [];
+              }
+            }
+            
+            // Calculate team statistics from match results
+            const teamsWithStats = teamsData?.map(team => {
+              // Get all players on this team
+              const teamPlayerIds = team.team_players?.map((tp: any) => tp.player_id) || [];
+              
+              // Get matches for this team
+              const teamMatches = matchesData?.filter(match => 
+                match.home_team_id === team.id || match.away_team_id === team.id
+              ) || [];
+              
+              // Get match results for this team's players
+              const teamResults = matchResults.filter(result => 
+                teamPlayerIds.includes(result.player_id) && 
+                teamMatches.some(match => match.id === result.match_id)
+              );
+              
+              // Calculate team totals
+              const totalPoints = teamResults.reduce((sum, result) => sum + result.points, 0);
+              const totalMatches = teamMatches.length;
+              const averagePoints = totalMatches > 0 ? totalPoints / totalMatches : 0;
+              
+              return {
+                ...team,
+                total_points: totalPoints,
+                matches_played: totalMatches,
+                average_points: averagePoints
+              };
+            }) || [];
+            
+            setTeams(teamsWithStats);
 
             // If teamId is provided in URL, find and set the selected team
             if (teamId) {
-              const team = teamsData?.find(t => t.id === teamId);
+              const team = teamsWithStats?.find(t => t.id === teamId);
               if (team) {
                 setSelectedTeam(team);
               }
@@ -143,8 +212,8 @@ const Teams = () => {
               if (teamMemberData) {
                 // Make sure we're getting the team for the current season
                 if (teamMemberData.teams && teamMemberData.teams.season_id === seasonData.id) {
-                  // Find the full team data including all members
-                  const fullTeamData = teamsData?.find(team => team.id === teamMemberData.teams.id);
+                  // Find the full team data including all members and statistics
+                  const fullTeamData = teamsWithStats?.find(team => team.id === teamMemberData.teams.id);
                   if (fullTeamData) {
                     console.log('Found player team for current season:', fullTeamData);
                     setMyTeam(fullTeamData);
@@ -152,8 +221,8 @@ const Teams = () => {
                     console.log('Team data not found for player team:', teamMemberData);
                   }
                 } else {
-                  // Try to find the team directly from the teams data
-                  const playerTeams = teamsData?.filter(team => 
+                  // Try to find the team directly from the teams data with statistics
+                  const playerTeams = teamsWithStats?.filter(team => 
                     team.team_players?.some((member: any) => member.player_id === playerData.id)
                   );
                   
@@ -165,8 +234,8 @@ const Teams = () => {
                   }
                 }
               } else {
-                // Try a different approach - look through all teams for this player
-                const playerTeams = teamsData?.filter(team => 
+                // Try a different approach - look through all teams with statistics for this player
+                const playerTeams = teamsWithStats?.filter(team => 
                   team.team_players?.some((member: any) => member.player_id === playerData.id)
                 );
                 

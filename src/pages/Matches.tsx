@@ -93,10 +93,13 @@ const Matches = () => {
             } else if (teamPlayerData) {
               console.log('Found player team:', teamPlayerData);
               
-              // Get the team details
+              // Fetch team details for the player including team_players
               const { data: teamData, error: teamError } = await supabase
                 .from('teams')
-                .select('*')
+                .select(`
+                  *,
+                  team_players (*, player:player_id(*))
+                `)
                 .eq('id', teamPlayerData.team_id)
                 .single();
               
@@ -124,7 +127,51 @@ const Matches = () => {
                   console.error('Error fetching upcoming matches:', upcomingError);
                   throw upcomingError;
                 }
-                console.log('Upcoming matches:', upcomingData);
+                
+                // If we have upcoming matches, fetch opponent information
+                if (upcomingData && upcomingData.length > 0) {
+                  // Get the player's rank from the team data
+                  const playerTeamMember = teamData.team_players.find((tp: any) => tp.player_id === playerData.id);
+                  const playerRank = playerTeamMember?.rank;
+                  
+                  if (playerRank) {
+                    // For each match, find the opponent with the same rank
+                    const matchesWithOpponents = await Promise.all(upcomingData.map(async (match) => {
+                      const isHomeTeam = match.home_team_id === teamData.id;
+                      const opponentTeamId = isHomeTeam ? match.away_team_id : match.home_team_id;
+                      
+                      // Fetch the opponent team's players
+                      const { data: opponentTeamData, error: opponentTeamError } = await supabase
+                        .from('team_players')
+                        .select(`
+                          *,
+                          player:player_id(*)
+                        `)
+                        .eq('team_id', opponentTeamId)
+                        .eq('rank', playerRank);
+                      
+                      if (opponentTeamError) {
+                        console.error('Error fetching opponent team data:', opponentTeamError);
+                        return match;
+                      }
+                      
+                      // Find the opponent with the same rank
+                      const opponent = opponentTeamData && opponentTeamData.length > 0 ? opponentTeamData[0] : null;
+                      
+                      return {
+                        ...match,
+                        opponent_name: opponent?.player?.name || 'TBD',
+                        opponent_id: opponent?.player_id
+                      };
+                    }));
+                    
+                    console.log('Upcoming matches with opponents:', matchesWithOpponents);
+                    setUpcomingMatches(matchesWithOpponents);
+                    return;
+                  }
+                }
+                
+                console.log('Upcoming matches (without opponents):', upcomingData);
                 setUpcomingMatches(upcomingData || []);
                 
                 // Fetch completed matches (past matches) using the team ID with team names
@@ -136,14 +183,153 @@ const Matches = () => {
                     away_team:away_team_id(id, name)
                   `)
                   .or(`home_team_id.eq.${teamData.id},away_team_id.eq.${teamData.id}`)
-                  .lt('date', today.toISOString().split('T')[0])
+                  .eq('status', 'completed')
                   .order('date', { ascending: false });
 
                 if (completedError) {
                   console.error('Error fetching completed matches:', completedError);
                   throw completedError;
                 }
-                console.log('Completed matches:', completedData);
+                
+                // Fetch player_matches data for completed matches to get player vs player info
+                if (completedData && completedData.length > 0) {
+                  const matchIds = completedData.map(match => match.id);
+                  
+                  // Fetch player_matches data with player and opponent info
+                  const { data: playerMatchesData, error: playerMatchesError } = await supabase
+                    .from('player_matches')
+                    .select(`
+                      *,
+                      player:player_id(id, name),
+                      opponent:opponent_id(id, name)
+                    `)
+                    .eq('player_id', playerData.id)
+                    .in('match_id', matchIds);
+                  
+                  if (playerMatchesError) {
+                    console.error('Error fetching player_matches:', playerMatchesError);
+                  } else if (playerMatchesData && playerMatchesData.length > 0) {
+                    // Combine match data with player match data
+                    const matchesWithPlayerData = completedData.map(match => {
+                      // Find the player's match result for this match
+                      const playerMatch = playerMatchesData.find(pm => pm.match_id === match.id);
+                      
+                      if (playerMatch) {
+                        // Calculate team scores for display
+                        const isHomeTeam = match.home_team_id === teamData?.id;
+                        
+                        // Calculate player scores
+                        const playerScore = playerMatch.points || 0;
+                        
+                        // Calculate opponent score - if not available, use 12 - player_score
+                        // In match play, total points available is typically 12 (9 holes = 9 points, plus 3 for overall)
+                        const opponentScore = playerMatch.opponent_points !== null && playerMatch.opponent_points !== undefined
+                          ? playerMatch.opponent_points
+                          : 12 - playerScore;
+                        
+                        // Calculate team scores (for reference)
+                        let homeTeamScore = 0;
+                        let awayTeamScore = 0;
+                        
+                        if (isHomeTeam) {
+                          homeTeamScore = playerScore;
+                          awayTeamScore = opponentScore;
+                        } else {
+                          awayTeamScore = playerScore;
+                          homeTeamScore = opponentScore;
+                        }
+                        
+                        return {
+                          ...match,
+                          home_team_score: homeTeamScore,
+                          away_team_score: awayTeamScore,
+                          // Add player-specific data
+                          player_score: playerScore,
+                          opponent_score: opponentScore,
+                          player_gross: playerMatch.gross_score,
+                          opponent_gross: playerMatch.opponent_gross_score,
+                          player_net: playerMatch.net_score,
+                          opponent_net: playerMatch.opponent_net_score,
+                          opponent_name: playerMatch.opponent?.name || 'Unknown Opponent',
+                          player_name: playerMatch.player?.name || 'You'
+                        };
+                      }
+                      
+                      return match;
+                    });
+                    
+                    console.log('Completed matches with player data:', matchesWithPlayerData);
+                    setCompletedMatches(matchesWithPlayerData);
+                    return;
+                  }
+                  
+                  // If we couldn't get player matches, try to calculate team scores
+                  const { data: allPlayerMatchesData, error: allPlayerMatchesError } = await supabase
+                    .from('player_matches')
+                    .select('*')
+                    .in('match_id', matchIds);
+                  
+                  if (allPlayerMatchesError) {
+                    console.error('Error fetching all player_matches:', allPlayerMatchesError);
+                  } else if (allPlayerMatchesData) {
+                    // Calculate team scores for each match
+                    const matchesWithScores = completedData.map(match => {
+                      // Get all player matches for this match
+                      const matchResults = allPlayerMatchesData.filter(pm => pm.match_id === match.id);
+                      
+                      // Get team players from the team data if available
+                      const teamPlayerIds = teamData?.team_players ? 
+                        teamData.team_players.map((tp: any) => tp.player_id) : 
+                        [];
+                      
+                      // Calculate home team score
+                      let homeTeamScore = 0;
+                      let awayTeamScore = 0;
+                      
+                      // If this is the player's team
+                      if (match.home_team_id === teamData?.id) {
+                        // Sum points for all players on this team
+                        homeTeamScore = matchResults
+                          .filter(result => teamPlayerIds.includes(result.player_id))
+                          .reduce((sum, result) => sum + (result.points || 0), 0);
+                        
+                        // Sum all other points for the away team
+                        awayTeamScore = matchResults
+                          .filter(result => !teamPlayerIds.includes(result.player_id))
+                          .reduce((sum, result) => sum + (result.points || 0), 0);
+                      } else if (match.away_team_id === teamData?.id) {
+                        // Sum points for all players on this team
+                        awayTeamScore = matchResults
+                          .filter(result => teamPlayerIds.includes(result.player_id))
+                          .reduce((sum, result) => sum + (result.points || 0), 0);
+                        
+                        // Sum all other points for the home team
+                        homeTeamScore = matchResults
+                          .filter(result => !teamPlayerIds.includes(result.player_id))
+                          .reduce((sum, result) => sum + (result.points || 0), 0);
+                      } else {
+                        // If neither team is the player's team, just split the results evenly
+                        // This is a fallback and shouldn't normally happen
+                        const totalPoints = matchResults.reduce((sum, result) => sum + (result.points || 0), 0);
+                        homeTeamScore = totalPoints / 2;
+                        awayTeamScore = totalPoints / 2;
+                      }
+                      
+                      return {
+                        ...match,
+                        home_team_score: homeTeamScore,
+                        away_team_score: awayTeamScore
+                      };
+                    });
+                    
+                    console.log('Completed matches with team scores:', matchesWithScores);
+                    setCompletedMatches(matchesWithScores);
+                    return;
+                  }
+                }
+                
+                // If we couldn't calculate scores, just use the original data
+                console.log('Completed matches (without scores):', completedData);
                 setCompletedMatches(completedData || []);
               }
             } else {
@@ -238,7 +424,7 @@ const Matches = () => {
                       <ListItemText
                         primary={
                           <Typography variant="body1">
-                            {isHomeTeam ? 'You' : (match.home_team?.name || `Team ${match.home_team_id.substring(0, 8)}`)} vs {isHomeTeam ? (match.away_team?.name || `Team ${match.away_team_id.substring(0, 8)}`) : 'You'}
+                            You vs {match.opponent_name || 'TBD'}
                           </Typography>
                         }
                         secondary={
@@ -248,6 +434,9 @@ const Matches = () => {
                             </Typography>
                             <Typography variant="body2" color="text.secondary">
                               {match.course || 'Course not specified'}
+                            </Typography>
+                            <Typography variant="body2" color="text.secondary">
+                              {isHomeTeam ? match.home_team?.name : match.away_team?.name} vs {isHomeTeam ? match.away_team?.name : match.home_team?.name}
                             </Typography>
                           </>
                         }
@@ -295,7 +484,7 @@ const Matches = () => {
                       <ListItemText
                         primary={
                           <Typography variant="body1">
-                            {isHomeTeam ? 'You' : (match.home_team?.name || `Team ${match.home_team_id.substring(0, 8)}`)} vs {isHomeTeam ? (match.away_team?.name || `Team ${match.away_team_id.substring(0, 8)}`) : 'You'}
+                            You vs {match.opponent_name || 'Opponent'}
                           </Typography>
                         }
                         secondary={
@@ -307,7 +496,10 @@ const Matches = () => {
                               {match.course || 'Course not specified'}
                             </Typography>
                             <Typography variant="body2" color="text.secondary">
-                              Score: {playerScore || 0} - {opponentScore || 0}
+                              {isHomeTeam ? match.home_team?.name : match.away_team?.name} vs {isHomeTeam ? match.away_team?.name : match.home_team?.name}
+                            </Typography>
+                            <Typography variant="body2" color="text.secondary">
+                              Score: {match.player_score || 0} - {match.opponent_score || 0}
                             </Typography>
                           </>
                         }

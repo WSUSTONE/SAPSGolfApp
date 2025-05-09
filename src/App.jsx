@@ -12,6 +12,7 @@ const Register = React.lazy(() => import('./pages/Register'));
 const ResetPassword = React.lazy(() => import('./pages/ResetPassword'));
 const Matches = React.lazy(() => import('./pages/Matches'));
 const MatchDetails = React.lazy(() => import('./pages/MatchDetails'));
+const MatchScorecard = React.lazy(() => import('./pages/MatchScorecard'));
 const Teams = React.lazy(() => import('./pages/Teams'));
 const Schedule = React.lazy(() => import('./pages/Schedule'));
 const Leaderboard = React.lazy(() => import('./pages/Leaderboard'));
@@ -87,6 +88,13 @@ function App() {
               <ProtectedRoute>
                 <Layout>
                   <MatchDetails />
+                </Layout>
+              </ProtectedRoute>
+            } />
+            <Route path="/matches/:id/scorecard" element={
+              <ProtectedRoute>
+                <Layout>
+                  <MatchScorecard />
                 </Layout>
               </ProtectedRoute>
             } />
