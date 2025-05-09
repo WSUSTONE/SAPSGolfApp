@@ -62,8 +62,8 @@ const Leaderboard = () => {
   const [loading, setLoading] = useState(true);
   const [playerStats, setPlayerStats] = useState<any[]>([]);
   const [teamStats, setTeamStats] = useState<any[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
   const [currentSeason, setCurrentSeason] = useState<any>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const [sortConfig, setSortConfig] = useState<{
     key: string;
     direction: 'ascending' | 'descending';
@@ -86,42 +86,104 @@ const Leaderboard = () => {
 
   useEffect(() => {
     const fetchLeaderboardData = async () => {
-      setLoading(true);
       try {
-        // Fetch current active season
-        const { data: seasonData, error: seasonError } = await supabase
+        // Get current active season
+        const { data: seasonsData, error: seasonsError } = await supabase
           .from('seasons')
           .select('*')
           .eq('is_active', true)
           .single();
-
-        if (seasonError && seasonError.code !== 'PGRST116') throw seasonError;
+        
+        if (seasonsError && seasonsError.code !== 'PGRST116') throw seasonsError;
+        
+        const seasonData = seasonsData || {
+          id: 'default',
+          name: 'Current Season',
+          is_active: true
+        };
+        
         setCurrentSeason(seasonData);
 
         if (seasonData) {
-          // Fetch player stats for the current season
+          // Fetch player stats (without season filter since season_id column doesn't exist)
           const { data: playerStatsData, error: playerStatsError } = await supabase
-            .from('player_stats')
-            .select(`
-              *,
-              players(*)
-            `)
-            .eq('season_id', seasonData.id);
+            .from('player_statistics')
+            .select('*');
+            
+          // Then fetch the player details separately
+          if (playerStatsData) {
+            // Get player IDs from the statistics
+            const playerIds = playerStatsData.map(stat => stat.player_id);
+            
+            // Fetch player details
+            const { data: playersData, error: playersError } = await supabase
+              .from('players')
+              .select('*')
+              .in('id', playerIds);
+              
+            if (playersError) throw playersError;
+            
+            // Combine the data
+            const combinedData = playerStatsData.map(stat => {
+              const player = playersData?.find(p => p.id === stat.player_id);
+              return { ...stat, player };
+            });
+            
+            setPlayerStats(combinedData || []);
+          } else {
+            setPlayerStats([]);
+          }
 
           if (playerStatsError) throw playerStatsError;
-          setPlayerStats(playerStatsData || []);
 
           // Fetch team stats for the current season
           const { data: teamsData, error: teamsError } = await supabase
             .from('teams')
-            .select(`
-              *,
-              team_members(*, players(*))
-            `)
+            .select('*')
             .eq('season_id', seasonData.id);
 
           if (teamsError) throw teamsError;
-          setTeamStats(teamsData || []);
+          
+          // Fetch team players separately
+          if (teamsData && teamsData.length > 0) {
+            const teamIds = teamsData.map(team => team.id);
+            
+            // Get team players
+            const { data: teamPlayersData, error: teamPlayersError } = await supabase
+              .from('team_players')
+              .select('*')
+              .in('team_id', teamIds);
+              
+            if (teamPlayersError) throw teamPlayersError;
+            
+            // Get player IDs
+            const playerIds = teamPlayersData?.map(tp => tp.player_id) || [];
+            
+            // Fetch player details
+            const { data: playersData, error: playersError } = await supabase
+              .from('players')
+              .select('*')
+              .in('id', playerIds);
+              
+            if (playersError) throw playersError;
+            
+            // Combine the data
+            const teamsWithPlayers = teamsData.map(team => {
+              const teamPlayers = teamPlayersData?.filter(tp => tp.team_id === team.id) || [];
+              const players = teamPlayers.map(tp => {
+                return playersData?.find(p => p.id === tp.player_id);
+              }).filter(Boolean);
+              
+              return {
+                ...team,
+                players: players
+              };
+            });
+            
+            setTeamStats(teamsWithPlayers);
+          } else {
+            setTeamStats([]);
+          }
         }
       } catch (error) {
         console.error('Error fetching leaderboard data:', error);
@@ -138,15 +200,29 @@ const Leaderboard = () => {
     
     if (type === 'player') {
       return data.filter(item => 
-        item.players.name.toLowerCase().includes(searchQuery.toLowerCase())
+        item.player?.name?.toLowerCase().includes(searchQuery.toLowerCase())
       );
     } else {
       return data.filter(item => 
-        item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.team_members.some((member: any) => 
-          member.players?.name.toLowerCase().includes(searchQuery.toLowerCase())
-        )
+        item.name.toLowerCase().includes(searchQuery.toLowerCase())
       );
+    }
+  };
+
+  const getSortValue = (player: any, key: string) => {
+    switch (key) {
+      case 'name':
+        return player.player?.name || '';
+      case 'totalPoints':
+        return player.total_points || 0;
+      case 'matchesPlayed':
+        return player.matches_played || 0;
+      case 'avgGross':
+        return player.average_gross_score || 0;
+      case 'avgNet':
+        return player.average_net_score || 0;
+      default:
+        return 0;
     }
   };
 
@@ -154,33 +230,8 @@ const Leaderboard = () => {
     let sortableItems = [...filterData(playerStats, 'player')];
     if (sortConfig.key) {
       sortableItems.sort((a, b) => {
-        let aValue, bValue;
-        
-        switch (sortConfig.key) {
-          case 'name':
-            aValue = a.players.name;
-            bValue = b.players.name;
-            break;
-          case 'totalPoints':
-            aValue = a.total_points || 0;
-            bValue = b.total_points || 0;
-            break;
-          case 'matchesPlayed':
-            aValue = a.matches_played || 0;
-            bValue = b.matches_played || 0;
-            break;
-          case 'avgGross':
-            aValue = a.average_gross_score || 0;
-            bValue = b.average_gross_score || 0;
-            break;
-          case 'avgNet':
-            aValue = a.average_net_score || 0;
-            bValue = b.average_net_score || 0;
-            break;
-          default:
-            aValue = a[sortConfig.key];
-            bValue = b[sortConfig.key];
-        }
+        const aValue = getSortValue(a, sortConfig.key);
+        const bValue = getSortValue(b, sortConfig.key);
         
         if (aValue < bValue) {
           return sortConfig.direction === 'ascending' ? -1 : 1;
@@ -265,15 +316,17 @@ const Leaderboard = () => {
                 <TableContainer>
                   <Table aria-label="player leaderboard table">
                     <TableHead>
-                      <TableRow>
-                        <TableCell>Rank</TableCell>
+                      <TableRow key="player-header-row">
+                        <TableCell key="rank-header">Rank</TableCell>
                         <TableCell 
+                          key="player-header"
                           onClick={() => requestSort('name')}
                           sx={{ cursor: 'pointer' }}
                         >
                           Player <SortIndicator column="name" />
                         </TableCell>
                         <TableCell 
+                          key="points-header"
                           onClick={() => requestSort('totalPoints')}
                           sx={{ cursor: 'pointer' }}
                           align="right"
@@ -281,6 +334,7 @@ const Leaderboard = () => {
                           Points <SortIndicator column="totalPoints" />
                         </TableCell>
                         <TableCell 
+                          key="matches-header"
                           onClick={() => requestSort('matchesPlayed')}
                           sx={{ cursor: 'pointer' }}
                           align="right"
@@ -288,6 +342,7 @@ const Leaderboard = () => {
                           Matches <SortIndicator column="matchesPlayed" />
                         </TableCell>
                         <TableCell 
+                          key="avg-gross-header"
                           onClick={() => requestSort('avgGross')}
                           sx={{ cursor: 'pointer' }}
                           align="right"
@@ -295,6 +350,7 @@ const Leaderboard = () => {
                           Avg Gross <SortIndicator column="avgGross" />
                         </TableCell>
                         <TableCell 
+                          key="avg-net-header"
                           onClick={() => requestSort('avgNet')}
                           sx={{ cursor: 'pointer' }}
                           align="right"
@@ -306,12 +362,12 @@ const Leaderboard = () => {
                     <TableBody>
                       {sortedPlayerStats.map((player, index) => (
                         <TableRow 
-                          key={player.id}
+                          key={player.id || `player-${index}`}
                           hover
                           onClick={() => navigate(`/players/${player.player_id}`)}
                           sx={{ cursor: 'pointer' }}
                         >
-                          <TableCell>
+                          <TableCell key={`rank-${player.id || index}`}>
                             {index < 3 ? (
                               <Avatar sx={{ 
                                 bgcolor: index === 0 ? 'gold' : index === 1 ? 'silver' : '#cd7f32',
@@ -324,12 +380,12 @@ const Leaderboard = () => {
                               index + 1
                             )}
                           </TableCell>
-                          <TableCell>
+                          <TableCell key={`name-${player.id || index}`}>
                             <Box sx={{ display: 'flex', alignItems: 'center' }}>
                               <Avatar sx={{ mr: 1, width: 30, height: 30 }}>
                                 <PersonIcon />
                               </Avatar>
-                              {player.players.name}
+                              {player.player?.name || `Player ${player.player_id?.substring(0, 8)}`}
                               {player.player_id === user?.id && (
                                 <Chip 
                                   label="You" 
@@ -340,10 +396,10 @@ const Leaderboard = () => {
                               )}
                             </Box>
                           </TableCell>
-                          <TableCell align="right">{player.total_points || 0}</TableCell>
-                          <TableCell align="right">{player.matches_played || 0}</TableCell>
-                          <TableCell align="right">{player.average_gross_score?.toFixed(1) || 'N/A'}</TableCell>
-                          <TableCell align="right">{player.average_net_score?.toFixed(1) || 'N/A'}</TableCell>
+                          <TableCell key={`points-${player.id || index}`} align="right">{player.total_points || 0}</TableCell>
+                          <TableCell key={`matches-${player.id || index}`} align="right">{player.matches_played || 0}</TableCell>
+                          <TableCell key={`gross-${player.id || index}`} align="right">{player.average_gross_score?.toFixed(1) || 'N/A'}</TableCell>
+                          <TableCell key={`net-${player.id || index}`} align="right">{player.average_net_score?.toFixed(1) || 'N/A'}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -363,23 +419,23 @@ const Leaderboard = () => {
                 <TableContainer>
                   <Table aria-label="team leaderboard table">
                     <TableHead>
-                      <TableRow>
-                        <TableCell>Rank</TableCell>
-                        <TableCell>Team</TableCell>
-                        <TableCell align="right">Points</TableCell>
-                        <TableCell align="right">Team Rank</TableCell>
-                        <TableCell align="right">Players</TableCell>
+                      <TableRow key="team-header-row">
+                        <TableCell key="team-rank-header">Rank</TableCell>
+                        <TableCell key="team-name-header">Team</TableCell>
+                        <TableCell key="team-points-header" align="right">Points</TableCell>
+                        <TableCell key="team-rank-value-header" align="right">Team Rank</TableCell>
+                        <TableCell key="team-players-header" align="right">Players</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
                       {sortedTeamStats.map((team, index) => (
                         <TableRow 
-                          key={team.id}
+                          key={team.id || `team-${index}`}
                           hover
                           onClick={() => navigate(`/teams/${team.id}`)}
                           sx={{ cursor: 'pointer' }}
                         >
-                          <TableCell>
+                          <TableCell key={`team-rank-${team.id || index}`}>
                             {index < 3 ? (
                               <Avatar sx={{ 
                                 bgcolor: index === 0 ? 'gold' : index === 1 ? 'silver' : '#cd7f32',
@@ -392,13 +448,13 @@ const Leaderboard = () => {
                               index + 1
                             )}
                           </TableCell>
-                          <TableCell>
+                          <TableCell key={`team-name-${team.id || index}`}>
                             <Box sx={{ display: 'flex', alignItems: 'center' }}>
                               <Avatar sx={{ mr: 1 }}>
                                 <EmojiEventsIcon />
                               </Avatar>
                               {team.name}
-                              {team.team_members.some((member: any) => member.player_id === user?.id) && (
+                              {team.players && team.players.some((player: any) => player?.id === user?.id) && (
                                 <Chip 
                                   label="Your Team" 
                                   color="primary" 
@@ -408,9 +464,9 @@ const Leaderboard = () => {
                               )}
                             </Box>
                           </TableCell>
-                          <TableCell align="right">{team.total_points || 0}</TableCell>
-                          <TableCell align="right">{team.rank}</TableCell>
-                          <TableCell align="right">{team.team_members.length}</TableCell>
+                          <TableCell key={`team-points-${team.id || index}`} align="right">{team.total_points || 0}</TableCell>
+                          <TableCell key={`team-rank-value-${team.id || index}`} align="right">{team.rank}</TableCell>
+                          <TableCell key={`team-players-${team.id || index}`} align="right">{team.players?.length || 0}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -427,17 +483,11 @@ const Leaderboard = () => {
           </Paper>
         </>
       ) : (
-        <Paper elevation={2} sx={{ p: 3 }}>
-          <Typography variant="h6" gutterBottom>
-            No Active Season
+        <Box textAlign="center" p={3}>
+          <Typography variant="body1">
+            No active season found
           </Typography>
-          <Typography variant="body1" paragraph>
-            There is currently no active season. Leaderboards are available during active seasons.
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Please contact an administrator for more information.
-          </Typography>
-        </Paper>
+        </Box>
       )}
     </Box>
   );

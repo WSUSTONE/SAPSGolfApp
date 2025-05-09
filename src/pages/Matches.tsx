@@ -59,6 +59,7 @@ const Matches = () => {
   const [completedMatches, setCompletedMatches] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [playerData, setPlayerData] = useState<any>(null);
+  const [playerTeam, setPlayerTeam] = useState<any>(null);
 
   const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
@@ -80,42 +81,74 @@ const Matches = () => {
           setPlayerData(playerData);
 
           if (playerData) {
-            const today = new Date();
-            
-            // Fetch upcoming matches
-            const { data: upcomingData, error: upcomingError } = await supabase
-              .from('matches')
-              .select(`
-                *,
-                course:course_id(*),
-                player1:players!player1_id(*),
-                player2:players!player2_id(*),
-                team_match:team_matches(*)
-              `)
-              .or(`player1_id.eq.${playerData.id},player2_id.eq.${playerData.id}`)
-              .gte('date', today.toISOString().split('T')[0])
-              .order('date', { ascending: true });
+            // First, get the player's team
+            const { data: teamPlayerData, error: teamPlayerError } = await supabase
+              .from('team_players')
+              .select('team_id')
+              .eq('player_id', playerData.id)
+              .single();
 
-            if (upcomingError) throw upcomingError;
-            setUpcomingMatches(upcomingData || []);
-            
-            // Fetch completed matches
-            const { data: completedData, error: completedError } = await supabase
-              .from('matches')
-              .select(`
-                *,
-                course:course_id(*),
-                player1:players!player1_id(*),
-                player2:players!player2_id(*),
-                team_match:team_matches(*)
-              `)
-              .or(`player1_id.eq.${playerData.id},player2_id.eq.${playerData.id}`)
-              .lt('date', today.toISOString().split('T')[0])
-              .eq('is_completed', true)
-              .order('date', { ascending: false });
+            if (teamPlayerError && teamPlayerError.code !== 'PGRST116') {
+              console.error('Error fetching player team:', teamPlayerError);
+            } else if (teamPlayerData) {
+              console.log('Found player team:', teamPlayerData);
+              
+              // Get the team details
+              const { data: teamData, error: teamError } = await supabase
+                .from('teams')
+                .select('*')
+                .eq('id', teamPlayerData.team_id)
+                .single();
+              
+              if (teamError) {
+                console.error('Error fetching team details:', teamError);
+              } else if (teamData) {
+                console.log('Team details:', teamData);
+                setPlayerTeam(teamData);
+                
+                const today = new Date();
+                
+                // Fetch upcoming matches using the team ID with team names
+                const { data: upcomingData, error: upcomingError } = await supabase
+                  .from('matches')
+                  .select(`
+                    *,
+                    home_team:home_team_id(id, name),
+                    away_team:away_team_id(id, name)
+                  `)
+                  .or(`home_team_id.eq.${teamData.id},away_team_id.eq.${teamData.id}`)
+                  .gte('date', today.toISOString().split('T')[0])
+                  .order('date', { ascending: true });
 
-            if (completedError) throw completedError;
-            setCompletedMatches(completedData || []);
+                if (upcomingError) {
+                  console.error('Error fetching upcoming matches:', upcomingError);
+                  throw upcomingError;
+                }
+                console.log('Upcoming matches:', upcomingData);
+                setUpcomingMatches(upcomingData || []);
+                
+                // Fetch completed matches (past matches) using the team ID with team names
+                const { data: completedData, error: completedError } = await supabase
+                  .from('matches')
+                  .select(`
+                    *,
+                    home_team:home_team_id(id, name),
+                    away_team:away_team_id(id, name)
+                  `)
+                  .or(`home_team_id.eq.${teamData.id},away_team_id.eq.${teamData.id}`)
+                  .lt('date', today.toISOString().split('T')[0])
+                  .order('date', { ascending: false });
+
+                if (completedError) {
+                  console.error('Error fetching completed matches:', completedError);
+                  throw completedError;
+                }
+                console.log('Completed matches:', completedData);
+                setCompletedMatches(completedData || []);
+              }
+            } else {
+              console.log('Player is not assigned to any team');
+            }
           }
         }
       } catch (error) {
@@ -132,10 +165,9 @@ const Matches = () => {
     if (!searchQuery) return matches;
     
     return matches.filter(match => 
-      match.player1.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      match.player2.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (match.course?.name && match.course.name.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      format(new Date(match.date), 'MMM dd, yyyy').toLowerCase().includes(searchQuery.toLowerCase())
+      // Only filter by date since we don't have nested objects anymore
+      format(new Date(match.date), 'MMM dd, yyyy').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (match.course && match.course.toLowerCase().includes(searchQuery.toLowerCase()))
     );
   };
 
@@ -190,8 +222,7 @@ const Matches = () => {
           {filterMatches(upcomingMatches).length > 0 ? (
             <List>
               {filterMatches(upcomingMatches).map((match) => {
-                const isPlayer1 = match.player1_id === playerData?.id;
-                const opponent = isPlayer1 ? match.player2 : match.player1;
+                const isHomeTeam = match.home_team_id === playerTeam?.id;
                 
                 return (
                   <React.Fragment key={match.id}>
@@ -206,22 +237,17 @@ const Matches = () => {
                     >
                       <ListItemText
                         primary={
-                          <Box display="flex" justifyContent="space-between">
-                            <Typography variant="body1">
-                              {isPlayer1 ? 'You' : match.player1.name} vs {isPlayer1 ? match.player2.name : 'You'}
-                            </Typography>
-                            <Typography variant="body2">
-                              {format(new Date(match.date), 'MMM dd, yyyy')}
-                            </Typography>
-                          </Box>
+                          <Typography variant="body1">
+                            {isHomeTeam ? 'You' : (match.home_team?.name || `Team ${match.home_team_id.substring(0, 8)}`)} vs {isHomeTeam ? (match.away_team?.name || `Team ${match.away_team_id.substring(0, 8)}`) : 'You'}
+                          </Typography>
                         }
                         secondary={
                           <>
                             <Typography variant="body2" color="text.secondary">
-                              {match.course?.name || 'Course not specified'}
+                              {format(new Date(match.date), 'MMM dd, yyyy')}
                             </Typography>
                             <Typography variant="body2" color="text.secondary">
-                              Team Match: {match.team_match[0]?.id ? `Team ${match.team_match[0]?.team1_id} vs Team ${match.team_match[0]?.team2_id}` : 'Individual Match'}
+                              {match.course || 'Course not specified'}
                             </Typography>
                           </>
                         }
@@ -249,10 +275,10 @@ const Matches = () => {
           {filterMatches(completedMatches).length > 0 ? (
             <List>
               {filterMatches(completedMatches).map((match) => {
-                const isPlayer1 = match.player1_id === playerData?.id;
-                const opponent = isPlayer1 ? match.player2 : match.player1;
-                const playerScore = isPlayer1 ? match.player1_score : match.player2_score;
-                const opponentScore = isPlayer1 ? match.player2_score : match.player1_score;
+                const isHomeTeam = match.home_team_id === playerTeam?.id;
+                // Use home_team_score and away_team_score
+                const playerScore = isHomeTeam ? match.home_team_score : match.away_team_score;
+                const opponentScore = isHomeTeam ? match.away_team_score : match.home_team_score;
                 const isWinner = playerScore > opponentScore;
                 
                 return (
@@ -268,22 +294,20 @@ const Matches = () => {
                     >
                       <ListItemText
                         primary={
-                          <Box display="flex" justifyContent="space-between">
-                            <Typography variant="body1">
-                              {isPlayer1 ? 'You' : match.player1.name} vs {isPlayer1 ? match.player2.name : 'You'}
-                            </Typography>
-                            <Typography variant="body2">
-                              {format(new Date(match.date), 'MMM dd, yyyy')}
-                            </Typography>
-                          </Box>
+                          <Typography variant="body1">
+                            {isHomeTeam ? 'You' : (match.home_team?.name || `Team ${match.home_team_id.substring(0, 8)}`)} vs {isHomeTeam ? (match.away_team?.name || `Team ${match.away_team_id.substring(0, 8)}`) : 'You'}
+                          </Typography>
                         }
                         secondary={
                           <>
                             <Typography variant="body2" color="text.secondary">
-                              {match.course?.name || 'Course not specified'}
+                              {format(new Date(match.date), 'MMM dd, yyyy')}
                             </Typography>
                             <Typography variant="body2" color="text.secondary">
-                              Score: {playerScore} - {opponentScore}
+                              {match.course || 'Course not specified'}
+                            </Typography>
+                            <Typography variant="body2" color="text.secondary">
+                              Score: {playerScore || 0} - {opponentScore || 0}
                             </Typography>
                           </>
                         }

@@ -95,11 +95,23 @@ const Schedule = () => {
             
             if (playerData) {
               // Get player's team for the active season
+              // First, get all teams for the active season
+              const { data: seasonTeams, error: seasonTeamsError } = await supabase
+                .from('teams')
+                .select('id')
+                .eq('season_id', activeSeason.id);
+                
+              if (seasonTeamsError) {
+                console.error('Error fetching season teams:', seasonTeamsError);
+                throw seasonTeamsError;
+              }
+              
+              // Then get the player's team that matches one of these season teams
               const { data: teamPlayerData, error: teamPlayerError } = await supabase
                 .from('team_players')
                 .select('*')
                 .eq('player_id', playerData.id)
-                .eq('team_id.season_id', activeSeason.id)
+                .in('team_id', seasonTeams.map(team => team.id))
                 .single();
               
               if (teamPlayerError && teamPlayerError.code !== 'PGRST116') {
@@ -172,21 +184,34 @@ const Schedule = () => {
         setCourses(coursesMap);
       }
       
-      // Get all matches for the season
+      // Get all matches for the season with team names
       const { data: matchesData, error: matchesError } = await supabase
         .from('matches')
-        .select('*')
+        .select(`
+          *,
+          home_team:home_team_id(id, name),
+          away_team:away_team_id(id, name)
+        `)
         .eq('season_id', seasonId)
         .order('week_number', { ascending: true })
         .order('date', { ascending: true });
 
       if (matchesError) throw matchesError;
-
+      console.log('Matches data:', matchesData);
+      
+      // Process the matches to ensure team names are accessible
+      const processedMatches = matchesData?.map(match => {
+        console.log('Match:', match);
+        console.log('Home team:', match.home_team);
+        console.log('Away team:', match.away_team);
+        return match;
+      }) || [];
+      
       // Transform the data to match the expected format
-      const transformedData = matchesData?.map(match => {
-        // Get team objects from the teams map
-        const team1 = teams[match.home_team_id] || { id: match.home_team_id, name: `Team ${match.home_team_id}` };
-        const team2 = teams[match.away_team_id] || { id: match.away_team_id, name: `Team ${match.away_team_id}` };
+      const transformedData = processedMatches?.map(match => {
+        // Use the team data from the nested query results
+        const team1 = match.home_team || { id: match.home_team_id, name: `Team ${match.home_team_id?.substring(0, 8)}` };
+        const team2 = match.away_team || { id: match.away_team_id, name: `Team ${match.away_team_id?.substring(0, 8)}` };
         
         // Get course object from the courses map if course_id exists
         let courseObj;
@@ -205,6 +230,8 @@ const Schedule = () => {
           team2_id: match.away_team_id,
           team1: team1,
           team2: team2,
+          home_team: match.home_team,
+          away_team: match.away_team,
           course: courseObj,
           status: match.status || 'scheduled'
         };
@@ -259,7 +286,7 @@ const Schedule = () => {
   // Highlight matches involving the player's team
   const isPlayerTeamMatch = (match: any) => {
     if (!playerTeam) return false;
-    return match.team1_id === playerTeam.id || match.team2_id === playerTeam.id;
+    return match.home_team_id === playerTeam.id || match.away_team_id === playerTeam.id;
   };
 
   if (loading) {
@@ -330,21 +357,21 @@ const Schedule = () => {
                           <Typography 
                             variant="body2" 
                             sx={{ 
-                              fontWeight: match.team1_id === playerTeam?.id ? 'bold' : 'normal',
-                              color: match.team1_id === playerTeam?.id ? 'primary.main' : 'inherit'
+                              fontWeight: match.home_team_id === playerTeam?.id ? 'bold' : 'normal',
+                              color: match.home_team_id === playerTeam?.id ? 'primary.main' : 'inherit'
                             }}
                           >
-                            {match.team1?.name || 'Team 1'}
+                            {match.team1?.name || `Team ${match.team1_id?.substring(0, 8)}`}
                           </Typography>
                           <Typography variant="body2" sx={{ mx: 1 }}>vs</Typography>
                           <Typography 
                             variant="body2"
                             sx={{ 
-                              fontWeight: match.team2_id === playerTeam?.id ? 'bold' : 'normal',
-                              color: match.team2_id === playerTeam?.id ? 'primary.main' : 'inherit'
+                              fontWeight: match.away_team_id === playerTeam?.id ? 'bold' : 'normal',
+                              color: match.away_team_id === playerTeam?.id ? 'primary.main' : 'inherit'
                             }}
                           >
-                            {match.team2?.name || 'Team 2'}
+                            {match.team2?.name || `Team ${match.team2_id?.substring(0, 8)}`}
                           </Typography>
                         </Box>
                       </TableCell>
