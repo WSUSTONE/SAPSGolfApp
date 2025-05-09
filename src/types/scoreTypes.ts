@@ -26,6 +26,13 @@ export interface PlayerMatch {
   team_name: string;
   nine_played?: 'front' | 'back'; // Which 9 holes the player is playing
   tee_id?: string; // Reference to the tee this player is using
+  opponent_id?: string;
+  points?: number;
+  gross_score?: number;
+  net_score?: number;
+  opponent_gross_score?: number; // Opponent's gross score
+  opponent_net_score?: number; // Opponent's net score
+  opponent_points?: number; // Opponent's points
 }
 
 export interface Score {

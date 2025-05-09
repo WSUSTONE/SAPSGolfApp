@@ -109,9 +109,8 @@ const Matches = () => {
                 console.log('Team details:', teamData);
                 setPlayerTeam(teamData);
                 
-                const today = new Date();
-                
                 // Fetch upcoming matches using the team ID with team names
+                // Instead of filtering by date, filter by status to get all non-completed matches
                 const { data: upcomingData, error: upcomingError } = await supabase
                   .from('matches')
                   .select(`
@@ -120,8 +119,8 @@ const Matches = () => {
                     away_team:away_team_id(id, name)
                   `)
                   .or(`home_team_id.eq.${teamData.id},away_team_id.eq.${teamData.id}`)
-                  .gte('date', today.toISOString().split('T')[0])
-                  .order('date', { ascending: true });
+                  .neq('status', 'completed') // Show all matches that aren't completed
+                  .order('date', { ascending: true }); // Still order by date
 
                 if (upcomingError) {
                   console.error('Error fetching upcoming matches:', upcomingError);
@@ -175,6 +174,17 @@ const Matches = () => {
                 setUpcomingMatches(upcomingData || []);
                 
                 // Fetch completed matches (past matches) using the team ID with team names
+                console.log('Fetching completed matches for team:', teamData.id);
+                
+                // First, check if there are any completed matches at all
+                const { data: allCompletedData, error: allCompletedError } = await supabase
+                  .from('matches')
+                  .select('id, status')
+                  .eq('status', 'completed');
+                  
+                console.log('All completed matches in the system:', allCompletedData);
+                
+                // Now fetch the team's completed matches
                 const { data: completedData, error: completedError } = await supabase
                   .from('matches')
                   .select(`
@@ -186,6 +196,8 @@ const Matches = () => {
                   .eq('status', 'completed')
                   .order('date', { ascending: false });
 
+                console.log('Completed matches for team:', completedData);
+                
                 if (completedError) {
                   console.error('Error fetching completed matches:', completedError);
                   throw completedError;
@@ -195,7 +207,7 @@ const Matches = () => {
                 if (completedData && completedData.length > 0) {
                   const matchIds = completedData.map(match => match.id);
                   
-                  // Fetch player_matches data with player and opponent info
+                  // First, try to fetch player_matches data for the current user
                   const { data: playerMatchesData, error: playerMatchesError } = await supabase
                     .from('player_matches')
                     .select(`
@@ -205,7 +217,78 @@ const Matches = () => {
                     `)
                     .eq('player_id', playerData.id)
                     .in('match_id', matchIds);
-                  
+                    
+                  // If we don't find any matches for the current user, fetch all player_matches for these matches
+                  if (!playerMatchesData || playerMatchesData.length === 0) {
+                    console.log('No player matches found for current user, fetching all player matches for these matches');
+                    
+                    // Fetch all player_matches for these matches
+                    const { data: allMatchesData, error: allMatchesError } = await supabase
+                      .from('player_matches')
+                      .select(`
+                        *,
+                        player:player_id(id, name),
+                        opponent:opponent_id(id, name)
+                      `)
+                      .in('match_id', matchIds);
+                      
+                    if (allMatchesError) {
+                      console.error('Error fetching all player matches:', allMatchesError);
+                    } else if (allMatchesData && allMatchesData.length > 0) {
+                      // Group by match_id
+                      const matchesWithPlayerData = completedData.map(match => {
+                        // Get all player matches for this match
+                        const matchPlayerMatches = allMatchesData.filter(pm => pm.match_id === match.id);
+                        
+                        if (matchPlayerMatches.length > 0) {
+                          // Use the first player match for display purposes
+                          const firstPlayerMatch = matchPlayerMatches[0];
+                          
+                          // Calculate team scores
+                          const homeTeamPlayerMatches = matchPlayerMatches.filter(pm => {
+                            // Find team players from the home team
+                            const homeTeamPlayers = teamData?.team_players
+                              ? teamData.team_players.map((tp: any) => tp.player_id)
+                              : [];
+                            return homeTeamPlayers.includes(pm.player_id);
+                          });
+                          
+                          const awayTeamPlayerMatches = matchPlayerMatches.filter(pm => {
+                            // Find team players from the away team
+                            const homeTeamPlayers = teamData?.team_players
+                              ? teamData.team_players.map((tp: any) => tp.player_id)
+                              : [];
+                            return !homeTeamPlayers.includes(pm.player_id);
+                          });
+                          
+                          const homeTeamScore = homeTeamPlayerMatches.reduce((sum, pm) => sum + (pm.points || 0), 0);
+                          const awayTeamScore = awayTeamPlayerMatches.reduce((sum, pm) => sum + (pm.points || 0), 0);
+                          
+                          return {
+                            ...match,
+                            home_team_score: homeTeamScore,
+                            away_team_score: awayTeamScore,
+                            // Add player-specific data from the first player match
+                            player_score: firstPlayerMatch.points || 0,
+                            opponent_score: 12 - (firstPlayerMatch.points || 0),
+                            player_gross: firstPlayerMatch.gross_score,
+                            opponent_gross: firstPlayerMatch.opponent_gross_score,
+                            player_net: firstPlayerMatch.net_score,
+                            opponent_net: firstPlayerMatch.opponent_net_score,
+                            opponent_name: firstPlayerMatch.opponent?.name || 'Opponent',
+                            player_name: firstPlayerMatch.player?.name || 'Player'
+                          };
+                        }
+                        
+                        return match;
+                      });
+                      
+                      console.log('Completed matches with all player data:', matchesWithPlayerData);
+                      setCompletedMatches(matchesWithPlayerData);
+                      return;
+                    }
+                  }
+                
                   if (playerMatchesError) {
                     console.error('Error fetching player_matches:', playerMatchesError);
                   } else if (playerMatchesData && playerMatchesData.length > 0) {

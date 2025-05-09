@@ -86,7 +86,11 @@ interface PlayerMatch {
   points: number;
   gross_score: number;
   net_score: number;
+  opponent_gross_score?: number; // Opponent's gross score
+  opponent_net_score?: number; // Opponent's net score
+  opponent_points?: number; // Opponent's points
   nine_played: 'front' | 'back'; // Track which 9 holes are being played
+  tee_id?: string; // Reference to the tee this player is using
   created_at?: string;
   updated_at?: string;
 }
@@ -843,17 +847,41 @@ export const simulateMatchResults = async (weekNumber?: number) => {
           // We'll add some randomness around that expected score
           
           // Calculate expected score relative to par based on handicap
-          const homeExpectedOverPar = Math.max(0, Math.floor(homePlayer.players.index / 18)) + 1;
-          const awayExpectedOverPar = Math.max(0, Math.floor(awayPlayer.players.index / 10)) + 1;
+          // For 9-hole matches, we want more realistic scores
+          // Lower index players should score closer to par
+          
+          // For scratch players (index 0-5), expect scores around par to par+1
+          // For mid handicap (index 6-15), expect scores around par+1 to par+2
+          // For high handicap (index 16+), expect scores around par+2 to par+3
+          
+          // Home player expected score
+          let homeExpectedOverPar = 0;
+          if (homePlayer.players.index <= 5) {
+            homeExpectedOverPar = Math.floor(Math.random() * 2); // 0 or 1 over par
+          } else if (homePlayer.players.index <= 15) {
+            homeExpectedOverPar = 1 + Math.floor(Math.random() * 2); // 1 or 2 over par
+          } else {
+            homeExpectedOverPar = 2 + Math.floor(Math.random() * 2); // 2 or 3 over par
+          }
+          
+          // Away player expected score
+          let awayExpectedOverPar = 0;
+          if (awayPlayer.players.index <= 5) {
+            awayExpectedOverPar = Math.floor(Math.random() * 2); // 0 or 1 over par
+          } else if (awayPlayer.players.index <= 15) {
+            awayExpectedOverPar = 1 + Math.floor(Math.random() * 2); // 1 or 2 over par
+          } else {
+            awayExpectedOverPar = 2 + Math.floor(Math.random() * 2); // 2 or 3 over par
+          }
           
           // Generate random gross scores with more variance for higher handicaps
           // Lower handicap players will be more consistent
-          const homeVariance = Math.max(1, Math.floor(homePlayer.players.index / 10));
-          const awayVariance = Math.max(1, Math.floor(awayPlayer.players.index / 10));
+          const homeVariance = Math.max(1, Math.min(3, Math.floor(homePlayer.players.index / 10)));
+          const awayVariance = Math.max(1, Math.min(3, Math.floor(awayPlayer.players.index / 10)));
           
-          // Generate initial gross scores
-          let homeGross = hole.par + homeExpectedOverPar + Math.floor(Math.random() * (homeVariance * 2 + 1)) - homeVariance;
-          let awayGross = hole.par + awayExpectedOverPar + Math.floor(Math.random() * (awayVariance * 2 + 1)) - awayVariance;
+          // Generate initial gross scores (ensure they're positive and realistic)
+          let homeGross = Math.max(1, hole.par + homeExpectedOverPar + Math.floor(Math.random() * (homeVariance * 2 + 1)) - homeVariance);
+          let awayGross = Math.max(1, hole.par + awayExpectedOverPar + Math.floor(Math.random() * (awayVariance * 2 + 1)) - awayVariance);
           
           // Calculate net double bogey maximum score (par + 2 + strokes received)
           // This is the maximum score that counts for handicap purposes
@@ -955,27 +983,47 @@ export const simulateMatchResults = async (weekNumber?: number) => {
           awayPoints += adjustment;
         }
         
-        // Add home player match with nine_played information
+        console.log(`Match ${match.id} - Home player ${homePlayer.player_id} score: ${homeGrossTotal} gross, ${homeNetTotal} net, ${homePoints} points`);
+        console.log(`Match ${match.id} - Away player ${awayPlayer.player_id} score: ${awayGrossTotal} gross, ${awayNetTotal} net, ${awayPoints} points`);
+        
+        // Validate scores before adding to player_matches
+        // Ensure gross scores are positive and reasonable for 9 holes (between 30-65)
+        const validHomeGross = Math.max(30, Math.min(65, homeGrossTotal));
+        const validAwayGross = Math.max(30, Math.min(65, awayGrossTotal));
+        
+        // Ensure net scores are positive and reasonable (between 25-55)
+        const validHomeNet = Math.max(25, Math.min(55, homeNetTotal));
+        const validAwayNet = Math.max(25, Math.min(55, awayNetTotal));
+        
+        // Add home player match with nine_played information and opponent data
         playerMatches.push({
           id: uuidv4(),
           match_id: match.id,
           player_id: homePlayer.player_id,
           opponent_id: awayPlayer.player_id,
           points: homePoints,
-          gross_score: homeGrossTotal,
-          net_score: homeNetTotal,
+          gross_score: validHomeGross,
+          net_score: validHomeNet,
+          opponent_gross_score: validAwayGross,
+          opponent_net_score: validAwayNet,
+          opponent_points: awayPoints,
+          tee_id: homeTee.id,
           nine_played: playFront9 ? 'front' : 'back' // Add which 9 holes are being played
         });
         
-        // Add away player match with nine_played information
+        // Add away player match with nine_played information and opponent data
         playerMatches.push({
           id: uuidv4(),
           match_id: match.id,
           player_id: awayPlayer.player_id,
           opponent_id: homePlayer.player_id,
           points: awayPoints,
-          gross_score: awayGrossTotal,
-          net_score: awayNetTotal,
+          gross_score: validAwayGross,
+          net_score: validAwayNet,
+          opponent_gross_score: validHomeGross,
+          opponent_net_score: validHomeNet,
+          opponent_points: homePoints,
+          tee_id: awayTee.id,
           nine_played: playFront9 ? 'front' : 'back' // Add which 9 holes are being played
         });
       }
@@ -988,12 +1036,34 @@ export const simulateMatchResults = async (weekNumber?: number) => {
       if (playerMatchError) throw playerMatchError;
       
       // Update match status to completed
-      const { error: updateError } = await supabase
+      console.log(`Updating match ${match.id} status to completed`);
+      
+      // First check the current status
+      const { data: currentMatch, error: checkError } = await supabase
+        .from('matches')
+        .select('id, status')
+        .eq('id', match.id)
+        .single();
+        
+      if (checkError) {
+        console.error(`Error checking match ${match.id} status:`, checkError);
+      } else {
+        console.log(`Current match status: ${currentMatch?.status}`);
+      }
+      
+      // Now update the status
+      const { data: updateData, error: updateError } = await supabase
         .from('matches')
         .update({ status: 'completed' })
-        .eq('id', match.id);
+        .eq('id', match.id)
+        .select();
       
-      if (updateError) throw updateError;
+      if (updateError) {
+        console.error(`Error updating match ${match.id} status:`, updateError);
+        throw updateError;
+      } else {
+        console.log(`Match ${match.id} status updated to completed:`, updateData);
+      }
     }
     
     return { success: true, message: `${matches.length} matches simulated successfully` };
