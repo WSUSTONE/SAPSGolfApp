@@ -88,6 +88,13 @@ function App() {
                 </Layout>
               </ProtectedRoute>
             } />
+            <Route path="/teams/:id" element={
+              <ProtectedRoute>
+                <Layout>
+                  <Teams />
+                </Layout>
+              </ProtectedRoute>
+            } />
             <Route path="/leaderboard" element={
               <ProtectedRoute>
                 <Layout>

@@ -28,7 +28,7 @@ import {
   Person as PersonIcon,
   EmojiEvents as EmojiEventsIcon
 } from '@mui/icons-material';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../utils/supabaseClient';
 import { useAuth } from '../contexts/AuthContext';
 import { Team, TeamMember } from '../types/team';
@@ -62,10 +62,12 @@ function TabPanel(props: TabPanelProps) {
 const Teams = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [tabValue, setTabValue] = useState(0);
+  const { id: teamId } = useParams<{ id: string }>();
+  const [tabValue, setTabValue] = useState(teamId ? 1 : 0); // Set to Teams tab if teamId is provided
   const [loading, setLoading] = useState(true);
   const [teams, setTeams] = useState<any[]>([]);
   const [myTeam, setMyTeam] = useState<any>(null);
+  const [selectedTeam, setSelectedTeam] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [playerData, setPlayerData] = useState<any>(null);
   const [currentSeason, setCurrentSeason] = useState<any>(null);
@@ -105,32 +107,75 @@ const Teams = () => {
               .from('teams')
               .select(`
                 *,
-                team_members(*, players(*))
+                team_players (*, players (*)),
+                season:seasons (*)
               `)
-              .eq('season_id', seasonData.id)
-              .order('rank', { ascending: true });
+              .eq('season_id', seasonData.id);
 
             if (teamsError) throw teamsError;
             setTeams(teamsData || []);
 
+            // If teamId is provided in URL, find and set the selected team
+            if (teamId) {
+              const team = teamsData?.find(t => t.id === teamId);
+              if (team) {
+                setSelectedTeam(team);
+              }
+            }
+
             if (playerData) {
+              console.log('Fetching team for player:', playerData.id, 'in season:', seasonData.id);
+              
               // Fetch the player's team
               const { data: teamMemberData, error: teamMemberError } = await supabase
-                .from('team_members')
+                .from('team_players')
                 .select(`
                   *,
                   teams(*)
                 `)
                 .eq('player_id', playerData.id)
-                .eq('teams.season_id', seasonData.id)
                 .single();
+              
+              console.log('Team player query result:', teamMemberData, teamMemberError);
 
               if (teamMemberError && teamMemberError.code !== 'PGRST116') throw teamMemberError;
               
               if (teamMemberData) {
-                // Find the full team data including all members
-                const fullTeamData = teamsData?.find(team => team.id === teamMemberData.team_id);
-                setMyTeam(fullTeamData);
+                // Make sure we're getting the team for the current season
+                if (teamMemberData.teams && teamMemberData.teams.season_id === seasonData.id) {
+                  // Find the full team data including all members
+                  const fullTeamData = teamsData?.find(team => team.id === teamMemberData.teams.id);
+                  if (fullTeamData) {
+                    console.log('Found player team for current season:', fullTeamData);
+                    setMyTeam(fullTeamData);
+                  } else {
+                    console.log('Team data not found for player team:', teamMemberData);
+                  }
+                } else {
+                  // Try to find the team directly from the teams data
+                  const playerTeams = teamsData?.filter(team => 
+                    team.team_players?.some((member: any) => member.player_id === playerData.id)
+                  );
+                  
+                  if (playerTeams && playerTeams.length > 0) {
+                    console.log('Found player team by filtering team members:', playerTeams[0]);
+                    setMyTeam(playerTeams[0]);
+                  } else {
+                    console.log('No team found for player in current season');
+                  }
+                }
+              } else {
+                // Try a different approach - look through all teams for this player
+                const playerTeams = teamsData?.filter(team => 
+                  team.team_players?.some((member: any) => member.player_id === playerData.id)
+                );
+                
+                if (playerTeams && playerTeams.length > 0) {
+                  console.log('Found player team by filtering all teams:', playerTeams[0]);
+                  setMyTeam(playerTeams[0]);
+                } else {
+                  console.log('No team membership found for player:', playerData.id);
+                }
               }
             }
           }
@@ -229,7 +274,7 @@ const Teams = () => {
                         Team Members
                       </Typography>
                       <List>
-                        {myTeam.team_members
+                        {myTeam.team_players
                           .sort((a: any, b: any) => a.rank - b.rank)
                           .map((member: any) => (
                             <ListItem key={member.id} component="div">
@@ -239,8 +284,8 @@ const Teams = () => {
                                 </Avatar>
                               </ListItemAvatar>
                               <ListItemText
-                                primary={member.players.name}
-                                secondary={`Rank: ${member.rank} | Index: ${member.players.index}`}
+                                primary={member.players?.name || 'Unknown Player'}
+                                secondary={`Rank: ${member.rank} | Index: ${member.players?.index || 'N/A'}`}
                               />
                               {member.player_id === playerData?.id && (
                                 <Chip label="You" color="primary" size="small" />
@@ -275,14 +320,70 @@ const Teams = () => {
             </TabPanel>
 
             <TabPanel value={tabValue} index={1}>
+              {/* If a team ID was provided in the URL, show that team prominently */}
+              {selectedTeam && (
+                <Box mb={4}>
+                  <Typography variant="h5" gutterBottom>
+                    Selected Team
+                  </Typography>
+                  <Card elevation={3}>
+                    <CardHeader 
+                      title={selectedTeam.name} 
+                      subheader={`Season: ${selectedTeam.season?.name || 'Current Season'}`}
+                      avatar={
+                        <Avatar sx={{ bgcolor: 'primary.main' }}>
+                          <GroupIcon />
+                        </Avatar>
+                      }
+                      action={
+                        <Chip 
+                          label={`${selectedTeam.total_points || 0} Points`} 
+                          color="primary" 
+                          variant="outlined"
+                        />
+                      }
+                    />
+                    <Divider />
+                    <CardContent>
+                      <Typography variant="h6" gutterBottom>
+                        Team Members
+                      </Typography>
+                      <List>
+                        {selectedTeam.team_players && selectedTeam.team_players
+                          .sort((a: any, b: any) => (a.rank || 999) - (b.rank || 999))
+                          .map((member: any) => (
+                            <ListItem key={member.id}>
+                              <ListItemAvatar>
+                                <Avatar>
+                                  <PersonIcon />
+                                </Avatar>
+                              </ListItemAvatar>
+                              <ListItemText 
+                                primary={member.players?.name || 'Unknown Player'}
+                                secondary={`Rank: ${member.rank || 'N/A'} | Index: ${member.players?.index || 'N/A'}`}
+                              />
+                              {member.player_id === playerData?.id && (
+                                <Chip label="You" color="primary" size="small" />
+                              )}
+                            </ListItem>
+                          ))}
+                      </List>
+                    </CardContent>
+                  </Card>
+                </Box>
+              )}
+              
+              <Typography variant="h5" gutterBottom>
+                All Teams
+              </Typography>
               {filterTeams(teams).length > 0 ? (
                 <Grid container spacing={3}>
                   {filterTeams(teams).map((team) => (
-                    <Grid item xs={12} md={6} key={team.id}>
+                    <Grid sx={{ gridColumn: { xs: 'span 12', md: 'span 6' } }} key={team.id}>
                       <Card>
                         <CardHeader 
                           title={team.name} 
-                          subheader={`Rank: ${team.rank}`}
+                          subheader={`Season: ${team.season?.name || 'Current Season'}`}
                           avatar={
                             <Avatar sx={{ bgcolor: 'primary.main' }}>
                               <GroupIcon />
@@ -299,13 +400,18 @@ const Teams = () => {
                         <Divider />
                         <CardContent>
                           <List dense>
-                            {team.team_members
-                              .sort((a: any, b: any) => a.rank - b.rank)
+                            {team.team_players && team.team_players
+                              .sort((a: any, b: any) => (a.rank || 999) - (b.rank || 999))
                               .map((member: any) => (
-                                <ListItem key={member.id} component="div">
+                                <ListItem key={member.id}>
+                                  <ListItemAvatar>
+                                    <Avatar>
+                                      <PersonIcon />
+                                    </Avatar>
+                                  </ListItemAvatar>
                                   <ListItemText
-                                    primary={member.players.name}
-                                    secondary={`Rank: ${member.rank}`}
+                                    primary={member.players?.name || 'Unknown Player'}
+                                    secondary={`Rank: ${member.rank || 'N/A'} | Index: ${member.players?.index || 'N/A'}`}
                                   />
                                   {member.player_id === playerData?.id && (
                                     <Chip label="You" color="primary" size="small" />

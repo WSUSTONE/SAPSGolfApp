@@ -127,16 +127,18 @@ INSERT INTO tees (name, color, slope, rating) VALUES
 -- Create RLS policies
 -- These policies control who can access what data
 
--- Enable Row Level Security
-ALTER TABLE players ENABLE ROW LEVEL SECURITY;
-ALTER TABLE seasons ENABLE ROW LEVEL SECURITY;
-ALTER TABLE teams ENABLE ROW LEVEL SECURITY;
-ALTER TABLE team_players ENABLE ROW LEVEL SECURITY;
-ALTER TABLE matches ENABLE ROW LEVEL SECURITY;
-ALTER TABLE player_matches ENABLE ROW LEVEL SECURITY;
-ALTER TABLE hole_scores ENABLE ROW LEVEL SECURITY;
-ALTER TABLE course_data ENABLE ROW LEVEL SECURITY;
-ALTER TABLE tees ENABLE ROW LEVEL SECURITY;
+-- Disable Row Level Security for all tables
+ALTER TABLE players DISABLE ROW LEVEL SECURITY;
+ALTER TABLE seasons DISABLE ROW LEVEL SECURITY;
+ALTER TABLE teams DISABLE ROW LEVEL SECURITY;
+ALTER TABLE team_players DISABLE ROW LEVEL SECURITY;
+ALTER TABLE matches DISABLE ROW LEVEL SECURITY;
+ALTER TABLE player_matches DISABLE ROW LEVEL SECURITY;
+ALTER TABLE hole_scores DISABLE ROW LEVEL SECURITY;
+ALTER TABLE course_data DISABLE ROW LEVEL SECURITY;
+ALTER TABLE tees DISABLE ROW LEVEL SECURITY;
+
+-- Note: The policies below are kept for reference but won't be active since RLS is disabled
 
 -- Create policy for authenticated users to read all data
 CREATE POLICY "Authenticated users can read all data" 

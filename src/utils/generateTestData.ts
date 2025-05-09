@@ -119,7 +119,11 @@ const generateRandomPlayers = (count: number): Player[] => {
   for (let i = 0; i < count; i++) {
     const firstName = firstNames[Math.floor(Math.random() * firstNames.length)];
     const lastName = lastNames[Math.floor(Math.random() * lastNames.length)];
-    const name = `${firstName} ${lastName}`;
+    let name = `${firstName} ${lastName}`;
+    // Only skip prefix for Juston Morgan
+    if (name !== 'Juston Morgan') {
+      name = `[test] ${name}`;
+    }
     const email = `${firstName.toLowerCase()}.${lastName.toLowerCase()}@example.com`;
 
     players.push({
@@ -140,9 +144,9 @@ const createSeason = async (): Promise<Season> => {
   const currentYear = new Date().getFullYear();
   const season: Season = {
     id: uuidv4(),
-    name: `${currentYear} Test Season`,
+    name: `SAPS ${currentYear} Summer Season`,
     start_date: `${currentYear}-05-01`,
-    end_date: `${currentYear}-07-31`,
+    end_date: `${currentYear}-09-30`,
     is_active: true
   };
 
@@ -162,13 +166,23 @@ const createSeason = async (): Promise<Season> => {
 };
 
 const createTeams = async (seasonId: string, count: number): Promise<Team[]> => {
-  const teamNames = ['Eagles', 'Birdies', 'Pars', 'Bogeys', 'Albatross', 'Condors', 'Aces', 'Drivers'];
+  // More diverse golf-themed team names
+  const teamNames = [
+    'Fairway Fighters', 'Green Machines', 'Bunker Busters', 'Putting Pirates', 
+    'Slice Masters', 'Hook Heroes', 'Divot Diggers', 'Birdie Bandits',
+    'Sand Trappers', 'Par Breakers', 'Eagle Hunters', 'Mulligan Masters',
+    'Rough Riders', 'Tee Titans', 'Approach Artists', 'Wedge Warriors',
+    'Driver Demons', 'Putter Pros', 'Hazard Handlers', 'Chip Champions'
+  ];
+  
+  // Shuffle the team names for randomness
+  const shuffledNames = [...teamNames].sort(() => Math.random() - 0.5);
   const teams: Team[] = [];
 
   for (let i = 0; i < count; i++) {
     teams.push({
       id: uuidv4(),
-      name: teamNames[i % teamNames.length] + ' ' + (i + 1),
+      name: shuffledNames[i % shuffledNames.length],
       season_id: seasonId
     });
   }
@@ -204,12 +218,34 @@ const createPlayers = async (count: number): Promise<Player[]> => {
   return data as Player[];
 };
 
-const assignPlayersToTeams = async (teams: Team[], players: Player[], playersPerTeam: number): Promise<TeamPlayer[]> => {
+// Overload assignPlayersToTeams to accept either a number or an array for playersPerTeam
+const assignPlayersToTeams = async (teams: Team[], players: Player[], playersPerTeam: number | number[]): Promise<TeamPlayer[]> => {
   const teamPlayers: TeamPlayer[] = [];
   let playerIndex = 0;
 
-  for (const team of teams) {
-    for (let rank = 1; rank <= playersPerTeam; rank++) {
+  // First, try to find Juston Morgan in the players list
+  const justonMorgan = players.find(p => p.name === 'Juston Morgan');
+  let justonAssigned = false;
+
+  for (let tIdx = 0; tIdx < teams.length; tIdx++) {
+    const team = teams[tIdx];
+    // Determine number of players for this team
+    let numPlayers = Array.isArray(playersPerTeam) ? playersPerTeam[tIdx] : playersPerTeam;
+    for (let rank = 1; rank <= numPlayers; rank++) {
+      if (!justonAssigned && justonMorgan) {
+        teamPlayers.push({
+          id: uuidv4(),
+          team_id: team.id,
+          player_id: justonMorgan.id,
+          rank
+        });
+        justonAssigned = true;
+        continue;
+      }
+      // Skip Juston Morgan if he is in the players list
+      while (playerIndex < players.length && players[playerIndex].name === 'Juston Morgan') {
+        playerIndex++;
+      }
       if (playerIndex < players.length) {
         teamPlayers.push({
           id: uuidv4(),
@@ -289,82 +325,27 @@ const createMatches = async (season: Season, teams: Team[], weeks: number): Prom
   return data as Match[];
 };
 
-// Function to create course data for each tee
+// Function to fetch and return all existing course data from the database
 const createCourseData = async () => {
   try {
-    // Fetch all tees
-    const { data: tees, error: teesError } = await supabase
-      .from('tees')
-      .select('*');
-    
-    if (teesError) {
-      console.error('Error fetching tees:', teesError);
-      throw teesError;
-    }
-    
-    if (!tees || tees.length === 0) {
-      throw new Error('No tees found in the database');
-    }
-    
-    const courses = ['Blue Course', 'Green Course'];
-    const courseData: CourseData[] = [];
-    
-    // For each course and tee, create hole data
-    for (const course of courses) {
-      for (const tee of tees) {
-        for (let hole = 1; hole <= 9; hole++) {
-          // Generate realistic hole data based on tee
-          // Championship tees are longer, higher stroke index
-          // Women's tees are shorter
-          let basePar = 4;
-          if (hole === 3 || hole === 7) basePar = 5; // Par 5s
-          if (hole === 4 || hole === 6) basePar = 3; // Par 3s
-          
-          let baseYardage = 0;
-          if (basePar === 3) baseYardage = 160;
-          if (basePar === 4) baseYardage = 380;
-          if (basePar === 5) baseYardage = 510;
-          
-          // Adjust yardage based on tee
-          let yardageMultiplier = 1.0;
-          if (tee.name === 'Blue') yardageMultiplier = 1.1;
-          if (tee.name === 'White') yardageMultiplier = 1.0;
-          if (tee.name === 'Yellow') yardageMultiplier = 0.9;
-          
-          const yardage = Math.round(baseYardage * yardageMultiplier);
-          
-          // Stroke index is 1-9, with 1 being the hardest hole
-          // We'll assign them somewhat randomly but consistently
-          const strokeIndex = ((hole * 3) % 9) + 1;
-          
-          courseData.push({
-            id: uuidv4(),
-            course,
-            tee_id: tee.id,
-            hole_number: hole,
-            par: basePar,
-            yardage,
-            stroke_index: strokeIndex
-          });
-        }
-      }
-    }
-    
-    // Insert course data into the database
-    const { data, error } = await supabase
+    // Fetch all existing course_data
+    const { data: courseData, error } = await supabase
       .from('course_data')
-      .insert(courseData)
-      .select();
-    
+      .select('*');
+
     if (error) {
-      console.error('Error creating course data:', error);
+      console.error('Error fetching course data:', error);
       throw error;
     }
-    
-    console.log('Course data created:', data.length, 'holes');
-    return data;
+
+    if (!courseData || courseData.length === 0) {
+      throw new Error('No course data found in the database');
+    }
+
+    console.log('Fetched existing course data:', courseData.length, 'holes');
+    return courseData;
   } catch (error) {
-    console.error('Error creating course data:', error);
+    console.error('Error fetching course data:', error);
     throw error;
   }
 };
@@ -383,11 +364,15 @@ export const generateTestData = async () => {
     // Create 4 teams
     const teams = await createTeams(season.id, 4);
     
-    // Create 24 players (6 per team)
-    const players = await createPlayers(24);
+    // Create 22 players (3x6 + 4)
+    const players = await createPlayers(22);
     
-    // Assign players to teams
-    await assignPlayersToTeams(teams, players, 6);
+    // Assign 6 players to each of the first 3 teams, 4 to the last team
+    await assignPlayersToTeams(
+      teams,
+      players,
+      [6, 6, 6, 4] // custom distribution
+    );
     
     // Create 10 weeks of matches
     await createMatches(season, teams, 10);
@@ -420,46 +405,37 @@ const determinePlayerTee = async (player: any, rank: number) => {
   const blueTee = tees.find(t => t.name === 'Blue');
   const whiteTee = tees.find(t => t.name === 'White');
   const yellowTee = tees.find(t => t.name === 'Yellow');
-  
-  if (!blueTee || !whiteTee || !yellowTee) {
-    throw new Error('Required tees not found in the database');
-  }
-  
-  // Calculate player age if date_of_birth is available
+
+  // Calculate player age from date_of_birth
   let playerAge = 0;
   if (player.date_of_birth) {
-    const birthDate = new Date(player.date_of_birth);
-    const today = new Date();
-    playerAge = today.getFullYear() - birthDate.getFullYear();
-    
-    // Adjust age if birthday hasn't occurred yet this year
-    const m = today.getMonth() - birthDate.getMonth();
-    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+    const dob = new Date(player.date_of_birth);
+    const now = new Date();
+    playerAge = now.getFullYear() - dob.getFullYear();
+    const m = now.getMonth() - dob.getMonth();
+    if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) {
       playerAge--;
     }
   }
-  
-  // Determine tee based on rank and age
-  // Players ranked 1-3 play blue tees by default
-  // Players ranked 4-6 play white tees by default
-  // Age 60+ allows players ranked 1-3 to use white tees
-  // Age 70+ allows all players to use yellow tees
-  
-  if (playerAge >= 70) {
-    // Age 70+ can use yellow tees
+
+  // Tee selection rules:
+  // 1. Anyone over 70 plays yellow tees
+  // 2. Anyone over 60 plays white tees
+  // 3. Otherwise, ranked 1-3 play blue, 4-6 play white
+  if (playerAge > 70 && yellowTee) {
     return yellowTee.id;
-  } else if (rank <= 3) {
-    // Players ranked 1-3
-    if (playerAge >= 60) {
-      // Age 60+ can use white tees
-      return whiteTee.id;
-    } else {
-      // Default to blue tees
-      return blueTee.id;
-    }
-  } else {
-    // Players ranked 4-6 use white tees
+  } else if (playerAge > 60 && whiteTee) {
     return whiteTee.id;
+  } else if (rank >= 1 && rank <= 3 && blueTee) {
+    return blueTee.id;
+  } else if (rank >= 4 && rank <= 6 && whiteTee) {
+    return whiteTee.id;
+  } else if (blueTee) {
+    // Fallback to blue tee if nothing else matches
+    return blueTee.id;
+  } else {
+    // As a last resort, return the first tee
+    return tees[0].id;
   }
 };
 
