@@ -39,12 +39,25 @@ const HoleByHole: React.FC<HoleByHoleProps> = ({
   const [currentHoleIndex, setCurrentHoleIndex] = useState(0);
   const [localScores, setLocalScores] = useState<Score[]>(scores);
   const [saving, setSaving] = useState(false);
+  
+  // Reset current hole index when holes change
+  useEffect(() => {
+    console.log('HoleByHole received holes:', holes.map(h => h.number).join(', '));
+    console.log('Current player nine:', players[0]?.nine_played);
+    setCurrentHoleIndex(0);
+  }, [holes, players]);
 
   useEffect(() => {
     setLocalScores(scores);
   }, [scores]);
 
-  const currentHole = holes[currentHoleIndex] || { number: 1, par: 4, yardage: 400, strokeIndex: 1 };
+  // Get the current hole
+  const currentHole = holes[currentHoleIndex] || {
+    number: players.length > 0 && players[0].nine_played === 'back' ? 10 : 1,
+    par: 4,
+    yardage: 400,
+    strokeIndex: 1
+  };
 
   const handlePrevHole = () => {
     if (currentHoleIndex > 0) {
@@ -191,6 +204,28 @@ const HoleByHole: React.FC<HoleByHoleProps> = ({
         } else {
           console.log('Match results saved successfully');
         }
+        
+        // Save the updated scores to match_scores table
+        // First, delete existing scores for this match
+        const { error: deleteScoresError } = await supabase
+          .from('match_scores')
+          .delete()
+          .eq('match_id', matchId);
+          
+        if (deleteScoresError) {
+          console.error('Error deleting existing scores:', deleteScoresError);
+        }
+        
+        // Then insert the updated scores
+        const { error: insertScoresError } = await supabase
+          .from('match_scores')
+          .insert(updatedScores);
+          
+        if (insertScoresError) {
+          console.error('Error inserting updated scores:', insertScoresError);
+        } else {
+          console.log('Scores saved successfully to match_scores table');
+        }
       } catch (error) {
         console.error('Error saving match results:', error);
       }
@@ -212,7 +247,8 @@ const HoleByHole: React.FC<HoleByHoleProps> = ({
       
       return {
         ...score,
-        net_score: netScore
+        net_score: netScore,
+        tee_id: player.tee_id // Include tee_id from player data
       };
     });
     
@@ -336,48 +372,44 @@ const HoleByHole: React.FC<HoleByHoleProps> = ({
         </Table>
       </TableContainer>
       
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 2 }}>
-        <IconButton 
-          onClick={handlePrevHole} 
-          disabled={currentHoleIndex === 0}
-          color="primary"
-        >
-          <ArrowBackIcon />
-        </IconButton>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mb: 2 }}>
+        {/* Hole navigation arrows */}
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <IconButton 
+            onClick={handlePrevHole} 
+            disabled={currentHoleIndex === 0}
+            color="primary"
+          >
+            <ArrowBackIcon />
+          </IconButton>
+          <Typography variant="h6">
+            Hole {currentHole.number} / {players.length > 0 ? (players[0].nine_played === 'front' ? '9' : '18') : '9'}
+          </Typography>
+          <IconButton 
+            onClick={handleNextHole} 
+            disabled={currentHoleIndex >= holes.length - 1}
+            color="primary"
+          >
+            <ArrowForwardIcon />
+          </IconButton>
+        </Box>
         
-        <Box sx={{ display: 'flex', gap: 1 }}>
+        {/* Quick navigation buttons for the 9 holes */}
+        <Box sx={{ display: 'flex', justifyContent: 'center', gap: 1 }}>
           {holes.map((hole, index) => (
             <Tooltip key={hole.number} title={`Hole ${hole.number}`}>
-              <Box
+              <Button 
+                variant={currentHoleIndex === index ? 'contained' : 'outlined'}
+                color="primary"
+                size="small"
                 onClick={() => setCurrentHoleIndex(index)}
-                sx={{
-                  width: 30,
-                  height: 30,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: '50%',
-                  backgroundColor: index === currentHoleIndex ? 'primary.main' : 'grey.300',
-                  color: index === currentHoleIndex ? 'white' : 'black',
-                  cursor: 'pointer',
-                  '&:hover': {
-                    backgroundColor: index === currentHoleIndex ? 'primary.dark' : 'grey.400',
-                  }
-                }}
+                sx={{ minWidth: '36px', height: '36px', p: 0 }}
               >
                 {hole.number}
-              </Box>
+              </Button>
             </Tooltip>
           ))}
         </Box>
-        
-        <IconButton 
-          onClick={handleNextHole} 
-          disabled={currentHoleIndex === holes.length - 1}
-          color="primary"
-        >
-          <ArrowForwardIcon />
-        </IconButton>
       </Box>
     </Box>
   );

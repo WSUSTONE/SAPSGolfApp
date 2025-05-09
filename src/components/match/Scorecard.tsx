@@ -218,6 +218,61 @@ const Scorecard: React.FC<ScorecardProps> = ({
       }
     });
 
+    // Calculate overall low net (3 points)
+    // Group scores by player
+    const scoresByPlayer: Record<string, Score[]> = {};
+    scores.forEach(score => {
+      if (!scoresByPlayer[score.player_id]) {
+        scoresByPlayer[score.player_id] = [];
+      }
+      scoresByPlayer[score.player_id].push(score);
+    });
+    
+    // Calculate total net score for each player
+    const playerNetTotals: {playerId: string, netTotal: number}[] = [];
+    Object.entries(scoresByPlayer).forEach(([playerId, playerScores]) => {
+      const netTotal = playerScores.reduce((sum, score) => sum + (score.net_score || 0), 0);
+      playerNetTotals.push({ playerId, netTotal });
+    });
+    
+    // Sort by net total (lowest first)
+    playerNetTotals.sort((a, b) => a.netTotal - b.netTotal);
+    
+    // Track low net points for each player
+    const lowNetPointsMap: Record<string, number> = {};
+    players.forEach(player => {
+      lowNetPointsMap[player.player_id] = 0;
+    });
+    
+    // Assign overall low net points (3 points, or 1.5 each if tied)
+    if (playerNetTotals.length >= 2) {
+      if (playerNetTotals[0].netTotal === playerNetTotals[1].netTotal) {
+        // Tie - both get 1.5 points
+        lowNetPointsMap[playerNetTotals[0].playerId] = 1.5;
+        lowNetPointsMap[playerNetTotals[1].playerId] = 1.5;
+      } else {
+        // Clear winner - gets 3 points
+        lowNetPointsMap[playerNetTotals[0].playerId] = 3;
+      }
+    }
+    
+    // Update player scores with totals
+    playerScores.forEach(playerScore => {
+      const playerHoleScores = scores.filter(score => score.player_id === playerScore.player_id);
+      
+      playerScore.gross_total = playerHoleScores.reduce((sum, score) => sum + score.gross_score, 0);
+      playerScore.net_total = playerHoleScores.reduce((sum, score) => sum + (score.net_score || 0), 0);
+      
+      // Calculate hole-by-hole points
+      const holePoints = playerHoleScores.reduce((sum, score) => sum + (score.points || 0), 0);
+      
+      // Add low net points to the total
+      const lowNetPoints = lowNetPointsMap[playerScore.player_id] || 0;
+      
+      // Total points is the sum of hole points and low net points
+      playerScore.points_total = holePoints + lowNetPoints;
+    });
+
     setMatchScores(playerScores);
   };
   
@@ -534,7 +589,7 @@ const Scorecard: React.FC<ScorecardProps> = ({
               <TableCell align="center" sx={{ minWidth: 60 }}>HCP</TableCell>
               {holesForNine.map(hole => (
                 <TableCell key={`hole-${hole.number}`} align="center" sx={{ minWidth: 40 }}>
-                  {nineType === 'front' ? hole.number : (hole.number % 9 === 0 ? 9 : hole.number % 9)}
+                  {hole.number}
                 </TableCell>
               ))}
               <TableCell align="center" sx={{ minWidth: 50 }}>Total</TableCell>

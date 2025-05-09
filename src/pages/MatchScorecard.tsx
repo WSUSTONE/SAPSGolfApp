@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Typography,
@@ -55,13 +55,15 @@ const MatchScorecard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [match, setMatch] = useState<any>(null);
   const [players, setPlayers] = useState<PlayerMatch[]>([]);
-  const [holes, setHoles] = useState<Hole[]>([]);
+  const [allHoles, setAllHoles] = useState<Hole[]>([]);
   const [scores, setScores] = useState<Score[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [tabValue, setTabValue] = useState(0);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [scoresToConfirm, setScoresToConfirm] = useState<Score[]>([]);
   const [savingScores, setSavingScores] = useState(false);
+  const [holesByPlayer, setHolesByPlayer] = useState<Record<string, Hole[]>>({});
+  const [view, setView] = useState<'scorecard' | 'holeByHole'>('scorecard');
 
   useEffect(() => {
     // Check if we have scores in localStorage
@@ -312,7 +314,7 @@ const MatchScorecard: React.FC = () => {
           }
         }
         
-        setHoles(courseHoles);
+        setAllHoles(courseHoles);
         
         // Set the nine_played field for each player based on the playerNineMap
         const updatedPlayers = playerMatches.map(player => ({
@@ -322,6 +324,37 @@ const MatchScorecard: React.FC = () => {
         
         // Update the players state with the nine_played information
         setPlayers(updatedPlayers);
+        
+        // Create filtered holes for each player based on their nine and tee
+        const filteredHolesByPlayer: Record<string, Hole[]> = {};
+        
+        updatedPlayers.forEach(player => {
+          // Determine the hole range for this player based on nine_played
+          const startHole = player.nine_played === 'front' ? 1 : 10;
+          const endHole = player.nine_played === 'front' ? 9 : 18;
+          
+          // Create a map to deduplicate holes by number
+          const holeMap = new Map<number, Hole>();
+          
+          // Filter holes for this player and deduplicate by hole number
+          courseHoles.forEach(hole => {
+            if (hole.number >= startHole && hole.number <= endHole) {
+              // Only add if we don't already have this hole number or if this is from the player's tee
+              if (!holeMap.has(hole.number)) {
+                holeMap.set(hole.number, hole);
+              }
+            }
+          });
+          
+          // Convert map back to array and sort by hole number
+          const playerHoles = Array.from(holeMap.values());
+          playerHoles.sort((a, b) => a.number - b.number);
+          
+          // Store the filtered holes for this player
+          filteredHolesByPlayer[player.player_id] = playerHoles;
+        });
+        
+        setHolesByPlayer(filteredHolesByPlayer);
         
         // We don't need to fetch scores from match_scores table anymore
         // Instead, we'll use the data from player_matches
@@ -551,26 +584,97 @@ const MatchScorecard: React.FC = () => {
           </Button>
         </Box>
 
-        <TabPanel value={tabValue} index={0}>
-          <Scorecard
-            matchId={id || ''}
-            players={players}
-            holes={holes}
-            scores={scores}
-            onScoresChange={handleScoresChange}
-          />
-        </TabPanel>
+        {/* Render the tabs with properly filtered holes */}
+        {(() => {
+          // Make sure we have valid data
+          if (allHoles.length === 0 || players.length === 0) {
+            return (
+              <Typography variant="body1" sx={{ p: 2 }}>
+                Loading hole data...
+              </Typography>
+            );
+          }
+          
+          // Get the first player's information
+          const firstPlayer = players[0];
+          const playerNine: 'front' | 'back' = 
+            (firstPlayer?.nine_played as 'front' | 'back') || 'front';
+          const playerTeeId = firstPlayer?.tee_id;
+          
+          console.log('First player:', firstPlayer?.name, 'Nine:', playerNine, 'Tee ID:', playerTeeId);
+          
+          // Get the correct hole range based on the player's nine
+          const startHole = playerNine === 'front' ? 1 : 10;
+          const endHole = playerNine === 'front' ? 9 : 18;
+          
+          // Filter holes for this player's nine and tee
+          const filteredHoles = allHoles
+            .filter(hole => {
+              // Filter by hole number range for the selected nine
+              const correctNine = hole.number >= startHole && hole.number <= endHole;
+              
+              // If we have a tee ID, filter by that too
+              const correctTee = playerTeeId ? hole.tee_id === playerTeeId : true;
+              
+              return correctNine && correctTee;
+            })
+            .sort((a, b) => a.number - b.number);
+            
+          let holesForComponents = filteredHoles;
+          
+          // If we don't have exactly 9 holes after filtering, it might be because we're missing tee data
+          // In that case, just filter by hole number
+          if (filteredHoles.length !== 9) {
+            console.warn(`Filtered holes count (${filteredHoles.length}) is not 9. Falling back to filtering by hole number only.`);
+            const fallbackHoles = allHoles
+              .filter(hole => hole.number >= startHole && hole.number <= endHole)
+              .sort((a, b) => a.number - b.number);
+              
+            // Deduplicate by hole number (in case we have multiple tees for the same hole)
+            const uniqueHoles = Array.from(
+              new Map(fallbackHoles.map(hole => [hole.number, hole])).values()
+            ).sort((a, b) => a.number - b.number);
+            
+            if (uniqueHoles.length === 9) {
+              console.log('Using deduplicated holes:', uniqueHoles.map(h => h.number).join(', '));
+              holesForComponents = uniqueHoles;
+            }
+          }
+          
+          console.log(`Player ${players[0]?.name} is playing ${playerNine} nine`);
+          console.log(`Holes for components: ${holesForComponents.map(h => h.number).join(', ')}`);
+          
+          // Log any potential issues
+          if (holesForComponents.length === 0) {
+            console.error('No holes found for nine:', playerNine);
+            console.log('All holes:', allHoles.map(h => h.number).join(', '));
+          }
+          
+          return (
+            <>
+              <TabPanel value={tabValue} index={0}>
+                <Scorecard 
+                  matchId={id || ''} 
+                  players={players} 
+                  holes={holesForComponents} 
+                  scores={scores} 
+                  onScoresChange={handleScoresChange} 
+                />
+              </TabPanel>
 
-        <TabPanel value={tabValue} index={1}>
-          <HoleByHole
-            matchId={id || ''}
-            players={players}
-            holes={holes}
-            scores={scores}
-            onScoresChange={handleScoresChange}
-            onNavigateToScorecard={handleNavigateToScorecard}
-          />
-        </TabPanel>
+              <TabPanel value={tabValue} index={1}>
+                <HoleByHole 
+                  matchId={id || ''} 
+                  players={players} 
+                  holes={holesForComponents} 
+                  scores={scores} 
+                  onScoresChange={handleScoresChange} 
+                  onNavigateToScorecard={handleNavigateToScorecard}
+                />
+              </TabPanel>
+            </>
+          );
+        })()}
       </Paper>
       {/* Confirmation Dialog */}
       <Dialog
