@@ -271,9 +271,7 @@ const MatchDetails: React.FC = () => {
                     .reduce((sum, pm) => sum + (pm.net_score || 0), 0)}
                 </TableCell>
                 <TableCell align="center">
-                  {playerMatches
-                    .filter(pm => homeTeamPlayers.some(p => p.player_id === pm.player_id))
-                    .reduce((sum, pm) => sum + (pm.points || 0), 0)}
+                  {match.home_team_score || 0}
                 </TableCell>
                 <TableCell align="center">-</TableCell>
                 <TableCell>Total</TableCell>
@@ -288,9 +286,7 @@ const MatchDetails: React.FC = () => {
                     .reduce((sum, pm) => sum + (pm.net_score || 0), 0)}
                 </TableCell>
                 <TableCell align="center">
-                  {playerMatches
-                    .filter(pm => awayTeamPlayers.some(p => p.player_id === pm.player_id))
-                    .reduce((sum, pm) => sum + (pm.points || 0), 0)}
+                  {match.away_team_score || 0}
                 </TableCell>
               </TableRow>
             )}

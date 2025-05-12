@@ -1051,18 +1051,73 @@ export const simulateMatchResults = async (weekNumber?: number) => {
         console.log(`Current match status: ${currentMatch?.status}`);
       }
       
-      // Now update the status
+      // Calculate team scores from player matches
+      const { data: matchPlayerMatches, error: matchPlayerMatchesError } = await supabase
+        .from('player_matches')
+        .select('player_id, points, opponent_id, opponent_points')
+        .eq('match_id', match.id);
+        
+      if (matchPlayerMatchesError) {
+        console.error(`Error fetching player matches for match ${match.id}:`, matchPlayerMatchesError);
+        throw matchPlayerMatchesError;
+      }
+      
+      // Calculate home and away team scores
+      let homeTeamScore = 0;
+      let awayTeamScore = 0;
+      
+      // Get all players from both teams
+      const { data: homeTeamData, error: homeTeamError } = await supabase
+        .from('team_players')
+        .select('player_id')
+        .eq('team_id', match.home_team_id);
+        
+      if (homeTeamError) {
+        console.error(`Error fetching home team players for match ${match.id}:`, homeTeamError);
+      }
+      
+      const { data: awayTeamData, error: awayTeamError } = await supabase
+        .from('team_players')
+        .select('player_id')
+        .eq('team_id', match.away_team_id);
+        
+      if (awayTeamError) {
+        console.error(`Error fetching away team players for match ${match.id}:`, awayTeamError);
+      }
+      
+      // Create arrays of player IDs for each team
+      const homePlayerIds = homeTeamData ? homeTeamData.map(tp => tp.player_id) : [];
+      const awayPlayerIds = awayTeamData ? awayTeamData.map(tp => tp.player_id) : [];
+      
+      // Calculate team scores based on player matches
+      matchPlayerMatches.forEach(pm => {
+        if (homePlayerIds.includes(pm.player_id)) {
+          // This player is on the home team
+          homeTeamScore += pm.points || 0;
+        } else if (awayPlayerIds.includes(pm.player_id)) {
+          // This player is on the away team
+          awayTeamScore += pm.points || 0;
+        }
+      });
+      
+      console.log(`Match ${match.id} - Home team score: ${homeTeamScore}, Away team score: ${awayTeamScore}`);
+      
+      // Now update the match with status and team scores
       const { data: updateData, error: updateError } = await supabase
         .from('matches')
-        .update({ status: 'completed' })
+        .update({ 
+          status: 'completed',
+          home_team_score: homeTeamScore,
+          away_team_score: awayTeamScore
+        })
         .eq('id', match.id)
         .select();
       
       if (updateError) {
-        console.error(`Error updating match ${match.id} status:`, updateError);
+        console.error(`Error updating match ${match.id} status and scores:`, updateError);
         throw updateError;
       } else {
-        console.log(`Match ${match.id} status updated to completed:`, updateData);
+        console.log(`Match ${match.id} status updated to completed with scores:`, updateData);
       }
     }
     
