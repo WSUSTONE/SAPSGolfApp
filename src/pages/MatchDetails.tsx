@@ -130,79 +130,179 @@ const MatchDetails: React.FC = () => {
     }
   };
 
-  const renderPlayerMatches = () => {
-    if (!match || match.status !== 'completed' || playerMatches.length === 0) {
+  const renderCombinedMatchTable = () => {
+    if (!match) {
       return (
         <Alert severity="info">
-          No match results available yet.
+          Loading match details...
         </Alert>
       );
     }
     
-    // Group player matches by rank to create head-to-head matchups
-    const matchupsByRank: Record<number, any[]> = {};
+    // Create a mapping of players by rank for easier matching
+    const playersByRank: Record<number, any[]> = {};
+    const hasMatchResults = match.status === 'completed' && playerMatches.length > 0;
     
-    // First, organize players by rank and team
+    // Process home team players
     homeTeamPlayers.forEach(player => {
-      if (!matchupsByRank[player.rank]) {
-        matchupsByRank[player.rank] = [];
+      if (!playersByRank[player.rank]) {
+        playersByRank[player.rank] = [];
       }
+      // Find match result if available
       const matchResult = playerMatches.find(pm => pm.player_id === player.player_id);
-      if (matchResult) {
-        matchupsByRank[player.rank].push({
-          ...matchResult,
-          team: match.home_team.name,
-          isHomeTeam: true
-        });
-      }
+      
+      playersByRank[player.rank].push({
+        ...player,
+        ...matchResult, // Include match result data if available
+        team: match.home_team.name,
+        isHomeTeam: true
+      });
     });
     
+    // Process away team players
     awayTeamPlayers.forEach(player => {
-      if (!matchupsByRank[player.rank]) {
-        matchupsByRank[player.rank] = [];
+      if (!playersByRank[player.rank]) {
+        playersByRank[player.rank] = [];
       }
+      // Find match result if available
       const matchResult = playerMatches.find(pm => pm.player_id === player.player_id);
-      if (matchResult) {
-        matchupsByRank[player.rank].push({
-          ...matchResult,
-          team: match.away_team.name,
-          isHomeTeam: false
-        });
-      }
+      
+      playersByRank[player.rank].push({
+        ...player,
+        ...matchResult, // Include match result data if available
+        team: match.away_team.name,
+        isHomeTeam: false
+      });
     });
+    
+    // hasMatchResults is already defined at the top of the function
+    
+    // Define responsive styles based on screen size
+    const getResponsiveStyles = () => {
+      return {
+        tableContainer: {
+          overflowX: 'auto', // Enable horizontal scrolling on small screens
+        },
+        table: {
+          // Smaller table on mobile
+          '& .MuiTableCell-root': {
+            padding: { xs: '6px 8px', sm: '8px 16px' },
+            fontSize: { xs: '0.75rem', sm: '0.875rem' },
+            whiteSpace: 'nowrap',
+          },
+        },
+        headerCell: {
+          fontWeight: 'bold',
+        },
+        teamHeader: {
+          color: 'white',
+          fontWeight: 'bold',
+        },
+        rankDivider: {
+          backgroundColor: 'grey.200',
+          fontWeight: 'bold',
+          padding: { xs: '6px 4px', sm: '8px 16px' },
+        },
+      };
+    };
+
+    const styles = getResponsiveStyles();
     
     return (
-      <TableContainer component={Paper} sx={{ mt: 3 }}>
-        <Table size="small">
+      <TableContainer component={Paper} sx={styles.tableContainer}>
+        <Table size="small" sx={styles.table}>
           <TableHead>
             <TableRow>
-              <TableCell colSpan={4} align="center" sx={{ backgroundColor: 'primary.light', color: 'white' }}>
+              <TableCell 
+                colSpan={hasMatchResults ? 5 : 3} 
+                align="center" 
+                sx={{ 
+                  backgroundColor: 'primary.light', 
+                  ...styles.teamHeader 
+                }}
+              >
                 {match.home_team.name}
               </TableCell>
-              <TableCell align="center" sx={{ backgroundColor: 'grey.500', color: 'white' }}>
+              <TableCell 
+                align="center" 
+                sx={{ 
+                  backgroundColor: 'grey.500', 
+                  ...styles.teamHeader,
+                  display: { xs: 'none', sm: 'table-cell' } // Hide on mobile
+                }}
+              >
                 vs
               </TableCell>
-              <TableCell colSpan={4} align="center" sx={{ backgroundColor: 'secondary.light', color: 'white' }}>
+              <TableCell 
+                colSpan={hasMatchResults ? 5 : 3} 
+                align="center" 
+                sx={{ 
+                  backgroundColor: 'secondary.light', 
+                  ...styles.teamHeader 
+                }}
+              >
                 {match.away_team.name}
               </TableCell>
             </TableRow>
             <TableRow>
-              {/* Home player columns */}
-              <TableCell>Player</TableCell>
-              <TableCell align="center">Gross</TableCell>
-              <TableCell align="center">Net</TableCell>
-              <TableCell align="center">Pts</TableCell>
-              {/* Divider */}
-              <TableCell align="center">Rank</TableCell>
-              {/* Away player columns */}
-              <TableCell>Player</TableCell>
-              <TableCell align="center">Gross</TableCell>
-              <TableCell align="center">Net</TableCell>
-              <TableCell align="center">Pts</TableCell>
+              {/* Home Player */}
+              <TableCell sx={styles.headerCell}>Player</TableCell>
+              <TableCell align="center" sx={styles.headerCell}>
+                <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>Idx</Box>
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Index</Box>
+              </TableCell>
+              {hasMatchResults ? (
+                <>
+                  <TableCell align="center" sx={styles.headerCell}>
+                    <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>Score</Box>
+                    <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Gross</Box>
+                    <Box component="span" sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '0.75rem' }}>
+                      (Net)
+                    </Box>
+                  </TableCell>
+                  <TableCell align="center" sx={styles.headerCell}>
+                    Pts
+                  </TableCell>
+                </>
+              ) : (
+                <TableCell align="center" sx={styles.headerCell}>
+                  Holes
+                </TableCell>
+              )}
+
+              {/* Rank in the middle */}
+              <TableCell align="center" sx={styles.rankDivider}>
+                <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>R</Box>
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Rank</Box>
+              </TableCell>
+              
+              {hasMatchResults ? (
+                <>
+                  <TableCell align="center" sx={styles.headerCell}>
+                    Pts
+                  </TableCell>
+                  <TableCell align="center" sx={styles.headerCell}>
+                    <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>Score</Box>
+                    <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Gross</Box>
+                    <Box component="span" sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '0.75rem' }}>
+                      (Net)
+                    </Box>
+                  </TableCell>
+                </>
+              ) : (
+                <TableCell align="center" sx={styles.headerCell}>
+                  Holes
+                </TableCell>
+              )}
+              <TableCell align="center" sx={styles.headerCell}>
+                <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>Idx</Box>
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Index</Box>
+              </TableCell>
+              <TableCell sx={styles.headerCell}>Player</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {Object.entries(matchupsByRank).sort(([rankA], [rankB]) => Number(rankA) - Number(rankB)).map(([rank, players]) => {
+            {Object.entries(playersByRank).sort(([rankA], [rankB]) => Number(rankA) - Number(rankB)).map(([rank, players]) => {
               // Sort players so home team player is first
               const sortedPlayers = [...players].sort((a, b) => a.isHomeTeam ? -1 : 1);
               const homePlayer = sortedPlayers.find(p => p.isHomeTeam) || null;
@@ -216,136 +316,113 @@ const MatchDetails: React.FC = () => {
                   }}
                 >
                   {/* Home player data */}
-                  <TableCell>
+                  <TableCell sx={{ maxWidth: { xs: '80px', sm: '150px' }, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {homePlayer ? homePlayer.player?.name || 'Unknown Player' : '-'}
                   </TableCell>
                   <TableCell align="center">
-                    {homePlayer ? homePlayer.gross_score : '-'}
+                    {homePlayer && homePlayer.player?.index ? homePlayer.player.index.toFixed(1) : '-'}
                   </TableCell>
-                  <TableCell align="center">
-                    {homePlayer ? homePlayer.net_score : '-'}
-                  </TableCell>
-                  <TableCell align="center" sx={{ 
-                    fontWeight: 'bold',
-                    color: homePlayer && homePlayer.points > (awayPlayer?.points || 0) ? 'success.main' : 
-                           homePlayer && homePlayer.points < (awayPlayer?.points || 0) ? 'error.main' : 'inherit'
-                  }}>
-                    {homePlayer ? homePlayer.points : '-'}
-                  </TableCell>
-                  {/* Rank divider */}
-                  <TableCell align="center" sx={{ backgroundColor: 'grey.200', fontWeight: 'bold' }}>
+                  {hasMatchResults ? (
+                    <>
+                      <TableCell align="center">
+                        <Box>
+                          {homePlayer?.gross_score || '-'}
+                        </Box>
+                        <Box sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '0.75rem' }}>
+                          ({homePlayer?.net_score || '-'})
+                        </Box>
+                      </TableCell>
+                      <TableCell align="center" sx={{ 
+                        fontWeight: 'bold',
+                        color: homePlayer && homePlayer.points > (awayPlayer?.points || 0) ? 'success.main' : 
+                              homePlayer && homePlayer.points < (awayPlayer?.points || 0) ? 'error.main' : 'inherit'
+                      }}>
+                        {homePlayer?.points || '-'}
+                      </TableCell>
+                    </>
+                  ) : (
+                    <TableCell align="center">
+                      {homePlayer ? '0' : '-'}
+                    </TableCell>
+                  )}
+                  
+                  {/* Rank in the middle */}
+                  <TableCell align="center" sx={styles.rankDivider}>
                     {rank}
                   </TableCell>
-                  {/* Away player data */}
-                  <TableCell>
+                  
+                  {hasMatchResults ? (
+                    <>
+                      <TableCell align="center" sx={{ 
+                        fontWeight: 'bold',
+                        color: awayPlayer && awayPlayer.points > (homePlayer?.points || 0) ? 'success.main' : 
+                              awayPlayer && awayPlayer.points < (homePlayer?.points || 0) ? 'error.main' : 'inherit'
+                      }}>
+                        {awayPlayer?.points || '-'}
+                      </TableCell>
+                      <TableCell align="center">
+                        <Box>
+                          {awayPlayer?.gross_score || '-'}
+                        </Box>
+                        <Box sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '0.75rem' }}>
+                          ({awayPlayer?.net_score || '-'})
+                        </Box>
+                      </TableCell>
+                    </>
+                  ) : (
+                    <TableCell align="center">
+                      {awayPlayer ? '0' : '-'}
+                    </TableCell>
+                  )}
+                  <TableCell align="center">
+                    {awayPlayer && awayPlayer.player?.index ? awayPlayer.player.index.toFixed(1) : '-'}
+                  </TableCell>
+                  <TableCell sx={{ maxWidth: { xs: '80px', sm: '150px' }, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {awayPlayer ? awayPlayer.player?.name || 'Unknown Player' : '-'}
-                  </TableCell>
-                  <TableCell align="center">
-                    {awayPlayer ? awayPlayer.gross_score : '-'}
-                  </TableCell>
-                  <TableCell align="center">
-                    {awayPlayer ? awayPlayer.net_score : '-'}
-                  </TableCell>
-                  <TableCell align="center" sx={{ 
-                    fontWeight: 'bold',
-                    color: awayPlayer && awayPlayer.points > (homePlayer?.points || 0) ? 'success.main' : 
-                           awayPlayer && awayPlayer.points < (homePlayer?.points || 0) ? 'error.main' : 'inherit'
-                  }}>
-                    {awayPlayer ? awayPlayer.points : '-'}
                   </TableCell>
                 </TableRow>
               );
             })}
-            {/* Add a total row if there are matches */}
-            {Object.keys(matchupsByRank).length > 0 && (
-              <TableRow sx={{ backgroundColor: 'grey.100', fontWeight: 'bold' }}>
-                <TableCell>Total</TableCell>
-                <TableCell align="center">
-                  {playerMatches
-                    .filter(pm => homeTeamPlayers.some(p => p.player_id === pm.player_id))
-                    .reduce((sum, pm) => sum + (pm.gross_score || 0), 0)}
-                </TableCell>
-                <TableCell align="center">
-                  {playerMatches
-                    .filter(pm => homeTeamPlayers.some(p => p.player_id === pm.player_id))
-                    .reduce((sum, pm) => sum + (pm.net_score || 0), 0)}
-                </TableCell>
-                <TableCell align="center">
-                  {match.home_team_score || 0}
-                </TableCell>
-                <TableCell align="center">-</TableCell>
-                <TableCell>Total</TableCell>
-                <TableCell align="center">
-                  {playerMatches
-                    .filter(pm => awayTeamPlayers.some(p => p.player_id === pm.player_id))
-                    .reduce((sum, pm) => sum + (pm.gross_score || 0), 0)}
-                </TableCell>
-                <TableCell align="center">
-                  {playerMatches
-                    .filter(pm => awayTeamPlayers.some(p => p.player_id === pm.player_id))
-                    .reduce((sum, pm) => sum + (pm.net_score || 0), 0)}
-                </TableCell>
-                <TableCell align="center">
-                  {match.away_team_score || 0}
-                </TableCell>
-              </TableRow>
-            )}
+            {/* Add a total row */}
+            <TableRow sx={{ backgroundColor: 'grey.100', fontWeight: 'bold' }}>
+              <TableCell>Total</TableCell>
+              <TableCell align="center">-</TableCell>
+              {hasMatchResults ? (
+                <>
+                  <TableCell align="center">
+                    {playerMatches
+                      .filter(pm => homeTeamPlayers.some(p => p.player_id === pm.player_id))
+                      .reduce((sum, pm) => sum + (pm.gross_score || 0), 0)}
+                  </TableCell>
+                  <TableCell align="center" sx={{ fontWeight: 'bold' }}>
+                    {match.home_team_score || 0}
+                  </TableCell>
+                </>
+              ) : (
+                <TableCell align="center">0</TableCell>
+              )}
+              <TableCell align="center" sx={styles.rankDivider}>-</TableCell>
+              {hasMatchResults ? (
+                <>
+                  <TableCell align="center" sx={{ fontWeight: 'bold' }}>
+                    {match.away_team_score || 0}
+                  </TableCell>
+                  <TableCell align="center">
+                    {playerMatches
+                      .filter(pm => awayTeamPlayers.some(p => p.player_id === pm.player_id))
+                      .reduce((sum, pm) => sum + (pm.gross_score || 0), 0)}
+                  </TableCell>
+                </>
+              ) : (
+                <TableCell align="center">0</TableCell>
+              )}
+              <TableCell align="center">-</TableCell>
+              <TableCell>Total</TableCell>
+            </TableRow>
           </TableBody>
         </Table>
       </TableContainer>
     );
-  };
-
-  const renderPlayerMatchups = () => {
-    const matchups: React.ReactNode[] = [];
-    const maxPlayers = Math.min(homeTeamPlayers.length, awayTeamPlayers.length);
-    
-    for (let i = 0; i < maxPlayers; i++) {
-      const homePlayer = homeTeamPlayers[i];
-      const awayPlayer = awayTeamPlayers[i];
-      
-      if (homePlayer && awayPlayer) {
-        matchups.push(
-          <Box key={`matchup-${i}`} sx={{ display: 'flex', flexDirection: 'row', gap: 2, mb: 2 }}>
-            <Box sx={{ flex: 5 }}>
-              <Card>
-                <CardContent sx={{ display: 'flex', alignItems: 'center' }}>
-                  <Avatar sx={{ bgcolor: 'primary.main', mr: 2 }}>
-                    <PersonIcon />
-                  </Avatar>
-                  <Box>
-                    <Typography variant="body1">{homePlayer.player?.name || 'Unknown Player'}</Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      Rank: {homePlayer.rank} | Index: {homePlayer.player?.index.toFixed(1) || 'N/A'}
-                    </Typography>
-                  </Box>
-                </CardContent>
-              </Card>
-            </Box>
-            <Box sx={{ flex: 2, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-              <Typography variant="h6">vs</Typography>
-            </Box>
-            <Box sx={{ flex: 5 }}>
-              <Card>
-                <CardContent sx={{ display: 'flex', alignItems: 'center' }}>
-                  <Avatar sx={{ bgcolor: 'secondary.main', mr: 2 }}>
-                    <PersonIcon />
-                  </Avatar>
-                  <Box>
-                    <Typography variant="body1">{awayPlayer.player?.name || 'Unknown Player'}</Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      Rank: {awayPlayer.rank} | Index: {awayPlayer.player?.index.toFixed(1) || 'N/A'}
-                    </Typography>
-                  </Box>
-                </CardContent>
-              </Card>
-            </Box>
-          </Box>
-        );
-      }
-    }
-    
-    return matchups;
   };
 
   if (loading) {
@@ -443,22 +520,11 @@ const MatchDetails: React.FC = () => {
       </Paper>
 
       <Typography variant="h5" gutterBottom>
-        Player Matchups
+        {match.status === 'completed' ? 'Match Results' : 'Player Matchups'}
       </Typography>
       <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
-        {renderPlayerMatchups()}
+        {renderCombinedMatchTable()}
       </Paper>
-
-      {match.status === 'completed' && (
-        <>
-          <Typography variant="h5" gutterBottom>
-            Match Results
-          </Typography>
-          <Paper elevation={2} sx={{ p: 3 }}>
-            {renderPlayerMatches()}
-          </Paper>
-        </>
-      )}
     </Box>
   );
 };

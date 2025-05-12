@@ -347,7 +347,7 @@ const Matches = () => {
                 <ListItem 
                   component="div"
                   sx={{ cursor: 'pointer' }}
-                  onClick={() => navigate(`/match/${match.id}`)}
+                  onClick={() => navigate(`/matches/${match.id}`)}
                 >
                   <Box sx={{ p: 1 }}>
                     <Typography variant="h6">
@@ -386,7 +386,7 @@ const Matches = () => {
                 <ListItem 
                   component="div"
                   sx={{ cursor: 'pointer' }}
-                  onClick={() => navigate(`/match/${match.id}`)}
+                  onClick={() => navigate(`/matches/${match.id}`)}
                 >
                   <Box sx={{ p: 1 }}>
                     <Typography variant="h6">
