@@ -18,7 +18,8 @@ import {
   CardContent,
   Avatar,
   Alert,
-  Grid
+  Grid,
+  Tooltip
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -40,6 +41,15 @@ const MatchDetails: React.FC = () => {
   const [awayTeamPlayers, setAwayTeamPlayers] = useState<any[]>([]);
   const [playerMatches, setPlayerMatches] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [canEditScores, setCanEditScores] = useState(false);
+
+  // Check if the current user is in the match
+  const checkUserAccess = (homeTeamPlayers: any[], awayTeamPlayers: any[]) => {
+    if (!user) return false;
+    
+    const allPlayers = [...homeTeamPlayers, ...awayTeamPlayers];
+    return allPlayers.some(player => player.player?.user_id === user.id);
+  };
 
   useEffect(() => {
     const fetchMatchDetails = async () => {
@@ -79,6 +89,7 @@ const MatchDetails: React.FC = () => {
           .order('rank');
         
         if (homeTeamError) throw homeTeamError;
+        console.log('Home Team Players Data:', homeTeamPlayersData);
         setHomeTeamPlayers(homeTeamPlayersData || []);
         
         // Fetch away team players
@@ -92,8 +103,13 @@ const MatchDetails: React.FC = () => {
           .order('rank');
         
         if (awayTeamError) throw awayTeamError;
+        console.log('Away Team Players Data:', awayTeamPlayersData);
         setAwayTeamPlayers(awayTeamPlayersData || []);
         
+        // Check if user can edit scores
+        const hasAccess = checkUserAccess(homeTeamPlayersData || [], awayTeamPlayersData || []);
+        setCanEditScores(hasAccess);
+
         // Fetch player matches if the match is completed
         if (matchData.status === 'completed') {
           const { data: playerMatchesData, error: playerMatchesError } = await supabase
@@ -142,37 +158,47 @@ const MatchDetails: React.FC = () => {
     // Create a mapping of players by rank for easier matching
     const playersByRank: Record<number, any[]> = {};
     const hasMatchResults = match.status === 'completed' && playerMatches.length > 0;
-    
-    // Process home team players
+        console.log('Processing players by rank...');
+      // Process home team players
     homeTeamPlayers.forEach(player => {
+      console.log('Processing home team player:', player);
       if (!playersByRank[player.rank]) {
         playersByRank[player.rank] = [];
       }
       // Find match result if available
-      const matchResult = playerMatches.find(pm => pm.player_id === player.player_id);
+      const matchResult = playerMatches.find(pm => pm.player_id === player.player.id);
+      console.log('Home player match result:', matchResult);
       
-      playersByRank[player.rank].push({
+      const processedPlayer = {
         ...player,
+        player_id: player.player.id, // Store the actual player ID
         ...matchResult, // Include match result data if available
         team: match.home_team.name,
         isHomeTeam: true
-      });
+      };
+      console.log('Processed home player:', processedPlayer);
+      playersByRank[player.rank].push(processedPlayer);
     });
     
     // Process away team players
     awayTeamPlayers.forEach(player => {
+      console.log('Processing away team player:', player);
       if (!playersByRank[player.rank]) {
         playersByRank[player.rank] = [];
       }
       // Find match result if available
-      const matchResult = playerMatches.find(pm => pm.player_id === player.player_id);
+      const matchResult = playerMatches.find(pm => pm.player_id === player.player.id);
+      console.log('Away player match result:', matchResult);
       
-      playersByRank[player.rank].push({
+      const processedPlayer = {
         ...player,
+        player_id: player.player.id, // Store the actual player ID
         ...matchResult, // Include match result data if available
         team: match.away_team.name,
         isHomeTeam: false
-      });
+      };
+      console.log('Processed away player:', processedPlayer);
+      playersByRank[player.rank].push(processedPlayer);
     });
     
     // hasMatchResults is already defined at the top of the function
@@ -309,10 +335,39 @@ const MatchDetails: React.FC = () => {
               const awayPlayer = sortedPlayers.find(p => !p.isHomeTeam) || null;
               
               return (
-                <TableRow key={`rank-${rank}`} 
+                <TableRow 
+                  key={`rank-${rank}`}
+                  onClick={() => {
+                    // Detailed debug logging
+                    console.log('Clicked row data:');
+                    console.log('Home Player full object:', homePlayer);
+                    console.log('Home Player ID:', homePlayer?.player_id);
+                    console.log('Home Player nested ID:', homePlayer?.player?.id);
+                    console.log('Away Player full object:', awayPlayer);
+                    console.log('Away Player ID:', awayPlayer?.player_id);
+                    console.log('Away Player nested ID:', awayPlayer?.player?.id);
+                    
+                    const params = new URLSearchParams();
+                    
+                    // Try both possible ID locations
+                    const homePlayerId = homePlayer?.player_id || homePlayer?.player?.id;
+                    const awayPlayerId = awayPlayer?.player_id || awayPlayer?.player?.id;
+                    
+                    if (homePlayerId) params.append('homePlayerId', homePlayerId);
+                    if (awayPlayerId) params.append('awayPlayerId', awayPlayerId);
+                    if (homePlayer?.nine_played) params.append('homeNine', homePlayer.nine_played);
+                    if (awayPlayer?.nine_played) params.append('awayNine', awayPlayer.nine_played);
+                    
+                    const url = `/matches/${id}/scorecard?${params.toString()}`;
+                    console.log('Final navigation URL:', url);
+                    navigate(url);
+                  }}
                   sx={{
                     '&:nth-of-type(odd)': { backgroundColor: 'rgba(0, 0, 0, 0.04)' },
-                    '&:hover': { backgroundColor: 'rgba(0, 0, 0, 0.08)' }
+                    '&:hover': { 
+                      backgroundColor: 'rgba(0, 0, 0, 0.08)',
+                      cursor: 'pointer'
+                    }
                   }}
                 >
                   {/* Home player data */}
@@ -503,17 +558,22 @@ const MatchDetails: React.FC = () => {
               Week: {match.week_number || 'N/A'}
             </Typography>
             
-            {/* Scorecard Button */}
-            <Box sx={{ mt: 2 }}>
-              <Button
-                variant="contained"
-                color="primary"
-                startIcon={<ScoreIcon />}
-                onClick={() => navigate(`/matches/${id}/scorecard`)}
-                sx={{ mr: 1 }}
-              >
-                Enter Scores
-              </Button>
+            {/* Action Buttons */}
+            <Box sx={{ mt: 2, display: 'flex', gap: 1 }}>
+              {match.status !== 'completed' && (
+                <Tooltip title={canEditScores ? 
+                  'Click your matchup row to enter scores' : 
+                  'Only players in this match can enter scores'
+                }>
+                  <span>
+                    <Typography variant="body2" color="textSecondary">
+                      {canEditScores ? 
+                        '👆 Click your matchup row above to enter scores' : 
+                        'Only players in this match can enter scores'}
+                    </Typography>
+                  </span>
+                </Tooltip>
+              )}
             </Box>
           </Box>
         </Box>

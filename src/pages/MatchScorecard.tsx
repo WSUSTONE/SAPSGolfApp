@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { checkAdminStatus } from '../utils/auth';
+import { useAuth } from '../contexts/AuthContext';
 import {
   Typography,
   Box,
@@ -17,7 +19,6 @@ import {
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { supabase } from '../utils/supabaseClient';
-import { useAuth } from '../contexts/AuthContext';
 import HoleByHole from '../components/match/HoleByHole';
 import Scorecard from '../components/match/Scorecard';
 import { Hole, PlayerMatch, Score } from '../types/scoreTypes';
@@ -62,32 +63,20 @@ const MatchScorecard: React.FC = () => {
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [scoresToConfirm, setScoresToConfirm] = useState<Score[]>([]);
   const [savingScores, setSavingScores] = useState(false);
+  const [canEditScores, setCanEditScores] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [holesByPlayer, setHolesByPlayer] = useState<Record<string, Hole[]>>({});
   const [view, setView] = useState<'scorecard' | 'holeByHole'>('scorecard');
 
-  useEffect(() => {
-    // Check if we have scores in localStorage
-    if (id) {
-      const savedScores = localStorage.getItem(`match_scores_${id}`);
-      if (savedScores) {
-        try {
-          const parsedScores = JSON.parse(savedScores);
-          setScores(parsedScores);
-        } catch (error) {
-          console.error('Error parsing saved scores:', error);
-        }
+  const fetchMatchData = async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      if (!id) {
+        setError('No match ID provided');
+        return;
       }
-    }
-    
-    const fetchMatchData = async () => {
-      setLoading(true);
-      setError(null);
-      
-      try {
-        if (!id) {
-          throw new Error('Match ID is required');
-        }
-        
         // Fetch match details
         const { data: matchData, error: matchError } = await supabase
           .from('matches')
@@ -149,63 +138,46 @@ const MatchScorecard: React.FC = () => {
           team_name: matchData.away_team?.name || 'Away Team'
         }));
         
-        // Get the players for the current user's match
+        // Get the first player from each team as default
         const playerMatches: PlayerMatch[] = [];
         
-        // Find the current user's player ID
-        const { data: userData, error: userError } = await supabase
-          .from('players')
-          .select('id')
-          .eq('email', user?.email)
-          .single();
-        
-        if (userError && userError.code !== 'PGRST116') {
-          console.error('Error fetching user data:', userError);
+        if (formattedHomePlayers.length > 0) {
+          playerMatches.push({
+            ...formattedHomePlayers[0],
+            nine_played: 'front'
+          });
         }
         
-        const currentPlayerId = userData?.id;
-        
-        // Find which team the current user is on
-        let userTeamId = null;
-        let userRank = null;
-        
-        for (const player of formattedHomePlayers) {
-          if (player.player_id === currentPlayerId) {
-            userTeamId = player.team_id;
-            userRank = player.rank;
-            break;
-          }
+        if (formattedAwayPlayers.length > 0) {
+          playerMatches.push({
+            ...formattedAwayPlayers[0],
+            nine_played: 'front'
+          });
         }
         
-        if (!userTeamId) {
-          for (const player of formattedAwayPlayers) {
-            if (player.player_id === currentPlayerId) {
-              userTeamId = player.team_id;
-              userRank = player.rank;
-              break;
+        // If no players found in URL params, show current user's match as fallback
+        if (playerMatches.length === 0 && user) {
+          const { data: userData } = await supabase
+            .from('players')
+            .select('id')
+            .eq('email', user.email)
+            .single();
+          
+          if (userData) {
+            const currentPlayerId = userData.id;
+            const userPlayer = formattedHomePlayers.find(p => p.player_id === currentPlayerId) ||
+                             formattedAwayPlayers.find(p => p.player_id === currentPlayerId);
+            
+            if (userPlayer) {
+              const isHomeTeam = formattedHomePlayers.some(p => p.player_id === currentPlayerId);
+              const opponentPlayer = isHomeTeam
+                ? formattedAwayPlayers.find(p => p.rank === userPlayer.rank)
+                : formattedHomePlayers.find(p => p.rank === userPlayer.rank);
+              
+              if (opponentPlayer) {
+                playerMatches.push(userPlayer, opponentPlayer);
+              }
             }
-          }
-        }
-        
-        // If user is on one of the teams, get their matchup
-        if (userTeamId && userRank) {
-          const isHomeTeam = userTeamId === matchData.home_team_id;
-          const userPlayer = isHomeTeam 
-            ? formattedHomePlayers.find(p => p.rank === userRank)
-            : formattedAwayPlayers.find(p => p.rank === userRank);
-          
-          const opponentPlayer = isHomeTeam
-            ? formattedAwayPlayers.find(p => p.rank === userRank)
-            : formattedHomePlayers.find(p => p.rank === userRank);
-          
-          if (userPlayer && opponentPlayer) {
-            playerMatches.push(userPlayer, opponentPlayer);
-          }
-        } else {
-          // If user is not on either team (admin view), show all players
-          // For simplicity, just show the first matchup
-          if (formattedHomePlayers.length > 0 && formattedAwayPlayers.length > 0) {
-            playerMatches.push(formattedHomePlayers[0], formattedAwayPlayers[0]);
           }
         }
         
@@ -389,9 +361,49 @@ const MatchScorecard: React.FC = () => {
         setLoading(false);
       }
     };
-    
-    fetchMatchData();
+
+  useEffect(() => {
+    if (user && id) {
+      fetchMatchData();
+    }
   }, [id, user]);
+
+  // Check admin status and user access
+  useEffect(() => {
+    const checkAccess = async () => {
+      if (!user) {
+        setCanEditScores(false);
+        return;
+      }
+
+      // Check admin status
+      const isAdminResult = await checkAdminStatus(user);
+      setIsAdmin(isAdminResult);
+      console.log('Admin access check:', isAdminResult);
+
+      // Get user's player ID
+      const { data: userData, error: userError } = await supabase
+        .from('players')
+        .select('id')
+        .eq('email', user.email)
+        .single();
+
+      if (userError) {
+        console.error('Error fetching user data:', userError);
+        setCanEditScores(false);
+        return;
+      }
+
+      // Check if user is in the match
+      const userIsInMatch = players.some(p => p.player_id === userData.id);
+      setCanEditScores(userIsInMatch || isAdminResult);
+      console.log('User access check:', { userIsInMatch, isAdmin: isAdminResult, canEdit: userIsInMatch || isAdminResult });
+    };
+
+    checkAccess();
+  }, [user, players]);
+
+
 
   const calculateHandicap = (index: number, slope: number) => {
     // Calculate 9-hole course handicap
