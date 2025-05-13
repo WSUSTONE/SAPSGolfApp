@@ -20,6 +20,7 @@ const Settings = React.lazy(() => import('./pages/Settings'));
 const PlayerSetup = React.lazy(() => import('./pages/PlayerSetup'));
 const Admin = React.lazy(() => import('./pages/Admin'));
 const PlayerProfile = React.lazy(() => import('./pages/PlayerProfile'));
+const PlayerDetails = React.lazy(() => import('./pages/PlayerDetails'));
 const TestDataGenerator = React.lazy(() => import('./pages/TestDataGenerator'));
 const NotFound = React.lazy(() => import('./pages/NotFound'));
 
@@ -95,6 +96,13 @@ function App() {
               <ProtectedRoute>
                 <Layout>
                   <MatchScorecard />
+                </Layout>
+              </ProtectedRoute>
+            } />
+            <Route path="/players/:playerId" element={
+              <ProtectedRoute>
+                <Layout>
+                  <PlayerDetails />
                 </Layout>
               </ProtectedRoute>
             } />

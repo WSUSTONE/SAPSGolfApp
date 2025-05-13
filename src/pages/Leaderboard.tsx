@@ -144,67 +144,20 @@ const Leaderboard = () => {
             }
           }
           
-          // Get all players who have match results
-          const playerIds = [...new Set(matchResults.map(result => result.player_id))];
-          
-          // Fetch player details
-          const { data: playersData, error: playersError } = await supabase
-            .from('players')
-            .select('*');
-            
-          if (playersError) throw playersError;
-          
-          // Calculate statistics for each player
-          const playerStats = playerIds.map(playerId => {
-            const playerResults = matchResults.filter(result => result.player_id === playerId);
-            const player = playersData?.find(p => p.id === playerId);
-            
-            // Calculate averages and totals
-            const totalMatches = playerResults.length;
-            const totalGrossScore = playerResults.reduce((sum, result) => sum + result.gross_score, 0);
-            const totalNetScore = playerResults.reduce((sum, result) => sum + result.net_score, 0);
-            const totalPoints = playerResults.reduce((sum, result) => sum + result.points, 0);
-            
-            const averageGrossScore = totalMatches > 0 ? totalGrossScore / totalMatches : 0;
-            const averageNetScore = totalMatches > 0 ? totalNetScore / totalMatches : 0;
-            const averagePoints = totalMatches > 0 ? totalPoints / totalMatches : 0;
-            
-            return {
-              player_id: playerId,
-              player,
-              matches_played: totalMatches,
-              total_points: totalPoints,
-              average_points: averagePoints,
-              average_gross_score: averageGrossScore,
-              average_net_score: averageNetScore,
-              season_id: seasonData.id
-            };
-          });
-          
-          setPlayerStats(playerStats || []);
-
-          // Fetch team stats for the current season
-          const { data: teamsData, error: teamsError } = await supabase
-            .from('teams')
+          // Fetch player statistics from the player_statistics table
+          const { data: playerStats, error: playerStatsError } = await supabase
+            .from('player_statistics')
             .select('*')
-            .eq('season_id', seasonData.id);
-
-          if (teamsError) throw teamsError;
+            .order('rank', { ascending: true });
+            
+          if (playerStatsError) {
+            console.error('Error fetching player statistics:', playerStatsError);
+            throw playerStatsError;
+          }
           
-          // Fetch team players separately
-          if (teamsData && teamsData.length > 0) {
-            const teamIds = teamsData.map(team => team.id);
-            
-            // Get team players
-            const { data: teamPlayersData, error: teamPlayersError } = await supabase
-              .from('team_players')
-              .select('*')
-              .in('team_id', teamIds);
-              
-            if (teamPlayersError) throw teamPlayersError;
-            
-            // Get player IDs
-            const playerIds = teamPlayersData?.map(tp => tp.player_id) || [];
+          if (playerStats && playerStats.length > 0) {
+            // Get player details for the statistics
+            const playerIds = playerStats.map(stat => stat.player_id);
             
             // Fetch player details
             const { data: playersData, error: playersError } = await supabase
@@ -214,68 +167,80 @@ const Leaderboard = () => {
               
             if (playersError) throw playersError;
             
-            // Fetch matches for these teams
-            const { data: matchesData, error: matchesError } = await supabase
-              .from('matches')
-              .select('id, home_team_id, away_team_id, date, status')
-              .eq('season_id', seasonData.id)
-              .eq('status', 'completed')
-              .or(`home_team_id.in.(${teamIds.join(',')}),away_team_id.in.(${teamIds.join(',')})`);
-              
-            if (matchesError) throw matchesError;
-            
-            // Fetch match results for these matches
-          let matchResults: MatchResult[] = [];
-          if (matchesData && matchesData.length > 0) {
-            const matchIds = matchesData.map(match => match.id);
-            
-            // Fetch from player_matches table
-            const { data: playerMatchesData, error: playerMatchesError } = await supabase
-              .from('player_matches')
-              .select('*')
-              .in('match_id', matchIds);
-              
-            if (playerMatchesError) {
-              console.error('Error fetching player_matches:', playerMatchesError);
-            } else {
-              matchResults = playerMatchesData || [];
-            }
-          }
-            
-            // Combine the data
-            const teamsWithPlayers = teamsData.map(team => {
-              const teamPlayers = teamPlayersData?.filter(tp => tp.team_id === team.id) || [];
-              const players = teamPlayers.map(tp => {
-                return playersData?.find(p => p.id === tp.player_id);
-              }).filter(Boolean);
-              
-              // Calculate team statistics from match results
-              const teamMatches = matchesData?.filter(match => 
-                match.home_team_id === team.id || match.away_team_id === team.id
-              ) || [];
-              
-              const teamMatchIds = teamMatches.map(match => match.id);
-              const teamPlayerIds = teamPlayers.map(tp => tp.player_id);
-              
-              // Get match results for this team's players
-              const teamResults = matchResults.filter(result => 
-                teamMatchIds.includes(result.match_id) && teamPlayerIds.includes(result.player_id)
-              );
-              
-              // Calculate team totals
-              const totalPoints = teamResults.reduce((sum, result) => sum + result.points, 0);
-              const totalMatches = teamMatches.length;
-              
+            // Combine player details with statistics
+            const playerStatsWithDetails = playerStats.map(stat => {
+              const player = playersData?.find(p => p.id === stat.player_id);
               return {
-                ...team,
-                players: players,
-                total_points: totalPoints,
-                matches_played: totalMatches,
-                average_points: totalMatches > 0 ? totalPoints / totalMatches : 0
+                ...stat,
+                player
               };
             });
             
-            setTeamStats(teamsWithPlayers);
+            setPlayerStats(playerStatsWithDetails);
+          } else {
+            setPlayerStats([]);
+          }
+
+          // Fetch team standings from the team_standings table
+          const { data: teamStandings, error: teamStandingsError } = await supabase
+            .from('team_standings')
+            .select('*')
+            .eq('season_id', seasonData.id)
+            .order('rank', { ascending: true });
+            
+          if (teamStandingsError) {
+            console.error('Error fetching team standings:', teamStandingsError);
+            throw teamStandingsError;
+          }
+          
+          if (teamStandings && teamStandings.length > 0) {
+            // Get team details for the standings
+            const teamIds = teamStandings.map(standing => standing.team_id);
+            
+            // Get team details
+            const { data: teamsData, error: teamsError } = await supabase
+              .from('teams')
+              .select('*')
+              .in('id', teamIds);
+              
+            if (teamsError) throw teamsError;
+            
+            // Get team players for the team details view
+            const { data: teamPlayersData, error: teamPlayersError } = await supabase
+              .from('team_players')
+              .select('*')
+              .in('team_id', teamIds);
+              
+            if (teamPlayersError) throw teamPlayersError;
+            
+            // Get player details for the team players
+            const playerIds = teamPlayersData?.map(tp => tp.player_id) || [];
+            const { data: playersData, error: playersError } = await supabase
+              .from('players')
+              .select('*')
+              .in('id', playerIds);
+              
+            if (playersError) throw playersError;
+            
+            // Combine the data
+            const teamsWithStats = teamStandings.map(standing => {
+              const team = teamsData?.find(t => t.id === standing.team_id) || {};
+              const teamPlayers = teamPlayersData?.filter(tp => tp.team_id === standing.team_id) || [];
+              const players = teamPlayers.map(tp => 
+                playersData?.find(p => p.id === tp.player_id)
+              ).filter(Boolean);
+              
+              return {
+                ...team,
+                ...standing,
+                players: players,
+                average_points: standing.matches_played > 0 
+                  ? standing.total_points / standing.matches_played 
+                  : 0
+              };
+            });
+            
+            setTeamStats(teamsWithStats);
           } else {
             setTeamStats([]);
           }
@@ -459,7 +424,10 @@ const Leaderboard = () => {
                         <TableRow 
                           key={player.id || `player-${index}`}
                           hover
-                          onClick={() => navigate(`/players/${player.player_id}`)}
+                          onClick={() => {
+                            console.log('Navigating to player:', { player_id: player.player_id });
+                            navigate(`/players/${player.player_id}`);
+                          }}
                           sx={{ cursor: 'pointer' }}
                         >
                           <TableCell key={`rank-${player.id || index}`}>
