@@ -56,12 +56,10 @@ const Dashboard = () => {
 const [playerData, setPlayerData] = useState<PlayerData | null>(null);
   interface TeamData {
   team_id: string;
-  rank: number;
+  rank: number | null;
   teams?: {
     name: string;
-    // Add other properties as needed
   };
-  // Add other properties as needed
 }
 const [teamData, setTeamData] = useState<TeamData | null>(null);
   interface Season {
@@ -207,17 +205,61 @@ const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
 
           // If player exists, fetch their team data and upcoming matches
           if (playerData && playerData.id) {
-            // Fetch team data for the player
-            const { data: teamPlayerData, error: teamPlayerError } = await supabase
+            // Then get their team
+            const { data: teamData } = await supabase
               .from('team_players')
-              .select('*, teams(*)')
-              .eq('player_id', playerData.id);
+              .select('team_id')
+              .eq('player_id', playerData.id)
+              .single();
 
-            if (teamPlayerError) throw teamPlayerError;
-            
-            if (teamPlayerData && teamPlayerData.length > 0) {
-              setTeamData(teamPlayerData[0]);
-              
+            console.log('Team data:', teamData);
+
+            if (teamData) {
+              // Get team details and match data
+              const { data: teamDetails } = await supabase
+                .from('teams')
+                .select(`
+                  id,
+                  name,
+                  matches(id, home_team_score, away_team_score)
+                `)
+                .eq('id', teamData.team_id);
+
+              if (teamDetails) {
+                // Calculate points for all teams
+                const teamStats = teamDetails.map(team => {
+                  const homeMatches = team.matches || [];
+                  const awayMatches = team.matches || [];
+                  const totalPoints = (
+                    (homeMatches?.reduce((sum: number, match: any) => sum + (match.home_team_score || 0), 0) || 0) +
+                    (awayMatches?.reduce((sum: number, match: any) => sum + (match.away_team_score || 0), 0) || 0)
+                  );
+
+                  return {
+                    team_id: team.id,
+                    name: team.name,
+                    total_points: totalPoints
+                  };
+                });
+
+                // Sort teams by total points
+                const sortedTeams = teamStats.sort((a, b) => b.total_points - a.total_points);
+
+                // Find current team's rank
+                const userTeam = sortedTeams.findIndex(team => team.team_id === teamData.team_id) + 1;
+                const userTeamDetails = teamDetails.find(team => team.id === teamData.team_id);
+
+                if (userTeamDetails) {
+                  setTeamData({
+                    team_id: teamData.team_id,
+                    rank: userTeam,
+                    teams: {
+                      name: userTeamDetails.name
+                    }
+                  });
+                }
+              }
+
               // Fetch upcoming matches for this player
               const matches = await fetchUpcomingMatches(playerData.id);
               setUpcomingMatches(matches);
@@ -231,7 +273,11 @@ const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
       }
     };
 
-    fetchDashboardData();
+    const fetchData = async () => {
+      await fetchDashboardData();
+      setLoading(false);
+    };
+    fetchData();
   }, [user]);
 
   if (loading) {

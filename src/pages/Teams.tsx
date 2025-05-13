@@ -163,14 +163,24 @@ const Teams = () => {
                 match.home_team_id === team.id || match.away_team_id === team.id
               ) || [];
               
-              // Get match results for this team's players
-              const teamResults = matchResults.filter(result => 
-                teamPlayerIds.includes(result.player_id) && 
-                teamMatches.some(match => match.id === result.match_id)
-              );
+              // Calculate points per match
+              const matchPoints = teamMatches.map(match => {
+                // Get results for this match
+                const matchPlayerResults = matchResults.filter(result => 
+                  teamPlayerIds.includes(result.player_id) && 
+                  result.match_id === match.id
+                );
+                
+                // Get top 4 scores for this match
+                return matchPlayerResults
+                  .map(result => result.points || 0)
+                  .sort((a, b) => b - a) // Sort in descending order
+                  .slice(0, 4) // Take top 4 scores
+                  .reduce((sum, points) => sum + points, 0);
+              });
               
               // Calculate team totals
-              const totalPoints = teamResults.reduce((sum, result) => sum + result.points, 0);
+              const totalPoints = matchPoints.reduce((sum, points) => sum + points, 0);
               const totalMatches = teamMatches.length;
               const averagePoints = totalMatches > 0 ? totalPoints / totalMatches : 0;
               

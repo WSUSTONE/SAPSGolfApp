@@ -450,7 +450,12 @@ const MatchDetails: React.FC = () => {
                       .reduce((sum, pm) => sum + (pm.gross_score || 0), 0)}
                   </TableCell>
                   <TableCell align="center" sx={{ fontWeight: 'bold' }}>
-                    {match.home_team_score || 0}
+                    {playerMatches
+                      .filter(pm => homeTeamPlayers.some(p => p.player_id === pm.player_id))
+                      .map(pm => pm.points || 0)
+                      .sort((a, b) => b - a) // Sort in descending order
+                      .slice(0, 4) // Take top 4 scores
+                      .reduce((sum, points) => sum + points, 0)}
                   </TableCell>
                 </>
               ) : (
@@ -460,7 +465,12 @@ const MatchDetails: React.FC = () => {
               {hasMatchResults ? (
                 <>
                   <TableCell align="center" sx={{ fontWeight: 'bold' }}>
-                    {match.away_team_score || 0}
+                    {playerMatches
+                      .filter(pm => awayTeamPlayers.some(p => p.player_id === pm.player_id))
+                      .map(pm => pm.points || 0)
+                      .sort((a, b) => b - a) // Sort in descending order
+                      .slice(0, 4) // Take top 4 scores
+                      .reduce((sum, points) => sum + points, 0)}
                   </TableCell>
                   <TableCell align="center">
                     {playerMatches
