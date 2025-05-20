@@ -16,14 +16,21 @@ import {
   CircularProgress,
   TextField,
   InputAdornment,
-  IconButton
+  IconButton,
+  FormControl,
+  Select,
+  MenuItem,
+  InputLabel,
+  Divider
 } from '@mui/material';
 import {
   Search as SearchIcon,
   EmojiEvents as EmojiEventsIcon,
   Person as PersonIcon,
   ArrowUpward as ArrowUpwardIcon,
-  ArrowDownward as ArrowDownwardIcon
+  ArrowDownward as ArrowDownwardIcon,
+  Groups as GroupsIcon,
+  Sort as SortIcon
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../utils/supabaseClient';
@@ -71,6 +78,10 @@ const Leaderboard = () => {
     key: 'totalPoints',
     direction: 'descending'
   });
+  
+  // New sorting view option state
+  const [viewOption, setViewOption] = useState<'individual' | 'team' | 'teamRank'>('individual');
+  const [teams, setTeams] = useState<any[]>([]);
 
   const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
@@ -103,6 +114,23 @@ const Leaderboard = () => {
         };
         
         setCurrentSeason(seasonData);
+
+        // Fetch all teams
+        const { data: allTeams, error: teamsError } = await supabase
+          .from('teams')
+          .select('*');
+          
+        if (teamsError) throw teamsError;
+        
+        // Get all team_players to map players to teams
+        const { data: teamPlayersData, error: teamPlayersError } = await supabase
+          .from('team_players')
+          .select('*');
+          
+        if (teamPlayersError) throw teamPlayersError;
+        
+        // Store teams for later use in filtering and sorting
+        setTeams(allTeams || []);
 
         if (seasonData) {
           // Fetch matches for the current season
@@ -167,12 +195,19 @@ const Leaderboard = () => {
               
             if (playersError) throw playersError;
             
-            // Combine player details with statistics
+            // Combine player details with statistics and add team information
             const playerStatsWithDetails = playerStats.map(stat => {
               const player = playersData?.find(p => p.id === stat.player_id);
+              
+              // Find team information for this player
+              const teamPlayerEntry = teamPlayersData?.find(tp => tp.player_id === stat.player_id);
+              const team = teamPlayerEntry ? allTeams?.find(t => t.id === teamPlayerEntry.team_id) : null;
+              
               return {
                 ...stat,
-                player
+                player,
+                team: team || null,
+                teamRank: teamPlayerEntry?.rank || 0
               };
             });
             
@@ -281,8 +316,31 @@ const Leaderboard = () => {
         return player.average_gross_score || 0;
       case 'avgNet':
         return player.average_net_score || 0;
+      case 'team':
+        return player.team?.name || '';
+      case 'teamRank':
+        return player.teamRank || 0;
       default:
         return 0;
+    }
+  };
+  
+  // Handler for view option changes
+  const handleViewOptionChange = (event: React.ChangeEvent<{ value: unknown }>) => {
+    const newViewOption = event.target.value as 'individual' | 'team' | 'teamRank';
+    setViewOption(newViewOption);
+    
+    // Update sort config based on the view option
+    if (newViewOption === 'team') {
+      setSortConfig({
+        key: 'team',
+        direction: 'ascending'
+      });
+    } else if (newViewOption === 'teamRank') {
+      setSortConfig({
+        key: 'teamRank',
+        direction: 'ascending'
+      });
     }
   };
 
@@ -299,11 +357,59 @@ const Leaderboard = () => {
         if (aValue > bValue) {
           return sortConfig.direction === 'ascending' ? 1 : -1;
         }
+        
+        // Secondary sort by points when primary sort is team or teamRank
+        if (sortConfig.key === 'team' || sortConfig.key === 'teamRank') {
+          return (b.total_points || 0) - (a.total_points || 0);
+        }
+        
         return 0;
       });
     }
+    
+    // Add dividers for team view or teamRank view if selected
+    if (viewOption === 'team' && sortConfig.key === 'team') {
+      // Group players by team and add dividers
+      const result: any[] = [];
+      let currentTeam = null;
+      
+      sortableItems.forEach(player => {
+        if (player.team?.name !== currentTeam) {
+          currentTeam = player.team?.name;
+          if (currentTeam) {
+            result.push({
+              isDivider: true,
+              team: player.team,
+              label: player.team?.name || 'No Team'
+            });
+          }
+        }
+        result.push(player);
+      });
+      
+      return result;
+    } else if (viewOption === 'teamRank' && sortConfig.key === 'teamRank') {
+      // Group players by team rank and add dividers
+      const result: any[] = [];
+      let currentRank = null;
+      
+      sortableItems.forEach(player => {
+        if (player.teamRank !== currentRank) {
+          currentRank = player.teamRank;
+          result.push({
+            isDivider: true,
+            rank: currentRank,
+            label: `Team Rank ${currentRank || 'Unknown'}`
+          });
+        }
+        result.push(player);
+      });
+      
+      return result;
+    }
+    
     return sortableItems;
-  }, [playerStats, sortConfig, searchQuery]);
+  }, [playerStats, sortConfig, searchQuery, viewOption]);
 
   const sortedTeamStats = React.useMemo(() => {
     let sortableItems = [...filterData(teamStats, 'team')];
@@ -354,21 +460,45 @@ const Leaderboard = () => {
             </Box>
 
             <Box sx={{ p: 2 }}>
-              <TextField
-                fullWidth
-                variant="outlined"
-                placeholder={tabValue === 0 ? "Search players..." : "Search teams..."}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon />
-                    </InputAdornment>
-                  ),
-                }}
-                size="small"
-              />
+              <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 2, mb: 2 }}>
+                <TextField
+                  fullWidth
+                  variant="outlined"
+                  placeholder={tabValue === 0 ? "Search players..." : "Search teams..."}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchIcon />
+                      </InputAdornment>
+                    ),
+                  }}
+                  size="small"
+                />
+                
+                {tabValue === 0 && (
+                  <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 200 } }}>
+                    <InputLabel id="view-option-label">View By</InputLabel>
+                    <Select
+                      labelId="view-option-label"
+                      value={viewOption}
+                      label="View By"
+                      onChange={handleViewOptionChange as any}
+                      startAdornment={
+                        <InputAdornment position="start">
+                          {viewOption === 'individual' ? <PersonIcon /> : 
+                           viewOption === 'team' ? <GroupsIcon /> : <SortIcon />}
+                        </InputAdornment>
+                      }
+                    >
+                      <MenuItem value="individual">Individual</MenuItem>
+                      <MenuItem value="team">By Team</MenuItem>
+                      <MenuItem value="teamRank">By Team Rank</MenuItem>
+                    </Select>
+                  </FormControl>
+                )}
+              </Box>
             </Box>
 
             <TabPanel value={tabValue} index={0}>
@@ -420,51 +550,100 @@ const Leaderboard = () => {
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {sortedPlayerStats.map((player, index) => (
-                        <TableRow 
-                          key={player.id || `player-${index}`}
-                          hover
-                          onClick={() => {
-                            console.log('Navigating to player:', { player_id: player.player_id });
-                            navigate(`/players/${player.player_id}`);
-                          }}
-                          sx={{ cursor: 'pointer' }}
-                        >
-                          <TableCell key={`rank-${player.id || index}`}>
-                            {index < 3 ? (
-                              <Avatar sx={{ 
-                                bgcolor: index === 0 ? 'gold' : index === 1 ? 'silver' : '#cd7f32',
-                                width: 30,
-                                height: 30
-                              }}>
-                                {index + 1}
-                              </Avatar>
-                            ) : (
-                              index + 1
-                            )}
-                          </TableCell>
-                          <TableCell key={`name-${player.id || index}`}>
-                            <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                              <Avatar sx={{ mr: 1, width: 30, height: 30 }}>
-                                <PersonIcon />
-                              </Avatar>
-                              {player.player?.name || `Player ${player.player_id?.substring(0, 8)}`}
-                              {player.player_id === user?.id && (
-                                <Chip 
-                                  label="You" 
-                                  color="primary" 
-                                  size="small" 
-                                  sx={{ ml: 1 }} 
-                                />
+                      {sortedPlayerStats.map((item, index) => {
+                        // Handle divider rows for team or rank grouping
+                        if (item.isDivider) {
+                          return (
+                            <TableRow 
+                              key={`divider-${index}`}
+                              sx={{ 
+                                backgroundColor: theme => theme.palette.action.hover,
+                                '& td': { fontWeight: 'bold' }
+                              }}
+                            >
+                              <TableCell colSpan={6} sx={{ py: 1 }}>
+                                <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                                  {viewOption === 'team' && (
+                                    <>
+                                      <EmojiEventsIcon sx={{ mr: 1 }} color="primary" />
+                                      <Typography variant="subtitle1">
+                                        {item.label}
+                                      </Typography>
+                                    </>
+                                  )}
+                                  {viewOption === 'teamRank' && (
+                                    <>
+                                      <SortIcon sx={{ mr: 1 }} color="primary" />
+                                      <Typography variant="subtitle1">
+                                        {item.label}
+                                      </Typography>
+                                    </>
+                                  )}
+                                </Box>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        }
+                        
+                        // Regular player rows
+                        const player = item;
+                        const actualIndex = sortedPlayerStats.filter(p => !p.isDivider).indexOf(player);
+                        
+                        return (
+                          <TableRow 
+                            key={player.id || `player-${index}`}
+                            hover
+                            onClick={() => {
+                              console.log('Navigating to player:', { player_id: player.player_id });
+                              navigate(`/players/${player.player_id}`);
+                            }}
+                            sx={{ cursor: 'pointer' }}
+                          >
+                            <TableCell key={`rank-${player.id || index}`}>
+                              {actualIndex < 3 ? (
+                                <Avatar sx={{ 
+                                  bgcolor: actualIndex === 0 ? 'gold' : actualIndex === 1 ? 'silver' : '#cd7f32',
+                                  width: 30,
+                                  height: 30
+                                }}>
+                                  {actualIndex + 1}
+                                </Avatar>
+                              ) : (
+                                actualIndex + 1
                               )}
-                            </Box>
-                          </TableCell>
-                          <TableCell key={`points-${player.id || index}`} align="right">{player.total_points || 0}</TableCell>
-                          <TableCell key={`matches-${player.id || index}`} align="right">{player.matches_played || 0}</TableCell>
-                          <TableCell key={`gross-${player.id || index}`} align="right">{player.average_gross_score?.toFixed(1) || 'N/A'}</TableCell>
-                          <TableCell key={`net-${player.id || index}`} align="right">{player.average_net_score?.toFixed(1) || 'N/A'}</TableCell>
-                        </TableRow>
-                      ))}
+                            </TableCell>
+                            <TableCell key={`name-${player.id || index}`}>
+                              <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                                <Avatar sx={{ mr: 1, width: 30, height: 30 }}>
+                                  <PersonIcon />
+                                </Avatar>
+                                <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+                                  <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                                    {player.player?.name || `Player ${player.player_id?.substring(0, 8)}`}
+                                    {player.player_id === user?.id && (
+                                      <Chip 
+                                        label="You" 
+                                        color="primary" 
+                                        size="small" 
+                                        sx={{ ml: 1 }} 
+                                      />
+                                    )}
+                                  </Box>
+                                  {viewOption === 'individual' && player.team && (
+                                    <Typography variant="caption" color="text.secondary">
+                                      Team: {player.team.name} (Rank: {player.teamRank})
+                                    </Typography>
+                                  )}
+                                </Box>
+                              </Box>
+                            </TableCell>
+                            <TableCell key={`points-${player.id || index}`} align="right">{player.total_points || 0}</TableCell>
+                            <TableCell key={`matches-${player.id || index}`} align="right">{player.matches_played || 0}</TableCell>
+                            <TableCell key={`gross-${player.id || index}`} align="right">{player.average_gross_score?.toFixed(1) || 'N/A'}</TableCell>
+                            <TableCell key={`net-${player.id || index}`} align="right">{player.average_net_score?.toFixed(1) || 'N/A'}</TableCell>
+                          </TableRow>
+                        );
+                      })}
                     </TableBody>
                   </Table>
                 </TableContainer>
