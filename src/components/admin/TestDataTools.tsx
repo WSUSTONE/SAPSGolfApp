@@ -19,7 +19,8 @@ import {
   TextField,
   Checkbox,
   FormControlLabel,
-  Divider
+  Divider,
+  useTheme
 } from '@mui/material';
 import { generateTestData, simulateMatchResults, generateTeams, generateTestPlayers } from '../../utils/generateTestData';
 import { resetSeason } from '../../utils/resetSeason';
@@ -30,6 +31,7 @@ interface TestDataToolsProps {
 }
 
 const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification }) => {
+  const theme = useTheme();
   // State for operations
   const [generating, setGenerating] = useState(false);
   const [simulating, setSimulating] = useState(false);
@@ -204,7 +206,7 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification }) => {
   }, []);
 
   return (
-    <Paper sx={{ p: 2, mb: 2, backgroundColor: '#f5f5f5' }}>
+    <Paper sx={{ p: 2, mb: 2, bgcolor: theme.palette.mode === 'dark' ? 'background.paper' : 'grey.100' }}>
       <Typography variant="h6" gutterBottom>
         Test Data Generator
       </Typography>
@@ -286,8 +288,16 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification }) => {
             {testResult.message}
           </Alert>
           {testResult.error && (
-            <Box sx={{ mt: 2, p: 2, bgcolor: '#f5f5f5', borderRadius: 1, overflow: 'auto' }}>
-              <Typography variant="body2" component="pre">
+            <Box sx={{ 
+              mt: 2, 
+              p: 2, 
+              bgcolor: theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.03)', 
+              borderRadius: 1, 
+              overflow: 'auto',
+              border: 1,
+              borderColor: theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.12)'
+            }}>
+              <Typography variant="body2" component="pre" sx={{ color: theme.palette.text.primary }}>
                 {JSON.stringify(testResult.error, null, 2)}
               </Typography>
             </Box>

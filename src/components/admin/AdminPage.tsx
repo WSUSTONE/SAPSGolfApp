@@ -15,7 +15,8 @@ import {
   DialogContent,
   DialogActions,
   Snackbar,
-  Alert
+  Alert,
+  useTheme
 } from '@mui/material';
 import { Search as SearchIcon, Event as EventIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
@@ -40,6 +41,7 @@ interface TabPanelProps {
 
 function TabPanel(props: TabPanelProps) {
   const { children, value, index, ...other } = props;
+  const theme = useTheme();
 
   return (
     <div
@@ -50,7 +52,11 @@ function TabPanel(props: TabPanelProps) {
       {...other}
     >
       {value === index && (
-        <Box sx={{ p: 3 }}>
+        <Box sx={{ 
+          p: 3,
+          bgcolor: theme.palette.mode === 'dark' ? 'background.paper' : 'background.default',
+          borderRadius: 1
+        }}>
           {children}
         </Box>
       )}
@@ -61,6 +67,7 @@ function TabPanel(props: TabPanelProps) {
 const AdminPage: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const theme = useTheme();
   const [tabValue, setTabValue] = useState(0);
   const [loading, setLoading] = useState(true);
   const [players, setPlayers] = useState<any[]>([]);
@@ -261,7 +268,14 @@ const AdminPage: React.FC = () => {
         />
       )}
 
-      <Paper sx={{ width: '100%', mb: 2 }}>
+      <Paper 
+        sx={{ 
+          width: '100%', 
+          mb: 2,
+          bgcolor: theme.palette.mode === 'dark' ? 'background.paper' : 'background.default',
+          boxShadow: theme.palette.mode === 'dark' ? 2 : 1,
+        }}
+      >
         <Tabs
           value={tabValue}
           onChange={handleTabChange}
@@ -279,7 +293,12 @@ const AdminPage: React.FC = () => {
           <Tab label="Update" />
         </Tabs>
 
-        <Box sx={{ p: 2, borderBottom: 1, borderColor: 'divider' }}>
+        <Box sx={{ 
+          p: 2, 
+          borderBottom: 1, 
+          borderColor: 'divider',
+          bgcolor: theme.palette.mode === 'dark' ? 'background.paper' : 'background.default' 
+        }}>
           <TextField
             fullWidth
             placeholder="Search..."

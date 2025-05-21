@@ -135,8 +135,19 @@ export const createMatchesFromSchedule = async (
   // Convert schedule to match objects
   schedule.forEach((roundMatches, roundIndex) => {
     const week = roundIndex + 1;
-    const matchDate = new Date(season.start_date);
-    matchDate.setDate(matchDate.getDate() + (week - 1) * 7); // One week apart
+    
+    // Calculate the first Monday of the season
+    const seasonStartDate = new Date(season.start_date);
+    const dayOfWeek = seasonStartDate.getDay(); // 0 is Sunday, 1 is Monday
+    
+    // Find the first Monday on or after the season start date
+    const firstMonday = new Date(seasonStartDate);
+    const daysToAdd = dayOfWeek === 1 ? 0 : (dayOfWeek === 0 ? 1 : 8 - dayOfWeek);
+    firstMonday.setDate(firstMonday.getDate() + daysToAdd);
+    
+    // Calculate match date: first Monday + (week - 1) * 7 days
+    const matchDate = new Date(firstMonday);
+    matchDate.setDate(matchDate.getDate() + (week - 1) * 7); // One week apart (always Mondays)
     
     // Determine course and hole assignments based on the week number
     // Week 1: Blue Course (1-3 Front, 4-6 Back)
