@@ -13,7 +13,9 @@ import {
   ListItemText, 
   Toolbar, 
   Typography, 
-  Button 
+  Button,
+  Tooltip,
+  useMediaQuery
 } from '@mui/material';
 import {
   Menu as MenuIcon,
@@ -23,11 +25,14 @@ import {
   SportsGolf as SportsGolfIcon,
   Settings as SettingsIcon,
   Logout as LogoutIcon,
-  Event as EventIcon
+  Event as EventIcon,
+  Brightness4 as DarkModeIcon,
+  Brightness7 as LightModeIcon
 } from '@mui/icons-material';
 import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { supabase } from '../utils/supabaseClient';
 import { checkAdminStatus } from '../utils/auth';
 
@@ -42,7 +47,9 @@ export default function Layout({ children, window }: LayoutProps) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, signOut } = useAuth();
+  const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const isMobile = useMediaQuery('(max-width:600px)');
 
   const handleDrawerToggle = () => {
     setMobileOpen(!mobileOpen);
@@ -143,6 +150,13 @@ export default function Layout({ children, window }: LayoutProps) {
             SAPS Golf App
           </Typography>
           
+          {/* Theme toggle button */}
+          <Tooltip title={`Switch to ${themeMode === 'light' ? 'dark' : 'light'} mode`}>
+            <IconButton color="inherit" onClick={toggleTheme} sx={{ ml: 1 }}>
+              {themeMode === 'light' ? <DarkModeIcon /> : <LightModeIcon />}
+            </IconButton>
+          </Tooltip>
+          
           {/* Weather badge in the AppBar */}
           <Box sx={{ display: 'flex', alignItems: 'center', mr: 2 }}>
             <WeatherBadge location="Portland, OR" />
@@ -192,7 +206,12 @@ export default function Layout({ children, window }: LayoutProps) {
       </Box>
       <Box
         component="main"
-        sx={{ flexGrow: 1, p: 3, width: { sm: `calc(100% - ${drawerWidth}px)` } }}
+        sx={{ 
+          flexGrow: 1, 
+          p: { xs: 2, sm: 3 },  // Smaller padding on mobile
+          width: { sm: `calc(100% - ${drawerWidth}px)` },
+          transition: 'all 0.3s' // Smooth transition for theme changes
+        }}
       >
         <Toolbar />
         {children}

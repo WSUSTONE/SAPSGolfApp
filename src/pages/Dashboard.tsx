@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme as useMuiTheme } from '@mui/material/styles';
 import { query, supabase } from '../utils/enhancedSupabaseClient';
 import ScoreIcon from '@mui/icons-material/Score';
 import LeaderboardIcon from '@mui/icons-material/Leaderboard';
@@ -36,6 +37,7 @@ interface Match {
 const Dashboard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const muiTheme = useMuiTheme();
   const [loading, setLoading] = useState(true);
   const [upcomingMatches, setUpcomingMatches] = useState<Match[]>([]);
   interface PlayerData {
@@ -402,7 +404,7 @@ const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
                 <Box sx={{ 
                   mb: 1.5, 
                   p: 1.5, 
-                  bgcolor: 'grey.50', 
+                  bgcolor: muiTheme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.03)', 
                   borderRadius: 1, 
                   borderLeft: '3px solid', 
                   borderColor: 'primary.main',
