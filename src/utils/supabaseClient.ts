@@ -17,7 +17,22 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 export const supabase = createClient(
   supabaseUrl || '',
-  supabaseAnonKey || ''
+  supabaseAnonKey || '',
+  {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true
+    },
+    global: {
+      headers: {
+        // Ensure API version compatibility
+        'Accept': '*/*',  // Accept any content type
+        'Content-Type': 'application/json',
+        'X-Client-Info': 'supabase-js/2.8.0',  // Add client version info for better compatibility
+        'Prefer': 'return=minimal'  // Request minimal responses
+      }
+    }
+  }
 );
 
 /**

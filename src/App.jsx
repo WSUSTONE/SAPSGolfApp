@@ -24,6 +24,18 @@ const PlayerDetails = React.lazy(() => import('./pages/PlayerDetails'));
 const TestDataGenerator = React.lazy(() => import('./pages/TestDataGenerator'));
 const NotFound = React.lazy(() => import('./pages/NotFound'));
 
+// Tournament-related pages
+const Tournaments = React.lazy(() => import('./pages/Tournaments'));
+const TournamentDetails = React.lazy(() => import('./pages/TournamentDetails'));
+const AdminTournaments = React.lazy(() => import('./pages/admin/Tournaments'));
+const TournamentForm = React.lazy(() => import('./pages/admin/TournamentForm'));
+const TournamentTeams = React.lazy(() => import('./pages/admin/TournamentTeams'));
+const TournamentRounds = React.lazy(() => import('./pages/admin/TournamentRounds'));
+const TournamentScores = React.lazy(() => import('./pages/admin/TournamentScores'));
+
+// Course management
+const CourseForm = React.lazy(() => import('./pages/admin/CourseForm'));
+
 // Protected route component
 const ProtectedRoute = ({ children }) => {
   const { user, isLoading } = useAuth();
@@ -158,11 +170,80 @@ function App() {
               </ProtectedRoute>
             } />
             
+            {/* Tournament routes */}
+            <Route path="/tournaments" element={
+              <ProtectedRoute>
+                <Layout>
+                  <Tournaments />
+                </Layout>
+              </ProtectedRoute>
+            } />
+            <Route path="/tournaments/:id" element={
+              <ProtectedRoute>
+                <Layout>
+                  <TournamentDetails />
+                </Layout>
+              </ProtectedRoute>
+            } />
+            
             {/* Admin routes */}
             <Route path="/admin" element={
               <AdminRoute>
                 <Layout>
                   <Admin />
+                </Layout>
+              </AdminRoute>
+            } />
+            
+            {/* Admin Tournament routes */}
+            <Route path="/admin/tournaments" element={
+              <AdminRoute>
+                <Layout>
+                  <AdminTournaments />
+                </Layout>
+              </AdminRoute>
+            } />
+            <Route path="/admin/tournaments/new" element={
+              <AdminRoute>
+                <Layout>
+                  <TournamentForm />
+                </Layout>
+              </AdminRoute>
+            } />
+            <Route path="/admin/tournaments/edit/:id" element={
+              <AdminRoute>
+                <Layout>
+                  <TournamentForm />
+                </Layout>
+              </AdminRoute>
+            } />
+            <Route path="/admin/tournaments/:id/teams" element={
+              <AdminRoute>
+                <Layout>
+                  <TournamentTeams />
+                </Layout>
+              </AdminRoute>
+            } />
+            <Route path="/admin/tournaments/:id/rounds" element={
+              <AdminRoute>
+                <Layout>
+                  <TournamentRounds />
+                </Layout>
+              </AdminRoute>
+            } />
+            <Route path="/admin/tournaments/:tournamentId/rounds/:roundId/scores" element={
+              <AdminRoute>
+                <Layout>
+                  <TournamentScores />
+                </Layout>
+              </AdminRoute>
+            } />
+            
+            {/* Course Management */}
+            <Route path="/admin/course/:id" element={
+              <AdminRoute>
+                <Layout>
+                  <CourseForm />
                 </Layout>
               </AdminRoute>
             } />

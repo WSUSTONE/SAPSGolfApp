@@ -29,7 +29,7 @@ import {
   EmojiEvents as EmojiEventsIcon
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
-import { supabase } from '../utils/supabaseClient';
+import { query, supabase } from '../utils/enhancedSupabaseClient';
 import { useAuth } from '../contexts/AuthContext';
 import { Team, TeamMember } from '../types/team';
 

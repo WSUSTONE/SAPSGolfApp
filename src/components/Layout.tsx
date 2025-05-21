@@ -22,8 +22,10 @@ import {
   EmojiEvents as EmojiEventsIcon,
   SportsGolf as SportsGolfIcon,
   Settings as SettingsIcon,
-  Logout as LogoutIcon
+  Logout as LogoutIcon,
+  Event as EventIcon
 } from '@mui/icons-material';
+import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../utils/supabaseClient';
@@ -56,6 +58,7 @@ export default function Layout({ children, window }: LayoutProps) {
     { text: 'Matches', icon: <SportsGolfIcon />, path: '/matches' },
     { text: 'Teams', icon: <PeopleIcon />, path: '/teams' },
     { text: 'Schedule', icon: <SportsGolfIcon />, path: '/schedule' },
+    { text: 'Tournaments', icon: <EventIcon />, path: '/tournaments' },
     { text: 'Leaderboard', icon: <EmojiEventsIcon />, path: '/leaderboard' },
     { text: 'Settings', icon: <SettingsIcon />, path: '/settings' },
   ];
@@ -139,6 +142,12 @@ export default function Layout({ children, window }: LayoutProps) {
           <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1 }}>
             SAPS Golf App
           </Typography>
+          
+          {/* Weather badge in the AppBar */}
+          <Box sx={{ display: 'flex', alignItems: 'center', mr: 2 }}>
+            <WeatherBadge location="Portland, OR" />
+          </Box>
+          
           {user ? (
             <Typography variant="body1" sx={{ mr: 2 }}>
               {user.email}

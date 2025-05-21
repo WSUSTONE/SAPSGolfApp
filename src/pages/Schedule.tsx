@@ -24,7 +24,7 @@ import {
   SportsTennis as GolfIcon
 } from '@mui/icons-material';
 import { format } from 'date-fns';
-import { supabase } from '../utils/supabaseClient';
+import { query, supabase } from '../utils/enhancedSupabaseClient';
 import { useAuth } from '../contexts/AuthContext';
 
 const Schedule = () => {

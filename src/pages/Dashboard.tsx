@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { supabase } from '../utils/supabaseClient';
+import { query, supabase } from '../utils/enhancedSupabaseClient';
 import ScoreIcon from '@mui/icons-material/Score';
 import LeaderboardIcon from '@mui/icons-material/Leaderboard';
 import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
@@ -70,34 +70,60 @@ const [teamData, setTeamData] = useState<TeamData | null>(null);
 }
 const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
 
-  const fetchUpcomingMatches = async (playerId: string) => {
+  const fetchUpcomingMatches = async (userId: string): Promise<Match[]> => {
     try {
-      const today = new Date().toISOString().split('T')[0];
-      
-      // First, get the player's team
-      const { data: teamData, error: teamError } = await supabase
-        .from('team_players')
-        .select('team_id')
-        .eq('player_id', playerId)
+      // Get player ID from user
+      const { data: playerData, error: playerError } = await supabase
+        .from('players')
+        .select('id')
+        .eq('email', user?.email)
         .single();
       
-      if (teamError) throw teamError;
-      if (!teamData) return [];
+      if (playerError) throw playerError;
+
+      // Get team IDs from player (they might be on multiple teams)
+      const { data: teamPlayerData, error: teamPlayerError } = await supabase
+        .from('team_players')
+        .select('team_id')
+        .eq('player_id', playerData.id);
+        
+      if (teamPlayerError) throw teamPlayerError;
       
-      // Then get upcoming matches for this team
+      if (!teamPlayerData || teamPlayerData.length === 0) {
+        console.log('No teams found for player');
+        return [];
+      }
+      
+      // Extract team IDs from teamPlayerData
+      const playerTeamIds = teamPlayerData.map(tp => tp.team_id);
+      
+      // Then get upcoming matches for these teams
+      const today = new Date().toISOString().split('T')[0];
+      
+      // Build the OR condition for multiple teams
+      let teamConditions = playerTeamIds.map(teamId => 
+        `home_team_id.eq.${teamId},away_team_id.eq.${teamId}`
+      ).join(',');
+      
       const { data: matches, error: matchesError } = await supabase
         .from('matches')
-        .select('*')
-        .or(`home_team_id.eq.${teamData.team_id},away_team_id.eq.${teamData.team_id}`)
-        .gte('date', today)  // Changed from 'match_date' to 'date'
-        .order('date', { ascending: true })
-        .limit(1);
+        .select(`
+          id,
+          home_team_id,
+          away_team_id,
+          date,
+          course
+        `)
+        .or(teamConditions)
+        .gte('date', today)
+        .order('date', { ascending: true });
       
       if (matchesError) throw matchesError;
       
-      // Get team names for the matches
       if (matches && matches.length > 0) {
+        // Collect all unique team IDs from the matches
         const teamIds = new Set<string>();
+        
         matches.forEach(match => {
           teamIds.add(match.home_team_id);
           teamIds.add(match.away_team_id);
@@ -113,7 +139,7 @@ const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
         // Map team names to the matches
         return matches.map(match => ({
           id: match.id,
-          date: match.date,  // Changed from match.match_date to match.date
+          date: match.date,
           course: match.course || 'Heron Lakes',
           home_team: teams.find(t => t.id === match.home_team_id)?.name || 'Home Team',
           away_team: teams.find(t => t.id === match.away_team_id)?.name || 'Away Team'
@@ -203,25 +229,44 @@ const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
 
           // If player exists, fetch their team data and upcoming matches
           if (playerData && playerData.id) {
-            // First, get just the team_id from team_players
-            const { data: teamPlayerData, error: teamPlayerError } = await supabase
-              .from('team_players')
-              .select('team_id, rank')
-              .eq('player_id', playerData.id)
-              .single();
+            // Define type for team player data - simplified to match query response
+            interface TeamPlayerData {
+              team_id: string;
+              rank: number;
+              // Optional fields that may be included when select('*') is used internally
+              id?: string;
+              player_id?: string;
+              created_at?: string;
+              updated_at?: string;
+            }
+            
+            // Try to get player team data using a query that selects all fields
+            // This helps avoid 406 Not Acceptable errors with content negotiation
+            let playerTeamData: TeamPlayerData[] = [];
+            try {
+              console.log('Querying team_players table with enhanced client');
+              const { data, error } = await query
+                .from('team_players')
+                .select('team_id, rank') // This internally uses select('*') but we're explicit about what we need
+                .eq('player_id', playerData.id);
+              
+              if (error) throw error;
+              playerTeamData = data || [];
+              console.log('Team player data:', playerTeamData);
+            } catch (error) {
+              console.error('Error fetching team player data:', error);
+            }
 
-            console.log('Team player data:', teamPlayerData);
-
-            if (teamPlayerError) {
-              if (teamPlayerError.code !== 'PGRST116') { // Not found error
-                console.error('Error fetching team player data:', teamPlayerError);
-              }
-            } else if (teamPlayerData && teamPlayerData.team_id) {
+            // If player has team data, proceed with fetching team details
+            if (playerTeamData && playerTeamData.length > 0) {
+              // Use the first team for now, but we could show all teams in the future
+              const primaryTeamData = playerTeamData[0];
+              
               // Now get the team name directly
               const { data: teamData, error: teamError } = await supabase
                 .from('teams')
                 .select('id, name')
-                .eq('id', teamPlayerData.team_id)
+                .eq('id', primaryTeamData.team_id)
                 .single();
               
               if (teamError) {
@@ -230,17 +275,37 @@ const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
                 console.log('Team data:', teamData);
                 
                 // Get team details and match data for rank calculation
-                const { data: allTeamsMatchData, error: teamsMatchError } = await supabase
+                // Split the query to avoid relationship ambiguity
+                const { data: teamsData, error: teamsError } = await supabase
                   .from('teams')
-                  .select(`
-                    id,
-                    name,
-                    matches(id, home_team_score, away_team_score)
-                  `);
+                  .select('id, name');
                 
-                if (teamsMatchError) {
-                  console.error('Error fetching team matches:', teamsMatchError);
+                if (teamsError) {
+                  console.error('Error fetching teams:', teamsError);
                 }
+                
+                // Get match data separately
+                const { data: matchesData, error: matchesError } = await supabase
+                  .from('matches')
+                  .select('id, home_team_id, away_team_id, home_team_score, away_team_score');
+                
+                if (matchesError) {
+                  console.error('Error fetching matches:', matchesError);
+                }
+                
+                // Create combined data structure manually
+                const allTeamsMatchData = teamsData?.map(team => {
+                  const teamMatches = matchesData?.filter(match => 
+                    match.home_team_id === team.id || match.away_team_id === team.id
+                  ) || [];
+                  
+                  return {
+                    ...team,
+                    matches: teamMatches
+                  };
+                }) || [];
+                
+                // Error handling is now done above for both queries
 
                 let teamRank: number | null = null;
                 
@@ -265,14 +330,14 @@ const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
                   const sortedTeams = teamStats.sort((a, b) => b.total_points - a.total_points);
 
                   // Find current team's rank
-                  teamRank = sortedTeams.findIndex(team => team.team_id === teamPlayerData.team_id);
+                  teamRank = sortedTeams.findIndex(team => team.team_id === primaryTeamData.team_id);
                   // Add 1 to make it 1-based indexing, but only if we found the team
                   teamRank = teamRank >= 0 ? teamRank + 1 : 1; // Default to 1 if not found
                 }
                 
                 // Set the team data with the correct structure
                 setTeamData({
-                  team_id: teamPlayerData.team_id,
+                  team_id: primaryTeamData.team_id,
                   rank: teamRank,
                   teams: {
                     name: teamData.name

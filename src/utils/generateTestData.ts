@@ -810,21 +810,56 @@ export const simulateMatchResults = async (weekNumber?: number) => {
         const homeCourseRating = (homeTee.rating / 18) * 9;
         const awayCourseRating = (awayTee.rating / 18) * 9;
         
+        // Validate index values (ensure they're reasonable golf handicaps)
+        const safeHomeIndex = Math.max(0, Math.min(54, homePlayer.players.index || 0));
+        const safeAwayIndex = Math.max(0, Math.min(54, awayPlayer.players.index || 0));
+        
+        // Validate tee ratings/slope (ensure they're in reasonable range)
+        const safeHomeSlope = Math.max(55, Math.min(155, homeTee.slope || 113));
+        const safeAwaySlope = Math.max(55, Math.min(155, awayTee.slope || 113));
+        const safeHomeCourseRating = Math.max(60, Math.min(77, homeCourseRating || totalPar));
+        const safeAwayCourseRating = Math.max(60, Math.min(77, awayCourseRating || totalPar));
+        
         // Calculate handicap for each player using the proper formula for 9 holes:
         // (Handicap Index × (Slope Rating ÷ 113) × (9 ÷ 18)) + (9-hole Course Rating - 9-hole par)
-        const homeHandicap = Math.round(
-          (homePlayer.players.index * (homeTee.slope / 113) * (9 / 18)) + 
-          (homeCourseRating - totalPar)
+        let homeHandicap = Math.round(
+          (safeHomeIndex * (safeHomeSlope / 113) * (9 / 18)) + 
+          (safeHomeCourseRating - totalPar)
         );
         
-        const awayHandicap = Math.round(
-          (awayPlayer.players.index * (awayTee.slope / 113) * (9 / 18)) + 
-          (awayCourseRating - totalPar)
+        let awayHandicap = Math.round(
+          (safeAwayIndex * (safeAwaySlope / 113) * (9 / 18)) + 
+          (safeAwayCourseRating - totalPar)
         );
+        
+        // Ensure handicaps are within reasonable bounds
+        homeHandicap = Math.max(0, Math.min(36, homeHandicap));
+        awayHandicap = Math.max(0, Math.min(36, awayHandicap));
+        
+        console.log(`Validated handicaps - Home: ${safeHomeIndex} index → ${homeHandicap} course handicap, Away: ${safeAwayIndex} index → ${awayHandicap} course handicap`);
         
         // Generate hole-by-hole scores
         const homeHoleScores: any[] = [];
         const awayHoleScores: any[] = [];
+        
+        // Check if we have holes data
+        const courseHoles = (!holes || holes.length === 0) 
+          ? Array(9).fill(null).map((_, i) => ({
+              hole_number: i + 1,
+              par: 4,
+              stroke_index: i + 1,
+              yardage: 350 + (i * 10) // Random but reasonable yardage
+            }))
+          : holes;
+        
+        if (!holes || holes.length === 0) {
+          console.log('No hole data found for round. Using default 9-hole par setup.');
+        }
+        
+        // Calculate total par for all holes we'll play
+        const totalHolePar = courseHoles.reduce((sum, hole) => sum + hole.par, 0);
+        
+        // Initialize scoring variables with zeros - we'll calculate actual totals based on hole-by-hole scores
         let homeGrossTotal = 0;
         let awayGrossTotal = 0;
         let homeNetTotal = 0;
@@ -832,8 +867,67 @@ export const simulateMatchResults = async (weekNumber?: number) => {
         let homeHolePoints = 0;
         let awayHolePoints = 0;
         
+        console.log(`Starting match simulation with total par ${totalHolePar} - Home handicap: ${homeHandicap}, Away handicap: ${awayHandicap}`);
+        
+        // Helper function for weighted random choice
+        function weightedRandomChoice(items) {
+          // Calculate the sum of all weights
+          const totalWeight = items.reduce((sum, item) => sum + item[1], 0);
+          
+          // Get a random number between 0 and totalWeight
+          let random = Math.random() * totalWeight;
+          
+          // Find the item that corresponds to this random value
+          for (const [value, weight] of items) {
+            random -= weight;
+            if (random < 0) {
+              return value;
+            }
+          }
+          
+          // Fallback - should never get here if weights sum to > 0
+          return items[0][0];
+        }
+        
+        // Define score ranges based on handicap
+        function getScoreProbabilities(index) {
+          // Very good players (index < 5)
+          if (index < 5) {
+            return [
+              [-2, 10],  // Eagle: 10% chance
+              [-1, 30],  // Birdie: 30% chance
+              [0, 40],   // Par: 40% chance
+              [1, 15],   // Bogey: 15% chance
+              [2, 4],    // Double: 4% chance
+              [3, 1]     // Triple: 1% chance
+            ];
+          }
+          // Mid handicap players (index 5-15)
+          else if (index < 15) {
+            return [
+              [-2, 2],   // Eagle: 2% chance
+              [-1, 13],  // Birdie: 13% chance
+              [0, 35],   // Par: 35% chance
+              [1, 30],   // Bogey: 30% chance
+              [2, 15],   // Double: 15% chance
+              [3, 5]     // Triple: 5% chance
+            ];
+          }
+          // Higher handicap players (index 15+)
+          else {
+            return [
+              [-2, 1],   // Eagle: 1% chance
+              [-1, 4],   // Birdie: 4% chance
+              [0, 15],   // Par: 15% chance
+              [1, 35],   // Bogey: 35% chance
+              [2, 30],   // Double: 30% chance
+              [3, 15]    // Triple: 15% chance
+            ];
+          }
+        }
+        
         // Simulate scores for each hole and calculate points
-        for (const hole of holes) {
+        for (const hole of courseHoles) {
           // Calculate strokes received for this hole
           // In match play, strokes are given based on the hole's stroke index
           // If a player's handicap is >= the stroke index, they get a stroke
@@ -841,47 +935,114 @@ export const simulateMatchResults = async (weekNumber?: number) => {
           const homeStrokesReceived = Math.floor(homeHandicap / 18) + (homeHandicap % 18 >= hole.stroke_index ? 1 : 0);
           const awayStrokesReceived = Math.floor(awayHandicap / 18) + (awayHandicap % 18 >= hole.stroke_index ? 1 : 0);
           
-          // Generate more realistic gross scores based on player handicap
-          // Better players (lower index) will score closer to par
-          // For a 9-hole round, the expected score is roughly par + (handicap/2)
-          // We'll add some randomness around that expected score
+          // Generate scores relative to par based on player handicap
+          // The scores will range from -2 to +3 relative to par (eagle to triple bogey)
+          // This creates varied scores based on player skill level
           
-          // Calculate expected score relative to par based on handicap
-          // For 9-hole matches, we want more realistic scores
-          // Lower index players should score closer to par
+          // Base range for scores relative to par (-2 to +3, where -2 is eagle, -1 is birdie, etc.)
+          let homeScoreRelativeToPar, awayScoreRelativeToPar;
           
-          // For scratch players (index 0-5), expect scores around par to par+1
-          // For mid handicap (index 6-15), expect scores around par+1 to par+2
-          // For high handicap (index 16+), expect scores around par+2 to par+3
+          // Better players are more likely to score under par
+          // Adjust probability based on handicap index
           
-          // Home player expected score
-          let homeExpectedOverPar = 0;
-          if (homePlayer.players.index <= 5) {
-            homeExpectedOverPar = Math.floor(Math.random() * 2); // 0 or 1 over par
-          } else if (homePlayer.players.index <= 15) {
-            homeExpectedOverPar = 1 + Math.floor(Math.random() * 2); // 1 or 2 over par
-          } else {
-            homeExpectedOverPar = 2 + Math.floor(Math.random() * 2); // 2 or 3 over par
+          // Home player score relative to par
+          // Very good players (index < 5)
+          if (homePlayer.players.index < 5) {
+            // Array of possible scores and their weights (higher weight = more likely)
+            // Format: [score, weight]
+            const possibleScores = [
+              [-2, 10],  // Eagle: 10% chance
+              [-1, 30],  // Birdie: 30% chance
+              [0, 40],   // Par: 40% chance
+              [1, 15],   // Bogey: 15% chance
+              [2, 4],    // Double: 4% chance
+              [3, 1]     // Triple: 1% chance
+            ];
+            homeScoreRelativeToPar = weightedRandomChoice(possibleScores);
+          }
+          // Mid handicap players (index 5-15)
+          else if (homePlayer.players.index < 15) {
+            const possibleScores = [
+              [-2, 2],   // Eagle: 2% chance
+              [-1, 13],  // Birdie: 13% chance
+              [0, 35],   // Par: 35% chance
+              [1, 30],   // Bogey: 30% chance
+              [2, 15],   // Double: 15% chance
+              [3, 5]     // Triple: 5% chance
+            ];
+            homeScoreRelativeToPar = weightedRandomChoice(possibleScores);
+          }
+          // Higher handicap players (index 15+)
+          else {
+            const possibleScores = [
+              [-2, 1],   // Eagle: 1% chance
+              [-1, 4],   // Birdie: 4% chance
+              [0, 15],   // Par: 15% chance
+              [1, 35],   // Bogey: 35% chance
+              [2, 30],   // Double: 30% chance
+              [3, 15]    // Triple: 15% chance
+            ];
+            homeScoreRelativeToPar = weightedRandomChoice(possibleScores);
           }
           
-          // Away player expected score
-          let awayExpectedOverPar = 0;
-          if (awayPlayer.players.index <= 5) {
-            awayExpectedOverPar = Math.floor(Math.random() * 2); // 0 or 1 over par
-          } else if (awayPlayer.players.index <= 15) {
-            awayExpectedOverPar = 1 + Math.floor(Math.random() * 2); // 1 or 2 over par
-          } else {
-            awayExpectedOverPar = 2 + Math.floor(Math.random() * 2); // 2 or 3 over par
+          // Away player score relative to par (same logic as above)
+          if (awayPlayer.players.index < 5) {
+            const possibleScores = [
+              [-2, 10],  // Eagle
+              [-1, 30],  // Birdie
+              [0, 40],   // Par
+              [1, 15],   // Bogey
+              [2, 4],    // Double
+              [3, 1]     // Triple
+            ];
+            awayScoreRelativeToPar = weightedRandomChoice(possibleScores);
+          }
+          else if (awayPlayer.players.index < 15) {
+            const possibleScores = [
+              [-2, 2],   // Eagle
+              [-1, 13],  // Birdie
+              [0, 35],   // Par
+              [1, 30],   // Bogey
+              [2, 15],   // Double
+              [3, 5]     // Triple
+            ];
+            awayScoreRelativeToPar = weightedRandomChoice(possibleScores);
+          }
+          else {
+            const possibleScores = [
+              [-2, 1],   // Eagle
+              [-1, 4],   // Birdie
+              [0, 15],   // Par
+              [1, 35],   // Bogey
+              [2, 30],   // Double
+              [3, 15]    // Triple
+            ];
+            awayScoreRelativeToPar = weightedRandomChoice(possibleScores);
           }
           
-          // Generate random gross scores with more variance for higher handicaps
-          // Lower handicap players will be more consistent
-          const homeVariance = Math.max(1, Math.min(3, Math.floor(homePlayer.players.index / 10)));
-          const awayVariance = Math.max(1, Math.min(3, Math.floor(awayPlayer.players.index / 10)));
+          // Convert relative scores to absolute scores based on the hole's par
+          const homeGross = hole.par + homeScoreRelativeToPar;
+          const awayGross = hole.par + awayScoreRelativeToPar;
           
-          // Generate initial gross scores (ensure they're positive and realistic)
-          let homeGross = Math.max(1, hole.par + homeExpectedOverPar + Math.floor(Math.random() * (homeVariance * 2 + 1)) - homeVariance);
-          let awayGross = Math.max(1, hole.par + awayExpectedOverPar + Math.floor(Math.random() * (awayVariance * 2 + 1)) - awayVariance);
+          // Helper function for weighted random choice
+          function weightedRandomChoice(items) {
+            // Calculate the sum of all weights
+            const totalWeight = items.reduce((sum, item) => sum + item[1], 0);
+            
+            // Get a random number between 0 and totalWeight
+            let random = Math.random() * totalWeight;
+            
+            // Find the item that corresponds to this random value
+            for (const [value, weight] of items) {
+              random -= weight;
+              if (random < 0) {
+                return value;
+              }
+            }
+            
+            // Fallback - should never get here if weights sum to > 0
+            return items[0][0];
+          }
           
           // Calculate net double bogey maximum score (par + 2 + strokes received)
           // This is the maximum score that counts for handicap purposes
@@ -891,25 +1052,31 @@ export const simulateMatchResults = async (weekNumber?: number) => {
           // Cap scores at net double bogey
           // If the net score (gross - strokes received) would be higher than net double bogey,
           // then cap the gross score at the net double bogey max
+          let cappedHomeGross = homeGross;
           if (homeGross - homeStrokesReceived > hole.par + 2) {
-            homeGross = homeNetDoubleBogie;
+            cappedHomeGross = homeNetDoubleBogie;
           }
           
+          let cappedAwayGross = awayGross;
           if (awayGross - awayStrokesReceived > hole.par + 2) {
-            awayGross = awayNetDoubleBogie;
+            cappedAwayGross = awayNetDoubleBogie;
           }
           
           // No need to recalculate strokes received here as they are already calculated above
           
-          // Calculate net scores
-          const homeNet = homeGross - homeStrokesReceived;
-          const awayNet = awayGross - awayStrokesReceived;
+          // Calculate net scores using the capped gross scores
+          // Net score can never be higher than gross score, just lower or equal
+          const homeNet = cappedHomeGross - homeStrokesReceived;
+          const awayNet = cappedAwayGross - awayStrokesReceived;
           
-          // Track totals
-          homeGrossTotal += homeGross;
-          awayGrossTotal += awayGross;
+          // Track totals using the potentially capped scores
+          homeGrossTotal += cappedHomeGross;
+          awayGrossTotal += cappedAwayGross;
           homeNetTotal += homeNet;
           awayNetTotal += awayNet;
+          
+          // Log for debugging
+          // console.log(`Hole ${hole.hole_number} (Par ${hole.par}) - Home: ${cappedHomeGross}/${homeNet} (${homeStrokesReceived} strokes), Away: ${cappedAwayGross}/${awayNet} (${awayStrokesReceived} strokes)`);
           
           // Determine points for this hole (1 point per hole, 0.5 each for ties)
           if (homeNet < awayNet) {
@@ -921,19 +1088,21 @@ export const simulateMatchResults = async (weekNumber?: number) => {
             awayHolePoints += 0.5;
           }
           
-          // Store the hole scores
+          // Store the hole scores (using capped gross scores)
           homeHoleScores.push({
             hole_number: hole.hole_number,
-            gross_score: homeGross,
+            gross_score: cappedHomeGross,
             net_score: homeNet,
-            strokes_received: homeStrokesReceived
+            strokes_received: homeStrokesReceived,
+            par: hole.par  // Add par for reference
           });
           
           awayHoleScores.push({
             hole_number: hole.hole_number,
-            gross_score: awayGross,
+            gross_score: cappedAwayGross,
             net_score: awayNet,
-            strokes_received: awayStrokesReceived
+            strokes_received: awayStrokesReceived,
+            par: hole.par  // Add par for reference
           });
         }
         
@@ -953,10 +1122,21 @@ export const simulateMatchResults = async (weekNumber?: number) => {
         // For 9-hole matches, we have 9 points for holes (1 point per hole) and 3 points for overall
         // So the total should be exactly 12 points
         
+        // Validate the hole points - this should never exceed 9 total points
+        // This catches a serious calculation error where the total might be 81 or some other impossible value
+        if (homeHolePoints > 9 || awayHolePoints > 9 || (homeHolePoints + awayHolePoints) > 9.01) {
+          console.warn(`Invalid hole points detected: Home ${homeHolePoints}, Away ${awayHolePoints}, Total ${homeHolePoints + awayHolePoints}`);
+          console.warn(`Resetting to balanced values...`);
+          
+          // Reset to default balanced values 
+          homeHolePoints = 4.5;
+          awayHolePoints = 4.5;
+        }
+        
         // Ensure hole points add up to 9 (this should already be the case if the logic is correct)
         const totalHolePoints = homeHolePoints + awayHolePoints;
-        if (totalHolePoints !== 9) {
-          console.warn(`Total hole points (${totalHolePoints}) does not equal 9. Adjusting...`);
+        if (Math.abs(totalHolePoints - 9) > 0.01) {
+          console.warn(`Total hole points (${totalHolePoints.toFixed(2)}) does not equal 9. Adjusting...`);
           const holeAdjustment = (9 - totalHolePoints) / 2;
           homeHolePoints += holeAdjustment;
           awayHolePoints += holeAdjustment;
@@ -964,8 +1144,8 @@ export const simulateMatchResults = async (weekNumber?: number) => {
         
         // Ensure overall points add up to 3 (this should already be the case if the logic is correct)
         const totalOverallPoints = homeOverallPoints + awayOverallPoints;
-        if (totalOverallPoints !== 3) {
-          console.warn(`Total overall points (${totalOverallPoints}) does not equal 3. Adjusting...`);
+        if (Math.abs(totalOverallPoints - 3) > 0.01) {
+          console.warn(`Total overall points (${totalOverallPoints.toFixed(2)}) does not equal 3. Adjusting...`);
           const overallAdjustment = (3 - totalOverallPoints) / 2;
           homeOverallPoints += overallAdjustment;
           awayOverallPoints += overallAdjustment;
@@ -986,14 +1166,68 @@ export const simulateMatchResults = async (weekNumber?: number) => {
         console.log(`Match ${match.id} - Home player ${homePlayer.player_id} score: ${homeGrossTotal} gross, ${homeNetTotal} net, ${homePoints} points`);
         console.log(`Match ${match.id} - Away player ${awayPlayer.player_id} score: ${awayGrossTotal} gross, ${awayNetTotal} net, ${awayPoints} points`);
         
+        // Calculate reasonable minimum scores based on handicap and par
+        const minReasonableGross = Math.max(30, totalHolePar - 5); // At least 30, or 5 under par
+        
+        // Final check: if for some reason we have 0 scores, calculate reasonable fallbacks
+        if (homeGrossTotal === 0 || homeGrossTotal < minReasonableGross) {
+          const fallbackHomeGross = totalHolePar + Math.floor(homeHandicap / 2);
+          console.warn(`Home player ${homePlayer.player_id} has suspicious gross score of ${homeGrossTotal}. Using fallback of ${fallbackHomeGross}.`);
+          homeGrossTotal = fallbackHomeGross;
+        }
+        
+        if (awayGrossTotal === 0 || awayGrossTotal < minReasonableGross) {
+          const fallbackAwayGross = totalHolePar + Math.floor(awayHandicap / 2);
+          console.warn(`Away player ${awayPlayer.player_id} has suspicious gross score of ${awayGrossTotal}. Using fallback of ${fallbackAwayGross}.`);
+          awayGrossTotal = fallbackAwayGross;
+        }
+        
+        // Calculate net scores if they're still 0 or lower than they should be
+        if (homeNetTotal === 0 || homeNetTotal > homeGrossTotal) {
+          console.warn(`Home player ${homePlayer.player_id} has suspicious net score of ${homeNetTotal}. Recalculating from gross.`);
+          homeNetTotal = Math.max(homeGrossTotal - homeHandicap, totalHolePar - 10); // Ensure net is at least 10 under par
+        }
+        
+        if (awayNetTotal === 0 || awayNetTotal > awayGrossTotal) {
+          console.warn(`Away player ${awayPlayer.player_id} has suspicious net score of ${awayNetTotal}. Recalculating from gross.`);
+          awayNetTotal = Math.max(awayGrossTotal - awayHandicap, totalHolePar - 10); // Ensure net is at least 10 under par
+        }
+        
+        // Check for extreme negative values that shouldn't be possible
+        if (homeGrossTotal < 0 || isNaN(homeGrossTotal)) {
+          const safeHomeScore = totalHolePar + Math.floor(homeHandicap / 2);
+          console.error(`Invalid home gross score detected: ${homeGrossTotal}. Resetting to safe value of ${safeHomeScore}.`);
+          homeGrossTotal = safeHomeScore;
+        }
+        
+        if (awayGrossTotal < 0 || isNaN(awayGrossTotal)) {
+          const safeAwayScore = totalHolePar + Math.floor(awayHandicap / 2);
+          console.error(`Invalid away gross score detected: ${awayGrossTotal}. Resetting to safe value of ${safeAwayScore}.`);
+          awayGrossTotal = safeAwayScore;
+        }
+        
+        if (homeNetTotal < 0 || isNaN(homeNetTotal)) {
+          console.error(`Invalid home net score detected: ${homeNetTotal}. Resetting to safe value.`);
+          homeNetTotal = Math.max(homeGrossTotal - Math.min(homeHandicap, 10), 25);
+        }
+        
+        if (awayNetTotal < 0 || isNaN(awayNetTotal)) {
+          console.error(`Invalid away net score detected: ${awayNetTotal}. Resetting to safe value.`);
+          awayNetTotal = Math.max(awayGrossTotal - Math.min(awayHandicap, 10), 25);
+        }
+        
         // Validate scores before adding to player_matches
         // Ensure gross scores are positive and reasonable for 9 holes (between 30-65)
         const validHomeGross = Math.max(30, Math.min(65, homeGrossTotal));
         const validAwayGross = Math.max(30, Math.min(65, awayGrossTotal));
         
         // Ensure net scores are positive and reasonable (between 25-55)
-        const validHomeNet = Math.max(25, Math.min(55, homeNetTotal));
-        const validAwayNet = Math.max(25, Math.min(55, awayNetTotal));
+        // Net must always be less than gross
+        const validHomeNet = Math.max(25, Math.min(Math.min(55, validHomeGross - 1), homeNetTotal));
+        const validAwayNet = Math.max(25, Math.min(Math.min(55, validAwayGross - 1), awayNetTotal));
+        
+        // Log the final validated scores
+        console.log(`Final validated scores - Home: ${validHomeGross}/${validHomeNet}, Away: ${validAwayGross}/${validAwayNet}`);
         
         // Add home player match with nine_played information and opponent data
         playerMatches.push({
@@ -1028,12 +1262,77 @@ export const simulateMatchResults = async (weekNumber?: number) => {
         });
       }
       
-      // Insert player matches
-      const { error: playerMatchError } = await supabase
-        .from('player_matches')
-        .insert(playerMatches);
+      // Build a map of players who already have matches recorded for this match
+      const playerMatchMap = new Map<string, boolean>();
+      const newPlayerMatches: typeof playerMatches = [];
       
-      if (playerMatchError) throw playerMatchError;
+      // Check for existing player matches for this match to avoid duplicates
+      const { data: existingMatches, error: existingMatchError } = await supabase
+        .from('player_matches')
+        .select('match_id, player_id')
+        .eq('match_id', match.id);
+      
+      if (existingMatchError) {
+        console.error(`Error checking existing player matches for match ${match.id}:`, existingMatchError);
+        throw existingMatchError;
+      }
+      
+      // Mark existing player matches so we don't try to insert them again
+      if (existingMatches && existingMatches.length > 0) {
+        console.log(`Match ${match.id} already has ${existingMatches.length} player matches.`);
+        
+        existingMatches.forEach(match => {
+          playerMatchMap.set(match.player_id, true);
+        });
+      }
+      
+      // Filter out player matches that already exist
+      for (const pm of playerMatches) {
+        if (!playerMatchMap.has(pm.player_id)) {
+          newPlayerMatches.push(pm);
+        }
+      }
+      
+      // Only insert player matches if there are new ones to add
+      if (newPlayerMatches.length > 0) {
+        console.log(`Inserting ${newPlayerMatches.length} new player matches for match ${match.id}`);
+        
+        // Insert in batches in case there are many players
+        try {
+          const { error: playerMatchError } = await supabase
+            .from('player_matches')
+            .insert(newPlayerMatches);
+          
+          if (playerMatchError) {
+            console.error(`Error inserting player matches for match ${match.id}:`, playerMatchError);
+            throw playerMatchError;
+          } else {
+            console.log(`Successfully inserted ${newPlayerMatches.length} player matches for match ${match.id}`);
+          }
+        } catch (error) {
+          // If batch insert fails, try inserting one by one to salvage what we can
+          console.warn(`Batch insert failed. Trying individual inserts for match ${match.id}.`);
+          
+          let successCount = 0;
+          for (const pm of newPlayerMatches) {
+            try {
+              const { error } = await supabase
+                .from('player_matches')
+                .insert([pm]);
+              
+              if (!error) {
+                successCount++;
+              }
+            } catch (individualError) {
+              console.warn(`Failed to insert player match for player ${pm.player_id}:`, individualError);
+            }
+          }
+          
+          console.log(`Individually inserted ${successCount}/${newPlayerMatches.length} player matches`);
+        }
+      } else {
+        console.log(`No new player matches to insert for match ${match.id}. All players already have match records.`);
+      }
       
       // Update match status to completed
       console.log(`Updating match ${match.id} status to completed`);

@@ -17,7 +17,7 @@ import {
   Snackbar,
   Alert
 } from '@mui/material';
-import { Search as SearchIcon } from '@mui/icons-material';
+import { Search as SearchIcon, Event as EventIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../utils/supabaseClient';
 import { checkAdminStatus } from '../../utils/auth';
@@ -275,6 +275,7 @@ const AdminPage: React.FC = () => {
           <Tab label="Seasons" />
           <Tab label="Schedule" />
           <Tab label="Courses" />
+          <Tab label="Tournaments" />
           <Tab label="Update" />
         </Tabs>
 
@@ -351,6 +352,26 @@ const AdminPage: React.FC = () => {
         </TabPanel>
 
         <TabPanel value={tabValue} index={5}>
+          <Box sx={{ p: 2 }}>
+            <Typography variant="h6" gutterBottom>
+              Tournament Management
+            </Typography>
+            <Typography paragraph>
+              Manage golf tournaments including setup, player assignments, round creation, and scores.
+            </Typography>
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<EventIcon />}
+              onClick={() => navigate('/admin/tournaments')}
+              sx={{ mt: 2 }}
+            >
+              Manage Tournaments
+            </Button>
+          </Box>
+        </TabPanel>
+
+        <TabPanel value={tabValue} index={6}>
           <UpdateTools
             setNotification={(notification) => setNotification({ ...notification, show: true })}
           />

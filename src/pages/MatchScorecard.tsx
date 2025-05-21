@@ -18,7 +18,7 @@ import {
   DialogTitle
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import { supabase } from '../utils/supabaseClient';
+import { query, supabase } from '../utils/enhancedSupabaseClient';
 import HoleByHole from '../components/match/HoleByHole';
 import Scorecard from '../components/match/Scorecard';
 import { Hole, PlayerMatch, Score } from '../types/scoreTypes';
