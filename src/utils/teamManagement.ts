@@ -36,15 +36,35 @@ export const createSeason = async (): Promise<Season> => {
     is_active: true
   };
   
-  const { data, error } = await supabase
+  // First insert without select to ensure it succeeds
+  const { error: insertError } = await supabase
     .from('seasons')
-    .insert(newSeason)
-    .select()
+    .insert(newSeason);
+  
+  if (insertError) {
+    console.error('Error creating season:', insertError);
+    throw insertError;
+  }
+  
+  // Then fetch the season to confirm it exists
+  const { data, error: selectError } = await supabase
+    .from('seasons')
+    .select('*')
+    .eq('id', newSeason.id)
     .single();
   
-  if (error) {
-    console.error('Error creating season:', error);
-    throw error;
+  if (selectError) {
+    console.error('Error fetching newly created season:', selectError);
+    console.log('Using fallback season object');
+    // Return the original newSeason object as fallback
+    console.log('Created new season (fallback):', newSeason);
+    return newSeason as Season;
+  }
+  
+  if (!data) {
+    console.warn('Season created but not returned from database, using fallback');
+    console.log('Created new season (fallback):', newSeason);
+    return newSeason as Season;
   }
   
   console.log('Created new season:', data);

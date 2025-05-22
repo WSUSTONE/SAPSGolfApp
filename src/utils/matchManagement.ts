@@ -402,17 +402,44 @@ export const simulateMatchResults = async (weekNumber?: number): Promise<Operati
           homeNetScore = Math.max(30, Math.min(50, homeNetScore));
           awayNetScore = Math.max(30, Math.min(50, awayNetScore));
           
-          // Calculate points (winner gets 1, tie is 0.5 each)
+          // Calculate points - total of 12 points available per match
           let homePoints = 0;
           let awayPoints = 0;
           
+          // For overall low net (3 points)
           if (homeNetScore < awayNetScore) {
-            homePoints = 1;
+            homePoints += 3;
           } else if (awayNetScore < homeNetScore) {
-            awayPoints = 1;
+            awayPoints += 3;
           } else {
-            homePoints = 0.5;
-            awayPoints = 0.5;
+            homePoints += 1.5;
+            awayPoints += 1.5;
+          }
+          
+          // Simulate hole-by-hole scoring (9 points - 1 per hole)
+          // This is a simplified simulation since we don't have hole-by-hole scores
+          // When a player wins a hole, they get 1 point
+          // When players tie on a hole, each player gets 0.5 points
+          const holesWonByHome = Math.floor(Math.random() * 6); // 0-5 holes won by home player
+          const holesWonByAway = Math.floor(Math.random() * (6 - holesWonByHome)); // 0-5 holes won by away player
+          const holesTied = 9 - holesWonByHome - holesWonByAway; // Remaining holes are ties
+          
+          // Add points for holes won (1 point per hole won)
+          homePoints += holesWonByHome;
+          awayPoints += holesWonByAway;
+          
+          // Add half points for ties (0.5 points each for tied holes)
+          homePoints += holesTied * 0.5;
+          awayPoints += holesTied * 0.5;
+          
+          // Ensure total points is 12
+          const totalPoints = homePoints + awayPoints;
+          if (Math.abs(totalPoints - 12) > 0.01) { // Allow for tiny floating point errors
+            console.warn(`Points don't add up to 12: ${homePoints} + ${awayPoints} = ${totalPoints}. Adjusting...`);
+            // Adjust to ensure total is 12
+            const adjustment = (12 - totalPoints) / 2;
+            homePoints += adjustment;
+            awayPoints += adjustment;
           }
           
           playerMatches.push({
@@ -440,17 +467,78 @@ export const simulateMatchResults = async (weekNumber?: number): Promise<Operati
         }
         
         // Calculate team scores from player matches
-        let homeTeamScore = 0;
-        let awayTeamScore = 0;
+        // Group player matches by player's team
+        const homeTeamPlayerMatches: PlayerMatch[] = [];
+        const awayTeamPlayerMatches: PlayerMatch[] = [];
         
-        // Sum up points for each team
-        const homeTeamPoints = playerMatches
-          .filter((pm: any) => pm.team_id === match.home_team_id)
-          .reduce((sum: number, pm: any) => sum + (pm.points_earned || 0), 0);
+        // Get player-team relationships for this match
+        const { data: teamPlayers, error: teamPlayersError } = await supabase
+          .from('team_players')
+          .select('team_id, player_id')
+          .in('team_id', [match.home_team_id, match.away_team_id]);
+        
+        if (teamPlayersError) {
+          console.error('Error fetching team players:', teamPlayersError);
+          throw new Error(`Failed to fetch team players: ${teamPlayersError.message}`);
+        }
+        
+        // Create lookup maps for faster access
+        const playerTeamMap: Record<string, string> = {};
+        for (const tp of teamPlayers || []) {
+          playerTeamMap[tp.player_id] = tp.team_id;
+        }
+        
+        // Sort newly created player matches into teams
+        for (const pm of playerMatches) {
+          // Determine team based on player_id
+          const playerTeamId = playerTeamMap[pm.player_id];
           
-        const awayTeamPoints = playerMatches
-          .filter((pm: any) => pm.team_id === match.away_team_id)
-          .reduce((sum: number, pm: any) => sum + (pm.points_earned || 0), 0);
+          if (playerTeamId === match.home_team_id) {
+            homeTeamPlayerMatches.push(pm);
+          } else if (playerTeamId === match.away_team_id) {
+            awayTeamPlayerMatches.push(pm);
+          } else {
+            // Try to determine based on the match structure
+            // In SAPS golf, home players play against away players in same rank
+            // So if a player's opponent is from home team, they must be from away team and vice versa
+            const opponentTeamId = playerTeamMap[pm.opponent_id];
+            if (opponentTeamId === match.home_team_id) {
+              awayTeamPlayerMatches.push(pm);
+            } else if (opponentTeamId === match.away_team_id) {
+              homeTeamPlayerMatches.push(pm);
+            } else {
+              console.warn(`Could not determine team for player ${pm.player_id} in match ${match.id}`);
+            }
+          }
+        }
+        
+        // Get top 4 scores for each team
+        console.log(`Home team player matches: ${homeTeamPlayerMatches.length}`);
+        console.log(`Away team player matches: ${awayTeamPlayerMatches.length}`);
+        
+        // Log point values for debugging
+        homeTeamPlayerMatches.forEach(pm => {
+          console.log(`Home team player ${pm.player_id} points: ${pm.points}`);
+        });
+        
+        awayTeamPlayerMatches.forEach(pm => {
+          console.log(`Away team player ${pm.opponent_id} points: ${pm.points}`);
+        });
+        
+        const homeTeamPoints = homeTeamPlayerMatches
+          .map(pm => pm.points)
+          .sort((a, b) => b - a) // Sort highest to lowest
+          .slice(0, 4) // Take top 4
+          .reduce((sum, points) => sum + points, 0); // Sum them up
+          
+        const awayTeamPoints = awayTeamPlayerMatches
+          .map(pm => pm.points)
+          .sort((a, b) => b - a) // Sort highest to lowest
+          .slice(0, 4) // Take top 4
+          .reduce((sum, points) => sum + points, 0); // Sum them up
+          
+        console.log(`Home team total points (top 4): ${homeTeamPoints}`);
+        console.log(`Away team total points (top 4): ${awayTeamPoints}`);
         
         // Update the match status to completed and set team scores
         const { error: updateMatchError } = await supabase

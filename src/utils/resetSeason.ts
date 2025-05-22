@@ -39,6 +39,24 @@ export const resetSeason = async (seasonId?: string) => {
     const matchIds = matches.map(match => match.id);
     console.log(`Found ${matchIds.length} matches to reset`);
     
+    // Step 0: Get all players in matches for this season BEFORE deleting data
+    console.log('Finding players with statistics to reset...');
+    const { data: playerMatches, error: playerMatchesQueryError } = await supabase
+      .from('player_matches')
+      .select('player_id')
+      .in('match_id', matchIds);
+    
+    if (playerMatchesQueryError) {
+      console.error('Error fetching player matches:', playerMatchesQueryError);
+      throw playerMatchesQueryError;
+    }
+    
+    // Extract unique player IDs who participated in matches this season
+    const playerIds = playerMatches && playerMatches.length > 0 
+      ? [...new Set(playerMatches.map(pm => pm.player_id))]
+      : [];
+    console.log(`Found ${playerIds.length} players with statistics to reset`);
+    
     // Step 1: Delete player_matches data
     console.log('Deleting player_matches data...');
     const { error: playerMatchesError } = await supabase
@@ -64,52 +82,79 @@ export const resetSeason = async (seasonId?: string) => {
     // Step 3: Clear player_statistics table for this season
     console.log('Clearing player statistics for this season...');
     
-    // First, get all players in matches for this season
-    const { data: playerMatches, error: playerMatchesQueryError } = await supabase
-      .from('player_matches')
-      .select('player_id')
-      .in('match_id', matchIds);
-    
-    if (playerMatchesQueryError) {
-      console.error('Error fetching player matches:', playerMatchesQueryError);
-      throw playerMatchesQueryError;
-    }
-    
-    if (playerMatches && playerMatches.length > 0) {
-      // Extract unique player IDs who participated in matches this season
-      const playerIds = [...new Set(playerMatches.map(pm => pm.player_id))];
-      console.log(`Found ${playerIds.length} players with statistics to reset`);
-      
+    if (playerIds.length > 0) {
       // Reset statistics for these players
-      // Option 1: Delete and let the system recalculate
-      const { error: deleteStatsError } = await supabase
+      // Check if player_statistics table exists
+      const { data: tableExists, error: tableCheckError } = await supabase
         .from('player_statistics')
-        .delete()
-        .in('player_id', playerIds);
+        .select('id')
+        .limit(1);
       
-      if (deleteStatsError) {
-        console.error('Error deleting player statistics:', deleteStatsError);
-        throw deleteStatsError;
+      if (!tableCheckError) {
+        // Table exists, proceed with deletion
+        const { error: deleteStatsError } = await supabase
+          .from('player_statistics')
+          .delete()
+          .in('player_id', playerIds);
+        
+        if (deleteStatsError) {
+          console.error('Error deleting player statistics:', deleteStatsError);
+          throw deleteStatsError;
+        }
+      } else {
+        console.log('player_statistics table not found, checking player_statistics_base instead');
+        
+        // Try player_statistics_base as fallback
+        const { error: deleteBaseStatsError } = await supabase
+          .from('player_statistics_base')
+          .delete()
+          .in('player_id', playerIds);
+        
+        if (deleteBaseStatsError) {
+          console.warn('Warning: Could not delete player statistics base:', deleteBaseStatsError);
+          // Continue execution even if this fails
+        }
       }
       
-      // Option 2: Update statistics to zero (uncommenting this if deletion is not preferred)
-      /* 
-      const { error: updateStatsError } = await supabase
-        .from('player_statistics')
-        .update({
-          matches_played: 0,
-          total_points: 0,
-          average_points: 0,
-          average_gross_score: 0,
-          average_net_score: 0
-        })
-        .in('player_id', playerIds);
-      
-      if (updateStatsError) {
-        console.error('Error updating player statistics:', updateStatsError);
-        throw updateStatsError;
+      // Check and clear match_statistics table if it exists
+      const { data: matchStatsExists, error: matchStatsCheckError } = await supabase
+        .from('match_statistics')
+        .select('id')
+        .limit(1);
+        
+      if (!matchStatsCheckError) {
+        console.log('Clearing match_statistics table...');
+        // Get match statistics related to the player matches
+        const { error: deleteMatchStatsError } = await supabase
+          .from('match_statistics')
+          .delete()
+          .in('player_id', playerIds);
+          
+        if (deleteMatchStatsError) {
+          console.warn('Warning: Could not delete match statistics:', deleteMatchStatsError);
+          // Continue execution even if this fails
+        }
       }
-      */
+      
+      // Check and clear scores table if it exists
+      const { data: scoresExists, error: scoresCheckError } = await supabase
+        .from('scores')
+        .select('id')
+        .limit(1);
+        
+      if (!scoresCheckError) {
+        console.log('Clearing scores table...');
+        // Delete scores for players in these matches
+        const { error: deleteScoresError } = await supabase
+          .from('scores')
+          .delete()
+          .in('player_id', playerIds);
+          
+        if (deleteScoresError) {
+          console.warn('Warning: Could not delete scores:', deleteScoresError);
+          // Continue execution even if this fails
+        }
+      }
     }
     
     console.log('Season reset completed successfully');
