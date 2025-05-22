@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { 
   AppBar, 
   Box, 
+  Collapse,
   CssBaseline, 
   Divider, 
   Drawer, 
@@ -27,7 +28,9 @@ import {
   Logout as LogoutIcon,
   Event as EventIcon,
   Brightness4 as DarkModeIcon,
-  Brightness7 as LightModeIcon
+  Brightness7 as LightModeIcon,
+  KeyboardArrowDown as ExpandMoreIcon,
+  KeyboardArrowUp as ExpandLessIcon
 } from '@mui/icons-material';
 import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate } from 'react-router-dom';
@@ -46,6 +49,7 @@ interface LayoutProps {
 export default function Layout({ children, window }: LayoutProps) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [adminMenuOpen, setAdminMenuOpen] = useState(false);
   const { user, signOut } = useAuth();
   const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -84,11 +88,15 @@ export default function Layout({ children, window }: LayoutProps) {
     checkAdmin();
   }, [user]);
 
-  if (isAdmin) {
-    menuItems.push(
-      { text: 'Admin', icon: <SettingsIcon />, path: '/admin' }
-    );
-  }
+  // Admin menu items
+  const adminMenuItems = [
+    { text: 'Admin Dashboard', icon: <DashboardIcon />, path: '/admin' },
+    { text: 'Test Data', icon: <SettingsIcon />, path: '/test-data' },
+  ];
+  
+  const handleAdminMenuClick = () => {
+    setAdminMenuOpen(!adminMenuOpen);
+  };
 
   const drawer = (
     <div>
@@ -109,6 +117,38 @@ export default function Layout({ children, window }: LayoutProps) {
             </ListItemButton>
           </ListItem>
         ))}
+        
+        {isAdmin && (
+          <>
+            <ListItemButton onClick={handleAdminMenuClick}>
+              <ListItemIcon>
+                <SettingsIcon />
+              </ListItemIcon>
+              <ListItemText primary="Admin" />
+              {adminMenuOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+            </ListItemButton>
+            <Collapse in={adminMenuOpen} timeout="auto" unmountOnExit>
+              <List component="div" disablePadding>
+                {adminMenuItems.map((item) => (
+                  <ListItem 
+                    key={item.text} 
+                    disablePadding 
+                    component={Link} 
+                    to={item.path}
+                    sx={{ pl: 4 }}
+                  >
+                    <ListItemButton>
+                      <ListItemIcon>
+                        {item.icon}
+                      </ListItemIcon>
+                      <ListItemText primary={item.text} />
+                    </ListItemButton>
+                  </ListItem>
+                ))}
+              </List>
+            </Collapse>
+          </>
+        )}
       </List>
       <Divider />
       <List>

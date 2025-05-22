@@ -1,28 +1,24 @@
-import React, { useState, useEffect } from 'react';
-import {
-  Typography,
-  Box,
-  Paper,
-  Tabs,
-  Tab,
+import React, { useState, useEffect, useCallback, ReactNode } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import { useNavigate } from 'react-router-dom';
+import { supabase } from '../../utils/enhancedSupabaseClient';
+import { 
+  Box, 
+  Container, 
   CircularProgress,
-  TextField,
-  InputAdornment,
-  IconButton,
-  Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
+  useTheme,
+  Dialog, 
+  DialogTitle, 
+  DialogContent, 
   DialogActions,
+  Button,
+  DialogContentText,
   Snackbar,
   Alert,
-  useTheme
+  Tabs,
+  Tab,
+  Typography
 } from '@mui/material';
-import { Search as SearchIcon, Event as EventIcon } from '@mui/icons-material';
-import { useNavigate } from 'react-router-dom';
-import { supabase } from '../../utils/supabaseClient';
-import { checkAdminStatus } from '../../utils/auth';
-import { useAuth } from '../../contexts/AuthContext';
 
 // Import admin components
 import PlayerManagement from './PlayerManagement';
@@ -32,15 +28,114 @@ import CourseManagement from './CourseManagement';
 import ScheduleManagement from './ScheduleManagement';
 import TestDataTools from './TestDataTools';
 import UpdateTools from './UpdateTools';
+import AdminToolbar from './AdminToolbar';
+import { useNotification } from '../../hooks/useNotification';
 
-interface TabPanelProps {
-  children?: React.ReactNode;
-  index: number;
-  value: number;
+// Types for notification
+interface NotificationState {
+  open: boolean;
+  message: string;
+  type: 'success' | 'error' | 'info' | 'warning';
 }
 
-function TabPanel(props: TabPanelProps) {
-  const { children, value, index, ...other } = props;
+// Types
+export interface Player {
+  id: string;
+  name: string;
+  email?: string;
+  handicap?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Team {
+  id: string;
+  name: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Season {
+  id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  is_active?: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Course {
+  id: string;
+  name: string;
+  location?: string;
+  holes?: any[];
+  tee_settings?: any[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Tournament {
+  id: string;
+  name: string;
+  description?: string;
+  season_id?: string;
+  start_date: string;
+  end_date: string;
+  status?: string;
+  scoring_type: string;
+  team_size?: number;
+  course_id?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+type EntityType = 'players' | 'teams' | 'seasons' | 'courses' | 'tournaments';
+
+interface ConfirmDialogState {
+  open: boolean;
+  title: string;
+  content: string;
+  type: EntityType;
+  id: string;
+}
+
+interface DeleteItemInfo {
+  type: keyof AdminPageState['data'];
+  id: string;
+  name: string;
+}
+
+interface TabItem {
+  label: string;
+  value: number;
+  component: ReactNode;
+}
+
+interface TabPanelProps {
+  children?: ReactNode;
+  index: number;
+  value: number;
+  [key: string]: any;
+}
+
+interface AdminPageState {
+  data: {
+    players: Player[];
+    teams: Team[];
+    seasons: Season[];
+    courses: Course[];
+    tournaments: Tournament[];
+  };
+  loading: boolean;
+  searchQuery: string;
+  tabValue: number;
+  confirmDialog: ConfirmDialogState;
+  deleteItemInfo: DeleteItemInfo | null;
+  isAdmin: boolean;
+}
+
+const TabPanel: React.FC<TabPanelProps> = ({ children, value, index, ...other }) => {
   const theme = useTheme();
 
   return (
@@ -62,377 +157,369 @@ function TabPanel(props: TabPanelProps) {
       )}
     </div>
   );
-}
+};
 
 const AdminPage: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const theme = useTheme();
-  const [tabValue, setTabValue] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [players, setPlayers] = useState<any[]>([]);
-  const [teams, setTeams] = useState<any[]>([]);
-  const [seasons, setSeasons] = useState<any[]>([]);
-  const [courses, setCourses] = useState<any[]>([]);
+  const { notification, showNotification, clearNotification } = useNotification();
+  
+  // Fetch data on component mount and when user changes
+  useEffect(() => {
+    const checkAdminAndFetchData = async () => {
+      try {
+        // Check if user is admin
+        const { data: { user: currentUser } } = await supabase.auth.getUser();
+        if (!currentUser) {
+          console.log('No user found, redirecting to login');
+          navigate('/login');
+          return;
+        }
+        
+        // Check if user has admin role in their app_metadata
+        console.log('Admin check - User metadata:', currentUser.app_metadata);
+        
+        if (!currentUser.app_metadata?.role || currentUser.app_metadata.role !== 'admin') {
+          console.log('User is not an admin, redirecting to home');
+          navigate('/');
+          return;
+        }
+        
+        // If we're here, the user is an admin
+        console.log('User is admin, proceeding to admin dashboard');
+        
+        setIsAdmin(true);
+        await fetchAdminData();
+      } catch (error) {
+        console.error('Error checking admin status:', error);
+        showNotification('Failed to verify admin access', 'error');
+        navigate('/');
+      }
+    };
+    
+    checkAdminAndFetchData();
+  }, [navigate, showNotification]);
+  
+  // State for search and filtering
   const [searchQuery, setSearchQuery] = useState('');
+  
+  // State for confirm dialog
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>({
+    open: false,
+    title: '',
+    content: '',
+    type: 'players',
+    id: ''
+  });
+  
+  // State for tab management
+  const [tabValue, setTabValue] = useState(0);
+  
+  // State for data
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [seasons, setSeasons] = useState<Season[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [tournaments, setTournaments] = useState<Tournament[]>([]);
+  const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   
-  // Dialog states
-  const [confirmDialog, setConfirmDialog] = useState(false);
-  
-  // Delete confirmation state
-  const [deleteItemInfo, setDeleteItemInfo] = useState({
-    type: '',
-    id: '',
-    name: ''
-  });
-  
-  // Notification state
-  const [notification, setNotification] = useState({
-    show: false,
-    message: '',
-    severity: 'success' as 'success' | 'error' | 'info' | 'warning'
-  });
-
-  const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
+  // Handle tab change
+  const handleTabChange = useCallback((_event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
-  };
-
-  useEffect(() => {
-    const checkAdmin = async () => {
-      const isAdminResult = user ? await checkAdminStatus(user) : false;
-      setIsAdmin(isAdminResult);
-      if (!isAdminResult) {
-        console.log('Access denied: not an admin');
-      }
-    };
-    checkAdmin();
-
-    const fetchAdminData = async () => {
-      setLoading(true);
-      try {
-        // Fetch players
-        const { data: playersData, error: playersError } = await supabase
-          .from('players')
-          .select('*')
-          .order('name');
-        
-        if (playersError) throw playersError;
-        setPlayers(playersData || []);
-        
-        // Fetch seasons
-        const { data: seasonsData, error: seasonsError } = await supabase
-          .from('seasons')
-          .select('*')
-          .order('start_date', { ascending: false });
-        
-        if (seasonsError) throw seasonsError;
-        setSeasons(seasonsData || []);
-        
-        // Fetch active season
-        const activeSeason = seasonsData?.find(season => season.is_active);
-        
-        // Courses will be fetched below
-        if (activeSeason) {
-          // Fetch teams for active season
-          const { data: teamsData, error: teamsError } = await supabase
-            .from('teams')
-            .select(`*, team_players(*, players(*))`)
-            .eq('season_id', activeSeason.id);
-          if (teamsError) throw teamsError;
-          setTeams(teamsData || []);
-        }
-        // Fetch courses
-        const { data: coursesData, error: coursesError } = await supabase
-          .from('courses')
-          .select('*')
-          .order('name');
-        if (coursesError) throw coursesError;
-        setCourses(coursesData || []);
-      } catch (error) {
-        console.error('Error fetching admin data:', error);
-        setNotification({
-          show: true,
-          message: 'Error loading data. Please try again.',
-          severity: 'error'
-        });
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchAdminData();
-  }, [user]);
-
-  const handleDeleteConfirm = (type: string, id: string, name: string) => {
-    setDeleteItemInfo({ type, id, name });
-    setConfirmDialog(true);
-  };
-
-  const handleDelete = async () => {
-    setLoading(true);
+  }, []);
+  
+  // Handle search input change
+  const handleSearchChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchQuery(event.target.value);
+  }, []);
+  
+  // Handle notification close
+  const handleCloseNotification = useCallback(() => {
+    clearNotification();
+  }, [clearNotification]);
+  
+  // Fetch admin data
+  const fetchAdminData = useCallback(async () => {
     try {
-      const { type, id } = deleteItemInfo;
-      let table = '';
+      setLoading(true);
       
-      switch (type) {
-        case 'player':
-          table = 'players';
-          break;
-        case 'team':
-          table = 'teams';
-          break;
-        case 'season':
-          table = 'seasons';
-          break;
-        case 'course':
-          table = 'courses';
-          break;
-        default:
-          throw new Error('Invalid delete type');
-      }
+      // Fetch all data in parallel
+      const [
+        { data: playersData, error: playersError },
+        { data: teamsData, error: teamsError },
+        { data: seasonsData, error: seasonsError },
+        { data: coursesData, error: coursesError },
+        { data: tournamentsData, error: tournamentsError }
+      ] = await Promise.all([
+        supabase.from('players').select('*'),
+        supabase.from('teams').select('*'),
+        supabase.from('seasons').select('*').order('start_date', { ascending: false }),
+        supabase.from('courses').select('*'),
+        supabase.from('tournaments').select('*')
+      ]);
+
+      // Handle errors
+      if (playersError) throw new Error(playersError.message);
+      if (teamsError) throw new Error(teamsError.message);
+      if (seasonsError) throw new Error(seasonsError.message);
+      if (coursesError) throw new Error(coursesError.message);
+      if (tournamentsError) throw new Error(tournamentsError.message);
+
+      // Update state with fetched data
+      setPlayers(playersData || []);
+      setTeams(teamsData || []);
+      setSeasons(seasonsData || []);
+      setCourses(coursesData || []);
+      setTournaments(tournamentsData || []);
       
-      const { error } = await supabase
-        .from(table)
-        .delete()
-        .eq('id', id);
-      if (error) throw error;
-      
-      setNotification({
-        show: true,
-        message: `${type.charAt(0).toUpperCase() + type.slice(1)} deleted successfully`,
-        severity: 'success'
-      });
-      
-      // Refresh data
-      window.location.reload();
-    } catch (error: any) {
-      console.error(`Error deleting ${deleteItemInfo.type}:`, error);
-      setNotification({
-        show: true,
-        message: error.message || `Failed to delete ${deleteItemInfo.type}`,
-        severity: 'error'
-      });
+    } catch (error) {
+      console.error('Error fetching admin data:', error);
+      showNotification(`Failed to fetch data: ${error instanceof Error ? error.message : 'Unknown error'}`, 'error');
     } finally {
       setLoading(false);
-      setConfirmDialog(false);
     }
-  };
+  }, [showNotification]);
 
-  const handleCloseNotification = () => {
-    setNotification({ ...notification, show: false });
-  };
+  // Handle delete confirmation
+  const handleDeleteConfirm = useCallback((type: string, id: string, name: string) => {
+    setConfirmDialog({
+      open: true,
+      title: `Delete ${type}`,
+      content: `Are you sure you want to delete ${name}?`,
+      type: type as EntityType, // Cast to EntityType since we know the valid values
+      id
+    });
+  }, []);
+  
+  // Handle refresh
+  const handleRefresh = useCallback(() => {
+    fetchAdminData();
+  }, [fetchAdminData]);
 
-  const refreshData = () => {
-    window.location.reload();
-  };
+  const handleConfirmDelete = useCallback(async () => {
+    if (!confirmDialog.id || !confirmDialog.type) return;
 
-  if (loading && !players.length && !teams.length && !seasons.length) {
-    return (
-      <Box display="flex" justifyContent="center" alignItems="center" minHeight="80vh">
-        <CircularProgress />
-      </Box>
-    );
-  }
+    try {
+      setLoading(true);
+      const tableName = confirmDialog.type.endsWith('s') 
+        ? confirmDialog.type 
+        : `${confirmDialog.type}s`;
+      
+      const { error } = await supabase
+        .from(tableName as string)
+        .delete()
+        .eq('id', confirmDialog.id);
+      
+      if (error) throw error;
+      
+      showNotification(`${confirmDialog.type} deleted successfully`, 'success');
+      await fetchAdminData();
+    } catch (error) {
+      console.error(`Error deleting ${confirmDialog.type}:`, error);
+      showNotification(
+        `Failed to delete ${confirmDialog.type}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        'error'
+      );
+    } finally {
+      setLoading(false);
+      setConfirmDialog(prev => ({ ...prev, open: false }));
+    }
+  }, [confirmDialog.id, confirmDialog.type, fetchAdminData, showNotification]);
 
-  if (!isAdmin) {
-    return (
-      <Box textAlign="center" p={3}>
-        <Typography component="span" variant="h5" gutterBottom>
-          Access Denied
-        </Typography>
-        <Typography component="span" variant="body2">
-          You do not have administrator privileges to access this page.
-        </Typography>
-        <Button 
-          variant="contained" 
-          onClick={() => navigate('/')}
-          sx={{ mt: 2 }}
-        >
-          Return to Dashboard
-        </Button>
-      </Box>
-    );
-  }
+  const tabs: TabItem[] = [
+    { 
+      label: 'Players', 
+      value: 0, 
+      component: (
+        <PlayerManagement 
+          players={players} 
+          onPlayerUpdated={fetchAdminData}
+          onDeleteConfirm={handleDeleteConfirm}
+          setNotification={({ message, severity }) => showNotification(message, severity)}
+        />
+      ) 
+    },
+    { 
+      label: 'Teams', 
+      value: 1, 
+      component: (
+        <TeamManagement 
+          teams={teams} 
+          players={players}
+          seasons={seasons}
+          onTeamUpdated={fetchAdminData}
+          onDeleteConfirm={handleDeleteConfirm}
+          setNotification={({ message, severity }) => showNotification(message, severity)}
+        />
+      ) 
+    },
+    { 
+      label: 'Seasons', 
+      value: 2, 
+      component: (
+        <SeasonManagement 
+          seasons={seasons} 
+          onSeasonUpdated={fetchAdminData}
+          onDeleteConfirm={handleDeleteConfirm}
+          setNotification={({ message, severity }) => showNotification(message, severity)}
+        />
+      ) 
+    },
+    { 
+      label: 'Courses', 
+      value: 3, 
+      component: (
+        <CourseManagement 
+          courses={courses} 
+          onDeleteConfirm={handleDeleteConfirm}
+        />
+      ) 
+    },
+    { 
+      label: 'Schedules', 
+      value: 4, 
+      component: (
+        <ScheduleManagement 
+          seasons={seasons}
+          onScheduleUpdated={fetchAdminData}
+          onNotification={(message, severity) => showNotification(message, severity)}
+        />
+      ) 
+    },
+    { 
+      label: 'Test Data', 
+      value: 5, 
+      component: (
+        <TestDataTools 
+          setNotification={({ message, severity }) => showNotification(message, severity)}
+        />
+      ) 
+    },
+    { 
+      label: 'Update Tools', 
+      value: 6, 
+      component: (
+        <UpdateTools 
+          setNotification={({ message, severity }) => showNotification(message, severity)}
+        />
+      ) 
+    },
+  ];
+
+  const a11yProps = (index: number) => ({
+    id: `admin-tab-${index}`,
+    'aria-controls': `admin-tabpanel-${index}`,
+  });
 
   return (
-    <Box>
-      <Typography variant="h4" gutterBottom>
-        Admin Dashboard
-      </Typography>
-
-      {/* Admin-only tools */}
-      {isAdmin && (
-        <TestDataTools 
-          setNotification={(notification) => setNotification({ ...notification, show: true })} 
-        />
-      )}
-
-      <Paper 
-        sx={{ 
-          width: '100%', 
-          mb: 2,
-          bgcolor: theme.palette.mode === 'dark' ? 'background.paper' : 'background.default',
-          boxShadow: theme.palette.mode === 'dark' ? 2 : 1,
-        }}
-      >
-        <Tabs
-          value={tabValue}
-          onChange={handleTabChange}
-          indicatorColor="primary"
-          textColor="primary"
-          variant="scrollable"
-          scrollButtons="auto"
-        >
-          <Tab label="Players" />
-          <Tab label="Teams" />
-          <Tab label="Seasons" />
-          <Tab label="Schedule" />
-          <Tab label="Courses" />
-          <Tab label="Tournaments" />
-          <Tab label="Update" />
-        </Tabs>
-
-        <Box sx={{ 
-          p: 2, 
-          borderBottom: 1, 
-          borderColor: 'divider',
-          bgcolor: theme.palette.mode === 'dark' ? 'background.paper' : 'background.default' 
-        }}>
-          <TextField
-            fullWidth
-            placeholder="Search..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchIcon />
-                </InputAdornment>
-              ),
-            }}
-            size="small"
-          />
+    <Container maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
+      <AdminToolbar 
+        title="Admin Dashboard"
+        onRefresh={fetchAdminData}
+      />
+      <Box sx={{ width: '100%' }}>
+        <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+          <Tabs 
+            value={tabValue} 
+            onChange={handleTabChange}
+            aria-label="admin tabs"
+            variant="scrollable"
+            scrollButtons="auto"
+          >
+            {tabs.map((tab) => (
+              <Tab
+                key={tab.value}
+                label={tab.label}
+                {...a11yProps(tab.value)}
+                sx={{
+                  color: tabValue === tab.value ? 'primary.main' : 'text.secondary',
+                  borderBottom: tabValue === tab.value ? '2px solid' : 'none',
+                  borderColor: 'primary.main',
+                  borderRadius: 0,
+                  px: 3,
+                  py: 1.5,
+                  mr: 1,
+                  fontWeight: 'medium',
+                  '&:hover': {
+                    bgcolor: 'action.hover',
+                  },
+                }}
+              />
+            ))}
+          </Tabs>
         </Box>
+        {tabs.map((tab) => (
+          <TabPanel key={tab.value} value={tabValue} index={tab.value}>
+            {tab.component}
+          </TabPanel>
+        ))}
+      </Box>
 
-        <TabPanel value={tabValue} index={0}>
-          <PlayerManagement 
-            players={players.filter(player => 
-              !searchQuery || 
-              player.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-              player.email.toLowerCase().includes(searchQuery.toLowerCase())
-            )}
-            onPlayerUpdated={refreshData}
-            onDeleteConfirm={handleDeleteConfirm}
-            setNotification={(notification) => setNotification({ ...notification, show: true })}
-          />
-        </TabPanel>
-
-        <TabPanel value={tabValue} index={1}>
-          <TeamManagement 
-            teams={teams.filter(team => 
-              !searchQuery || 
-              team.name.toLowerCase().includes(searchQuery.toLowerCase())
-            )}
-            players={players}
-            seasons={seasons}
-            onTeamUpdated={refreshData}
-            onDeleteConfirm={handleDeleteConfirm}
-            setNotification={(notification) => setNotification({ ...notification, show: true })}
-          />
-        </TabPanel>
-
-        <TabPanel value={tabValue} index={2}>
-          <SeasonManagement 
-            seasons={seasons.filter(season => 
-              !searchQuery || 
-              season.name.toLowerCase().includes(searchQuery.toLowerCase())
-            )}
-            onSeasonUpdated={refreshData}
-            onDeleteConfirm={handleDeleteConfirm}
-            setNotification={(notification) => setNotification({ ...notification, show: true })}
-          />
-        </TabPanel>
-
-        <TabPanel value={tabValue} index={3}>
-          <ScheduleManagement />
-        </TabPanel>
-
-        <TabPanel value={tabValue} index={4}>
-          <CourseManagement 
-            courses={courses.filter(course => 
-              !searchQuery || 
-              course.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-              (course.city && course.city.toLowerCase().includes(searchQuery.toLowerCase())) ||
-              (course.state && course.state.toLowerCase().includes(searchQuery.toLowerCase()))
-            )}
-            onDeleteConfirm={handleDeleteConfirm}
-          />
-        </TabPanel>
-
-        <TabPanel value={tabValue} index={5}>
-          <Box sx={{ p: 2 }}>
-            <Typography variant="h6" gutterBottom>
-              Tournament Management
-            </Typography>
-            <Typography paragraph>
-              Manage golf tournaments including setup, player assignments, round creation, and scores.
-            </Typography>
-            <Button
-              variant="contained"
-              color="primary"
-              startIcon={<EventIcon />}
-              onClick={() => navigate('/admin/tournaments')}
-              sx={{ mt: 2 }}
-            >
-              Manage Tournaments
-            </Button>
-          </Box>
-        </TabPanel>
-
-        <TabPanel value={tabValue} index={6}>
-          <UpdateTools
-            setNotification={(notification) => setNotification({ ...notification, show: true })}
-          />
-        </TabPanel>
-      </Paper>
-      
       {/* Confirm Delete Dialog */}
-      <Dialog open={confirmDialog} onClose={() => setConfirmDialog(false)}>
-        <DialogTitle>Confirm Delete</DialogTitle>
+      <Dialog
+        open={confirmDialog.open}
+        onClose={() => setConfirmDialog((prev) => ({ ...prev, open: false }))}
+        aria-labelledby="confirm-dialog-title"
+      >
+        <DialogTitle id="confirm-dialog-title">{confirmDialog.title}</DialogTitle>
         <DialogContent>
-          <Typography>
-            Are you sure you want to delete {deleteItemInfo.name}?
-            {deleteItemInfo.type === 'player' && ' This will set the player to inactive rather than deleting them.'}
-          </Typography>
+          <DialogContentText>{confirmDialog.content}</DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConfirmDialog(false)}>
+          <Button onClick={() => setConfirmDialog((prev) => ({ ...prev, open: false }))}>
             Cancel
           </Button>
-          <Button onClick={handleDelete} color="error">
-            Delete
+          <Button
+            onClick={handleConfirmDelete}
+            color="error"
+            variant="contained"
+            disabled={loading}
+          >
+            {loading ? <CircularProgress size={24} /> : 'Delete'}
           </Button>
         </DialogActions>
       </Dialog>
 
-      {/* Notification */}
-      <Snackbar 
-        open={notification.show} 
-        autoHideDuration={6000} 
+      {/* Notification Snackbar */}
+      <Snackbar
+        open={notification.open}
+        autoHideDuration={6000}
         onClose={handleCloseNotification}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
       >
-        <Alert 
-          onClose={handleCloseNotification} 
-          severity={notification.severity}
-          variant="filled"
+        <Alert
+          onClose={handleCloseNotification}
+          severity={notification.type}
+          sx={{ width: '100%' }}
         >
           {notification.message}
         </Alert>
       </Snackbar>
-    </Box>
+      
+      {/* Loading Overlay */}
+      {loading && (
+        <Box
+          sx={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 9999
+          }}
+        >
+          <CircularProgress color="primary" />
+        </Box>
+      )}
+    </Container>
   );
 };
 
 export default AdminPage;
+

@@ -33,50 +33,45 @@ import { supabase } from '../../utils/supabaseClient';
 import { generateAndSaveSchedule } from '../../utils/scheduleGenerator';
 import { format } from 'date-fns';
 
-const ScheduleManagement: React.FC = () => {
+interface ScheduleManagementProps {
+  seasons: any[];
+  onScheduleUpdated: () => Promise<void>;
+  onNotification: (message: string, severity: 'success' | 'error' | 'info' | 'warning') => void;
+}
+
+const ScheduleManagement: React.FC<ScheduleManagementProps> = ({ seasons, onScheduleUpdated, onNotification }) => {
   const [loading, setLoading] = useState(true);
-  const [seasons, setSeasons] = useState<any[]>([]);
+  // Using seasons from props instead of local state
   const [selectedSeason, setSelectedSeason] = useState<string>('');
   const [teams, setTeams] = useState<any[]>([]);
   const [matches, setMatches] = useState<any[]>([]);
   const [weeklySchedule, setWeeklySchedule] = useState<any[]>([]);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
-  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
   const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true);
       try {
-        // Fetch seasons
-        const { data: seasonsData, error: seasonsError } = await supabase
-          .from('seasons')
-          .select('*')
-          .order('start_date', { ascending: false });
-        
-        if (seasonsError) throw seasonsError;
-        setSeasons(seasonsData || []);
-        
-        // Set active season as default
-        const activeSeason = seasonsData?.find(season => season.is_active);
-        if (activeSeason) {
-          setSelectedSeason(activeSeason.id);
-          await fetchTeamsAndMatches(activeSeason.id);
+        // Use seasons from props
+        if (seasons.length > 0) {
+          // Set active season as default
+          const activeSeason = seasons.find(season => season.is_active);
+          if (activeSeason) {
+            setSelectedSeason(activeSeason.id);
+            await fetchTeamsAndMatches(activeSeason.id);
+          }
         }
       } catch (error) {
-        console.error('Error fetching data:', error);
-        setSnackbar({
-          open: true,
-          message: 'Error fetching data. Please try again.',
-          severity: 'error'
-        });
+        console.error('Error initializing schedule data:', error);
+        onNotification('Error initializing schedule data. Please try again.', 'error');
       } finally {
         setLoading(false);
       }
     };
-
+    
     fetchData();
-  }, []);
+  }, [seasons]);
 
   const fetchTeamsAndMatches = async (seasonId: string) => {
     try {
@@ -109,11 +104,7 @@ const ScheduleManagement: React.FC = () => {
       organizeByWeek(matchesData || []);
     } catch (error) {
       console.error('Error fetching teams and matches:', error);
-      setSnackbar({
-        open: true,
-        message: 'Error fetching teams and matches. Please try again.',
-        severity: 'error'
-      });
+      onNotification('Error fetching teams and matches. Please try again.', 'error');
     }
   };
 
@@ -138,10 +129,10 @@ const ScheduleManagement: React.FC = () => {
     setWeeklySchedule(weeklyData);
   };
 
-  const handleSeasonChange = (event: React.ChangeEvent<{ value: unknown }>) => {
+  const handleSeasonChange = async (event: React.ChangeEvent<{ value: unknown }>) => {
     const seasonId = event.target.value as string;
     setSelectedSeason(seasonId);
-    fetchTeamsAndMatches(seasonId);
+    await fetchTeamsAndMatches(seasonId);
   };
 
   const handleGenerateSchedule = async () => {
@@ -174,26 +165,17 @@ const ScheduleManagement: React.FC = () => {
       // Refresh the matches
       await fetchTeamsAndMatches(selectedSeason);
       
-      setSnackbar({
-        open: true,
-        message: `Successfully generated ${newMatches.length} matches for the season.`,
-        severity: 'success'
-      });
+      onNotification(`Successfully generated ${newMatches.length} matches for the season.`, 'success');
+    onScheduleUpdated();
     } catch (error) {
       console.error('Error generating schedule:', error);
-      setSnackbar({
-        open: true,
-        message: 'Error generating schedule. Please try again.',
-        severity: 'error'
-      });
+      onNotification('Error generating schedule. Please try again.', 'error');
     } finally {
       setGenerating(false);
     }
   };
 
-  const handleCloseSnackbar = () => {
-    setSnackbar({ ...snackbar, open: false });
-  };
+  // Notification handling is now done through the parent component
 
   if (loading) {
     return (
@@ -329,16 +311,7 @@ const ScheduleManagement: React.FC = () => {
         </DialogActions>
       </Dialog>
       
-      {/* Snackbar for notifications */}
-      <Snackbar
-        open={snackbar.open}
-        autoHideDuration={6000}
-        onClose={handleCloseSnackbar}
-      >
-        <Alert onClose={handleCloseSnackbar} severity={snackbar.severity} sx={{ width: '100%' }}>
-          {snackbar.message}
-        </Alert>
-      </Snackbar>
+      {/* Notifications are handled by the parent component */}
     </Box>
   );
 };

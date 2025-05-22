@@ -250,20 +250,32 @@ const Schedule = () => {
   };
 
   const organizeByWeek = (matches: any[]) => {
-    const weekMap = new Map<number, any[]>();
+    if (!matches || matches.length === 0) {
+      setWeeklySchedule([]);
+      return;
+    }
+
+    // Sort matches by week_number
+    const sortedMatches = [...matches].sort((a, b) => (a.week_number || 0) - (b.week_number || 0));
     
-    matches.forEach(match => {
-      const week = match.week || 0;
+    // Group by week_number
+    const weekMap = new Map<number, any[]>();
+    sortedMatches.forEach(match => {
+      const week = match.week_number || 1;
       if (!weekMap.has(week)) {
         weekMap.set(week, []);
       }
       weekMap.get(week)?.push(match);
     });
     
+    // Get total number of weeks
+    const totalWeeks = Math.max(...Array.from(weekMap.keys()), 0);
+    
     const weeklyData = Array.from(weekMap.entries())
       .sort(([weekA], [weekB]) => weekA - weekB)
       .map(([week, matches]) => ({
         week,
+        weekDisplay: `Week ${week}${totalWeeks > 0 ? `-${totalWeeks}` : ''}`,
         matches: matches.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
       }));
     
@@ -332,7 +344,7 @@ const Schedule = () => {
           <Paper key={week.week} sx={{ mb: 3, overflow: 'hidden' }}>
             <Box sx={{ p: 2, bgcolor: 'primary.main', color: 'white' }}>
               <Typography variant="h6">
-                Week {week.week}
+                {week.weekDisplay}
               </Typography>
             </Box>
             <TableContainer>
