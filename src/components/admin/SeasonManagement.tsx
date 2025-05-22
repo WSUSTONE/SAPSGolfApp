@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Typography,
   Box,
@@ -107,14 +107,20 @@ const SeasonManagement: React.FC<SeasonManagementProps> = ({
           })
           .eq('id', id));
       } else {
-        // Create new season
+        // Get current user information
+        const { data: { user } } = await supabase.auth.getUser();
+        const username = user?.email?.split('@')[0] || 'Unknown user';
+        
+        // Create new season with creator information
         ({ error } = await supabase
           .from('seasons')
           .insert({
             name: seasonData.name,
             start_date: seasonData.startDate,
             end_date: seasonData.endDate,
-            is_active: seasonData.isActive
+            is_active: seasonData.isActive,
+            creator: username,
+            created_by: user?.id
           }));
       }
       
@@ -175,8 +181,16 @@ const SeasonManagement: React.FC<SeasonManagementProps> = ({
                       label={season.is_active ? 'Active' : 'Inactive'} 
                       color={season.is_active ? 'success' : 'default'} 
                       size="small" 
-                      sx={{ mt: 1 }} 
+                      sx={{ mt: 1, mr: 1 }} 
                     />
+                    {season.creator && (
+                      <Chip 
+                        label={`Created by: ${season.creator}`}
+                        size="small"
+                        variant="outlined"
+                        sx={{ mt: 1 }}
+                      />
+                    )}
                   </>
                 }
               />
@@ -234,7 +248,7 @@ const SeasonManagement: React.FC<SeasonManagementProps> = ({
               <FormControl fullWidth>
                 <InputLabel>Status</InputLabel>
                 <Select
-                  value={seasonForm.isActive}
+                  value={seasonForm.isActive ? 'true' : 'false'}
                   label="Status"
                   onChange={(e) => setSeasonForm({ ...seasonForm, isActive: e.target.value === 'true' })}
                 >

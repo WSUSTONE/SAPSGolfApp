@@ -33,7 +33,9 @@ export const createSeason = async (): Promise<Season> => {
     name: `${currentYear} Season`,
     start_date: startDate,
     end_date: endDate,
-    is_active: true
+    is_active: true,
+    creator: 'System (Auto-generated)',
+    created_by: null // No specific user associated with auto-generated seasons
   };
   
   // First insert without select to ensure it succeeds
