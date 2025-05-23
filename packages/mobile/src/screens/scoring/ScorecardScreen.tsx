@@ -49,7 +49,7 @@ interface ScoreData {
 const ScorecardScreen = () => {
   const route = useRoute();
   const navigation = useNavigation();
-  const { matchId, playerId } = route.params as { matchId: string; playerId: string };
+  const { matchId, playerId } = (route.params as { matchId: string; playerId: string }) || { matchId: '', playerId: '' };
   
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -98,7 +98,7 @@ const ScorecardScreen = () => {
             name
           )
         `)
-        .eq('match_id', matchId);
+        .eq('match_id', matchId) as { data: SupabasePlayerMatchResult[] | null, error: any };
         
       if (matchError) throw matchError;
       
@@ -109,13 +109,13 @@ const ScorecardScreen = () => {
       }
       
       // Format player data
-      const playerData = matchData.map(pm => ({
+      const playerData: PlayerMatchInfo[] = matchData.map(pm => ({
         id: pm.id,
         player_id: pm.player_id,
-        player_name: pm.player?.name || 'Unknown Player',
+        player_name: pm.player ? pm.player.name : 'Unknown Player',
         team_id: pm.team_id,
-        team_name: pm.team?.name || 'Unknown Team',
-        handicap: Math.round(pm.player?.index || 0), // This would be the 9-hole handicap
+        team_name: pm.team ? pm.team.name : 'Unknown Team',
+        handicap: Math.round(pm.player && pm.player.index ? pm.player.index : 0), // This would be the 9-hole handicap
         nine_played: pm.nine_played || 'front',
         rank: pm.rank
       }));
@@ -123,7 +123,7 @@ const ScorecardScreen = () => {
       setPlayers(playerData);
       
       // Fetch hole data for the course
-      const courseId = matchData[0]?.match?.course?.id;
+      const courseId = matchData[0] && matchData[0].match && matchData[0].match.course ? matchData[0].match.course.id : null;
       
       if (courseId) {
         const { data: holeData, error: holeError } = await supabase
@@ -203,12 +203,12 @@ const ScorecardScreen = () => {
       // Update local state
       const newScores = [...scores.filter(
         s => !(s.player_id === playerId && s.hole_number === holeNumber)
-      ), { player_id, hole_number: holeNumber, score }];
+      ), { player_id: playerId, hole_number: holeNumber, score }];
       
       setScores(newScores);
       
       // Move to next hole if current player
-      if (playerId === route.params.playerId) {
+      if (playerId === (route.params as any)?.playerId) {
         if (currentHole < 9) {
           setCurrentHole(currentHole + 1);
         } else {
