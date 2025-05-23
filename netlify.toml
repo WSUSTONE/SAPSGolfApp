@@ -1,5 +1,5 @@
 [build]
-  command = "npm run web:build"
+  command = "cd packages/web && npm install && npm run build"
   publish = "packages/web/dist"
 
 [dev]
