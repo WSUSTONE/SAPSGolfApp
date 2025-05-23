@@ -1,10 +1,10 @@
 [build]
-  command = "npm run build"
-  publish = "dist"
+  command = "npm run web:build"
+  publish = "packages/web/dist"
 
 [dev]
-  command = "npm run dev"
-  port = 3000
+  command = "npm run web"
+  port = 5227
 
 [[redirects]]
   from = "/*"
