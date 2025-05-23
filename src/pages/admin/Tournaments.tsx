@@ -32,15 +32,39 @@ import { supabase } from '../../utils/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams } from '../../types/tournament';
 
-const AdminTournaments = () => {
+// Use any for the tournaments prop to allow for both interfaces
+interface AdminTournamentsProps {
+  tournaments?: any[];
+  seasons?: any[];
+  courses?: any[];
+  onTournamentUpdated?: () => Promise<void>;
+  onDeleteConfirm?: (type: string, id: string, name: string) => void;
+  setNotification?: (params: { message: string, severity: 'success' | 'error' | 'info' | 'warning' }) => void;
+}
+
+const AdminTournaments: React.FC<AdminTournamentsProps> = ({
+  tournaments: propTournaments,
+  seasons: propSeasons,
+  courses: propCourses,
+  onTournamentUpdated,
+  onDeleteConfirm,
+  setNotification
+}) => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
-  const [tournaments, setTournaments] = useState<Tournament[]>([]);
+  const [tournaments, setTournaments] = useState<Tournament[]>(propTournaments || []);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [tournamentToDelete, setTournamentToDelete] = useState<Tournament | null>(null);
 
   const fetchTournaments = async () => {
+    // If we received tournaments as props, use those instead of fetching
+    if (propTournaments && propTournaments.length > 0) {
+      setTournaments(propTournaments);
+      setLoading(false);
+      return;
+    }
+    
     setLoading(true);
     try {
       // Get tournaments with their season and course names
@@ -64,7 +88,7 @@ const AdminTournaments = () => {
 
   useEffect(() => {
     fetchTournaments();
-  }, []);
+  }, [propTournaments]);
 
   const handleAddTournament = () => {
     navigate('/admin/tournaments/new');
@@ -92,22 +116,55 @@ const AdminTournaments = () => {
     setTournamentToDelete(null);
   };
 
-  const handleDeleteTournament = async () => {
+  const handleDelete = async () => {
     if (!tournamentToDelete) return;
     
+    // If onDeleteConfirm prop exists, use that instead
+    if (onDeleteConfirm) {
+      onDeleteConfirm('tournaments', tournamentToDelete.id, tournamentToDelete.name);
+      setDeleteDialogOpen(false);
+      setTournamentToDelete(null);
+      return;
+    }
+    
+    setLoading(true);
     try {
+      // Delete tournament
       const { error } = await supabase
         .from('tournaments')
         .delete()
         .eq('id', tournamentToDelete.id);
-
+      
       if (error) throw error;
       
-      // Refresh tournament list
-      fetchTournaments();
-      closeDeleteDialog();
+      // Remove from local state
+      setTournaments(tournaments.filter(t => t.id !== tournamentToDelete.id));
+      
+      // Close dialog
+      setDeleteDialogOpen(false);
+      setTournamentToDelete(null);
+      
+      // Show success message
+      if (setNotification) {
+        setNotification({
+          message: `Tournament ${tournamentToDelete.name} deleted successfully`,
+          severity: 'success'
+        });
+      } else {
+        alert(`Tournament ${tournamentToDelete.name} deleted successfully`);
+      }
     } catch (error) {
       console.error('Error deleting tournament:', error);
+      if (setNotification) {
+        setNotification({
+          message: `Error deleting tournament: ${error.message}`,
+          severity: 'error'
+        });
+      } else {
+        alert(`Error deleting tournament: ${error.message}`);
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -280,7 +337,7 @@ const AdminTournaments = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={closeDeleteDialog}>Cancel</Button>
-          <Button onClick={handleDeleteTournament} color="error" autoFocus>
+          <Button onClick={handleDelete} color="error" autoFocus>
             Delete
           </Button>
         </DialogActions>

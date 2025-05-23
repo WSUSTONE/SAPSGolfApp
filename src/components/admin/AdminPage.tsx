@@ -30,6 +30,9 @@ import TestDataTools from './TestDataTools';
 import UpdateTools from './UpdateTools';
 import CleanupTools from './CleanupTools';
 import AdminToolbar from './AdminToolbar';
+
+// Import tournament components
+import { default as TournamentsAdmin } from '../../pages/admin/Tournaments';
 import { useNotification } from '../../hooks/useNotification';
 
 // Types for notification
@@ -403,8 +406,22 @@ const AdminPage: React.FC = () => {
       ) 
     },
     { 
-      label: 'Test Data', 
+      label: 'Tournaments', 
       value: 5, 
+      component: (
+        <TournamentsAdmin 
+          tournaments={tournaments}
+          seasons={seasons}
+          courses={courses}
+          onTournamentUpdated={fetchAdminData}
+          onDeleteConfirm={handleDeleteConfirm}
+          setNotification={({ message, severity }) => showNotification(message, severity)}
+        />
+      ) 
+    },
+    { 
+      label: 'Test Data', 
+      value: 6, 
       component: (
         <TestDataTools 
           setNotification={({ message, severity }) => showNotification(message, severity)}
@@ -413,7 +430,7 @@ const AdminPage: React.FC = () => {
     },
     { 
       label: 'Update Tools', 
-      value: 6, 
+      value: 7, 
       component: (
         <UpdateTools 
           setNotification={({ message, severity }) => showNotification(message, severity)}
@@ -422,7 +439,7 @@ const AdminPage: React.FC = () => {
     },
     { 
       label: 'Cleanup Tools', 
-      value: 7, 
+      value: 8, 
       component: (
         <CleanupTools />
       ) 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, forwardRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   Typography,
@@ -30,8 +30,12 @@ import {
   FormControl,
   InputLabel,
   FormHelperText,
-  Checkbox
+  Checkbox,
+  Snackbar,
+  Slide,
+  SlideProps
 } from '@mui/material';
+import MuiAlert, { AlertProps } from '@mui/material/Alert';
 import {
   Add as AddIcon,
   Delete as DeleteIcon,
@@ -49,6 +53,16 @@ import {
   ScoringTypeTeamSize 
 } from '../../types/tournament';
 
+// Custom Alert component for toast notifications
+const Toast = forwardRef<HTMLDivElement, AlertProps>((props, ref) => {
+  return <MuiAlert elevation={6} ref={ref} variant="filled" {...props} />;
+});
+
+// Slide transition for toast notifications
+const SlideTransition = (props: SlideProps) => {
+  return <Slide {...props} direction="up" />;
+};
+
 const TournamentTeams = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -57,6 +71,11 @@ const TournamentTeams = () => {
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
   const [players, setPlayers] = useState<TournamentPlayer[]>([]);
   const [availablePlayers, setAvailablePlayers] = useState<any[]>([]);
+  
+  // Toast notification state
+  const [toastOpen, setToastOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastSeverity, setToastSeverity] = useState<'success' | 'error' | 'info' | 'warning'>('info');
   
   const [openTeamDialog, setOpenTeamDialog] = useState(false);
   const [openPlayerDialog, setOpenPlayerDialog] = useState(false);
@@ -173,6 +192,19 @@ const TournamentTeams = () => {
     setTeamToDelete(null);
     setDeleteTeamDialogOpen(false);
   };
+  
+  // Helper function to show toast notifications
+  const showToast = (message: string, severity: 'success' | 'error' | 'info' | 'warning' = 'info') => {
+    setToastMessage(message);
+    setToastSeverity(severity);
+    setToastOpen(true);
+  };
+  
+  // Handler for closing toast notifications
+  const handleCloseToast = (event?: React.SyntheticEvent | Event, reason?: string) => {
+    if (reason === 'clickaway') return;
+    setToastOpen(false);
+  };
 
   const validateTeamForm = () => {
     const newErrors: { [key: string]: string } = {};
@@ -192,40 +224,31 @@ const TournamentTeams = () => {
       newErrors.selectedPlayerIds = 'At least one player must be selected';
     }
     
-    // Empty string selectedTeamId means "No Team (Assign Later)" was selected, which is valid
-    // Only show error if no value was selected at all (undefined)
-    if (selectedTeamId === undefined && tournament?.scoring_type && 
-        tournament.scoring_type !== 'net' && tournament.scoring_type !== 'gross' && 
-        ScoringTypeRequiresTeams(tournament.scoring_type)) {
-      newErrors.selectedTeamId = 'Please select a team or choose "No Team (Assign Later)"';
-    }
-    
-    // Check if any of the selected players are already assigned to a team
-    if (selectedTeamId && selectedTeamId !== '') {
-      // Get player IDs that already have a team
-      const existingPlayers = players.filter(p => 
-        p.team_id !== null && 
-        p.team_id !== undefined && 
-        p.team_id !== selectedTeamId && 
-        selectedPlayerIds.includes(p.player_id)
-      );
-      
-      if (existingPlayers.length > 0) {
-        // Format player names for the error message
-        const playerNames = existingPlayers.map(p => p.player?.name || 'Unknown Player').join(', ');
-        newErrors.selectedPlayerIds = `Some players are already assigned to different teams: ${playerNames}. A player cannot be in multiple teams.`;
+    // For team tournaments, check if a valid team option was selected
+    if (tournament?.scoring_type && ScoringTypeRequiresTeams(tournament.scoring_type)) {
+      // If no teams exist yet, warn the user
+      if (teams.length === 0) {
+        newErrors.selectedTeamId = 'Please create at least one team before adding players';
+      }
+      // If all teams are full, warn the user
+      else if (teams.filter(team => !isTeamFull(team.id)).length === 0 && selectedTeamId) {
+        newErrors.selectedTeamId = 'All teams are full. Please create a new team or remove players from existing teams.';
+      }
+      // If team is required but none selected
+      else if (selectedTeamId === undefined && 
+          tournament.scoring_type !== 'net' && tournament.scoring_type !== 'gross') {
+        newErrors.selectedTeamId = 'Please select a team or choose "No Team (Assign Later)"';
       }
     }
     
-    // Check if adding these players would exceed team size, but only if a specific team is selected
-    if (selectedTeamId && selectedTeamId !== '' && tournament?.scoring_type && 
-        ScoringTypeRequiresTeams(tournament.scoring_type)) {
-      const teamSize = tournament.scoring_type ? ScoringTypeTeamSize(tournament.scoring_type) || 0 : 0;
-      const currentTeamPlayerCount = players.filter(p => p.team_id === selectedTeamId).length;
-      const totalAfterAdd = currentTeamPlayerCount + selectedPlayerIds.length;
+    // Verify selected players exist
+    if (selectedPlayerIds.length > 0) {
+      const missingPlayers = selectedPlayerIds.filter(id => 
+        !availablePlayers.some(p => p.id === id)
+      );
       
-      if (totalAfterAdd > teamSize) {
-        newErrors.selectedPlayerIds = `Cannot add ${selectedPlayerIds.length} players. This would exceed the team size limit of ${teamSize}. You can add up to ${teamSize - currentTeamPlayerCount} more players.`;
+      if (missingPlayers.length > 0) {
+        newErrors.selectedPlayerIds = `${missingPlayers.length} selected player(s) not found in available players list`;
       }
     }
     
@@ -238,39 +261,53 @@ const TournamentTeams = () => {
     
     try {
       if (currentTeam) {
-        // Update existing team
+        // Edit existing team
         const { error } = await supabase
           .from('tournament_teams')
           .update({ name: teamName })
           .eq('id', currentTeam.id);
-        
-        if (error) throw error;
+          
+        if (error) {
+          console.error('Error updating team:', error);
+          throw error;
+        }
         
         // Update local state
         setTeams(teams.map(team => 
           team.id === currentTeam.id ? { ...team, name: teamName } : team
         ));
+        
+        // Show success message
+        alert(`Team "${teamName}" updated successfully`);
       } else {
         // Create new team
         const { data, error } = await supabase
           .from('tournament_teams')
-          .insert([{ 
-            tournament_id: id, 
-            name: teamName 
-          }])
+          .insert({
+            tournament_id: id,
+            name: teamName
+          })
           .select();
-        
-        if (error) throw error;
+          
+        if (error) {
+          console.error('Error creating team:', error);
+          throw error;
+        }
         
         // Update local state
         if (data && data.length > 0) {
           setTeams([...teams, data[0]]);
+          // Show success message
+          alert(`Team "${teamName}" created successfully`);
+        } else {
+          console.warn('No team data returned after creation');
         }
       }
       
       closeTeamDialog();
     } catch (error) {
       console.error('Error saving team:', error);
+      showToast(`Failed to save team: ${error.message}`, 'error');
     }
   };
 
@@ -320,54 +357,76 @@ const TournamentTeams = () => {
       const selectedPlayers = availablePlayers.filter(p => selectedPlayerIds.includes(p.id));
       
       if (selectedPlayers.length === 0) {
-        throw new Error('No selected players found');
+        showToast('No selected players found. Please select at least one player.', 'error');
+        return;
       }
       
       // Prepare player data for insertion
       const playerData = selectedPlayers.map(player => ({
         tournament_id: id, 
         player_id: player.id,
-        team_id: selectedTeamId || undefined,
-        handicap: player.index
+        team_id: selectedTeamId || null, // Use null instead of undefined for database insert
+        handicap: player.index || null // Handle undefined index
       }));
+      
+      console.log('Adding players:', playerData);
       
       // Add players to tournament
       const { data, error } = await supabase
         .from('tournament_players')
         .insert(playerData)
-        .select();
+        .select(`
+          *,
+          player:player_id (id, name, index)
+        `);
       
-      if (error) throw error;
+      if (error) {
+        console.error('Database error:', error);
+        throw error;
+      }
+      
+      console.log('Players added successfully:', data);
       
       // Update local state
       if (data && data.length > 0) {
         // Use type assertion to ensure compatible types
-        const newPlayers = data.map((item, index) => {
+        const newPlayers = data.map(item => {
           // Convert null to undefined for team_id to match TournamentPlayer interface
           const player: TournamentPlayer = {
             ...item,
             // Handle the potential null value in team_id
-            team_id: item.team_id === null ? undefined : item.team_id,
-            player: selectedPlayers[index]
+            team_id: item.team_id === null ? undefined : item.team_id
           };
           return player;
         });
         
         setPlayers([...players, ...newPlayers]);
         setAvailablePlayers(availablePlayers.filter(p => !selectedPlayerIds.includes(p.id)));
+        
+        // Show success message
+        showToast(`${selectedPlayers.length} player(s) added successfully`, 'success');
       }
       
       closePlayerDialog();
     } catch (error) {
       console.error('Error adding players:', error);
+      showToast(`Failed to add players: ${error.message}`, 'error');
     }
   };
+
+
 
   const handleRemovePlayer = async (playerId: string) => {
     try {
       const playerToRemove = players.find(p => p.id === playerId);
       
-      if (!playerToRemove) return;
+      if (!playerToRemove) {
+        console.error('Player not found:', playerId);
+        alert('Player not found. Please refresh the page and try again.');
+        return;
+      }
+      
+      // Show loading indicator or disable buttons here if needed
       
       const { error } = await supabase
         .from('tournament_players')
@@ -389,48 +448,105 @@ const TournamentTeams = () => {
         };
         setAvailablePlayers([...availablePlayers, playerToAdd]);
       }
+      
+      // Show success message
+      const playerName = playerToRemove.player?.name || 'Player';
+      console.log(`Successfully removed ${playerName} from the tournament`);
     } catch (error) {
       console.error('Error removing player:', error);
+      showToast(`Failed to remove player: ${error.message}`, 'error');
     }
   };
 
   const handleAssignPlayerToTeam = async (playerId: string, teamId: string | undefined) => {
     try {
-      // If not removing from team (teamId = undefined), check if player isn't already on a team
-      if (teamId !== undefined) {
-        const playerToAssign = players.find(p => p.id === playerId);
-        
-        // Skip if player not found
-        if (!playerToAssign) {
-          console.error('Player not found in tournament');
-          return;
+      const playerToAssign = players.find(p => p.id === playerId);
+      
+      // Skip if player not found
+      if (!playerToAssign) {
+        console.error('Player not found in tournament:', playerId);
+        alert('Player not found. Please refresh the page and try again.');
+        return false;
+      }
+      
+      // Get player name for messages
+      const playerName = playerToAssign.player?.name || 'Player';
+      
+      // If assigning to a team (not removing)
+      if (teamId !== undefined && teamId !== '') {
+        // Check if team exists
+        const targetTeam = teams.find(t => t.id === teamId);
+        if (!targetTeam) {
+          const errorMsg = `Team not found. Please refresh the page and try again.`;
+          console.error(errorMsg, teamId);
+          alert(errorMsg);
+          return false;
         }
         
         // If player already has a team and it's not the same team, show error
         if (playerToAssign.team_id && playerToAssign.team_id !== teamId) {
-          // Get team name for better error message
+          // Get team names for better error message
           const currentTeam = teams.find(t => t.id === playerToAssign.team_id);
-          const newTeam = teams.find(t => t.id === teamId);
+          const newTeam = targetTeam;
           
-          alert(`Cannot move player from team ${currentTeam?.name || 'Unknown'} to ${newTeam?.name || 'Unknown'}. Please remove the player from their current team first.`);
-          return;
+          showToast(`Cannot move ${playerName} from team "${currentTeam?.name || 'Unknown'}" to "${newTeam?.name || 'Unknown'}". Please remove the player from their current team first.`, 'error');
+          return false;
+        }
+        
+        // Check if team is full but only if the player isn't already in this team
+        if (isTeamFull(teamId) && playerToAssign.team_id !== teamId) {
+          showToast(`Team "${targetTeam?.name || 'Unknown'}" is already at maximum capacity for this tournament type.`, 'error');
+          return false;
         }
       }
       
-      // Proceed with update
-      const { error } = await supabase
+      console.log(`Assigning ${playerName} to team ID: ${teamId || 'None (removing from team)'}`);
+      
+      // Proceed with update, using a select to get the updated record
+      const { data, error } = await supabase
         .from('tournament_players')
-        .update({ team_id: teamId })
-        .eq('id', playerId);
+        .update({ 
+          team_id: teamId || null, // Use null instead of undefined for the database
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', playerId)
+        .select(`
+          *,
+          player:player_id (id, name, index)
+        `);
       
-      if (error) throw error;
+      if (error) {
+        console.error('Database error:', error);
+        showToast(`Database error: ${error.message}`, 'error');
+        return false;
+      }
       
-      // Update local state
-      setPlayers(players.map(player => 
-        player.id === playerId ? { ...player, team_id: teamId } : player
-      ));
+      if (data && data.length > 0) {
+        // Update local state with the returned data to ensure we have the latest values
+        const updatedPlayer = {
+          ...data[0],
+          // Convert null to undefined for team_id to match TournamentPlayer interface
+          team_id: data[0].team_id === null ? undefined : data[0].team_id
+        };
+        
+        setPlayers(players.map(p => p.id === playerId ? updatedPlayer : p));
+        
+        // Show success message
+        if (teamId && teamId !== '') {
+          const teamAssigned = teams.find(t => t.id === teamId);
+          showToast(`Successfully assigned ${playerName} to team "${teamAssigned?.name || 'Unknown'}"`, 'success');
+        } else {
+          showToast(`Successfully removed ${playerName} from their team`, 'success');
+        }
+        
+        return true;
+      }
+      
+      return false;
     } catch (error) {
       console.error('Error assigning player to team:', error);
+      showToast(`Failed to assign player to team: ${error.message}`, 'error');
+      return false;
     }
   };
 
@@ -623,28 +739,51 @@ const TournamentTeams = () => {
                   secondary={`Handicap: ${player.handicap || 'N/A'}`}
                 />
                 <ListItemSecondaryAction>
-                  <FormControl variant="outlined" size="small" sx={{ minWidth: 120, mr: 1 }}>
+                  <FormControl variant="outlined" size="small" sx={{ minWidth: 180, mr: 1 }}>
                     <InputLabel id={`team-select-${player.id}`}>Assign to Team</InputLabel>
                     <Select
                       labelId={`team-select-${player.id}`}
                       value=""
                       onChange={(e) => {
-                // Handle empty string as undefined, not null
-                const value = e.target.value as string;
-                handleAssignPlayerToTeam(player.id, value === '' ? undefined : value);
-              }}
+                        // Disable the select while processing to prevent multiple clicks
+                        const select = e.target as HTMLSelectElement;
+                        select.disabled = true;
+                        
+                        // Handle empty string as undefined, not null
+                        const value = e.target.value as string;
+                        
+                        // Call the handler and re-enable the select after a short delay
+                        handleAssignPlayerToTeam(player.id, value === '' ? undefined : value)
+                          .finally(() => {
+                            // Re-enable after a short delay
+                            setTimeout(() => {
+                              select.disabled = false;
+                            }, 500);
+                          });
+                      }}
                       label="Assign to Team"
                     >
                       <MenuItem value="">
                         <em>Select Team</em>
                       </MenuItem>
-                      {teams
-                        .filter(team => !isTeamFull(team.id))
-                        .map((team) => (
-                          <MenuItem key={team.id} value={team.id}>
-                            {team.name}
-                          </MenuItem>
-                        ))}
+                      {teams.length === 0 ? (
+                        <MenuItem disabled>
+                          <em>No teams available - create a team first</em>
+                        </MenuItem>
+                      ) : (
+                        teams
+                          .filter(team => !isTeamFull(team.id))
+                          .map((team) => (
+                            <MenuItem key={team.id} value={team.id}>
+                              {team.name} {isTeamFull(team.id) ? '(Full)' : ''}
+                            </MenuItem>
+                          ))
+                      )}
+                      {teams.length > 0 && teams.filter(team => !isTeamFull(team.id)).length === 0 && (
+                        <MenuItem disabled>
+                          <em>All teams are full</em>
+                        </MenuItem>
+                      )}
                     </Select>
                   </FormControl>
                   <IconButton
@@ -695,84 +834,100 @@ const TournamentTeams = () => {
       <Dialog open={openPlayerDialog} onClose={closePlayerDialog}>
         <DialogTitle>Add Player to Tournament</DialogTitle>
         <DialogContent>
-          <FormControl fullWidth sx={{ mt: 1 }} error={!!errors.selectedPlayerIds}>
-            <InputLabel id="player-select-label">Select Players</InputLabel>
-            <Select
-              labelId="player-select-label"
-              multiple
-              value={selectedPlayerIds}
-              onChange={(e) => {
-                const values = e.target.value as string[];
-                // Only enforce team size limit if a team is selected (not empty string)
-                if (selectedTeamId && selectedTeamId !== '' && tournament?.scoring_type && ScoringTypeRequiresTeams(tournament.scoring_type)) {
-                  const teamSize = tournament.scoring_type ? ScoringTypeTeamSize(tournament.scoring_type) || 0 : 0;
-                  const currentTeamPlayerCount = players.filter(p => p.team_id === selectedTeamId).length;
-                  const availableSlots = teamSize - currentTeamPlayerCount;
-                  
-                  // Limit selection to available slots
-                  if (values.length > availableSlots) {
-                    // Keep only the first N selections that fit
-                    setSelectedPlayerIds(values.slice(0, availableSlots));
-                    return;
-                  }
-                }
-                setSelectedPlayerIds(values);
-              }}
-              label="Select Players"
-              renderValue={(selected) => {
-                const selectedNames = (selected as string[]).map(id => {
-                  const player = availablePlayers.find(p => p.id === id);
-                  return player ? player.name : '';
-                }).filter(Boolean);
-                
-                return selectedNames.join(', ');
-              }}
-            >
-              {availablePlayers.map((player) => (
-                <MenuItem key={player.id} value={player.id}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', width: '100%' }}>
-                    <Checkbox checked={selectedPlayerIds.includes(player.id)} />
-                    <Typography>
-                      {player.name} {player.index ? `(${player.index})` : ''}
-                    </Typography>
-                  </Box>
-                </MenuItem>
-              ))}
-            </Select>
-            {errors.selectedPlayerIds && <FormHelperText>{errors.selectedPlayerIds}</FormHelperText>}
-            {selectedTeamId && selectedTeamId !== '' && tournament?.scoring_type && ScoringTypeRequiresTeams(tournament.scoring_type) && (
-              <FormHelperText>
-                {(() => {
-                  const teamSize = tournament.scoring_type ? ScoringTypeTeamSize(tournament.scoring_type) || 0 : 0;
-                  const currentTeamPlayerCount = players.filter(p => p.team_id === selectedTeamId).length;
-                  const availableSlots = teamSize - currentTeamPlayerCount;
-                  return `You can select up to ${availableSlots} player${availableSlots !== 1 ? 's' : ''} (team size: ${teamSize})`;
-                })()}
-              </FormHelperText>
-            )}
-          </FormControl>
-
-          {ScoringTypeRequiresTeams(tournament.scoring_type) && (
-            <FormControl fullWidth sx={{ mt: 2 }} error={!!errors.selectedTeamId}>
-              <InputLabel id="team-select-label">Team</InputLabel>
+          {availablePlayers.length > 0 ? (
+            <>
+              <Typography variant="subtitle1" gutterBottom>
+                Select players to add ({selectedPlayerIds.length} selected)
+              </Typography>
+              <Box sx={{ maxHeight: '300px', overflow: 'auto', border: '1px solid #e0e0e0', borderRadius: 1 }}>
+                <List sx={{ pt: 0 }}>
+                  {availablePlayers.map((player) => (
+                    <ListItem key={player.id} dense>
+                      <Checkbox
+                        edge="start"
+                        checked={selectedPlayerIds.includes(player.id)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedPlayerIds([...selectedPlayerIds, player.id]);
+                          } else {
+                            setSelectedPlayerIds(selectedPlayerIds.filter(id => id !== player.id));
+                          }
+                        }}
+                      />
+                      <ListItemText 
+                        primary={player.name} 
+                        secondary={`Handicap: ${player.index || 'N/A'}`} 
+                      />
+                    </ListItem>
+                  ))}
+                </List>
+              </Box>
+              
+              {selectedPlayerIds.length > 0 && (
+                <Box sx={{ mt: 1 }}>
+                  <Button 
+                    size="small" 
+                    onClick={() => setSelectedPlayerIds([])}
+                    color="secondary"
+                  >
+                    Clear Selection
+                  </Button>
+                  <Button 
+                    size="small" 
+                    onClick={() => setSelectedPlayerIds(availablePlayers.map(p => p.id))}
+                    color="primary"
+                    sx={{ ml: 1 }}
+                  >
+                    Select All
+                  </Button>
+                </Box>
+              )}
+              
+              {errors.selectedPlayerIds && (
+                <FormHelperText error>{errors.selectedPlayerIds}</FormHelperText>
+              )}
+            </>
+          ) : (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              No players available to add. All players have already been added to the tournament.
+            </Alert>
+          )}
+          
+          {tournament && ScoringTypeRequiresTeams(tournament.scoring_type) && (
+            <FormControl fullWidth margin="normal">
+              <InputLabel id="team-select-label">Assign to Team</InputLabel>
               <Select
                 labelId="team-select-label"
-                value={selectedTeamId}
-                onChange={(e) => setSelectedTeamId(e.target.value as string)}
-                label="Team"
+                value={selectedTeamId || ''}
+                onChange={(e) => {
+                  // Fix TypeScript error by handling undefined correctly
+                  const value = e.target.value as string;
+                  setSelectedTeamId(value === '' ? '' : value);
+                }}
+                label="Assign to Team"
               >
                 <MenuItem value="">
                   <em>No Team (Assign Later)</em>
                 </MenuItem>
-                {teams
-                  .filter(team => !isTeamFull(team.id))
-                  .map((team) => (
-                    <MenuItem key={team.id} value={team.id}>
-                      {team.name}
+                {teams.length === 0 ? (
+                  <MenuItem disabled>
+                    <em>No teams available - create a team first</em>
+                  </MenuItem>
+                ) : (
+                  teams.map((team) => (
+                    <MenuItem 
+                      key={team.id} 
+                      value={team.id}
+                      disabled={isTeamFull(team.id)}
+                    >
+                      {team.name} {isTeamFull(team.id) ? '(Full)' : ''}
                     </MenuItem>
-                  ))}
+                  ))
+                )}
               </Select>
-              {errors.selectedTeamId && <FormHelperText>{errors.selectedTeamId}</FormHelperText>}
+              {errors.selectedTeamId && (
+                <FormHelperText error>{errors.selectedTeamId}</FormHelperText>
+              )}
             </FormControl>
           )}
         </DialogContent>
@@ -804,6 +959,19 @@ const TournamentTeams = () => {
           </Button>
         </DialogActions>
       </Dialog>
+      
+      {/* Toast notification */}
+      <Snackbar
+        open={toastOpen}
+        autoHideDuration={6000}
+        onClose={handleCloseToast}
+        TransitionComponent={SlideTransition}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Toast onClose={handleCloseToast} severity={toastSeverity}>
+          {toastMessage}
+        </Toast>
+      </Snackbar>
     </Box>
   );
 };
