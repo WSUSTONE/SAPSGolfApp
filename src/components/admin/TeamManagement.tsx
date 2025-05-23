@@ -216,26 +216,34 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
           {teams.map((team) => (
             <React.Fragment key={team.id}>
               <ListItem>
-                <ListItemText
-                  primary={team.name}
-                  secondary={
-                    <>
-                      <Box component="span" sx={{ display: 'block', fontSize: '0.875rem', color: 'text.secondary' }}>
-                        Rank: {team.rank} | Members: {team.team_players?.length || 0}
-                      </Box>
-                      <Box sx={{ mt: 1 }}>
-                        {team.team_players?.map((member: any) => (
-                          <Chip 
-                            key={member.id}
-                            label={`${member.players.name} (${member.rank})`}
-                            size="small" 
-                            sx={{ mr: 0.5, mb: 0.5 }} 
-                          />
-                        ))}
-                      </Box>
-                    </>
-                  }
-                />
+                <Box sx={{ flex: 1 }}>
+                  {/* Primary text */}
+                  <Typography variant="body1" component="div">
+                    {team.name}
+                  </Typography>
+                  
+                  {/* Secondary text - replaced ListItemText with direct Typography */}
+                  <Typography variant="body2" color="text.secondary" component="div">
+                    Rank: {team.rank} | Members: {team.team_players?.length || 0}
+                  </Typography>
+                  
+                  {/* Team members chips */}
+                  <Box sx={{ mt: 1 }}>
+                    {team.team_players?.map((member: any) => {
+                      // Find the matching player from the players prop
+                      const player = players.find(p => p.id === member.player_id);
+                      const playerName = player ? player.name : 'Unknown';
+                      return (
+                        <Chip 
+                          key={member.id}
+                          label={`${playerName} (${member.rank})`}
+                          size="small" 
+                          sx={{ mr: 0.5, mb: 0.5 }} 
+                        />
+                      );
+                    })}
+                  </Box>
+                </Box>
                 <ListItemSecondaryAction>
                   <IconButton edge="end" onClick={() => handleOpenTeamDialog(team)}>
                     <EditIcon />
@@ -261,8 +269,8 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
       <Dialog open={teamDialog} onClose={() => setTeamDialog(false)} maxWidth="md" fullWidth>
         <DialogTitle>{teamForm.id ? 'Edit Team' : 'Add Team'}</DialogTitle>
         <DialogContent>
-          <Grid container spacing={2} sx={{ mt: 1 }}>
-            <Grid item xs={12}>
+          <Box sx={{ mt: 1 }}>
+            <Box sx={{ mb: 2 }}>
               <TextField
                 fullWidth
                 label="Team Name"
@@ -270,9 +278,9 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
                 onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })}
                 required
               />
-            </Grid>
+            </Box>
             
-            <Grid item xs={12}>
+            <Box sx={{ mb: 2 }}>
               <Typography variant="subtitle1" gutterBottom>Team Members</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                 Players are automatically ranked based on their handicap index (lowest to highest).
@@ -286,13 +294,13 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
                           primary={
                             <Box display="flex" alignItems="center">
                               <Typography variant="body1">
-                                {member.players?.name || member.playerName || 'Select Player'}
+                                {member.playerName || players.find(p => p.id === member.player_id)?.name || 'Select Player'}
                               </Typography>
-                              {member.players && (
+                              {(member.players || players.find(p => p.id === member.player_id)) && (
                                 <Chip 
                                   size="small" 
-                                  label={member.players.is_active ? 'Active' : 'Inactive'}
-                                  color={member.players.is_active ? 'success' : 'default'}
+                                  label={member.players?.is_active || players.find(p => p.id === member.player_id)?.is_active ? 'Active' : 'Inactive'}
+                                  color={member.players?.is_active || players.find(p => p.id === member.player_id)?.is_active ? 'success' : 'default'}
                                   sx={{ ml: 1, height: 20 }}
                                 />
                               )}
@@ -381,8 +389,8 @@ const TeamManagement: React.FC<TeamManagementProps> = ({
                   </Button>
                 </Box>
               </Paper>
-            </Grid>
-          </Grid>
+            </Box>
+          </Box>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setTeamDialog(false)} startIcon={<CancelIcon />}>

@@ -297,9 +297,14 @@ export const assignPlayersToTeams = async (
       if (result && 'error' in result && result.error) {
         // Log error but continue with other batches
         console.error(`Error in batch ${batchIndex + 1}:`, result.error);
-      } else if (result && 'data' in result) {
-        createdTeamPlayers.push(...(result.data as TeamPlayer[]));
-        console.log(`Successfully created ${result.data.length} team-player relationships in batch ${batchIndex + 1}`);
+      } else if (result && 'data' in result && result.data) {
+        // Ensure data is not null before trying to iterate or access length
+        if (Array.isArray(result.data)) {
+          createdTeamPlayers.push(...(result.data as TeamPlayer[]));
+          console.log(`Successfully created ${result.data.length} team-player relationships in batch ${batchIndex + 1}`);
+        } else {
+          console.warn(`Batch ${batchIndex + 1} returned non-array data:`, result.data);
+        }
       }
       
       // Add a slight delay between batches to reduce database pressure
@@ -325,49 +330,46 @@ export const assignPlayersToTeams = async (
 };
 
 // Function to create teams only, without assigning players
-export const createTeamsOnly = async (teamCount: number) => {
+export const createTeamsOnly = async (teamCount: number, seasonId: string) => {
   try {
     console.log(`Creating ${teamCount} teams without player assignment...`);
     
-    // STEP 1: Get or create an active season
+    // STEP 1: Get the season using the provided seasonId
     let season;
     try {
-      console.log('Checking for active season...');
+      console.log(`Fetching season with ID: ${seasonId}...`);
+      if (!seasonId) {
+        throw new Error('Season ID is required. Please select a season first.');
+      }
+      
       const seasonPromise = withTimeout(
         async () => {
           return await supabase
             .from('seasons')
             .select('*')
-            .eq('is_active', true)
+            .eq('id', seasonId)
             .single();
         },
         10000, // 10 second timeout
-        'Database query for active season timed out'
+        'Database query for season timed out'
       );
       
-      const { data: activeSeason, error: seasonError } = await seasonPromise;
-      console.log('Active season query result:', activeSeason ? 'Found' : 'Not found');
+      const { data: existingSeason, error: seasonError } = await seasonPromise;
       
-      if (seasonError && seasonError.code !== 'PGRST116') { // PGRST116 is "not found"
-        console.error('Error fetching active season:', seasonError);
+      if (seasonError) {
+        console.error('Error fetching season:', seasonError);
         throw seasonError;
       }
       
-      if (activeSeason) {
-        season = activeSeason;
-        console.log('Using existing active season:', season.id, season.name);
-      } else {
-        console.log('No active season found, creating a new one...');
-        season = await withTimeout(
-          () => createSeason(),
-          15000, // 15 second timeout
-          'Season creation timed out'
-        );
-        console.log('New season created:', season.id, season.name);
+      if (!existingSeason) {
+        throw new Error(`Season with ID ${seasonId} not found`);
       }
+      
+      season = existingSeason;
+      console.log('Using season:', season.id, season.name);
     } catch (error: any) {
-      console.error('Error in season creation step:', error);
-      throw new Error(`Failed to get or create season: ${error.message || 'Unknown error'}`);
+      console.error('Error fetching season:', error);
+      throw new Error(`Failed to get season: ${error.message || 'Unknown error'}`);
     }
     
     // STEP 2: Create teams for the season

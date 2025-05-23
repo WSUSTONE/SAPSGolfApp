@@ -28,6 +28,7 @@ import CourseManagement from './CourseManagement';
 import ScheduleManagement from './ScheduleManagement';
 import TestDataTools from './TestDataTools';
 import UpdateTools from './UpdateTools';
+import CleanupTools from './CleanupTools';
 import AdminToolbar from './AdminToolbar';
 import { useNotification } from '../../hooks/useNotification';
 
@@ -251,13 +252,15 @@ const AdminPage: React.FC = () => {
         { data: teamsData, error: teamsError },
         { data: seasonsData, error: seasonsError },
         { data: coursesData, error: coursesError },
-        { data: tournamentsData, error: tournamentsError }
+        { data: tournamentsData, error: tournamentsError },
+        { data: teamPlayersData, error: teamPlayersError }
       ] = await Promise.all([
         supabase.from('players').select('*'),
         supabase.from('teams').select('*'),
         supabase.from('seasons').select('*').order('start_date', { ascending: false }),
         supabase.from('courses').select('*'),
-        supabase.from('tournaments').select('*')
+        supabase.from('tournaments').select('*'),
+        supabase.from('team_players').select('*, players(*)')
       ]);
 
       // Handle errors
@@ -266,10 +269,21 @@ const AdminPage: React.FC = () => {
       if (seasonsError) throw new Error(seasonsError.message);
       if (coursesError) throw new Error(coursesError.message);
       if (tournamentsError) throw new Error(tournamentsError.message);
+      if (teamPlayersError) throw new Error(teamPlayersError.message);
+
+      // Process teams to include their players
+      const teamsWithPlayers = (teamsData || []).map(team => {
+        // Find all team_players for this team
+        const teamPlayers = (teamPlayersData || []).filter(tp => tp.team_id === team.id);
+        return {
+          ...team,
+          team_players: teamPlayers
+        };
+      });
 
       // Update state with fetched data
       setPlayers(playersData || []);
-      setTeams(teamsData || []);
+      setTeams(teamsWithPlayers);
       setSeasons(seasonsData || []);
       setCourses(coursesData || []);
       setTournaments(tournamentsData || []);
@@ -404,6 +418,13 @@ const AdminPage: React.FC = () => {
         <UpdateTools 
           setNotification={({ message, severity }) => showNotification(message, severity)}
         />
+      ) 
+    },
+    { 
+      label: 'Cleanup Tools', 
+      value: 7, 
+      component: (
+        <CleanupTools />
       ) 
     },
   ];

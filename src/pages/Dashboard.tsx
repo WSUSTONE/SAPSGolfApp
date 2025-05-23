@@ -45,6 +45,7 @@ const Dashboard = () => {
   name: string;
   index: number;
   rank?: number; // Overall season rank
+  same_rank_position?: number; // Position among players with same team rank
   team_rank?: number; // Rank within team
   years_active?: number;
   total_points?: number;
@@ -171,36 +172,170 @@ const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
           
           // Check if player exists
           if (playerData) {
-            // Get the player's statistics from player_statistics
-            const { data: statsData, error: statsError } = await supabase
-              .from('player_statistics')
-              .select('*')
-              .eq('player_id', playerData.id)
-              .single();
+            // Check which statistics table exists first to avoid 406 errors
+            // First try to determine if player_statistics_base exists
+            let statsData: any = null;
+            let statsError: any = null;
+            let useBaseTable = false;
+            
+            try {
+              // Use the enhanced query object to prevent 406 errors
+              const { count, error } = await query
+                .from('player_statistics_base')
+                .select('*', { count: 'exact', head: true });
+                
+              // If no error, table exists
+              if (!error) {
+                useBaseTable = true;
+              }
+            } catch (err) {
+              console.log('player_statistics_base table not found, will use player_statistics');
+              useBaseTable = false;
+            }
+            
+            // Query the appropriate table
+            try {
+              if (useBaseTable) {
+                // Use enhanced query for player_statistics_base
+                const { data, error } = await query
+                  .from('player_statistics_base')
+                  .select('*')
+                  .eq('player_id', playerData.id)
+                  .single();
+                  
+                statsData = data;
+                statsError = error;
+              } else {
+                // Regular query for player_statistics
+                const { data, error } = await supabase
+                  .from('player_statistics')
+                  .select('*')
+                  .eq('player_id', playerData.id)
+                  .single();
+                  
+                statsData = data;
+                statsError = error;
+              }
+            } catch (err) {
+              console.error('Error fetching player statistics:', err);
+            }
 
             if (statsError && statsError.code !== 'PGRST116') { // PGRST116 is 'No rows found'
               console.error('Error fetching player statistics:', statsError);
             }
 
-            // Get the player's overall season rank
-            const { data: seasonRankData, error: seasonRankError } = await supabase
-              .from('player_statistics')
-              .select('*')
-              .order('rank', { ascending: true });
+            // Use the same table we determined above for consistency
+            let seasonRankData: any[] | null = null;
+            let seasonRankError: any = null;
+            
+            try {
+              if (useBaseTable) {
+                // Use enhanced query for player_statistics_base
+                const { data, error } = await query
+                  .from('player_statistics_base')
+                  .select('*')
+                  .order('rank', { ascending: true });
+                  
+                seasonRankData = data;
+                seasonRankError = error;
+              } else {
+                // Regular query for player_statistics
+                const { data, error } = await supabase
+                  .from('player_statistics')
+                  .select('*')
+                  .order('rank', { ascending: true });
+                  
+                seasonRankData = data;
+                seasonRankError = error;
+              }
+            } catch (err) {
+              console.error('Error fetching season rankings:', err);
+              seasonRankData = [];
+            }
 
             if (seasonRankError) {
               console.error('Error fetching season rankings:', seasonRankError);
             }
 
             // Calculate the player's overall season rank
-            const seasonRank = seasonRankData ? 
-              seasonRankData.findIndex(p => p.player_id === playerData.id) + 1 : 
-              null;
+            let seasonRank: number | null = null;
+            
+            // Debug data to understand what's returned
+            console.log('Player stats data available:', seasonRankData?.length || 0, 'records');
+            console.log('Current player ID:', playerData.id);
+            
+            if (seasonRankData && seasonRankData.length > 0) {
+              // First check if player is found directly in the rankings
+              const playerStatsEntry = seasonRankData.find(p => p.player_id === playerData.id);
+              
+              if (playerStatsEntry) {
+                // If we find a direct entry with rank, use it
+                seasonRank = playerStatsEntry.rank || null;
+                console.log('Found player stats entry with rank:', seasonRank);
+              } else {
+                // As a fallback, try to calculate position in the array
+                console.log('Player not found in stats data, calculating position');
+                
+                // Sort players by points in descending order
+                const sortedPlayers = [...seasonRankData].sort((a, b) => 
+                  (b.total_points || 0) - (a.total_points || 0)
+                );
+                
+                // Find this player's position
+                const playerIndex = sortedPlayers.findIndex(p => p.player_id === playerData.id);
+                seasonRank = playerIndex >= 0 ? playerIndex + 1 : 1; // Default to 1 if not found
+              }
+            }
+            
+            // Fetch team_players data to calculate rank comparison
+            const { data: allTeamPlayers, error: teamPlayersError } = await supabase
+              .from('team_players')
+              .select('*');
+              
+            if (teamPlayersError) {
+              console.error('Error fetching team players data:', teamPlayersError);
+            }
+              
+            // Calculate player's rank compared to others with the same team rank
+            let sameRankPosition: number | null = null;
+            
+            // Debug player team information
+            console.log('Current player team rank:', statsData?.rank);
+            console.log('Team players data available:', allTeamPlayers?.length || 0, 'records');
+            
+            // Ensure we have the necessary data
+            if (allTeamPlayers && allTeamPlayers.length > 0) {
+              // Find this player's team entry
+              const playerTeamEntry = allTeamPlayers.find(tp => tp.player_id === playerData.id);
+              console.log('Player team entry found:', !!playerTeamEntry);
+              
+              if (playerTeamEntry) {
+                // Get all players with the same team rank
+                const sameRankPlayers = allTeamPlayers
+                  .filter(tp => tp.rank === playerTeamEntry.rank)
+                  .map(tp => {
+                    // Find the stats for this player
+                    const playerStats = seasonRankData?.find(p => p.player_id === tp.player_id);
+                    return playerStats || { player_id: tp.player_id, total_points: 0 };
+                  });
+                
+                console.log(`Found ${sameRankPlayers.length} players with same rank`);
+                
+                // Sort these players by points (descending)
+                sameRankPlayers.sort((a, b) => (b.total_points || 0) - (a.total_points || 0));
+                
+                // Find this player's position in that sorted list
+                const rankIndex = sameRankPlayers.findIndex(p => p.player_id === playerData.id);
+                sameRankPosition = rankIndex >= 0 ? rankIndex + 1 : 1; // Default to 1 if not found
+                console.log('Player rank position among same rank players:', sameRankPosition);
+              }
+            }
 
             // Format player data with statistics
             const formattedPlayerData = {
               ...playerData,
               rank: seasonRank, // Overall season rank
+              same_rank_position: sameRankPosition, // Position among players with same team rank
               team_rank: statsData?.rank || null, // Rank within team
               total_points: statsData?.total_points || 0,
               matches_played: statsData?.matches_played || 0,
@@ -553,32 +688,61 @@ const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
             />
             <Divider />
             <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-              <Box 
-                sx={{ 
-                  p: 2, 
-                  mb: 2, 
-                  borderRadius: 1, 
-                  border: '1px solid', 
-                  borderColor: 'divider',
-                  '&:hover': {
-                    bgcolor: 'action.hover',
-                    borderColor: 'primary.main',
-                    cursor: 'pointer',
-                  },
-                  transition: 'all 0.2s',
-                }}
-                onClick={() => navigate('/leaderboard?tab=individual')}
-              >
-                <Typography variant="body1" sx={{ fontWeight: 500, mb: 1 }}>
-                  Your Place
-                </Typography>
-                <Typography variant="h6" sx={{ fontWeight: 600, color: 'primary.main' }}>
-                  {playerData?.rank ? `#${playerData.rank}` : 'N/A'}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Individual Standings
-                </Typography>
-              </Box>
+              <Stack spacing={2} sx={{ mb: 2 }}>
+                <Box 
+                  sx={{ 
+                    p: 2, 
+                    borderRadius: 1, 
+                    border: '1px solid', 
+                    borderColor: 'divider',
+                    '&:hover': {
+                      bgcolor: 'action.hover',
+                      borderColor: 'primary.main',
+                      cursor: 'pointer',
+                    },
+                    transition: 'all 0.2s',
+                  }}
+                  onClick={() => navigate('/leaderboard?tab=individual')}
+                >
+                  <Typography variant="body1" sx={{ fontWeight: 500, mb: 1 }}>
+                    Overall Standing
+                  </Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 600, color: 'primary.main' }}>
+                    {playerData?.rank !== null && playerData?.rank !== undefined ? `#${playerData.rank}` : 'Not Ranked'}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    All Players
+                  </Typography>
+                </Box>
+                
+                <Box 
+                  sx={{ 
+                    p: 2, 
+                    borderRadius: 1, 
+                    border: '1px solid', 
+                    borderColor: 'divider',
+                    '&:hover': {
+                      bgcolor: 'action.hover',
+                      borderColor: 'primary.main',
+                      cursor: 'pointer',
+                    },
+                    transition: 'all 0.2s',
+                  }}
+                  onClick={() => navigate('/leaderboard?tab=individual')}
+                >
+                  <Typography variant="body1" sx={{ fontWeight: 500, mb: 1 }}>
+                    Rank {playerData?.team_rank} Standing
+                  </Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 600, color: 'primary.main' }}>
+                    {playerData?.same_rank_position !== null && playerData?.same_rank_position !== undefined 
+                      ? `#${playerData.same_rank_position}` 
+                      : 'Not Ranked'}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Among Players with Rank {playerData?.team_rank}
+                  </Typography>
+                </Box>
+              </Stack>
 
               <Box 
                 sx={{ 
@@ -599,7 +763,7 @@ const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
                   Team Place
                 </Typography>
                 <Typography variant="h6" sx={{ fontWeight: 600, color: 'primary.main' }}>
-                  {teamData ? `#${teamData.rank !== null ? teamData.rank : 1} ${teamData.teams?.name || ''}` : 'N/A'}
+                  {teamData ? `#${teamData.rank !== null ? teamData.rank : 'Not Ranked'} ${teamData.teams?.name || ''}` : 'Not Assigned'}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
                   Team Standings

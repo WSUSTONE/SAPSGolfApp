@@ -158,7 +158,6 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification, fullWidt
   // Form states
   const [teamCount, setTeamCount] = useState(4);
   const [playerCount, setPlayerCount] = useState(10);
-  const [autoGeneratePlayers, setAutoGeneratePlayers] = useState(true);
   const [useTestPlayers, setUseTestPlayers] = useState(true);
   
   // Data states
@@ -174,12 +173,39 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification, fullWidt
   // Result state
   const [testResult, setTestResult] = useState<{ success?: boolean; message?: string; error?: any } | null>(null);
 
+  // Modified to require season selection
   const handleGenerateTestData = async () => {
+    // First, check if seasons are loaded
+    if (seasons.length === 0) {
+      setNotification({
+        show: true,
+        message: 'No seasons available. Please create a season first.',
+        severity: 'error'
+      });
+      return;
+    }
+    
+    // Open team dialog to select a season
+    setTeamDialogOpen(true);
+  };
+  
+  // New function to handle the actual test data generation after season selection
+  const executeGenerateTestData = async () => {
+    if (!selectedSeason) {
+      setNotification({
+        show: true,
+        message: 'Please select a season first.',
+        severity: 'error'
+      });
+      return;
+    }
+    
     setGenerating(true);
     setTestResult(null);
+    setTeamDialogOpen(false);
     
     try {
-      const result = await generateTestData();
+      const result = await generateTestData(selectedSeason);
       setTestResult({ success: true, message: 'Test data generated successfully!' });
       setNotification({
         show: true,
@@ -199,12 +225,22 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification, fullWidt
   };
   
   const handleGenerateTeams = async () => {
+    if (!selectedSeason) {
+      setNotification({
+        show: true,
+        message: 'Please select a season first',
+        severity: 'error'
+      });
+      return;
+    }
+
     setGeneratingTeams(true);
     setTestResult(null);
     setTeamDialogOpen(false);
     
     try {
-      const result = await generateTeams(teamCount, autoGeneratePlayers);
+      // Pass the selected season ID to the generateTeams function
+      const result = await generateTeams(teamCount, false, selectedSeason);
       setTestResult({ success: result.success, message: result.message });
       setNotification({
         show: true,
@@ -857,9 +893,31 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification, fullWidt
         <DialogTitle>Generate Teams</DialogTitle>
         <DialogContent>
           <Typography paragraph sx={{ mb: 2 }}>
-            This will create new teams for the current season and assign players to them. If there is no active season, a new one will be created.
+            This will create new teams for an existing season. You must select a season below.
           </Typography>
           <Box sx={{ mt: 3 }}>
+            <FormControl fullWidth margin="normal">
+              <InputLabel id="season-select-label">Season</InputLabel>
+              <Select
+                labelId="season-select-label"
+                id="season-select"
+                value={selectedSeason}
+                label="Season"
+                onChange={(e) => setSelectedSeason(e.target.value as string)}
+              >
+                {seasons.map(season => (
+                  <MenuItem key={season.id} value={season.id}>
+                    {season.name} {season.is_active ? '(Active)' : ''}
+                  </MenuItem>
+                ))}
+              </Select>
+              {seasons.length === 0 ? (
+                <FormHelperText error>No seasons available. Create a season first.</FormHelperText>
+              ) : (
+                <FormHelperText>Select a season to add teams to</FormHelperText>
+              )}
+            </FormControl>
+            
             <TextField
               label="Number of Teams"
               type="number"
@@ -870,18 +928,9 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification, fullWidt
               helperText="Enter a number between 2 and 18"
               margin="normal"
             />
-            <FormControlLabel
-              control={
-                <Checkbox
-                  checked={autoGeneratePlayers}
-                  onChange={(e) => setAutoGeneratePlayers(e.target.checked)}
-                />
-              }
-              label="Auto-generate players if needed"
-              sx={{ mt: 2 }}
-            />
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              If checked, test players will be automatically generated if there aren't enough players in the database.
+              Teams will be created without automatically generating players.
+              Use the "Generate Players" tool first if you need test players.
             </Typography>
           </Box>
         </DialogContent>
@@ -891,10 +940,21 @@ const TestDataTools: React.FC<TestDataToolsProps> = ({ setNotification, fullWidt
             onClick={handleGenerateTeams} 
             color="primary" 
             variant="contained"
-            disabled={generatingTeams}
+            disabled={generatingTeams || !selectedSeason}
           >
             {generatingTeams ? <CircularProgress size={20} /> : 'Generate Teams'}
           </Button>
+          {/* Add button for legacy test data generation when coming from that flow */}
+          {generating && (
+            <Button 
+              onClick={executeGenerateTestData} 
+              color="secondary" 
+              variant="contained"
+              disabled={!selectedSeason}
+            >
+              {generating ? <CircularProgress size={20} /> : 'Generate All Test Data'}
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
 

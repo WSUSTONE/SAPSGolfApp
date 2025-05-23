@@ -442,6 +442,7 @@ export const simulateMatchResults = async (weekNumber?: number): Promise<Operati
             awayPoints += adjustment;
           }
           
+          // Add record for the home player
           playerMatches.push({
             id: uuidv4(),
             match_id: match.id,
@@ -455,6 +456,22 @@ export const simulateMatchResults = async (weekNumber?: number): Promise<Operati
             opponent_points: awayPoints,
             nine_played: nineHoles,
             tee_id: homeTee.id
+          });
+          
+          // Add record for the away player too (previously missing)
+          playerMatches.push({
+            id: uuidv4(),
+            match_id: match.id,
+            player_id: awayPlayer.player_id,
+            opponent_id: homePlayer.player_id,
+            points: awayPoints,
+            gross_score: awayGrossScore,
+            net_score: awayNetScore,
+            opponent_gross_score: homeGrossScore,
+            opponent_net_score: homeNetScore,
+            opponent_points: homePoints,
+            nine_played: nineHoles,
+            tee_id: awayTee.id
           });
         }
         // Insert player matches in batches

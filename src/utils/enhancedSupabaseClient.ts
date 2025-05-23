@@ -1,5 +1,4 @@
 import { supabase } from './supabaseClient';
-import { PostgrestFilterBuilder } from '@supabase/postgrest-js';
 
 /**
  * Enhanced Supabase client with automatic fixes for common issues
@@ -8,39 +7,61 @@ import { PostgrestFilterBuilder } from '@supabase/postgrest-js';
  */
 
 // List of tables that experience 406 errors when select() is called with specific fields
-const PROBLEMATIC_TABLES = ['team_players'];
+const PROBLEMATIC_TABLES = ['team_players', 'player_statistics_base', 'admins'];
 
 // Enhanced query function
 export const query = {
   /**
    * Create a fixed query for a table that prevents 406 errors
    * @param tableName The table to query
-   * @returns A query builder with fixed select method
+   * @returns A query builder with fixed methods to prevent 406 errors
    */
   from: (tableName: string) => {
-    const originalBuilder = supabase.from(tableName);
+    // Start with the base query from supabase
+    const baseQuery = supabase.from(tableName);
     
-    // If this is a problematic table, enhance its select method
+    // If this is a problematic table, add custom behavior
     if (PROBLEMATIC_TABLES.includes(tableName)) {
-      // Create a proxy to intercept the select method
+      // Return a modified object with our own implementations
       return {
-        ...originalBuilder,
+        // Start with the base query for methods we don't override
+        ...baseQuery,
         
-        // Override select to always use * for problematic tables
-        select: (columns: string | undefined) => {
+        // Always use select(*) for these tables
+        select: (columns?: string) => {
           console.log(`[Enhanced Supabase Client] Using select('*') for ${tableName} to prevent 406 errors`);
-          return originalBuilder.select('*');
+          const result = baseQuery.select('*');
+          return result;
         },
         
-        // Add other methods that might need enhancement in the future
+        // Handle single() specially to ensure it uses select(*)
         single: () => {
-          return originalBuilder.select('*').single();
+          console.log(`[Enhanced Supabase Client] Using select('*').single() for ${tableName} to prevent 406 errors`);
+          return baseQuery.select('*').single();
+        },
+        
+        // Override eq to ensure it works with select(*)
+        eq: (column: string, value: any) => {
+          console.log(`[Enhanced Supabase Client] Using select('*').eq() for ${tableName} to prevent 406 errors`);
+          return baseQuery.select('*').eq(column, value);
+        },
+        
+        // Override order to ensure it works with select(*)
+        order: (column: string, options?: { ascending?: boolean }) => {
+          console.log(`[Enhanced Supabase Client] Using select('*').order() for ${tableName} to prevent 406 errors`);
+          return baseQuery.select('*').order(column, options);
+        },
+        
+        // Override in to ensure it works with select(*)
+        in: (column: string, values: any[]) => {
+          console.log(`[Enhanced Supabase Client] Using select('*').in() for ${tableName} to prevent 406 errors`);
+          return baseQuery.select('*').in(column, values);
         }
       };
     }
     
-    // Otherwise return the original builder
-    return originalBuilder;
+    // For non-problematic tables, return the original builder
+    return baseQuery;
   }
 };
 

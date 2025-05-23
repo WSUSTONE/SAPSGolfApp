@@ -56,28 +56,31 @@ import {
  */
 
 // Legacy wrapper for generateTeams
-export const generateTeams = async (teamCount: number, autoGeneratePlayers: boolean = false): Promise<OperationResult> => {
-  console.log(`Legacy generateTeams called with teamCount=${teamCount}, autoGeneratePlayers=${autoGeneratePlayers}`);
+export const generateTeams = async (teamCount: number, _unused: boolean = false, seasonId?: string): Promise<OperationResult> => {
+  console.log(`Legacy generateTeams called with teamCount=${teamCount}, seasonId=${seasonId || 'not provided'}`);
   try {
-    // Create a new season
-    const season = await createSeasonModule();
-    console.log(`Created new season with ID: ${season.id}`);
+    if (!seasonId) {
+      throw new Error('Season ID is required. Please select a season first.');
+    }
+    
+    // Get the existing season
+    const { data: season, error } = await supabase
+      .from('seasons')
+      .select('*')
+      .eq('id', seasonId)
+      .single();
+      
+    if (error) throw new Error(`Failed to find season with ID ${seasonId}: ${error.message}`);
+    if (!season) throw new Error(`Season with ID ${seasonId} not found`);
+    
+    console.log(`Using existing season: ${season.name} (ID: ${season.id})`);
 
     // Generate teams
     const teams = await createTeamsModule(season.id, teamCount);
     console.log(`Created ${teams.length} teams`);
 
-    if (autoGeneratePlayers) {
-      // Generate players (6 per team by default)
-      const playerCount = teamCount * 6;
-      console.log(`Auto-generating ${playerCount} players`);
-      const players = generatePlayersModule(playerCount);
-      const createdPlayers = await createPlayersModule(playerCount);
-
-      // Assign players to teams
-      await assignPlayersToTeamsModule(teams, createdPlayers, 6);
-      console.log('Players assigned to teams successfully');
-    }
+    // Note: Auto-generate players functionality has been removed
+    // Users should generate players separately using the generateTestPlayers function
 
     // Create matches based on teams
     const matches = await createMatchesModule(season, teams);
@@ -85,7 +88,7 @@ export const generateTeams = async (teamCount: number, autoGeneratePlayers: bool
 
     return { 
       success: true, 
-      message: `Generated ${teamCount} teams with ${autoGeneratePlayers ? 'auto-generated players' : 'no players'} successfully`,
+      message: `Generated ${teamCount} teams successfully. Use 'Generate Players' and assign them manually.`,
       data: { season, teams }
     };
   } catch (error) {
@@ -109,8 +112,11 @@ export const createTeams = async (seasonId: string, count: number): Promise<Team
 };
 
 // Legacy wrapper for createTeamsOnly
-export const createTeamsOnly = async (teamCount: number): Promise<OperationResult> => {
-  return await createTeamsOnlyModule(teamCount);
+export const createTeamsOnly = async (teamCount: number, seasonId: string): Promise<OperationResult> => {
+  if (!seasonId) {
+    throw new Error('Season ID is required. Please select a season first.');
+  }
+  return await createTeamsOnlyModule(teamCount, seasonId);
 };
 
 // Legacy wrapper for assignPlayersToTeams
@@ -151,12 +157,24 @@ export const simulateMatchResults = async (weekNumber?: number): Promise<Operati
 };
 
 // Legacy function for backward compatibility
-export const generateTestData = async (): Promise<OperationResult> => {
+export const generateTestData = async (seasonId: string): Promise<OperationResult> => {
   console.log('Starting legacy test data generation...');
   try {
-    // Create a season
-    const season = await createSeason();
-    console.log(`Created season: ${season.name}`);
+    if (!seasonId) {
+      throw new Error('Season ID is required. Please select a season first.');
+    }
+    
+    // Get the existing season
+    const { data: season, error: seasonError } = await supabase
+      .from('seasons')
+      .select('*')
+      .eq('id', seasonId)
+      .single();
+      
+    if (seasonError) throw new Error(`Failed to find season with ID ${seasonId}: ${seasonError.message}`);
+    if (!season) throw new Error(`Season with ID ${seasonId} not found`);
+    
+    console.log(`Using existing season: ${season.name} (ID: ${season.id})`);
     
     // Create 6 teams
     const teams = await createTeams(season.id, 6);

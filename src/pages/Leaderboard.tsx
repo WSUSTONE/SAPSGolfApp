@@ -5,6 +5,7 @@ import {
   Paper,
   Tabs,
   Tab,
+  Button,
   Table,
   TableBody,
   TableCell,
@@ -33,7 +34,7 @@ import {
   Sort as SortIcon
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '../utils/supabaseClient';
+import { supabase, query } from '../utils/enhancedSupabaseClient';
 import { useAuth } from '../contexts/AuthContext';
 
 interface TabPanelProps {
@@ -71,6 +72,8 @@ const Leaderboard = () => {
   const [teamStats, setTeamStats] = useState<any[]>([]);
   const [currentSeason, setCurrentSeason] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [allSeasons, setAllSeasons] = useState<any[]>([]);
+  const [selectedSeasonId, setSelectedSeasonId] = useState<string | null>(null);
   const [sortConfig, setSortConfig] = useState<{
     key: string;
     direction: 'ascending' | 'descending';
@@ -82,9 +85,19 @@ const Leaderboard = () => {
   // New sorting view option state
   const [viewOption, setViewOption] = useState<'individual' | 'team' | 'teamRank'>('individual');
   const [teams, setTeams] = useState<any[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
+  };
+
+  const handleSeasonChange = (event: React.ChangeEvent<{ value: unknown }>) => {
+    const seasonId = event.target.value as string;
+    setSelectedSeasonId(seasonId);
+    const selected = allSeasons.find(season => season.id === seasonId);
+    if (selected) {
+      setCurrentSeason(selected);
+    }
   };
 
   const requestSort = (key: string) => {
@@ -94,43 +107,117 @@ const Leaderboard = () => {
     }
     setSortConfig({ key, direction });
   };
+  
+  // Fetch all available seasons
+  const fetchAllSeasons = async () => {
+    try {
+      setLoading(true);
+      const { data: seasons, error } = await supabase
+        .from('seasons')
+        .select('*')
+        .order('created_at', { ascending: false });
+        
+      if (error) throw error;
+      
+      const seasonsArray = seasons || [];
+      setAllSeasons(seasonsArray);
+      
+      // Set selected season to active one or the first in the list
+      const activeSeason = seasonsArray.find(season => season.is_active);
+      if (activeSeason) {
+        setSelectedSeasonId(activeSeason.id);
+      } else if (seasonsArray.length > 0) {
+        setSelectedSeasonId(seasonsArray[0].id);
+      } else {
+        // No seasons available
+        setSelectedSeasonId(null);
+        setCurrentSeason(null);
+        setLoading(false); // Ensure loading is set to false when no seasons
+      }
+    } catch (error) {
+      console.error('Error fetching seasons:', error);
+      setLoading(false); // Ensure loading is set to false on error
+    }
+  };
+
+  // Fetch all seasons when component mounts
+  // Check if user is an admin
+  useEffect(() => {
+    const checkIfAdmin = async () => {
+      // Just assume not admin for now to bypass the 406 error
+      // If this is needed in the future, we'll need a different approach
+      setIsAdmin(false);
+
+      // Don't try to query the admins table at all
+      /*
+      if (user) {
+        try {
+          // Check if the player is in the admins table - direct query to avoid enhanced client issues
+          const { data, error } = await supabase.rpc('is_user_admin', {
+            user_id: user.id
+          });
+          
+          // User is admin if true was returned
+          setIsAdmin(!!data);
+        } catch (error) {
+          console.log('Could not determine admin status, assuming not admin');
+          setIsAdmin(false);
+        }
+      }
+      */
+    };
+    
+    checkIfAdmin();
+  }, [user]);
 
   useEffect(() => {
-    const fetchLeaderboardData = async () => {
-      try {
-        // Get current active season
-        const { data: seasonsData, error: seasonsError } = await supabase
-          .from('seasons')
-          .select('*')
-          .eq('is_active', true)
-          .single();
-        
-        if (seasonsError && seasonsError.code !== 'PGRST116') throw seasonsError;
-        
-        const seasonData = seasonsData || {
-          id: 'default',
-          name: 'Current Season',
-          is_active: true
-        };
-        
-        setCurrentSeason(seasonData);
+    fetchAllSeasons();
+  }, []);
 
-        // Fetch all teams
-        const { data: allTeams, error: teamsError } = await supabase
-          .from('teams')
-          .select('*');
-          
-        if (teamsError) throw teamsError;
+  // Fetch leaderboard data when selected season changes
+  useEffect(() => {
+    if (selectedSeasonId) {
+      fetchLeaderboardData();
+    }
+  }, [selectedSeasonId]);
+
+  const fetchLeaderboardData = async () => {
+    if (!selectedSeasonId) {
+      // If no season is selected, make sure loading is set to false
+      setLoading(false);
+      return;
+    }
+    
+    try {
+      setLoading(true);
+      
+      // Get season details
+      const { data: seasonData, error: seasonError } = await supabase
+        .from('seasons')
+        .select('*')
+        .eq('id', selectedSeasonId)
+        .single();
+      
+      if (seasonError) throw seasonError;
+      
+      setCurrentSeason(seasonData);
+
+      // Fetch all teams
+      const { data: allTeams, error: teamsError } = await supabase
+        .from('teams')
+        .select('*');
         
-        // Get all team_players to map players to teams
-        const { data: teamPlayersData, error: teamPlayersError } = await supabase
-          .from('team_players')
-          .select('*');
-          
-        if (teamPlayersError) throw teamPlayersError;
+      if (teamsError) throw teamsError;
+      
+      // Get all team_players to map players to teams
+      const { data: teamPlayersData, error: teamPlayersError } = await supabase
+        .from('team_players')
+        .select('*');
         
-        // Store teams for later use in filtering and sorting
-        setTeams(allTeams || []);
+      if (teamPlayersError) throw teamPlayersError;
+      
+      // Store teams for later use in filtering and sorting
+      setTeams(allTeams || []);
 
         if (seasonData) {
           // Fetch matches for the current season
@@ -172,20 +259,178 @@ const Leaderboard = () => {
             }
           }
           
-          // Fetch player statistics from the player_statistics table
-          const { data: playerStats, error: playerStatsError } = await supabase
-            .from('player_statistics')
-            .select('*')
-            .order('rank', { ascending: true });
-            
-          if (playerStatsError) {
-            console.error('Error fetching player statistics:', playerStatsError);
-            throw playerStatsError;
+          // First, get all matches for the current season
+          const { data: seasonMatches, error: seasonMatchesError } = await supabase
+            .from('matches')
+            .select('id')
+            .eq('season_id', seasonData.id);
+          
+          if (seasonMatchesError) {
+            console.error('Error fetching season matches:', seasonMatchesError);
+            throw seasonMatchesError;
           }
           
-          if (playerStats && playerStats.length > 0) {
+          // Get players who participated in these matches
+          let seasonPlayerIds: string[] = [];
+          
+          if (seasonMatches && seasonMatches.length > 0) {
+            const matchIds = seasonMatches.map(match => match.id);
+            
+            const { data: matchPlayers, error: matchPlayersError } = await supabase
+              .from('player_matches')
+              .select('player_id')
+              .in('match_id', matchIds);
+            
+            if (matchPlayersError) {
+              console.error('Error fetching match players:', matchPlayersError);
+              throw matchPlayersError;
+            }
+            
+            // Extract unique player IDs
+            seasonPlayerIds = matchPlayers ? [...new Set(matchPlayers.map(p => p.player_id))] : [];
+          }
+          
+          // Check which statistics table exists first to avoid 406 errors
+          let useBaseTable = false;
+          let playerStats: any[] = [];
+          
+          try {
+            // Use the enhanced query object to prevent 406 errors
+            const { count, error } = await query
+              .from('player_statistics_base')
+              .select('*', { count: 'exact', head: true });
+              
+            // If no error, table exists
+            if (!error) {
+              useBaseTable = true;
+              // Also use the enhanced query object for this query
+              const { data, error: statsError } = await query
+                .from('player_statistics_base')
+                .select('*')
+                .order('rank', { ascending: true });
+                
+              if (statsError) {
+                console.error('Error fetching from player_statistics_base:', statsError);
+                throw statsError;
+              }
+              playerStats = data || [];
+            }
+          } catch (err) {
+            console.log('player_statistics_base table not found, using player_statistics');
+            useBaseTable = false;
+          }
+          
+          // If base table doesn't exist or returned an error, use player_statistics
+          if (!useBaseTable) {
+            try {
+              const { data, error: statsError } = await supabase
+                .from('player_statistics')
+                .select('*')
+                .order('rank', { ascending: true });
+                
+              if (statsError) {
+                console.error('Error fetching player statistics:', statsError);
+                throw statsError;
+              }
+              playerStats = data || [];
+            } catch (err) {
+              console.error('Error fetching from both statistics tables:', err);
+              throw err;
+            }
+          }
+          
+          // Add debugging to see what data we have
+          console.log('All player stats:', playerStats?.length || 0, 'records');
+          console.log('Season player IDs:', seasonPlayerIds?.length || 0, 'players');
+          
+          // If we have no player stats but have match data, let's generate statistics directly
+          if (playerStats.length === 0 && seasonPlayerIds.length > 0 && matchResults.length > 0) {
+            console.log('No player statistics found but match data exists. Generating statistics from match data...');
+            
+            // Create a map to aggregate stats by player
+            const playerStatsMap = new Map();
+            
+            // Process all match results
+            matchResults.forEach(result => {
+              const playerId = result.player_id;
+              
+              // Initialize player stats if not already done
+              if (!playerStatsMap.has(playerId)) {
+                playerStatsMap.set(playerId, {
+                  player_id: playerId,
+                  total_points: 0,
+                  matches_played: 0,
+                  average_points: 0,
+                  average_gross_score: 0,
+                  average_net_score: 0,
+                  gross_scores: [],
+                  net_scores: []
+                });
+              }
+              
+              // Update player stats
+              const stats = playerStatsMap.get(playerId);
+              stats.total_points += (result.points || 0);
+              stats.matches_played += 1;
+              if (result.gross_score) stats.gross_scores.push(result.gross_score);
+              if (result.net_score) stats.net_scores.push(result.net_score);
+            });
+            
+            // Calculate averages and create final stats array
+            playerStats = Array.from(playerStatsMap.values()).map(stats => {
+              // Calculate averages
+              const avgGross = stats.gross_scores.length > 0 
+                ? stats.gross_scores.reduce((a, b) => a + b, 0) / stats.gross_scores.length 
+                : 0;
+              const avgNet = stats.net_scores.length > 0 
+                ? stats.net_scores.reduce((a, b) => a + b, 0) / stats.net_scores.length 
+                : 0;
+              
+              return {
+                player_id: stats.player_id,
+                total_points: stats.total_points,
+                matches_played: stats.matches_played,
+                average_points: stats.matches_played > 0 ? stats.total_points / stats.matches_played : 0,
+                average_gross_score: avgGross,
+                average_net_score: avgNet,
+                rank: 0 // Will calculate ranks after sorting
+              };
+            });
+            
+            // Sort by total points and assign ranks
+            playerStats.sort((a, b) => b.total_points - a.total_points);
+            playerStats.forEach((player, index) => {
+              player.rank = index + 1;
+            });
+            
+            console.log(`Generated statistics for ${playerStats.length} players from match data`);
+          }
+          
+          // Filter player stats, but be more lenient for debugging
+          let filteredPlayerStats = playerStats || [];
+          
+          // Only filter by season if we actually have match data
+          if (seasonPlayerIds.length > 0 && filteredPlayerStats.length > 0) {
+            console.log('Filtering players by season participants');
+            // Show the filtering in progress
+            const beforeCount = filteredPlayerStats.length;
+            filteredPlayerStats = filteredPlayerStats.filter(stat => 
+              seasonPlayerIds.includes(stat.player_id)
+            );
+            console.log(`Filtered from ${beforeCount} to ${filteredPlayerStats.length} players`);
+          } else {
+            console.log('No season player IDs found or no player stats, showing all player stats');
+          }
+          
+          // If filtering removed all players, revert to showing all for now
+          if (filteredPlayerStats.length === 0 && playerStats.length > 0) {
+            console.log('WARNING: Filtering removed all players. Showing all players instead.');
+            filteredPlayerStats = playerStats;
+          }
+          
+          if (filteredPlayerStats.length > 0) {
             // Get player details for the statistics
-            const playerIds = playerStats.map(stat => stat.player_id);
+            const playerIds = filteredPlayerStats.map(stat => stat.player_id);
             
             // Fetch player details
             const { data: playersData, error: playersError } = await supabase
@@ -196,7 +441,7 @@ const Leaderboard = () => {
             if (playersError) throw playersError;
             
             // Combine player details with statistics and add team information
-            const playerStatsWithDetails = playerStats.map(stat => {
+            const playerStatsWithDetails = filteredPlayerStats.map(stat => {
               const player = playersData?.find(p => p.id === stat.player_id);
               
               // Find team information for this player
@@ -211,7 +456,16 @@ const Leaderboard = () => {
               };
             });
             
-            setPlayerStats(playerStatsWithDetails);
+            // Re-rank players after filtering
+            // This ensures ranks are sequential and reflect the current season standings
+            const rankedStats = playerStatsWithDetails
+              .sort((a, b) => (b.total_points || 0) - (a.total_points || 0))
+              .map((stat, index) => ({
+                ...stat,
+                rank: index + 1  // Update rank based on the sorted order
+              }));
+              
+            setPlayerStats(rankedStats);
           } else {
             setPlayerStats([]);
           }
@@ -286,9 +540,6 @@ const Leaderboard = () => {
         setLoading(false);
       }
     };
-
-    fetchLeaderboardData();
-  }, []);
 
   const filterData = (data: any[], type: 'player' | 'team') => {
     if (!searchQuery) return data;
@@ -441,9 +692,29 @@ const Leaderboard = () => {
 
   return (
     <Box>
-      <Typography variant="h4" gutterBottom>
-        Leaderboard
-      </Typography>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+        <Typography variant="h4" gutterBottom>
+          Leaderboard
+        </Typography>
+        
+        <FormControl sx={{ minWidth: 200 }}>
+          <InputLabel id="season-select-label">Season</InputLabel>
+          <Select
+            labelId="season-select-label"
+            id="season-select"
+            value={selectedSeasonId || ''}
+            label="Season"
+            onChange={handleSeasonChange as any}
+            size="small"
+          >
+            {allSeasons.map(season => (
+              <MenuItem key={season.id} value={season.id}>
+                {season.name} {season.is_active && '(Active)'}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      </Box>
       
       {currentSeason ? (
         <>
@@ -726,9 +997,19 @@ const Leaderboard = () => {
         </>
       ) : (
         <Box textAlign="center" p={3}>
-          <Typography variant="body1">
-            No active season found
+          <Typography variant="body1" gutterBottom>
+            {allSeasons.length > 0 ? 'No active season found' : 'No seasons available'}
           </Typography>
+          {allSeasons.length === 0 && isAdmin && (
+            <Button 
+              variant="contained" 
+              color="primary" 
+              onClick={() => navigate('/admin')}
+              sx={{ mt: 2 }}
+            >
+              Create a Season
+            </Button>
+          )}
         </Box>
       )}
     </Box>

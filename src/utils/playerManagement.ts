@@ -12,7 +12,7 @@ export const generateRandomPlayers = (count: number): Player[] => {
   for (let i = 0; i < count; i++) {
     const firstName = firstNames[Math.floor(Math.random() * firstNames.length)];
     const lastName = lastNames[Math.floor(Math.random() * lastNames.length)];
-    const name = `${firstName} ${lastName} [test]`;
+    const name = `[test] ${firstName} ${lastName}`;
     const email = `${firstName.toLowerCase()}.${lastName.toLowerCase()}${randomIndex(1, 999)}@example.com`;
     const index = parseFloat((Math.random() * 30).toFixed(1)); // Golf handicap index 0-30
     
