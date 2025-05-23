@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "SAPS Golf",
+    "slug": "saps-golf-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.wsustone.sapsgolf"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "package": "com.wsustone.sapsgolf"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "owner": "wsustone",
+    "extra": {
+      "eas": {
+        "projectId": "3ef19d9a-957f-4375-9f1c-11b2a646b0e9"
+      }
+    }
+  }
+}

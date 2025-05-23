@@ -8,8 +8,7 @@
     "build": "tsc",
     "watch": "tsc -w",
     "lint": "eslint 'src/**/*.{js,jsx,ts,tsx}'",
-    "type-check": "tsc --noEmit",
-    "prepare": "husky install"
+    "type-check": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^20.11.19",

@@ -38,7 +38,17 @@ interface Course {
 interface Match {
   id: string;
   date: string;
-  course: Course;
+  tee_time?: string;
+  course_id?: string;
+  course?: Course;
+  home_team_id: string;
+  away_team_id: string;
+  home_team?: Team;
+  away_team?: Team;
+  home_team_score?: number;
+  away_team_score?: number;
+  status: 'scheduled' | 'in_progress' | 'completed';
+  week_number?: number;
 }
 
 interface PlayerMatch {

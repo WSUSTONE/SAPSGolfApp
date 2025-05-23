@@ -20,6 +20,8 @@ import {
 import HoleScoreInput from '../../components/scoring/HoleScoreInput';
 import ScoreHeader from '../../components/scoring/ScoreHeader';
 import { supabase } from '../../services/supabase';
+import { useNetworkStatus } from '../../services/networkService';
+import { savePendingScores, loadPendingScores, removePendingScores, PendingScore } from '../../services/offlineStorage';
 
 interface PlayerMatchInfo {
   id: string;
@@ -58,6 +60,8 @@ const ScorecardScreen = () => {
   const [players, setPlayers] = useState<PlayerMatchInfo[]>([]);
   const [holes, setHoles] = useState<HoleInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [pendingScores, setPendingScores] = useState<PendingScore[]>([]);
+  const { isOnline } = useNetworkStatus();
   
   // Determine which 9 holes we're playing (front or back)
   const ninePlayed = players.find(p => p.player_id === playerId)?.nine_played || 'front';
@@ -66,6 +70,72 @@ const ScorecardScreen = () => {
   // Get hole info for the current hole
   const currentHoleInfo = holes.find(h => h.number === currentHole + holeNumberOffset);
   
+  // Load pending scores from local storage
+  useEffect(() => {
+    const loadOfflineScores = async () => {
+      try {
+        const scores = await loadPendingScores(matchId);
+        setPendingScores(scores);
+      } catch (error) {
+        console.error('Error loading offline scores:', error);
+      }
+    };
+    
+    loadOfflineScores();
+  }, [matchId]);
+
+  // Sync pending scores when back online
+  useEffect(() => {
+    if (isOnline && pendingScores.length > 0) {
+      syncPendingScores();
+    }
+  }, [isOnline, pendingScores]);
+
+  // Sync pending scores with the server
+  const syncPendingScores = async () => {
+    if (!isOnline || pendingScores.length === 0) return;
+    
+    try {
+      setSaving(true);
+      
+      // Group by match ID to handle multiple matches
+      const scoresByMatch = pendingScores.reduce((acc, score) => {
+        if (!acc[score.match_id]) {
+          acc[score.match_id] = [];
+        }
+        acc[score.match_id].push({
+          player_id: score.player_id,
+          hole_number: score.hole_number,
+          score: score.score
+        });
+        return acc;
+      }, {} as Record<string, { player_id: string, hole_number: number, score: number }[]>);
+      
+      // Submit scores for each match
+      for (const [matchId, scores] of Object.entries(scoresByMatch)) {
+        const { error } = await supabase
+          .from('scores')
+          .upsert(scores.map(s => ({
+            ...s,
+            match_id: matchId
+          })), { onConflict: 'match_id,player_id,hole_number' });
+        
+        if (error) throw error;
+      }
+      
+      // Clear pending scores
+      await removePendingScores(matchId);
+      setPendingScores([]);
+      
+      Alert.alert('Sync Complete', 'Your offline scores have been synced successfully.');
+    } catch (error) {
+      console.error('Error syncing scores:', error);
+      Alert.alert('Sync Failed', 'Unable to sync your offline scores. Please try again later.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   // Load match and hole data
   const loadMatchData = async () => {
     try {
@@ -171,33 +241,51 @@ const ScorecardScreen = () => {
       
       const holeNumber = currentHole + holeNumberOffset;
       
-      // Check if score already exists
-      const existingScore = scores.find(
-        s => s.player_id === playerId && s.hole_number === holeNumber
-      );
-      
-      if (existingScore) {
-        // Update existing score
-        const { error } = await supabase
+      if (isOnline) {
+        // Save to Supabase when online
+        const { error: saveError } = await supabase
           .from('scores')
-          .update({ score })
-          .eq('match_id', matchId)
-          .eq('player_id', playerId)
-          .eq('hole_number', holeNumber);
-          
-        if (error) throw error;
-      } else {
-        // Insert new score
-        const { error } = await supabase
-          .from('scores')
-          .insert({
+          .upsert({
             match_id: matchId,
             player_id: playerId,
             hole_number: holeNumber,
             score
-          });
-          
-        if (error) throw error;
+          }, { onConflict: 'match_id,player_id,hole_number' });
+        
+        if (saveError) throw saveError;
+        
+        // Remove from pending if it was there
+        const updatedPendingScores = pendingScores.filter(
+          s => !(s.player_id === playerId && s.hole_number === holeNumber)
+        );
+        
+        if (updatedPendingScores.length !== pendingScores.length) {
+          setPendingScores(updatedPendingScores);
+          await savePendingScores(matchId, updatedPendingScores);
+        }
+      } else {
+        // Save locally when offline
+        const newPendingScore: PendingScore = {
+          match_id: matchId,
+          player_id: playerId,
+          hole_number: holeNumber,
+          score,
+          timestamp: Date.now()
+        };
+        
+        // Update pending scores
+        const updatedPendingScores = [
+          ...pendingScores.filter(s => !(s.player_id === playerId && s.hole_number === holeNumber)),
+          newPendingScore
+        ];
+        
+        setPendingScores(updatedPendingScores);
+        await savePendingScores(matchId, updatedPendingScores);
+        
+        Alert.alert(
+          'Offline Mode', 
+          'Score saved locally and will sync when you reconnect to the internet.'
+        );
       }
       
       // Update local state
@@ -218,7 +306,7 @@ const ScorecardScreen = () => {
       
     } catch (error) {
       console.error('Error saving score:', error);
-      Alert.alert('Error', 'Failed to save score. Please try again.');
+      setError('Failed to save score. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -417,8 +505,17 @@ const ScorecardScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 16,
     backgroundColor: '#f5f5f5',
+  },
+  offlineBanner: {
+    backgroundColor: '#ff9800',
+    padding: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  offlineText: {
+    color: 'white',
+    fontWeight: 'bold',
   },
   centered: {
     flex: 1,

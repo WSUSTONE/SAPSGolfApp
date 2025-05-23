@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { ActivityIndicator, Card, Text, Button, Divider, useTheme } from 'react-native-paper';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { getMatchDetails } from '../../services/api';
@@ -52,13 +52,13 @@ export default function MatchDetailScreen() {
     );
   }
 
-  const homeTeamPlayers = match.player_matches?.filter(
+  const homeTeamPlayers = (match.player_matches?.filter(
     (pm) => pm.team_id === match.home_team_id
-  ) || [];
+  ) || []).sort((a, b) => (a.rank || 0) - (b.rank || 0));
 
-  const awayTeamPlayers = match.player_matches?.filter(
+  const awayTeamPlayers = (match.player_matches?.filter(
     (pm) => pm.team_id === match.away_team_id
-  ) || [];
+  ) || []).sort((a, b) => (a.rank || 0) - (b.rank || 0));
 
   return (
     <ScrollView 
