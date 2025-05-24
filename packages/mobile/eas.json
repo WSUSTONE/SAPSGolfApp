@@ -3,11 +3,6 @@
     "version": ">= 5.0.0"
   },
   "build": {
-    "_internal": {
-      "android": {
-        "buildCommand": "cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a"
-      }
-    },
     "development": {
       "developmentClient": true,
       "distribution": "internal",
