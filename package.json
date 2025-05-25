@@ -26,11 +26,19 @@
   },
   "packageManager": "npm@9.6.7",
   "overrides": {
-    "react": "19.1.0",
-    "react-dom": "19.1.0",
-    "@types/react": "19.1.0",
-    "react-test-renderer": "19.1.0",
-    "react-native-renderer": "19.1.0",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "@types/react": "19.0.0",
+    "react-test-renderer": "19.0.0",
+    "react-native-renderer": "19.0.0",
+    "@emotion/react": { "react": "19.0.0" },
+    "@mui/material": { "react": "19.0.0" },
+    "@mui/system": { "react": "19.0.0" },
+    "@react-navigation/bottom-tabs": { "react": "19.0.0" },
+    "@react-navigation/native": { "react": "19.0.0" },
+    "@react-navigation/native-stack": { "react": "19.0.0" },
+    "@react-navigation/stack": { "react": "19.0.0" },
+    "expo": { "react": "19.0.0" },
     "metro": "0.82.0",
     "metro-config": "0.82.0",
     "metro-core": "0.82.0",
@@ -39,8 +47,12 @@
     "metro-transform-worker": "0.82.0"
   },
   "resolutions": {
-    "react": "19.1.0",
-    "react-dom": "19.1.0",
-    "react-native-renderer": "19.1.0"
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "react-native-renderer": "19.0.0",
+    "@types/react": "19.0.0"
+  },
+  "dependencies": {
+    "react-native": "^0.79.2"
   }
 }
