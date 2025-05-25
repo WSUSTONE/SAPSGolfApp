@@ -1,4 +1,5 @@
-import React from 'react';
+// Import our React resolver that ensures consistent version 19.0.0
+import React from '../react-resolver';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Provider as PaperProvider } from 'react-native-paper';
 import { NavigationContainer } from '@react-navigation/native';

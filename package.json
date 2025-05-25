@@ -26,11 +26,21 @@
   },
   "packageManager": "npm@9.6.7",
   "overrides": {
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "@types/react": "19.1.0",
+    "react-test-renderer": "19.1.0",
+    "react-native-renderer": "19.1.0",
     "metro": "0.82.0",
     "metro-config": "0.82.0",
     "metro-core": "0.82.0",
     "metro-resolver": "0.82.0",
     "metro-runtime": "0.82.0",
     "metro-transform-worker": "0.82.0"
+  },
+  "resolutions": {
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "react-native-renderer": "19.1.0"
   }
 }

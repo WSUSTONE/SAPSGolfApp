@@ -1,7 +1,12 @@
 // Core types
 export * from './player';
 export * from './team';
-export * from './match';
+
+// Rename the TeamMatch from match.ts to avoid conflict with team.ts
+import { TeamMatch as MatchTeamMatch, Match, HoleScore, MatchWithDetails } from './match';
+export { Match, HoleScore, MatchWithDetails };
+export { MatchTeamMatch }; // Export with a different name
+
 export * from './tournament';
 export * from './course';
 

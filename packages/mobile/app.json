@@ -18,6 +18,9 @@
     },
     "updates": {
       "url": "https://u.expo.dev/3ef19d9a-957f-4375-9f1c-11b2a646b0e9"
+    },
+    "android": {
+      "package": "com.wsustone.sapsgolfapp"
     }
   }
 }
