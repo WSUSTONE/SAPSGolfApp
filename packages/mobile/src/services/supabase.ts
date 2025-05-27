@@ -14,11 +14,3 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     detectSessionInUrl: Platform.OS !== 'web',
   },
 });
-
-export type Database = {
-  // Define your database types here
-  // This will provide TypeScript support for your database tables
-};
-
-export type Tables = Database['public']['Tables'];
-export type Enums = Database['public']['Enums'];

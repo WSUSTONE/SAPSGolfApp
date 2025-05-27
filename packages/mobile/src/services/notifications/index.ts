@@ -3,8 +3,7 @@
 
 import { Platform } from 'react-native';
 import { supabase } from '../supabase';
-import { Match } from '../../types';
-
+import { Match } from '@saps-golf/shared';
 // Mock function to register for push notifications
 export async function registerForPushNotifications() {
   // In a real implementation, this would:

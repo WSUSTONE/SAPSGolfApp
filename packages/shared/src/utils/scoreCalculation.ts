@@ -98,8 +98,8 @@ export function calculateTotalPoints(
   // Tie
   if (player1TotalNet === player2TotalNet) {
     return {
-      player1Points: holePointsSum.player1Points + 1.5,
-      player2Points: holePointsSum.player2Points + 1.5
+      player1Points: holePointsSum.player1Points + (player1TotalNet < player2TotalNet ? 3 : 0),
+      player2Points: holePointsSum.player2Points + (player2TotalNet < player1TotalNet ? 3 : 0)
     };
   }
 
@@ -116,4 +116,40 @@ export function calculateTotalPoints(
     player1Points: holePointsSum.player1Points,
     player2Points: holePointsSum.player2Points + 3
   };
+}
+
+/**
+ * Calculate gross score from hole scores
+ * @param holeScores Object containing hole number as key and score as value
+ * @returns Calculated gross score or null if no hole scores exist
+ */
+export function calculateGrossScore(holeScores: { [key: number]: number | null }): number | null {
+  const grossScore = Object.values(holeScores).reduce<number>(
+    (sum, holeScore) => sum + (typeof holeScore === 'number' ? holeScore : 0), 
+    0
+  );
+  
+  return grossScore > 0 ? grossScore : null;
+}
+
+/**
+ * Calculate net score based on gross score and handicap
+ * @param grossScore Player's gross score
+ * @param handicap Player's handicap
+ * @param courseSlopeAdjustment Optional course slope adjustment (default: 0.9)
+ * @returns Calculated net score
+ */
+export function calculateTournamentNetScore(
+  grossScore: number | null, 
+  handicap: number | null | undefined, 
+  courseSlopeAdjustment: number = 0.9
+): number | null {
+  if (!grossScore || grossScore <= 0) return null;
+  if (handicap === null || handicap === undefined) return grossScore;
+  
+  // Calculate course handicap (could be more complex based on course slope)
+  const courseHandicap = Math.round(handicap * courseSlopeAdjustment);
+  
+  // Calculate net score
+  return grossScore - courseHandicap;
 }

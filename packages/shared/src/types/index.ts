@@ -1,12 +1,15 @@
 // Core types
 export * from './player';
-export * from './team';
 
-// Rename the TeamMatch from match.ts to avoid conflict with team.ts
-import { TeamMatch as MatchTeamMatch, Match, HoleScore, MatchWithDetails } from './match';
-export { Match, HoleScore, MatchWithDetails };
-export { MatchTeamMatch }; // Export with a different name
+// Team types - export specific types to avoid naming conflicts
+export type { Team, TeamMember, Season, TeamWithPlayers, TeamMatch } from './team';
 
+// Match and scoring types - export specific types to avoid naming conflicts
+export type { Match, HoleScore, MatchWithDetails, TeamMatchDetails } from './match';
+export type { Score, PlayerMatch, Hole, MatchScore } from './scoreTypes';
+export type { MatchResult } from './matchResult';
+
+// Tournament and course types
 export * from './tournament';
 export * from './course';
 

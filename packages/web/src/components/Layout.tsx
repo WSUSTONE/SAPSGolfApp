@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   AppBar, 
   Box, 
@@ -33,27 +33,34 @@ import {
   KeyboardArrowUp as ExpandLessIcon
 } from '@mui/icons-material';
 import WeatherBadge from './WeatherBadge';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { useTheme } from '../contexts/ThemeContext';
-import { supabase } from '../utils/supabaseClient';
+import { useTheme } from '../contexts/ThemeContext.tsx';
 import { checkAdminStatus } from '../utils/auth';
 
 const drawerWidth = 240;
 
-interface LayoutProps {
-  children: React.ReactNode;
-  window?: () => Window;
-}
-
-export default function Layout({ children, window }: LayoutProps) {
+const Layout = () => {
+  console.log('[LAYOUT] Mounting Layout component', { themeMode: null, isMobile: null });
+  
   const [isAdmin, setIsAdmin] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
   const { user, signOut } = useAuth();
-  const { themeMode, toggleTheme } = useTheme();
+  const { themeMode, toggleTheme, breakpoints } = useTheme();
   const navigate = useNavigate();
-  const isMobile = useMediaQuery('(max-width:600px)');
+  const isMobile = useMediaQuery(breakpoints.down('sm'));
+
+  useEffect(() => {
+    console.log('[LAYOUT] Component mounted');
+  }, []);
+
+  useEffect(() => {
+    console.log('[LAYOUT] Layout component mounted');
+    return () => {
+      console.log('[LAYOUT] Layout component unmounted');
+    };
+  }, []);
 
   const handleDrawerToggle = () => {
     setMobileOpen(!mobileOpen);
@@ -109,7 +116,9 @@ export default function Layout({ children, window }: LayoutProps) {
       <List>
         {menuItems.map((item) => (
           <ListItem key={item.text} disablePadding component={Link} to={item.path}>
-            <ListItemButton>
+            <ListItemButton onClick={() => {
+              console.log(`[NAV] Menu item clicked: ${item.text}, path: ${item.path}`);
+            }}>
               <ListItemIcon>
                 {item.icon}
               </ListItemIcon>
@@ -164,8 +173,6 @@ export default function Layout({ children, window }: LayoutProps) {
     </div>
   );
 
-  const container = window !== undefined ? () => window().document.body : undefined;
-
   return (
     <Box sx={{ display: 'flex' }}>
       <CssBaseline />
@@ -189,19 +196,16 @@ export default function Layout({ children, window }: LayoutProps) {
           <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1 }}>
             SAPS Golf App
           </Typography>
-          
           {/* Theme toggle button */}
           <Tooltip title={`Switch to ${themeMode === 'light' ? 'dark' : 'light'} mode`}>
             <IconButton color="inherit" onClick={toggleTheme} sx={{ ml: 1 }}>
               {themeMode === 'light' ? <DarkModeIcon /> : <LightModeIcon />}
             </IconButton>
           </Tooltip>
-          
           {/* Weather badge in the AppBar */}
           <Box sx={{ display: 'flex', alignItems: 'center', mr: 2 }}>
             <WeatherBadge location="Portland, OR" />
           </Box>
-          
           {user ? (
             <Typography variant="body1" sx={{ mr: 2 }}>
               {user.email}
@@ -219,7 +223,6 @@ export default function Layout({ children, window }: LayoutProps) {
         aria-label="navigation menu"
       >
         <Drawer
-          container={container}
           variant="temporary"
           open={mobileOpen}
           onClose={handleDrawerToggle}
@@ -244,18 +247,12 @@ export default function Layout({ children, window }: LayoutProps) {
           {drawer}
         </Drawer>
       </Box>
-      <Box
-        component="main"
-        sx={{ 
-          flexGrow: 1, 
-          p: { xs: 2, sm: 3 },  // Smaller padding on mobile
-          width: { sm: `calc(100% - ${drawerWidth}px)` },
-          transition: 'all 0.3s' // Smooth transition for theme changes
-        }}
-      >
+      <Box component="main" sx={{ flexGrow: 1, p: 3 }}>
         <Toolbar />
-        {children}
+        <Outlet />
       </Box>
     </Box>
   );
-}
+};
+
+export default Layout;

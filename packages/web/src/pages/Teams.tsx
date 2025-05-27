@@ -31,7 +31,7 @@ import {
 import { useNavigate, useParams } from 'react-router-dom';
 import { query, supabase } from '../utils/enhancedSupabaseClient';
 import { useAuth } from '../contexts/AuthContext';
-import { Team, TeamMember } from '../types/team';
+import { Team, TeamMember } from '@saps-golf/shared';
 
 // Define the MatchResult interface to match our database schema
 interface MatchResult {

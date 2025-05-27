@@ -2,11 +2,11 @@ export interface Hole {
   number: number;
   par: number;
   yardage: number;
-  strokeIndex: number; // Also known as handicap
+  strokeIndex: number;
   tee?: string;
-  tee_id?: string; // Reference to the tee this hole data is for
-  course?: string; // Course name
-  course_id?: string; // Reference to the course
+  tee_id?: string;
+  course?: string;
+  course_id?: string;
   tee_info?: {
     id: string;
     name: string;
@@ -24,15 +24,15 @@ export interface PlayerMatch {
   rank: number;
   team_id: string;
   team_name: string;
-  nine_played?: 'front' | 'back'; // Which 9 holes the player is playing
-  tee_id?: string; // Reference to the tee this player is using
+  nine_played?: 'front' | 'back';
+  tee_id?: string;
   opponent_id?: string;
   points?: number;
   gross_score?: number;
   net_score?: number;
-  opponent_gross_score?: number; // Opponent's gross score
-  opponent_net_score?: number; // Opponent's net score
-  opponent_points?: number; // Opponent's points
+  opponent_gross_score?: number;
+  opponent_net_score?: number;
+  opponent_points?: number;
 }
 
 export interface Score {
@@ -49,7 +49,7 @@ export interface Score {
 
 export interface MatchScore {
   player_id: string;
-  gross_total: number;
-  net_total: number;
-  points_total: number;
+  gross_score: number;
+  net_score: number;
+  points: number;
 }

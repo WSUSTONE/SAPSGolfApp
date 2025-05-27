@@ -10,19 +10,16 @@ import {
   Button,
   CircularProgress
 } from '@mui/material';
+import { MatchData } from '@saps-golf/shared';
 
-interface UpcomingMatch {
-  id: string;
-  date: string;
-  course: string;
-  opponent_name: string;
+interface UpcomingMatch extends Pick<MatchData, 'id' | 'date' | 'course' | 'opponent_name'> {
   tee_time: string;
 }
 
 interface UpcomingMatchesProps {
   matches: UpcomingMatch[];
   isLoading: boolean;
-  playerId: string;
+  playerId?: string; // Made optional since it's not used
 }
 
 /**

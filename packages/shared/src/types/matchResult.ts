@@ -5,7 +5,7 @@ export interface MatchResult {
   gross_score: number;
   net_score: number;
   points: number;
-  nine_played: 'front' | 'back'; // Track which 9 holes are being played
+  nine_played: 'front' | 'back';
   created_at?: string;
   updated_at?: string;
 }

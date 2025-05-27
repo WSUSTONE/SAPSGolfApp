@@ -1,4 +1,4 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createSupabaseClient } from '@saps-golf/shared/services/supabase';
 
 // Add type declaration for import.meta.env
 declare global {
@@ -7,7 +7,7 @@ declare global {
   }
 }
 
-// Initialize the Supabase client
+// Get Supabase configuration from environment
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 
@@ -15,72 +15,9 @@ if (!supabaseUrl || !supabaseAnonKey) {
   console.error('Missing Supabase URL or anon key. Make sure to set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your .env.local file.');
 }
 
-export const supabase = createClient(
-  supabaseUrl || '',
-  supabaseAnonKey || '',
-  {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true
-    },
-    global: {
-      headers: {
-        // Ensure API version compatibility
-        'Accept': '*/*',  // Accept any content type
-        'Content-Type': 'application/json',
-        'X-Client-Info': 'supabase-js/2.8.0',  // Add client version info for better compatibility
-        'Prefer': 'return=minimal'  // Request minimal responses
-      }
-    }
-  }
-);
-
-/**
- * Sign in with email and password
- */
-export const signIn = async (email: string, password: string) => {
-  return await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
-};
-
-/**
- * Sign up with email and password
- */
-export const signUp = async (email: string, password: string) => {
-  return await supabase.auth.signUp({
-    email,
-    password,
-  });
-};
-
-/**
- * Sign out the current user
- */
-export const signOut = async () => {
-  return await supabase.auth.signOut();
-};
-
-/**
- * Get the current user
- */
-export const getCurrentUser = async () => {
-  const { data } = await supabase.auth.getUser();
-  return data.user;
-};
-
-/**
- * Get the current session
- */
-export const getSession = async () => {
-  const { data } = await supabase.auth.getSession();
-  return data.session;
-};
-
-/**
- * Listen for auth state changes
- */
-export const onAuthStateChange = (callback: (event: string, session: any) => void) => {
-  return supabase.auth.onAuthStateChange(callback);
-};
+// Create the Supabase client using the shared implementation
+export const supabase = createSupabaseClient({
+  supabaseUrl,
+  supabaseAnonKey,
+  // Use browser's localStorage for web
+});

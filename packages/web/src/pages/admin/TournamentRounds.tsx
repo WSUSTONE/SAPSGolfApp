@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   Typography,
@@ -25,8 +25,7 @@ import {
   FormHelperText,
   Alert,
   Tooltip,
-  Grid,
-  Divider
+  Grid
 } from '@mui/material';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { LocalizationProvider, DatePicker } from '@mui/x-date-pickers';
@@ -38,12 +37,7 @@ import {
   Score as ScoreIcon
 } from '@mui/icons-material';
 import { supabase } from '../../utils/supabaseClient';
-import { Tournament, TournamentRound } from '../../types/tournament';
-
-interface Course {
-  id: string;
-  name: string;
-}
+import { Tournament, TournamentRound, Course } from '@saps-golf/shared';
 
 const TournamentRounds = () => {
   const { id } = useParams<{ id: string }>();
@@ -127,7 +121,7 @@ const TournamentRounds = () => {
 
   const openEditRoundDialog = (round: TournamentRound) => {
     setCurrentRound(round);
-    setRoundName(round.name);
+    setRoundName(round.name || '');
     setRoundDate(round.date ? new Date(round.date) : new Date());
     setRoundNumber(round.round_number);
     setCourseId(round.course_id || '');
@@ -199,7 +193,7 @@ const TournamentRounds = () => {
                 date: roundDate?.toISOString().split('T')[0] || null,
                 round_number: roundNumber,
                 course_id: courseId,
-                courses: courses.find(c => c.id === courseId) 
+                course: courses.find(c => c.id === courseId) 
               } 
             : round
         ));
@@ -366,7 +360,7 @@ const TournamentRounds = () => {
                     <TableCell>{round.round_number}</TableCell>
                     <TableCell>{round.name}</TableCell>
                     <TableCell>{formatDate(round.date)}</TableCell>
-                    <TableCell>{round.courses?.name || 'N/A'}</TableCell>
+                    <TableCell>{round.course?.name || 'N/A'}</TableCell>
                     <TableCell align="right">
                       <Tooltip title="Manage Scores">
                         <IconButton

@@ -28,7 +28,7 @@ import {
 } from '@mui/icons-material';
 import { supabase } from '../utils/supabaseClient';
 import { useAuth } from '../contexts/AuthContext';
-import { Tournament, ScoringTypeLabels } from '../types/tournament';
+import { Tournament, ScoringTypeLabels } from '@saps-golf/shared';
 
 const Tournaments = () => {
   const { user } = useAuth();
@@ -38,36 +38,20 @@ const Tournaments = () => {
   const [filteredTournaments, setFilteredTournaments] = useState<Tournament[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [seasonFilter, setSeasonFilter] = useState<string>('all');
-  const [seasons, setSeasons] = useState<{ id: string; name: string }[]>([]);
 
-  // Fetch tournaments data
   useEffect(() => {
     const fetchTournaments = async () => {
-      setLoading(true);
       try {
-        // Get all tournaments with their season and course names
+        setLoading(true);
         const { data, error } = await supabase
           .from('tournaments')
-          .select(`
-            *,
-            seasons:season_id (name),
-            courses:course_id (name)
-          `)
+          .select('*')
           .order('start_date', { ascending: false });
 
         if (error) throw error;
+
         setTournaments(data || []);
         setFilteredTournaments(data || []);
-
-        // Get all seasons for filtering
-        const { data: seasonsData, error: seasonsError } = await supabase
-          .from('seasons')
-          .select('id, name')
-          .order('name');
-        
-        if (seasonsError) throw seasonsError;
-        setSeasons(seasonsData || []);
       } catch (error) {
         console.error('Error fetching tournaments:', error);
       } finally {
@@ -78,7 +62,7 @@ const Tournaments = () => {
     fetchTournaments();
   }, []);
 
-  // Filter tournaments based on search query and filters
+  // Filter tournaments based on search query and status
   useEffect(() => {
     let result = [...tournaments];
     
@@ -87,24 +71,17 @@ const Tournaments = () => {
       result = result.filter(tournament => tournament.status === statusFilter);
     }
     
-    // Filter by season
-    if (seasonFilter !== 'all') {
-      result = result.filter(tournament => tournament.season_id === seasonFilter);
-    }
-    
     // Filter by search query
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       result = result.filter(tournament => 
         tournament.name.toLowerCase().includes(query) ||
-        tournament.description?.toLowerCase().includes(query) ||
-        (tournament.seasons?.name && tournament.seasons.name.toLowerCase().includes(query)) ||
-        (tournament.courses?.name && tournament.courses.name.toLowerCase().includes(query))
+        (tournament.description && tournament.description.toLowerCase().includes(query))
       );
     }
     
     setFilteredTournaments(result);
-  }, [tournaments, searchQuery, statusFilter, seasonFilter]);
+  }, [tournaments, statusFilter, searchQuery]);
 
   const handleTournamentClick = (id: string) => {
     navigate(`/tournaments/${id}`);
@@ -193,22 +170,7 @@ const Tournaments = () => {
               </Select>
             </FormControl>
           </Grid>
-          <Grid item xs={6} sm={3} md={2}>
-            <FormControl fullWidth size="small">
-              <InputLabel id="season-filter-label">Season</InputLabel>
-              <Select
-                labelId="season-filter-label"
-                value={seasonFilter}
-                label="Season"
-                onChange={(e) => setSeasonFilter(e.target.value)}
-              >
-                <MenuItem value="all">All Seasons</MenuItem>
-                {seasons.map(season => (
-                  <MenuItem key={season.id} value={season.id}>{season.name}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Grid>
+          {/* Season filter removed as we're not fetching seasons */}
         </Grid>
       </Paper>
 
@@ -250,9 +212,11 @@ const Tournaments = () => {
                       />
                     </Box>
                     
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                      {tournament.seasons?.name}
-                    </Typography>
+                    {tournament.season_id && (
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                        Season: {tournament.season_id}
+                      </Typography>
+                    )}
                     
                     <Divider sx={{ my: 1.5 }} />
                     
@@ -267,15 +231,15 @@ const Tournaments = () => {
                       <Box sx={{ display: 'flex', alignItems: 'center' }}>
                         <TrophyIcon sx={{ mr: 1, fontSize: '1rem', color: 'text.secondary' }} />
                         <Typography variant="body2">
-                          {ScoringTypeLabels[tournament.scoring_type]}
+                          {tournament.scoring_type ? ScoringTypeLabels[tournament.scoring_type as keyof typeof ScoringTypeLabels] : 'Unknown Format'}
                         </Typography>
                       </Box>
                       
-                      {tournament.courses?.name && (
+                      {tournament.course && (
                         <Box sx={{ display: 'flex', alignItems: 'center' }}>
                           <PlaceIcon sx={{ mr: 1, fontSize: '1rem', color: 'text.secondary' }} />
                           <Typography variant="body2" noWrap>
-                            {tournament.courses.name}
+                            {tournament.course.name}
                           </Typography>
                         </Box>
                       )}
@@ -291,7 +255,7 @@ const Tournaments = () => {
           <Typography variant="body1">
             No tournaments found matching your criteria.
           </Typography>
-          {(searchQuery || statusFilter !== 'all' || seasonFilter !== 'all') && (
+          {(searchQuery || statusFilter !== 'all') && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
               Try adjusting your filters or search query.
             </Typography>

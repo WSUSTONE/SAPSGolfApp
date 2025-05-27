@@ -48,10 +48,11 @@ import { supabase } from '../../utils/supabaseClient';
 import { 
   Tournament, 
   TournamentTeam, 
-  TournamentPlayer, 
+  TournamentPlayer,
   ScoringTypeRequiresTeams, 
-  ScoringTypeTeamSize 
-} from '../../types/tournament';
+  ScoringTypeTeamSize,
+  Player
+} from '@saps-golf/shared';
 
 // Custom Alert component for toast notifications
 const Toast = forwardRef<HTMLDivElement, AlertProps>((props, ref) => {
@@ -140,8 +141,8 @@ const TournamentTeams = () => {
         if (allPlayersError) throw allPlayersError;
         
         // Filter out players already in the tournament
-        const tournamentPlayerIds = playersData?.map(p => p.player_id) || [];
-        const filteredPlayers = allPlayersData?.filter(p => !tournamentPlayerIds.includes(p.id)) || [];
+        const tournamentPlayerIds = playersData?.map((p: TournamentPlayer) => p.player_id) || [];
+        const filteredPlayers = allPlayersData?.filter((p: Player) => !tournamentPlayerIds.includes(p.id)) || [];
         
         setAvailablePlayers(filteredPlayers);
       } catch (error) {
@@ -307,7 +308,8 @@ const TournamentTeams = () => {
       closeTeamDialog();
     } catch (error) {
       console.error('Error saving team:', error);
-      showToast(`Failed to save team: ${error.message}`, 'error');
+      const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
+      showToast(`Failed to save team: ${errorMessage}`, 'error');
     }
   };
 
@@ -389,8 +391,8 @@ const TournamentTeams = () => {
       
       // Update local state
       if (data && data.length > 0) {
-        // Use type assertion to ensure compatible types
-        const newPlayers = data.map(item => {
+        // Map the database response to TournamentPlayer type
+        const newPlayers = data.map((item: TournamentPlayer) => {
           // Convert null to undefined for team_id to match TournamentPlayer interface
           const player: TournamentPlayer = {
             ...item,
@@ -410,7 +412,7 @@ const TournamentTeams = () => {
       closePlayerDialog();
     } catch (error) {
       console.error('Error adding players:', error);
-      showToast(`Failed to add players: ${error.message}`, 'error');
+      showToast(`Failed to add players: ${error instanceof Error ? error.message : 'An unknown error occurred'}`, 'error');
     }
   };
 
@@ -454,7 +456,7 @@ const TournamentTeams = () => {
       console.log(`Successfully removed ${playerName} from the tournament`);
     } catch (error) {
       console.error('Error removing player:', error);
-      showToast(`Failed to remove player: ${error.message}`, 'error');
+      showToast(`Failed to remove player: ${error instanceof Error ? error.message : 'An unknown error occurred'}`, 'error');
     }
   };
 
@@ -545,7 +547,7 @@ const TournamentTeams = () => {
       return false;
     } catch (error) {
       console.error('Error assigning player to team:', error);
-      showToast(`Failed to assign player to team: ${error.message}`, 'error');
+      showToast(`Failed to assign player to team: ${error instanceof Error ? error.message : 'An unknown error occurred'}`, 'error');
       return false;
     }
   };
@@ -561,7 +563,7 @@ const TournamentTeams = () => {
   const isTeamFull = (teamId: string) => {
     if (!tournament) return false;
     
-    const teamSize = ScoringTypeTeamSize(tournament.scoring_type);
+    const teamSize = ScoringTypeTeamSize[tournament.scoring_type];
     if (!teamSize) return false;
     
     const teamPlayerCount = players.filter(player => player.team_id === teamId).length;

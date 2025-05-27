@@ -34,7 +34,7 @@ import {
   TournamentTeam, 
   TournamentRound,
   ScoringTypeLabels
-} from '../types/tournament';
+} from '@saps-golf/shared';
 
 interface TabPanelProps {
   children?: React.ReactNode;

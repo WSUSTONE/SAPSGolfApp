@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import type { User } from '@supabase/supabase-js';
 
 /**
  * List of admin emails - fallback mechanism when admins table is not available
@@ -18,7 +19,7 @@ const ADMIN_EMAILS = [
  * @param user - The Supabase Auth user object
  * @returns Promise<boolean> - true if admin, false otherwise
  */
-export async function checkAdminStatus(user: { email?: string }): Promise<boolean> {
+export async function checkAdminStatus(user: User | null): Promise<boolean> {
   if (!user?.email) {
     return false;
   }

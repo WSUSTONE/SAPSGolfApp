@@ -8,10 +8,10 @@ import {
 } from '@mui/material';
 import PersonIcon from '@mui/icons-material/Person';
 import CustomGrid from '../CustomGrid';
-import { PlayerData } from './types';
+import { Player } from '@saps-golf/shared';
 
 interface PlayerHeaderProps {
-  playerData: PlayerData;
+  playerData: Player;
   isCurrentUser: boolean;
   isLoading: boolean;
   onEditProfile?: () => void;
@@ -58,19 +58,12 @@ const PlayerHeader: React.FC<PlayerHeaderProps> = ({
       
       <CustomGrid item xs={12} md={5}>
         <Typography variant="h5">{playerData.name}</Typography>
-        <Typography variant="body1" color="text.secondary">
-          Current Index: {playerData.index}
+        <Typography variant="body2" color="text.secondary">
+          Handicap: {playerData.index}
         </Typography>
-        {playerData.team_name && (
-          <Typography variant="body1" color="text.secondary">
-            Team: {playerData.team_name}
-          </Typography>
-        )}
-        {playerData.rank && (
-          <Typography variant="body1" color="text.secondary">
-            Rank: {playerData.rank}
-          </Typography>
-        )}
+        <Typography variant="body2" color="text.secondary">
+          Years Active: {playerData.years_active || 'N/A'}
+        </Typography>
         {isCurrentUser && onEditProfile && (
           <Button variant="outlined" size="small" sx={{ mt: 1 }} onClick={onEditProfile}>
             Edit Profile

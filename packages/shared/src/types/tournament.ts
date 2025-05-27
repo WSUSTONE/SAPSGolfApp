@@ -1,24 +1,79 @@
+import { Player } from './player';
+import { Team } from './team';
+
+export type TournamentStatus = 'scheduled' | 'in_progress' | 'completed';
+
+export type TournamentScoringType = 
+  | 'net' 
+  | 'gross' 
+  | 'best_ball_2' 
+  | 'best_ball_4' 
+  | 'scramble_2' 
+  | 'scramble_4' 
+  | 'step_away_scramble' 
+  | 'stableford_2' 
+  | 'stableford_4';
+
+
+
+/**
+ * Represents a tournament in the SAPS Golf system
+ */
 export interface Tournament {
+  /** Unique identifier for the tournament */
   id: string;
-  name: string;
-  description?: string;
-  season_id: string;
-  start_date: string;
-  end_date: string;
-  status: 'scheduled' | 'in_progress' | 'completed';
-  scoring_type: 'net' | 'gross' | 'best_ball_2' | 'best_ball_4' | 
-    'scramble_2' | 'scramble_4' | 'step_away_scramble' | 
-    'stableford_2' | 'stableford_4';
-  team_size?: 2 | 4;
-  course_id?: string;
-  created_at?: string;
-  updated_at?: string;
   
-  // Joined fields from Supabase relations
-  seasons?: {
+  /** Name of the tournament */
+  name: string;
+  
+  /** Optional description of the tournament */
+  description?: string;
+  
+  /** ID of the season this tournament belongs to */
+  season_id: string;
+  
+  /** Start date of the tournament (YYYY-MM-DD) */
+  start_date: string;
+  
+  /** End date of the tournament (YYYY-MM-DD) */
+  end_date: string;
+  
+  /** Current status of the tournament */
+  status: TournamentStatus;
+  
+  /** Type of scoring used in the tournament */
+  scoring_type: TournamentScoringType;
+  
+  /** Number of players per team (if team event) */
+  team_size?: 2 | 4;
+  
+  /** ID of the course where the tournament is being played */
+  course_id?: string;
+  
+  /** Whether the tournament is open for registration */
+  is_registration_open: boolean;
+  
+  /** Maximum number of participants (if applicable) */
+  max_participants?: number;
+  
+  /** Entry fee for the tournament (in cents) */
+  entry_fee?: number;
+  
+  /** Optional registration deadline */
+  registration_deadline?: string;
+  
+  /** Timestamp when the record was created */
+  created_at: string;
+  
+  /** Timestamp when the record was last updated */
+  updated_at: string;
+  
+  // Joined fields from relations
+  season?: {
     name: string;
   };
-  courses?: {
+  
+  course?: {
     name: string;
     city?: string;
     state?: string;
@@ -26,48 +81,229 @@ export interface Tournament {
   };
 }
 
+/**
+ * Represents a team participating in a tournament
+ */
 export interface TournamentTeam {
+  /** Unique identifier for the tournament team entry */
   id: string;
+  
+  /** ID of the tournament */
   tournament_id: string;
+  
+  /** Name of the team in this tournament */
   name: string;
+  
+  /** Total score for the team in the tournament */
   total_score?: number;
+  
+  /** Current position in the tournament standings */
   position?: number;
-  created_at?: string;
-  updated_at?: string;
+  
+  /** Optional team logo URL */
+  logo_url?: string;
+  
+  /** Optional team description */
+  description?: string;
+  
+  /** Timestamp when the record was created */
+  created_at: string;
+  
+  /** Timestamp when the record was last updated */
+  updated_at: string;
+  
+  // Joined fields
+  team?: Team;
+  members?: TournamentPlayer[];
 }
 
+/**
+ * Represents a player's participation in a tournament
+ */
 export interface TournamentPlayer {
+  /** Unique identifier for the tournament player entry */
   id: string;
+  
+  /** ID of the tournament */
   tournament_id: string;
+  
+  /** ID of the player */
   player_id: string;
+  
+  /** ID of the team the player is on (if team event) */
   team_id?: string;
+  
+  /** Handicap index at time of tournament */
   handicap?: number;
+  
+  /** Total score in the tournament */
   total_score?: number;
+  
+  /** Current position in the tournament */
   position?: number;
-  created_at?: string;
-  updated_at?: string;
+  
+  /** Whether the player is active in the tournament */
+  is_active: boolean;
+  
+  /** Timestamp when the record was created */
+  created_at: string;
+  
+  /** Timestamp when the record was last updated */
+  updated_at: string;
+  
+  // Joined fields
+  player?: Player;
+  team?: TournamentTeam;
 }
 
+/**
+ * Represents a round in a tournament
+ */
+/**
+ * Represents a round within a tournament
+ */
 export interface TournamentRound {
+  /** Unique identifier for the tournament round */
   id: string;
+  
+  /** ID of the tournament this round belongs to */
   tournament_id: string;
+  
+  /** Round number (1, 2, 3, etc.) */
   round_number: number;
-  date: string;
-  status: 'scheduled' | 'in_progress' | 'completed';
-  created_at?: string;
-  updated_at?: string;
+  
+  /** Date of the round (YYYY-MM-DD) */
+  date: string | null;
+  
+  /** Status of the round */
+  status: TournamentStatus;
+  
+  /** Optional name for the round (e.g., 'Championship Round') */
+  name?: string;
+  
+  /** Optional description of the round */
+  description?: string;
+  
+  /** ID of the course for this round */
+  course_id?: string;
+  
+  /** Tee time for the round */
+  tee_time?: string;
+  
+  /** Whether this is a practice round */
+  is_practice_round: boolean;
+  
+  /** Timestamp when the record was created */
+  created_at: string;
+  
+  /** Timestamp when the record was last updated */
+  updated_at: string;
+  
+  // Joined fields
+  tournament?: Tournament;
+  course?: {
+    name: string;
+    city?: string;
+    state?: string;
+    country?: string;
+  };
 }
 
+/**
+ * Represents a score for a single hole in a tournament round
+ */
 export interface TournamentScore {
+  /** Unique identifier for the score */
   id: string;
+  
+  /** ID of the tournament */
   tournament_id: string;
+  
+  /** ID of the round */
   round_id: string;
+  
+  /** ID of the player */
   player_id: string;
+  
+  /** ID of the team (for team events) */
   team_id?: string;
+  
+  /** Hole number (1-18) */
   hole_number: number;
+  
+  /** Score for the hole */
   score: number;
-  created_at?: string;
-  updated_at?: string;
+  
+  /** Whether this is a net score (true) or gross score (false) */
+  is_net: boolean;
+  
+  /** Number of putts on this hole */
+  putts?: number;
+  
+  /** Whether the player hit the fairway (for par 4/5 holes) */
+  fairway_hit?: boolean;
+  
+  /** Number of penalties on this hole */
+  penalties?: number;
+  
+  /** Notes about the score */
+  notes?: string;
+  
+  /** Timestamp when the record was created */
+  created_at: string;
+  
+  /** Timestamp when the record was last updated */
+  updated_at: string;
+  
+  // Joined fields
+  player?: Player;
+  team?: TournamentTeam;
+  round?: TournamentRound;
+}
+
+/**
+ * Represents an entry in a tournament leaderboard
+ */
+export interface TournamentLeaderboard {
+  /** Unique identifier for the leaderboard entry */
+  id: string;
+  
+  /** ID of the tournament */
+  tournament_id: string;
+  
+  /** Name of the player or team */
+  name: string;
+  
+  /** Total score */
+  total_score: number;
+  
+  /** Current position in the leaderboard */
+  position: number;
+  
+  /** Number of rounds played */
+  rounds_played: number;
+  
+  /** Average score per round */
+  average_score: number;
+  
+  /** Best round score */
+  best_round?: number;
+  
+  /** ID of the player (if individual leaderboard) */
+  player_id?: string;
+  
+  /** ID of the team (if team leaderboard) */
+  team_id?: string;
+  
+  /** Timestamp when the record was created */
+  created_at: string;
+  
+  /** Timestamp when the record was last updated */
+  updated_at: string;
+  
+  // Joined fields
+  player?: Player;
+  team?: TournamentTeam;
 }
 
 export const ScoringTypeLabels: Record<Tournament['scoring_type'], string> = {
@@ -80,4 +316,68 @@ export const ScoringTypeLabels: Record<Tournament['scoring_type'], string> = {
   'step_away_scramble': 'Step Away Scramble',
   'stableford_2': '2-Person Stableford',
   'stableford_4': '4-Person Stableford'
+};
+
+/**
+ * Array of tournament scoring types that require teams
+ */
+export const TEAM_SCORING_TYPES: TournamentScoringType[] = [
+  'best_ball_2',
+  'best_ball_4',
+  'scramble_2',
+  'scramble_4',
+  'step_away_scramble',
+  'stableford_2',
+  'stableford_4'
+];
+
+/**
+ * Determines if a scoring type requires teams
+ */
+export const ScoringTypeRequiresTeams = (scoringType: TournamentScoringType): boolean => {
+  return TEAM_SCORING_TYPES.includes(scoringType);
+};
+
+/**
+ * Maps scoring types to their required team sizes
+ */
+/**
+ * Represents a player's scores for an entire tournament round
+ */
+export interface PlayerScore {
+  /** Unique identifier for the score record */
+  id?: string;
+  
+  /** ID of the tournament */
+  tournament_id: string;
+  
+  /** ID of the tournament round */
+  round_id: string;
+  
+  /** ID of the player */
+  player_id: string;
+  
+  /** Gross score for the round (total of all holes) */
+  gross_score: number | null;
+  
+  /** Net score for the round (gross - handicap) */
+  net_score: number | null;
+  
+  /** Individual scores for each hole, keyed by hole number */
+  hole_scores: { [key: number]: number | null };
+  
+  /** Whether the player Did Not Finish the round */
+  dnf: boolean;
+}
+
+export const ScoringTypeTeamSize: Record<TournamentScoringType, 1 | 2 | 4> = {
+  'net': 1,
+  'gross': 1,
+  'best_ball_2': 2,
+  'best_ball_4': 4,
+  'scramble_2': 2,
+  'scramble_4': 4,
+  'step_away_scramble': 2,
+  'stableford_2': 2,
+  'stableford_4': 4
 };

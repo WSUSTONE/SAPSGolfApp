@@ -21,7 +21,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { query, supabase } from '../utils/enhancedSupabaseClient';
 import HoleByHole from '../components/match/HoleByHole';
 import Scorecard from '../components/match/Scorecard';
-import { Hole, PlayerMatch, Score } from '../types/scoreTypes';
+import { Hole, PlayerMatch, Score } from '@saps-golf/shared';
 
 interface TabPanelProps {
   children?: React.ReactNode;

@@ -11,7 +11,7 @@ import {
   Button,
   CircularProgress
 } from '@mui/material';
-import { MatchData } from './types';
+import { MatchData } from '@saps-golf/shared';
 
 interface MatchHistoryProps {
   matches: MatchData[];

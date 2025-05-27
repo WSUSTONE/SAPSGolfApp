@@ -1,29 +1,28 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useParams, Link } from 'react-router-dom';
 import {
   Typography,
   Box,
   Paper,
+  Grid,
   Button,
+  Tabs,
+  Tab,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
-  IconButton,
-  CircularProgress,
   TextField,
-  Grid,
-  Alert,
   Snackbar,
-  InputAdornment,
-  Tabs,
-  Tab,
+  Alert,
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle
+  DialogTitle,
+  CircularProgress,
+  InputAdornment
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -37,30 +36,20 @@ import {
   TournamentRound, 
   TournamentPlayer, 
   TournamentTeam,
-  ScoringTypeRequiresTeams 
-} from '../../types/tournament';
+  TEAM_SCORING_TYPES,
+  ScoringTypeRequiresTeams,
+  PlayerScore,
+} from '@saps-golf/shared/types';
 
-interface CourseHole {
-  hole_number: number;
-  par: number;
-  index: number;
-}
-
-interface PlayerScore {
-  id?: string;
-  tournament_id: string;
-  round_id: string;
-  player_id: string;
-  gross_score: number | null;
-  net_score: number | null;
-  hole_scores: { [key: number]: number | null };
-  dnf: boolean;
-}
+import {
+  ServiceFactory,
+  calculateGrossScore,
+  calculateTournamentNetScore,
+  CourseHole
+} from '@saps-golf/shared';
 
 const TournamentScores = () => {
   const { tournamentId, roundId } = useParams<{ tournamentId: string; roundId: string }>();
-  const navigate = useNavigate();
-  
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [tournament, setTournament] = useState<Tournament | null>(null);
@@ -69,126 +58,100 @@ const TournamentScores = () => {
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
   const [courseHoles, setCourseHoles] = useState<CourseHole[]>([]);
   const [scores, setScores] = useState<PlayerScore[]>([]);
+
   const [tabValue, setTabValue] = useState(0);
   const [snackbarOpen, setSnackbarOpen] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState('');
-  const [snackbarSeverity, setSnackbarSeverity] = useState<'success' | 'error'>('success');
   const [confirmCalculateOpen, setConfirmCalculateOpen] = useState(false);
 
+  // Initialize the tournament repository
+  const tournamentRepo = useMemo(() => {
+    const serviceFactory = ServiceFactory.create(supabase);
+    return serviceFactory.getTournamentRepository();
+  }, []);
+  
   useEffect(() => {
-    if (!tournamentId || !roundId) return;
-    
-    const fetchData = async () => {
+    const fetchTournamentData = async () => {
+      if (!tournamentId || !roundId) return;
+      
       setLoading(true);
       try {
-        // Fetch tournament details
-        const { data: tournamentData, error: tournamentError } = await supabase
-          .from('tournaments')
-          .select('*')
-          .eq('id', tournamentId)
-          .single();
-        
-        if (tournamentError) throw tournamentError;
+        // Use the repository to fetch tournament data
+        const tournamentData = await tournamentRepo.getTournamentById(tournamentId);
+        if (!tournamentData) {
+          throw new Error('Tournament not found');
+        }
         setTournament(tournamentData);
         
-        // Fetch round details
-        const { data: roundData, error: roundError } = await supabase
-          .from('tournament_rounds')
-          .select(`
-            *,
-            courses:course_id (id, name)
-          `)
-          .eq('id', roundId)
-          .single();
-        
-        if (roundError) throw roundError;
+        // Fetch round with course
+        const roundData = await tournamentRepo.getTournamentRoundById(roundId);
+        if (!roundData) {
+          throw new Error('Tournament round not found');
+        }
         setRound(roundData);
         
         // Fetch tournament players
-        const { data: playersData, error: playersError } = await supabase
-          .from('tournament_players')
-          .select(`
-            *,
-            player:player_id (id, name, index)
-          `)
-          .eq('tournament_id', tournamentId)
-          .order('player(name)');
+        const playersData = await tournamentRepo.getTournamentPlayers(tournamentId);
+        setTournamentPlayers(playersData);
         
-        if (playersError) throw playersError;
-        setTournamentPlayers(playersData || []);
-        
-        // Fetch tournament teams if needed
-        if (ScoringTypeRequiresTeams(tournamentData.scoring_type)) {
-          const { data: teamsData, error: teamsError } = await supabase
-            .from('tournament_teams')
-            .select('*')
-            .eq('tournament_id', tournamentId)
-            .order('name');
-          
-          if (teamsError) throw teamsError;
-          setTeams(teamsData || []);
+        // Fetch teams if needed for team-based scoring types
+        if (tournamentData.scoring_type && TEAM_SCORING_TYPES.includes(tournamentData.scoring_type)) {
+          const teamsData = await tournamentRepo.getTournamentTeams(tournamentId);
+          setTeams(teamsData);
         }
         
-        // Fetch course holes
+        // Fetch course holes if course_id exists
         if (roundData.course_id) {
-          const { data: holesData, error: holesError } = await supabase
-            .from('course_holes')
-            .select('*')
-            .eq('course_id', roundData.course_id)
-            .order('hole_number');
-          
-          if (holesError) throw holesError;
-          setCourseHoles(holesData || []);
+          const holesData = await tournamentRepo.getCourseHoles(roundData.course_id);
+          setCourseHoles(holesData);
         }
         
-        // Fetch scores
-        const { data: scoresData, error: scoresError } = await supabase
-          .from('tournament_scores')
-          .select('*')
-          .eq('tournament_id', tournamentId)
-          .eq('round_id', roundId);
+        // Fetch existing scores
+        const existingScores = await tournamentRepo.getTournamentRoundScores(roundId);
         
-        if (scoresError) throw scoresError;
-        
-        // Initialize scores array with existing scores or create new score objects
-        const initialScores: PlayerScore[] = [];
-        
-        playersData?.forEach(player => {
-          const existingScore = scoresData?.find(score => score.player_id === player.player_id);
+        if (existingScores.length > 0) {
+          setScores(existingScores);
+        } else {
+          // Create a score entry for each player
+          const newScores: PlayerScore[] = playersData
+            .filter(player => player.player_id) // Ensure player_id exists
+            .map(player => ({
+              tournament_id: tournamentId,
+              round_id: roundId,
+              player_id: player.player_id,
+              gross_score: null,
+              net_score: null,
+              hole_scores: {},
+              dnf: false
+            }));
           
-          initialScores.push({
-            id: existingScore?.id,
-            tournament_id: tournamentId,
-            round_id: roundId,
-            player_id: player.player_id,
-            gross_score: existingScore?.gross_score || null,
-            net_score: existingScore?.net_score || null,
-            hole_scores: existingScore?.hole_scores || {},
-            dnf: existingScore?.dnf || false
-          });
-        });
+          setScores(newScores);
+        }
         
-        setScores(initialScores);
       } catch (error) {
-        console.error('Error fetching data:', error);
-        showSnackbar('Error loading data', 'error');
+        console.error('Error fetching tournament data:', error);
+        showSnackbar('Error loading tournament data', 'error');
       } finally {
         setLoading(false);
       }
     };
+    
+    fetchTournamentData();
+  }, [tournamentId, roundId, tournamentRepo]);
 
-    fetchData();
-  }, [tournamentId, roundId]);
-
-  const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
+  const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
+  };
+
+  const handlePrintScorecard = () => {
+    window.print();
   };
 
   const getPlayerScore = (playerId: string) => {
     return scores.find(score => score.player_id === playerId) || null;
   };
 
-  const updateScoreField = (playerId: string, field: string, value: any) => {
+  const updateScoreField = (playerId: string, field: keyof PlayerScore, value: string | number | boolean | null) => {
     setScores(prevScores => 
       prevScores.map(score => 
         score.player_id === playerId 
@@ -198,22 +161,24 @@ const TournamentScores = () => {
     );
   };
 
-  const updateHoleScore = (playerId: string, holeNumber: number, value: number | null) => {
+  const updateHoleScore = (playerId: string, holeNumber: number, value: string | null) => {
     setScores(prevScores => 
       prevScores.map(score => {
         if (score.player_id === playerId) {
-          const updatedHoleScores = { ...score.hole_scores, [holeNumber]: value };
+          // Convert empty string to null, otherwise parse as integer
+          const scoreValue = value === null || value === '' ? null : parseInt(value, 10);
+          const updatedHoleScores = { 
+            ...score.hole_scores, 
+            [holeNumber]: isNaN(scoreValue as number) ? null : scoreValue 
+          };
           
-          // Calculate gross score based on hole scores
-          const grossScore = Object.values(updatedHoleScores).reduce(
-            (sum, holeScore) => sum + (typeof holeScore === 'number' ? holeScore : 0), 
-            0
-          );
+          // Calculate gross score based on hole scores using shared function
+          const grossScore = calculateGrossScore(updatedHoleScores);
           
           return { 
             ...score, 
             hole_scores: updatedHoleScores,
-            gross_score: grossScore > 0 ? grossScore : null 
+            gross_score: grossScore
           };
         }
         return score;
@@ -228,13 +193,8 @@ const TournamentScores = () => {
         const player = tournamentPlayers.find(p => p.player_id === score.player_id);
         if (!player || !score.gross_score) return score;
         
-        const handicap = player.handicap || 0;
-        let courseHandicap = Math.round(handicap * 0.9); // Example calculation, could be more complex
-        
-        // Limit course handicap based on tournament rules if needed
-        
-        // Calculate net score
-        const netScore = score.gross_score - courseHandicap;
+        // Use shared function to calculate net score
+        const netScore = calculateTournamentNetScore(score.gross_score, player.handicap);
         
         return { ...score, net_score: netScore };
       })
@@ -256,52 +216,14 @@ const TournamentScores = () => {
         score.dnf
       );
       
-      // Process each score
-      for (const score of scoresToSave) {
-        if (score.id) {
-          // Update existing score
-          const { error } = await supabase
-            .from('tournament_scores')
-            .update({
-              gross_score: score.gross_score,
-              net_score: score.net_score,
-              hole_scores: score.hole_scores,
-              dnf: score.dnf
-            })
-            .eq('id', score.id);
-          
-          if (error) throw error;
-        } else {
-          // Insert new score
-          const { data, error } = await supabase
-            .from('tournament_scores')
-            .insert([{
-              tournament_id: score.tournament_id,
-              round_id: score.round_id,
-              player_id: score.player_id,
-              gross_score: score.gross_score,
-              net_score: score.net_score,
-              hole_scores: score.hole_scores,
-              dnf: score.dnf
-            }])
-            .select();
-          
-          if (error) throw error;
-          
-          // Update score ID in state
-          if (data && data.length > 0) {
-            setScores(prevScores => 
-              prevScores.map(s => 
-                s.player_id === score.player_id
-                  ? { ...s, id: data[0].id }
-                  : s
-              )
-            );
-          }
-        }
-      }
+      // Use repository to save all scores at once
+      const result = await tournamentRepo.savePlayerScores(scoresToSave);
       
-      showSnackbar('Scores saved successfully', 'success');
+      if (result.success) {
+        showSnackbar('Scores saved successfully', 'success');
+      } else {
+        throw result.error;
+      }
     } catch (error) {
       console.error('Error saving scores:', error);
       showSnackbar('Error saving scores', 'error');
@@ -310,13 +232,8 @@ const TournamentScores = () => {
     }
   };
 
-  const printScorecard = () => {
-    window.print();
-  };
-
-  const showSnackbar = (message: string, severity: 'success' | 'error') => {
+  const showSnackbar = (message: string, _severity: 'success' | 'error') => {
     setSnackbarMessage(message);
-    setSnackbarSeverity(severity);
     setSnackbarOpen(true);
   };
 
@@ -326,13 +243,13 @@ const TournamentScores = () => {
 
   const getTeamName = (playerId: string) => {
     const player = tournamentPlayers.find(p => p.player_id === playerId);
-    if (!player || !player.team_id) return 'No Team';
+    if (!player || !('team_id' in player) || !player.team_id) return 'No Team';
     
     const team = teams.find(t => t.id === player.team_id);
     return team ? team.name : 'Unknown Team';
   };
 
-  const getCoursePar = () => {
+  const getCoursePar = (): number => {
     if (!courseHoles.length) return 0;
     return courseHoles.reduce((sum, hole) => sum + hole.par, 0);
   };
@@ -374,27 +291,31 @@ const TournamentScores = () => {
           >
             Back
           </Button>
-          <Typography variant="h5" component="h1">
-            Score Entry: {round.name} - {tournament.name}
-          </Typography>
         </Box>
         <Box>
-          <Button
-            variant="outlined"
-            startIcon={<PrintIcon />}
-            onClick={printScorecard}
-            sx={{ mr: 1 }}
-          >
-            Print
-          </Button>
-          <Button
-            variant="outlined"
-            startIcon={<CalculateIcon />}
-            onClick={() => setConfirmCalculateOpen(true)}
-            sx={{ mr: 1 }}
-          >
-            Calculate Net
-          </Button>
+          {tabValue === 0 && (
+            <>
+              <Button
+                variant="contained"
+                color="primary"
+                startIcon={<CalculateIcon />}
+                onClick={calculateNetScores}
+                sx={{ mr: 1 }}
+                disabled={saving}
+              >
+                Calculate Net Scores
+              </Button>
+              <Button 
+                variant="contained" 
+                color="primary" 
+                startIcon={<PrintIcon />}
+                onClick={handlePrintScorecard}
+                sx={{ ml: 1 }}
+              >
+                Print Scores
+              </Button>
+            </>
+          )}
           <Button
             variant="contained"
             color="primary"
@@ -402,7 +323,7 @@ const TournamentScores = () => {
             onClick={handleSaveScores}
             disabled={saving}
           >
-            Save Scores
+            {saving ? 'Saving...' : 'Save Scores'}
           </Button>
         </Box>
       </Box>
@@ -416,12 +337,12 @@ const TournamentScores = () => {
           </Grid>
           <Grid item xs={12} md={4}>
             <Typography variant="subtitle1" component="div">
-              <strong>Round:</strong> {round.name} ({new Date(round.date).toLocaleDateString()})
+              <strong>Round:</strong> {round.name} ({round.date ? new Date(round.date).toLocaleDateString() : 'No date'})
             </Typography>
           </Grid>
           <Grid item xs={12} md={4}>
             <Typography variant="subtitle1" component="div">
-              <strong>Course:</strong> {round.courses?.name || 'N/A'} 
+              <strong>Course:</strong> {round.course?.name || 'N/A'} 
               {courseHoles.length > 0 && ` (Par ${getCoursePar()})`}
             </Typography>
           </Grid>
@@ -508,7 +429,7 @@ const TournamentScores = () => {
                             onChange={(e) => {
                               const value = e.target.value === '' 
                                 ? null 
-                                : parseInt(e.target.value);
+                                : e.target.value; // Keep as string to match expected type
                               updateHoleScore(
                                 tournamentPlayer.player_id, 
                                 hole.hole_number, 

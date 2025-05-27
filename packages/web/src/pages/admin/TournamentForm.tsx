@@ -20,7 +20,8 @@ import {
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { LocalizationProvider, DatePicker } from '@mui/x-date-pickers';
 import { supabase } from '../../utils/supabaseClient';
-import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams, ScoringTypeTeamSize } from '../../types/tournament';
+import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams, ScoringTypeTeamSize } from '@saps-golf/shared';
+import { SelectChangeEvent } from '@mui/material/Select';
 
 // Initial empty tournament object
 const emptyTournament: Partial<Tournament> = {
@@ -45,34 +46,29 @@ const TournamentForm = () => {
   const [courses, setCourses] = useState<{ id: string; name: string }[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [user, setUser] = useState<any>(null);
   const isEditMode = !!id;
 
-  // Fetch seasons, courses, and current user on component mount
+  // Fetch seasons and courses on component mount
   useEffect(() => {
-    const fetchFormData = async () => {
+    const fetchData = async () => {
       try {
-        // Get the current user
-        const { data: userData, error: userError } = await supabase.auth.getUser();
-        if (userError) throw userError;
-        setUser(userData.user);
-        
-        // Fetch active seasons
+        // Fetch seasons
         const { data: seasonsData, error: seasonsError } = await supabase
           .from('seasons')
           .select('id, name')
-          .order('name');
-        
+          .order('name', { ascending: true });
+
         if (seasonsError) throw seasonsError;
-        setSeasons(seasonsData || []);
 
         // Fetch courses
         const { data: coursesData, error: coursesError } = await supabase
           .from('courses')
           .select('id, name')
-          .order('name');
-        
+          .order('name', { ascending: true });
+
         if (coursesError) throw coursesError;
+
+        setSeasons(seasonsData || []);
         setCourses(coursesData || []);
 
         // If we don't have any active seasons, select the first season
@@ -82,13 +78,12 @@ const TournamentForm = () => {
             season_id: seasonsData[0].id
           }));
         }
-
       } catch (error) {
-        console.error('Error fetching form data:', error);
+        console.error('Error fetching data:', error);
       }
     };
 
-    fetchFormData();
+    fetchData();
   }, []);
 
   // If in edit mode, fetch the tournament data
@@ -153,14 +148,31 @@ const TournamentForm = () => {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | { name?: string; value: unknown }>) => {
-    const { name, value } = e.target;
+  // Unified input change handler that works with both text and select inputs
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement> | SelectChangeEvent<unknown>) => {
+    const { name, value } = e.target as HTMLInputElement | { name?: string; value: unknown };
     if (!name) return;
     
-    setTournament(prev => ({
-      ...prev,
-      [name]: value
-    }));
+    setTournament(prev => {
+      // Special handling for scoring_type to update team_size
+      if (name === 'scoring_type') {
+        const scoringType = value as Tournament['scoring_type'];
+        const teamSizeValue = ScoringTypeRequiresTeams(scoringType)
+          ? ScoringTypeTeamSize[scoringType] || undefined
+          : undefined;
+          
+        return {
+          ...prev,
+          [name]: scoringType,
+          team_size: teamSizeValue as 2 | 4 | undefined
+        };
+      }
+      
+      return {
+        ...prev,
+        [name]: value
+      };
+    });
     
     // Clear error for this field if any
     if (errors[name]) {
@@ -178,36 +190,6 @@ const TournamentForm = () => {
       ...prev,
       [name]: date.toISOString().split('T')[0]
     }));
-    
-    // Clear error for this field if any
-    if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ''
-      }));
-    }
-  };
-
-  const handleScoringTypeChange = (e: React.ChangeEvent<{ name?: string; value: unknown }>) => {
-    const { name, value } = e.target;
-    if (!name) return;
-    
-    const scoringType = value as Tournament['scoring_type'];
-    
-    // Update scoring type
-    setTournament(prev => {
-      // Get the team size - if null or not required, convert to undefined
-      const teamSizeValue = ScoringTypeRequiresTeams(scoringType)
-        ? ScoringTypeTeamSize(scoringType) || undefined
-        : undefined;
-        
-      return {
-        ...prev,
-        [name]: scoringType,
-        // Only allow 2, 4, or undefined for team_size
-        team_size: teamSizeValue as 2 | 4 | undefined
-      };
-    });
     
     // Clear error for this field if any
     if (errors[name]) {
@@ -436,7 +418,7 @@ const TournamentForm = () => {
                   labelId="scoring-type-label"
                   name="scoring_type"
                   value={tournament.scoring_type || 'net'}
-                  onChange={handleScoringTypeChange}
+                  onChange={handleInputChange}
                   label="Scoring Type"
                 >
                   {Object.entries(ScoringTypeLabels).map(([value, label]) => (

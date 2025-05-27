@@ -18,7 +18,9 @@ import {
   DialogActions,
   DialogContent,
   DialogContentText,
-  DialogTitle
+  DialogTitle,
+  Alert,
+  AlertTitle
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -30,7 +32,7 @@ import {
 } from '@mui/icons-material';
 import { supabase } from '../../utils/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
-import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams } from '../../types/tournament';
+import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams } from '@saps-golf/shared';
 
 // Use any for the tournaments prop to allow for both interfaces
 interface AdminTournamentsProps {
@@ -43,19 +45,18 @@ interface AdminTournamentsProps {
 }
 
 const AdminTournaments: React.FC<AdminTournamentsProps> = ({
-  tournaments: propTournaments,
-  seasons: propSeasons,
-  courses: propCourses,
-  onTournamentUpdated,
+  tournaments: propTournaments = [],
   onDeleteConfirm,
   setNotification
 }) => {
-  const { user } = useAuth();
+  // User is not currently used but kept for future use
+  const { user: _user } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [tournaments, setTournaments] = useState<Tournament[]>(propTournaments || []);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [tournamentToDelete, setTournamentToDelete] = useState<Tournament | null>(null);
+  const [error, setError] = useState<Error | null>(null);
 
   const fetchTournaments = async () => {
     // If we received tournaments as props, use those instead of fetching
@@ -79,8 +80,10 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
 
       if (error) throw error;
       setTournaments(data || []);
-    } catch (error) {
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error('Failed to fetch tournaments');
       console.error('Error fetching tournaments:', error);
+      setError(error);
     } finally {
       setLoading(false);
     }
@@ -153,8 +156,9 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
       } else {
         alert(`Tournament ${tournamentToDelete.name} deleted successfully`);
       }
-    } catch (error) {
-      console.error('Error deleting tournament:', error);
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error('An unknown error occurred');
+      setError(error);
       if (setNotification) {
         setNotification({
           message: `Error deleting tournament: ${error.message}`,
@@ -210,6 +214,15 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
     );
   }
 
+  if (error) {
+    return (
+      <Alert severity="error" sx={{ mb: 3 }}>
+        <AlertTitle>Error Loading Tournaments</AlertTitle>
+        {error.message}
+      </Alert>
+    );
+  }
+
   return (
     <Box sx={{ p: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
@@ -250,11 +263,11 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
                         <Typography>{tournament.name}</Typography>
                       </Box>
                     </TableCell>
-                    <TableCell>{tournament.seasons?.name || 'Unknown Season'}</TableCell>
+                    <TableCell>{tournament.season?.name || 'Unknown Season'}</TableCell>
                     <TableCell>
                       {formatDate(tournament.start_date)} - {formatDate(tournament.end_date)}
                     </TableCell>
-                    <TableCell>{tournament.courses?.name || 'N/A'}</TableCell>
+                    <TableCell>{tournament.course?.name || 'N/A'}</TableCell>
                     <TableCell>
                       <Chip 
                         label={getStatusLabel(tournament.status)} 

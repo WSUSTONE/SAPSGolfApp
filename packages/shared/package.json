@@ -3,12 +3,22 @@
   "version": "1.0.0",
   "private": true,
   "main": "dist/index.js",
+  "module": "dist/index.js",
   "types": "dist/index.d.ts",
+  "type": "commonjs",
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc",
     "watch": "tsc -w",
+    "clean": "if exist dist rmdir /s /q dist",
     "lint": "eslint 'src/**/*.{js,jsx,ts,tsx}'",
     "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.39.0",
+    "react": "19.0.0"
   },
   "devDependencies": {
     "@types/node": "^20.11.19",
@@ -20,7 +30,12 @@
     "react": "19.0.0",
     "react-native": ">=0.63.0"
   },
-  "dependencies": {
-    "react": "19.0.0"
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "require": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    },
+    "./*": "./dist/*"
   }
 }

@@ -5,6 +5,7 @@
   "workspaces": [
     "packages/*"
   ],
+  "type": "module",
   "scripts": {
     "web": "npm run --prefix packages/web dev",
     "web:build": "npm run --prefix packages/web build",
@@ -15,44 +16,29 @@
     "build": "npm run shared:build && npm run web:build",
     "test": "npm run --prefix packages/web test && npm run --prefix packages/mobile test",
     "lint": "npm run --prefix packages/web lint && npm run --prefix packages/mobile lint",
-    "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,md}\""
+    "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,md}\"",
+    "postinstall": "npm run shared:build"
   },
   "devDependencies": {
-    "prettier": "^2.8.8",
-    "typescript": "^5.0.4"
+    "prettier": "^3.2.5",
+    "typescript": "^5.4.5",
+    "eslint": "^9.0.0",
+    "@eslint/js": "^9.0.0",
+    "@eslint/config-array": "^0.16.0",
+    "@eslint/object-schema": "^2.1.0",
+    "rimraf": "^5.0.7"
+  },
+  "dependencies": {
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "react-native": "0.79.2",
+    "@emotion/react": "^11.11.3",
+    "@emotion/styled": "^11.11.3",
+    "@mui/material": "^5.15.15",
+    "@mui/icons-material": "^5.15.15"
   },
   "engines": {
     "node": ">=16"
   },
-  "packageManager": "npm@9.6.7",
-  "overrides": {
-    "react": "19.0.0",
-    "react-dom": "19.0.0",
-    "@types/react": "19.0.0",
-    "react-test-renderer": "19.0.0",
-    "react-native-renderer": "19.0.0",
-    "@emotion/react": { "react": "19.0.0" },
-    "@mui/material": { "react": "19.0.0" },
-    "@mui/system": { "react": "19.0.0" },
-    "@react-navigation/bottom-tabs": { "react": "19.0.0" },
-    "@react-navigation/native": { "react": "19.0.0" },
-    "@react-navigation/native-stack": { "react": "19.0.0" },
-    "@react-navigation/stack": { "react": "19.0.0" },
-    "expo": { "react": "19.0.0" },
-    "metro": "0.82.0",
-    "metro-config": "0.82.0",
-    "metro-core": "0.82.0",
-    "metro-resolver": "0.82.0",
-    "metro-runtime": "0.82.0",
-    "metro-transform-worker": "0.82.0"
-  },
-  "resolutions": {
-    "react": "19.0.0",
-    "react-dom": "19.0.0",
-    "react-native-renderer": "19.0.0",
-    "@types/react": "19.0.0"
-  },
-  "dependencies": {
-    "react-native": "^0.79.2"
-  }
+  "packageManager": "npm@9.6.7"
 }
