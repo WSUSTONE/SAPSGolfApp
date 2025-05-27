@@ -1,6 +1,4 @@
 import { createClient, SupabaseClient, User, Session } from '@supabase/supabase-js';
-import { Player, PlayerWithTeam, PlayerStats } from '../types/player';
-import { PlayerInfo } from './dashboardService';
 
 // This file defines a platform-agnostic Supabase client factory
 // The actual implementation will be slightly different for web vs. mobile
@@ -21,6 +19,32 @@ export interface AuthResponse {
   user: User | null;
   session: Session | null;
   error?: Error | null;
+}
+
+interface Player {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  index?: number;
+  date_of_birth?: string;
+  is_active: boolean;
+  years_active?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface PlayerWithTeam extends Player {
+  team_id: string;
+  team_name: string;
+}
+
+interface PlayerStats {
+  player_id: string;
+  games_played: number;
+  wins: number;
+  losses: number;
+  draws: number;
 }
 
 /**
@@ -51,191 +75,167 @@ export function createSupabaseClient(config: SupabaseConfig): SupabaseClient {
 }
 
 // Auth helper functions - these will be re-exported by platform-specific implementations
-export const authHelpers = (supabase: SupabaseClient) => ({
-  // Sign in with email and password
-  signIn: async (email: string, password: string): Promise<AuthResponse> => {
-    try {
-      const { data, error } = await supabase.auth.signInWithPassword({ 
-        email, 
-        password 
-      });
-      
-      if (error) throw error;
-      return { user: data.user, session: data.session };
-    } catch (error) {
-      console.error('Sign in error:', error);
-      return { 
-        user: null, 
-        session: null, 
-        error: error as Error 
-      };
-    }
-  },
+export const createAuthHelpers = (supabase: SupabaseClient) => {
+  return {
+    // Sign in with email and password
+    signIn: async (email: string, password: string): Promise<AuthResponse> => {
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email,
+          password
+        });
 
-  // Sign up with email and password
-  signUp: async (email: string, password: string, userData: Partial<Player>): Promise<AuthResponse> => {
-    try {
-      // Create auth user
-      const { data, error } = await supabase.auth.signUp({ 
-        email, 
-        password,
-        options: {
-          data: {
-            full_name: userData.name,
-            phone: userData.phone
+        return { user: data.user, session: data.session, error };
+      } catch (error) {
+        console.error('Sign in error:', error);
+        return { user: null, session: null, error: error as Error };
+      }
+    },
+
+    // Sign up new user
+    signUp: async (email: string, password: string, userData: Partial<Player>): Promise<AuthResponse> => {
+      try {
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              ...userData
+            }
           }
-        }
-      });
+        });
 
-      if (error) throw error;
-      
-      // Create user profile in the database
-      if (data.user) {
-        const { error: profileError } = await supabase
+        return { user: data.user, session: data.session, error };
+      } catch (error) {
+        console.error('Sign up error:', error);
+        return { user: null, session: null, error: error as Error };
+      }
+    },
+
+    // Sign out
+    signOut: async (): Promise<{ error: Error | null }> => {
+      try {
+        const { error } = await supabase.auth.signOut();
+        return { error };
+      } catch (error) {
+        console.error('Sign out error:', error);
+        return { error: error as Error };
+      }
+    },
+
+    // Reset password
+    resetPassword: async (email: string): Promise<{ error: Error | null }> => {
+      try {
+        const { error } = await supabase.auth.resetPasswordForEmail(email);
+        return { error };
+      } catch (error) {
+        console.error('Reset password error:', error);
+        return { error: error as Error };
+      }
+    },
+
+    // Update password
+    updatePassword: async (newPassword: string): Promise<{ error: Error | null }> => {
+      try {
+        const { error } = await supabase.auth.updateUser({ password: newPassword });
+        return { error };
+      } catch (error) {
+        console.error('Update password error:', error);
+        return { error: error as Error };
+      }
+    },
+
+    // Get current session
+    getSession: async (): Promise<{ session: Session | null; error: Error | null }> => {
+      try {
+        const { data: { session }, error } = await supabase.auth.getSession();
+        return { session, error };
+      } catch (error) {
+        console.error('Get session error:', error);
+        return { session: null, error: error as Error };
+      }
+    },
+
+    // Get or create player for authenticated user
+    getOrCreatePlayer: async (authUser: User): Promise<{ player: Player | null; error: Error | null }> => {
+      try {
+        // First try to find existing player by email
+        const { data: existingPlayer, error: findError } = await supabase
           .from('players')
-          .upsert({
-            id: data.user.id,
-            email,
-            name: userData.name || '',
-            phone: userData.phone || '',
-            index: userData.index || 0,
-            date_of_birth: userData.date_of_birth || new Date().toISOString(),
-            years_active: userData.years_active || 0,
-            is_active: true
-          });
+          .select('*')
+          .eq('email', authUser.email)
+          .maybeSingle<Player>();
 
-        if (profileError) throw profileError;
+        if (findError) {
+          console.error('Error finding player:', findError);
+          return { player: null, error: findError };
+        }
+
+        if (existingPlayer) {
+          return { player: existingPlayer, error: null };
+        }
+
+        // Create new player if not found
+        const newPlayerData: Player = {
+          id: authUser.id,
+          name: authUser.email?.split('@')[0] || 'New Player',
+          email: authUser.email || '',
+          is_active: true,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          // Default values for optional fields
+          phone: '',
+          index: 0,
+          years_active: 0
+        };
+
+        const { data: createdPlayer, error: createError } = await supabase
+          .from('players')
+          .insert(newPlayerData)
+          .select()
+          .single<Player>();
+
+        if (createError) {
+          console.error('Error creating player:', createError);
+          return { player: null, error: createError };
+        }
+
+        return { player: createdPlayer, error: null };
+      } catch (error) {
+        console.error('Error in getOrCreatePlayer:', error);
+        return { player: null, error: error as Error };
       }
+    },
 
-      return { user: data.user, session: data.session };
-    } catch (error) {
-      console.error('Sign up error:', error);
-      return { 
-        user: null, 
-        session: null, 
-        error: error as Error 
-      };
-    }
-  },
+    // Get current user with player data
+    getCurrentUser: async (): Promise<{ user: Player | null; error: Error | null }> => {
+      try {
+        const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
+        
+        if (authError || !authUser) {
+          return { user: null, error: authError || new Error('No authenticated user') };
+        }
 
-  // Sign out the current user
-  signOut: async (): Promise<{ error: Error | null }> => {
-    try {
-      const { error } = await supabase.auth.signOut();
-      return { error: error || null };
-    } catch (error) {
-      console.error('Sign out error:', error);
-      return { error: error as Error };
-    }
-  },
+        // Get or create player
+        const { player, error: playerError } = await createAuthHelpers(supabase).getOrCreatePlayer(authUser);
+        
+        if (playerError || !player) {
+          return { user: null, error: playerError || new Error('Failed to get/create player') };
+        }
 
-  // Get the current user with profile
-  getCurrentUser: async (): Promise<{ user: PlayerProfile | null; error: Error | null }> => {
-    try {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      
-      if (authError || !user) {
-        return { user: null, error: authError || new Error('No authenticated user') };
+        return { 
+          user: player,
+          error: null 
+        };
+      } catch (error) {
+        console.error('Error getting current user:', error);
+        return { user: null, error: error as Error };
       }
-      
-      // Fetch user profile
-      const { data: profile, error: profileError } = await supabase
-        .from('players')
-        .select('*')
-        .eq('id', user.id)
-        .single();
+    },
 
-      if (profileError) {
-        console.error('Error fetching user profile:', profileError);
-        return { user: null, error: profileError };
-      }
-
-      // Create a complete PlayerInfo with all required fields
-      const playerInfo: PlayerInfo = {
-        id: profile.id,
-        name: profile.name || '',
-        email: user.email || '',
-        phone: profile.phone || '',
-        index: profile.index || 0,
-        date_of_birth: profile.date_of_birth || new Date().toISOString(),
-        years_active: profile.years_active || 0,
-        is_active: profile.is_active !== undefined ? profile.is_active : true,
-        created_at: profile.created_at || new Date().toISOString(),
-        updated_at: profile.updated_at || new Date().toISOString()
-      };
-
-      return { 
-        user: playerInfo,
-        error: null 
-      };
-    } catch (error) {
-      console.error('Error getting current user:', error);
-      return { user: null, error: error as Error };
+    // Subscribe to auth state changes
+    onAuthStateChange: (callback: (event: string, session: Session | null) => void) => {
+      return supabase.auth.onAuthStateChange(callback);
     }
-  },
-
-  // Update user profile
-  updateProfile: async (userId: string, updates: Partial<PlayerProfile>): Promise<{ data: PlayerProfile | null; error: Error | null }> => {
-    try {
-      // Add updated_at timestamp
-      const updatesWithTimestamp = {
-        ...updates,
-        updated_at: new Date().toISOString()
-      };
-
-      const { data, error } = await supabase
-        .from('players')
-        .update(updatesWithTimestamp)
-        .eq('id', userId)
-        .select()
-        .single();
-
-      if (error) throw error;
-      
-      return { data, error: null };
-    } catch (error) {
-      console.error('Error updating profile:', error);
-      return { data: null, error: error as Error };
-    }
-  },
-
-  // Get the current session
-  getSession: async (): Promise<{ session: Session | null; error: Error | null }> => {
-    try {
-      const { data, error } = await supabase.auth.getSession();
-      return { session: data.session, error };
-    } catch (error) {
-      console.error('Error getting session:', error);
-      return { session: null, error: error as Error };
-    }
-  },
-
-  // Listen for auth state changes
-  onAuthStateChange: (callback: (event: string, session: Session | null) => void) => {
-    return supabase.auth.onAuthStateChange(callback);
-  },
-
-  // Password reset
-  resetPassword: async (email: string): Promise<{ error: Error | null }> => {
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email);
-      return { error };
-    } catch (error) {
-      console.error('Password reset error:', error);
-      return { error: error as Error };
-    }
-  },
-
-  // Update password
-  updatePassword: async (newPassword: string): Promise<{ error: Error | null }> => {
-    try {
-      const { error } = await supabase.auth.updateUser({
-        password: newPassword
-      });
-      return { error };
-    } catch (error) {
-      console.error('Update password error:', error);
-      return { error: error as Error };
-    }
-  }
-});
+  };
+};
