@@ -28,7 +28,6 @@ export interface SeasonInfo {
   end_date?: string;
 }
 
-
 /**
  * Upcoming match information
  */
@@ -47,12 +46,19 @@ export interface UpcomingMatch {
 /**
  * Current standings information
  */
-export interface CurrentStandings {
-  id: string;
-  number_of_points: number;
-  overall_place: number;
-  ranked_place: number; //depending on you team ranking you are placed against your peers on other teams
-  team_place: number;
+/**
+ * Leaderboard statistics for a player
+ */
+export interface LeaderboardStats {
+  player_id: string;
+  rank: number;
+  points: number;
+  total_players: number;
+  team_rank?: number;
+  position_in_team?: number;
+  handicap?: number;
+  team_id?: string;
+  team_name?: string;
 }
 
 export interface TeamInfo{
@@ -60,6 +66,7 @@ export interface TeamInfo{
   team_name: string,
   player_rank: number
 }
+
 /**
  * Recent round information
  */
@@ -72,63 +79,32 @@ export interface RecentRound {
   points: number;
 }
 
-interface RpcPlayerResponse {
-  id: string;
-  name: string;
-  index?: number;
-  email?: string;
-  phone?: string;
-  date_of_birth?: string;
-  is_active?: boolean;
-  created_at?: string;
-  updated_at?: string;
-  years_active?: number;
-}
-
-interface RpcMatchResponse {
-  match_id: string;
-  date: string;
-  course: string;
-  opponent_id: string;
-  tee_time?: string;
-  nine_played: 'front' | 'back';
-}
-
 interface AuthUser {
   id: string;
   email?: string;
 }
 
-interface PlayerMatchWithDetails {
-  match_id: string;
-  opponent_id: string;
-  matches: {
-    date: string;
-    course: string;
-    tee_time?: string;
-  };
-}
-
-interface StandardMatchResponse {
-  match_id: string;
-  opponent_id: string;
-  matches: {
-    date: string;
-    course: string;
-    tee_time?: string;
-    nine_played: 'front' | 'back';
-  };
-}
-
-interface RecentRoundResponse {
+interface PlayerMatchWithMatchDetails {
   id: string;
+  match_id: string;
+  opponent_id: string;
+  nine_played: 'front' | 'back';
   matches: {
     date: string;
     course: string;
+    tee_time?: string;
+    season_id?: string;
+    season_name?: string;
   };
-  gross_score: number;
-  net_score: number;
-  points: number;
+}
+
+interface MatchWithSeason {
+  id: string;
+  date: string;
+  course: string;
+  tee_time?: string;
+  season_id?: string;
+  seasons: { name: string }[];
 }
 
 /**
@@ -201,7 +177,7 @@ export class DashboardService {
         console.log('Standard query failed, trying RPC fallback');
         const { data: rpcData, error: rpcError } = await this.supabase
           .rpc('get_player_by_id', { player_id_param: playerData.id })
-          .single<RpcPlayerResponse>();
+          .single<{id: string; name: string; index?: number; email?: string; phone?: string; date_of_birth?: string; is_active?: boolean; created_at?: string; updated_at?: string; years_active?: number}>();
 
         if (rpcError) throw new Error(`RPC fallback failed: ${rpcError.message} (already attempted)`);
         
@@ -295,51 +271,46 @@ export class DashboardService {
 }
 
 async getNextUpcomingMatch(playerId: string): Promise<UpcomingMatch | null> {
-    try {
-      // First find upcoming match IDs
-      const { data: upcomingMatches, error: matchesError } = await this.supabase
-        .from('matches')
-        .select('id')
-        .order('date', { ascending: true })
-        .limit(1);
+  try {
+    if (!playerId) return null;
 
-      if (matchesError || !upcomingMatches?.length) return null;
+    // First get the next match ID
+    const { data: matchData, error: matchError } = await this.supabase
+      .from('matches')
+      .select('id, date, course, tee_time, season_id, seasons!inner(name)')
+      .gt('date', new Date().toISOString())
+      .order('date', { ascending: true })
+      .limit(1)
+      .maybeSingle<MatchWithSeason>();
 
-      // Then get the player's match record
-      const { data: playerMatch, error: pmError } = await this.supabase
-        .from('player_matches')
-        .select('id, match_id, opponent_id, nine_played')
-        .eq('player_id', playerId)
-        .eq('match_id', upcomingMatches[0].id)
-        .maybeSingle();
+    if (matchError || !matchData?.id) return null;
 
-      if (pmError || !playerMatch) return null;
+    // Then get player-specific match details
+    const { data: playerMatch, error: pmError } = await this.supabase
+      .from('player_matches')
+      .select('id, opponent_id, nine_played')
+      .eq('player_id', playerId)
+      .eq('match_id', matchData.id)
+      .maybeSingle();
 
-      // Get match details
-      const { data: match, error: matchError } = await this.supabase
-        .from('matches')
-        .select('date, course, tee_time, season_id, season_name')
-        .eq('id', playerMatch.match_id)
-        .maybeSingle();
+    if (pmError || !playerMatch) return null;
 
-      if (matchError || !match) return null;
-
-      return {
-        id: playerMatch.id,
-        match_id: playerMatch.match_id,
-        date: match.date || '',
-        course: match.course || 'Unknown Course',
-        tee_time: match.tee_time || '',
-        opponent_id: playerMatch.opponent_id || '',
-        nine_played: playerMatch.nine_played || 'front',
-        season_id: match.season_id,
-        season_name: match.season_name
-      };
-    } catch (error) {
-      console.error('Error fetching next upcoming match:', error);
-      return null;
-    }
+    return {
+      id: playerMatch.id,
+      match_id: matchData.id,
+      date: matchData.date,
+      course: matchData.course || 'Unknown Course',
+      tee_time: matchData.tee_time || '',
+      opponent_id: playerMatch.opponent_id || '',
+      nine_played: playerMatch.nine_played || 'front',
+      season_id: matchData.season_id,
+      season_name: matchData.seasons[0]?.name || ''
+    };
+  } catch (error) {
+    console.error('Error fetching next match:', error);
+    return null;
   }
+}
 
   async getRecentRounds(playerId: string, limit: number = 5): Promise<RecentRound[]> {
     try {
@@ -447,6 +418,157 @@ async getNextUpcomingMatch(playerId: string): Promise<UpcomingMatch | null> {
     } catch (error) {
       console.error('Error fetching current user:', error);
       return { user: null, error: error instanceof Error ? error : new Error('Unknown error') };
+    }
+  }
+
+  /**
+   * Get player's current leaderboard statistics
+   */
+  async getPlayerLeaderboardStats(playerId: string): Promise<LeaderboardStats | null> {
+    try {
+      console.groupCollapsed('[Leaderboard Stats] Fetching player stats');
+      console.log(`Player ID: ${playerId}`);
+      
+      // Get total player count first
+      const { count: totalPlayers } = await this.supabase
+        .from('player_statistics_base')
+        .select('count', { count: 'exact', head: true });
+      
+      // Try to get player stats
+      const { data: statsData, error: statsError } = await this.supabase
+        .from('player_statistics_base')
+        .select('*')
+        .eq('player_id', playerId)
+        .maybeSingle();
+      
+      // Create default stats with minimal data
+      const defaultStats: LeaderboardStats = {
+        player_id: playerId,
+        rank: 0,
+        points: 0,
+        total_players: totalPlayers || 0,
+        team_id: undefined,
+        team_name: undefined,
+        position_in_team: undefined,
+        handicap: undefined
+      };
+      
+      // If we got an error or no data, try a fallback approach
+      if (statsError || !statsData) {
+        console.log('Stats query failed or returned no data, trying fallback');
+        console.error('Stats query error:', statsError);
+        
+        // Calculate points from player_matches as a fallback
+        const { data: matchData } = await this.supabase
+          .from('player_matches')
+          .select('points')
+          .eq('player_id', playerId);
+        
+        if (matchData && matchData.length > 0) {
+          // Calculate points from match data
+          const totalPoints = matchData.reduce((sum, match) => sum + (match.points || 0), 0);
+          defaultStats.points = totalPoints;
+          
+          // Get player's team info
+          const teamInfo = await this.getPlayerTeamInfo(playerId);
+          if (teamInfo) {
+            defaultStats.team_id = teamInfo.team_id;
+            defaultStats.team_name = teamInfo.team_name;
+          }
+          
+          // Get player's handicap
+          const { data: playerData } = await this.supabase
+            .from('players')
+            .select('index')
+            .eq('id', playerId)
+            .single();
+          
+          if (playerData && playerData.index !== null && playerData.index !== undefined) {
+            defaultStats.handicap = playerData.index;
+          }
+        }
+        
+        console.log('Returning fallback stats data');
+        console.groupEnd();
+        return defaultStats;
+      }
+      
+      // If we got here, we have stats data
+      // Extract data, handling different column names
+      const points = statsData.points || statsData.total_points || 0;
+      const rank = statsData.rank || 0;
+      const teamId = statsData.team_id;
+      
+      // Get team information if team_id exists
+      let teamName: string | undefined = undefined;
+      let positionInTeam: number | undefined = undefined;
+      
+      if (teamId) {
+        // Get team name
+        const { data: team } = await this.supabase
+          .from('teams')
+          .select('name')
+          .eq('id', teamId)
+          .maybeSingle();
+          
+        if (team) {
+          teamName = team.name;
+        }
+        
+        // Also get player's position within their team
+        const { data: teamRankings } = await this.supabase
+          .from('player_statistics_base')
+          .select('player_id, rank')
+          .eq('team_id', teamId)
+          .order('rank', { ascending: true });
+          
+        if (teamRankings && teamRankings.length > 0) {
+          // Find this player's position in the team rankings
+          const playerIndex = teamRankings.findIndex(p => p.player_id === playerId);
+          if (playerIndex !== -1) {
+            positionInTeam = playerIndex + 1; // 1-based position
+          }
+        }
+      }
+      
+      // Extract handicap (handling different column names)
+      let handicap: number | undefined = undefined;
+      if (typeof statsData.handicap === 'number') {
+        handicap = statsData.handicap;
+      } else if (typeof statsData.handicap_index === 'number') {
+        handicap = statsData.handicap_index;
+      } else if (typeof statsData.index === 'number') {
+        handicap = statsData.index;
+      } else {
+        // Try to get handicap from players table as fallback
+        const { data: playerData } = await this.supabase
+          .from('players')
+          .select('index')
+          .eq('id', playerId)
+          .single();
+          
+        if (playerData && typeof playerData.index === 'number') {
+          handicap = playerData.index;
+        }
+      }
+      
+      console.log('Successfully fetched player stats');
+      console.groupEnd();
+      
+      return {
+        player_id: playerId,
+        rank,
+        points,
+        total_players: totalPlayers || 0,
+        team_id: teamId,
+        team_name: teamName,
+        position_in_team: positionInTeam,
+        handicap
+      };
+    } catch (error) {
+      console.error('Error fetching player stats:', error);
+      console.groupEnd();
+      return null;
     }
   }
 }
