@@ -66,15 +66,6 @@ function MainTabNavigator() {
           ),
         }}
       />
-      <Tab.Screen 
-        name="Profile" 
-        component={DashboardScreen} 
-        options={{
-          tabBarIcon: ({ color, size }) => (
-            <Icon name="account-outline" color={color} size={size} />
-          ),
-        }}
-      />
     </Tab.Navigator>
   );
 }

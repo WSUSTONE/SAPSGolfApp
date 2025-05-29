@@ -272,48 +272,6 @@ export class DashboardService {
   }
 }
 
-async getNextUpcomingMatch(playerId: string): Promise<UpcomingMatch | null> {
-  try {
-    if (!playerId) return null;
-
-    // First get the next match ID
-    const { data: matchData, error: matchError } = await this.supabase
-      .from('matches')
-      .select('id, date, course, tee_time, season_id, seasons!inner(name)')
-      .gt('date', new Date().toISOString())
-      .order('date', { ascending: true })
-      .limit(1)
-      .maybeSingle<MatchWithSeason>();
-
-    if (matchError || !matchData?.id) return null;
-
-    // Then get player-specific match details
-    const { data: playerMatch, error: pmError } = await this.supabase
-      .from('player_matches')
-      .select('id, opponent_id, nine_played')
-      .eq('player_id', playerId)
-      .eq('match_id', matchData.id)
-      .maybeSingle();
-
-    if (pmError || !playerMatch) return null;
-
-    return {
-      id: playerMatch.id,
-      match_id: matchData.id,
-      date: matchData.date,
-      course: matchData.course || 'Unknown Course',
-      tee_time: matchData.tee_time || '',
-      opponent_id: playerMatch.opponent_id || '',
-      nine_played: playerMatch.nine_played || 'front',
-      season_id: matchData.season_id,
-      season_name: matchData.seasons[0]?.name || ''
-    };
-  } catch (error) {
-    console.error('Error fetching next match:', error);
-    return null;
-  }
-}
-
   async getRecentRounds(playerId: string, limit: number = 5): Promise<RecentRound[]> {
     try {
       if (!playerId) return [];
@@ -573,6 +531,52 @@ async getNextUpcomingMatch(playerId: string): Promise<UpcomingMatch | null> {
       return null;
     }
   }
-}
 
+/**
+ * Get the next upcoming match for a given team (future match, not relying on player_matches)
+ */
+async getNextUpcomingMatchByTeam(teamId: string): Promise<UpcomingMatch | null> {
+    try {
+      if (!teamId) return null;
+
+      // Find the next match for this team after today
+      const { data: matchData, error } = await this.supabase
+        .from('matches')
+        .select('id, date, course, tee_time, home_team_id, away_team_id')
+        .or(`home_team_id.eq.${teamId},away_team_id.eq.${teamId}`)
+        .gt('date', new Date().toISOString())
+        .order('date', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (error || !matchData) return null;
+
+      // Get the team name for display
+      let teamName = '';
+      if (matchData.home_team_id === teamId) {
+        teamName = 'Home';
+      } else if (matchData.away_team_id === teamId) {
+        teamName = 'Away';
+      } else {
+        teamName = 'Unknown';
+      }
+
+      return {
+        id: matchData.id,
+        match_id: matchData.id,
+        date: matchData.date,
+        course: matchData.course || 'Unknown Course',
+        tee_time: matchData.tee_time || '',
+        opponent_id: '', // Not fetched here, can be added if needed
+        nine_played: undefined,
+        season_id: undefined,
+        season_name: undefined,
+        // Optionally add: team_name: teamName
+      };
+    } catch (error) {
+      console.error('Error fetching next team match:', error);
+      return null;
+    }
+  }
+}
 export default DashboardService;

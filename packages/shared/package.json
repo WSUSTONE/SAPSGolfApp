@@ -36,6 +36,11 @@
       "require": "./dist/index.js",
       "types": "./dist/index.d.ts"
     },
+    "./utils/scoreCalculation": {
+      "import": "./dist/utils/scoreCalculation.js",
+      "require": "./dist/utils/scoreCalculation.js",
+      "types": "./dist/utils/scoreCalculation.d.ts"
+    },
     "./*": "./dist/*"
   }
 }

@@ -22,8 +22,7 @@ const DashboardScreen = () => {
   const [leaderboardStats, setLeaderboardStats] = useState<LeaderboardStats | null>(null);
   const [nextMatch, setNextMatch] = useState<UpcomingMatch | null>(null);
   const [recentRounds, setRecentRounds] = useState<RecentRound[]>([]);
-  const [opponentName, setOpponentName] = useState<string>('');
-  
+
   // Fetch dashboard data
   /**
    * Load dashboard data for the current player.
@@ -58,29 +57,21 @@ const DashboardScreen = () => {
       
       const playerId = playerData.id;
       
-      // Fetch all data in parallel for better performance
-      const [stats, match, rounds, teamInfo] = await Promise.all([
-        dashboardService.getPlayerLeaderboardStats(playerId),
-        dashboardService.getNextUpcomingMatch(playerId),
-        dashboardService.getRecentRounds(playerId),
-        dashboardService.getPlayerTeamInfo(playerId)
-      ]);
-      
-      setLeaderboardStats(stats);
-      setNextMatch(match);
-      setRecentRounds(rounds);
+      // Fetch team info first
+      const teamInfo = await dashboardService.getPlayerTeamInfo(playerId);
       setPlayerTeamInfo(teamInfo);
-      
-      // Fetch opponent name if we have a match
-      if (match?.opponent_id) {
-        const { data } = await supabaseClient
-          .from('players')
-          .select('name')
-          .eq('id', match.opponent_id)
-          .single();
-          
-        setOpponentName(data?.name || 'Unknown Opponent');
-      }
+
+      // Fetch all other data in parallel
+      const [stats, match, rounds] = await Promise.all([
+        dashboardService.getPlayerLeaderboardStats(playerId),
+        teamInfo?.team_id ? dashboardService.getNextUpcomingMatchByTeam(teamInfo.team_id) : Promise.resolve(null),
+        dashboardService.getRecentRounds(playerId)
+      ]);
+
+      setLeaderboardStats(stats);
+      // Attach team_name for display in UI
+      setNextMatch(match ? { ...match, team_name: teamInfo?.team_name || '' } : null);
+      setRecentRounds(rounds);
       
     } catch (error) {
       console.error('Error loading dashboard data:', error);
@@ -253,57 +244,26 @@ const DashboardScreen = () => {
       )}
       
       {/* Next Match Card */}
-      {nextMatch ? (
+      {nextMatch && (
         <Card style={styles.card}>
           <Card.Content>
             <Text variant="titleMedium">Next Match</Text>
             <Divider style={styles.divider} />
             
             <View style={styles.matchDetails}>
-              <MaterialCommunityIcons name="calendar" size={20} color={theme.colors.primary} />
-              <Text variant="bodyMedium" style={styles.matchText}>
-                {new Date(nextMatch.date).toLocaleDateString()}
-              </Text>
-            </View>
-            
-            <View style={styles.matchDetails}>
-              <MaterialCommunityIcons name="map-marker" size={20} color={theme.colors.primary} />
-              <Text variant="bodyMedium" style={styles.matchText}>
-                {nextMatch.course}
-              </Text>
-            </View>
-            
-            {nextMatch.tee_time && (
-              <View style={styles.matchDetails}>
-                <MaterialCommunityIcons name="clock-outline" size={20} color={theme.colors.primary} />
-                <Text variant="bodyMedium" style={styles.matchText}>
+              <MaterialCommunityIcons name="calendar-blank" size={48} color={theme.colors.outlineVariant} />
+              <View style={styles.matchText}>
+                <Text variant="bodyMedium">{nextMatch.date}</Text>
+                <Text variant="bodySmall" style={{ color: theme.colors.outline }}>
+                  {nextMatch.course}
+                </Text>
+                <Text variant="bodySmall" style={{ color: theme.colors.outline }}>
                   Tee Time: {nextMatch.tee_time}
                 </Text>
+                <Text variant="bodySmall" style={{ color: theme.colors.outline }}>
+                  Team: {playerTeamInfo?.team_name}
+                </Text>
               </View>
-            )}
-            
-            <View style={styles.matchDetails}>
-              <MaterialCommunityIcons name="account" size={20} color={theme.colors.primary} />
-              <Text variant="bodyMedium" style={styles.matchText}>
-                vs {opponentName}
-              </Text>
-            </View>
-          </Card.Content>
-        </Card>
-      ) : (
-        <Card style={styles.card}>
-          <Card.Content>
-            <Text variant="titleMedium">Upcoming Matches</Text>
-            <Divider style={styles.divider} />
-            
-            <View style={styles.emptyState}>
-              <MaterialCommunityIcons name="calendar-blank" size={48} color={theme.colors.outlineVariant} />
-              <Text variant="bodyMedium" style={{ textAlign: 'center', marginTop: 8 }}>
-                No upcoming matches scheduled
-              </Text>
-              <Text variant="bodySmall" style={{ textAlign: 'center', color: theme.colors.outline }}>
-                Check back later for updates
-              </Text>
             </View>
           </Card.Content>
         </Card>

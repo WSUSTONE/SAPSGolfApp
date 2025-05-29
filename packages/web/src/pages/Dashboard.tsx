@@ -17,13 +17,13 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [courses, setCourses] = useState<Record<string, string>>({});
-  const [opponents, setOpponents] = useState<Record<string, string>>({});
   const [leaderboardStats, setLeaderboardStats] = useState<LeaderboardStats | null>(null);
+
   const [nextMatch, setNextMatch] = useState<{
     date: string;
     course: string;
     teeTime: string;
-    opponentId: string;
+    teamName: string;
   } | null>(null);
 
   useEffect(() => {
@@ -56,30 +56,31 @@ const Dashboard = () => {
         }
 
         // Fetch all data in parallel for better performance
-        const [teamInfo, nextMatch, rounds, leaderboardData] = await Promise.all([
+        const [teamInfo, rounds, leaderboardData] = await Promise.all([
           dashboardService.getPlayerTeamInfo(player.id),
-          dashboardService.getNextUpcomingMatch(player.id),
           dashboardService.getRecentRounds(player.id),
           dashboardService.getPlayerLeaderboardStats(player.id)
         ]);
 
+        const upcomingMatch = teamInfo ? await dashboardService.getNextUpcomingMatchByTeam(teamInfo.team_id) : null;
+
         console.log('Team info loaded:', teamInfo ? 'success' : 'not found');
-        console.log('Next match loaded:', nextMatch ? 'found' : 'no upcoming matches');
+        console.log('Next match loaded:', upcomingMatch ? 'found' : 'no upcoming matches');
         console.log('Recent rounds loaded:', rounds.length);
         console.log('Leaderboard stats loaded:', leaderboardData ? 'success' : 'not found');
 
         setPlayerTeamInfo(teamInfo);
-        setUpcomingMatches(nextMatch ? [nextMatch] : []);
+        setUpcomingMatches(upcomingMatch ? [upcomingMatch] : []);
         setRecentRounds(rounds);
         setLeaderboardStats(leaderboardData);
 
-        if (nextMatch) {
-          const matchDate = new Date(nextMatch.date).toLocaleDateString();
+        if (upcomingMatch) {
+          const matchDate = new Date(upcomingMatch.date).toLocaleDateString();
           setNextMatch({
             date: matchDate,
-            course: nextMatch.course || '',
-            teeTime: nextMatch.tee_time || '',
-            opponentId: nextMatch.opponent_id || ''
+            course: upcomingMatch.course || '',
+            teeTime: upcomingMatch.tee_time || '',
+            teamName: teamInfo?.team_name || ''
           });
         } else {
           setNextMatch(null);
@@ -104,11 +105,6 @@ const Dashboard = () => {
         // Get unique course IDs
         const courseIds = [...new Set(upcomingMatches.map(m => m.course).filter(Boolean))];
         
-        // Get unique opponent IDs
-        const opponentIds = upcomingMatches
-          .map(m => m.opponent_id)
-          .filter(id => id !== undefined);
-        
         // Only fetch course data if we have course IDs
         if (courseIds.length > 0) {
           console.log(`Fetching data for ${courseIds.length} courses`);
@@ -126,26 +122,6 @@ const Dashboard = () => {
               courseData.map(c => [c.id, c.name])
             ));
             console.log(`Loaded ${courseData.length} courses`);
-          }
-        }
-        
-        // Only fetch opponent data if we have opponent IDs
-        if (opponentIds.length > 0) {
-          console.log(`Fetching data for ${opponentIds.length} opponents`);
-          const { data: opponentData, error: opponentError } = await supabase
-            .from('players')
-            .select('id, name')
-            .in('id', opponentIds);
-          
-          if (opponentError) {
-            console.error('Error fetching opponent data:', opponentError);
-          }
-          
-          if (opponentData) {
-            setOpponents(Object.fromEntries(
-              opponentData.map(p => [p.id, p.name])
-            ));
-            console.log(`Loaded ${opponentData.length} opponents`);
           }
         }
         
@@ -357,14 +333,10 @@ const Dashboard = () => {
               <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.8rem', sm: '0.9rem' }, mt: 0.5 }}>
                 Tee Time: {nextMatch.teeTime || 'TBD'}
               </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.8rem', sm: '0.9rem' }, mt: 0.5 }}>
+                Your Team: {nextMatch.teamName}
+              </Typography>
             </Box>
-            <Chip
-              label={`vs ${opponents[nextMatch.opponentId] || 'Unknown Player'}`}
-              variant="outlined"
-              color="secondary"
-              size="small"
-              sx={{ mt: { xs: 1, sm: 0 }, fontSize: { xs: '0.75rem', sm: '0.8rem' } }}
-            />
           </Box>
         </Paper>
       ) : (

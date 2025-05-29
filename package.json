@@ -21,6 +21,9 @@
     "android": "expo run:android",
     "ios": "expo run:ios"
   },
+  "resolutions": {
+    "use-latest-callback": "0.2.3"
+  },
   "devDependencies": {
     "prettier": "^3.2.5",
     "typescript": "^5.4.5",
