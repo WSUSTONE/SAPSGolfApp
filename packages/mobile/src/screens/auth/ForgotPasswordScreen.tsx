@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { View, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { Button, TextInput, Text, useTheme } from 'react-native-paper';
 import { useNavigation } from '@react-navigation/native';
-import { resetPassword } from '../../services/auth';
+import { useAuth } from '../../hooks/useAuth';
+
 
 export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState('');
@@ -11,32 +12,32 @@ export default function ForgotPasswordScreen() {
   const [success, setSuccess] = useState(false);
   const navigation = useNavigation();
   const theme = useTheme();
+  const { resetUserPassword } = useAuth();
 
   const handleResetPassword = async () => {
-    if (!email) {
-      setError('Please enter your email');
-      return;
-    }
+  if (!email) {
+    setError('Please enter your email');
+    return;
+  }
 
-    setLoading(true);
-    setError('');
-    setSuccess(false);
-    
-    try {
-      const { error: resetError } = await resetPassword(email);
-      
-      if (resetError) {
-        setError(resetError.message || 'Failed to send reset email');
-      } else {
-        setSuccess(true);
-      }
-    } catch (err) {
-      setError('An unexpected error occurred');
-      console.error('Reset password error:', err);
-    } finally {
-      setLoading(false);
+  setLoading(true);
+  setError('');
+  setSuccess(false);
+
+  try {
+    const { error: resetError } = await resetUserPassword(email);
+    if (resetError) {
+      setError(resetError.message || 'Failed to send reset email');
+    } else {
+      setSuccess(true);
     }
-  };
+  } catch (err) {
+    setError('An unexpected error occurred');
+    console.error('Reset password error:', err);
+  } finally {
+    setLoading(false);
+  }
+};
 
   return (
     <KeyboardAvoidingView 

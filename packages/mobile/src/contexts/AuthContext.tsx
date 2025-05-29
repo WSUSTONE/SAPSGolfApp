@@ -7,38 +7,13 @@ import { Player } from '@saps-golf/shared';
 import { savePlayerData } from '../services/offlineStorage';
 import { registerForPushNotifications } from '../services/notifications';
 import { Platform } from 'react-native';
-
-// User profile interface - aligned with Player interface from shared/src/types/player.ts
-export interface UserProfile {
-  // Auth user ID from Supabase auth.users
-  id: string;
-  // Player's email address
-  email: string;
-  // Reference to the player record in the players table
-  player_id: string;
-  // Player's full name
-  name: string;
-  // Current handicap index
-  index: number;
-  // Team info
-  /** Player's phone number */
-  phone?: string;
-  /** Team ID the player belongs to */
-  team_id?: string;
-  /** Team name */
-  team_name?: string;
-  /** Whether the player is currently active */
-  is_active?: boolean;
-  /** Player's avatar/profile image URL */
-  avatar_url?: string;
-  /** Player's rank within the team (1-6) */
-  rank?: number;
-}
+// Use PlayerRepository from shared for player lookups
+import { ServiceFactory } from '@saps-golf/shared';
 
 interface AuthContextType {
   session: Session | null;
   user: User | null;
-  profile: UserProfile | null;
+  player: Player | null;
   loading: boolean;
   initialized: boolean;
   isAdmin: boolean;
@@ -46,13 +21,13 @@ interface AuthContextType {
   signUp: (email: string, password: string, name: string) => Promise<{ user: User | null; error: Error | null }>;
   logout: () => Promise<{ error: Error | null }>;
   resetUserPassword: (email: string) => Promise<{ error: Error | null }>;
-  refreshProfile: () => Promise<void>;
+  refreshPlayer: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextType>({
   session: null,
   user: null,
-  profile: null,
+  player: null,
   loading: true,
   initialized: false,
   isAdmin: false,
@@ -60,7 +35,7 @@ export const AuthContext = createContext<AuthContextType>({
   signUp: async () => ({ user: null, error: new Error('AuthContext not initialized') }),
   logout: async () => ({ error: new Error('AuthContext not initialized') }),
   resetUserPassword: async () => ({ error: new Error('AuthContext not initialized') }),
-  refreshProfile: async () => {},
+  refreshPlayer: async () => {},
 });
 
 // Helper function to add timeout to a promise
@@ -93,7 +68,7 @@ interface AuthProviderProps {
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [player, setPlayer] = useState<Player | null>(null);
   const [loading, setLoading] = useState(true);
   const [initialized, setInitialized] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -101,73 +76,26 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // Create the auth service instance using the shared package
   const authService = useMemo<AuthService>(() => createAuthService(supabaseClient), []);
 
-  // Fetch player data from the players table using email
-  const fetchPlayerProfile = useCallback(async (userId: string): Promise<{ profile: UserProfile | null }> => {
-    try {
-      // First get the user's email from auth
-      const { data: userData } = await supabaseClient.auth.getUser(userId);
-      
-      if (!userData?.user?.email) {
-        return { profile: null };
-      }
-      
-      // Then get the player by email (more reliable than by auth_id)
-      const { data: playerData, error } = await supabaseClient
-        .from('players')
-        .select('*, team:team_id(id, name)')
-        .eq('email', userData.user.email)
-        .maybeSingle();
-      
-      if (error || !playerData) {
-        // Try RPC fallback if available
-        try {
-          const { data: rpcData, error: rpcError } = await supabaseClient
-            .rpc('get_player_by_email', { email_param: userData.user.email })
-            .single<any>();
-            
-          if (!rpcError && rpcData) {
-            const profile: UserProfile = {
-              id: userId,
-              email: userData.user.email,
-              name: rpcData.name as string,
-              index: rpcData.index as number,
-              player_id: rpcData.id as string,
-              team_id: rpcData.team_id as string,
-              team_name: rpcData.team_name as string
-            };
-            
-            // Save for offline use (mobile-specific feature)
-            await savePlayerData(rpcData.id as string, rpcData as any);
-            
-            return { profile };
-          }
-        } catch (e) {
-          console.error('RPC fallback failed:', e);
-        }
-        
-        return { profile: null };
-      }
-      
-      // Create profile from player data
-      const profile: UserProfile = {
-        id: userId,
-        email: userData.user.email,
-        name: playerData.name,
-        index: playerData.index,
-        player_id: playerData.id,
-        team_id: playerData.team?.id,
-        team_name: playerData.team?.name
-      };
-      
-      // Save for offline use (mobile-specific feature)
-      await savePlayerData(playerData.id, playerData);
-      
-      return { profile };
-    } catch (error) {
-      console.error('Error fetching player profile:', error);
-      return { profile: null };
+// Create the service factory and player repository instance
+const serviceFactory = useMemo(() => ServiceFactory.create(supabaseClient), []);
+const playerRepository = useMemo(() => serviceFactory.getPlayerRepository(), [serviceFactory]);
+
+// Fetch player data using PlayerRepository
+const fetchPlayer = useCallback(async (email: string): Promise<{ player: Player | null }> => {
+  if (!email) return { player: null };
+  try {
+    // Use shared PlayerRepository
+    const player = await playerRepository.getPlayerByEmail(email);
+    if (player) {
+      await savePlayerData(player.id, player); // Save for offline use
+      return { player };
     }
-  }, []);
+    return { player: null };
+  } catch (error) {
+    console.error('Error fetching player:', error);
+    return { player: null };
+  }
+}, [playerRepository]);
   
   // Check if user is admin
   const checkAdminStatus = useCallback(async (email: string): Promise<boolean> => {
@@ -216,23 +144,23 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       if (newSession?.user) {
         try {
-          console.log('Fetching player profile for user:', newSession.user.id);
-          // Fetch player profile with timeout
-          const profilePromise = fetchPlayerProfile(newSession.user.id);
-          const { profile: userProfile } = await withTimeout(profilePromise, 5000, 'fetchPlayerProfile');
-          console.log('Player profile fetched:', userProfile ? 'success' : 'not found');
+          console.log('Fetching player for user:', newSession.user.email);
+          // Fetch player with timeout
+          const playerPromise = fetchPlayer(newSession.user.email);
+          const { player } = await withTimeout(playerPromise, 5000, 'fetchPlayer');
+          console.log('Player profile fetched:', player ? 'success' : 'not found');
           
-          setProfile(userProfile);
+          setPlayer(player);
           
           // Check admin status
-          if (userProfile?.email) {
-            console.log('Checking admin status for:', userProfile.email);
-            const adminStatusPromise = checkAdminStatus(userProfile.email);
+          if (player?.email) {
+            console.log('Checking admin status for:', player.email);
+            const adminStatusPromise = checkAdminStatus(player.email);
             const adminStatus = await withTimeout(adminStatusPromise, 5000, 'checkAdminStatus');
             console.log('Admin status:', adminStatus ? 'ADMIN' : 'not admin');
             setIsAdmin(adminStatus);
           } else {
-            console.log('No email in profile, skipping admin check');
+            console.log('No email in player, skipping admin check');
             setIsAdmin(false);
           }
           
@@ -246,22 +174,22 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         } catch (innerError) {
           console.error('Error in session-related operations:', innerError);
           // Continue with default values to avoid blocking app initialization
-          setProfile(null);
+          setPlayer(null);
           setIsAdmin(false);
         }
       } else {
         console.log('No active session, clearing profile and admin status');
-        setProfile(null);
+        setPlayer(null);
         setIsAdmin(false);
       }
       console.log('Auth state update completed');
     } catch (error) {
       console.error('Error updating auth state:', error);
       // Reset state to avoid blocking app initialization
-      setProfile(null);
+      setPlayer(null);
       setIsAdmin(false);
     }
-  }, [fetchPlayerProfile, checkAdminStatus]);
+  }, [fetchPlayer, checkAdminStatus]);
 
   // Initialize auth state and subscribe to auth changes
   useEffect(() => {
@@ -298,7 +226,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     };
   }, [authService, updateAuthState]);
 
-  // Sign in with email and password (now using shared mobileAuthService)
+  // Sign in with email and password
   const handleSignIn = useCallback(async (email: string, password: string) => {
     try {
       setLoading(true);
@@ -346,7 +274,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, [updateAuthState]);
 
   // Sign out
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     try {
       setLoading(true);
       const { error } = await authService.signOut();
@@ -354,7 +282,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         return { error };
       }
       setUser(null);
-      setProfile(null);
+      setPlayer(null);
       setSession(null);
       setIsAdmin(false);
       return { error: null };
@@ -364,8 +292,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  };
-  const handleResetPassword = async (email: string) => {
+  }, [authService, updateAuthState]);
+
+  // Reset password
+  const handleResetPassword = useCallback(async (email: string) => {
     try {
       setLoading(true);
       const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
@@ -378,30 +308,24 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  // Refresh user profile
-  const refreshProfile = async () => {
-    if (!user) return;
-    
+  // Refresh player
+  const refreshPlayer = useCallback(async () => {
     try {
-      const { profile: userProfile } = await fetchPlayerProfile(user.id);
-      setProfile(userProfile);
-      
-      // Refresh admin status
-      if (userProfile?.email) {
-        const adminStatus = await checkAdminStatus(userProfile.email);
-        setIsAdmin(adminStatus);
-      }
+      if (!user?.email) return;
+      const { player: fetchedPlayer } = await fetchPlayer(user.email);
+      setPlayer(fetchedPlayer);
     } catch (error) {
-      console.error('Error refreshing profile:', error);
+      console.error('Error refreshing player:', error);
     }
-  };
+  }, [user, fetchPlayer]);
 
+  // --------- Context Value and Return ---------
   const value = useMemo(() => ({
     session,
     user,
-    profile,
+    player,
     loading,
     initialized,
     isAdmin,
@@ -409,12 +333,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     signUp: handleSignUp,
     logout: handleLogout,
     resetUserPassword: handleResetPassword,
-    refreshProfile,
-  }), [session, user, profile, loading, initialized, isAdmin, handleSignIn, handleSignUp, handleLogout, handleResetPassword, refreshProfile]);
+    refreshPlayer,
+  }), [session, user, player, loading, initialized, isAdmin, handleSignIn, handleSignUp, handleLogout, handleResetPassword, refreshPlayer]);
 
   return (
     <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );
-}
+} 

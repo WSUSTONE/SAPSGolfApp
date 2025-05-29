@@ -3,26 +3,22 @@ import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { ActivityIndicator, Card, Text, Divider, useTheme, DataTable, Avatar, Chip } from 'react-native-paper';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { supabase } from '../../services/supabase';
+import { TeamRepository } from '@saps-golf/shared';
 import { useNetworkStatus } from '../../services/networkService';
 
-interface TeamPlayer {
-  id: string;
-  name: string;
-  index: number;
+import type { Team as SharedTeam } from '@saps-golf/shared';
+import type { Player as SharedPlayer } from '@saps-golf/shared';
+
+interface TeamPlayer extends Pick<SharedPlayer, 'id' | 'name' | 'index'> {
   total_points: number;
   matches_played: number;
   recent_scores: number[];
 }
 
-interface TeamData {
-  id: string;
-  name: string;
-  captain_id: string;
-  captain_name: string;
+interface TeamData extends Pick<SharedTeam, 'id' | 'name' | 'rank'> {
   players: TeamPlayer[];
   total_points: number;
   matches_played: number;
-  rank: number;
 }
 
 export default function TeamScreen() {
@@ -40,75 +36,33 @@ export default function TeamScreen() {
   const loadTeamData = async () => {
     try {
       setLoading(true);
-      
-      // Fetch team details
-      const { data: teamData, error: teamError } = await supabase
-        .from('teams')
-        .select(`
-          id,
-          name,
-          captain_id,
-          captains:captain_id(name),
-          team_stats:team_statistics(
-            total_points,
-            matches_played,
-            rank
-          )
-        `)
-        .eq('id', teamId)
-        .single();
-      
-      if (teamError) throw teamError;
-      
-      // Fetch team players
-      const { data: playersData, error: playersError } = await supabase
-        .from('team_players')
-        .select(`
-          player:player_id(
-            id,
-            name,
-            index,
-            player_stats:player_statistics(
-              total_points,
-              matches_played
-            ),
-            recent_scores:player_recent_scores(
-              score
-            )
-          )
-        `)
-        .eq('team_id', teamId);
-      
-      if (playersError) throw playersError;
-      
-      // Format team data
-      if (teamData && playersData) {
-        const formattedPlayers = playersData
-          .map(p => p.player)
-          .filter(Boolean)
-          .map(player => ({
-            id: player.id,
-            name: player.name,
-            index: player.index || 0,
-            total_points: player.player_stats?.total_points || 0,
-            matches_played: player.player_stats?.matches_played || 0,
-            recent_scores: (player.recent_scores || []).map(s => s.score)
-          }))
-          .sort((a, b) => b.total_points - a.total_points);
-        
-        const formattedTeam: TeamData = {
-          id: teamData.id,
-          name: teamData.name,
-          captain_id: teamData.captain_id,
-          captain_name: teamData.captains?.name || 'Unknown',
-          players: formattedPlayers,
-          total_points: teamData.team_stats?.total_points || 0,
-          matches_played: teamData.team_stats?.matches_played || 0,
-          rank: teamData.team_stats?.rank || 0
-        };
-        
-        setTeam(formattedTeam);
-      }
+      const repo = new TeamRepository(supabase);
+      const teamWithPlayers = await repo.getTeamWithPlayers(teamId);
+      if (!teamWithPlayers) throw new Error('Team not found');
+
+      // Flatten and format players for TeamScreen
+      const formattedPlayers = (teamWithPlayers.members || [])
+        .map((member: any) => member.player)
+        .filter(Boolean)
+        .map((player: any) => ({
+          id: player.id,
+          name: player.name,
+          index: player.index || 0,
+          total_points: player.player_stats?.total_points || 0,
+          matches_played: player.player_stats?.matches_played || 0,
+          recent_scores: (player.recent_scores || []).map((s: any) => s.score)
+        }))
+        .sort((a, b) => b.total_points - a.total_points);
+
+      const formattedTeam: TeamData = {
+        id: teamWithPlayers.id,
+        name: teamWithPlayers.name,
+        players: formattedPlayers,
+        total_points: teamWithPlayers.total_points || 0,
+        matches_played: teamWithPlayers.match_history?.length || 0,
+        rank: teamWithPlayers.rank || 0
+      };
+      setTeam(formattedTeam);
     } catch (error) {
       console.error('Error loading team data:', error);
       setError('Failed to load team data. Please try again.');
@@ -117,6 +71,7 @@ export default function TeamScreen() {
       setRefreshing(false);
     }
   };
+
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -178,8 +133,7 @@ export default function TeamScreen() {
             />
             <View style={styles.teamInfo}>
               <Text variant="headlineSmall">{team.name}</Text>
-              <Text variant="bodyMedium">Captain: {team.captain_name}</Text>
-              <View style={styles.statsRow}>
+                <View style={styles.statsRow}>
                 <Chip icon="trophy" style={styles.statChip}>Rank: {team.rank}</Chip>
                 <Chip icon="golf" style={styles.statChip}>Points: {team.total_points}</Chip>
                 <Chip icon="calendar" style={styles.statChip}>Matches: {team.matches_played}</Chip>

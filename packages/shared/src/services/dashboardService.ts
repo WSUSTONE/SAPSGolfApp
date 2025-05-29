@@ -61,12 +61,14 @@ export interface LeaderboardStats {
   team_name?: string;
 }
 
-export interface TeamInfo{
-  team_id: string,
-  team_name: string,
-  player_rank: number
-}
 
+export interface TeamInfo {
+  team_id: string;
+  team_name: string;
+  player_rank: number;
+  season_id?: string;
+  season_name?: string;
+}
 /**
  * Recent round information
  */

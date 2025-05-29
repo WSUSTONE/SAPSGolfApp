@@ -44,22 +44,7 @@ LogBox.ignoreLogs([
   'ViewPropTypes will be removed',
 ]);
 
-// Import our standalone Supabase test app
-let App;
-try {
-  console.log('Loading standalone Supabase test app...');
-  App = require('./src/SupabaseTestApp').default;
-  console.log('Supabase test app loaded successfully');
-} catch (error) {
-  console.error('Error loading Supabase test app:', error);
-  // Provide a fallback component
-  const { Text, View } = require('react-native');
-  App = () => (
-    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-      <Text>Error loading Supabase test app. Check console for details.</Text>
-    </View>
-  );
-}
+import App from './src/App';
 
 // Register the app component
 AppRegistry.registerComponent('main', () => App);

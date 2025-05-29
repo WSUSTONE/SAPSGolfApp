@@ -1,38 +1,45 @@
 import React, { useEffect, useState } from 'react';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { View, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { Text, Card, Chip, Divider, useTheme, ActivityIndicator } from 'react-native-paper';
 import { useAuth } from '../../hooks/useAuth';
 import { supabaseClient } from '../../services/supabaseClient';
-import { mobileDashboardService, MobileDashboardService } from '../../services/dashboardService';
-import type { LeaderboardStats, UpcomingMatch, RecentRound } from '../../services/dashboardService';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import type { TeamInfo, LeaderboardStats, UpcomingMatch, RecentRound } from '@saps-golf/shared';
+import { DashboardService } from '@saps-golf/shared';
 import { useNetInfo } from '@react-native-community/netinfo';
 import ActiveMatchCard from '../../components/ActiveMatchCard';
 
 const DashboardScreen = () => {
-  const { user, profile } = useAuth();
+  const { user, player } = useAuth();
   const theme = useTheme();
   const netInfo = useNetInfo();
-  // Use the mobile dashboard service instead of creating a new instance
-  const dashboardService = mobileDashboardService;
+  const dashboardService = new DashboardService(supabaseClient);
   
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  
+  const [playerTeamInfo, setPlayerTeamInfo] = useState<TeamInfo | null>(null);
   const [leaderboardStats, setLeaderboardStats] = useState<LeaderboardStats | null>(null);
   const [nextMatch, setNextMatch] = useState<UpcomingMatch | null>(null);
   const [recentRounds, setRecentRounds] = useState<RecentRound[]>([]);
   const [opponentName, setOpponentName] = useState<string>('');
   
   // Fetch dashboard data
+  /**
+   * Load dashboard data for the current player.
+   *
+   * If `isRefresh` is true, the dashboard will be refreshed without showing the loading indicator.
+   * Otherwise, the loading indicator will be shown until the data has been loaded.
+   *
+   * @param {boolean} [isRefresh=false] If true, the dashboard will be refreshed without showing the loading indicator.
+   */
   const loadDashboardData = async (isRefresh = false) => {
     try {
       if (!isRefresh) setLoading(true);
       setError(null);
       
-      if (!user?.id || !profile?.email) {
-        setError('User profile not available');
+      if (!user?.id || !player?.email) {
+        setError('Player not available');
         return;
       }
       
@@ -41,26 +48,28 @@ const DashboardScreen = () => {
       const { data: playerData } = await supabaseClient
         .from('players')
         .select('id')
-        .eq('email', profile.email)
+        .eq('email', player.email)
         .maybeSingle();
         
       if (!playerData?.id) {
-        setError('Player profile not found');
+        setError('Player not found');
         return;
       }
       
       const playerId = playerData.id;
       
       // Fetch all data in parallel for better performance
-      const [stats, match, rounds] = await Promise.all([
+      const [stats, match, rounds, teamInfo] = await Promise.all([
         dashboardService.getPlayerLeaderboardStats(playerId),
         dashboardService.getNextUpcomingMatch(playerId),
         dashboardService.getRecentRounds(playerId),
+        dashboardService.getPlayerTeamInfo(playerId)
       ]);
       
       setLeaderboardStats(stats);
       setNextMatch(match);
       setRecentRounds(rounds);
+      setPlayerTeamInfo(teamInfo);
       
       // Fetch opponent name if we have a match
       if (match?.opponent_id) {
@@ -91,7 +100,7 @@ const DashboardScreen = () => {
   // Load data on component mount
   useEffect(() => {
     loadDashboardData();
-  }, [user, profile]);
+  }, [user, player]);
   
   if (loading) {
     return (
@@ -135,11 +144,11 @@ const DashboardScreen = () => {
       {/* Welcome Card */}
       <Card style={styles.card}>
         <Card.Content>
-          <Text variant="titleLarge">Welcome, {profile?.name?.split(' ')[0] || 'Golfer'}!</Text>
-          {profile?.index !== undefined && (
+          <Text variant="titleLarge">Welcome, {player?.name?.split(' ')[0] || 'Golfer'}!</Text>
+          {player?.index !== undefined && (
             <View style={styles.chipContainer}>
               <Chip icon="golf" mode="outlined">
-                Handicap: {profile.index}
+                Handicap: {player.index}
               </Chip>
             </View>
           )}
@@ -148,7 +157,43 @@ const DashboardScreen = () => {
       
       {/* Active Matches for Quick Scoring Access */}
       <ActiveMatchCard />
-      
+
+      {/* Team Info Section (Mobile Card) */}
+      {playerTeamInfo ? (
+        <Card style={styles.card}>
+          <Card.Content>
+            <Text variant="titleMedium" style={{ marginBottom: 8 }}>Team Information</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 4 }}>
+              <View style={{ flex: 1, marginBottom: 8 }}>
+                <Text variant="labelSmall" style={{ color: '#888' }}>Team</Text>
+                <Text variant="bodyMedium">{playerTeamInfo.team_name}</Text>
+              </View>
+              {playerTeamInfo.season_name ? (
+                <View style={{ flex: 1, marginBottom: 8 }}>
+                  <Text variant="labelSmall" style={{ color: '#888' }}>Season</Text>
+                  <Text variant="bodyMedium">{playerTeamInfo.season_name}</Text>
+                </View>
+              ) : null}
+              {playerTeamInfo.player_rank ? (
+                <View style={{ flex: 1, marginBottom: 8 }}>
+                  <Text variant="labelSmall" style={{ color: '#888' }}>Player Rank</Text>
+                  <Text variant="bodyMedium">#{playerTeamInfo.player_rank}</Text>
+                </View>
+              ) : null}
+            </View>
+          </Card.Content>
+        </Card>
+      ) : (
+        <Card style={styles.card}>
+          <Card.Content>
+            <Text variant="bodyMedium" style={{ color: '#888', textAlign: 'center' }}>
+              Not currently assigned to a team
+            </Text>
+          </Card.Content>
+        </Card>
+      )}
+
+
       {/* Leaderboard Stats Card */}
       {leaderboardStats && (
         <Card style={styles.card}>

@@ -3,10 +3,14 @@ import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
 import { ActivityIndicator, Card, Text, Button, useTheme } from 'react-native-paper';
 import { useNavigation } from '@react-navigation/native';
 import { getTodaysMatches } from '../../services/api';
-import { Match } from '../../types';
+import { TeamMatch as BaseTeamMatch } from '@saps-golf/shared';
+
+interface TeamMatchWithCourseDetails extends Omit<BaseTeamMatch, 'course'> {
+  course: { id: string; name: string };
+}
 
 export default function MatchListScreen() {
-  const [matches, setMatches] = useState<Match[]>([]);
+  const [matches, setMatches] = useState<TeamMatchWithCourseDetails[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const theme = useTheme();
@@ -15,7 +19,14 @@ export default function MatchListScreen() {
   const loadMatches = async () => {
     try {
       const data = await getTodaysMatches();
-      setMatches(data);
+      // Map course to object if needed
+      const mapped = data.map((match: any) => ({
+        ...match,
+        course: typeof match.course === 'string'
+          ? { id: '', name: match.course }
+          : match.course,
+      }));
+      setMatches(mapped);
     } catch (error) {
       console.error('Error loading matches:', error);
     } finally {
@@ -41,7 +52,7 @@ export default function MatchListScreen() {
     );
   }
 
-  const renderMatchCard = ({ item }: { item: Match }) => (
+  const renderMatchCard = ({ item }: { item: TeamMatchWithCourseDetails }) => (
     <Card 
       style={styles.matchCard}
       onPress={() => navigation.navigate('MatchDetail', { matchId: item.id })}
@@ -59,7 +70,7 @@ export default function MatchListScreen() {
         
         <View style={styles.matchDetails}>
           <Text variant="bodyMedium">
-            {new Date(item.date).toLocaleDateString()} • {item.tee_time || 'TBD'}
+            {new Date(item.match_date).toLocaleDateString()} • {item.tee_time || 'TBD'}
           </Text>
           <Text variant="bodyMedium">
             {item.course?.name || 'Course TBD'}

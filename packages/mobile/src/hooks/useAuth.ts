@@ -6,7 +6,7 @@ export function useAuth() {
   
   return {
     ...auth,
-    isAuthenticated: !!auth.session,
+    isAuthenticated: !!auth.session && !!auth.player,
     signOut: auth.logout
   };
 }

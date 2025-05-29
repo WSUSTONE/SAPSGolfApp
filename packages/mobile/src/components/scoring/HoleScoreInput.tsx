@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { IconButton, Divider, Badge } from 'react-native-paper';
-import { maxScore } from '@saps-golf/shared/src/utils/scoreCalculation';
-
+import { maxScore } from '@saps-golf/shared';
 interface Player {
   player_id: string;
   player_name: string;

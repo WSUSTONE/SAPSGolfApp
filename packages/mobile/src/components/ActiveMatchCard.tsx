@@ -11,14 +11,14 @@ import { Card, Text, Button, ActivityIndicator } from 'react-native-paper';
  */
 const ActiveMatchCard = () => {
   const navigation = useNavigation();
-  const { profile } = useAuth();
+  const { player } = useAuth();
   const [loading, setLoading] = useState(true);
   const [activeMatches, setActiveMatches] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchActiveMatches = async () => {
-      if (!profile?.player_id) {
+      if (!player?.id) {
         setLoading(false);
         return;
       }
@@ -42,7 +42,7 @@ const ActiveMatchCard = () => {
               )
             )
           `)
-          .eq('player_id', profile.player_id)
+          .eq('player_id', player.id)
           .in('match.status', ['scheduled', 'in_progress'])
           .gte('match.date', today)
           .order('match.date', { ascending: true });
@@ -59,12 +59,12 @@ const ActiveMatchCard = () => {
     };
 
     fetchActiveMatches();
-  }, [profile?.player_id]);
+  }, [player?.id]);
 
   const navigateToScorecard = (matchId: string) => {
     navigation.navigate('Scorecard', { 
       matchId,
-      playerId: profile?.player_id 
+      playerId: player?.id 
     });
   };
 

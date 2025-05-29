@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { Button, TextInput, Text, useTheme } from 'react-native-paper';
 import { useNavigation } from '@react-navigation/native';
-import { signUpWithEmail } from '../../services/auth';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function SignupScreen() {
   const [name, setName] = useState('');
@@ -13,7 +13,7 @@ export default function SignupScreen() {
   const [error, setError] = useState('');
   const navigation = useNavigation();
   const theme = useTheme();
-
+  const { signUp } = useAuth();
   const handleSignup = async () => {
     // Validate inputs
     if (!name || !email || !password || !confirmPassword) {
@@ -35,7 +35,7 @@ export default function SignupScreen() {
     setError('');
     
     try {
-      const { user, error: signupError } = await signUpWithEmail(email, password, name);
+      const { user, error: signupError } = await signUp(email, password, name);
       
       if (signupError) {
         setError(signupError.message || 'Failed to sign up');

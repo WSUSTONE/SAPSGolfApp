@@ -1,56 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, RefreshControl, ScrollView } from 'react-native';
-import { ActivityIndicator, Card, Text, DataTable, useTheme, Searchbar } from 'react-native-paper';
-import { supabase } from '../../services/supabase';
-
-interface LeaderboardEntry {
-  id: string;
-  rank: number;
-  name: string;
-  team_name: string;
-  index: number;
-  total_points: number;
-  matches_played: number;
-}
+import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
+import { ActivityIndicator, Card, Text, useTheme } from 'react-native-paper';
+import { DashboardService } from '@saps-golf/shared';
+import { supabaseClient } from '../../services/supabaseClient';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function LeaderboardScreen() {
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const theme = useTheme();
+  const { player } = useAuth();
+  const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const theme = useTheme();
+
+  const dashboardService = new DashboardService(supabaseClient);
 
   const loadLeaderboard = async () => {
     try {
       setLoading(true);
-      
-      const { data, error } = await supabase
-        .from('player_leaderboard')
-        .select(`
-          player:player_id(id, name, index),
-          team:team_id(name),
-          rank,
-          total_points,
-          matches_played
-        `)
-        .order('rank', { ascending: true })
-        .limit(50);
-
-      if (error) throw error;
-
-      const formattedData = data?.map(item => ({
-        id: item.player.id,
-        rank: item.rank,
-        name: item.player.name,
-        team_name: item.team?.name || 'No Team',
-        index: item.player.index,
-        total_points: item.total_points,
-        matches_played: item.matches_played
-      })) || [];
-
-      setLeaderboard(formattedData);
+      if (player?.id) {
+        const stats = await dashboardService.getPlayerLeaderboardStats(player.id);
+        setStats(stats);
+      }
     } catch (error) {
-      console.error('Error loading leaderboard:', error);
+      console.error('Error loading leaderboard stats:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -64,69 +36,43 @@ export default function LeaderboardScreen() {
 
   useEffect(() => {
     loadLeaderboard();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player]);
 
-  const filteredLeaderboard = leaderboard.filter(
-    player => player.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-              player.team_name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  if (loading && !refreshing) {
+  if (loading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator animating={true} size="large" />
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}> 
+        <ActivityIndicator animating size="large" />
+      </View>
+    );
+  }
+
+  if (!stats) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}> 
+        <Text>No leaderboard stats available.</Text>
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <Searchbar
-        placeholder="Search players or teams"
-        onChangeText={setSearchQuery}
-        value={searchQuery}
-        style={styles.searchBar}
-      />
-      <ScrollView
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            colors={[theme.colors.primary]}
-          />
-        }
-      >
-        <Card style={styles.card}>
-          <Card.Content>
-            <DataTable>
-              <DataTable.Header>
-                <DataTable.Title>#</DataTable.Title>
-                <DataTable.Title>Player</DataTable.Title>
-                <DataTable.Title>Team</DataTable.Title>
-                <DataTable.Title numeric>Index</DataTable.Title>
-                <DataTable.Title numeric>Pts</DataTable.Title>
-              </DataTable.Header>
-
-              {filteredLeaderboard.map((player) => (
-                <DataTable.Row key={player.id}>
-                  <DataTable.Cell>{player.rank}</DataTable.Cell>
-                  <DataTable.Cell>{player.name}</DataTable.Cell>
-                  <DataTable.Cell>{player.team_name}</DataTable.Cell>
-                  <DataTable.Cell numeric>{player.index.toFixed(1)}</DataTable.Cell>
-                  <DataTable.Cell numeric>{player.total_points}</DataTable.Cell>
-                </DataTable.Row>
-              ))}
-
-              {filteredLeaderboard.length === 0 && (
-                <DataTable.Row>
-                  <DataTable.Cell>No players found</DataTable.Cell>
-                </DataTable.Row>
-              )}
-            </DataTable>
-          </Card.Content>
-        </Card>
-      </ScrollView>
-    </View>
+    <ScrollView
+      style={styles.container}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
+      <Card style={{ margin: 16 }}>
+        <Card.Title title="Your Leaderboard Stats" />
+        <Card.Content>
+          <View style={{ marginBottom: 8 }}>
+            <Text>Rank: {stats.rank}</Text>
+            <Text>Points: {stats.points}</Text>
+            <Text>Total Players: {stats.total_players}</Text>
+            <Text>Team: {stats.team_name || 'No Team'}</Text>
+            <Text>Team Rank: {stats.position_in_team ?? 'N/A'}</Text>
+            <Text>Handicap: {stats.handicap ?? 'N/A'}</Text>
+          </View>
+        </Card.Content>
+      </Card>
+    </ScrollView>
   );
 }
 

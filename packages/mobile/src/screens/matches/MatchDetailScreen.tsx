@@ -3,7 +3,23 @@ import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { ActivityIndicator, Card, Text, Button, Divider, useTheme } from 'react-native-paper';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { getMatchDetails } from '../../services/api';
-import { Match } from '../../types';
+import { Match } from '@saps-golf/shared';
+
+// Local type for API response with joined fields
+interface MatchDetailsWithTeams extends Omit<Match, 'course'> {
+  home_team?: { id: string; name: string; logo_url?: string };
+  away_team?: { id: string; name: string; logo_url?: string };
+  course?: { id: string; name: string };
+  player_matches?: Array<{
+    id: string;
+    player_id: string;
+    team_id: string;
+    rank?: number;
+    player?: { id: string; name: string };
+  }>;
+  home_team_score?: number;
+  away_team_score?: number;
+}
 
 export default function MatchDetailScreen() {
   const route = useRoute();
@@ -11,7 +27,8 @@ export default function MatchDetailScreen() {
   const theme = useTheme();
   const { matchId } = route.params as { matchId: string };
   
-  const [match, setMatch] = useState<Match | null>(null);
+  // Use the extended type for match details
+  const [match, setMatch] = useState<MatchDetailsWithTeams | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -52,13 +69,14 @@ export default function MatchDetailScreen() {
     );
   }
 
-  const homeTeamPlayers = (match.player_matches?.filter(
-    (pm) => pm.team_id === match.home_team_id
-  ) || []).sort((a, b) => (a.rank || 0) - (b.rank || 0));
+  // Group players by team using robust null-safe logic
+  const homeTeamPlayers = (match.player_matches || []).filter(
+    (pm) => pm.team_id && match.home_team && pm.team_id === match.home_team.id
+  ).sort((a, b) => (a.rank || 0) - (b.rank || 0));
 
-  const awayTeamPlayers = (match.player_matches?.filter(
-    (pm) => pm.team_id === match.away_team_id
-  ) || []).sort((a, b) => (a.rank || 0) - (b.rank || 0));
+  const awayTeamPlayers = (match.player_matches || []).filter(
+    (pm) => pm.team_id && match.away_team && pm.team_id === match.away_team.id
+  ).sort((a, b) => (a.rank || 0) - (b.rank || 0));
 
   return (
     <ScrollView 
@@ -99,7 +117,7 @@ export default function MatchDetailScreen() {
           
           <View style={styles.matchInfo}>
             <Text variant="bodyMedium">
-              {new Date(match.date).toLocaleDateString()} • {match.tee_time || 'TBD'}
+              {new Date(match.match_date).toLocaleDateString()} • {match.tee_time || 'TBD'}
             </Text>
             <Text variant="bodyMedium">
               {match.course?.name || 'Course TBD'}

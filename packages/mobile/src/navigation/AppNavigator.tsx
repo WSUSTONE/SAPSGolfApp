@@ -20,7 +20,7 @@ import MatchListScreen from '../screens/matches/MatchListScreen';
 import MatchDetailScreen from '../screens/matches/MatchDetailScreen';
 import ScorecardScreen from '../screens/scoring/ScorecardScreen';
 import LeaderboardScreen from '../screens/leaderboard/LeaderboardScreen';
-import PlayerProfileScreen from '../screens/player/PlayerProfileScreen';
+
 import TeamScreen from '../screens/teams/TeamScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -68,7 +68,7 @@ function MainTabNavigator() {
       />
       <Tab.Screen 
         name="Profile" 
-        component={PlayerProfileScreen} 
+        component={DashboardScreen} 
         options={{
           tabBarIcon: ({ color, size }) => (
             <Icon name="account-outline" color={color} size={size} />

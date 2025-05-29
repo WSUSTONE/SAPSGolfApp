@@ -38,36 +38,84 @@ export async function registerForPushNotifications() {
   return null;
 }
 
+// Helper to fetch team info for a player (mimics getPlayerTeamInfo from shared)
+async function getPlayerTeamInfo(playerId: string) {
+  try {
+    const { data: teamPlayer, error: teamPlayerError } = await supabase
+      .from('team_players')
+      .select('team_id, rank')
+      .eq('player_id', playerId)
+      .maybeSingle();
+    if (teamPlayerError || !teamPlayer?.team_id) {
+      throw teamPlayerError || new Error('Player not on a team');
+    }
+    const { data: team, error: teamError } = await supabase
+      .from('teams')
+      .select('id, name')
+      .eq('id', teamPlayer.team_id)
+      .maybeSingle();
+    if (teamError || !team) {
+      throw teamError || new Error('Team not found');
+    }
+    return {
+      team_id: team.id,
+      team_name: team.name,
+      player_rank: teamPlayer.rank
+    };
+  } catch (error) {
+    console.error('Failed to get player team info:', error);
+    return null;
+  }
+}
+
 // Schedule a match reminder
-export async function scheduleMatchReminder(match: Match, minutesBefore = 60) {
-  // In a real implementation, this would use Notifications.scheduleNotificationAsync
-  
-  if (!match || !match.date) {
+export async function scheduleMatchReminder(match: Match, minutesBefore = 60, playerId?: string) {
+  // playerId: the current user's playerId (required to determine "own" team)
+  if (!match || !match.match_date) {
     console.error('Invalid match data for reminder');
     return;
   }
-  
-  const matchTime = new Date(match.date);
+  if (!playerId) {
+    console.error('Player ID is required to schedule a match reminder with team info');
+    return;
+  }
+
+  // Fetch team info for both players
+  const [homeTeam, awayTeam] = await Promise.all([
+    getPlayerTeamInfo(match.home_player_id),
+    getPlayerTeamInfo(match.away_player_id)
+  ]);
+
+  // Determine which team is the player's own and which is the opponent
+  let ownTeamName = 'Your Team';
+  let opponentTeamName = 'Opponent';
+  if (homeTeam && awayTeam) {
+    if (match.home_player_id === playerId) {
+      ownTeamName = homeTeam.team_name;
+      opponentTeamName = awayTeam.team_name;
+    } else if (match.away_player_id === playerId) {
+      ownTeamName = awayTeam.team_name;
+      opponentTeamName = homeTeam.team_name;
+    }
+  }
+
+  const matchTime = new Date(match.match_date);
   if (match.tee_time) {
     const [hours, minutes] = match.tee_time.split(':').map(Number);
     matchTime.setHours(hours, minutes);
   }
-  
   const notificationTime = new Date(matchTime.getTime() - minutesBefore * 60 * 1000);
-  
   if (notificationTime < new Date()) {
     console.log('Match time has already passed');
     return;
   }
-  
+
   console.log(`Scheduled reminder for match ${match.id} at ${notificationTime.toLocaleString()}`);
-  
-  // In a real app, we would store this in a local notifications table
-  // and use a background task to check for upcoming notifications
+
   return {
     id: `match-reminder-${match.id}`,
-    title: `Upcoming Match: ${match.home_team?.name || 'Home'} vs ${match.away_team?.name || 'Away'}`,
-    body: `Starts in ${minutesBefore} minutes at ${match.course?.name || 'the course'}`,
+    title: `Upcoming Match: ${ownTeamName} vs ${opponentTeamName}`,
+    body: `You play for ${ownTeamName} against ${opponentTeamName}. Starts in ${minutesBefore} minutes at ${match.course || 'the course'}`,
     data: { matchId: match.id },
     trigger: notificationTime.getTime(),
   };

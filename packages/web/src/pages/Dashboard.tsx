@@ -4,15 +4,7 @@ import { DashboardService } from '@saps-golf/shared/services/dashboardService';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { Typography, Box } from '@mui/material';
 import { Paper, Grid, Chip } from '@mui/material';
-import type { PlayerInfo, UpcomingMatch, RecentRound, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
-
-interface TeamInfo {
-  team_id: string;
-  team_name: string;
-  player_rank: number;
-  season_id?: string;
-  season_name?: string;
-}
+import type { PlayerInfo, TeamInfo, UpcomingMatch, RecentRound, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
 
 const Dashboard = () => {
   const { user } = useAuth();

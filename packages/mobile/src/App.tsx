@@ -7,14 +7,8 @@ import { View, StyleSheet } from 'react-native';
 import AppNavigator from './navigation/AppNavigator';
 import { AuthProvider, AuthContext } from './contexts/AuthContext';
 import { NetInfoProvider } from './contexts/NetInfoContext';
-import MobileLoginScreen from './components/MobileLoginScreen';
-
-// AuthGate: Renders AppNavigator if authenticated, otherwise MobileLoginScreen
-const AuthGate = () => {
-  const { user, loading } = useContext(AuthContext);
-  if (loading) return null; // Optionally render a loading spinner
-  return user ? <AppNavigator /> : <MobileLoginScreen />;
-};
+// AuthGate: Just renders AppNavigator, which handles login and main app navigation
+const AuthGate = () => <AppNavigator />;
 
 const theme = {
   ...DefaultTheme,
