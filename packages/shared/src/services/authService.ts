@@ -19,6 +19,7 @@ export interface AuthSubscription {
 
 export interface AuthService {
   signIn(email: string, password: string): Promise<AuthResult>;
+  signInWithPassword(email: string, password: string): Promise<AuthResult>;
   signUp(email: string, password: string, playerData: Partial<Player>): Promise<AuthResult>;
   signOut(): Promise<{ error: Error | null }>;
   getCurrentUser(): Promise<{ user: User | null; error: Error | null }>;
@@ -29,17 +30,54 @@ export interface AuthService {
 
 export function createAuthService(supabase: SupabaseClient): AuthService {
   return {
+    // Standard signIn method - ensures email is trimmed and properly formatted
     async signIn(email: string, password: string) {
       try {
+        // Ensure email is trimmed to prevent whitespace issues
+        const trimmedEmail = email.trim();
+        
         const { data, error } = await supabase.auth.signInWithPassword({
-          email,
+          email: trimmedEmail,
           password,
         });
+        
+        console.log('Auth response received:', data ? 'success' : 'failed');
+        
         return { 
           data: data ? { user: data.user, session: data.session } : null, 
           error: error ? new Error(error.message) : null 
         };
       } catch (error) {
+        console.error('Auth error caught:', error);
+        return { data: null, error: error as Error };
+      }
+    },
+    
+    // Direct method that uses the underlying supabase auth with explicit params
+    async signInWithPassword(email: string, password: string) {
+      try {
+        const trimmedEmail = email.trim();
+        
+        console.log('Attempting signInWithPassword for:', trimmedEmail);
+        
+        // Use the direct method to ensure no parameter translation issues
+        const response = await supabase.auth.signInWithPassword({
+          email: trimmedEmail,
+          password: password
+        });
+        
+        const { data, error } = response;
+        
+        if (error) {
+          console.error('Auth error from Supabase:', JSON.stringify(error));
+        }
+        
+        return { 
+          data: data ? { user: data.user, session: data.session } : null, 
+          error: error ? new Error(error.message) : null 
+        };
+      } catch (error) {
+        console.error('Exception during signInWithPassword:', error);
         return { data: null, error: error as Error };
       }
     },

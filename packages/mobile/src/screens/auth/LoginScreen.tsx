@@ -1,29 +1,69 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
-import { Button, TextInput, Text, useTheme } from 'react-native-paper';
+import { TextInput, Button, Text, useTheme, ActivityIndicator } from 'react-native-paper';
 import { useAuth } from '../../hooks/useAuth';
+import { supabaseClient } from '../../services/supabaseClient';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [generalError, setGeneralError] = useState('');
   const { signIn } = useAuth();
   const theme = useTheme();
 
   const handleLogin = async () => {
-    if (!email || !password) {
-      setError('Please enter both email and password');
+    // Reset errors
+    setEmailError('');
+    setPasswordError('');
+    setGeneralError('');
+    
+    // Validate fields
+    if (!email.trim()) {
+      setEmailError('Email is required');
       return;
     }
-
+    
+    if (!password) {
+      setPasswordError('Password is required');
+      return;
+    }
+    
+    // Attempt login
     setLoading(true);
-    setError('');
     
-    const { error: signInError } = await signIn(email, password);
-    
-    if (signInError) {
-      setError(signInError.message || 'Failed to sign in');
+    try {
+      // Use direct Supabase authentication for better error handling
+      const { error, data } = await supabaseClient.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      
+      if (error) {
+        console.error('Auth error:', error.message);
+        if (error.message.includes('email')) {
+          setEmailError(error.message);
+        } else if (error.message.includes('password')) {
+          setPasswordError(error.message);
+        } else {
+          setGeneralError(error.message);
+        }
+        return;
+      }
+      
+      if (data?.user) {
+        console.log('Auth success:', { user: data.user });
+        
+        // We'll let the AuthContext handle the navigation based on session state
+      }
+      
+    } catch (error: any) {
+      setGeneralError('Login failed. Please try again.');
+      console.error('Login error:', error);
+    } finally {
       setLoading(false);
     }
   };
@@ -38,9 +78,9 @@ export default function LoginScreen() {
           SAPS Golf App
         </Text>
         
-        {error ? (
+        {generalError ? (
           <Text style={[styles.error, { color: theme.colors.error }]}>
-            {error}
+            {generalError}
           </Text>
         ) : null}
         
@@ -54,6 +94,8 @@ export default function LoginScreen() {
           keyboardType="email-address"
           style={styles.input}
           disabled={loading}
+          error={!!emailError}
+          errorText={emailError}
         />
         
         <TextInput
@@ -64,18 +106,26 @@ export default function LoginScreen() {
           secureTextEntry
           style={styles.input}
           disabled={loading}
+          error={!!passwordError}
+          errorText={passwordError}
           onSubmitEditing={handleLogin}
         />
         
-        <Button
-          mode="contained"
-          onPress={handleLogin}
-          loading={loading}
-          disabled={loading}
-          style={styles.button}
-        >
-          Sign In
-        </Button>
+        {loading ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={theme.colors.primary} />
+            <Text style={styles.loadingText}>Logging in...</Text>
+          </View>
+        ) : (
+          <Button 
+            mode="contained" 
+            onPress={handleLogin} 
+            style={styles.loginButton}
+            disabled={loading}
+          >
+            Log In
+          </Button>
+        )}
       </View>
     </KeyboardAvoidingView>
   );

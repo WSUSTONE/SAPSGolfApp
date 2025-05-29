@@ -17,7 +17,9 @@
     "test": "npm run --prefix packages/web test && npm run --prefix packages/mobile test",
     "lint": "npm run --prefix packages/web lint && npm run --prefix packages/mobile lint",
     "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,md}\"",
-    "postinstall": "npm run shared:build"
+    "postinstall": "npm run shared:build",
+    "android": "expo run:android",
+    "ios": "expo run:ios"
   },
   "devDependencies": {
     "prettier": "^3.2.5",
@@ -35,7 +37,8 @@
     "@emotion/react": "^11.11.3",
     "@emotion/styled": "^11.11.3",
     "@mui/material": "^5.15.15",
-    "@mui/icons-material": "^5.15.15"
+    "@mui/icons-material": "^5.15.15",
+    "expo": "~53.0.9"
   },
   "engines": {
     "node": ">=16"

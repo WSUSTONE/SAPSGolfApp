@@ -16,6 +16,7 @@ export type RootStackParamList = {
 };
 
 export type MainTabParamList = {
+  Dashboard: undefined;
   Matches: undefined;
   Leaderboard: undefined;
   Profile: undefined;

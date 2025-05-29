@@ -3,23 +3,63 @@ if (typeof global === 'undefined') {
   window.global = window;
 }
 
-// Import the React Native Renderer patcher before any other imports
-const { patchRenderer } = require('./patchRenderer');
+// Set up global error handler
+if (!global.ErrorUtils) {
+  global.ErrorUtils = {
+    setGlobalHandler: (callback) => {
+      global.handleError = callback;
+    },
+  };
+}
 
-// Patch the React Native Renderer to be compatible with React 19.1.0
-patchRenderer();
-
-// Now import React directly - it should be version 19.1.0
-const React = require('react');
-console.log('Using React version:', React.version);
+// Set global error handler
+global.ErrorUtils.setGlobalHandler((error, isFatal) => {
+  console.error('GLOBAL ERROR:', error);
+  if (isFatal) {
+    console.error('FATAL ERROR:', error);
+  }
+});
 
 // Import polyfills - this must happen before any other imports
-import './polyfills';
+try {
+  console.log('Loading polyfills...');
+  require('./src/polyfills');
+  console.log('Polyfills loaded successfully');
+} catch (error) {
+  console.error('Error loading polyfills:', error);
+}
+
+// Log React version for debugging
+import React from 'react';
+console.log('Using React version:', React.version);
 
 // Import the required modules
-import { AppRegistry } from 'react-native';
+import { AppRegistry, LogBox } from 'react-native';
 import { registerRootComponent } from 'expo';
-import App from './App';
+
+// Ignore non-critical warnings
+LogBox.ignoreLogs([
+  'Require cycle:',
+  'AsyncStorage has been extracted',
+  'ViewPropTypes will be removed',
+]);
+
+// Import our standalone Supabase test app
+let App;
+try {
+  console.log('Loading standalone Supabase test app...');
+  App = require('./src/SupabaseTestApp').default;
+  console.log('Supabase test app loaded successfully');
+} catch (error) {
+  console.error('Error loading Supabase test app:', error);
+  // Provide a fallback component
+  const { Text, View } = require('react-native');
+  App = () => (
+    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+      <Text>Error loading Supabase test app. Check console for details.</Text>
+    </View>
+  );
+}
 
 // Register the app component
 AppRegistry.registerComponent('main', () => App);

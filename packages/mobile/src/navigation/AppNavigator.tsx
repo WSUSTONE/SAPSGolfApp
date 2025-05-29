@@ -15,6 +15,7 @@ import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
 import VerifyEmailScreen from '../screens/auth/VerifyEmailScreen';
 
 // Main Screens
+import DashboardScreen from '../screens/dashboard/DashboardScreen';
 import MatchListScreen from '../screens/matches/MatchListScreen';
 import MatchDetailScreen from '../screens/matches/MatchDetailScreen';
 import ScorecardScreen from '../screens/scoring/ScorecardScreen';
@@ -38,6 +39,15 @@ function MainTabNavigator() {
         headerShown: false,
       }}
     >
+      <Tab.Screen 
+        name="Dashboard" 
+        component={DashboardScreen} 
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <Icon name="view-dashboard-outline" color={color} size={size} />
+          ),
+        }}
+      />
       <Tab.Screen 
         name="Matches" 
         component={MatchListScreen} 
