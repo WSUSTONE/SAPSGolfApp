@@ -2,42 +2,114 @@ import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { ActivityIndicator, Card, Text, Button, Divider, useTheme } from 'react-native-paper';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { getMatchDetails } from '../../services/api';
-import { Match } from '@saps-golf/shared';
+import MatchServices, { MobileMatchCard } from '../../services/matchServices';
+import { useAuth } from '../../hooks/useAuth';
 
-// Local type for API response with joined fields
-interface MatchDetailsWithTeams extends Omit<Match, 'course'> {
-  home_team?: { id: string; name: string; logo_url?: string };
-  away_team?: { id: string; name: string; logo_url?: string };
-  course?: { id: string; name: string };
-  player_matches?: Array<{
-    id: string;
-    player_id: string;
-    team_id: string;
-    rank?: number;
-    player?: { id: string; name: string };
-  }>;
+// MatchDetails type for fetched match with player matchups
+interface PlayerMatchDetails {
+  id: string;
+  player_id: string;
+  team_id: string;
+  rank?: number;
+  nine_played?: 'front' | 'back';
+  player?: { id: string; name: string };
+}
+
+interface MatchDetails {
+  id: string;
+  home_team: { id: string; name: string };
+  away_team: { id: string; name: string };
+  match_date: string;
+  tee_time: string;
+  course: { id: string; name: string };
+  status: string;
   home_team_score?: number;
   away_team_score?: number;
+  player_matches: PlayerMatchDetails[];
 }
 
 export default function MatchDetailScreen() {
   const route = useRoute();
   const navigation = useNavigation();
   const theme = useTheme();
+  const { player } = useAuth();
   const { matchId } = route.params as { matchId: string };
-  
-  // Use the extended type for match details
-  const [match, setMatch] = useState<MatchDetailsWithTeams | null>(null);
+  const [match, setMatch] = useState<MatchDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const matchServices = new MatchServices(require('../../services/supabaseClient').supabaseClient);
 
+  // Fetch match details from shared service
   const loadMatchDetails = async () => {
     try {
-      const data = await getMatchDetails(matchId);
-      setMatch(data);
+      setLoading(true);
+      // Query the matches table for this match, including player_matches and teams
+      // 1. Get match core details
+      const { data: matchData, error } = await matchServices.supabase
+        .from('matches')
+        .select(`id, date, tee_time, course, status, home_team:home_team_id(id, name), away_team:away_team_id(id, name), home_team_score, away_team_score`)
+        .eq('id', matchId)
+        .single();
+      if (error || !matchData) throw error || new Error('Match not found');
+
+      // 2. If completed, join player_matches for this match
+      let player_matches: PlayerMatchDetails[] = [];
+      if (matchData.status === 'completed') {
+        const { data: pmData, error: pmError } = await matchServices.supabase
+          .from('player_matches')
+          .select('id, player_id, rank, nine_played, player:player_id(id, name)')
+          .eq('match_id', matchData.id);
+        if (!pmError && pmData) {
+          player_matches = pmData.map((pm: any) => ({
+            ...pm,
+            player: Array.isArray(pm.player) ? pm.player[0] : pm.player
+          }));
+        }
+      } else {
+        // If not completed, show roster from team_players
+        // Home team roster
+        let homeRoster: PlayerMatchDetails[] = [];
+        let awayRoster: PlayerMatchDetails[] = [];
+        const homeTeamObj = getTeamObj(matchData.home_team);
+        const awayTeamObj = getTeamObj(matchData.away_team);
+        if (homeTeamObj && homeTeamObj.id) {
+          const { data: homePlayers } = await matchServices.supabase
+            .from('team_players')
+            .select('player_id, rank, player:player_id(id, name)')
+            .eq('team_id', homeTeamObj.id);
+          homeRoster = (homePlayers || []).map((pm: any) => ({
+            ...pm,
+            nine_played: undefined
+          }));
+        }
+        if (awayTeamObj && awayTeamObj.id) {
+          const { data: awayPlayers } = await matchServices.supabase
+            .from('team_players')
+            .select('player_id, rank, player:player_id(id, name)')
+            .eq('team_id', awayTeamObj.id);
+          awayRoster = (awayPlayers || []).map((pm: any) => ({
+            ...pm,
+            nine_played: undefined
+          }));
+        }
+        player_matches = [...homeRoster, ...awayRoster];
+      }
+
+      setMatch({
+        id: matchData.id,
+        home_team: Array.isArray(matchData.home_team) ? matchData.home_team[0] : matchData.home_team,
+        away_team: Array.isArray(matchData.away_team) ? matchData.away_team[0] : matchData.away_team,
+        match_date: matchData.date,
+        tee_time: matchData.tee_time || '',
+        course: { id: '', name: matchData.course || 'Course TBD' },
+        status: matchData.status || 'Scheduled',
+        home_team_score: matchData.home_team_score,
+        away_team_score: matchData.away_team_score,
+        player_matches,
+      });
     } catch (error) {
       console.error('Error loading match details:', error);
+      setMatch(null);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -51,6 +123,7 @@ export default function MatchDetailScreen() {
 
   useEffect(() => {
     loadMatchDetails();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchId]);
 
   if (loading && !refreshing) {
@@ -69,13 +142,20 @@ export default function MatchDetailScreen() {
     );
   }
 
+  // Helper to coerce team object
+  function getTeamObj(team: any) {
+    return Array.isArray(team) ? team[0] : team;
+  }
+  const homeTeamObj = getTeamObj(match.home_team);
+  const awayTeamObj = getTeamObj(match.away_team);
+
   // Group players by team using robust null-safe logic
   const homeTeamPlayers = (match.player_matches || []).filter(
-    (pm) => pm.team_id && match.home_team && pm.team_id === match.home_team.id
+    (pm) => pm.team_id && homeTeamObj && pm.team_id === homeTeamObj.id
   ).sort((a, b) => (a.rank || 0) - (b.rank || 0));
 
   const awayTeamPlayers = (match.player_matches || []).filter(
-    (pm) => pm.team_id && match.away_team && pm.team_id === match.away_team.id
+    (pm) => pm.team_id && awayTeamObj && pm.team_id === awayTeamObj.id
   ).sort((a, b) => (a.rank || 0) - (b.rank || 0));
 
   return (

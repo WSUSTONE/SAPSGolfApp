@@ -10,7 +10,25 @@ interface Player {
   rank: number;
 }
 
-interface Hole {
+export interface PlayerMatchInfo {
+  id: string;
+  player_id: string;
+  player_name: string;
+  team_id: string;
+  team_name: string;
+  handicap: number;
+  nine_played: 'front' | 'back';
+  rank: number;
+  tee_id: string | null;
+}
+
+export interface PointsData {
+  holePoints: { hole: number; player1Points: number; player2Points: number }[];
+  player1: PlayerMatchInfo & { totalGross: number; totalNet: number; totalPoints: number };
+  player2: PlayerMatchInfo & { totalGross: number; totalNet: number; totalPoints: number };
+}
+
+export interface HoleInfo {
   id: string;
   number: number;
   par: number;
@@ -19,10 +37,11 @@ interface Hole {
 }
 
 interface HoleScoreInputProps {
-  player: Player;
+  player: PlayerMatchInfo;
   currentScore: number;
-  hole: Hole | undefined;
+  hole?: HoleInfo;
   getsStroke: boolean;
+  strokeCount?: number; // Optional for backward compatibility
   onSaveScore: (score: number) => void;
   isCurrentPlayer: boolean;
   saving: boolean;
@@ -33,6 +52,7 @@ const HoleScoreInput: React.FC<HoleScoreInputProps> = ({
   currentScore,
   hole,
   getsStroke,
+  strokeCount = 0, // Default to 0 if not provided
   onSaveScore,
   isCurrentPlayer,
   saving
@@ -51,7 +71,10 @@ const HoleScoreInput: React.FC<HoleScoreInputProps> = ({
     
     // Cap score at max allowed (triple bogey)
     if (hole) {
-      const maxAllowedScore = maxScore(hole.par, getsStroke) + 1; // +1 to allow triple bogey
+      // strokeCount is already a number, which is compatible with maxScore's parameter type
+      // Instead of using strokeCount directly, we need to ensure it's a valid number
+      const strokeValue = typeof strokeCount === 'number' ? strokeCount : 0;
+      const maxAllowedScore = maxScore(hole.par, strokeValue) + 1; // +1 to allow triple bogey
       newScore = Math.min(newScore, maxAllowedScore);
     }
     
@@ -81,15 +104,15 @@ const HoleScoreInput: React.FC<HoleScoreInputProps> = ({
     return styles.scoreTriplePlus;
   };
   
+  // Use the same control layout for all players, just style differently
   return (
-    <View style={[styles.container, isCurrentPlayer ? styles.currentPlayer : {}]}>
-      <View style={styles.playerInfo}>
-        <Text style={styles.playerName}>{player.player_name}</Text>
-        {getsStroke && (
-          <Badge size={20} style={styles.strokeBadge}>*</Badge>
-        )}
-      </View>
+    <View style={[styles.container, isCurrentPlayer ? styles.currentPlayer : styles.nonCurrentPlayer]}>
+      {/* Player name first */}
+      <Text style={isCurrentPlayer ? styles.currentPlayerLabel : styles.nonCurrentPlayerLabel}>
+        {player.player_name}
+      </Text>
       
+      {/* Score controls: -, score, + */}
       <View style={styles.scoreContainer}>
         <IconButton
           icon="minus"
@@ -99,25 +122,38 @@ const HoleScoreInput: React.FC<HoleScoreInputProps> = ({
           style={styles.scoreButton}
         />
         
-        <TouchableOpacity
-          style={[styles.scoreDisplay, getScoreColor()]}
-          onPress={submitScore}
-          disabled={saving || score === 0}
-        >
-          <Text style={styles.scoreText}>
-            {score > 0 ? score : '-'}
-          </Text>
-        </TouchableOpacity>
+        <View>
+          {/* Display stroke count badge if player gets strokes */}
+          {(strokeCount && strokeCount > 0) && (
+            <Badge 
+              style={styles.strokeCountBadge} 
+              size={16}
+            >
+              {strokeCount}
+            </Badge>
+          )}
+          
+          <TouchableOpacity
+            style={[styles.scoreDisplay, getScoreColor(), getsStroke ? styles.strokeRing : {}]}
+            onPress={submitScore}
+            disabled={saving || score === 0}
+          >
+            <Text style={styles.scoreText}>
+              {score > 0 ? score : '-'}
+            </Text>
+          </TouchableOpacity>
+        </View>
         
         <IconButton
           icon="plus"
           size={20}
           onPress={() => adjustScore(1)}
-          disabled={saving || (hole && score >= maxScore(hole.par, getsStroke) + 1)}
+          disabled={saving || (hole && score >= maxScore(hole.par, typeof strokeCount === 'number' ? strokeCount : 0) + 1)}
           style={styles.scoreButton}
         />
       </View>
       
+      {/* Quick score options */}
       <View style={styles.quickScores}>
         {hole && [
           { value: hole.par - 2, label: 'Eagle' },
@@ -140,90 +176,118 @@ const HoleScoreInput: React.FC<HoleScoreInputProps> = ({
           </TouchableOpacity>
         ))}
       </View>
-      
-      <Divider style={styles.divider} />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
-    marginVertical: 8,
-    padding: 8,
+    padding: 4,
     borderRadius: 8,
+    backgroundColor: '#f5f5f5',
+    alignItems: 'center',
   },
   currentPlayer: {
-    backgroundColor: 'rgba(76, 175, 80, 0.1)',
+    backgroundColor: '#e3f2fd',
+    borderWidth: 1,
+    borderColor: '#bbdefb',
   },
-  playerInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
+  nonCurrentPlayer: {
+    backgroundColor: '#f5f5f5',
+    padding: 2,
   },
-  playerName: {
-    fontSize: 16,
+  nonCurrentPlayerScore: {
+    width: 40,
+    height: 40,
+    marginVertical: 4,
+  },
+  nonCurrentPlayerLabel: {
+    fontSize: 10,
+    color: '#666',
+    marginTop: 2,
+    marginBottom: 4,
+  },
+  currentPlayerLabel: {
+    fontSize: 12,
     fontWeight: 'bold',
-    marginRight: 8,
+    color: '#333',
+    marginTop: 2,
+    marginBottom: 4,
+  },
+  strokeRing: {
+    borderWidth: 2,
+    borderColor: '#2196f3',
   },
   strokeBadge: {
+    backgroundColor: '#2196f3',
+    alignSelf: 'center',
+    marginBottom: 4,
+  },
+  strokeCountBadge: {
+    position: 'absolute',
+    top: -8,
+    right: -8,
+    zIndex: 10,
     backgroundColor: '#2196f3',
   },
   scoreContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
+    marginVertical: 4,
   },
   scoreButton: {
     margin: 0,
   },
   scoreDisplay: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     justifyContent: 'center',
     alignItems: 'center',
-    marginHorizontal: 8,
+    marginHorizontal: 4,
   },
   scoreText: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: 'bold',
-    color: 'white',
+    color: '#fff',
+  },
+  quickScores: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    flexWrap: 'wrap',
+    marginVertical: 4,
+  },
+  quickScore: {
+    paddingVertical: 2,
+    paddingHorizontal: 4,
+    margin: 2,
+    borderRadius: 4,
+    backgroundColor: '#e0e0e0',
+  },
+  quickScoreText: {
+    fontSize: 10,
   },
   scoreNeutral: {
     backgroundColor: '#9e9e9e',
   },
   scoreEagle: {
-    backgroundColor: '#f57f17', // dark orange
+    backgroundColor: '#7b1fa2', // Purple for eagle or better
   },
   scoreBirdie: {
-    backgroundColor: '#f44336', // red
+    backgroundColor: '#c2185b', // Pink for birdie
   },
   scorePar: {
-    backgroundColor: '#4caf50', // green
+    backgroundColor: '#388e3c', // Green for par
   },
   scoreBogey: {
-    backgroundColor: '#2196f3', // blue
+    backgroundColor: '#f57c00', // Orange for bogey
   },
   scoreDoubleBogey: {
-    backgroundColor: '#673ab7', // deep purple
+    backgroundColor: '#e64a19', // Deep orange for double bogey
   },
   scoreTriplePlus: {
-    backgroundColor: '#000000', // black
-  },
-  quickScores: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginBottom: 8,
-  },
-  quickScore: {
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 4,
-    backgroundColor: '#e0e0e0',
-  },
-  quickScoreText: {
-    fontSize: 12,
+    backgroundColor: '#d32f2f', // Red for triple bogey or worse
   },
   divider: {
     marginTop: 8,

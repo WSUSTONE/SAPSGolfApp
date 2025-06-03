@@ -23,23 +23,34 @@ export function playerGetsStroke(handicap: number, strokeIndex: number): boolean
 /**
  * Calculate maximum score for a hole (net double bogey)
  * @param par Par for the hole
- * @param getsStroke Whether player gets a stroke on this hole
+ * @param strokeCount Number of strokes player gets on this hole (0, 1, or 2)
  * @returns Maximum gross score for the hole
  */
-export function maxScore(par: number, getsStroke: boolean): number {
+export function maxScore(par: number, strokeCount: number | boolean): number {
+  // Handle boolean for backward compatibility
+  if (typeof strokeCount === 'boolean') {
+    strokeCount = strokeCount ? 1 : 0;
+  }
   // Net double bogey = par + 2 + any strokes received
-  return par + 2 + (getsStroke ? 1 : 0);
+  return par + 2 + strokeCount;
 }
 
 /**
  * Calculate net score from gross score
  * @param grossScore Gross score for the hole
- * @param getsStroke Whether player gets a stroke on this hole
+ * @param strokeCount Number of strokes player gets on this hole (0, 1, or 2)
  * @returns Net score for the hole
  */
-export function calculateNetScore(grossScore: number, getsStroke: boolean): number {
+export function calculateNetScore(grossScore: number, strokeCount: number | boolean): number {
   if (grossScore === 0) return 0; // Not played yet
-  return grossScore - (getsStroke ? 1 : 0);
+  
+  // Handle boolean for backward compatibility
+  if (typeof strokeCount === 'boolean') {
+    strokeCount = strokeCount ? 1 : 0;
+  }
+  
+  // Subtract the number of strokes from the gross score
+  return grossScore - strokeCount;
 }
 
 /**

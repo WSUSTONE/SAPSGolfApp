@@ -22,6 +22,13 @@ interface PointsData {
   }>;
 }
 
+export interface ScoreData {
+  player_id: string;
+  opponent_id: string;
+  hole_number: number;
+  gross_score: number;
+}
+
 interface ScoreHeaderProps {
   matchId: string;
   players: Array<{

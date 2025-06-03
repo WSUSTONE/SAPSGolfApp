@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { View, ScrollView, StyleSheet, RefreshControl } from 'react-native';
+import { View, ScrollView, StyleSheet, RefreshControl, TouchableOpacity } from 'react-native';
 import { Text, Card, Chip, Divider, useTheme, ActivityIndicator } from 'react-native-paper';
 import { useAuth } from '../../hooks/useAuth';
 import { supabaseClient } from '../../services/supabaseClient';
@@ -9,7 +9,10 @@ import { DashboardService } from '@saps-golf/shared';
 import { useNetInfo } from '@react-native-community/netinfo';
 import ActiveMatchCard from '../../components/ActiveMatchCard';
 
-const DashboardScreen = () => {
+import { useNavigation } from '@react-navigation/native';
+
+export default function DashboardScreen() {
+  const navigation = useNavigation();
   const { user, player } = useAuth();
   const theme = useTheme();
   const netInfo = useNetInfo();
@@ -123,7 +126,7 @@ const DashboardScreen = () => {
   );
   
   return (
-    <ScrollView 
+    <ScrollView
       style={styles.container}
       contentContainerStyle={styles.contentContainer}
       refreshControl={
@@ -242,39 +245,46 @@ const DashboardScreen = () => {
           </Card.Content>
         </Card>
       )}
-      
       {/* Next Match Card */}
       {nextMatch && (
-        <Card style={styles.card}>
-          <Card.Content>
-            <Text variant="titleMedium">Next Match</Text>
-            <Divider style={styles.divider} />
-            
-            <View style={styles.matchDetails}>
-              <MaterialCommunityIcons name="calendar-blank" size={48} color={theme.colors.outlineVariant} />
-              <View style={styles.matchText}>
-                <Text variant="bodyMedium">{nextMatch.date}</Text>
-                <Text variant="bodySmall" style={{ color: theme.colors.outline }}>
-                  {nextMatch.course}
-                </Text>
-                <Text variant="bodySmall" style={{ color: theme.colors.outline }}>
-                  Tee Time: {nextMatch.tee_time}
-                </Text>
-                <Text variant="bodySmall" style={{ color: theme.colors.outline }}>
-                  Team: {playerTeamInfo?.team_name}
-                </Text>
+        <TouchableOpacity
+          onPress={() => {
+            // Get orientation
+            const { width, height } = require('react-native').Dimensions.get('window');
+            const isLandscape = width > height;
+            // Get playerId
+            const playerId = player?.id;
+            // Navigate to Scorecard with correct params
+            navigation.navigate('Scorecard', {
+              matchId: nextMatch.id,
+              playerId,
+              viewMode: isLandscape ? 'full' : 'hole',
+            });
+          }}
+          activeOpacity={0.8}
+        >
+          <Card style={styles.card}>
+            <Card.Content>
+              <Text variant="titleMedium">Next Match</Text>
+              <Divider style={styles.divider} />
+              <View style={styles.matchDetails}>
+                <MaterialCommunityIcons name="calendar-blank" size={48} color={theme.colors.outlineVariant} />
+                <View style={styles.matchText}>
+                  <Text variant="bodyMedium">{nextMatch.date}</Text>
+                  <Text variant="bodySmall" style={{ color: theme.colors.outline }}>{nextMatch.course}</Text>
+                  <Text variant="bodySmall" style={{ color: theme.colors.outline }}>Tee Time: {nextMatch.tee_time}</Text>
+                  <Text variant="bodySmall" style={{ color: theme.colors.outline }}>Team: {playerTeamInfo?.team_name}</Text>
+                </View>
               </View>
-            </View>
-          </Card.Content>
-        </Card>
+            </Card.Content>
+          </Card>
+        </TouchableOpacity>
       )}
-      
       {/* Recent Rounds Card */}
       <Card style={styles.card}>
         <Card.Content>
           <Text variant="titleMedium">Recent Rounds</Text>
           <Divider style={styles.divider} />
-          
           {recentRounds.length > 0 ? (
             recentRounds.map((round, index) => (
               <View key={round.id || index} style={styles.roundItem}>
@@ -373,4 +383,3 @@ const styles = StyleSheet.create({
   },
 });
 
-export default DashboardScreen;

@@ -2,33 +2,36 @@ import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
 import { ActivityIndicator, Card, Text, Button, useTheme } from 'react-native-paper';
 import { useNavigation } from '@react-navigation/native';
-import { getTodaysMatches } from '../../services/api';
-import { TeamMatch as BaseTeamMatch } from '@saps-golf/shared';
-
-interface TeamMatchWithCourseDetails extends Omit<BaseTeamMatch, 'course'> {
-  course: { id: string; name: string };
-}
+import { useAuth } from '../../hooks/useAuth';
+import MatchServices, { MobileMatchCard } from '../../services/matchServices';
 
 export default function MatchListScreen() {
-  const [matches, setMatches] = useState<TeamMatchWithCourseDetails[]>([]);
+  const { player } = useAuth();
+  const [matches, setMatches] = useState<MobileMatchCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const theme = useTheme();
   const navigation = useNavigation();
+  const matchServices = new MatchServices(require('../../services/supabaseClient').supabaseClient);
 
   const loadMatches = async () => {
     try {
-      const data = await getTodaysMatches();
-      // Map course to object if needed
-      const mapped = data.map((match: any) => ({
-        ...match,
-        course: typeof match.course === 'string'
-          ? { id: '', name: match.course }
-          : match.course,
-      }));
-      setMatches(mapped);
+      if (!player?.id) throw new Error('Player not loaded');
+      setLoading(true);
+      // Fetch both upcoming and completed matches
+      const [upcoming, completed] = await Promise.all([
+        matchServices.getUpcomingMatchesForPlayerTeams(player.id),
+        matchServices.getCompletedMatchesForPlayer(player.id)
+      ]);
+      // Combine, sort: upcoming (by date asc), then completed (by date desc)
+      const allMatches = [
+        ...upcoming.sort((a, b) => new Date(a.match_date).getTime() - new Date(b.match_date).getTime()),
+        ...completed.sort((a, b) => new Date(b.match_date).getTime() - new Date(a.match_date).getTime())
+      ];
+      setMatches(allMatches);
     } catch (error) {
       console.error('Error loading matches:', error);
+      setMatches([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -42,7 +45,8 @@ export default function MatchListScreen() {
 
   useEffect(() => {
     loadMatches();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player?.id]);
 
   if (loading && !refreshing) {
     return (
@@ -52,7 +56,7 @@ export default function MatchListScreen() {
     );
   }
 
-  const renderMatchCard = ({ item }: { item: TeamMatchWithCourseDetails }) => (
+  const renderMatchCard = ({ item }: { item: MobileMatchCard }) => (
     <Card 
       style={styles.matchCard}
       onPress={() => navigation.navigate('MatchDetail', { matchId: item.id })}
@@ -104,7 +108,7 @@ export default function MatchListScreen() {
         }
         ListEmptyComponent={
           <View style={styles.centered}>
-            <Text>No matches scheduled for today</Text>
+            <Text>No matches found</Text>
           </View>
         }
       />

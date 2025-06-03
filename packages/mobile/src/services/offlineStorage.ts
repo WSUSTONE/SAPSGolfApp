@@ -9,7 +9,8 @@ const PLAYER_DATA_KEY_PREFIX = 'player_data_';
 export interface PendingScore {
   player_id: string;
   hole_number: number;
-  score: number;
+  gross_score: number;
+  opponent_id: string;
   match_id: string;
   timestamp: number;
 }

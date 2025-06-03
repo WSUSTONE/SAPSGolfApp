@@ -27,29 +27,63 @@ const ActiveMatchCard = () => {
         // Find active matches for this player that were scheduled today or are in progress
         const today = new Date().toISOString().split('T')[0];
         
-        const { data, error } = await supabaseClient
-          .from('player_matches')
-          .select(`
-            id,
-            match_id,
-            match:match_id (
-              id, 
-              date, 
-              status,
-              course:course_id (
-                id,
-                name
+        try {
+          // First try with the standard query
+          const { data, error } = await supabaseClient
+            .from('player_matches')
+            .select(`
+              id,
+              match_id,
+              match:match_id (
+                id, 
+                date, 
+                status,
+                course
               )
-            )
-          `)
-          .eq('player_id', player.id)
-          .in('match.status', ['scheduled', 'in_progress'])
-          .gte('match.date', today)
-          .order('match.date', { ascending: true });
+            `)
+            .eq('player_id', player.id)
+            .in('match.status', ['scheduled', 'in_progress'])
+            .gte('match.date', today);
 
-        if (error) throw error;
-        
-        setActiveMatches(data || []);
+          if (error) throw error;
+          
+          setActiveMatches(data || []);
+        } catch (innerErr) {
+          console.log('Standard matches query failed, trying simpler query...', innerErr);
+          
+          // Fallback to a simpler query with just match_id
+          const { data: simpleData, error: simpleError } = await supabaseClient
+            .from('player_matches')
+            .select('match_id')
+            .eq('player_id', player.id);
+            
+          if (simpleError) throw simpleError;
+          
+          // If we got match IDs, fetch each match individually
+          if (simpleData && simpleData.length > 0) {
+            const matchIds = simpleData.map(pm => pm.match_id);
+            
+            const { data: matchData, error: matchError } = await supabaseClient
+              .from('matches')
+              .select('id, date, status, course')
+              .in('id', matchIds)
+              .in('status', ['scheduled', 'in_progress'])
+              .gte('date', today);
+              
+            if (matchError) throw matchError;
+            
+            // Format the data to match the expected structure
+            const formattedData = matchData?.map(match => ({
+              id: `${player.id}_${match.id}`,
+              match_id: match.id,
+              match: match
+            })) || [];
+            
+            setActiveMatches(formattedData);
+          } else {
+            setActiveMatches([]);
+          }
+        }
       } catch (err) {
         console.error('Error fetching active matches:', err);
         setError('Failed to load active matches');

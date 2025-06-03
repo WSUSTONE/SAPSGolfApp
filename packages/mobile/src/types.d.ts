@@ -8,7 +8,7 @@ declare module 'react-native-vector-icons/*';
 
 // Type declarations for our shared package
 declare module '@saps-golf/shared/src/utils/scoreCalculation' {
-  export function playerGetsStroke(handicap: number, strokeIndex: number): boolean;
+  export function playerGetsStroke(handicap: number, strokeIndex: number): number;
   export function calculateNetScore(grossScore: number, getsStroke: boolean): number;
   export function calculateHolePoints(player1Net: number, player2Net: number): { player1Points: number, player2Points: number };
   export function calculateTotalPoints(
