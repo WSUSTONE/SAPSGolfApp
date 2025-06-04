@@ -59,6 +59,7 @@ export interface LeaderboardStats {
   handicap?: number;
   team_id?: string;
   team_name?: string;
+  error_info?: string; // Added to store error information when stats retrieval fails
 }
 
 
@@ -389,10 +390,20 @@ export class DashboardService {
       console.groupCollapsed('[Leaderboard Stats] Fetching player stats');
       console.log(`Player ID: ${playerId}`);
       
+      if (!playerId) {
+        console.error('Invalid player ID (null or empty)');
+        console.groupEnd();
+        return null;
+      }
+      
       // Get total player count first
-      const { count: totalPlayers } = await this.supabase
+      const { count: totalPlayers, error: countError } = await this.supabase
         .from('player_statistics_base')
         .select('count', { count: 'exact', head: true });
+        
+      if (countError) {
+        console.error('Error fetching total player count:', countError);
+      }
       
       // Try to get player stats
       const { data: statsData, error: statsError } = await this.supabase
@@ -400,6 +411,14 @@ export class DashboardService {
         .select('*')
         .eq('player_id', playerId)
         .maybeSingle();
+      
+      // Log detailed information about the query result
+      console.log('Stats query result:', { 
+        hasData: !!statsData, 
+        error: statsError,
+        dataType: statsData ? typeof statsData : 'N/A',
+        isArray: Array.isArray(statsData)
+      });
       
       // Create default stats with minimal data
       const defaultStats: LeaderboardStats = {
@@ -419,45 +438,63 @@ export class DashboardService {
         console.error('Stats query error:', statsError);
         
         // Calculate points from player_matches as a fallback
-        const { data: matchData } = await this.supabase
+        const { data: matchData, error: matchError } = await this.supabase
           .from('player_matches')
           .select('points')
           .eq('player_id', playerId);
         
+        if (matchError) {
+          console.error('Error fetching player_matches data:', matchError);
+        }
+        
         if (matchData && matchData.length > 0) {
+          console.log(`Found ${matchData.length} player_matches records`);
           // Calculate points from match data
           const totalPoints = matchData.reduce((sum, match) => sum + (match.points || 0), 0);
           defaultStats.points = totalPoints;
+          console.log(`Calculated total points: ${totalPoints}`);
           
           // Get player's team info
           const teamInfo = await this.getPlayerTeamInfo(playerId);
           if (teamInfo) {
             defaultStats.team_id = teamInfo.team_id;
             defaultStats.team_name = teamInfo.team_name;
+            console.log(`Found team info: ${teamInfo.team_name}`);
           }
           
           // Get player's handicap
-          const { data: playerData } = await this.supabase
+          const { data: playerData, error: playerError } = await this.supabase
             .from('players')
             .select('index')
             .eq('id', playerId)
             .single();
           
+          if (playerError) {
+            console.error('Error fetching player handicap:', playerError);
+          }
+          
           if (playerData && playerData.index !== null && playerData.index !== undefined) {
             defaultStats.handicap = playerData.index;
+            console.log(`Found player handicap: ${playerData.index}`);
           }
+        } else {
+          console.log('No player_matches data found for fallback calculation');
         }
         
-        console.log('Returning fallback stats data');
+        console.log('Returning fallback stats data:', defaultStats);
         console.groupEnd();
         return defaultStats;
       }
       
       // If we got here, we have stats data
+      console.log('Successfully retrieved stats data from player_statistics_base');
+      
       // Extract data, handling different column names
       const points = statsData.points || statsData.total_points || 0;
       const rank = statsData.rank || 0;
       const teamId = statsData.team_id;
+      
+      console.log('Extracted base stats:', { points, rank, hasTeamId: !!teamId });
       
       // Get team information if team_id exists
       let teamName: string | undefined = undefined;
@@ -465,57 +502,84 @@ export class DashboardService {
       
       if (teamId) {
         // Get team name
-        const { data: team } = await this.supabase
+        const { data: team, error: teamError } = await this.supabase
           .from('teams')
           .select('name')
           .eq('id', teamId)
           .maybeSingle();
           
+        if (teamError) {
+          console.error('Error fetching team data:', teamError);
+        }
+          
         if (team) {
           teamName = team.name;
+          console.log(`Found team name: ${teamName}`);
+        } else {
+          console.log('No team found with ID:', teamId);
         }
         
         // Also get player's position within their team
-        const { data: teamRankings } = await this.supabase
+        const { data: teamRankings, error: rankingsError } = await this.supabase
           .from('player_statistics_base')
           .select('player_id, rank')
           .eq('team_id', teamId)
           .order('rank', { ascending: true });
           
+        if (rankingsError) {
+          console.error('Error fetching team rankings:', rankingsError);
+        }
+          
         if (teamRankings && teamRankings.length > 0) {
+          console.log(`Found ${teamRankings.length} players in team rankings`);
           // Find this player's position in the team rankings
           const playerIndex = teamRankings.findIndex(p => p.player_id === playerId);
           if (playerIndex !== -1) {
             positionInTeam = playerIndex + 1; // 1-based position
+            console.log(`Player position in team: ${positionInTeam}`);
+          } else {
+            console.log('Player not found in team rankings');
           }
+        } else {
+          console.log('No team rankings found');
         }
+      } else {
+        console.log('No team ID available, skipping team info lookup');
       }
       
       // Extract handicap (handling different column names)
       let handicap: number | undefined = undefined;
       if (typeof statsData.handicap === 'number') {
         handicap = statsData.handicap;
+        console.log(`Found handicap in stats data: ${handicap}`);
       } else if (typeof statsData.handicap_index === 'number') {
         handicap = statsData.handicap_index;
+        console.log(`Found handicap_index in stats data: ${handicap}`);
       } else if (typeof statsData.index === 'number') {
         handicap = statsData.index;
+        console.log(`Found index in stats data: ${handicap}`);
       } else {
+        console.log('No handicap found in stats data, trying players table');
         // Try to get handicap from players table as fallback
-        const { data: playerData } = await this.supabase
+        const { data: playerData, error: playerError } = await this.supabase
           .from('players')
           .select('index')
           .eq('id', playerId)
           .single();
           
+        if (playerError) {
+          console.error('Error fetching player handicap data:', playerError);
+        }
+          
         if (playerData && typeof playerData.index === 'number') {
           handicap = playerData.index;
+          console.log(`Found handicap in players table: ${handicap}`);
+        } else {
+          console.log('No handicap found in players table');
         }
       }
       
-      console.log('Successfully fetched player stats');
-      console.groupEnd();
-      
-      return {
+      const result = {
         player_id: playerId,
         rank,
         points,
@@ -525,10 +589,39 @@ export class DashboardService {
         position_in_team: positionInTeam,
         handicap
       };
-    } catch (error) {
-      console.error('Error fetching player stats:', error);
+      
+      console.log('Successfully fetched player stats:', result);
       console.groupEnd();
-      return null;
+      
+      return result;
+    } catch (error) {
+      // Provide more detailed error logging
+      console.error('Error fetching player leaderboard stats:', error);
+      
+      // Log error details if available
+      if (error instanceof Error) {
+        console.error(`Error name: ${error.name}, message: ${error.message}`);
+        console.error(`Stack trace: ${error.stack}`);
+      }
+      
+      // Create minimal stats object with error info
+      const errorStats: LeaderboardStats = {
+        player_id: playerId,
+        rank: 0,
+        points: 0,
+        total_players: 0,
+        team_id: undefined,
+        team_name: undefined,
+        position_in_team: undefined,
+        handicap: undefined,
+        error_info: error instanceof Error ? error.message : 'Unknown error'
+      };
+      
+      console.log('Returning error stats:', errorStats);
+      console.groupEnd();
+      
+      // Return the error stats instead of null to prevent UI crashes
+      return errorStats;
     }
   }
 

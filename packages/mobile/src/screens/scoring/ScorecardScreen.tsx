@@ -1,15 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  Alert,
-  ActivityIndicator,
-  TouchableOpacity,
-  Dimensions
-} from 'react-native';
-import { Button, Divider } from 'react-native-paper';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { View, Text, StyleSheet, ScrollView, Dimensions, Platform, Alert, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Divider, Button, ActivityIndicator, IconButton } from 'react-native-paper';
 import { supabase } from '../../services/supabase';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import ScoreHeader, { ScoreData } from '../../components/scoring/ScoreHeader';
@@ -57,6 +49,7 @@ interface PendingScore {
   timestamp: number;
 }
 import { useNetInfo } from '@react-native-community/netinfo';
+import { logComponentRender } from '../../utils/debugLogger';
 // Create useOrientation hook
 const useOrientation = () => {
   const [orientation, setOrientation] = useState({
@@ -171,7 +164,7 @@ const NoMatchIdView = () => (
 const LoadingView = () => (
   <SafeAreaView style={styles.centered}>
     <ActivityIndicator size="large" color="#4caf50" />
-    <Text style={styles.loadingText}>Loading...</Text>
+    <Text style={styles.loadingText}>{'Loading scorecard...'}</Text>
   </SafeAreaView>
 );
 
@@ -179,7 +172,7 @@ const ErrorView = ({ error, onRetry }: { error: string; onRetry: () => void }) =
   <SafeAreaView style={styles.centered}>
     <Text style={styles.errorText}>{error}</Text>
     <Button mode="contained" onPress={onRetry} style={styles.retryButton}>
-      Retry
+      <Text>Retry</Text>
     </Button>
   </SafeAreaView>
 );
@@ -187,7 +180,7 @@ const ErrorView = ({ error, onRetry }: { error: string; onRetry: () => void }) =
 const OfflineBanner = ({ isOnline }: { isOnline: boolean }) => (
   !isOnline ? (
     <View style={styles.offlineBanner}>
-      <Text style={styles.offlineText}>You are offline. Scores will be saved locally.</Text>
+      <Text style={styles.offlineText}>{'You are offline. Scores will be saved locally.'}</Text>
     </View>
   ) : null
 );
@@ -198,14 +191,16 @@ interface ButtonRowProps {
   canComplete: boolean;
 }
 
-const ButtonRow = ({ onBack, onComplete, canComplete }: ButtonRowProps) => (
+const ButtonRow = ({ onBack, onComplete, canComplete }: ButtonRowProps) => {
+  logComponentRender('ButtonRow', { canComplete });
+  return (
   <View style={styles.buttonRow}>
     <Button 
       mode="contained" 
       onPress={onBack} 
       style={styles.backButton}
     >
-      Back to Match
+      <Text>{'Back to Match'}</Text>
     </Button>
     <Button 
       mode="contained" 
@@ -213,12 +208,14 @@ const ButtonRow = ({ onBack, onComplete, canComplete }: ButtonRowProps) => (
       style={[styles.completeButton, !canComplete && styles.disabledButton]}
       disabled={!canComplete}
     >
-      Complete Round
+      <Text>{"Complete Match"}</Text>
     </Button>
   </View>
-);
+  );
+};
 
 function ScorecardScreen() {
+  logComponentRender('ScorecardScreen');
   const navigation = useNavigation();
   const route = useRoute();
   const orientation = useOrientation();
@@ -405,57 +402,87 @@ function ScorecardScreen() {
       
       setPlayers(filteredPlayers);
       
+      // Helper function to validate UUIDs
+      const isValidUuid = (id: string | null): boolean => {
+        if (!id) return false;
+        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        return uuidRegex.test(id);
+      };
+      
       // 6. Fetch tee data for the course
       let blueTeeId = null;
       let whiteTeeId = null;
-      
+      let courseId = null;
+
       try {
-        // Attempt to get tees directly from course name
-        const { data: courseTeeData, error: courseTeeError } = await supabase
-          .from('tees')
-          .select('id, name, course_id')
-          .eq('course_id', course);
+        // First, get the course ID from the courses table
+        const { data: courseData, error: courseError } = await supabase
+          .from('courses')
+          .select('id')
+          .or(`name.eq.${course},name.ilike.%${course}%`);
           
-        if (courseTeeError) {
-          console.error('Error fetching tees by course:', courseTeeError);
-          // Don't throw, try the fallback method instead
-        } else if (courseTeeData && courseTeeData.length > 0) {
-          // Found tees for this course
-          console.log('Found tees for course:', courseTeeData.length);
-          blueTeeId = courseTeeData.find(t => t.name.toLowerCase().includes('blue'))?.id;
-          whiteTeeId = courseTeeData.find(t => t.name.toLowerCase().includes('white'))?.id;
+        if (courseError) {
+          console.error('Error finding course by name:', courseError);
+        } else if (courseData && courseData.length > 0) {
+          // Use the first matching course
+          courseId = courseData[0].id;
+          console.log('Found course ID:', courseId);
+          
+          // Now get tees using the course ID
+          const { data: courseTeeData, error: courseTeeError } = await supabase
+            .from('tees')
+            .select('id, name, course_id')
+            .eq('course_id', courseId);
+            
+          if (courseTeeError) {
+            console.error('Error fetching tees by course ID:', courseTeeError);
+          } else if (courseTeeData && courseTeeData.length > 0) {
+            console.log('Found tees for course:', courseTeeData.length);
+            blueTeeId = courseTeeData.find(t => t.name.toLowerCase().includes('blue'))?.id;
+            whiteTeeId = courseTeeData.find(t => t.name.toLowerCase().includes('white'))?.id;
+          }
+        } else {
+          console.log('No courses found with name:', course);
         }
         
-        // If we didn't find the tees by course, try by name only
+        // Fallback to name-based search if needed
         if (!blueTeeId || !whiteTeeId) {
           console.log('Fetching tees by name only...');
           const { data: teeData, error: teeError } = await supabase
             .from('tees')
             .select('id, name')
-            .or('name.ilike.BLUE,name.ilike.WHITE,name.ilike.Blue,name.ilike.White');
+            .or('name.ilike.%BLUE%,name.ilike.%WHITE%');
             
           if (teeError) {
             console.error('Error fetching tees by name:', teeError);
-            throw teeError;
+          } else if (teeData && teeData.length > 0) {
+            console.log('Found tees by name search:', teeData.length);
+            if (!blueTeeId) {
+              blueTeeId = teeData.find(t => t.name.toLowerCase().includes('blue'))?.id;
+            }
+            if (!whiteTeeId) {
+              whiteTeeId = teeData.find(t => t.name.toLowerCase().includes('white'))?.id;
+            }
           }
-          
-          blueTeeId = teeData?.find(t => t.name.toLowerCase().includes('blue'))?.id || 'blue-default';
-          whiteTeeId = teeData?.find(t => t.name.toLowerCase().includes('white'))?.id || 'white-default';
         }
       } catch (error) {
-        console.error('Failed to fetch tees:', error);
-        // Create fallback IDs if needed
-        blueTeeId = blueTeeId || 'blue-default';
-        whiteTeeId = whiteTeeId || 'white-default';
+        console.error('Error in tee lookup:', error);
       }
-      
+
       console.log('Using tee IDs:', { blueTeeId, whiteTeeId });
       
       // Assign tee_id to each player based on rank
       const getTeeIdForRank = (rank: number) => {
-        if ([1, 2, 3].includes(rank)) return blueTeeId;
-        if ([4, 5, 6].includes(rank)) return whiteTeeId;
-        return blueTeeId; // Default to blue tee
+        // For ranks 1-3, use blue tee if valid, otherwise default
+        if ([1, 2, 3].includes(rank)) {
+          return isValidUuid(blueTeeId) ? blueTeeId : DEFAULT_TEE_KEY;
+        }
+        // For ranks 4-6, use white tee if valid, otherwise default
+        if ([4, 5, 6].includes(rank)) {
+          return isValidUuid(whiteTeeId) ? whiteTeeId : DEFAULT_TEE_KEY;
+        }
+        // Default case
+        return isValidUuid(blueTeeId) ? blueTeeId : DEFAULT_TEE_KEY;
       };
       
       // Update playerData with tee_id
@@ -470,13 +497,15 @@ function ScorecardScreen() {
       let holeData = [];
       
       try {
-        // First try with tee_ids
-        if (blueTeeId && whiteTeeId) {
-          console.log('Fetching hole data with tee_ids:', [blueTeeId, whiteTeeId]);
+        // First try with tee_ids if they are valid UUIDs
+        const validTeeIds = [blueTeeId, whiteTeeId].filter(id => isValidUuid(id));
+        
+        if (validTeeIds.length > 0) {
+          console.log('Fetching hole data with valid tee_ids:', validTeeIds);
           const { data, error } = await supabase
             .from('course_data')
             .select('id, hole_number, par, stroke_index, yardage, tee_id')
-            .in('tee_id', [blueTeeId, whiteTeeId])
+            .in('tee_id', validTeeIds)
             .order('hole_number');
             
           if (!error && data && data.length > 0) {
@@ -485,15 +514,17 @@ function ScorecardScreen() {
           } else if (error) {
             console.error('Error fetching hole data by tee_ids:', error);
           }
+        } else {
+          console.log('No valid tee IDs available for hole data query');
         }
         
-        // If we didn't get hole data, try with course_id as a fallback
-        if (!holeData.length && course) {
-          console.log('Trying to fetch hole data with course:', course);
+        // If we didn't get hole data and have a valid course ID, try with course_id as a fallback
+        if (!holeData.length && courseId && isValidUuid(courseId)) {
+          console.log('Trying to fetch hole data with course ID:', courseId);
           const { data, error } = await supabase
             .from('course_data')
             .select('id, hole_number, par, stroke_index, yardage, tee_id')
-            .eq('course_id', course)
+            .eq('course_id', courseId)
             .order('hole_number');
             
           if (!error && data && data.length > 0) {
@@ -504,47 +535,56 @@ function ScorecardScreen() {
           }
         }
         
-        // If still no hole data, generate default data
+        // If we still don't have hole data, create default data
         if (!holeData.length) {
           console.log('Generating default hole data');
+          // Create realistic default hole data based on typical par 72 course
+          const defaultPars = [4, 4, 5, 3, 4, 5, 4, 3, 4]; // Front 9 pars
+          const defaultYardages = [380, 410, 520, 170, 390, 510, 400, 180, 420]; // Realistic yardages
+          
           holeData = Array.from({ length: 9 }, (_, i) => ({
-            id: `default-${i+1}`,
+            id: `default-${i + 1}`,
             hole_number: i + 1,
-            par: 4,
+            par: defaultPars[i],
             stroke_index: i + 1,
-            yardage: 400,
-            tee_id: i < 5 ? blueTeeId : whiteTeeId
+            yardage: defaultYardages[i],
+            tee_id: null // Don't use invalid UUID strings
           }));
         }
       } catch (error) {
         console.error('Failed to fetch hole data:', error);
         // Generate default hole data as fallback
         holeData = Array.from({ length: 9 }, (_, i) => ({
-          id: `default-${i+1}`,
+          id: `default-${i + 1}`,
           hole_number: i + 1,
           par: 4,
           stroke_index: i + 1,
           yardage: 400,
-          tee_id: i < 5 ? blueTeeId : whiteTeeId
+          tee_id: null
         }));
       }
       
       // Group holes by tee_id
       const holesByTee: Record<string, HoleInfo[]> = {};
       
+      // Create a default key for holes with no tee_id
+      const DEFAULT_TEE_KEY = 'default-tee';
+      holesByTee[DEFAULT_TEE_KEY] = [];
+      
       if (blueTeeId) holesByTee[blueTeeId] = [];
       if (whiteTeeId) holesByTee[whiteTeeId] = [];
       
       (holeData || []).forEach(h => {
-        if (holesByTee[h.tee_id]) {
-          holesByTee[h.tee_id].push({
-            id: h.id,
-            number: h.hole_number,
-            par: h.par,
-            stroke_index: h.stroke_index,
-            distance: h.yardage,
-          });
-        }
+        // If tee_id is null or not in our map, use the default key
+        const teeKey = (h.tee_id && holesByTee[h.tee_id]) ? h.tee_id : DEFAULT_TEE_KEY;
+        
+        holesByTee[teeKey].push({
+          id: h.id,
+          number: h.hole_number,
+          par: h.par,
+          stroke_index: h.stroke_index,
+          distance: h.yardage,
+        });
       });
       
       setHoles(holesByTee);
@@ -873,6 +913,37 @@ function ScorecardScreen() {
     }
   };
   
+  // Format pointsData safely to avoid rendering issues
+  const formatPointsData = (data) => {
+    if (!data) return null;
+    
+    try {
+      // Ensure holePoints is an array
+      const holePoints = Array.isArray(data.holePoints) ? 
+        data.holePoints : [];
+      
+      // Ensure player objects have all required properties
+      const player1 = {
+        ...data.player1,
+        totalGross: typeof data.player1?.totalGross === 'number' ? data.player1.totalGross : 0,
+        totalNet: typeof data.player1?.totalNet === 'number' ? data.player1.totalNet : 0,
+        totalPoints: typeof data.player1?.totalPoints === 'number' ? data.player1.totalPoints : 0
+      };
+      
+      const player2 = {
+        ...data.player2,
+        totalGross: typeof data.player2?.totalGross === 'number' ? data.player2.totalGross : 0,
+        totalNet: typeof data.player2?.totalNet === 'number' ? data.player2.totalNet : 0,
+        totalPoints: typeof data.player2?.totalPoints === 'number' ? data.player2.totalPoints : 0
+      };
+      
+      return { holePoints, player1, player2 };
+    } catch (error) {
+      console.error('Error formatting pointsData:', error);
+      return null;
+    }
+  };
+  
   // --- Orientation split: LANDSCAPE = scorecard only ---
   if (orientation.isLandscape) {
     return (
@@ -888,7 +959,7 @@ function ScorecardScreen() {
           saveScore={saveScore}
           playerGetsStroke={playerGetsStroke}
           saving={saving}
-          pointsData={pointsData}
+          pointsData={formatPointsData(pointsData)}
         />
         <ButtonRow 
           onBack={() => navigation.goBack()} 
@@ -900,6 +971,7 @@ function ScorecardScreen() {
   }
   
   // PORTRAIT: full UI with profile view
+  logComponentRender('ScorecardScreen - Portrait Render');
   return (
     <SafeAreaView style={styles.container}>
       <OfflineBanner isOnline={isOnline} />
@@ -908,9 +980,10 @@ function ScorecardScreen() {
         players={players}
         ninePlayed={ninePlayed}
         currentHole={currentHole}
-        pointsData={pointsData}
+        pointsData={formatPointsData(pointsData)}
       />
       <Divider style={styles.divider} />
+      {console.log('[DEBUG] ScorecardScreen: error state before ScorecardProfileView:', error)}
       <ScorecardProfileView
         players={players}
         currentHole={currentHole}
@@ -923,7 +996,7 @@ function ScorecardScreen() {
         saving={saving}
         setCurrentHole={setCurrentHole}
         ninePlayed={ninePlayed}
-        pointsData={pointsData}
+        pointsData={formatPointsData(pointsData)}
       />
       <ButtonRow 
         onBack={() => navigation.goBack()} 

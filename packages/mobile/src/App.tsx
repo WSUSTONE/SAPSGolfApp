@@ -7,8 +7,12 @@ import { View, StyleSheet } from 'react-native';
 import AppNavigator from './navigation/AppNavigator';
 import { AuthProvider, AuthContext } from './contexts/AuthContext';
 import { NetInfoProvider } from './contexts/NetInfoContext';
+import { logComponentRender } from './utils/debugLogger';
 // AuthGate: Just renders AppNavigator, which handles login and main app navigation
-const AuthGate = () => <AppNavigator />;
+const AuthGate = () => {
+  logComponentRender('AuthGate');
+  return <AppNavigator />;
+};
 
 const theme = {
   ...DefaultTheme,
@@ -25,21 +29,34 @@ const theme = {
 };
 
 export default function App() {
+  logComponentRender('App');
+  
+  // Add a simple error boundary to catch rendering errors
+  React.useEffect(() => {
+    const errorHandler = (error: Error) => {
+      console.error('Global error caught:', error);
+    };
+
+    const errorListener = ErrorUtils.getGlobalHandler();
+    ErrorUtils.setGlobalHandler(errorHandler);
+
+    return () => {
+      ErrorUtils.setGlobalHandler(errorListener);
+    };
+  }, []);
+
   return (
-    <View style={{ flex: 1 }}>
-      {/* @ts-ignore - Ignoring TypeScript error for GestureHandlerRootView children prop */}
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <SafeAreaProvider>
-          <PaperProvider theme={theme}>
-            <NetInfoProvider>
-              <AuthProvider>
-                <AuthGate />
-              </AuthProvider>
-            </NetInfoProvider>
-          </PaperProvider>
-        </SafeAreaProvider>
-      </GestureHandlerRootView>
-    </View>
+    <SafeAreaProvider>
+      <PaperProvider theme={theme}>
+        <NetInfoProvider>
+          <AuthProvider>
+            <View style={{ flex: 1 }}>
+              {React.createElement(GestureHandlerRootView as any, { style: { flex: 1 } }, <AuthGate />)}
+            </View>
+          </AuthProvider>
+        </NetInfoProvider>
+      </PaperProvider>
+    </SafeAreaProvider>
   );
 }
 

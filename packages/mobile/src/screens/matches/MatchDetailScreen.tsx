@@ -231,9 +231,8 @@ export default function MatchDetailScreen() {
                   });
                 }}
                 style={styles.playerButton}
-              >
-                {player.player?.name || `Player ${player.player_id.slice(0, 6)}`}
-              </Button>
+                title={player.player?.name || `Player ${player.player_id.slice(0, 6)}`}
+              ></Button>
             ))}
           </View>
           
@@ -253,9 +252,8 @@ export default function MatchDetailScreen() {
                   });
                 }}
                 style={styles.playerButton}
-              >
-                {player.player?.name || `Player ${player.player_id.slice(0, 6)}`}
-              </Button>
+                title={player.player?.name || `Player ${player.player_id.slice(0, 6)}`}
+              ></Button>
             ))}
           </View>
         </View>

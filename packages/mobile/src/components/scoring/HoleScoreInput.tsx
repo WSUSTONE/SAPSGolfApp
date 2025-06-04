@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { IconButton, Divider, Badge } from 'react-native-paper';
 import { maxScore } from '@saps-golf/shared/utils/scoreCalculation';
+import { logComponentRender } from '../../utils/debugLogger';
 interface Player {
   player_id: string;
   player_name: string;
@@ -57,6 +58,7 @@ const HoleScoreInput: React.FC<HoleScoreInputProps> = ({
   isCurrentPlayer,
   saving
 }) => {
+  logComponentRender('HoleScoreInput', { player, currentScore, hole, getsStroke, strokeCount, isCurrentPlayer, saving });
   const [score, setScore] = useState(currentScore);
   
   // Update score when currentScore changes (e.g., when changing holes)
@@ -123,15 +125,12 @@ const HoleScoreInput: React.FC<HoleScoreInputProps> = ({
         />
         
         <View>
-          {/* Display stroke count badge if player gets strokes */}
-          {(strokeCount && strokeCount > 0) && (
-            <Badge 
-              style={styles.strokeCountBadge} 
-              size={16}
-            >
-              {strokeCount}
-            </Badge>
-          )}
+          {/* Display stroke count if player gets strokes */}
+          {(strokeCount && strokeCount > 0) ? (
+            <View style={styles.customStrokeBadge}>
+              <Text style={styles.customStrokeBadgeText}>{strokeCount}</Text>
+            </View>
+          ) : null}
           
           <TouchableOpacity
             style={[styles.scoreDisplay, getScoreColor(), getsStroke ? styles.strokeRing : {}]}
@@ -161,20 +160,25 @@ const HoleScoreInput: React.FC<HoleScoreInputProps> = ({
           { value: hole.par, label: 'Par' },
           { value: hole.par + 1, label: 'Bogey' },
           { value: hole.par + 2, label: 'Dbl' }
-        ].map((option) => (
-          <TouchableOpacity
-            key={option.label}
-            style={styles.quickScore}
-            onPress={() => {
-              setScore(option.value);
-              // Auto-submit after a short delay
-              setTimeout(() => onSaveScore(option.value), 300);
-            }}
-            disabled={saving}
-          >
-            <Text style={styles.quickScoreText}>{option.label}</Text>
-          </TouchableOpacity>
-        ))}
+        ].map((option) => {
+          const handlePress = () => {
+            setScore(option.value);
+            setTimeout(() => onSaveScore(option.value), 300);
+          };
+          
+          return (
+            <TouchableOpacity
+              key={option.label}
+              style={styles.quickScore}
+              onPress={handlePress}
+              disabled={saving}
+            >
+              <Text style={styles.quickScoreText}>
+                {option.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
     </View>
   );
@@ -191,6 +195,23 @@ const styles = StyleSheet.create({
     backgroundColor: '#e3f2fd',
     borderWidth: 1,
     borderColor: '#bbdefb',
+  },
+  customStrokeBadge: {
+    position: 'absolute',
+    top: -8, // Adjust to position correctly over the score display or nearby
+    right: -8, // Adjust to position correctly
+    backgroundColor: 'tomato', // Example color, similar to Paper Badge default
+    borderRadius: 8, // Makes it round
+    width: 16,
+    height: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1, // Ensure it's above other elements
+  },
+  customStrokeBadgeText: {
+    color: 'white',
+    fontSize: 10,
+    fontWeight: 'bold',
   },
   nonCurrentPlayer: {
     backgroundColor: '#f5f5f5',

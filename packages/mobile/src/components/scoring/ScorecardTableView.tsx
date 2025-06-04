@@ -113,11 +113,13 @@ const ScorecardTableView: React.FC<ScorecardTableViewProps> = ({
                       {strokeCount === 1 ? '*' : ''}
                       {strokeCount === 2 ? '**' : ''}
                     </Text>
-                    {pointsData && (
+                    {pointsData && pointsData.holePoints && (
                       <Text style={styles.tablePointsText}>
-                        {pointsData.holePoints
-                          .find(p => p.hole === hole.number)
-                          ?.[index === 0 ? 'player1Points' : 'player2Points'] || '-'}
+                        {(() => {
+                          const holePoint = pointsData.holePoints.find(p => p.hole === hole.number);
+                          if (!holePoint) return '-';
+                          return holePoint[index === 0 ? 'player1Points' : 'player2Points'] || '-';
+                        })()}
                       </Text>
                     )}
                   </View>
@@ -126,16 +128,16 @@ const ScorecardTableView: React.FC<ScorecardTableViewProps> = ({
               
               <View style={[styles.tableCell, styles.totalCell]}>
                 <Text style={styles.tableTotalText}>
-                  {playerPoints?.totalGross || '-'}
+                  {playerPoints && typeof playerPoints.totalGross !== 'undefined' ? playerPoints.totalGross : '-'}
                 </Text>
                 <Text style={styles.tableSubText}>
-                  Net: {playerPoints?.totalNet || '-'}
+                  Net: {playerPoints && typeof playerPoints.totalNet !== 'undefined' ? playerPoints.totalNet : '-'}
                 </Text>
               </View>
               
               <View style={[styles.tableCell, styles.pointsCell]}>
                 <Text style={[styles.tableTotalText, styles.pointsText]}>
-                  {playerPoints?.totalPoints || '-'}
+                  {playerPoints && typeof playerPoints.totalPoints !== 'undefined' ? playerPoints.totalPoints : '-'}
                 </Text>
               </View>
             </View>

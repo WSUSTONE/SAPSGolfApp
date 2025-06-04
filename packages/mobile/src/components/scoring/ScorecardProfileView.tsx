@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Button, Card, Divider } from 'react-native-paper';
 import HoleScoreInput, { HoleInfo, PlayerMatchInfo } from './HoleScoreInput';
+import { logComponentRender } from '../../utils/debugLogger';
 
 interface ScorecardProfileViewProps {
   players: PlayerMatchInfo[];
@@ -32,6 +33,7 @@ const ScorecardProfileView: React.FC<ScorecardProfileViewProps> = ({
   ninePlayed,
   pointsData
 }) => {
+  logComponentRender('ScorecardProfileView', { players, currentHole, holeNumberOffset, currentHoleInfo, playerId, saving, ninePlayed, pointsData });
   const actualHoleNumber = currentHole + holeNumberOffset;
   const currentPlayer = players.find(p => p.player_id === playerId);
   
@@ -63,11 +65,14 @@ const ScorecardProfileView: React.FC<ScorecardProfileViewProps> = ({
       {/* Player Score Card */}
       <Card style={styles.scoreCard}>
         <Card.Title 
-          title={`Hole ${actualHoleNumber}`} 
-          subtitle={currentHoleInfo ? 
-            `Par ${currentHoleInfo.par} • ${currentHoleInfo.distance}y • SI ${currentHoleInfo.stroke_index}` : 
-            'Hole info not available'
-          }
+          title={<Text>{`Hole ${actualHoleNumber}`}</Text>} 
+          subtitle={currentHoleInfo ? (
+            <Text>
+              {`Par ${currentHoleInfo.par} • ${currentHoleInfo.distance}y • SI ${currentHoleInfo.stroke_index}`}
+            </Text>
+          ) : (
+            <Text>Hole info not available</Text>
+          )}
         />
         <Card.Content>
           
@@ -107,23 +112,10 @@ const ScorecardProfileView: React.FC<ScorecardProfileViewProps> = ({
           disabled={currentHole <= 1}
           style={styles.navButton}
         >
-          Previous
+          <Text>Previous</Text>
         </Button>
         
-        <View style={styles.holeIndicator}>
-          {Array.from({ length: 9 }, (_, i) => (
-            <Button
-              key={i + 1}
-              mode={currentHole === i + 1 ? "contained" : "text"}
-              compact
-              onPress={() => setCurrentHole(i + 1)}
-              style={styles.holeButton}
-              labelStyle={styles.holeButtonLabel}
-            >
-              {i + 1 + holeNumberOffset}
-            </Button>
-          ))}
-        </View>
+
         
         <Button 
           mode="outlined" 
@@ -131,7 +123,7 @@ const ScorecardProfileView: React.FC<ScorecardProfileViewProps> = ({
           disabled={currentHole >= 9}
           style={styles.navButton}
         >
-          Next
+          <Text>Next</Text>
         </Button>
       </View>
       

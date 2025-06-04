@@ -35,7 +35,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.wsustone.sapsgolfapp"
+      "bundleIdentifier": "com.wsustone.sapsgolfapp",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     }
   }
 }

@@ -5,8 +5,9 @@ import { NavigationContainer } from '@react-navigation/native';
 import { RootStackParamList, MainTabParamList } from './navigationTypes';
 import { useAuth } from '../hooks/useAuth';
 import { ActivityIndicator, useTheme } from 'react-native-paper';
-import { View, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { logComponentRender } from '../utils/debugLogger';
 
 // Auth Screens
 import LoginScreen from '../screens/auth/LoginScreen';
@@ -28,6 +29,7 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 
 // Main tab navigator for authenticated users
 function MainTabNavigator() {
+  logComponentRender('MainTabNavigator');
   const theme = useTheme();
   
   return (
@@ -72,6 +74,7 @@ function MainTabNavigator() {
 
 // Main stack navigator
 export default function AppNavigator() {
+  logComponentRender('AppNavigator');
   const { isAuthenticated, loading, initialized } = useAuth();
   const theme = useTheme();
   
@@ -106,6 +109,8 @@ export default function AppNavigator() {
               options={{
                 headerShown: true,
                 title: 'Match Details',
+                headerTitleStyle: { fontFamily: 'System', fontSize: 18, fontWeight: '600' },
+                headerTitleAlign: 'center'
               }}
             />
             <Stack.Screen 
@@ -114,6 +119,8 @@ export default function AppNavigator() {
               options={{
                 headerShown: true,
                 title: 'Scorecard',
+                headerTitleStyle: { fontFamily: 'System', fontSize: 18, fontWeight: '600' },
+                headerTitleAlign: 'center'
               }}
             />
             <Stack.Screen 
@@ -122,6 +129,8 @@ export default function AppNavigator() {
               options={{
                 headerShown: true,
                 title: 'Team Details',
+                headerTitleStyle: { fontFamily: 'System', fontSize: 18, fontWeight: '600' },
+                headerTitleAlign: 'center'
               }}
             />
           </>

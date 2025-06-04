@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Card, Chip } from 'react-native-paper';
+import { logComponentRender } from '../../utils/debugLogger';
 
 interface Player {
   player_id: string;
@@ -49,6 +50,7 @@ const ScoreHeader: React.FC<ScoreHeaderProps> = ({
   currentHole,
   pointsData
 }) => {
+  logComponentRender('ScoreHeader', { matchId, players, ninePlayed, currentHole, pointsData });
   if (players.length < 2) {
     return (
       <Card style={styles.headerCard}>
@@ -64,8 +66,11 @@ const ScoreHeader: React.FC<ScoreHeaderProps> = ({
         <Text style={styles.headerText}>
           {ninePlayed === 'front' ? 'Front 9' : 'Back 9'} • Hole {currentHole}
         </Text>
-        <Chip mode="outlined" style={styles.chip}>
-          {players[0].team_name} vs {players[1].team_name}
+        <Chip 
+          mode="outlined" 
+          style={[styles.chip, { paddingVertical: 4, paddingHorizontal: 8 }]}
+        >
+          <Text>{`${players[0].team_name} vs ${players[1].team_name}`}</Text>
         </Chip>
       </View>
 
@@ -137,6 +142,10 @@ const styles = StyleSheet.create({
   },
   chip: {
     height: 28,
+    justifyContent: 'center',
+  },
+  chipText: {
+    fontSize: 12,
   },
   playerRow: {
     flexDirection: 'row',
