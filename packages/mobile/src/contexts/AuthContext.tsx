@@ -85,7 +85,7 @@ const fetchPlayer = useCallback(async (email: string): Promise<{ player: Player 
   if (!email) return { player: null };
   try {
     // Use shared PlayerRepository
-    const player = await playerRepository.getPlayerByEmail(email);
+    const player = await playerRepository.getPlayerById(email);
     if (player) {
       await savePlayerData(player.id, player); // Save for offline use
       return { player };

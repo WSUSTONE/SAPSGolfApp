@@ -55,7 +55,7 @@ interface PlayerMatch {
   id: string;
   player_id: string;
   team_id: string;
-  rank: number;
+  position: number;
   nine_played: 'front' | 'back';
   match: Match;
   player: Player;
@@ -74,7 +74,7 @@ interface SupabasePlayerMatchResult {
   id: string;
   player_id: string;
   team_id: string;
-  rank: number;
+  position: number;
   nine_played?: 'front' | 'back';
   match?: {
     id: string;

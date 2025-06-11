@@ -1,5 +1,17 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Course, CourseHole, Tee } from '../types/course';
+import { GolfCourse } from '../types/golfCourse';
+import { 
+  getApiKey, 
+  API_BASE_URL, 
+  CourseSearchResponse, 
+  ApiCourseResponse,
+  SupabaseCourseRow,
+  toSupabaseRow,
+  fromSupabaseRow
+ } from '../api/golfCourse';
+
+
 
 /**
  * Repository for course-related database operations
@@ -252,4 +264,112 @@ export class CourseRepository {
 
     return data as Course[];
   }
+  
+  /**
+ * Search for golf courses by name
+ */
+async searchApiCourses(searchQuery: string): Promise<ApiCourseResponse[]> {
+  if (!getApiKey()) {
+    throw new Error('API key is required. Please set your API key first.');
+  }
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/search?search_query=${encodeURIComponent(searchQuery)}`, {
+      headers: {
+        'Authorization': `Key ${getApiKey()}`
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error(`API request failed with status ${response.status}`);
+    }
+
+    const data: CourseSearchResponse = await response.json();
+    return data.courses.map((apiCourse) => ({
+      id: apiCourse.id,
+      club_name: apiCourse.club_name,
+      course_name: apiCourse.course_name,
+      location: apiCourse.location,
+      tees: apiCourse.tees,
+    }));
+  } catch (error) {
+    throw new Error('Failed to fetch courses: ' + (error instanceof Error ? error.message : error));
+  }
+};
+
+  
+  // Save a course to Supabase
+  async saveGolfCourse(course: GolfCourse) {
+    console.log('Saving golf course:', course);
+    console.log('Supabase row to save:', toSupabaseRow(course));
+    
+    try {
+      // Check if the table exists
+      const { data: tables, error: tableError } = await this.supabase
+        .from('information_schema.tables')
+        .select('table_name')
+        .eq('table_schema', 'public');
+      
+      console.log('Available tables:', tables);
+      
+      if (tableError) {
+        console.error('Error checking tables:', tableError);
+        throw new Error(`Error checking tables: ${tableError.message}`);
+      }
+      
+      // Try to use 'golf_courses' table first
+      let { data, error } = await this.supabase
+        .from('golf_courses')
+        .upsert([toSupabaseRow(course)]);
+      
+      // If that fails with a specific error about the table not existing, try 'courses' instead
+      if (error && error.message.includes('does not exist')) {
+        console.log('Trying courses table instead of golf_courses');
+        ({ data, error } = await this.supabase
+          .from('courses')
+          .upsert([toSupabaseRow(course)]));
+      }
+      
+      if (error) {
+        console.error('Error saving golf course:', error);
+        throw error;
+      }
+      
+      console.log('Save successful, data:', data);
+      return data ? (data as SupabaseCourseRow[]).map(fromSupabaseRow) : ([] as GolfCourse[]);
+    } catch (err) {
+      console.error('Exception in saveGolfCourse:', err);
+      throw err;
+    }
+  }
+
+  // Load all courses from Supabase
+  async loadGolfCourses(): Promise<GolfCourse[]> {
+    const { data, error } = await this.supabase
+      .from('golf_courses')
+      .select('*');
+    if (error) throw error;
+    return data ? data.map(fromSupabaseRow) : ([] as GolfCourse[]);
+  }
+
+
+
+  /**
+   * Fetch full course details by ID
+   */
+  async fetchCourseDetails(courseId: number): Promise<ApiCourseResponse> {
+    if (!getApiKey()) {
+      throw new Error('API key is required. Please set your API key first.');
+    }
+    const response = await fetch(`${API_BASE_URL}/courses/${courseId}`, {
+      headers: {
+        'Authorization': `Key ${getApiKey()}`
+      }
+    });
+    if (!response.ok) {
+      throw new Error(`API request failed with status ${response.status}`);
+    }
+    return await response.json();
+  };
+
 }

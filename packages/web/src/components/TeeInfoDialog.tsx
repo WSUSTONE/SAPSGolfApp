@@ -13,11 +13,11 @@ const TeeInfoDialog: React.FC<TeeInfoDialogProps> = ({ open, onClose }) => {
       <DialogContent>
         <DialogContentText>
           <Typography gutterBottom>
-            <b>Tee assignments</b> are based on player rank and age:
+            <b>Tee assignments</b> are based on player position and age:
           </Typography>
           <ul>
-            <li><b>Rank 1-3</b>: Must play from the <b>Back/Blue</b> tees unless aged 65+.</li>
-            <li><b>Rank 4-6</b>: May play from <b>White</b> or <b>Forward</b> tees if aged 60+.</li>
+            <li><b>Position 1-3</b>: Must play from the <b>Back/Blue</b> tees unless aged 65+.</li>
+            <li><b>Position 4-6</b>: May play from <b>White</b> or <b>Forward</b> tees if aged 60+.</li>
             <li><b>All players 75+</b>: May play from <b>Forward/Gold</b> tees.</li>
             <li>Admins may override tee assignments for special cases.</li>
           </ul>

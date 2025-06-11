@@ -1,5 +1,6 @@
 import { createClient, SupabaseClient, User, Session } from '@supabase/supabase-js';
 
+
 // This file defines a platform-agnostic Supabase client factory
 // The actual implementation will be slightly different for web vs. mobile
 
@@ -123,6 +124,7 @@ export const createAuthHelpers = (supabase: SupabaseClient) => {
       }
     },
 
+    
     // Reset password
     resetPassword: async (email: string): Promise<{ error: Error | null }> => {
       try {

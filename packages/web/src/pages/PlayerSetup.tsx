@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Box,
   Paper,
@@ -9,23 +9,45 @@ import {
   Alert,
   Stack
 } from '@mui/material';
-import { useNavigate } from 'react-router-dom';
-import { supabase } from '../utils/supabaseClient';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { AdminService, Player } from '@saps-golf/shared';
+import { createSupabaseClient } from '../../../shared/src/services/supabase';
 import { useAuth } from '../contexts/AuthContext';
 
 const PlayerSetup: React.FC = () => {
-  const { user } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
+  const { signUp, user } = useAuth();
+  
+  // Get email and password from location state or use existing user data
+  const locationState = location.state as { email?: string; password?: string; message?: string } || {};
+  const { email: locationEmail, password, message } = locationState;
+  
   const [form, setForm] = useState({
     name: user?.user_metadata?.full_name || '',
-    email: user?.email || '',
+    email: user?.email || locationEmail || '',
     phone: '',
     index: 0,
     dateOfBirth: '',
     yearsActive: 0
   });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(message || null);
+  
+  // Set initial form values from location state
+  useEffect(() => {
+    if (locationEmail) {
+      setForm(prev => ({
+        ...prev,
+        email: locationEmail
+      }));
+    }
+  }, [locationEmail]);
+
+  // Helper function to safely handle null values from form fields
+  const getNullableString = (value: string): string | null => {
+    return value.trim() || null;
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -33,37 +55,86 @@ const PlayerSetup: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
+    setIsSubmitting(true);
     setError(null);
+    
     try {
-      const { data, error } = await supabase
-        .from('players')
-        .insert([
-          {
-            name: form.name,
-            email: form.email,
-            phone: form.phone,
-            index: Number(form.index),
-            date_of_birth: form.dateOfBirth,
-            years_active: Number(form.yearsActive)
-          }
-        ])
-        .select('*');
-      if (error) throw error;
-      navigate('/');
+      // Validate required fields
+      if (!form.name || !form.email) {
+        throw new Error('Name and email are required');
+      }
+      
+      const supabase = createSupabaseClient({ 
+        supabaseUrl: process.env.REACT_APP_SUPABASE_URL!, 
+        supabaseAnonKey: process.env.REACT_APP_SUPABASE_ANON_KEY! 
+      });
+      
+      
+      
+      const adminService = new AdminService(supabase);
+      
+      const playerData: Omit<Player, 'id' | 'created_at' | 'updated_at'> = {
+        name: form.name.trim(),
+        email: form.email.trim().toLowerCase(),
+        phone: getNullableString(form.phone),
+        index: Number(form.index) || 0,
+        date_of_birth: getNullableString(form.dateOfBirth),
+        years_active: Number(form.yearsActive) || 0,
+        is_active: false // New players start as inactive until approved by admin
+      };
+
+      const result = await adminService.createPlayer(playerData);
+      // If we have a password, this is a new user - sign them up first
+      if (password) {
+        const { error: signUpError } = await signUp(form.email, password, playerData);
+        if (signUpError) {
+          throw signUpError;
+        }
+      }
+      if (result.success && result.data) {
+        // After successful creation, redirect to login with success message
+        navigate('/login', { 
+          state: { 
+            message: 'Profile setup complete! Your account is pending admin approval.',
+            type: 'success' 
+          } 
+        });
+      } else {
+        const errorMessage = result.error instanceof Error 
+          ? result.error.message 
+          : 'Player creation failed';
+        throw new Error(errorMessage);
+      }
     } catch (err: any) {
       setError(err.message || 'Failed to create player.');
     } finally {
-      setLoading(false);
+      setIsSubmitting(false);
     }
   };
 
+  // Show loading state while checking auth state
+  if (isSubmitting) {
+    return (
+      <Box display="flex" justifyContent="center" alignItems="center" minHeight="100vh">
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  // If we don't have an email, redirect back to register
+  if (!form.email) {
+    navigate('/register');
+    return null;
+  }
+
   return (
     <Box display="flex" justifyContent="center" alignItems="center" minHeight="100vh">
-      <Paper sx={{ p: 4, maxWidth: 400, width: '100%' }} elevation={3}>
-        <Typography variant="h5" gutterBottom>Set Up Your SAPS Player Profile</Typography>
-        <Typography variant="body2" color="text.secondary" gutterBottom>
-          Please complete your player details to continue.
+      <Paper sx={{ p: 4, maxWidth: 500, width: '100%' }} elevation={3}>
+        <Typography variant="h5" component="h1" gutterBottom>
+          Complete Your SAPS Player Profile
+        </Typography>
+        <Typography variant="body1" color="text.secondary" gutterBottom>
+          Please complete your player details to continue. Your account will be reviewed by an administrator.
         </Typography>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <form onSubmit={handleSubmit}>
@@ -83,7 +154,7 @@ const PlayerSetup: React.FC = () => {
               onChange={handleChange}
               required
               fullWidth
-              disabled
+              disabled={!!user?.email}
             />
             <TextField
               label="Phone"
@@ -121,10 +192,10 @@ const PlayerSetup: React.FC = () => {
               type="submit"
               variant="contained"
               color="primary"
-              disabled={loading}
+              disabled={isSubmitting}
               fullWidth
             >
-              {loading ? <CircularProgress size={24} /> : 'Save Player Profile'}
+              {isSubmitting ? <CircularProgress size={24} /> : 'Save Player Profile'}
             </Button>
           </Stack>
         </form>

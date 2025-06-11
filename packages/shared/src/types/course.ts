@@ -143,43 +143,6 @@ export interface Hole {
   tee_distances?: TeeDistance[];
 }
 
-/**
- * Represents a tee box on a golf course
- */
-export interface Tee {
-  /** Unique identifier for the tee */
-  id: string;
-
-  /** ID of the course this tee belongs to */
-  course_id: string;
-
-  /** Name of the tee (e.g., 'Blue', 'White', 'Red') */
-  name: string;
-
-  /** Course rating for this tee */
-  rating: number;
-
-  /** Slope rating for this tee */
-  slope: number;
-
-  /** Total yardage from this tee */
-  yardage: number;
-
-  /** Whether this is the default/standard tee for the course */
-  is_default: boolean;
-
-  /** Optional description or notes about the tee */
-  description?: string;
-
-  /** Timestamp when the record was created */
-  created_at?: string;
-
-  /** Timestamp when the record was last updated */
-  updated_at?: string;
-
-  // Relations (joined from database)
-  distances?: TeeDistance[];
-}
 
 /**
  * Represents the distance from a specific tee to a specific hole

@@ -17,6 +17,8 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signUp: (email: string, password: string, playerData: Partial<Player>) => Promise<{ error: Error | null }>;
   signOut: () => Promise<{ error: Error | null }>;
+  resetPassword: (email: string) => Promise<{ error: Error | null }>;
+  updatePassword: (newPassword: string) => Promise<{ error: Error | null }>;
   refreshUser: () => Promise<void>;
 }
 
@@ -72,40 +74,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const authService = useMemo(() => createSafeAuthService(supabase), [supabase]);
   const serviceFactory = useMemo(() => new ServiceFactory(supabase), [supabase]);
 
-  // Fetch player data from the players table using email
+  // Fetch player data from the players table using the user's ID (auth.id which is now player.id)
   const fetchPlayer = useCallback(async (userId: string): Promise<{ player: Player | null; playerId: string | null }> => {
-    if (!authService) return { player: null, playerId: null };
-  
-    try {
-      // Get the current session
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      if (!session?.user?.email) {
-        console.error('No user email found in session');
-        return { player: null, playerId: null };
-      }
-  
-      // Get player by email
-      const { data: playerData, error } = await supabase
-        .from('players')
-        .select('*')
-        .eq('email', session.user.email)
-        .single();
-  
-      if (error) {
-        console.error('Error fetching player by email:', error);
-        return { player: null, playerId: null };
-      }
-  
-      return { 
-        player: playerData as Player, 
-        playerId: playerData.id 
-      };
-    } catch (error) {
-      console.error('Error in fetchPlayer:', error);
+    if (!serviceFactory || !userId) return { player: null, playerId: null };
+
+    const playerRepository = serviceFactory.getPlayerRepository();
+    if (!playerRepository) {
+      console.error('PlayerRepository not available from serviceFactory');
       return { player: null, playerId: null };
     }
-  }, [authService, supabase]);
+
+    try {
+      const playerData = await playerRepository.getPlayerById(userId);
+
+      if (!playerData) {
+        // This can happen if the player record doesn't exist for the auth user ID yet
+        // Or if getPlayerById itself returned null due to an error (which it logs)
+        console.warn(`No player data found for user ID: ${userId}, or error in getPlayerById.`);
+        return { player: null, playerId: null };
+      }
+
+      return {
+        player: playerData as Player,
+        playerId: playerData.id
+      };
+    } catch (error) {
+      console.error(`Error in fetchPlayer for userId ${userId}:`, error);
+      return { player: null, playerId: null };
+    }
+  }, [serviceFactory]);
 
   // Check if user is admin
   const checkAdminStatus = useCallback(async (playerId: string | null): Promise<boolean> => {
@@ -165,11 +162,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!authService) return;
       
       try {
-        const { session, error } = await authService.getSession();
-        await updateAuthState(session);
+        const { session, error: sessionError } = await authService.getSession();
+        if (sessionError) {
+          console.error('Error getting session during auth initialization:', sessionError);
+          // updateAuthState will handle a null session appropriately to clear user state.
+        }
+        await updateAuthState(session); // session can be null here, updateAuthState handles it
       } catch (error) {
-        console.error('Error initializing auth:', error);
-        setIsLoading(false);
+        // This catch block handles errors thrown by authService.getSession() itself (if it throws instead of returning an error object)
+        // or by updateAuthState()
+        console.error('Critical error during auth initialization sequence:', error);
+        // Ensure user/session are cleared if initialization fails badly
+        setUser(null);
+        setPlayer(null);
+        setSession(null);
+        setIsAdmin(false);
+        setIsLoading(false); // Ensure loading is set to false even on critical error
       }
     };
     
@@ -276,6 +284,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { error: error instanceof Error ? error : new Error('Failed to sign out') };
     }
   }, [authService]);
+  
+  // Reset password method
+  const resetPassword = useCallback(async (email: string) => {
+    if (!authService) {
+      return { error: new Error('Auth service not available') };
+    }
+    
+    try {
+      const { error } = await withTimeout(
+        authService.resetPassword(email),
+        AUTH_TIMEOUT_MS,
+        'resetPassword'
+      );
+      
+      return { error: error || null };
+    } catch (error) {
+      console.error('Password reset error:', error);
+      return { error: error instanceof Error ? error : new Error('Failed to reset password') };
+    }
+  }, [authService]);
+  
+  // Update password method
+  const updatePassword = useCallback(async (newPassword: string) => {
+    if (!authService) {
+      return { error: new Error('Auth service not available') };
+    }
+    
+    try {
+      const { error } = await withTimeout(
+        authService.updatePassword(newPassword),
+        AUTH_TIMEOUT_MS,
+        'updatePassword'
+      );
+      
+      return { error: error || null };
+    } catch (error) {
+      console.error('Password update error:', error);
+      return { error: error instanceof Error ? error : new Error('Failed to update password') };
+    }
+  }, [authService]);
 
   // Refresh user data
   const refreshUser = useCallback(async () => {
@@ -306,8 +354,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signIn,
     signUp,
     signOut,
+    resetPassword,
+    updatePassword,
     refreshUser,
-  }), [user, player, session, isLoading, isAdmin, signIn, signUp, signOut, refreshUser]);
+  }), [
+    user,
+    player,
+    session,
+    isLoading,
+    isAdmin,
+    signIn,
+    signUp,
+    signOut,
+    resetPassword,
+    updatePassword,
+    refreshUser
+  ]);
 
   return (
     <AuthContext.Provider value={contextValue}>

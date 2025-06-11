@@ -25,23 +25,24 @@
     "use-latest-callback": "0.2.3"
   },
   "devDependencies": {
-    "prettier": "^3.2.5",
-    "typescript": "^5.4.5",
-    "eslint": "^9.0.0",
-    "@eslint/js": "^9.0.0",
     "@eslint/config-array": "^0.16.0",
+    "@eslint/js": "^9.0.0",
     "@eslint/object-schema": "^2.1.0",
-    "rimraf": "^5.0.7"
+    "@types/jest": "^29.5.14",
+    "eslint": "^9.0.0",
+    "prettier": "^3.2.5",
+    "rimraf": "^5.0.7",
+    "typescript": "^5.4.5"
   },
   "dependencies": {
-    "react": "19.0.0",
-    "react-dom": "19.0.0",
-    "react-native": "0.79.2",
     "@emotion/react": "^11.11.3",
     "@emotion/styled": "^11.11.3",
-    "@mui/material": "^5.15.15",
     "@mui/icons-material": "^5.15.15",
-    "expo": "~53.0.9"
+    "@mui/material": "^5.15.15",
+    "expo": "~53.0.9",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "react-native": "0.79.2"
   },
   "engines": {
     "node": ">=16"

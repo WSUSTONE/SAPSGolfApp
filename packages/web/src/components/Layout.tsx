@@ -36,7 +36,8 @@ import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext.tsx';
-import { checkAdminStatus } from '../utils/auth';
+import { AdminService } from '@saps-golf/shared/services/adminService';
+import { useSupabase } from '../contexts/SupabaseContext';
 
 const drawerWidth = 240;
 
@@ -50,7 +51,9 @@ const Layout = () => {
   const { themeMode, toggleTheme, breakpoints } = useTheme();
   const navigate = useNavigate();
   const isMobile = useMediaQuery(breakpoints.down('sm'));
-
+  const supabase = useSupabase();
+  const adminService = new AdminService(supabase);
+  
   useEffect(() => {
     console.log('[LAYOUT] Component mounted');
   }, []);
@@ -84,7 +87,7 @@ const Layout = () => {
   React.useEffect(() => {
     const checkAdmin = async () => {
       console.log('Checking admin status for user:', user);
-      const isAdminResult = user ? await checkAdminStatus(user) : false;
+      const isAdminResult = user ? await adminService.isAdmin() : false;
       setIsAdmin(isAdminResult);
       if (isAdminResult) {
         console.log('Admin check PASSED');

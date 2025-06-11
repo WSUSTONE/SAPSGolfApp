@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { GolfCourse } from '../types/golfCourse';
+import { GolfCourse } from '../../../shared/src/types/golfCourse';
 import { Box, Button, TextField, Typography, CircularProgress, Alert, Paper, List, ListItem, ListItemText } from '@mui/material';
 import { supabase } from '../utils/supabaseClient';
 import { searchCourses, fetchCourseDetails, saveGolfCourse } from '../api/golfCourseApi';

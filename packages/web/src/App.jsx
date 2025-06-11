@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { useSupabase } from './contexts/SupabaseContext';
 import './App.css';
@@ -21,9 +21,7 @@ const PlayerSetup = React.lazy(() => import('./pages/PlayerSetup'));
 const Admin = React.lazy(() => import('./pages/Admin'));
 
 const PlayerDetails = React.lazy(() => import('./pages/PlayerDetails'));
-const TestDataGenerator = React.lazy(() => import('./pages/TestDataGenerator'));
 const NotFound = React.lazy(() => import('./pages/NotFound'));
-
 // Tournament-related pages
 const Tournaments = React.lazy(() => import('./pages/Tournaments'));
 const TournamentDetails = React.lazy(() => import('./pages/TournamentDetails'));
@@ -33,24 +31,35 @@ const TournamentTeams = React.lazy(() => import('./pages/admin/TournamentTeams')
 const TournamentRounds = React.lazy(() => import('./pages/admin/TournamentRounds'));
 const TournamentScores = React.lazy(() => import('./pages/admin/TournamentScores'));
 
+// Admin components
+const TestDataTools = React.lazy(() => import('./components/admin/modules/tools/TestDataTools'));
+
 // Course management
 const CourseForm = React.lazy(() => import('./pages/admin/CourseForm'));
 
 const Layout = React.lazy(() => import('./components/Layout'));
+const UnprotectedLayout = React.lazy(() => import('./components/UnprotectedLayout'));
 
 // Protected route component
 const ProtectedRoute = ({ children }) => {
-  const { user, isLoading } = useAuth();
+  const { user, player, isLoading } = useAuth();
+  const location = useLocation();
   
   // Wait for auth to initialize
   if (isLoading) {
     return <div>Loading auth...</div>;
   }
   
-  // If no user after loading, redirect
+  // If no user after loading, redirect to login
   if (!user) {
-    console.log('[PROTECTED ROUTE] No user - redirecting');
-    return <Navigate to="/login" replace />;
+    console.log('[PROTECTED ROUTE] No user - redirecting to login');
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+  
+  // If user exists but no player profile, redirect to settings with profile tab open
+  if (user && !player && !location.pathname.startsWith('/settings')) {
+    console.log('[PROTECTED ROUTE] No player profile - redirecting to settings');
+    return <Navigate to="/settings?tab=profile" replace state={{ from: location }} />;
   }
   
   // Render children with simple error boundary
@@ -82,24 +91,22 @@ function App() {
   return (
     <Suspense fallback={<div>Loading...</div>}>
       <Routes>
-        {/* Test route - bypasses all auth */}
-        <Route path="/test-layout" element={
-          <div>
-            <h1>Layout Test</h1>
-            <Layout />
-          </div>
-        } />
-        
         {/* Public routes */}
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         
+        {/* Player setup route - accessible after registration */}
+        <Route path="/player-setup" element={
+          <UnprotectedLayout>
+            <PlayerSetup />
+          </UnprotectedLayout>
+        } />
+        
         {/* Protected routes */}
         <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
           {console.log('[APP] Rendering protected routes')}
           <Route path="/" element={<Dashboard />} />
-          <Route path="/player-setup" element={<PlayerSetup />} />
           <Route path="/matches" element={<Matches />} />
           <Route path="/matches/:id" element={<MatchDetails />} />
           <Route path="/matches/:id/scorecard" element={<MatchScorecard />} />
@@ -123,7 +130,7 @@ function App() {
           <Route path="/admin/tournaments/:id/rounds" element={<TournamentRounds />} />
           <Route path="/admin/tournaments/:tournamentId/rounds/:roundId/scores" element={<TournamentScores />} />
           <Route path="/admin/course/:id" element={<CourseForm />} />
-          <Route path="/test-data" element={<TestDataGenerator />} />
+          <Route path="/admin/test-data" element={<TestDataTools />} />
         </Route>
         
         {/* 404 route */}

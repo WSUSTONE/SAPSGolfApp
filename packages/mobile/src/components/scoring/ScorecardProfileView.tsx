@@ -1,17 +1,17 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Button, Card, Divider } from 'react-native-paper';
-import HoleScoreInput, { HoleInfo, PlayerMatchInfo } from './HoleScoreInput';
+import HoleScoreInput, { HoleInfo } from './HoleScoreInput';
+import { PlayerScoringData, PlayerMatchInfo } from '../../../../shared/src/types/player';
 import { logComponentRender } from '../../utils/debugLogger';
 
 interface ScorecardProfileViewProps {
-  players: PlayerMatchInfo[];
+  players: PlayerScoringData[];
   currentHole: number;
   holeNumberOffset: number;
   currentHoleInfo?: HoleInfo;
   getScore: (pid: string, holeNum: number) => number;
   saveScore: (playerId: string, score: number, holeNumberOverride?: number) => Promise<void>;
-  playerGetsStroke: (handicap: number, strokeIndex: number) => number;
   playerId: string;
   saving: boolean;
   setCurrentHole: (hole: number) => void;
@@ -26,7 +26,6 @@ const ScorecardProfileView: React.FC<ScorecardProfileViewProps> = ({
   currentHoleInfo,
   getScore,
   saveScore,
-  playerGetsStroke,
   playerId,
   saving,
   setCurrentHole,
@@ -81,9 +80,20 @@ const ScorecardProfileView: React.FC<ScorecardProfileViewProps> = ({
             {players.map((player) => {
               const isCurrentPlayer = player.player_id === playerId;
               const score = getScore(player.player_id, actualHoleNumber);
-              const strokeCount = currentHoleInfo ? 
-                playerGetsStroke(player.handicap, currentHoleInfo.stroke_index) : 
-                0;
+              let newStrokeCount = 0;
+              if (currentHoleInfo && players.length === 2) {
+                // Differential match: check if player is entitled to a stroke on this hole's SI
+                if (player.entitledSIsForDifferential?.includes(currentHoleInfo.stroke_index)) {
+                  newStrokeCount = 1;
+                }
+              } else if (currentHoleInfo && players.length === 1) {
+                // Solo player: use direct stroke count for the hole
+                // actualHoleNumber is defined earlier as currentHole + holeNumberOffset
+                newStrokeCount = player.directStrokeCountPerHole?.[actualHoleNumber] ?? 0;
+              }
+              // Note: The HoleScoreInput component expects strokeCount to be 0, 1, or 2.
+              // directStrokeCountPerHole already provides this. For differential, it's 0 or 1.
+              // --- End New Differential Handicap Logic ---
               
               return (
                 <View key={player.player_id} style={styles.scoreInputContainer}>
@@ -91,8 +101,8 @@ const ScorecardProfileView: React.FC<ScorecardProfileViewProps> = ({
                     player={player}
                     currentScore={score}
                     hole={currentHoleInfo}
-                    getsStroke={strokeCount > 0}
-                    strokeCount={strokeCount}
+                    getsStroke={newStrokeCount > 0} // Use newStrokeCount
+                    strokeCount={newStrokeCount}    // Use newStrokeCount
                     onSaveScore={(newScore) => saveScore(player.player_id, newScore)}
                     isCurrentPlayer={isCurrentPlayer}
                     saving={saving}
@@ -112,7 +122,7 @@ const ScorecardProfileView: React.FC<ScorecardProfileViewProps> = ({
           disabled={currentHole <= 1}
           style={styles.navButton}
         >
-          <Text>Previous</Text>
+          Previous
         </Button>
         
 
@@ -123,7 +133,7 @@ const ScorecardProfileView: React.FC<ScorecardProfileViewProps> = ({
           disabled={currentHole >= 9}
           style={styles.navButton}
         >
-          <Text>Next</Text>
+          <Text key={`next-text-${currentHole}`}>Next</Text>
         </Button>
       </View>
       

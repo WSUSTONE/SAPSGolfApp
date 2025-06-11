@@ -29,8 +29,8 @@ import {
   Save as SaveIcon,
   Calculate as CalculateIcon,
   Print as PrintIcon
-} from '@mui/icons-material';
-import { supabase } from '../../utils/supabaseClient';
+  } from '@mui/icons-material';
+  import { useSupabase } from '../../contexts/SupabaseContext';
 import { 
   Tournament, 
   TournamentRound, 
@@ -63,6 +63,8 @@ const TournamentScores = () => {
   const [snackbarOpen, setSnackbarOpen] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState('');
   const [confirmCalculateOpen, setConfirmCalculateOpen] = useState(false);
+
+  const supabase = useSupabase();
 
   // Initialize the tournament repository
   const tournamentRepo = useMemo(() => {

@@ -16,8 +16,7 @@ import {
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import SaveIcon from '@mui/icons-material/Save';
-import { Hole, PlayerMatch, Score, MatchScore } from '../../types/scoreTypes';
-import { supabase } from '../../utils/supabaseClient';
+import { Hole, PlayerMatch, Score, MatchScore } from '../../../../shared/src/types/match';
 
 interface ScorecardProps {
   matchId: string;
@@ -25,6 +24,7 @@ interface ScorecardProps {
   holes: Hole[];
   scores: Score[];
   onScoresChange: (updatedScores: Score[]) => void;
+  canEdit?: boolean;
 }
 
 const Scorecard: React.FC<ScorecardProps> = ({
@@ -648,7 +648,7 @@ const Scorecard: React.FC<ScorecardProps> = ({
               return (
                 <TableRow key={player.player_id}>
                   <TableCell component="th" scope="row">
-                    <Tooltip title={`${player.team_name} - Rank ${player.rank}`}>
+                    <Tooltip title={`${player.team_name} - Position ${player.position}`}>
                       <Typography variant="body2">{player.name}</Typography>
                     </Tooltip>
                   </TableCell>

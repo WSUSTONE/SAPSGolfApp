@@ -2,6 +2,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { TournamentRepository } from './tournamentRepository';
 import { PlayerRepository } from './playerRepository';
 import { CourseRepository } from './courseRepository';
+import { AdminService } from './adminService';
 
 /**
  * Service factory to create repository instances
@@ -13,6 +14,7 @@ export class ServiceFactory {
   private tournamentRepo?: TournamentRepository;
   private playerRepo?: PlayerRepository;
   private courseRepo?: CourseRepository;
+  private adminServiceInstance?: AdminService;
 
   constructor(supabaseClient: SupabaseClient) {
     this.supabase = supabaseClient;
@@ -46,6 +48,16 @@ export class ServiceFactory {
       this.courseRepo = new CourseRepository(this.supabase);
     }
     return this.courseRepo;
+  }
+
+  /**
+   * Get the admin service instance
+   */
+  getAdminService(): AdminService {
+    if (!this.adminServiceInstance) {
+      this.adminServiceInstance = new AdminService(this.supabase);
+    }
+    return this.adminServiceInstance;
   }
 
   /**

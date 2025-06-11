@@ -30,9 +30,9 @@ import {
   Group as GroupIcon,
   Person as PersonIcon
 } from '@mui/icons-material';
-import { supabase } from '../../utils/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams } from '@saps-golf/shared';
+import { useSupabase } from '../../contexts/SupabaseContext';
 
 // Use any for the tournaments prop to allow for both interfaces
 interface AdminTournamentsProps {
@@ -57,7 +57,7 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [tournamentToDelete, setTournamentToDelete] = useState<Tournament | null>(null);
   const [error, setError] = useState<Error | null>(null);
-
+  const supabase = useSupabase();
   const fetchTournaments = async () => {
     // If we received tournaments as props, use those instead of fetching
     if (propTournaments && propTournaments.length > 0) {

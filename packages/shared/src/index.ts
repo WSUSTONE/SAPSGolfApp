@@ -8,8 +8,11 @@ export * from './services/tournamentRepository';
 export * from './services/serviceFactory';
 export * from './services/dashboardService';
 export * from './services/teamRepository';
+export * from './services/matchServices';
+export * from './services/adminService';
 // Export utilities
-export * from './utils/scoreCalculation';
+export * from './utils/scoreCalculations';
+export * from './api/golfCourse';
 
 
 // Add version for debugging

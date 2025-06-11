@@ -7,7 +7,11 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import ScoreHeader, { ScoreData } from '../../components/scoring/ScoreHeader';
 import ScorecardTableView from '../../components/scoring/ScorecardTableView';
 import ScorecardProfileView from '../../components/scoring/ScorecardProfileView';
-import HoleScoreInput, { HoleInfo, PlayerMatchInfo } from '../../components/scoring/HoleScoreInput';
+import { HoleInfo } from '../../components/scoring/HoleScoreInput';
+import { PlayerScoringData } from '../../../../shared/src/types/player';
+
+export const DEFAULT_TEE_KEY = 'default_tee'; // Define a default tee key
+
 // Define offline score service functions
 const savePendingScores = async (matchId: string, scores: PendingScore[]): Promise<void> => {
   try {
@@ -79,33 +83,16 @@ const useOrientation = () => {
 
   return orientation;
 };
+import { getPlayerStrokeCountForHole, getDifferentialStrokeIndexesForNine } from '../../../../shared/src/utils/scoreCalculations';
+import useMatchData from '../../hooks/useMatchData';
+console.log('Imported getPlayerStrokeCountForHole:', !!getPlayerStrokeCountForHole);
+console.log('Imported getDifferentialStrokeIndexesForNine:', !!getDifferentialStrokeIndexesForNine);
+
 // Implement scoring utility functions
 const calculateNetScore = (grossScore: number, strokeCount: number): number => {
   if (grossScore === 0) return 0;
   // Subtract the number of strokes (0, 1, or 2) from the gross score
   return grossScore - strokeCount;
-};
-
-const playerGetsStroke = (handicap: number, strokeIndex: number): number => {
-  // For handicaps 1-18, give strokes where stroke index <= handicap
-  if (handicap <= 18) {
-    // Return 1 if they get a stroke, 0 if not
-    return handicap >= strokeIndex ? 1 : 0;
-  }
-  
-  // For handicaps above 18, first give one stroke on all holes
-  let strokes = 1;
-  
-  // Calculate how many double-stroke holes they get (handicap - 18)
-  const doubleStrokeCount = handicap - 18;
-  
-  // Add a second stroke if this hole's stroke index is <= doubleStrokeCount
-  // (since stroke index 1 is hardest, 2 is second hardest, etc.)
-  if (strokeIndex <= doubleStrokeCount) {
-    strokes = 2;
-  }
-  
-  return strokes;
 };
 
 const calculateHolePoints = (player1Net: number, player2Net: number): { player1Points: number, player2Points: number } => {
@@ -224,7 +211,7 @@ function ScorecardScreen() {
   // State declarations
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [players, setPlayers] = useState<PlayerMatchInfo[]>([]);
+  const [players, setPlayers] = useState<PlayerScoringData[]>([]);
   const [holes, setHoles] = useState<Record<string, HoleInfo[]>>({});
   const [scores, setScores] = useState<ScoreData[]>([]);
   const [currentHole, setCurrentHole] = useState(1);
@@ -232,9 +219,92 @@ function ScorecardScreen() {
   const [pendingScores, setPendingScores] = useState<PendingScore[]>([]);
   const [opponentId, setOpponentId] = useState<string | null>(null);
 
-  // Extract matchId from route params
+  // Extract matchId and other params from route
   const matchId = route?.params?.matchId as string | undefined;
   const playerId = route?.params?.playerId as string | undefined;
+  const courseNameFromParams = route?.params?.courseName as string | undefined;
+
+  // Fetch data using the useMatchData hook
+  const {
+    allPlayersData: hookPlayers, // Renaming to hookAllPlayersData for clarity from hook output
+    holes: hookHoles, // Changed from hookHolesByTee
+    // matchData: hookMatchData, // Temporarily removed, will revisit if needed for opponentId
+    loading: hookLoading,
+    error: hookError,
+    reloadData, // Add reloadData here
+    matchOpponentId: hookMatchOpponentId, // Destructure matchOpponentId
+  } = useMatchData({
+    matchId,
+    playerId: playerId,
+    courseName: courseNameFromParams, // Pass courseName from route params
+  });
+
+  // Effect to synchronize data from useMatchData hook to local state
+  useEffect(() => {
+    // Sync loading state
+    if (hookLoading) {
+      setLoading(true);
+    } else {
+      setLoading(false);
+    }
+
+    // Sync error state
+    if (hookError) {
+      let message = 'An error occurred while fetching match data.';
+      if (typeof hookError === 'string') {
+        message = hookError;
+      } else if (hookError instanceof Error && hookError.message) {
+        message = hookError.message;
+      } else {
+        message = String(hookError);
+      }
+      setError(message);
+      // Optionally, clear data states on error
+      // setPlayers([]);
+      // setHoles({});
+    } else {
+      // Clear error if data is successfully fetched after a previous error, 
+      // but only if not currently loading (to avoid clearing an error that hookLoading might set again)
+      if (!hookLoading) {
+        setError(null);
+      }
+    }
+
+    // Sync players data
+    if (hookPlayers) { // hookPlayers is actually allPlayersData from the hook
+      setPlayers(hookPlayers); 
+    }
+
+    // Sync holes data (grouped by tee)
+    if (hookHoles && hookHoles.length > 0) { // hookHoles is Hole[]
+      // Transform Hole[] to Record<string, HoleInfo[]> for ScorecardTableView
+      // Assuming a single default tee for now. This might need to be more dynamic.
+      const defaultTeeId = 'default_tee_id'; // Or derive from player data if available
+      const formattedHoles: Record<string, HoleInfo[]> = {
+        [defaultTeeId]: hookHoles.map(h => ({
+          id: h.id,
+          number: h.hole_number, // Corrected from h.number
+          par: h.par,
+          stroke_index: h.stroke_index, // Corrected from h.strokeIndex
+          distance: h.yardage, // Ensure HoleInfo uses distance (map from yardage)
+          tee_id: defaultTeeId // Associate with this tee
+        }))
+      };
+      setHoles(formattedHoles);
+    } else if (!hookLoading) {
+      setHoles({}); // Clear holes if hookHoles is empty and not loading
+    }
+
+    // OpponentId logic removed for now, as hookMatchData was removed.
+    // This will need to be revisited if opponentId is still required and
+    // we determine how to get it from the hook's return values.
+
+    // Sync opponentId
+    if (hookMatchOpponentId !== undefined) { // Check if it's provided (could be null)
+      setOpponentId(hookMatchOpponentId);
+    }
+
+  }, [hookPlayers, hookHoles, hookLoading, hookError, hookMatchOpponentId]);
 
   // Determine which 9 holes we're playing (front or back)
   const ninePlayed = players.find(p => p.player_id === playerId)?.nine_played || 'front';
@@ -242,8 +312,19 @@ function ScorecardScreen() {
 
   // Get hole info for the current hole (for the current player)
   const currentPlayer = players.find(p => p.player_id === playerId);
-  const currentTeeId = currentPlayer?.tee_id || Object.keys(holes)[0];
-  const currentHoleInfo = (holes[currentTeeId] || []).find(h => h.number === currentHole + holeNumberOffset);
+  const playerActualTeeId = currentPlayer?.tee_id; // This is the tee_id assigned in loadMatchData
+
+  const currentHoleInfo = useMemo(() => {
+    // Ensure playerActualTeeId is valid and exists as a key in the holes object
+    if (playerActualTeeId && holes[playerActualTeeId]) {
+      return holes[playerActualTeeId].find(h => h.number === currentHole + holeNumberOffset);
+    }
+    // If the player's specific tee_id isn't in holes yet, or playerActualTeeId is null/undefined,
+    // currentHoleInfo will be undefined. Child components (like ScorecardProfileView)
+    // must be prepared to handle this (e.g., show loading or a placeholder).
+    // This is safer than falling back to Object.keys(holes)[0] which could be an incorrect tee set.
+    return undefined;
+  }, [players, playerId, holes, currentHole, holeNumberOffset, playerActualTeeId]);
 
   // Helper: get a player's score for a hole
   const getScore = useCallback((pid: string, holeNum: number) => {
@@ -314,307 +395,6 @@ function ScorecardScreen() {
     }
   }, [isOnline, pendingScores, syncPendingScores]);
 
-  // Load match and hole data
-  const loadMatchData = async () => {
-    if (!matchId || !playerId) {
-      setError('Missing match ID or player ID');
-      setLoading(false);
-      return;
-    }
-    
-    try {
-      setLoading(true);
-      // 1. Fetch match info
-      const { data: match, error: matchError } = await supabase
-        .from('matches')
-        .select('*')
-        .eq('id', matchId)
-        .single();
-      
-      if (matchError) throw matchError;
-      
-      // Check if required fields exist
-      if (!match.home_team_id || !match.away_team_id) {
-        throw new Error('Match data is missing team information');
-      }
-      
-      const { home_team_id, away_team_id, course } = match;
-      
-      // Note: According to the database schema, the matches table uses a 'course' string field directly
-      // We need to use this course name/string when fetching related data
-      
-      // 2. Fetch team players for both teams
-      const { data: homePlayers, error: homePlayersError } = await supabase
-        .from('team_players')
-        .select('player_id, team_id, rank')
-        .eq('team_id', home_team_id);
-      if (homePlayersError) throw homePlayersError;
-      
-      const { data: awayPlayers, error: awayPlayersError } = await supabase
-        .from('team_players')
-        .select('player_id, team_id, rank')
-        .eq('team_id', away_team_id);
-      if (awayPlayersError) throw awayPlayersError;
-      
-      const allTeamPlayers = [...(homePlayers || []), ...(awayPlayers || [])];
-      
-      // 3. Fetch player details
-      const playerIds = allTeamPlayers.map(tp => tp.player_id);
-      const { data: playerDetails, error: playerDetailsError } = await supabase
-        .from('players')
-        .select('id, name, index')
-        .in('id', playerIds);
-      if (playerDetailsError) throw playerDetailsError;
-      
-      // 4. Fetch team names
-      const { data: teamDetails, error: teamDetailsError } = await supabase
-        .from('teams')
-        .select('id, name')
-        .in('id', [home_team_id, away_team_id]);
-      if (teamDetailsError) throw teamDetailsError;
-      
-      // 5. Compose player data for scorecard
-      const playerData = allTeamPlayers.map(tp => {
-        const player = playerDetails?.find(p => p.id === tp.player_id);
-        const team = teamDetails?.find(t => t.id === tp.team_id);
-        return {
-          id: `${tp.team_id}_${tp.player_id}`,
-          player_id: tp.player_id,
-          player_name: player ? player.name : 'Unknown Player',
-          team_id: tp.team_id,
-          team_name: team ? team.name : 'Unknown Team',
-          handicap: player ? Math.round(player.index || 0) : 0,
-          nine_played: 'front' as 'front', // TODO: determine logic for nine_played if needed
-          rank: tp.rank,
-          tee_id: null, // will be set after tee data is fetched
-        };
-      });
-      
-      // Find the opponent for this player (first player that's not this player)
-      const foundOpponent = playerData.find(p => p.player_id !== playerId);
-      const foundOpponentId = foundOpponent?.player_id || null;
-      setOpponentId(foundOpponentId);
-      
-      // Only show the player and their opponent in the scorecard
-      const filteredPlayers = playerData.filter(p => 
-        p.player_id === playerId || p.player_id === foundOpponentId
-      );
-      
-      setPlayers(filteredPlayers);
-      
-      // Helper function to validate UUIDs
-      const isValidUuid = (id: string | null): boolean => {
-        if (!id) return false;
-        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-        return uuidRegex.test(id);
-      };
-      
-      // 6. Fetch tee data for the course
-      let blueTeeId = null;
-      let whiteTeeId = null;
-      let courseId = null;
-
-      try {
-        // First, get the course ID from the courses table
-        const { data: courseData, error: courseError } = await supabase
-          .from('courses')
-          .select('id')
-          .or(`name.eq.${course},name.ilike.%${course}%`);
-          
-        if (courseError) {
-          console.error('Error finding course by name:', courseError);
-        } else if (courseData && courseData.length > 0) {
-          // Use the first matching course
-          courseId = courseData[0].id;
-          console.log('Found course ID:', courseId);
-          
-          // Now get tees using the course ID
-          const { data: courseTeeData, error: courseTeeError } = await supabase
-            .from('tees')
-            .select('id, name, course_id')
-            .eq('course_id', courseId);
-            
-          if (courseTeeError) {
-            console.error('Error fetching tees by course ID:', courseTeeError);
-          } else if (courseTeeData && courseTeeData.length > 0) {
-            console.log('Found tees for course:', courseTeeData.length);
-            blueTeeId = courseTeeData.find(t => t.name.toLowerCase().includes('blue'))?.id;
-            whiteTeeId = courseTeeData.find(t => t.name.toLowerCase().includes('white'))?.id;
-          }
-        } else {
-          console.log('No courses found with name:', course);
-        }
-        
-        // Fallback to name-based search if needed
-        if (!blueTeeId || !whiteTeeId) {
-          console.log('Fetching tees by name only...');
-          const { data: teeData, error: teeError } = await supabase
-            .from('tees')
-            .select('id, name')
-            .or('name.ilike.%BLUE%,name.ilike.%WHITE%');
-            
-          if (teeError) {
-            console.error('Error fetching tees by name:', teeError);
-          } else if (teeData && teeData.length > 0) {
-            console.log('Found tees by name search:', teeData.length);
-            if (!blueTeeId) {
-              blueTeeId = teeData.find(t => t.name.toLowerCase().includes('blue'))?.id;
-            }
-            if (!whiteTeeId) {
-              whiteTeeId = teeData.find(t => t.name.toLowerCase().includes('white'))?.id;
-            }
-          }
-        }
-      } catch (error) {
-        console.error('Error in tee lookup:', error);
-      }
-
-      console.log('Using tee IDs:', { blueTeeId, whiteTeeId });
-      
-      // Assign tee_id to each player based on rank
-      const getTeeIdForRank = (rank: number) => {
-        // For ranks 1-3, use blue tee if valid, otherwise default
-        if ([1, 2, 3].includes(rank)) {
-          return isValidUuid(blueTeeId) ? blueTeeId : DEFAULT_TEE_KEY;
-        }
-        // For ranks 4-6, use white tee if valid, otherwise default
-        if ([4, 5, 6].includes(rank)) {
-          return isValidUuid(whiteTeeId) ? whiteTeeId : DEFAULT_TEE_KEY;
-        }
-        // Default case
-        return isValidUuid(blueTeeId) ? blueTeeId : DEFAULT_TEE_KEY;
-      };
-      
-      // Update playerData with tee_id
-      const updatedFilteredPlayers = filteredPlayers.map(p => ({
-        ...p,
-        tee_id: getTeeIdForRank(p.rank)
-      }));
-      
-      setPlayers(updatedFilteredPlayers);
-
-      // 7. Fetch hole data for both tees
-      let holeData = [];
-      
-      try {
-        // First try with tee_ids if they are valid UUIDs
-        const validTeeIds = [blueTeeId, whiteTeeId].filter(id => isValidUuid(id));
-        
-        if (validTeeIds.length > 0) {
-          console.log('Fetching hole data with valid tee_ids:', validTeeIds);
-          const { data, error } = await supabase
-            .from('course_data')
-            .select('id, hole_number, par, stroke_index, yardage, tee_id')
-            .in('tee_id', validTeeIds)
-            .order('hole_number');
-            
-          if (!error && data && data.length > 0) {
-            holeData = data;
-            console.log(`Found ${data.length} holes with tee_ids`);
-          } else if (error) {
-            console.error('Error fetching hole data by tee_ids:', error);
-          }
-        } else {
-          console.log('No valid tee IDs available for hole data query');
-        }
-        
-        // If we didn't get hole data and have a valid course ID, try with course_id as a fallback
-        if (!holeData.length && courseId && isValidUuid(courseId)) {
-          console.log('Trying to fetch hole data with course ID:', courseId);
-          const { data, error } = await supabase
-            .from('course_data')
-            .select('id, hole_number, par, stroke_index, yardage, tee_id')
-            .eq('course_id', courseId)
-            .order('hole_number');
-            
-          if (!error && data && data.length > 0) {
-            holeData = data;
-            console.log(`Found ${data.length} holes with course_id`);
-          } else if (error) {
-            console.error('Error fetching hole data by course_id:', error);
-          }
-        }
-        
-        // If we still don't have hole data, create default data
-        if (!holeData.length) {
-          console.log('Generating default hole data');
-          // Create realistic default hole data based on typical par 72 course
-          const defaultPars = [4, 4, 5, 3, 4, 5, 4, 3, 4]; // Front 9 pars
-          const defaultYardages = [380, 410, 520, 170, 390, 510, 400, 180, 420]; // Realistic yardages
-          
-          holeData = Array.from({ length: 9 }, (_, i) => ({
-            id: `default-${i + 1}`,
-            hole_number: i + 1,
-            par: defaultPars[i],
-            stroke_index: i + 1,
-            yardage: defaultYardages[i],
-            tee_id: null // Don't use invalid UUID strings
-          }));
-        }
-      } catch (error) {
-        console.error('Failed to fetch hole data:', error);
-        // Generate default hole data as fallback
-        holeData = Array.from({ length: 9 }, (_, i) => ({
-          id: `default-${i + 1}`,
-          hole_number: i + 1,
-          par: 4,
-          stroke_index: i + 1,
-          yardage: 400,
-          tee_id: null
-        }));
-      }
-      
-      // Group holes by tee_id
-      const holesByTee: Record<string, HoleInfo[]> = {};
-      
-      // Create a default key for holes with no tee_id
-      const DEFAULT_TEE_KEY = 'default-tee';
-      holesByTee[DEFAULT_TEE_KEY] = [];
-      
-      if (blueTeeId) holesByTee[blueTeeId] = [];
-      if (whiteTeeId) holesByTee[whiteTeeId] = [];
-      
-      (holeData || []).forEach(h => {
-        // If tee_id is null or not in our map, use the default key
-        const teeKey = (h.tee_id && holesByTee[h.tee_id]) ? h.tee_id : DEFAULT_TEE_KEY;
-        
-        holesByTee[teeKey].push({
-          id: h.id,
-          number: h.hole_number,
-          par: h.par,
-          stroke_index: h.stroke_index,
-          distance: h.yardage,
-        });
-      });
-      
-      setHoles(holesByTee);
-      
-      // 8. Fetch existing scores
-      const { data: scoreData, error: scoreError } = await supabase
-        .from('scores')
-        .select('player_id, opponent_id, hole_number, gross_score')
-        .eq('match_id', matchId)
-        .in('player_id', [playerId, foundOpponentId]);
-      
-      if (scoreError) throw scoreError;
-      setScores(scoreData || []);
-      
-      // Set current hole based on scores for this player
-      const playerScores = scoreData?.filter(s => s.player_id === playerId) || [];
-      if (playerScores.length > 0) {
-        const lastScoredHole = Math.max(...playerScores.map(s => s.hole_number));
-        const nextHole = lastScoredHole < 9 ? lastScoredHole + 1 : lastScoredHole;
-        setCurrentHole(nextHole - holeNumberOffset);
-      }
-      
-    } catch (error) {
-      console.error('Error loading match data:', error);
-      setError('Failed to load match data');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   // Save a score for the current hole or for a specific hole (landscape mode)
   const saveScore = async (playerId: string, score: number, holeNumberOverride?: number) => {
     if (!matchId) return;
@@ -684,12 +464,24 @@ function ScorecardScreen() {
       ];
       
       setScores(newScores);
+
+      // Check if all players displayed for the current hole have scores entered in the newScores array
+      const allPlayersOnHoleHaveScores = players.every(p => {
+        const scoreEntry = newScores.find(s => s.player_id === p.player_id && s.hole_number === holeNumber);
+        // A score is considered entered if it exists and is not 0 (assuming 0 means not yet scored or cleared)
+        return scoreEntry && scoreEntry.gross_score !== null && scoreEntry.gross_score !== 0;
+      });
       
-      // Move to next hole if current player and not in landscape mode
+      // Move to next hole if:
+      // - Not in landscape mode
+      // - The score entered was for the current app user
+      // - It's not the last hole of the nine
+      // - All players on the current hole now have scores entered
       if (
         !orientation.isLandscape && 
         playerId === route.params?.playerId && 
-        currentHole < 9
+        currentHole < 9 &&
+        allPlayersOnHoleHaveScores // New condition
       ) {
         setCurrentHole(currentHole + 1);
       }
@@ -736,11 +528,11 @@ function ScorecardScreen() {
       
       if (player1Score === 0 && player2Score === 0) continue;
       
-      const player1GetsStroke = playerGetsStroke(player1.handicap, hole.stroke_index);
-      const player2GetsStroke = playerGetsStroke(player2.handicap, hole.stroke_index);
-      
-      const player1Net = calculateNetScore(player1Score, player1GetsStroke);
-      const player2Net = calculateNetScore(player2Score, player2GetsStroke);
+      const player1StrokesOnHole = player1.directStrokeCountPerHole?.[hole.number] ?? 0;
+      const player2StrokesOnHole = player2.directStrokeCountPerHole?.[hole.number] ?? 0;
+
+      const player1Net = calculateNetScore(player1Score, player1StrokesOnHole);
+      const player2Net = calculateNetScore(player2Score, player2StrokesOnHole);
       
       const { player1Points, player2Points } = calculateHolePoints(player1Net, player2Net);
       
@@ -771,18 +563,15 @@ function ScorecardScreen() {
     };
   }, [players, holes, scores, getScore, ninePlayed]);
   
-  // Load data on mount
-  useEffect(() => {
-    loadMatchData();
-  }, []);
-
   // Render based on conditions
   if (!matchId) {
     return <NoMatchIdView />;
   }
   
-  if (error) {
-    return <ErrorView error={error} onRetry={loadMatchData} />;
+  // Use local state 'players'. 'error' (local state) is now guaranteed string | null.
+  if (error && players.length === 0) { // Use 'players' local state
+    // 'error' is a string here if not null, due to the refined useEffect logic.
+    return <ErrorView error={error} onRetry={reloadData} />;
   }
   
   if (loading) {
@@ -876,7 +665,7 @@ function ScorecardScreen() {
             
           if (holeInfo) {
             const grossScore = getScore(player.player_id, holeNum);
-            const strokeCount = playerGetsStroke(player.handicap, holeInfo.stroke_index);
+            const strokeCount = player.directStrokeCountPerHole?.[holeInfo.number] ?? 0;
             const netScore = calculateNetScore(grossScore, strokeCount);
             
             grossTotal += grossScore;
@@ -957,7 +746,6 @@ function ScorecardScreen() {
           playerId={playerId}
           getScore={getScore}
           saveScore={saveScore}
-          playerGetsStroke={playerGetsStroke}
           saving={saving}
           pointsData={formatPointsData(pointsData)}
         />
@@ -991,7 +779,6 @@ function ScorecardScreen() {
         currentHoleInfo={currentHoleInfo}
         getScore={getScore}
         saveScore={saveScore}
-        playerGetsStroke={playerGetsStroke}
         playerId={playerId}
         saving={saving}
         setCurrentHole={setCurrentHole}

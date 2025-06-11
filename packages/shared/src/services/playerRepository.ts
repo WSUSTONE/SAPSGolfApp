@@ -1,5 +1,18 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Player } from '../types/player';
+import { PlayerMatchExtended } from './matchServices';
+
+interface PlayerStatistics {
+  player_id: string;
+  player_name: string;
+  team_id: string;
+  team_name: string;
+  matches_played: number;
+  total_points: number;
+  average_points: number;
+  win_percentage: number;
+  [key: string]: any;
+}
 
 /**
  * Repository for player-related database operations
@@ -47,36 +60,17 @@ export class PlayerRepository {
   }
 
   /**
-   * Get a player by ID
+   * Get a player by ID using RPC function
    */
   async getPlayerById(id: string): Promise<Player | null> {
     try {
-      // First try with the standard query
-      try {
-        const { data, error } = await this.supabase
-          .from('players')
-          .select('*')
-          .eq('id', id)
-          .single();
-          
-        if (!error) return data as Player;
-        throw error;
-      } catch (error) {
-        console.log('Standard player query failed, trying RPC...');
+      const { data, error } = await this.supabase
+        .rpc('get_player_by_id', { player_id_param: id });
         
-        // Fallback to RPC if standard query fails
-        const { data, error: rpcError } = await this.supabase
-          .rpc('get_player_by_id', { player_id: id });
-          
-        if (rpcError) {
-          console.error('Error in player RPC:', rpcError);
-          return null;
-        }
-        
-        return data as Player;
-      }
+      if (error) throw error;
+      return data as Player;
     } catch (error) {
-      console.error('Error in getPlayerById:', error);
+      console.error('Error fetching player by ID:', error);
       return null;
     }
   }
@@ -84,43 +78,6 @@ export class PlayerRepository {
   /**
    * Save a player (create or update)
    */
-  /**
-   * Get a player by email
-   */
-  async getPlayerByEmail(email: string): Promise<Player | null> {
-    if (!email) return null;
-    
-    try {
-      // First try with the standard query
-      try {
-        const { data, error } = await this.supabase
-          .from('players')
-          .select('*')
-          .eq('email', email.toLowerCase().trim())
-          .single();
-          
-        if (!error) return data as Player;
-        throw error;
-      } catch (error) {
-        console.log('Standard player by email query failed, trying RPC...');
-        
-        // Fallback to RPC if standard query fails
-        const { data, error: rpcError } = await this.supabase
-          .rpc('get_player_by_email', { email_param: email.toLowerCase().trim() });
-          
-        if (rpcError) {
-          console.error('Error in player by email RPC:', rpcError);
-          return null;
-        }
-        
-        return data as Player;
-      }
-    } catch (error) {
-      console.error('Error in getPlayerByEmail:', error);
-      return null;
-    }
-  }
-
   async savePlayer(player: Player): Promise<Player | null> {
     if (player.id) {
       // Update existing player
@@ -187,26 +144,174 @@ export class PlayerRepository {
   }
 
   /**
+   * Get player statistics from leaderboard materialized view
+   */
+  async getPlayerStatistics(playerId: string): Promise<PlayerStatistics | null> {
+    const { data, error } = await this.supabase
+      .from('leaderboard_view')
+      .select('*')
+      .eq('player_id', playerId)
+      .single();
+
+    if (error) {
+      // PGRST116 with '0 rows' in details means no record was found, which is an expected scenario.
+      if (error.code === 'PGRST116' && typeof error.details === 'string' && error.details.includes('0 rows')) {
+        // console.info(`No statistics found for player ${playerId}. Returning null.`); // Optional: Log as info if needed
+        return null;
+      } else {
+        // For other types of errors, log them.
+        console.error('Error fetching player statistics:', error);
+        return null;
+      }
+    }
+
+    return data as PlayerStatistics;
+  }
+
+  /**
+   * Get player match history with detailed information using player_matches_extended view
+   */
+  async getPlayerMatchHistory(playerId: string): Promise<PlayerMatchExtended[]> {
+    const { data, error } = await this.supabase
+      .from('player_matches_extended')
+      .select('*')
+      .eq('player_id', playerId)
+      .order('match_date', { ascending: false });
+      
+    if (error) {
+      console.error('Error fetching player match history:', error);
+      return [];
+    }
+    
+    return data as PlayerMatchExtended[];
+  }
+
+  /**
+   * Get player's upcoming matches using player_upcoming_matches view
+   */
+  async getPlayerUpcomingMatches(playerId: string): Promise<any[]> {
+    const { data, error } = await this.supabase
+      .from('player_upcoming_matches')
+      .select('*')
+      .eq('player_id', playerId)
+      .order('match_date', { ascending: true });
+      
+    if (error) {
+      console.error('Error fetching player upcoming matches:', error);
+      return [];
+    }
+    
+    return data;
+  }
+
+  /**
    * Get players with search
    */
   async searchPlayers(query: string): Promise<Player[]> {
-    if (!query || query.trim() === '') {
-      return this.getAllPlayers();
-    }
-
-    const searchTerm = `%${query}%`;
-    
-    const { data, error } = await this.supabase
-      .from('players')
-      .select('*')
-      .or(`name.ilike.${searchTerm},email.ilike.${searchTerm}`)
-      .order('name');
-
-    if (error) {
+    try {
+      const { data, error } = await this.supabase.rpc(
+        'search_players',
+        { search_term: query || '' }
+      );
+        
+      if (error) throw error;
+      return data as Player[];
+    } catch (error) {
       console.error('Error searching players:', error);
+      
+      // Fallback to direct query if RPC fails
+      if (!query || query.trim() === '') {
+        return this.getAllPlayers();
+      }
+
+      const searchTerm = `%${query}%`;
+      
+      const { data, error: fallbackError } = await this.supabase
+        .from('players')
+        .select('*')
+        .or(`name.ilike.${searchTerm},email.ilike.${searchTerm}`)
+        .order('name');
+
+      if (fallbackError) {
+        console.error('Fallback player search failed:', fallbackError);
+        return [];
+      }
+
+      return data as Player[];
+    }
+  }
+
+  /**
+   * Get season statistics for a player
+   * @param playerId UUID of the player
+   * @param seasonId UUID of the season
+   */
+  async getPlayerSeasonStatistics(playerId: string, seasonId: string): Promise<PlayerStatistics | null> {
+    const { data, error } = await this.supabase
+      .from('player_season_statistics')
+      .select('*')
+      .eq('player_id', playerId)
+      .eq('season_id', seasonId)
+      .single();
+      
+    if (error) {
+      console.error('Error fetching player season statistics:', error);
+      return null;
+    }
+    
+    return data as PlayerStatistics;
+  }
+
+  /**
+   * Calculate or refresh statistics for a player in a season
+   * Uses the calculate_season_statistics database function
+   */
+  async refreshPlayerSeasonStatistics(playerId: string, seasonId: string): Promise<boolean> {
+    try {
+      const { error } = await this.supabase.rpc(
+        'calculate_season_statistics',
+        { 
+          p_season_id: seasonId,
+          p_player_id: playerId 
+        }
+      );
+        
+      if (error) throw error;
+      return true;
+    } catch (error) {
+      console.error('Error refreshing player statistics:', error);
+      return false;
+    }
+  }
+  
+  /**
+   * Refresh all player statistics using the database function
+   */
+  async refreshAllPlayerStatistics(): Promise<boolean> {
+    try {
+      const { error } = await this.supabase.rpc('refresh_all_statistics');
+      if (error) throw error;
+      return true;
+    } catch (error) {
+      console.error('Error refreshing all player statistics:', error);
+      return false;
+    }
+  }
+  
+  /**
+   * Get players and their latest statistics from the leaderboard view
+   */
+  async getPlayersLeaderboard(): Promise<PlayerStatistics[]> {
+    const { data, error } = await this.supabase
+      .from('leaderboard_view')
+      .select('*')
+      .order('total_points', { ascending: false });
+      
+    if (error) {
+      console.error('Error fetching players leaderboard:', error);
       return [];
     }
-
-    return data as Player[];
+    
+    return data as PlayerStatistics[];
   }
 }

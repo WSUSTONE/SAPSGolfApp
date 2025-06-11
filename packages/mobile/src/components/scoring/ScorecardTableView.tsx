@@ -1,17 +1,17 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
-import HoleScoreInput,{ HoleInfo, PlayerMatchInfo } from './HoleScoreInput';
+import HoleScoreInput,{ HoleInfo } from './HoleScoreInput';
 import ScoreHeader,{ ScoreData } from './ScoreHeader';
+import { PlayerScoringData, PlayerMatchInfo } from '../../../../shared/src/types/player';
 
 interface ScorecardTableViewProps {
-  players: PlayerMatchInfo[];
+  players: PlayerScoringData[];
   holes: Record<string, HoleInfo[]>;
   scores: ScoreData[];
   ninePlayed: 'front' | 'back';
   playerId: string;
   getScore: (pid: string, holeNum: number) => number;
   saveScore: (playerId: string, score: number, holeNumberOverride?: number) => Promise<void>;
-  playerGetsStroke: (handicap: number, strokeIndex: number) => number;
   saving: boolean;
   pointsData: any;
 }
@@ -24,7 +24,6 @@ const ScorecardTableView: React.FC<ScorecardTableViewProps> = ({
   playerId,
   getScore,
   saveScore,
-  playerGetsStroke,
   saving,
   pointsData
 }) => {
@@ -64,8 +63,9 @@ const ScorecardTableView: React.FC<ScorecardTableViewProps> = ({
           {visibleHoles.map((hole) => (
             <View key={`header_${hole.number}`} style={styles.tableCell}>
               <Text style={styles.tableHeaderText}>{hole.number}</Text>
-              <Text style={styles.tableSubText}>Par {hole.par}</Text>
               <Text style={styles.tableSubText}>{hole.distance}y</Text>
+              <Text style={styles.tableSubText}>Par {hole.par}</Text>
+              <Text style={styles.tableSubText}>{hole.stroke_index}</Text>
             </View>
           ))}
           <View style={[styles.tableCell, styles.totalCell]}>
@@ -82,6 +82,26 @@ const ScorecardTableView: React.FC<ScorecardTableViewProps> = ({
           const playerPoints = pointsData ? 
             (index === 0 ? pointsData.player1 : pointsData.player2) : null;
           
+          const playerHandicap = typeof player.handicap === 'number' ? player.handicap : 0;
+          let SIsEntitledToStroke_Differential: number[] = [];
+
+          // Determine which SIs get strokes for this player in a 2-player match
+          if (players.length === 2) {
+            const opponent = players.find(p => p.player_id !== player.player_id);
+            if (opponent) {
+              const opponentHandicap = typeof opponent.handicap === 'number' ? opponent.handicap : 0;
+              const handicapDifference = playerHandicap - opponentHandicap;
+              const playerEffectiveStrokes = handicapDifference > 0 ? handicapDifference : 0;
+
+              if (playerEffectiveStrokes > 0 && visibleHoles.length > 0) {
+                // Get the SIs of the holes visible on this nine, then sort them to find the hardest ones
+                const SIsOnThisNineSorted = [...visibleHoles].map(h => h.stroke_index).sort((a, b) => a - b);
+                // The player gets strokes on the 'playerEffectiveStrokes' hardest holes of this nine
+                SIsEntitledToStroke_Differential = SIsOnThisNineSorted.slice(0, playerEffectiveStrokes);
+              }
+            }
+          }
+          
           return (
             <View 
               key={`player_${player.player_id}`} 
@@ -92,7 +112,7 @@ const ScorecardTableView: React.FC<ScorecardTableViewProps> = ({
             >
               <View style={[styles.tableCell, styles.playerNameCell]}>
                 <Text style={styles.tablePlayerText} numberOfLines={1} ellipsizeMode="tail">
-                  {player.player_name.length > 14 ? player.player_name.substring(0, 14) + '...' : player.player_name}
+                  {player.name.length > 14 ? player.name.substring(0, 14) + '...' : player.name}
                 </Text>
                 <Text style={styles.tableSubText}>
                   HCP: {player.handicap}
@@ -101,7 +121,18 @@ const ScorecardTableView: React.FC<ScorecardTableViewProps> = ({
               
               {visibleHoles.map((hole) => {
                 const score = getScore(player.player_id, hole.number);
-                const strokeCount = playerGetsStroke(player.handicap, hole.stroke_index);
+                let displayStrokeCount = 0;
+
+                // player object here is from the outer loop over players (not shown in this snippet but assumed)
+                if (players.length === 2) {
+                  // Differential match: check if player is entitled to a stroke on this hole's SI
+                  if (player.entitledSIsForDifferential?.includes(hole.stroke_index)) {
+                    displayStrokeCount = 1;
+                  }
+                } else if (players.length === 1) {
+                  // Solo player: use direct stroke count for the hole
+                  displayStrokeCount = player.directStrokeCountPerHole?.[hole.number] ?? 0;
+                }
                 
                 return (
                   <View 
@@ -110,8 +141,8 @@ const ScorecardTableView: React.FC<ScorecardTableViewProps> = ({
                   >
                     <Text style={styles.tableScoreText}>
                       {score > 0 ? score : '-'}
-                      {strokeCount === 1 ? '*' : ''}
-                      {strokeCount === 2 ? '**' : ''}
+                      {displayStrokeCount === 1 ? '*' : ''}
+                      {displayStrokeCount === 2 ? '**' : ''} {/* Retained for solo player if playerGetsStroke returns 2 */}
                     </Text>
                     {pointsData && pointsData.holePoints && (
                       <Text style={styles.tablePointsText}>
@@ -131,7 +162,7 @@ const ScorecardTableView: React.FC<ScorecardTableViewProps> = ({
                   {playerPoints && typeof playerPoints.totalGross !== 'undefined' ? playerPoints.totalGross : '-'}
                 </Text>
                 <Text style={styles.tableSubText}>
-                  Net: {playerPoints && typeof playerPoints.totalNet !== 'undefined' ? playerPoints.totalNet : '-'}
+                  Net: {playerPoints && typeof playerPoints.totalNet !== 'undefined' ? playerPoints.totalNet : '-'} 
                 </Text>
               </View>
               

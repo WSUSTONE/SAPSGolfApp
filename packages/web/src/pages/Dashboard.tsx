@@ -1,30 +1,37 @@
+// This file's content is from its optimized version, now integrated as the standard file.
 import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { DashboardService } from '@saps-golf/shared/services/dashboardService';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { Typography, Box } from '@mui/material';
 import { Paper, Grid, Chip } from '@mui/material';
-import type { PlayerInfo, TeamInfo, UpcomingMatch, RecentRound, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
+import type { PlayerInfo, TeamInfo, RecentRound, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
+import { format } from 'date-fns';
+import { useMediaQuery, useTheme } from '@mui/material';
 
 const Dashboard = () => {
   const { user } = useAuth();
   const supabase = useSupabase();
   const [dashboardService] = useState(() => new DashboardService(supabase));
   const [playerInfo, setPlayerInfo] = useState<PlayerInfo | null>(null);
-  const [upcomingMatches, setUpcomingMatches] = useState<UpcomingMatch[]>([]);
+  // const [upcomingMatches, setUpcomingMatches] = useState<DashboardUpcomingMatch[]>([]); // This state was unused, nextMatch is used instead
   const [recentRounds, setRecentRounds] = useState<RecentRound[]>([]);
   const [playerTeamInfo, setPlayerTeamInfo] = useState<TeamInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [courses, setCourses] = useState<Record<string, string>>({});
   const [leaderboardStats, setLeaderboardStats] = useState<LeaderboardStats | null>(null);
 
   const [nextMatch, setNextMatch] = useState<{
     date: string;
     course: string;
     teeTime: string;
-    teamName: string;
+    opponent_team_name?: string;
+    opponent_player_name?: string;
+    nine_played?: 'front' | 'back';
   } | null>(null);
+
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
   useEffect(() => {
     const loadData = async () => {
@@ -41,38 +48,24 @@ const Dashboard = () => {
         
         console.log(`Loading data for user: ${user.email}`);
 
-        // Fetch player info first, as it's required for other calls
-        const player = await dashboardService.getPlayerInfo({
-          id: user.id,
-          email: user.email
+        // Use the combined dashboard data method for more efficient loading
+        const {
+          player,
+          teamInfo,
+          leaderboardStats,
+          recentRounds,
+          upcomingMatch
+        } = await dashboardService.getPlayerDashboardData({
+          id: user.id
+          // email: user.email // Email is no longer required by getPlayerDashboardData
         });
-        console.log('Player info loaded:', player ? 'success' : 'failed');
+
+        console.log('Player data loaded successfully');
         setPlayerInfo(player);
-
-        if (!player) {
-          console.error('Player profile not found');
-          setError('Player profile not found - please contact support');
-          return;
-        }
-
-        // Fetch all data in parallel for better performance
-        const [teamInfo, rounds, leaderboardData] = await Promise.all([
-          dashboardService.getPlayerTeamInfo(player.id),
-          dashboardService.getRecentRounds(player.id),
-          dashboardService.getPlayerLeaderboardStats(player.id)
-        ]);
-
-        const upcomingMatch = teamInfo ? await dashboardService.getNextUpcomingMatchByTeam(teamInfo.team_id) : null;
-
-        console.log('Team info loaded:', teamInfo ? 'success' : 'not found');
-        console.log('Next match loaded:', upcomingMatch ? 'found' : 'no upcoming matches');
-        console.log('Recent rounds loaded:', rounds.length);
-        console.log('Leaderboard stats loaded:', leaderboardData ? 'success' : 'not found');
-
         setPlayerTeamInfo(teamInfo);
-        setUpcomingMatches(upcomingMatch ? [upcomingMatch] : []);
-        setRecentRounds(rounds);
-        setLeaderboardStats(leaderboardData);
+        setLeaderboardStats(leaderboardStats);
+        setRecentRounds(recentRounds);
+        // setUpcomingMatches(upcomingMatch ? [upcomingMatch] : []); // This state was unused
 
         if (upcomingMatch) {
           const matchDate = new Date(upcomingMatch.date).toLocaleDateString();
@@ -80,327 +73,150 @@ const Dashboard = () => {
             date: matchDate,
             course: upcomingMatch.course || '',
             teeTime: upcomingMatch.tee_time || '',
-            teamName: teamInfo?.team_name || ''
+            opponent_team_name: upcomingMatch.opponent_team_name,
+            opponent_player_name: upcomingMatch.opponent_player_name,
+            nine_played: upcomingMatch.nine_played
           });
-        } else {
-          setNextMatch(null);
         }
 
-      } catch (error) {
-        console.error('Failed to load dashboard data:', error);
-        setError('We\'re having temporary technical issues - please try again later');
+      } catch (err: any) {
+        console.error('Error loading dashboard data:', err);
+        setError(err.message || 'Failed to load dashboard data');
       } finally {
         setLoading(false);
         console.groupEnd();
       }
     };
 
-    loadData();
+    if (user?.id && user?.email) {
+      loadData();
+    }
   }, [user, dashboardService]);
 
-  useEffect(() => {
-    const fetchCourseAndOpponentData = async () => {
-      if (upcomingMatches.length > 0) {
-        console.group('Fetching course and opponent data');
-        // Get unique course IDs
-        const courseIds = [...new Set(upcomingMatches.map(m => m.course).filter(Boolean))];
-        
-        // Only fetch course data if we have course IDs
-        if (courseIds.length > 0) {
-          console.log(`Fetching data for ${courseIds.length} courses`);
-          const { data: courseData, error: courseError } = await supabase
-            .from('courses')
-            .select('id, name')
-            .in('id', courseIds);
-          
-          if (courseError) {
-            console.error('Error fetching course data:', courseError);
-          }
-          
-          if (courseData) {
-            setCourses(Object.fromEntries(
-              courseData.map(c => [c.id, c.name])
-            ));
-            console.log(`Loaded ${courseData.length} courses`);
-          }
-        }
-        
-        console.groupEnd();
-      }
-    };
-    
-    fetchCourseAndOpponentData();
-  }, [upcomingMatches]);
-
-  if (loading) return <div>Loading dashboard...</div>;
-  if (error) return <div>Error: {error}</div>;
-  if (!playerInfo) return <div>No player data found</div>;
-
-  return (
-    <Box sx={{ p: { xs: 1, sm: 2 }, maxWidth: '900px', mx: 'auto' }}>
-      {/* Player Profile Section */}
-      <Box sx={{ mb: 2 }}>
-        {playerInfo && (
-          <Paper elevation={3} sx={{ p: { xs: 1.5, sm: 2 }, borderRadius: '8px' }}>
-            <Typography variant="h5" sx={{ fontSize: { xs: '1.3rem', sm: '1.5rem' }, mb: 1 }}>
-              Welcome back, {playerInfo.name.split(' ')[0]}!
-            </Typography>
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-              <Chip icon={<span role="img" aria-label="golf">⛳</span>} 
-                label={`Handicap: ${playerInfo.index ?? 0}`} 
-                size="small" 
-                variant="outlined" />
-              <Chip 
-                label={`${playerInfo.years_active ?? 0} years active`} 
-                size="small" 
-                variant="outlined" />
-            </Box>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1, fontSize: '0.8rem' }}>
-              SAPS Member since {new Date().getFullYear() - (playerInfo.years_active ?? 0)}
-            </Typography>
-          </Paper>
-        )}
+  if (loading) {
+    return (
+      <Box sx={{ p: 3 }}>
+        <Typography>Loading your dashboard...</Typography>
       </Box>
+    );
+  }
 
-      {/* Team Info Section */}
-      {playerTeamInfo ? (
-        <Paper elevation={3} sx={{ p: { xs: 1.5, sm: 2 }, mb: 2, borderRadius: '8px' }}>
-          <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, mb: 1 }}>
-            Team Information
-          </Typography>
-          <Grid container spacing={1}>
-            <Grid item xs={6}>
-              <Typography variant="subtitle2" color="text.secondary" sx={{ fontSize: '0.75rem' }}>Team</Typography>
-              <Typography variant="body1" sx={{ fontSize: { xs: '0.9rem', sm: '1rem' } }}>{playerTeamInfo.team_name}</Typography>
-            </Grid>
-            {playerTeamInfo.season_name && (
-              <Grid item xs={6}>
-                <Typography variant="subtitle2" color="text.secondary" sx={{ fontSize: '0.75rem' }}>Season</Typography>
-                <Typography variant="body1" sx={{ fontSize: { xs: '0.9rem', sm: '1rem' } }}>{playerTeamInfo.season_name}</Typography>
-              </Grid>
-            )}
-            {playerTeamInfo.player_rank && (
-              <Grid item xs={6}>
-                <Typography variant="subtitle2" color="text.secondary" sx={{ fontSize: '0.75rem' }}>Player Rank</Typography>
-                <Typography variant="body1" sx={{ fontSize: { xs: '0.9rem', sm: '1rem' } }}>#{playerTeamInfo.player_rank}</Typography>
-              </Grid>
-            )}
-          </Grid>
-        </Paper>
-      ) : (
-        <Paper elevation={1} sx={{ p: 1.5, mb: 2, bgcolor: 'background.paper', borderRadius: '8px' }}>
-          <Typography variant="body2" color="text.secondary" align="center">
-            Not currently assigned to a team
-          </Typography>
-        </Paper>
-      )}
+  if (error) {
+    return (
+      <Box sx={{ p: 3 }}>
+        <Typography color="error">Error: {error}</Typography>
+      </Box>
+    );
+  }
 
-      {/* Recent Rounds Section */}
-      {recentRounds && recentRounds.length > 0 && (
-        <Paper elevation={3} sx={{ p: { xs: 1.5, sm: 2 }, mb: 2, borderRadius: '8px' }}>
-          <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, mb: 1 }}>
-            Recent Rounds
-          </Typography>
-          <Box sx={{ maxHeight: { xs: '200px', sm: '250px' }, overflowY: 'auto' }}>
-            {recentRounds.map((round) => (
-              <Box key={round.id} sx={{ 
-                p: 1, 
-                mb: 1, 
-                borderRadius: '4px', 
-                bgcolor: 'background.paper',
-                border: '1px solid',
-                borderColor: 'divider'
-              }}>
-                <Typography variant="subtitle2" sx={{ fontSize: { xs: '0.8rem', sm: '0.9rem' } }}>
-                  {round.date} - {round.course}
-                </Typography>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.5 }}>
-                  <Typography variant="body2" sx={{ fontSize: { xs: '0.7rem', sm: '0.8rem' }, color: 'text.secondary' }}>
-                    Score: {round.gross_score} (Net: {round.net_score})
-                  </Typography>
-                  <Chip 
-                    label={`${round.points} pts`} 
-                    size="small" 
-                    color="primary" 
-                    sx={{ height: '20px', '& .MuiChip-label': { px: 1, fontSize: '0.65rem' } }} 
-                  />
-                </Box>
-              </Box>
-            ))}
-          </Box>
-        </Paper>
-      )}
-
-      {/* Leaderboard Stats Section */}
-      {leaderboardStats && (
-        <Paper elevation={3} sx={{ p: { xs: 1.5, sm: 2 }, mb: 2, borderRadius: '8px' }}>
-          <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, mb: 1 }}>
-            Leaderboard Position
-          </Typography>
-          <Grid container spacing={1}>
-            <Grid item xs={6} sm={3}>
-              <Box sx={{ textAlign: 'center', p: { xs: 0.5, sm: 1 }, bgcolor: 'background.paper', borderRadius: '4px' }}>
-                <Typography variant="subtitle2" sx={{ fontSize: { xs: '0.7rem', sm: '0.8rem' }, color: 'text.secondary' }}>
-                  Overall Rank
-                </Typography>
-                <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', mt: 0.5 }}>
-                  <Chip 
-                    label={`#${leaderboardStats.rank}`} 
-                    color="primary" 
-                    sx={{ 
-                      fontSize: { xs: '0.9rem', sm: '1.1rem' }, 
-                      fontWeight: 'bold', 
-                      height: { xs: '24px', sm: '32px' },
-                      '& .MuiChip-label': { px: { xs: 1, sm: 1.5 } }
-                    }} 
-                  />
-                  <Typography variant="body2" sx={{ ml: 0.5, fontSize: { xs: '0.7rem', sm: '0.8rem' } }}>
-                    of {leaderboardStats.total_players}
-                  </Typography>
-                </Box>
-              </Box>
-            </Grid>
-            <Grid item xs={6} sm={3}>
-              <Box sx={{ textAlign: 'center', p: { xs: 0.5, sm: 1 }, bgcolor: 'background.paper', borderRadius: '4px' }}>
-                <Typography variant="subtitle2" sx={{ fontSize: { xs: '0.7rem', sm: '0.8rem' }, color: 'text.secondary' }}>
-                  Points
-                </Typography>
-                <Typography sx={{ 
-                  fontSize: { xs: '1.5rem', sm: '2rem' }, 
-                  fontWeight: 'bold',
-                  color: 'primary.main',
-                  lineHeight: 1.2
-                }}>
-                  {leaderboardStats.points}
-                </Typography>
-              </Box>
-            </Grid>
-            {leaderboardStats.position_in_team && (
-              <Grid item xs={6} sm={3}>
-                <Box sx={{ textAlign: 'center', p: { xs: 0.5, sm: 1 }, bgcolor: 'background.paper', borderRadius: '4px' }}>
-                  <Typography variant="subtitle2" sx={{ fontSize: { xs: '0.7rem', sm: '0.8rem' }, color: 'text.secondary' }}>
-                    Team Position
-                  </Typography>
-                  <Typography sx={{ 
-                    fontSize: { xs: '1.5rem', sm: '2rem' }, 
-                    fontWeight: 'bold',
-                    color: 'secondary.main',
-                    lineHeight: 1.2
-                  }}>
-                    #{leaderboardStats.position_in_team}
-                  </Typography>
-                </Box>
-              </Grid>
-            )}
-            <Grid item xs={6} sm={3}>
-              <Box sx={{ textAlign: 'center', p: { xs: 0.5, sm: 1 }, bgcolor: 'background.paper', borderRadius: '4px' }}>
-                <Typography variant="subtitle2" sx={{ fontSize: { xs: '0.7rem', sm: '0.8rem' }, color: 'text.secondary' }}>
-                  Handicap
-                </Typography>
-                <Typography sx={{ 
-                  fontSize: { xs: '1.5rem', sm: '2rem' }, 
-                  fontWeight: 'bold',
-                  lineHeight: 1.2
-                }}>
-                  {leaderboardStats.handicap?.toFixed(1) || 'N/A'}
-                </Typography>
-              </Box>
-            </Grid>
-          </Grid>
-        </Paper>
-      )}
+  if (!playerInfo) {
+    return (
+      <Box sx={{ p: 3 }}>
+        <Typography>No player profile found. Please contact an administrator.</Typography>
+      </Box>
+    );
+  }
+  return (
+    <Box sx={{ p: isMobile ? 1 : 3 }}>
+      <Typography variant={isMobile ? 'h5' : 'h4'} gutterBottom>Welcome, {playerInfo.name}</Typography>
       
-      {nextMatch ? (
-        <Paper elevation={3} sx={{ p: { xs: 1.5, sm: 2 }, mb: 2, borderRadius: '8px' }}>
-          <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, mb: 1 }}>
-            Next Match
-          </Typography>
-          <Box sx={{ 
-            display: 'flex', 
-            flexDirection: { xs: 'column', sm: 'row' },
-            alignItems: { xs: 'flex-start', sm: 'center' },
-            justifyContent: { sm: 'space-between' },
-            bgcolor: 'background.paper',
-            p: 1.5,
-            borderRadius: '4px',
-            border: '1px solid',
-            borderColor: 'divider'
-          }}>
-            <Box>
-              <Typography variant="body1" sx={{ fontSize: { xs: '0.9rem', sm: '1rem' }, fontWeight: 'medium' }}>
-                {nextMatch.date} at {nextMatch.course}
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.8rem', sm: '0.9rem' }, mt: 0.5 }}>
-                Tee Time: {nextMatch.teeTime || 'TBD'}
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.8rem', sm: '0.9rem' }, mt: 0.5 }}>
-                Your Team: {nextMatch.teamName}
-              </Typography>
-            </Box>
-          </Box>
-        </Paper>
-      ) : (
-        <Paper elevation={3} sx={{ p: { xs: 1.5, sm: 2 }, mb: 2, borderRadius: '8px' }}>
-          <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, mb: 1 }}>
-            Upcoming Matches
-          </Typography>
-          <Box sx={{ 
-            display: 'flex', 
-            flexDirection: 'column', 
-            alignItems: 'center', 
-            py: 1.5,
-            px: 1,
-            borderRadius: '4px',
-            bgcolor: 'background.paper',
-            border: '1px solid',
-            borderColor: 'divider'
-          }}>
-            <Typography variant="body1" sx={{ fontSize: { xs: '0.9rem', sm: '1rem' }, mb: 0.5 }}>
-              No upcoming matches scheduled
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Check back later for updates
-            </Typography>
-          </Box>
-        </Paper>
-      )}
+      <Grid container spacing={isMobile ? 1 : 3}>
+        {/* Player Info Card */}
+        <Grid item xs={12}>
+          <Paper sx={{ p: 2 }}>
+            <Typography variant="h6" gutterBottom>Player Information</Typography>
+            <Typography>Email: {playerInfo.email || 'N/A'}</Typography>
+            <Typography>Handicap Index: {playerInfo.index?.toFixed(1) || 'Not set'}</Typography>
+            <Typography>Years in SAPS: {playerInfo.years_active ?? 'N/A'}</Typography>
+          </Paper>
+        </Grid>
 
-      {upcomingMatches.length > 0 && (
-        <Paper elevation={3} sx={{ p: { xs: 1.5, sm: 2 }, mb: 2, borderRadius: '8px' }}>
-          <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' }, mb: 1 }}>
-            Upcoming Matches
-          </Typography>
-          <Box sx={{ maxHeight: { xs: '200px', sm: '250px' }, overflowY: 'auto' }}>
-            {upcomingMatches.map((match) => (
-              <Box key={match.id} sx={{ 
-                p: 1, 
-                mb: 1, 
-                borderRadius: '4px', 
-                bgcolor: 'background.paper',
-                border: '1px solid',
-                borderColor: 'divider'
-              }}>
-                <Typography variant="subtitle2" sx={{ fontSize: { xs: '0.8rem', sm: '0.9rem' } }}>
-                  {match.date} - {match.course}
-                </Typography>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 0.5 }}>
-                  <Typography variant="body2" sx={{ fontSize: { xs: '0.7rem', sm: '0.8rem' }, color: 'text.secondary' }}>
-                    Tee Time: {match.tee_time || 'TBD'}
-                  </Typography>
-                  <Chip
-                    label={`vs ${match.opponent_id ? 'Player ' + match.opponent_id : 'Unknown'}`}
-                    variant="outlined"
-                    size="small"
-                    sx={{ fontSize: '0.7rem' }}
-                  />
-                </Box>
+        {/* Team Information Card */}
+        {playerTeamInfo && (
+          <Grid item xs={12}>
+            <Paper sx={{ p: 2 }}>
+              <Typography variant="h6" gutterBottom>Team Information</Typography>
+              <Typography>Team: {playerTeamInfo.team_name || 'N/A'}</Typography>
+              <Typography>Your Position: {playerTeamInfo.player_position ?? 'N/A'}</Typography>
+            </Paper>
+          </Grid>
+        )}
+        
+        {/* Leaderboard Position */} 
+        <Grid item xs={12} md={6}>
+          <Paper sx={{ p: 2 }}>
+            <Typography variant="h6" gutterBottom>Leaderboard</Typography>
+            {leaderboardStats ? (
+              <>
+                <Typography>Overall Position: {leaderboardStats.rank} of {leaderboardStats.total_players}</Typography>
+                <Typography>Points: {leaderboardStats.points}</Typography>
+                {leaderboardStats.team_rank !== undefined && (
+                  <Typography>Team Standing: {leaderboardStats.team_rank}</Typography>
+                )}
+              </>
+            ) : (
+              <Typography>Leaderboard stats not available</Typography>
+            )}
+          </Paper>
+        </Grid>
+        
+        {/* Next Match */}
+        <Grid item xs={12} md={6}>
+          <Paper sx={{ p: 2 }}>
+            <Typography variant="h6" gutterBottom>Next Match</Typography>
+            {nextMatch ? (
+              <>
+                <Typography>Date: {nextMatch.date && new Date(nextMatch.date).toLocaleDateString()}</Typography>
+                <Typography>Course: {nextMatch.course}</Typography>
+                <Typography>Tee Time: {nextMatch.teeTime || 'TBD'}</Typography>
+                <Typography>Opponent Team: {nextMatch.opponent_team_name || 'TBD'}</Typography>
+                <Typography>Opponent: {nextMatch.opponent_player_name || 'TBD'}</Typography>
+                <Typography>Nine: {nextMatch.nine_played ? (nextMatch.nine_played === 'front' ? 'Front 9' : 'Back 9') : 'TBD'}</Typography>
+              </>
+            ) : (
+              <Typography>No upcoming matches</Typography>
+            )}
+          </Paper>
+        </Grid>
+        
+        {/* Recent Rounds */}
+        <Grid item xs={12}>
+          <Paper sx={{ p: 2 }}>
+            <Typography variant="h6" gutterBottom>Recent Rounds</Typography>
+            {recentRounds.length > 0 ? (
+              <Box>
+                {recentRounds.map((round) => (
+                  <Box 
+                    key={round.id} 
+                    sx={{ 
+                      display: 'flex', 
+                      flexDirection: isMobile ? 'column' : 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start', 
+                      borderBottom: '1px solid #eee', 
+                      p: 1
+                    }}
+                  >
+                    <Box sx={{ mb: isMobile ? 1 : 0 }}>
+                      <Typography variant="body1">{round.course}</Typography>
+                      <Typography variant="caption">{new Date(round.date).toLocaleDateString()}</Typography>
+                    </Box>
+                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                      <Chip label={`Gross: ${round.gross_score}`} size="small" />
+                      <Chip label={`Net: ${round.net_score}`} size="small" />
+                      <Chip label={`Points: ${round.points}`} color="primary" size="small" />
+                    </Box>
+                  </Box>
+                ))}
               </Box>
-            ))}
-          </Box>
-        </Paper>
-      )}
+            ) : (
+              <Typography>No recent rounds found</Typography>
+            )}
+          </Paper>
+        </Grid>
+      </Grid>
     </Box>
   );
-}
+};
 
 export default Dashboard;

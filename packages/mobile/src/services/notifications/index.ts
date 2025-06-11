@@ -43,7 +43,7 @@ async function getPlayerTeamInfo(playerId: string) {
   try {
     const { data: teamPlayer, error: teamPlayerError } = await supabase
       .from('team_players')
-      .select('team_id, rank')
+      .select('team_id, position')
       .eq('player_id', playerId)
       .maybeSingle();
     if (teamPlayerError || !teamPlayer?.team_id) {
@@ -60,7 +60,7 @@ async function getPlayerTeamInfo(playerId: string) {
     return {
       team_id: team.id,
       team_name: team.name,
-      player_rank: teamPlayer.rank
+      player_position: teamPlayer.position
     };
   } catch (error) {
     console.error('Failed to get player team info:', error);

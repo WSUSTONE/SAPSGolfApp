@@ -10,7 +10,7 @@ interface PlayerMatchDetails {
   id: string;
   player_id: string;
   team_id: string;
-  rank?: number;
+  position?: number;
   nine_played?: 'front' | 'back';
   player?: { id: string; name: string };
 }
@@ -57,7 +57,7 @@ export default function MatchDetailScreen() {
       if (matchData.status === 'completed') {
         const { data: pmData, error: pmError } = await matchServices.supabase
           .from('player_matches')
-          .select('id, player_id, rank, nine_played, player:player_id(id, name)')
+          .select('id, player_id, position, nine_played, player:player_id(id, name)')
           .eq('match_id', matchData.id);
         if (!pmError && pmData) {
           player_matches = pmData.map((pm: any) => ({
@@ -75,7 +75,7 @@ export default function MatchDetailScreen() {
         if (homeTeamObj && homeTeamObj.id) {
           const { data: homePlayers } = await matchServices.supabase
             .from('team_players')
-            .select('player_id, rank, player:player_id(id, name)')
+            .select('player_id, position, player:player_id(id, name)')
             .eq('team_id', homeTeamObj.id);
           homeRoster = (homePlayers || []).map((pm: any) => ({
             ...pm,
@@ -85,7 +85,7 @@ export default function MatchDetailScreen() {
         if (awayTeamObj && awayTeamObj.id) {
           const { data: awayPlayers } = await matchServices.supabase
             .from('team_players')
-            .select('player_id, rank, player:player_id(id, name)')
+            .select('player_id, position, player:player_id(id, name)')
             .eq('team_id', awayTeamObj.id);
           awayRoster = (awayPlayers || []).map((pm: any) => ({
             ...pm,
@@ -152,11 +152,11 @@ export default function MatchDetailScreen() {
   // Group players by team using robust null-safe logic
   const homeTeamPlayers = (match.player_matches || []).filter(
     (pm) => pm.team_id && homeTeamObj && pm.team_id === homeTeamObj.id
-  ).sort((a, b) => (a.rank || 0) - (b.rank || 0));
+  ).sort((a, b) => (a.position || 0) - (b.position || 0));
 
   const awayTeamPlayers = (match.player_matches || []).filter(
     (pm) => pm.team_id && awayTeamObj && pm.team_id === awayTeamObj.id
-  ).sort((a, b) => (a.rank || 0) - (b.rank || 0));
+  ).sort((a, b) => (a.position || 0) - (b.position || 0));
 
   return (
     <ScrollView 

@@ -22,6 +22,6 @@
       "@saps-golf/shared/*": ["../shared/src/*"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "../shared/src/api/weatherApi.ts", "../shared/src/types/golfCourse.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

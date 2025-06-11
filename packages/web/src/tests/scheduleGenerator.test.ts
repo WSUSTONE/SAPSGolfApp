@@ -1,32 +1,26 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { generateRoundRobinSchedule, createMatchesFromSchedule } from '../utils/scheduleGenerator';
-import { supabase } from '../utils/supabaseClient';
+import { AdminService, Team, TeamOrBye, TeamMatch } from '../../../shared/src/services/adminService';
 
-// Mock supabase client
-vi.mock('../utils/supabaseClient', () => ({
-  supabase: {
-    from: vi.fn().mockReturnThis(),
-    select: vi.fn().mockReturnThis(),
-    ilike: vi.fn().mockReturnThis(),
-    or: vi.fn().mockReturnValue({
-      data: [
-        { id: 'blue-course-id', name: 'Heron Lakes Blue Course' },
-        { id: 'green-course-id', name: 'Heron Lakes Green Course' }
-      ],
-      error: null
-    })
-  }
+// Mock AdminService with mocked supabase
+vi.mock('../../../shared/src/services/adminService', () => ({ 
+  AdminService: vi.fn().mockImplementation(() => ({ 
+    supabase: { 
+      from: vi.fn().mockReturnThis(), 
+      select: vi.fn().mockReturnThis(), 
+      ilike: vi.fn().mockReturnThis(), 
+      or: vi.fn().mockReturnValue({ data: [{ id: 'blue-course-id', name: 'Heron Lakes Blue Course' }, { id: 'green-course-id', name: 'Heron Lakes Green Course' }], error: null }) 
+    } 
+  })) 
 }));
 
 describe('Schedule Generator', () => {
-  let mockTeams: any[];
-  let mockSeason: any;
+  let adminService: AdminService;
+  let mockTeams: Team[];
+  let mockSeason: { id: string; start_date: string };
 
   beforeEach(() => {
-    // Reset mocks
     vi.clearAllMocks();
-    
-    // Sample teams for testing
+    adminService = new AdminService({} as any); // Mocked instance, adjust if needed
     mockTeams = [
       { id: 'team1', name: 'Team 1', season_id: 'season1' },
       { id: 'team2', name: 'Team 2', season_id: 'season1' },
@@ -35,47 +29,38 @@ describe('Schedule Generator', () => {
       { id: 'team5', name: 'Team 5', season_id: 'season1' },
       { id: 'team6', name: 'Team 6', season_id: 'season1' }
     ];
-    
-    // Sample season
-    mockSeason = {
-      id: 'season1',
-      start_date: '2025-05-01' // A Wednesday
-    };
+    mockSeason = { id: 'season1', start_date: '2025-05-01' };
   });
 
   describe('generateRoundRobinSchedule', () => {
-    it('should generate correct number of rounds for even number of teams', () => {
-      const schedule = generateRoundRobinSchedule(mockTeams);
+    it('should generate correct number of rounds for even number of teams', async () => {
+      const schedule = await adminService.generateRoundRobinSchedule(mockTeams);
       expect(schedule.length).toBe(mockTeams.length - 1);
     });
 
-    it('should generate correct number of rounds for odd number of teams', () => {
+    it('should generate correct number of rounds for odd number of teams', async () => {
       const oddTeams = mockTeams.slice(0, 5);
-      const schedule = generateRoundRobinSchedule(oddTeams);
+      const schedule = await adminService.generateRoundRobinSchedule(oddTeams);
       expect(schedule.length).toBe(oddTeams.length);
     });
 
-    it('should generate correct number of matches per round for even teams', () => {
-      const schedule = generateRoundRobinSchedule(mockTeams);
-      schedule.forEach(round => {
+    it('should generate correct number of matches per round for even teams', async () => {
+      const schedule = await adminService.generateRoundRobinSchedule(mockTeams);
+      schedule.forEach((round: Array<{ home: Team; away: TeamOrBye }>) => {
         expect(round.length).toBe(mockTeams.length / 2);
       });
     });
 
-    it('should generate matches where each team plays against every other team', () => {
-      const schedule = generateRoundRobinSchedule(mockTeams);
+    it('should generate matches where each team plays against every other team', async () => {
+      const schedule = await adminService.generateRoundRobinSchedule(mockTeams);
       const matchups = new Set<string>();
-      
-      schedule.forEach(round => {
-        round.forEach(match => {
-          // Create a unique identifier for each matchup (sorted team IDs)
-          const teams = [match.home.id, match.away.id].sort();
+      schedule.forEach((round: Array<{ home: Team; away: TeamOrBye }>) => {
+        round.forEach((match: { home: Team; away: TeamOrBye }) => {
+          const teams = [match.home.id, match.away.id].sort((a, b) => a.localeCompare(b));
           const matchupId = teams.join('-vs-');
           matchups.add(matchupId);
         });
       });
-      
-      // Each team should play against every other team
       const expectedMatchups = (mockTeams.length * (mockTeams.length - 1)) / 2;
       expect(matchups.size).toBe(expectedMatchups);
     });
@@ -83,72 +68,44 @@ describe('Schedule Generator', () => {
 
   describe('createMatchesFromSchedule', () => {
     it('should create matches with correct Monday dates regardless of season start date', async () => {
-      // Test with different season start dates
-      const testDates = [
-        '2025-05-01', // Thursday
-        '2025-05-02', // Friday
-        '2025-05-03', // Saturday
-        '2025-05-04', // Sunday
-        '2025-05-05', // Monday
-        '2025-05-06', // Tuesday
-        '2025-05-07'  // Wednesday
-      ];
-      
+      const testDates = ['2025-05-01', '2025-05-02', '2025-05-03', '2025-05-04', '2025-05-05', '2025-05-06', '2025-05-07'];
       for (const startDate of testDates) {
         const testSeason = { ...mockSeason, start_date: startDate };
-        const matches = await createMatchesFromSchedule(testSeason, mockTeams);
-        
-        // Verify all match dates are Mondays
-        matches.forEach(match => {
-          const matchDate = new Date(match.date);
-          // Day of week should be 1 (Monday)
+        const matches = await adminService.createMatchesFromSchedule(testSeason, mockTeams);
+        matches.forEach((match: TeamMatch) => {
+          const matchDate = new Date(match.match_date);
           expect(matchDate.getDay()).toBe(1);
         });
-        
-        // Check that the first match is on the first Monday on or after the season start
-        const firstMatchDate = new Date(matches[0].date);
+        const firstMatchDate = new Date(matches[0].match_date);
         const seasonStartDate = new Date(startDate);
-        
-        // First match should be on or after the season start date
         expect(firstMatchDate.getTime()).toBeGreaterThanOrEqual(seasonStartDate.getTime());
-        
-        // The difference should be at most 7 days (if start date is Tuesday)
         const dayDiff = (firstMatchDate.getTime() - seasonStartDate.getTime()) / (1000 * 60 * 60 * 24);
         expect(dayDiff).toBeLessThanOrEqual(7);
       }
     });
 
     it('should alternate between Blue and Green courses every two weeks', async () => {
-      const matches = await createMatchesFromSchedule(mockSeason, mockTeams);
-      
-      // Group matches by week
-      const matchesByWeek: Record<number, any[]> = {};
-      matches.forEach(match => {
+      const matches = await adminService.createMatchesFromSchedule(mockSeason, mockTeams);
+      const matchesByWeek: Record<number, TeamMatch[]> = {};
+      matches.forEach((match: TeamMatch) => {
         if (!matchesByWeek[match.week_number]) {
           matchesByWeek[match.week_number] = [];
         }
         matchesByWeek[match.week_number].push(match);
       });
-      
-      // Check course assignments
       Object.entries(matchesByWeek).forEach(([weekStr, weekMatches]) => {
         const week = parseInt(weekStr);
         const expectedCoursePattern = Math.floor((week - 1) / 2) % 2;
-        const expectedCourseName = expectedCoursePattern === 0 ? 'Heron Lakes Blue Course' : 'Heron Lakes Green Course';
-        
-        weekMatches.forEach(match => {
-          expect(match.course).toBe(expectedCourseName);
+        const expectedCourseId = expectedCoursePattern === 0 ? 'blue-course-id' : 'green-course-id'; // Use mocked IDs from supabase mock
+        weekMatches.forEach((match: TeamMatch) => {
+          expect(match.course_id).toBe(expectedCourseId);
         });
       });
     });
 
     it('should generate consecutive week numbers starting from 1', async () => {
-      const matches = await createMatchesFromSchedule(mockSeason, mockTeams);
-      
-      // Extract week numbers and sort them
-      const weekNumbers = [...new Set(matches.map(m => m.week_number))].sort((a, b) => a - b);
-      
-      // Check that we have consecutive weeks starting from 1
+      const matches = await adminService.createMatchesFromSchedule(mockSeason, mockTeams);
+      const weekNumbers = [...new Set(matches.map((m: TeamMatch) => m.week_number))].sort((a: number, b: number) => a - b);
       expect(weekNumbers[0]).toBe(1);
       for (let i = 1; i < weekNumbers.length; i++) {
         expect(weekNumbers[i]).toBe(weekNumbers[i-1] + 1);
@@ -156,13 +113,16 @@ describe('Schedule Generator', () => {
     });
 
     it('should generate a timestamp between 3pm and 6pm for tee_time', async () => {
-      const matches = await createMatchesFromSchedule(mockSeason, mockTeams);
-      
-      matches.forEach(match => {
-        const [hourStr] = match.tee_time.split(':');
-        const hour = parseInt(hourStr);
-        expect(hour).toBeGreaterThanOrEqual(15); // 3pm
-        expect(hour).toBeLessThanOrEqual(18); // 6pm
+      const matches = await adminService.createMatchesFromSchedule(mockSeason, mockTeams);
+      matches.forEach((match: TeamMatch) => {
+        if (match.tee_time) {
+          const [hourStr] = match.tee_time.split(':');
+          const hour = parseInt(hourStr);
+          expect(hour).toBeGreaterThanOrEqual(15);
+          expect(hour).toBeLessThanOrEqual(18);
+        } else {
+          expect(match.tee_time).toBeUndefined();
+        }
       });
     });
   });

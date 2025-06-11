@@ -24,12 +24,13 @@ import {
   SportsTennis as GolfIcon
 } from '@mui/icons-material';
 import { format } from 'date-fns';
-import { query, supabase } from '../utils/enhancedSupabaseClient';
+import { useSupabase } from '../contexts/SupabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 
 const Schedule = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const supabase = useSupabase();
   const [loading, setLoading] = useState(true);
   const [seasons, setSeasons] = useState<any[]>([]);
   const [selectedSeason, setSelectedSeason] = useState<string>('');

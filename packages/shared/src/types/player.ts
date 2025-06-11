@@ -12,19 +12,19 @@ export interface Player {
   email: string;
   
   /** Player's phone number */
-  phone: string;
+  phone: string | null;
   
   /** Current handicap index */
   index: number;
   
   /** Date of birth in YYYY-MM-DD format */
-  date_of_birth: string;
+  date_of_birth: string | null;
   
   /** Number of years active in SAPS */
   years_active: number;
   
   /** Whether the player is currently active */
-  is_active: boolean;
+  is_active?: boolean;
   
   /** Timestamp when the record was created */
   created_at: string;
@@ -43,8 +43,8 @@ export interface PlayerWithTeam extends Omit<Player, 'team_id' | 'team_name'> {
   /** Team name */
   teamName: string;
   
-  /** Player's rank within the team (1-6) */
-  rank: number;
+  /** Player's position within the team (1-6) */
+  position: number;
 }
 
 export interface PlayerStats {
@@ -88,4 +88,25 @@ export interface MatchData {
   points_earned: number;
   result: 'win' | 'loss' | 'tie';
   score: number;
+}
+
+export type NinePlayed = 'front' | 'back';
+
+export interface PlayerMatchInfo {
+  id: string; // Likely the player_match record id
+  match_id: string; // The actual match id
+  player_id: string;
+  name: string;
+  team_id: string;
+  team_name: string;
+  handicap: number;
+  position?: number; // Should be optional as it might not always be present
+  tee_id?: string;
+  nine_played?: NinePlayed;
+}
+
+// Extended player data for internal use in ScorecardScreen
+export interface PlayerScoringData extends PlayerMatchInfo {
+  entitledSIsForDifferential: number[]; // Stroke Indexes where player gets a stroke in a differential match on the current 9
+  directStrokeCountPerHole: Record<number, number>; // Map of hole number -> stroke count (0,1,2) for full handicap on their tee
 }

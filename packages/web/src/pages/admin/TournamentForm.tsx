@@ -19,7 +19,7 @@ import {
 } from '@mui/material';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { LocalizationProvider, DatePicker } from '@mui/x-date-pickers';
-import { supabase } from '../../utils/supabaseClient';
+import { useSupabase } from '../../contexts/SupabaseContext';
 import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams, ScoringTypeTeamSize } from '@saps-golf/shared';
 import { SelectChangeEvent } from '@mui/material/Select';
 
@@ -39,6 +39,7 @@ const emptyTournament: Partial<Tournament> = {
 const TournamentForm = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const supabase = useSupabase();
   const [tournament, setTournament] = useState<Partial<Tournament>>(emptyTournament);
   const [loading, setLoading] = useState(false);
   const [fetchingData, setFetchingData] = useState(false);

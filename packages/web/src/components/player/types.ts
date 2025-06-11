@@ -6,7 +6,7 @@ export interface PlayerData {
   index: number;
   team_id?: string;
   team_name?: string;
-  rank?: number;
+  position?: number;
   years_active?: number;
   date_of_birth?: string;
 }

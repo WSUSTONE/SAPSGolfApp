@@ -67,7 +67,7 @@ export default function LeaderboardScreen() {
             <Text>Points: {stats.points}</Text>
             <Text>Total Players: {stats.total_players}</Text>
             <Text>Team: {stats.team_name || 'No Team'}</Text>
-            <Text>Team Rank: {stats.position_in_team ?? 'N/A'}</Text>
+            <Text>Team Position: {stats.position_in_team ?? 'N/A'}</Text>
             <Text>Handicap: {stats.handicap ?? 'N/A'}</Text>
           </View>
         </Card.Content>

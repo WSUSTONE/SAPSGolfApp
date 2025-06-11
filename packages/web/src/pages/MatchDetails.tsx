@@ -1,498 +1,166 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import { useSupabase } from '../contexts/SupabaseContext';
+import { MatchesService, UpcomingMatch, CompletedMatch } from '@saps-golf/shared/services/matchServices';
+import { PlayerRepository } from '@saps-golf/shared/services/playerRepository';
 import {
-  Typography,
   Box,
+  Typography,
   Paper,
-  Button,
+  Tabs,
+  Tab,
   CircularProgress,
-  Divider,
-  Chip,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
+  TextField,
+  InputAdornment,
+  IconButton,
   Card,
   CardContent,
+  CardActions,
+  Button,
+  Divider,
   Avatar,
-  Alert,
   Grid,
-  Tooltip
+  Chip,
+  Stack
 } from '@mui/material';
 import {
-  ArrowBack as ArrowBackIcon,
-  Person as PersonIcon,
-  Edit as EditIcon,
-  Score as ScoreIcon
+  Search as SearchIcon,
+  FilterList as FilterListIcon,
+  SportsTennis as SportsIcon,
+  CalendarMonth as CalendarIcon,
+  Schedule as TimeIcon,
+  LocationOn as LocationIcon,
+  Score as ScoreIcon,
+  Person as PersonIcon
 } from '@mui/icons-material';
 import { format } from 'date-fns';
-import { query, supabase } from '../utils/enhancedSupabaseClient';
-import { useAuth } from '../contexts/AuthContext';
+import MatchWeather from '../components/MatchWeather';
+
+interface TabPanelProps {
+  children?: React.ReactNode;
+  index: number;
+  value: number;
+}
+
+function TabPanel(props: TabPanelProps) {
+  const { children, value, index, ...other } = props;
+
+  return (
+    <div
+      role="tabpanel"
+      hidden={value !== index}
+      id={`matches-tabpanel-${index}`}
+      aria-labelledby={`matches-tab-${index}`}
+      {...other}
+    >
+      {value === index && (
+        <Box sx={{ p: 3 }}>
+          {children}
+        </Box>
+      )}
+    </div>
+  );
+}
 
 const MatchDetails: React.FC = () => {
-  const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const supabase = useSupabase();
+  const [playerRepository] = useState(() => new PlayerRepository(supabase));
+  const [matchesService] = useState(() => new MatchesService(supabase, playerRepository));
+  
+  // Tab state
+  const [tabValue, setTabValue] = useState(0);
+  
+  // Loading and error states
   const [loading, setLoading] = useState(true);
-  const [match, setMatch] = useState<any>(null);
-  const [homeTeamPlayers, setHomeTeamPlayers] = useState<any[]>([]);
-  const [awayTeamPlayers, setAwayTeamPlayers] = useState<any[]>([]);
-  const [playerMatches, setPlayerMatches] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [canEditScores, setCanEditScores] = useState(false);
-
-  // Check if the current user is in the match
-  const checkUserAccess = (homeTeamPlayers: any[], awayTeamPlayers: any[]) => {
-    if (!user) return false;
-    
-    const allPlayers = [...homeTeamPlayers, ...awayTeamPlayers];
-    return allPlayers.some(player => player.player?.user_id === user.id);
-  };
-
+  
+  // Data states
+  const [player, setPlayer] = useState<any>(null);
+  const [upcomingMatches, setUpcomingMatches] = useState<UpcomingMatch[]>([]);
+  const [completedMatches, setCompletedMatches] = useState<CompletedMatch[]>([]);
+  
+  // Search state
+  const [searchQuery, setSearchQuery] = useState('');
+  
   useEffect(() => {
-    const fetchMatchDetails = async () => {
+    const fetchMatchesData = async () => {
       setLoading(true);
-      setError(null);
-      
       try {
-        if (!id) {
-          throw new Error('Match ID is required');
-        }
-        
-        // Fetch match details
-        const { data: matchData, error: matchError } = await supabase
-          .from('matches')
-          .select(`
-            *,
-            home_team:home_team_id(*),
-            away_team:away_team_id(*),
-            season:season_id(*)
-          `)
-          .eq('id', id)
-          .single();
-        
-        if (matchError) throw matchError;
-        if (!matchData) throw new Error('Match not found');
-        
-        setMatch(matchData);
-        
-        // Fetch home team players
-        const { data: homeTeamPlayersData, error: homeTeamError } = await supabase
-          .from('team_players')
-          .select(`
-            *,
-            player:player_id(*)
-          `)
-          .eq('team_id', matchData.home_team_id)
-          .order('rank');
-        
-        if (homeTeamError) throw homeTeamError;
-        console.log('Home Team Players Data:', homeTeamPlayersData);
-        setHomeTeamPlayers(homeTeamPlayersData || []);
-        
-        // Fetch away team players
-        const { data: awayTeamPlayersData, error: awayTeamError } = await supabase
-          .from('team_players')
-          .select(`
-            *,
-            player:player_id(*)
-          `)
-          .eq('team_id', matchData.away_team_id)
-          .order('rank');
-        
-        if (awayTeamError) throw awayTeamError;
-        console.log('Away Team Players Data:', awayTeamPlayersData);
-        setAwayTeamPlayers(awayTeamPlayersData || []);
-        
-        // Check if user can edit scores
-        const hasAccess = checkUserAccess(homeTeamPlayersData || [], awayTeamPlayersData || []);
-        setCanEditScores(hasAccess);
-
-        // Fetch player matches if the match is completed
-        if (matchData.status === 'completed') {
-          const { data: playerMatchesData, error: playerMatchesError } = await supabase
-            .from('player_matches')
-            .select(`
-              *,
-              player:player_id(*),
-              opponent:opponent_id(*)
-            `)
-            .eq('match_id', id);
+        if (user && user.email) {
+          const { player, upcomingMatches, completedMatches } = 
+            await matchesService.getPlayerMatchesData(user.id);
           
-          if (playerMatchesError) throw playerMatchesError;
-          setPlayerMatches(playerMatchesData || []);
+          if (!player) {
+            setError('Player not found. Please contact an administrator.');
+          } else {
+            setPlayer(player);
+            // Note: team data is fetched but not currently used in this component
+            setUpcomingMatches(upcomingMatches);
+            setCompletedMatches(completedMatches);
+            setError(null);
+          }
         }
-      } catch (error: any) {
-        console.error('Error fetching match details:', error);
-        setError(error.message || 'Failed to load match details');
+      } catch (error) {
+        console.error('Error fetching matches data:', error);
+        setError('Failed to load matches. Please try again later.');
       } finally {
         setLoading(false);
       }
     };
-    
-    fetchMatchDetails();
-  }, [id]);
 
-  const getStatusChip = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return <Chip label="Completed" color="success" size="small" />;
-      case 'in_progress':
-        return <Chip label="In Progress" color="warning" size="small" />;
-      default:
-        return <Chip label="Scheduled" color="primary" size="small" />;
-    }
+    fetchMatchesData();
+  }, [user, matchesService]);
+
+  const handleTabChange = (_: React.SyntheticEvent, newValue: number) => {
+    setTabValue(newValue);
   };
 
-  const renderCombinedMatchTable = () => {
-    if (!match) {
-      return (
-        <Alert severity="info">
-          Loading match details...
-        </Alert>
-      );
-    }
-    
-    // Create a mapping of players by rank for easier matching
-    const playersByRank: Record<number, any[]> = {};
-    const hasMatchResults = match.status === 'completed' && playerMatches.length > 0;
-        console.log('Processing players by rank...');
-      // Process home team players
-    homeTeamPlayers.forEach(player => {
-      console.log('Processing home team player:', player);
-      if (!playersByRank[player.rank]) {
-        playersByRank[player.rank] = [];
-      }
-      // Find match result if available
-      const matchResult = playerMatches.find(pm => pm.player_id === player.player.id);
-      console.log('Home player match result:', matchResult);
-      
-      const processedPlayer = {
-        ...player,
-        player_id: player.player.id, // Store the actual player ID
-        ...matchResult, // Include match result data if available
-        team: match.home_team.name,
-        isHomeTeam: true
-      };
-      console.log('Processed home player:', processedPlayer);
-      playersByRank[player.rank].push(processedPlayer);
-    });
-    
-    // Process away team players
-    awayTeamPlayers.forEach(player => {
-      console.log('Processing away team player:', player);
-      if (!playersByRank[player.rank]) {
-        playersByRank[player.rank] = [];
-      }
-      // Find match result if available
-      const matchResult = playerMatches.find(pm => pm.player_id === player.player.id);
-      console.log('Away player match result:', matchResult);
-      
-      const processedPlayer = {
-        ...player,
-        player_id: player.player.id, // Store the actual player ID
-        ...matchResult, // Include match result data if available
-        team: match.away_team.name,
-        isHomeTeam: false
-      };
-      console.log('Processed away player:', processedPlayer);
-      playersByRank[player.rank].push(processedPlayer);
-    });
-    
-    // hasMatchResults is already defined at the top of the function
-    
-    // Define responsive styles based on screen size
-    const getResponsiveStyles = () => {
-      return {
-        tableContainer: {
-          overflowX: 'auto', // Enable horizontal scrolling on small screens
-        },
-        table: {
-          // Smaller table on mobile
-          '& .MuiTableCell-root': {
-            padding: { xs: '6px 8px', sm: '8px 16px' },
-            fontSize: { xs: '0.75rem', sm: '0.875rem' },
-            whiteSpace: 'nowrap',
-          },
-        },
-        headerCell: {
-          fontWeight: 'bold',
-        },
-        teamHeader: {
-          color: 'white',
-          fontWeight: 'bold',
-        },
-        rankDivider: {
-          backgroundColor: 'grey.200',
-          fontWeight: 'bold',
-          padding: { xs: '6px 4px', sm: '8px 16px' },
-        },
-      };
-    };
+  const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchQuery(event.target.value.toLowerCase());
+  };
 
-    const styles = getResponsiveStyles();
-    
+  // Filter upcoming matches based on search query
+  const filteredUpcomingMatches = upcomingMatches.filter(match => {
+    if (!searchQuery) return true;
     return (
-      <TableContainer component={Paper} sx={styles.tableContainer}>
-        <Table size="small" sx={styles.table}>
-          <TableHead>
-            <TableRow>
-              <TableCell 
-                colSpan={hasMatchResults ? 5 : 3} 
-                align="center" 
-                sx={{ 
-                  backgroundColor: 'primary.light', 
-                  ...styles.teamHeader 
-                }}
-              >
-                {match.home_team.name}
-              </TableCell>
-              <TableCell 
-                align="center" 
-                sx={{ 
-                  backgroundColor: 'grey.500', 
-                  ...styles.teamHeader,
-                  display: { xs: 'none', sm: 'table-cell' } // Hide on mobile
-                }}
-              >
-                vs
-              </TableCell>
-              <TableCell 
-                colSpan={hasMatchResults ? 5 : 3} 
-                align="center" 
-                sx={{ 
-                  backgroundColor: 'secondary.light', 
-                  ...styles.teamHeader 
-                }}
-              >
-                {match.away_team.name}
-              </TableCell>
-            </TableRow>
-            <TableRow>
-              {/* Home Player */}
-              <TableCell sx={styles.headerCell}>Player</TableCell>
-              <TableCell align="center" sx={styles.headerCell}>
-                <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>Idx</Box>
-                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Index</Box>
-              </TableCell>
-              {hasMatchResults ? (
-                <>
-                  <TableCell align="center" sx={styles.headerCell}>
-                    <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>Score</Box>
-                    <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Gross</Box>
-                    <Box component="span" sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '0.75rem' }}>
-                      (Net)
-                    </Box>
-                  </TableCell>
-                  <TableCell align="center" sx={styles.headerCell}>
-                    Pts
-                  </TableCell>
-                </>
-              ) : (
-                <TableCell align="center" sx={styles.headerCell}>
-                  Holes
-                </TableCell>
-              )}
-
-              {/* Rank in the middle */}
-              <TableCell align="center" sx={styles.rankDivider}>
-                <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>R</Box>
-                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Rank</Box>
-              </TableCell>
-              
-              {hasMatchResults ? (
-                <>
-                  <TableCell align="center" sx={styles.headerCell}>
-                    Pts
-                  </TableCell>
-                  <TableCell align="center" sx={styles.headerCell}>
-                    <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>Score</Box>
-                    <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Gross</Box>
-                    <Box component="span" sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '0.75rem' }}>
-                      (Net)
-                    </Box>
-                  </TableCell>
-                </>
-              ) : (
-                <TableCell align="center" sx={styles.headerCell}>
-                  Holes
-                </TableCell>
-              )}
-              <TableCell align="center" sx={styles.headerCell}>
-                <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>Idx</Box>
-                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Index</Box>
-              </TableCell>
-              <TableCell sx={styles.headerCell}>Player</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {Object.entries(playersByRank).sort(([rankA], [rankB]) => Number(rankA) - Number(rankB)).map(([rank, players]) => {
-              // Sort players so home team player is first
-              const sortedPlayers = [...players].sort((a, b) => a.isHomeTeam ? -1 : 1);
-              const homePlayer = sortedPlayers.find(p => p.isHomeTeam) || null;
-              const awayPlayer = sortedPlayers.find(p => !p.isHomeTeam) || null;
-              
-              return (
-                <TableRow 
-                  key={`rank-${rank}`}
-                  onClick={() => {
-                    // Detailed debug logging
-                    console.log('Clicked row data:');
-                    console.log('Home Player full object:', homePlayer);
-                    console.log('Home Player ID:', homePlayer?.player_id);
-                    console.log('Home Player nested ID:', homePlayer?.player?.id);
-                    console.log('Away Player full object:', awayPlayer);
-                    console.log('Away Player ID:', awayPlayer?.player_id);
-                    console.log('Away Player nested ID:', awayPlayer?.player?.id);
-                    
-                    const params = new URLSearchParams();
-                    
-                    // Try both possible ID locations
-                    const homePlayerId = homePlayer?.player_id || homePlayer?.player?.id;
-                    const awayPlayerId = awayPlayer?.player_id || awayPlayer?.player?.id;
-                    
-                    if (homePlayerId) params.append('homePlayerId', homePlayerId);
-                    if (awayPlayerId) params.append('awayPlayerId', awayPlayerId);
-                    if (homePlayer?.nine_played) params.append('homeNine', homePlayer.nine_played);
-                    if (awayPlayer?.nine_played) params.append('awayNine', awayPlayer.nine_played);
-                    
-                    const url = `/matches/${id}/scorecard?${params.toString()}`;
-                    console.log('Final navigation URL:', url);
-                    navigate(url);
-                  }}
-                  sx={{
-                    '&:nth-of-type(odd)': { backgroundColor: 'rgba(0, 0, 0, 0.04)' },
-                    '&:hover': { 
-                      backgroundColor: 'rgba(0, 0, 0, 0.08)',
-                      cursor: 'pointer'
-                    }
-                  }}
-                >
-                  {/* Home player data */}
-                  <TableCell sx={{ maxWidth: { xs: '80px', sm: '150px' }, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {homePlayer ? homePlayer.player?.name || 'Unknown Player' : '-'}
-                  </TableCell>
-                  <TableCell align="center">
-                    {homePlayer && homePlayer.player?.index ? homePlayer.player.index.toFixed(1) : '-'}
-                  </TableCell>
-                  {hasMatchResults ? (
-                    <>
-                      <TableCell align="center">
-                        <Box>
-                          {homePlayer?.gross_score || '-'}
-                        </Box>
-                        <Box sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '0.75rem' }}>
-                          ({homePlayer?.net_score || '-'})
-                        </Box>
-                      </TableCell>
-                      <TableCell align="center" sx={{ 
-                        fontWeight: 'bold',
-                        color: homePlayer && homePlayer.points > (awayPlayer?.points || 0) ? 'success.main' : 
-                              homePlayer && homePlayer.points < (awayPlayer?.points || 0) ? 'error.main' : 'inherit'
-                      }}>
-                        {homePlayer?.points || '-'}
-                      </TableCell>
-                    </>
-                  ) : (
-                    <TableCell align="center">
-                      {homePlayer ? '0' : '-'}
-                    </TableCell>
-                  )}
-                  
-                  {/* Rank in the middle */}
-                  <TableCell align="center" sx={styles.rankDivider}>
-                    {rank}
-                  </TableCell>
-                  
-                  {hasMatchResults ? (
-                    <>
-                      <TableCell align="center" sx={{ 
-                        fontWeight: 'bold',
-                        color: awayPlayer && awayPlayer.points > (homePlayer?.points || 0) ? 'success.main' : 
-                              awayPlayer && awayPlayer.points < (homePlayer?.points || 0) ? 'error.main' : 'inherit'
-                      }}>
-                        {awayPlayer?.points || '-'}
-                      </TableCell>
-                      <TableCell align="center">
-                        <Box>
-                          {awayPlayer?.gross_score || '-'}
-                        </Box>
-                        <Box sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '0.75rem' }}>
-                          ({awayPlayer?.net_score || '-'})
-                        </Box>
-                      </TableCell>
-                    </>
-                  ) : (
-                    <TableCell align="center">
-                      {awayPlayer ? '0' : '-'}
-                    </TableCell>
-                  )}
-                  <TableCell align="center">
-                    {awayPlayer && awayPlayer.player?.index ? awayPlayer.player.index.toFixed(1) : '-'}
-                  </TableCell>
-                  <TableCell sx={{ maxWidth: { xs: '80px', sm: '150px' }, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {awayPlayer ? awayPlayer.player?.name || 'Unknown Player' : '-'}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-            {/* Add a total row */}
-            <TableRow sx={{ backgroundColor: 'grey.100', fontWeight: 'bold' }}>
-              <TableCell>Total</TableCell>
-              <TableCell align="center">-</TableCell>
-              {hasMatchResults ? (
-                <>
-                  <TableCell align="center">
-                    {playerMatches
-                      .filter(pm => homeTeamPlayers.some(p => p.player_id === pm.player_id))
-                      .reduce((sum, pm) => sum + (pm.gross_score || 0), 0)}
-                  </TableCell>
-                  <TableCell align="center" sx={{ fontWeight: 'bold' }}>
-                    {playerMatches
-                      .filter(pm => homeTeamPlayers.some(p => p.player_id === pm.player_id))
-                      .map(pm => pm.points || 0)
-                      .sort((a, b) => b - a) // Sort in descending order
-                      .slice(0, 4) // Take top 4 scores
-                      .reduce((sum, points) => sum + points, 0)}
-                  </TableCell>
-                </>
-              ) : (
-                <TableCell align="center">0</TableCell>
-              )}
-              <TableCell align="center" sx={styles.rankDivider}>-</TableCell>
-              {hasMatchResults ? (
-                <>
-                  <TableCell align="center" sx={{ fontWeight: 'bold' }}>
-                    {playerMatches
-                      .filter(pm => awayTeamPlayers.some(p => p.player_id === pm.player_id))
-                      .map(pm => pm.points || 0)
-                      .sort((a, b) => b - a) // Sort in descending order
-                      .slice(0, 4) // Take top 4 scores
-                      .reduce((sum, points) => sum + points, 0)}
-                  </TableCell>
-                  <TableCell align="center">
-                    {playerMatches
-                      .filter(pm => awayTeamPlayers.some(p => p.player_id === pm.player_id))
-                      .reduce((sum, pm) => sum + (pm.gross_score || 0), 0)}
-                  </TableCell>
-                </>
-              ) : (
-                <TableCell align="center">0</TableCell>
-              )}
-              <TableCell align="center">-</TableCell>
-              <TableCell>Total</TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-      </TableContainer>
+      match.home_team_name?.toLowerCase().includes(searchQuery) ||
+      match.away_team_name?.toLowerCase().includes(searchQuery) ||
+      match.opponent_name?.toLowerCase().includes(searchQuery) ||
+      match.course_name?.toLowerCase().includes(searchQuery)
     );
+  });
+
+  // Filter completed matches based on search query
+  const filteredCompletedMatches = completedMatches.filter(match => {
+    if (!searchQuery) return true;
+    return (
+      match.home_team_name?.toLowerCase().includes(searchQuery) ||
+      match.away_team_name?.toLowerCase().includes(searchQuery) ||
+      match.opponent_name?.toLowerCase().includes(searchQuery) ||
+      match.course_name?.toLowerCase().includes(searchQuery)
+    );
+  });
+
+  const navigateToMatchDetails = (matchId: string) => {
+    navigate(`/matches/${matchId}`);
+  };
+
+  // Format date for display
+  const formatMatchDate = (dateString: string | undefined) => {
+    if (!dateString) return 'TBD';
+    try {
+      return format(new Date(dateString), 'EEE, MMM d, yyyy');
+    } catch {
+      return dateString;
+    }
   };
 
   if (loading) {
     return (
-      <Box display="flex" justifyContent="center" alignItems="center" minHeight="80vh">
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '50vh' }}>
         <CircularProgress />
       </Box>
     );
@@ -501,99 +169,264 @@ const MatchDetails: React.FC = () => {
   if (error) {
     return (
       <Box sx={{ p: 3 }}>
-        <Alert severity="error">{error}</Alert>
-        <Button
-          startIcon={<ArrowBackIcon />}
-          onClick={() => navigate('/matches')}
-          sx={{ mt: 2 }}
-        >
-          Back to Matches
-        </Button>
-      </Box>
-    );
-  }
-
-  if (!match) {
-    return (
-      <Box sx={{ p: 3 }}>
-        <Alert severity="warning">Match not found</Alert>
-        <Button
-          startIcon={<ArrowBackIcon />}
-          onClick={() => navigate('/matches')}
-          sx={{ mt: 2 }}
-        >
-          Back to Matches
-        </Button>
+        <Typography color="error">{error}</Typography>
       </Box>
     );
   }
 
   return (
-    <Box>
-      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center' }}>
-        <Button
-          startIcon={<ArrowBackIcon />}
-          onClick={() => navigate('/matches')}
-          sx={{ mr: 2 }}
-        >
-          Back
-        </Button>
-        <Typography variant="h4" component="h1">
-          Match Details
-        </Typography>
-      </Box>
-
-      <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
-        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 3 }}>
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="h5" gutterBottom>
-              {match.home_team?.name || 'Home Team'} vs {match.away_team?.name || 'Away Team'}
-            </Typography>
-            <Typography variant="body1" gutterBottom>
-              {format(new Date(match.date), 'MMMM dd, yyyy')}
-              {match.tee_time && ` at ${match.tee_time}`}
-            </Typography>
-            <Typography variant="body1" gutterBottom>
-              {match.course || 'Course not specified'}
-            </Typography>
-            <Box sx={{ mt: 1 }}>
-              {getStatusChip(match.status)}
-            </Box>
-          </Box>
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="h6" gutterBottom>
-              Season: {match.season?.name || 'Unknown Season'}
-            </Typography>
-            <Typography variant="body1" gutterBottom>
-              Week: {match.week_number || 'N/A'}
-            </Typography>
-            
-            {/* Action Buttons */}
-            <Box sx={{ mt: 2, display: 'flex', gap: 1 }}>
-              {match.status !== 'completed' && (
-                <Tooltip title={canEditScores ? 
-                  'Click your matchup row to enter scores' : 
-                  'Only players in this match can enter scores'
-                }>
-                  <span>
-                    <Typography variant="body2" color="textSecondary">
-                      {canEditScores ? 
-                        '👆 Click your matchup row above to enter scores' : 
-                        'Only players in this match can enter scores'}
-                    </Typography>
-                  </span>
-                </Tooltip>
-              )}
-            </Box>
-          </Box>
-        </Box>
-      </Paper>
-
-      <Typography variant="h5" gutterBottom>
-        {match.status === 'completed' ? 'Match Results' : 'Player Matchups'}
+    <Box sx={{ width: '100%' }}>
+      <Typography variant="h4" gutterBottom>
+        Matches
       </Typography>
-      <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
-        {renderCombinedMatchTable()}
+      
+      <TextField
+        fullWidth
+        margin="normal"
+        placeholder="Search matches..."
+        value={searchQuery}
+        onChange={handleSearchChange}
+        InputProps={{
+          startAdornment: (
+            <InputAdornment position="start">
+              <SearchIcon />
+            </InputAdornment>
+          ),
+          endAdornment: (
+            <InputAdornment position="end">
+              <IconButton>
+                <FilterListIcon />
+              </IconButton>
+            </InputAdornment>
+          )
+        }}
+      />
+      
+      <Paper sx={{ borderRadius: 2, overflow: 'hidden', mt: 2 }}>
+        <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+          <Tabs value={tabValue} onChange={handleTabChange} aria-label="match tabs" variant="fullWidth">
+            <Tab label="Upcoming" />
+            <Tab label="Completed" />
+          </Tabs>
+        </Box>
+        
+        {/* Upcoming Matches Tab */}
+        <TabPanel value={tabValue} index={0}>
+          {filteredUpcomingMatches.length > 0 ? (
+            <Grid container spacing={3}>
+              {filteredUpcomingMatches.map((match) => (
+                <Grid item xs={12} md={6} lg={4} key={match.id}>
+                  <Card 
+                    sx={{ 
+                      height: '100%', 
+                      display: 'flex', 
+                      flexDirection: 'column',
+                      transition: 'transform 0.2s',
+                      '&:hover': {
+                        transform: 'translateY(-4px)',
+                        boxShadow: 4
+                      }
+                    }}
+                  >
+                    <CardContent sx={{ flexGrow: 1 }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
+                        <Typography variant="subtitle1" fontWeight="bold">
+                          {match.home_team_name} vs {match.away_team_name}
+                        </Typography>
+                        <Chip 
+                          size="small" 
+                          label={`${match.nine_played === 'front' ? 'Front' : 'Back'} 9`} 
+                          color={match.nine_played === 'front' ? 'primary' : 'secondary'}
+                        />
+                      </Box>
+                      
+                      <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                        <PersonIcon fontSize="small" sx={{ mr: 1 }} />
+                        <Typography variant="body1">
+                          You vs {match.opponent_name || 'TBD'}
+                        </Typography>
+                      </Box>
+
+                      <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                        <CalendarIcon fontSize="small" sx={{ mr: 1 }} />
+                        <Typography variant="body2">
+                          {formatMatchDate(match.date)}
+                        </Typography>
+                      </Box>
+                      
+                      <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                        <TimeIcon fontSize="small" sx={{ mr: 1 }} />
+                        <Typography variant="body2">
+                          {match.tee_time || 'TBD'}
+                        </Typography>
+                      </Box>
+                      
+                      <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                        <LocationIcon fontSize="small" sx={{ mr: 1 }} />
+                        <Typography variant="body2">
+                          {match.course_name}
+                        </Typography>
+                      </Box>
+                      
+                      {/* Weather forecast widget */}
+                      <Box sx={{ mt: 2 }}>
+                        <MatchWeather 
+                          location="Portland" 
+                          date={match.date || ''} 
+                          time={match.tee_time || '15:00'} 
+                        />
+                      </Box>
+                    </CardContent>
+                    
+                    <Divider />
+                    
+                    <CardActions>
+                      <Button 
+                        fullWidth 
+                        onClick={() => navigateToMatchDetails(match.match_id)}
+                        startIcon={<SportsIcon />}
+                      >
+                        View Match Details
+                      </Button>
+                    </CardActions>
+                  </Card>
+                </Grid>
+              ))}
+            </Grid>
+          ) : (
+            <Typography variant="body1" sx={{ py: 4, textAlign: 'center' }}>
+              No upcoming matches found.
+            </Typography>
+          )}
+        </TabPanel>
+        
+        {/* Completed Matches Tab */}
+        <TabPanel value={tabValue} index={1}>
+          {filteredCompletedMatches.length > 0 ? (
+            <Grid container spacing={3}>
+              {filteredCompletedMatches.map((match) => (
+                <Grid item xs={12} md={6} lg={4} key={match.id}>
+                  <Card 
+                    sx={{ 
+                      height: '100%', 
+                      display: 'flex', 
+                      flexDirection: 'column',
+                      transition: 'transform 0.2s',
+                      '&:hover': {
+                        transform: 'translateY(-4px)',
+                        boxShadow: 4
+                      }
+                    }}
+                  >
+                    <CardContent sx={{ flexGrow: 1 }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
+                        <Typography variant="subtitle1" fontWeight="bold">
+                          {match.home_team_name} vs {match.away_team_name}
+                        </Typography>
+                        <Chip 
+                          size="small" 
+                          label={`${match.nine_played === 'front' ? 'Front' : 'Back'} 9`} 
+                          color={match.nine_played === 'front' ? 'primary' : 'secondary'}
+                        />
+                      </Box>
+
+                      {/* Match result summary */}
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                          <Avatar sx={{ width: 32, height: 32, mr: 1, bgcolor: 'primary.main' }}>
+                            {player?.name.charAt(0)}
+                          </Avatar>
+                          <Box>
+                            <Typography variant="body2" noWrap>
+                              You
+                            </Typography>
+                            <Typography variant="body2" fontWeight="bold">
+                              {match.player_points} pts
+                            </Typography>
+                          </Box>
+                        </Box>
+                        
+                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                          <ScoreIcon sx={{ mx: 1 }} />
+                          <Typography variant="body1" fontWeight="bold">
+                            {match.player_points > match.opponent_points ? 'WIN' : 
+                             match.player_points < match.opponent_points ? 'LOSS' : 'TIE'}
+                          </Typography>
+                        </Box>
+                        
+                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                          <Box sx={{ textAlign: 'right', mr: 1 }}>
+                            <Typography variant="body2" noWrap>
+                              {match.opponent_name}
+                            </Typography>
+                            <Typography variant="body2" fontWeight="bold">
+                              {match.opponent_points} pts
+                            </Typography>
+                          </Box>
+                          <Avatar sx={{ width: 32, height: 32, bgcolor: 'secondary.main' }}>
+                            {match.opponent_name?.charAt(0)}
+                          </Avatar>
+                        </Box>
+                      </Box>
+                      
+                      <Divider sx={{ my: 1 }} />
+                      
+                      <Stack spacing={1} sx={{ mt: 2 }}>
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <Typography variant="body2">
+                            Gross Score:
+                          </Typography>
+                          <Typography variant="body2" fontWeight="bold">
+                            {match.player_gross_score} / {match.opponent_gross_score}
+                          </Typography>
+                        </Box>
+                        
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <Typography variant="body2">
+                            Net Score:
+                          </Typography>
+                          <Typography variant="body2" fontWeight="bold">
+                            {match.player_net_score} / {match.opponent_net_score}
+                          </Typography>
+                        </Box>
+                        
+                        <Box sx={{ display: 'flex', alignItems: 'center', mt: 1 }}>
+                          <CalendarIcon fontSize="small" sx={{ mr: 1 }} />
+                          <Typography variant="body2">
+                            {formatMatchDate(match.date)}
+                          </Typography>
+                        </Box>
+                        
+                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                          <LocationIcon fontSize="small" sx={{ mr: 1 }} />
+                          <Typography variant="body2">
+                            {match.course_name}
+                          </Typography>
+                        </Box>
+                      </Stack>
+                    </CardContent>
+                    
+                    <Divider />
+                    
+                    <CardActions>
+                      <Button 
+                        fullWidth 
+                        onClick={() => navigateToMatchDetails(match.match_id)}
+                        startIcon={<SportsIcon />}
+                      >
+                        View Match Details
+                      </Button>
+                    </CardActions>
+                  </Card>
+                </Grid>
+              ))}
+            </Grid>
+          ) : (
+            <Typography variant="body1" sx={{ py: 4, textAlign: 'center' }}>
+              No completed matches found.
+            </Typography>
+          )}
+        </TabPanel>
       </Paper>
     </Box>
   );

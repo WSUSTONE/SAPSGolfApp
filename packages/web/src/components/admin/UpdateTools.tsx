@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Typography,
   Box,
@@ -9,17 +9,16 @@ import {
   Alert,
   Divider
 } from '@mui/material';
-import {
-  Refresh as RefreshIcon,
-  Update as UpdateIcon
-} from '@mui/icons-material';
-import { supabase } from '../../utils/supabaseClient';
+import { Refresh as RefreshIcon } from '@mui/icons-material';
+import { useSupabase } from '../../contexts/SupabaseContext';
+import { TeamService } from '@saps-golf/shared/services/TeamService';
 
 interface UpdateToolsProps {
   setNotification: (notification: { show: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }) => void;
 }
 
 const UpdateTools: React.FC<UpdateToolsProps> = ({ setNotification }) => {
+  const supabase = useSupabase();
   const [loading, setLoading] = useState(false);
   const [updateResults, setUpdateResults] = useState<{
     success: boolean;
@@ -27,125 +26,27 @@ const UpdateTools: React.FC<UpdateToolsProps> = ({ setNotification }) => {
     details?: string;
   } | null>(null);
 
+  // Initialize the TeamService with the supabase client
+  const teamService = useMemo(() => new TeamService(supabase), [supabase]);
+
   const handleUpdateRanks = async () => {
     setLoading(true);
     setUpdateResults(null);
     
     try {
-      // Get the active season
-      const { data: seasonData, error: seasonError } = await supabase
-        .from('seasons')
-        .select('id')
-        .eq('is_active', true)
-        .single();
-      
-      if (seasonError) throw seasonError;
-      if (!seasonData) throw new Error('No active season found');
-      
-      // Get all teams for the active season
-      const { data: teams, error: teamsError } = await supabase
-        .from('teams')
-        .select(`
-          id,
-          name,
-          team_players (
-            id,
-            player_id,
-            rank,
-            players (
-              id,
-              name,
-              index
-            )
-          )
-        `)
-        .eq('season_id', seasonData.id);
-      
-      if (teamsError) throw teamsError;
-      if (!teams || teams.length === 0) throw new Error('No teams found for the active season');
-      
-      console.log('Found teams:', teams);
-      
-      // Process each team
-      let updatedTeams = 0;
-      let updatedPlayers = 0;
-      
-      for (const team of teams) {
-        if (!team.team_players || team.team_players.length === 0) continue;
-        
-        // Sort players by index (lowest to highest)
-        const sortedPlayers = [...team.team_players].sort((a: any, b: any) => {
-          const indexA = a.players?.index || 999;
-          const indexB = b.players?.index || 999;
-          return indexA - indexB;
-        });
-        
-        // Check if ranks need updating
-        let needsUpdate = false;
-        const updates: Array<{
-          id: string;
-          player_id: string;
-          rank: number;
-          oldRank: number;
-        }> = [];
-        
-        for (let i = 0; i < sortedPlayers.length; i++) {
-          const player = sortedPlayers[i];
-          const newRank = i + 1;
-          
-          if (player.rank !== newRank) {
-            needsUpdate = true;
-            updates.push({
-              id: player.id,
-              player_id: player.player_id,
-              rank: newRank,
-              oldRank: player.rank
-            });
-          }
-        }
-        
-        if (needsUpdate) {
-          console.log(`Updating ranks for team ${team.name}:`, updates);
-          
-          // To avoid unique constraint violations, we need to use a two-step approach:
-          // 1. First, set all ranks to temporary negative values
-          // 2. Then update to the final values
-          
-          // Step 1: Set all ranks to temporary negative values
-          for (const update of updates) {
-            const { error } = await supabase
-              .from('team_players')
-              .update({ rank: -update.rank }) // Temporary negative rank
-              .eq('id', update.id);
-            
-            if (error) throw error;
-          }
-          
-          // Step 2: Update to final values
-          for (const update of updates) {
-            const { error } = await supabase
-              .from('team_players')
-              .update({ rank: Math.abs(update.rank) }) // Convert back to positive
-              .eq('id', update.id);
-            
-            if (error) throw error;
-            updatedPlayers++;
-          }
-          
-          updatedTeams++;
-        }
-      }
+      // Use the TeamService to update player ranks
+      const result = await teamService.updateTeamPlayerRanks();
       
       setUpdateResults({
-        success: true,
-        message: `Successfully updated ranks for ${updatedTeams} teams and ${updatedPlayers} players.`,
-        details: updatedPlayers > 0 ? 'Players have been re-ranked based on their current handicap index.' : 'All teams already had correct rankings.'
+        success: result.success,
+        message: result.message,
+        details: result.updatedPlayers ? `Updated ${result.updatedPlayers} players across ${result.updatedTeams} teams.` : 'No updates were needed.'
       });
       
       setNotification({
         show: true,
-        message: `Successfully updated player ranks for ${updatedTeams} teams.`,
-        severity: 'success'
+        message: result.message,
+        severity: result.success ? 'success' : 'error'
       });
     } catch (error: any) {
       console.error('Error updating ranks:', error);

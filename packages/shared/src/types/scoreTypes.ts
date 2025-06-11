@@ -1,4 +1,5 @@
 export interface Hole {
+  id: string;
   number: number;
   par: number;
   yardage: number;
@@ -21,7 +22,7 @@ export interface PlayerMatch {
   name: string;
   index: number;
   handicap: number;
-  rank: number;
+  position: number;
   team_id: string;
   team_name: string;
   nine_played?: 'front' | 'back';
@@ -40,7 +41,8 @@ export interface Score {
   match_id: string;
   player_id: string;
   hole_number: number;
-  gross_score: number;
+  score: number;
+  hole_id: string;
   net_score?: number;
   points?: number;
   created_at?: string;

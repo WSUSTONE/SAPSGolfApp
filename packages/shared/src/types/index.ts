@@ -31,6 +31,16 @@ export type Timestamp = {
 };
 
 // Pagination
+
+// Represents a player's assignment to a team
+export interface TeamPlayer {
+  id: string;
+  team_id: string;
+  player_id: string;
+  position: number; // Player's position or rank within the team
+  created_at?: string; 
+  updated_at?: string; 
+}
 export interface PaginatedResponse<T> {
   data: T[];
   total: number;

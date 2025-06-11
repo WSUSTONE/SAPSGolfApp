@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
-import { supabase } from '../utils/supabaseClient';
+import { useParams, useNavigate } from 'react-router-dom';
+import { useSupabase } from '../contexts/SupabaseContext';
+import { PlayerService, Season, PlayerProfile, PlayerSeasonStats, PlayerMatchHistory } from '@saps-golf/shared/services/playerService';
 import {
   Box,
   Typography,
@@ -13,45 +14,44 @@ import {
   Select,
   MenuItem,
   SelectChangeEvent,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Button,
+  Divider,
+  Alert,
+  Chip
 } from '@mui/material';
-import PersonIcon from '@mui/icons-material/Person';
-
-interface Season {
-  id: string;
-  name: string;
-  start_date: string;
-  end_date: string;
-  is_active: boolean;
-}
-
-interface PlayerStats {
-  player_id: string;
-  player_name: string;
-  matches_played: number;
-  matches_won?: number;
-  total_points: number;
-  average_points: number;
-  average_gross_score: number;
-  average_net_score: number;
-  low_gross_score?: number;
-  low_net_score?: number;
-  rank: number;
-  season_id?: string;
-}
+import {
+  PersonOutline as PersonIcon,
+  KeyboardArrowLeft as BackIcon,
+  EmojiEvents as TrophyIcon,
+  SportsTennis as GolfIcon,
+  Timeline as ChartIcon,
+  CalendarToday as CalendarIcon
+} from '@mui/icons-material';
+import { format } from 'date-fns';
 
 interface StatCardProps {
   title: string;
   value: string | number;
+  icon?: React.ReactNode;
 }
 
-const StatCard = ({ title, value }: StatCardProps) => (
-  <Box sx={{ width: { xs: '50%', sm: '25%' }, p: 1 }}>
-    <Card sx={{ width: '100%' }}>
+const StatCard = ({ title, value, icon }: StatCardProps) => (
+  <Box sx={{ p: 1 }}>
+    <Card sx={{ height: '100%' }}>
       <CardContent>
-        <Typography variant="subtitle2" color="text.secondary">
-          {title}
-        </Typography>
-        <Typography variant="h6">
+        <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+          {icon && <Box sx={{ mr: 1, color: 'primary.main' }}>{icon}</Box>}
+          <Typography variant="subtitle2" color="text.secondary">
+            {title}
+          </Typography>
+        </Box>
+        <Typography variant="h5" component="div">
           {value}
         </Typography>
       </CardContent>
@@ -59,79 +59,90 @@ const StatCard = ({ title, value }: StatCardProps) => (
   </Box>
 );
 
-const PlayerDetails = () => {
+const PlayerDetails: React.FC = () => {
+  const navigate = useNavigate();
   const { playerId } = useParams<{ playerId: string }>();
+  const supabase = useSupabase();
+  const [playerService] = useState(() => new PlayerService(supabase));
+  
+  // State
   const [loading, setLoading] = useState(true);
-  const [playerStats, setPlayerStats] = useState<PlayerStats | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null);
-  const [seasonStats, setSeasonStats] = useState<PlayerStats | null>(null);
+  const [seasonStats, setSeasonStats] = useState<PlayerSeasonStats | null>(null);
+  const [currentSeasonStats, setCurrentSeasonStats] = useState<PlayerSeasonStats | null>(null);
+  const [matchHistory, setMatchHistory] = useState<PlayerMatchHistory[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
 
+  // Load player data
   useEffect(() => {
-    const fetchData = async () => {
+    const loadPlayerData = async () => {
+      if (!playerId) {
+        setError('Player ID is required');
+        setLoading(false);
+        return;
+      }
+
       try {
-        if (!playerId) {
-          throw new Error('Player ID is required');
-        }
+        setLoading(true);
+        setError(null);
 
-        // Fetch current season stats
-        const { data: currentStats, error: statsError } = await supabase
-          .from('player_statistics')
-          .select('*')
-          .eq('player_id', playerId)
-          .single();
-
-        if (statsError) throw statsError;
-        setPlayerStats(currentStats);
-
-        // Fetch all seasons
-        const { data: seasonsData, error: seasonsError } = await supabase
-          .from('seasons')
-          .select('*')
-          .order('start_date', { ascending: false });
-
-        if (seasonsError) throw seasonsError;
-        setSeasons(seasonsData);
-
-        // Set current season as default
-        const currentSeason = seasonsData.find(s => s.is_active);
-        if (currentSeason) {
-          setSelectedSeason(currentSeason.id);
-        }
-      } catch (err) {
-        console.error('Error fetching data:', err);
-        setError(err instanceof Error ? err.message : 'An error occurred');
+        // Fetch all player data in a single optimized call
+        const playerData = await playerService.getPlayerDetailsData(playerId);
+        
+        setProfile(playerData.profile);
+        setSeasons(playerData.seasons);
+        setSelectedSeason(playerData.selectedSeason);
+        setSeasonStats(playerData.seasonStats);
+        setCurrentSeasonStats(playerData.currentSeasonStats);
+        setMatchHistory(playerData.matchHistory);
+      } catch (error: any) {
+        console.error('Error loading player data:', error);
+        setError(error.message || 'Failed to load player data');
       } finally {
         setLoading(false);
       }
     };
 
-    fetchData();
-  }, [playerId]);
+    loadPlayerData();
+  }, [playerId, playerService]);
 
-  useEffect(() => {
-    const fetchSeasonStats = async () => {
-      if (!playerId || !selectedSeason) return;
+  // Handle season selection change
+  const handleSeasonChange = async (event: SelectChangeEvent) => {
+    const newSeasonId = event.target.value;
+    setSelectedSeason(newSeasonId);
+    
+    if (!playerId || !newSeasonId) return;
+    
+    try {
+      setRefreshing(true);
+      
+      // Fetch season-specific data
+      const [stats, matches] = await Promise.all([
+        playerService.getPlayerSeasonStats(playerId, newSeasonId),
+        playerService.getPlayerMatchHistory(playerId, newSeasonId)
+      ]);
+      
+      setSeasonStats(stats);
+      setMatchHistory(matches);
+    } catch (error) {
+      console.error('Error loading season data:', error);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
-      try {
-        const { data, error } = await supabase
-          .from('player_season_statistics')
-          .select('*')
-          .eq('player_id', playerId)
-          .eq('season_id', selectedSeason)
-          .single();
+  // Navigate to match details
+  const handleViewMatch = (matchId: string) => {
+    navigate(`/matches/${matchId}`);
+  };
 
-        if (error) throw error;
-        setSeasonStats(data);
-      } catch (err) {
-        console.error('Error fetching season stats:', err);
-        setSeasonStats(null);
-      }
-    };
-
-    fetchSeasonStats();
-  }, [playerId, selectedSeason]);
+  // Handle back navigation
+  const handleBack = () => {
+    navigate(-1);
+  };
 
   if (loading) {
     return (
@@ -141,127 +152,193 @@ const PlayerDetails = () => {
     );
   }
 
-  if (error || !playerStats) {
+  if (error || !profile) {
     return (
       <Box sx={{ p: 2 }}>
-        <Typography color="error">
+        <Alert severity="error">
           {error || 'Player not found'}
-        </Typography>
+        </Alert>
+        <Box sx={{ mt: 2 }}>
+          <Button 
+            startIcon={<BackIcon />} 
+            variant="outlined" 
+            onClick={handleBack}
+          >
+            Go Back
+          </Button>
+        </Box>
       </Box>
     );
   }
 
+  const stats = seasonStats || currentSeasonStats;
+
   return (
-    <Box sx={{ p: 2 }}>
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-        {/* Season Selector */}
-        <Box sx={{ width: '100%' }}>
-          <Paper sx={{ p: 2 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-              <Typography variant="subtitle1">Season:</Typography>
-              <Select
-                value={selectedSeason || ''}
-                onChange={(e: SelectChangeEvent) => setSelectedSeason(e.target.value)}
-                size="small"
-                sx={{ minWidth: 200 }}
-              >
-                {seasons.map((season) => (
-                  <MenuItem key={season.id} value={season.id}>
-                    {season.name} {season.is_active && '(Current)'}
-                  </MenuItem>
-                ))}
-              </Select>
-            </Box>
-
-            {/* Current Season Stats */}
-            {!selectedSeason && (
-              <Box sx={{ mt: 2 }}>
-                <Typography variant="h6" gutterBottom>
-                  Current Season Statistics
-                </Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', m: -1 }}>
-                  <StatCard title="Matches Played" value={playerStats.matches_played} />
-                  <StatCard title="Total Points" value={playerStats.total_points} />
-                  <StatCard title="Avg Points" value={playerStats.average_points.toFixed(2)} />
-                  <StatCard title="Avg Net Score" value={playerStats.average_net_score.toFixed(1)} />
-                </Box>
-              </Box>
-            )}
-
-            {/* Season Stats */}
-            {selectedSeason && seasonStats && (
-              <Box sx={{ mt: 2 }}>
-                <Typography variant="h6" gutterBottom>
-                  Season Statistics
-                </Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', m: -1 }}>
-                  <StatCard title="Matches Played" value={seasonStats.matches_played} />
-                  <StatCard title="Matches Won" value={seasonStats.matches_won || 0} />
-                  <StatCard title="Total Points" value={seasonStats.total_points} />
-                  <StatCard title="Avg Points" value={seasonStats.average_points.toFixed(2)} />
-                  <StatCard title="Avg Gross Score" value={seasonStats.average_gross_score.toFixed(1)} />
-                  <StatCard title="Avg Net Score" value={seasonStats.average_net_score.toFixed(1)} />
-                  <StatCard title="Low Gross Score" value={seasonStats.low_gross_score?.toFixed(1) || 'N/A'} />
-                  <StatCard title="Low Net Score" value={seasonStats.low_net_score?.toFixed(1) || 'N/A'} />
-                  <StatCard title="Final Rank" value={`#${seasonStats.rank}`} />
-                </Box>
-              </Box>
-            )}
-          </Paper>
-        </Box>
-
-        {/* Player Info */}
-        <Box sx={{ width: '100%' }}>
-          <Paper sx={{ p: 3 }}>
-            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 3 }}>
-              <Avatar sx={{ width: 80, height: 80 }}>
-                <PersonIcon sx={{ width: 48, height: 48 }} />
-              </Avatar>
-              <Box sx={{ flex: 1 }}>
-                <Typography variant="h5" gutterBottom>
-                  {playerStats.player_name}
-                </Typography>
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
-                  <Box>
-                    <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-                      Current Statistics
-                    </Typography>
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                      <Typography variant="body2">
-                        Current Rank: <strong>#{playerStats.rank}</strong>
-                      </Typography>
-                      <Typography variant="body2">
-                        Matches Played: <strong>{playerStats.matches_played}</strong>
-                      </Typography>
-                      <Typography variant="body2">
-                        Average Points: <strong>{playerStats.average_points.toFixed(2)}</strong>
-                      </Typography>
-                    </Box>
-                  </Box>
-                  <Box>
-                    <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-                      Scoring
-                    </Typography>
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                      <Typography variant="body2">
-                        Average Gross: <strong>{playerStats.average_gross_score.toFixed(1)}</strong>
-                      </Typography>
-                      <Typography variant="body2">
-                        Average Net: <strong>{playerStats.average_net_score.toFixed(1)}</strong>
-                      </Typography>
-                      <Typography variant="body2">
-                        Total Points: <strong>{playerStats.total_points}</strong>
-                      </Typography>
-                    </Box>
-                  </Box>
-                </Box>
-              </Box>
-            </Box>
-          </Paper>
-        </Box>
-
-
+    <Box sx={{ p: { xs: 1, sm: 2 } }}>
+      {/* Header with Back Button */}
+      <Box sx={{ display: 'flex', alignItems: 'center', mb: 3 }}>
+        <Button 
+          startIcon={<BackIcon />} 
+          variant="outlined" 
+          onClick={handleBack}
+          sx={{ mr: 2 }}
+        >
+          Back
+        </Button>
+        <Typography variant="h5" component="h1">
+          Player Details
+        </Typography>
       </Box>
+
+      {/* Player Profile Card */}
+      <Paper sx={{ p: 2, mb: 3 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
+          <Avatar sx={{ width: 64, height: 64, mr: 2, bgcolor: 'primary.main' }}>
+            <PersonIcon fontSize="large" />
+          </Avatar>
+          <Box>
+            <Typography variant="h5">{profile.name}</Typography>
+            <Typography variant="body2" color="text.secondary">
+              {profile.email}
+              {profile.phone && ` • ${profile.phone}`}
+            </Typography>
+          </Box>
+          <Box sx={{ ml: 'auto' }}>
+            <Chip 
+              label={profile.is_active ? 'Active' : 'Inactive'} 
+              color={profile.is_active ? 'success' : 'default'} 
+              size="small"
+            />
+          </Box>
+        </Box>
+        
+        <Divider sx={{ my: 2 }} />
+        
+        <Grid container spacing={2}>
+          <Grid item xs={12} sm={6}>
+            <Typography variant="subtitle2" color="text.secondary">Index</Typography>
+            <Typography variant="body1">{profile.index?.toFixed(1) || 'N/A'}</Typography>
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <Typography variant="subtitle2" color="text.secondary">Years Active</Typography>
+            <Typography variant="body1">{profile.years_active || 'N/A'}</Typography>
+          </Grid>
+          {profile.date_of_birth && (
+            <Grid item xs={12}>
+              <Typography variant="subtitle2" color="text.secondary">Date of Birth</Typography>
+              <Typography variant="body1">
+                {format(new Date(profile.date_of_birth), 'MMMM d, yyyy')}
+              </Typography>
+            </Grid>
+          )}
+        </Grid>
+      </Paper>
+
+      {/* Season Selector */}
+      <Paper sx={{ p: 2, mb: 3 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+          <Typography variant="subtitle1" sx={{ mr: 2 }}>Season:</Typography>
+          <Select
+            value={selectedSeason || ''}
+            onChange={handleSeasonChange}
+            size="small"
+            sx={{ minWidth: 200 }}
+            disabled={refreshing || seasons.length === 0}
+          >
+            {seasons.map((season) => (
+              <MenuItem key={season.id} value={season.id}>
+                {season.name} {season.is_active && '(Current)'}
+              </MenuItem>
+            ))}
+          </Select>
+          {refreshing && <CircularProgress size={20} sx={{ ml: 2 }} />}
+        </Box>
+      </Paper>
+
+      {/* Season Stats */}
+      {stats ? (
+        <>
+          <Typography variant="h6" sx={{ mb: 2 }}>Statistics</Typography>
+          <Grid container spacing={2} sx={{ mb: 3 }}>
+            <Grid item xs={6} sm={3}>
+              <StatCard title="Total Points" value={stats.total_points.toFixed(1)} icon={<TrophyIcon />} />
+            </Grid>
+            <Grid item xs={6} sm={3}>
+              <StatCard title="Matches Played" value={stats.matches_played} icon={<CalendarIcon />} />
+            </Grid>
+            <Grid item xs={6} sm={3}>
+              <StatCard title="Avg Points/Match" value={stats.average_points.toFixed(2)} icon={<ChartIcon />} />
+            </Grid>
+            <Grid item xs={6} sm={3}>
+              <StatCard title="Rank" value={`#${stats.rank}`} icon={<TrophyIcon />} />
+            </Grid>
+            <Grid item xs={6} sm={4}>
+              <StatCard title="Avg Gross Score" value={stats.average_gross_score.toFixed(1)} icon={<GolfIcon />} />
+            </Grid>
+            <Grid item xs={6} sm={4}>
+              <StatCard title="Avg Net Score" value={stats.average_net_score.toFixed(1)} icon={<GolfIcon />} />
+            </Grid>
+            <Grid item xs={6} sm={4}>
+              <StatCard 
+                title="Low Net Score" 
+                value={stats.low_net_score?.toFixed(1) || 'N/A'} 
+                icon={<GolfIcon />} 
+              />
+            </Grid>
+          </Grid>
+        </>
+      ) : (
+        <Alert severity="info" sx={{ mb: 3 }}>
+          No statistics available for the selected season
+        </Alert>
+      )}
+
+      {/* Match History */}
+      <Typography variant="h6" sx={{ mb: 2 }}>Match History</Typography>
+      {matchHistory.length > 0 ? (
+        <TableContainer component={Paper} sx={{ mb: 3 }}>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Date</TableCell>
+                <TableCell>Course</TableCell>
+                <TableCell>Opponent</TableCell>
+                <TableCell align="right">Gross</TableCell>
+                <TableCell align="right">Net</TableCell>
+                <TableCell align="right">Points</TableCell>
+                <TableCell align="right">Actions</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {matchHistory.map((match) => (
+                <TableRow key={match.match_id} hover>
+                  <TableCell>
+                    {format(new Date(match.date), 'MMM d, yyyy')}
+                  </TableCell>
+                  <TableCell>{match.course}</TableCell>
+                  <TableCell>{match.opponent_name}</TableCell>
+                  <TableCell align="right">{match.gross_score}</TableCell>
+                  <TableCell align="right">{match.net_score}</TableCell>
+                  <TableCell align="right">{match.points}</TableCell>
+                  <TableCell align="right">
+                    <Button 
+                      size="small" 
+                      onClick={() => handleViewMatch(match.match_id)}
+                      variant="text"
+                    >
+                      View
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      ) : (
+        <Alert severity="info" sx={{ mb: 3 }}>
+          No match history available for the selected season
+        </Alert>
+      )}
     </Box>
   );
 };

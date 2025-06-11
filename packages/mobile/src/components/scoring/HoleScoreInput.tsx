@@ -1,27 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { IconButton, Divider, Badge } from 'react-native-paper';
-import { maxScore } from '@saps-golf/shared/utils/scoreCalculation';
+import { maxScore } from '../../../../shared/src/utils/scoreCalculations';
+import { PlayerMatchInfo } from '../../../../shared/src/types/player';
 import { logComponentRender } from '../../utils/debugLogger';
-interface Player {
-  player_id: string;
-  player_name: string;
-  team_name: string;
-  handicap: number;
-  rank: number;
-}
 
-export interface PlayerMatchInfo {
-  id: string;
-  player_id: string;
-  player_name: string;
-  team_id: string;
-  team_name: string;
-  handicap: number;
-  nine_played: 'front' | 'back';
-  rank: number;
-  tee_id: string | null;
-}
+
+
 
 export interface PointsData {
   holePoints: { hole: number; player1Points: number; player2Points: number }[];
@@ -35,6 +20,7 @@ export interface HoleInfo {
   par: number;
   stroke_index: number;
   distance: number;
+  tee_id: string; // Added to store the tee_id associated with the hole data
 }
 
 interface HoleScoreInputProps {
@@ -111,7 +97,7 @@ const HoleScoreInput: React.FC<HoleScoreInputProps> = ({
     <View style={[styles.container, isCurrentPlayer ? styles.currentPlayer : styles.nonCurrentPlayer]}>
       {/* Player name first */}
       <Text style={isCurrentPlayer ? styles.currentPlayerLabel : styles.nonCurrentPlayerLabel}>
-        {player.player_name}
+        {player.name}
       </Text>
       
       {/* Score controls: -, score, + */}

@@ -1,4 +1,4 @@
-import { supabase } from './supabaseClient';
+import { useSupabase } from '../contexts/SupabaseContext';
 
 // Helper function to create a timeout for async operations
 export const withTimeout = async <T>(
@@ -6,7 +6,7 @@ export const withTimeout = async <T>(
   timeoutMs: number, 
   errorMessage: string
 ): Promise<T> => {
-  let timeoutId: NodeJS.Timeout | undefined;
+  let timeoutId: number | undefined;
   
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => reject(new Error(errorMessage)), timeoutMs);
@@ -41,14 +41,14 @@ export const randomYearsActive = (): number => {
   return randomIndex(1, 31);
 };
 
-// Function to determine the appropriate tee for a player based on rank
-// Ranks 1-3 use BLUE tees, ranks 4-6 use WHITE tees
-export const determinePlayerTee = async (player: any, rank: number) => {
-  // For testing purposes, use BLUE for ranks 1-3 and WHITE for ranks 4-6
-  const teeName = rank <= 3 ? 'BLUE' : 'WHITE';
+// Function to determine the appropriate tee for a player based on position
+// Positions 1-3 use BLUE tees, positions 4-6 use WHITE tees
+export const determinePlayerTee = async (position: number) => {
+  // For testing purposes, use BLUE for positions 1-3 and WHITE for positions 4-6
+  const teeName = position <= 3 ? 'BLUE' : 'WHITE';
   
   // Try to find the tee in the database
-  const { data: tees, error } = await supabase
+  const { data: tees, error } = await useSupabase()
     .from('tees')
     .select('*')
     .ilike('name', teeName)

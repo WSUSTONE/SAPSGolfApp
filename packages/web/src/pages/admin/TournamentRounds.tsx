@@ -36,8 +36,8 @@ import {
   ArrowBack as ArrowBackIcon,
   Score as ScoreIcon
 } from '@mui/icons-material';
-import { supabase } from '../../utils/supabaseClient';
 import { Tournament, TournamentRound, Course } from '@saps-golf/shared';
+import { useSupabase } from '../../contexts/SupabaseContext';
 
 const TournamentRounds = () => {
   const { id } = useParams<{ id: string }>();
@@ -56,6 +56,8 @@ const TournamentRounds = () => {
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [deleteRoundDialogOpen, setDeleteRoundDialogOpen] = useState(false);
   const [roundToDelete, setRoundToDelete] = useState<TournamentRound | null>(null);
+
+  const supabase = useSupabase();
 
   useEffect(() => {
     if (!id) return;

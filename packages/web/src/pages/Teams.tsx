@@ -29,8 +29,8 @@ import {
   EmojiEvents as EmojiEventsIcon
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
-import { query, supabase } from '../utils/enhancedSupabaseClient';
 import { useAuth } from '../contexts/AuthContext';
+import { useSupabase } from '../contexts/SupabaseContext';
 import { Team, TeamMember } from '@saps-golf/shared';
 
 // Define the MatchResult interface to match our database schema
@@ -83,7 +83,8 @@ const Teams = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [playerData, setPlayerData] = useState<any>(null);
   const [currentSeason, setCurrentSeason] = useState<any>(null);
-
+  const supabase = useSupabase();
+  
   const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
   };
@@ -92,7 +93,7 @@ const Teams = () => {
     const fetchTeamsData = async () => {
       setLoading(true);
       try {
-        if (user) {
+        if (user && user.email) {
           // Fetch player data first
           const { data: playerData, error: playerError } = await supabase
             .from('players')
@@ -354,7 +355,7 @@ const Teams = () => {
                       </Typography>
                       <List>
                         {myTeam.team_players
-                          .sort((a: any, b: any) => a.rank - b.rank)
+                          .sort((a: any, b: any) => a.position - b.position)
                           .map((member: any) => (
                             <ListItem key={member.id} component="div">
                               <ListItemAvatar>
@@ -364,7 +365,7 @@ const Teams = () => {
                               </ListItemAvatar>
                               <ListItemText
                                 primary={member.players?.name || 'Unknown Player'}
-                                secondary={`Rank: ${member.rank} | Index: ${member.players?.index || 'N/A'}`}
+                                secondary={`Position: ${member.position} | Index: ${member.players?.index || 'N/A'}`}
                               />
                               {member.player_id === playerData?.id && (
                                 <Chip label="You" color="primary" size="small" />
@@ -429,7 +430,7 @@ const Teams = () => {
                       </Typography>
                       <List>
                         {selectedTeam.team_players && selectedTeam.team_players
-                          .sort((a: any, b: any) => (a.rank || 999) - (b.rank || 999))
+                          .sort((a: any, b: any) => (a.position || 999) - (b.position || 999))
                           .map((member: any) => (
                             <ListItem key={member.id}>
                               <ListItemAvatar>
@@ -439,7 +440,7 @@ const Teams = () => {
                               </ListItemAvatar>
                               <ListItemText 
                                 primary={member.players?.name || 'Unknown Player'}
-                                secondary={`Rank: ${member.rank || 'N/A'} | Index: ${member.players?.index || 'N/A'}`}
+                                secondary={`Position: ${member.position || 'N/A'} | Index: ${member.players?.index || 'N/A'}`}
                               />
                               {member.player_id === playerData?.id && (
                                 <Chip label="You" color="primary" size="small" />
@@ -480,7 +481,7 @@ const Teams = () => {
                         <CardContent>
                           <List dense>
                             {team.team_players && team.team_players
-                              .sort((a: any, b: any) => (a.rank || 999) - (b.rank || 999))
+                              .sort((a: any, b: any) => (a.position || 999) - (b.position || 999))
                               .map((member: any) => (
                                 <ListItem key={member.id}>
                                   <ListItemAvatar>
@@ -490,7 +491,7 @@ const Teams = () => {
                                   </ListItemAvatar>
                                   <ListItemText
                                     primary={member.players?.name || 'Unknown Player'}
-                                    secondary={`Rank: ${member.rank || 'N/A'} | Index: ${member.players?.index || 'N/A'}`}
+                                    secondary={`Position: ${member.position || 'N/A'} | Index: ${member.players?.index || 'N/A'}`}
                                   />
                                   {member.player_id === playerData?.id && (
                                     <Chip label="You" color="primary" size="small" />

@@ -21,6 +21,8 @@ export interface AuthService {
   signIn(email: string, password: string): Promise<AuthResult>;
   signInWithPassword(email: string, password: string): Promise<AuthResult>;
   signUp(email: string, password: string, playerData: Partial<Player>): Promise<AuthResult>;
+  resetPassword(email: string): Promise<{ error: Error | null }>;
+  updatePassword(newPassword: string): Promise<{ error: Error | null }>;
   signOut(): Promise<{ error: Error | null }>;
   getCurrentUser(): Promise<{ user: User | null; error: Error | null }>;
   getSession(): Promise<{ session: Session | null; error: Error | null }>;
@@ -99,7 +101,6 @@ export function createAuthService(supabase: SupabaseClient): AuthService {
           return { data: null, error: new Error(error.message) };
         }
 
-
         // Then create the player record in the database
         if (data.user) {
           const { error: playerError } = await supabase
@@ -170,38 +171,52 @@ export function createAuthService(supabase: SupabaseClient): AuthService {
       };
     },
 
-    async isAdmin(playerId: string): Promise<boolean> {
-      if (!playerId) return false;
+    async isAdmin(email: string): Promise<boolean> {
+      if (!email) return false;
       
       try {
         // First try with the standard query
-        try {
-          const { data, error: queryError } = await supabase
-            .from('admins')
-            .select('*')
-            .eq('player_id', playerId)
-            .maybeSingle();
-            
-          if (queryError) throw queryError;
-          return !!data;
-        } catch (queryError) {
-          console.log('Standard admin check failed, trying alternative approach...');
+        const { data, error: queryError } = await supabase
+          .from('admins')
+          .select('*')
+          .eq('email', email.toLowerCase().trim())
+          .maybeSingle();
           
-          // Fallback to a raw SQL query if the standard query fails
-          const { data, error: rpcError } = await supabase.rpc('is_player_admin', {
-            player_id: playerId
-          });
-          
-          if (rpcError) {
-            console.error('Error in admin check RPC:', rpcError);
-            return false;
-          }
-          
-          return !!data;
-        }
+        if (queryError) throw queryError;
+        if (data) return true;
+        
+        // Fallback to RPC if no admin found
+        const { data: isAdmin, error: rpcError } = await supabase.rpc('is_player_admin', {
+          player_email: email
+        });
+        
+        if (rpcError) throw rpcError;
+        return !!isAdmin;
       } catch (error) {
         console.error('Error checking admin status:', error);
         return false;
+      }
+    },
+    
+    async resetPassword(email: string) {
+      try {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/reset-password`,
+        });
+        return { error: error ? new Error(error.message) : null };
+      } catch (error) {
+        return { error: error instanceof Error ? error : new Error('Failed to send password reset email') };
+      }
+    },
+    
+    async updatePassword(newPassword: string) {
+      try {
+        const { error } = await supabase.auth.updateUser({
+          password: newPassword,
+        });
+        return { error: error ? new Error(error.message) : null };
+      } catch (error) {
+        return { error: error instanceof Error ? error : new Error('Failed to update password') };
       }
     },
   };

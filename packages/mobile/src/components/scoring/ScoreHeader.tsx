@@ -2,10 +2,11 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Card, Chip } from 'react-native-paper';
 import { logComponentRender } from '../../utils/debugLogger';
+import { PlayerScoringData } from '../../../../shared/src/types/player';
 
 interface Player {
   player_id: string;
-  player_name: string;
+  name: string;
   team_name: string;
   handicap: number;
   totalGross?: number;
@@ -32,12 +33,7 @@ export interface ScoreData {
 
 interface ScoreHeaderProps {
   matchId: string;
-  players: Array<{
-    player_id: string;
-    player_name: string;
-    team_name: string;
-    handicap: number;
-  }>;
+  players: PlayerScoringData[];
   ninePlayed: 'front' | 'back';
   currentHole: number;
   pointsData: PointsData | null;
@@ -64,7 +60,7 @@ const ScoreHeader: React.FC<ScoreHeaderProps> = ({
     <Card style={styles.headerCard}>
       <View style={styles.headerRow}>
         <Text style={styles.headerText}>
-          {ninePlayed === 'front' ? 'Front 9' : 'Back 9'} • Hole {currentHole}
+          {ninePlayed === 'front' ? 'Front 9' : 'Back 9'} • Hole {ninePlayed === 'front' ? currentHole : currentHole + 9}
         </Text>
         <Chip 
           mode="outlined" 
@@ -76,7 +72,7 @@ const ScoreHeader: React.FC<ScoreHeaderProps> = ({
 
       <View style={styles.playerRow}>
         <View style={styles.playerColumn}>
-          <Text style={styles.playerName}>{players[0].player_name}</Text>
+          <Text style={styles.playerName}>{players[0].name}</Text>
           <Text style={styles.handicap}>Handicap: {players[0].handicap}</Text>
           {pointsData && (
             <View style={styles.scoreRow}>
@@ -101,7 +97,7 @@ const ScoreHeader: React.FC<ScoreHeaderProps> = ({
         </View>
 
         <View style={styles.playerColumn}>
-          <Text style={styles.playerName}>{players[1].player_name}</Text>
+          <Text style={styles.playerName}>{players[1].name}</Text>
           <Text style={styles.handicap}>Handicap: {players[1].handicap}</Text>
           {pointsData && (
             <View style={styles.scoreRow}>

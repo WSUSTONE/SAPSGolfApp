@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Typography,
@@ -16,8 +16,7 @@ import {
   Select,
   MenuItem,
   TextField,
-  InputAdornment,
-  IconButton
+  InputAdornment
 } from '@mui/material';
 import {
   Event as EventIcon,
@@ -26,12 +25,12 @@ import {
   Place as PlaceIcon,
   EmojiEvents as TrophyIcon
 } from '@mui/icons-material';
-import { supabase } from '../utils/supabaseClient';
-import { useAuth } from '../contexts/AuthContext';
+import { AdminService } from '@saps-golf/shared/services/adminService';
 import { Tournament, ScoringTypeLabels } from '@saps-golf/shared';
+import { createSupabaseClient } from '../../../shared/src/services/supabase'; // Corrected path
 
 const Tournaments = () => {
-  const { user } = useAuth();
+  const supabase = createSupabaseClient({ supabaseUrl: process.env.REACT_APP_SUPABASE_URL!, supabaseAnonKey: process.env.REACT_APP_SUPABASE_ANON_KEY! }); // Add Supabase client
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
@@ -43,15 +42,17 @@ const Tournaments = () => {
     const fetchTournaments = async () => {
       try {
         setLoading(true);
-        const { data, error } = await supabase
-          .from('tournaments')
-          .select('*')
-          .order('start_date', { ascending: false });
+        const adminService = new AdminService(supabase);
+        const result = await adminService.getTournaments();
 
-        if (error) throw error;
-
-        setTournaments(data || []);
-        setFilteredTournaments(data || []);
+        if (result.success && result.data) {
+          // Explicitly cast to the imported Tournament type
+          const tournamentsData = result.data as Tournament[];
+          setTournaments(tournamentsData);
+          setFilteredTournaments(tournamentsData);
+        } else {
+          throw result.error || new Error('Failed to fetch tournaments.');
+        }
       } catch (error) {
         console.error('Error fetching tournaments:', error);
       } finally {

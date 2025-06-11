@@ -26,13 +26,14 @@ import {
   DateRange as DateIcon,
   Place as PlaceIcon
 } from '@mui/icons-material';
-import { supabase } from '../utils/supabaseClient';
 import { useAuth } from '../contexts/AuthContext';
+import { createSupabaseClient } from '../../../shared/src/services/supabase'; // Corrected path
 import { 
-  Tournament, 
-  TournamentPlayer, 
-  TournamentTeam, 
-  TournamentRound,
+  AdminService,
+  Tournament as SharedTournament, 
+  TournamentPlayer as SharedTournamentPlayer, 
+  TournamentTeam as SharedTournamentTeam, 
+  TournamentRound as SharedTournamentRound,
   ScoringTypeLabels
 } from '@saps-golf/shared';
 
@@ -63,43 +64,38 @@ function TabPanel(props: TabPanelProps) {
 }
 
 const TournamentDetails = () => {
+  const supabase = createSupabaseClient({ supabaseUrl: process.env.REACT_APP_SUPABASE_URL!, supabaseAnonKey: process.env.REACT_APP_SUPABASE_ANON_KEY! }); // Add Supabase client
+  const adminService = new AdminService(supabase);
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
-  const [tournament, setTournament] = useState<Tournament | null>(null);
-  const [players, setPlayers] = useState<TournamentPlayer[]>([]);
-  const [teams, setTeams] = useState<TournamentTeam[]>([]);
-  const [rounds, setRounds] = useState<TournamentRound[]>([]);
+  const [tournament, setTournament] = useState<SharedTournament | null>(null);
+  const [players, setPlayers] = useState<SharedTournamentPlayer[]>([]);
+  const [teams, setTeams] = useState<SharedTournamentTeam[]>([]);
+  const [rounds, setRounds] = useState<SharedTournamentRound[]>([]);
   const [tabValue, setTabValue] = useState(0);
   const [isAdmin, setIsAdmin] = useState(false);
 
-  const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
+  const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
   };
 
   // Check if user is an admin
   useEffect(() => {
     const checkIfAdmin = async () => {
-      if (user) {
-        // Check if the player is in the admins table
-        const { data, error } = await supabase
-          .from('admins')
-          .select('id')
-          .eq('player_id', user.id)
-          .single();
-        
-        // PGRST116 is "Not found" error - don't log this as an error
-        if (error && error.code !== 'PGRST116') {
-          console.error('Error checking admin status:', error);
+      if (user && user.id) {
+        const result = await adminService.isPlayerAdmin(user.id);
+        if (result.success) {
+          setIsAdmin(result.data || false);
+        } else {
+          console.error('Error checking admin status:', result.error);
+          setIsAdmin(false);
         }
-        
-        // User is admin if a record was found
-        setIsAdmin(!!data);
       }
     };
     
     checkIfAdmin();
-  }, [user]);
+  }, [user, adminService]);
 
   // Fetch tournament data
   useEffect(() => {
@@ -109,54 +105,40 @@ const TournamentDetails = () => {
       setLoading(true);
       try {
         // Get tournament details
-        const { data: tournamentData, error: tournamentError } = await supabase
-          .from('tournaments')
-          .select(`
-            *,
-            seasons:season_id (name),
-            courses:course_id (name, city, state, country)
-          `)
-          .eq('id', id)
-          .single();
-        
-        if (tournamentError) throw tournamentError;
-        setTournament(tournamentData);
+        const tournamentResult = await adminService.getTournamentById(id);
+        if (tournamentResult.success && tournamentResult.data) {
+          setTournament(tournamentResult.data);
 
-        // Get tournament players
-        const { data: playersData, error: playersError } = await supabase
-          .from('tournament_players')
-          .select(`
-            *,
-            player:player_id (id, name, index)
-          `)
-          .eq('tournament_id', id)
-          .order('position', { ascending: true });
-        
-        if (playersError) throw playersError;
-        setPlayers(playersData || []);
+          // Get tournament players
+          const playersResult = await adminService.getTournamentPlayers(id);
+          if (playersResult.success) {
+            setPlayers(playersResult.data || []);
+          } else {
+            console.error('Error fetching tournament players:', playersResult.error);
+          }
 
-        // Get tournament teams if this is a team tournament
-        if (tournamentData.scoring_type !== 'net' && tournamentData.scoring_type !== 'gross') {
-          const { data: teamsData, error: teamsError } = await supabase
-            .from('tournament_teams')
-            .select('*')
-            .eq('tournament_id', id)
-            .order('position', { ascending: true });
-          
-          if (teamsError) throw teamsError;
-          setTeams(teamsData || []);
+          // Get tournament teams if this is a team tournament
+          if (tournamentResult.data.scoring_type !== 'net' && tournamentResult.data.scoring_type !== 'gross') {
+            const teamsResult = await adminService.getTournamentTeams(id);
+            if (teamsResult.success) {
+              setTeams(teamsResult.data || []);
+            } else {
+              console.error('Error fetching tournament teams:', teamsResult.error);
+            }
+          }
+
+          // Get tournament rounds
+          const roundsResult = await adminService.getTournamentRounds(id);
+          if (roundsResult.success) {
+            setRounds(roundsResult.data || []);
+          } else {
+            console.error('Error fetching tournament rounds:', roundsResult.error);
+          }
+
+        } else {
+          console.error('Error fetching tournament details:', tournamentResult.error);
+          setTournament(null);
         }
-
-        // Get tournament rounds
-        const { data: roundsData, error: roundsError } = await supabase
-          .from('tournament_rounds')
-          .select('*')
-          .eq('tournament_id', id)
-          .order('round_number', { ascending: true });
-        
-        if (roundsError) throw roundsError;
-        setRounds(roundsData || []);
-
       } catch (error) {
         console.error('Error fetching tournament data:', error);
       } finally {
@@ -165,7 +147,7 @@ const TournamentDetails = () => {
     };
 
     fetchTournamentData();
-  }, [id]);
+  }, [id, adminService]);
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString(undefined, {
@@ -175,7 +157,7 @@ const TournamentDetails = () => {
     });
   };
 
-  const getStatusChipColor = (status: Tournament['status']) => {
+  const getStatusChipColor = (status: SharedTournament['status']) => {
     switch (status) {
       case 'scheduled':
         return 'info';
@@ -188,7 +170,7 @@ const TournamentDetails = () => {
     }
   };
 
-  const getStatusLabel = (status: Tournament['status']) => {
+  const getStatusLabel = (status: SharedTournament['status']) => {
     switch (status) {
       case 'scheduled':
         return 'Scheduled';
@@ -237,7 +219,7 @@ const TournamentDetails = () => {
             />
           </Typography>
           <Typography variant="subtitle1" color="text.secondary" sx={{ mt: 0.5 }}>
-            {tournament.seasons?.name}
+            {tournament.season?.name}
           </Typography>
         </Box>
         {isAdmin && (
@@ -273,12 +255,12 @@ const TournamentDetails = () => {
               </Box>
             </Box>
             
-            {tournament.courses && (
+            {tournament.course && (
               <Box sx={{ display: 'flex', alignItems: 'center' }}>
                 <PlaceIcon sx={{ mr: 1, color: 'primary.main' }} />
                 <Box>
                   <Typography variant="body2" color="text.secondary">Course</Typography>
-                  <Typography variant="body1">{tournament.courses.name}</Typography>
+                  <Typography variant="body1">{tournament.course.name}</Typography>
                 </Box>
               </Box>
             )}
@@ -633,7 +615,7 @@ const TournamentDetails = () => {
                   {rounds.map((round) => (
                     <TableRow key={round.id} hover>
                       <TableCell>Round {round.round_number}</TableCell>
-                      <TableCell>{formatDate(round.date)}</TableCell>
+                      <TableCell>{round.date && formatDate(round.date)}</TableCell>
                       <TableCell>
                         <Chip
                           label={getStatusLabel(round.status)}
@@ -646,7 +628,7 @@ const TournamentDetails = () => {
                           size="small"
                           variant="outlined"
                           component={Link}
-                          to={`/tournaments/${tournament.id}/rounds/${round.id}`}
+                          to={`/tournaments/${tournament!.id}/rounds/${round.id}`}
                           disabled={round.status === 'scheduled'}
                         >
                           View Scores

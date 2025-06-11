@@ -15,10 +15,10 @@ export interface Team {
   season_id: string;
   
   /** Total points accumulated by the team in the current season */
-  total_points: number;
+  total_points?: number;
   
   /** Current rank of the team in the standings */
-  rank: number;
+  rank?: number;
   
   /** URL or path to the team's logo/image */
   logo_url?: string;
@@ -27,10 +27,10 @@ export interface Team {
   description?: string;
   
   /** Timestamp when the record was created */
-  created_at: string;
+  created_at?: string;
   
   /** Timestamp when the record was last updated */
-  updated_at: string;
+  updated_at?: string;
 }
 
 /**
@@ -46,8 +46,8 @@ export interface TeamMember {
   /** ID of the player */
   player_id: string;
   
-  /** Player's rank within the team (1-6) */
-  rank: number;
+  /** Player's position within the team (1-6) */
+  position: number;
   
   /** Whether this player is currently active on the team */
   is_active: boolean;
@@ -71,6 +71,8 @@ export interface TeamMember {
 /**
  * Represents a match between two teams
  */
+import { Course } from './course';
+
 export interface TeamMatch {
   /** Unique identifier for the team match */
   id: string;
@@ -91,31 +93,34 @@ export interface TeamMatch {
   tee_time: string;
   
   /** Course where the match is being played */
-  course: string;
+  course: string; // Name of the course
+  course_id: string; // ID of the course
   
   /** Total points earned by the home team */
-  home_team_score: number;
+  home_team_score?: number | null;
   
   /** Total points earned by the away team */
-  away_team_score: number;
+  away_team_score?: number | null;
   
   /** Status of the match */
   status: MatchStatus;
+  week_number: number;
   
   /** Optional notes about the match */
   notes?: string;
   
   /** Timestamp when the record was created */
-  created_at: string;
+  created_at?: string;
   
   /** Timestamp when the record was last updated */
-  updated_at: string;
+  updated_at?: string;
   
   /** Home team details (joined from teams table) */
   home_team?: Team;
   
   /** Away team details (joined from teams table) */
   away_team?: Team;
+  course_details?: Course; // Optional: for full course object if joined
 }
 
 /**
@@ -142,24 +147,21 @@ export interface Season {
   
   /** Timestamp when the record was created */
   created_at: string;
-  
-  /** Timestamp when the record was last updated */
-  updated_at: string;
 }
 
 /**
  * Extended team information with player members
  */
 export interface TeamWithPlayers extends Team {
-  /** List of team members with their details */
+  team_players?: Array<{
+    id: string;
+    player_id: string;
+    position: number;
+    players: Pick<Player, 'id' | 'name' | 'index'>;
+  }>;
   members: Array<TeamMember & { player: Player }>;
-  
-  /** Current season details */
+  player: Player;
   season?: Season;
-  
-  /** Upcoming matches for the team */
   upcoming_matches?: TeamMatch[];
-  
-  /** Match history for the team */
   match_history?: TeamMatch[];
 }

@@ -67,7 +67,7 @@ export default function DashboardScreen() {
       // Fetch all other data in parallel
       const [stats, match, rounds] = await Promise.all([
         dashboardService.getPlayerLeaderboardStats(playerId),
-        teamInfo?.team_id ? dashboardService.getNextUpcomingMatchByTeam(teamInfo.team_id) : Promise.resolve(null),
+        teamInfo?.team_id ? dashboardService.getNextUpcomingMatchByTeam(teamInfo.team_id, playerData.id, teamInfo.player_position) : Promise.resolve(null),
         dashboardService.getRecentRounds(playerId)
       ]);
 
@@ -168,10 +168,10 @@ export default function DashboardScreen() {
                   <Text variant="bodyMedium">{playerTeamInfo.season_name}</Text>
                 </View>
               ) : null}
-              {playerTeamInfo.player_rank ? (
+              {playerTeamInfo.player_position ? (
                 <View style={{ flex: 1, marginBottom: 8 }}>
-                  <Text variant="labelSmall" style={{ color: '#888' }}>Player Rank</Text>
-                  <Text variant="bodyMedium">#{playerTeamInfo.player_rank}</Text>
+                  <Text variant="labelSmall" style={{ color: '#888' }}>Player Position</Text>
+                  <Text variant="bodyMedium">#{playerTeamInfo.player_position}</Text>
                 </View>
               ) : null}
             </View>
@@ -271,7 +271,7 @@ export default function DashboardScreen() {
                 <MaterialCommunityIcons name="calendar-blank" size={48} color={theme.colors.outlineVariant} />
                 <View style={styles.matchText}>
                   <Text variant="bodyMedium">{nextMatch.date}</Text>
-                  <Text variant="bodySmall" style={{ color: theme.colors.outline }}>{nextMatch.course}</Text>
+                  <Text variant="bodySmall" style={{ color: theme.colors.outline }}>{nextMatch.course_name }</Text>
                   <Text variant="bodySmall" style={{ color: theme.colors.outline }}>Tee Time: {nextMatch.tee_time}</Text>
                   <Text variant="bodySmall" style={{ color: theme.colors.outline }}>Team: {playerTeamInfo?.team_name}</Text>
                 </View>

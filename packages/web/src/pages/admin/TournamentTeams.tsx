@@ -44,7 +44,7 @@ import {
   Person as PersonIcon,
   ArrowBack as ArrowBackIcon
 } from '@mui/icons-material';
-import { supabase } from '../../utils/supabaseClient';
+import { useSupabase } from '../../contexts/SupabaseContext';
 import { 
   Tournament, 
   TournamentTeam, 
@@ -87,6 +87,8 @@ const TournamentTeams = () => {
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [deleteTeamDialogOpen, setDeleteTeamDialogOpen] = useState(false);
   const [teamToDelete, setTeamToDelete] = useState<TournamentTeam | null>(null);
+
+  const supabase = useSupabase();
 
   useEffect(() => {
     if (!id) return;

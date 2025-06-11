@@ -55,3 +55,15 @@ To watch for changes during development:
 cd packages/shared
 yarn watch
 ```
+
+
+## handy sql functions:
+
+-- Example: Populating a match where positions 1, 2, 3 play the front nine
+SELECT populate_player_matches('match-uuid-here', ARRAY[1, 2, 3]);
+
+-- Example: Week 1-2 logic (positions 1-3 front, 4-6 back)
+SELECT populate_player_matches('match-uuid-here', ARRAY[1, 2, 3]);
+
+-- Example: Week 3-4 logic (positions 4-6 front, 1-3 back)
+SELECT populate_player_matches('match-uuid-here', ARRAY[4, 5, 6]);

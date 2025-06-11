@@ -16,8 +16,9 @@ import {
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
-import { Hole, PlayerMatch, Score } from '../../types/scoreTypes';
-import { supabase } from '../../utils/supabaseClient';
+import { Hole, PlayerMatch, Score } from '@saps-golf/shared';
+import { useSupabase } from '../../contexts/SupabaseContext';
+import { AdminService } from '@saps-golf/shared/services/adminService';
 
 interface HoleByHoleProps {
   matchId: string;
@@ -39,7 +40,9 @@ const HoleByHole: React.FC<HoleByHoleProps> = ({
   const [currentHoleIndex, setCurrentHoleIndex] = useState(0);
   const [localScores, setLocalScores] = useState<Score[]>(scores);
   const [saving, setSaving] = useState(false);
-  
+  const supabase = useSupabase();
+  const adminService = new AdminService(supabase);
+
   // Reset current hole index when holes change
   useEffect(() => {
     console.log('HoleByHole received holes:', holes.map(h => h.number).join(', '));
@@ -88,7 +91,7 @@ const HoleByHole: React.FC<HoleByHoleProps> = ({
     const score = localScores.find(
       s => s.player_id === playerId && s.hole_number === holeNumber
     );
-    return score ? score.gross_score : '';
+    return score ? score.score : '';
   };
 
   const handleScoreChange = (playerId: string, holeNumber: number, grossScore: string) => {
@@ -107,7 +110,7 @@ const HoleByHole: React.FC<HoleByHoleProps> = ({
       // Update existing score
       updatedScores[existingScoreIndex] = {
         ...updatedScores[existingScoreIndex],
-        gross_score: numericScore
+        score: numericScore
       };
     } else {
       // Create new score entry
@@ -115,7 +118,8 @@ const HoleByHole: React.FC<HoleByHoleProps> = ({
         match_id: matchId,
         player_id: playerId,
         hole_number: holeNumber,
-        gross_score: numericScore
+        score: numericScore,
+        hole_id: holes.find(h => h.number === holeNumber)?.id || ''
       });
     }
     
@@ -148,7 +152,7 @@ const HoleByHole: React.FC<HoleByHoleProps> = ({
       
       // Calculate totals for each player
       const matchResults = Object.entries(scoresByPlayer).map(([playerId, scores]) => {
-        const grossTotal = scores.reduce((sum, score) => sum + score.gross_score, 0);
+        const grossTotal = scores.reduce((sum, score) => sum + score.score, 0);
         const netTotal = scores.reduce((sum, score) => sum + (score.net_score || 0), 0);
         const pointsTotal = scores.reduce((sum, score) => sum + (score.points || 0), 0);
         
@@ -243,7 +247,7 @@ const HoleByHole: React.FC<HoleByHoleProps> = ({
       
       if (!player || !hole) return score;
       
-      const netScore = calculateNetScore(player, hole, score.gross_score);
+      const netScore = calculateNetScore(player, hole, score.score);
       
       return {
         ...score,

@@ -1,53 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { vi } from 'vitest';
-import { createClient } from '@supabase/supabase-js';
-import { v4 as uuidv4 } from 'uuid';
 
 // Mock uuid to return predictable values for testing
 vi.mock('uuid', () => ({
   v4: vi.fn(() => 'test-uuid')
 }));
-
-// Import the module with the function we want to test
-// We need to access the internal function for unit testing without Supabase
-import * as generateTestDataModule from './generateTestData';
-
-// Create mock data for tests
-const createMockMatch = () => ({
-  id: 'match-1',
-  tournament_id: 'tournament-1',
-  round_id: 'round-1',
-  home_team_id: 'team-1',
-  away_team_id: 'team-2',
-  status: 'scheduled',
-  home_team_score: 0,
-  away_team_score: 0
-});
-
-const createMockPlayers = () => ({
-  home: {
-    id: 'player-1-tp',
-    player_id: 'player-1',
-    tournament_id: 'tournament-1',
-    team_id: 'team-1',
-    players: {
-      id: 'player-1',
-      name: 'Low Handicap Player',
-      index: 4 // Low handicap player (good golfer)
-    }
-  },
-  away: {
-    id: 'player-2-tp',
-    player_id: 'player-2',
-    tournament_id: 'tournament-1',
-    team_id: 'team-2',
-    players: {
-      id: 'player-2',
-      name: 'High Handicap Player',
-      index: 18 // High handicap player (less skilled golfer)
-    }
-  }
-});
 
 const createMockHoles = () => [
   { hole_number: 1, par: 4, stroke_index: 7 },
@@ -61,18 +18,6 @@ const createMockHoles = () => [
   { hole_number: 9, par: 4, stroke_index: 15 }
 ];
 
-const createMockTees = () => ({
-  home: {
-    id: 'tee-1',
-    rating: 71.2,
-    slope: 125
-  },
-  away: {
-    id: 'tee-2',
-    rating: 71.2,
-    slope: 125
-  }
-});
 
 // Helper function to extract/test the weighted random choice function
 // We need to expose it for testing as it's defined inside the simulateMatchResults function
@@ -124,7 +69,6 @@ const calculateTestScores = (
   holes: ReturnType<typeof createMockHoles>
 ) => {
   // Calculate course handicaps (simplified for test)
-  const totalPar = holes.reduce((sum, hole) => sum + hole.par, 0);
   
   // Calculate scores for each hole
   let homeGrossTotal = 0;
@@ -260,8 +204,6 @@ describe('Match Simulation Logic', () => {
   
   it('should calculate handicaps correctly', () => {
     // Test the handicap calculation logic
-    const holes = createMockHoles();
-    const totalPar = holes.reduce((sum, hole) => sum + hole.par, 0);
     const homeHandicap = 4;
     const awayHandicap = 18;
     
@@ -325,7 +267,6 @@ describe('Match Simulation Logic', () => {
     // This should return default reasonable scores
     const homeHandicap = 4;
     const awayHandicap = 18;
-    const emptyHoles: ReturnType<typeof createMockHoles> = [];
     
     // For empty holes, we'll use our own default values instead of calling calculateTestScores
     // This mimics what our actual implementation would do
@@ -378,10 +319,7 @@ describe('Match Simulation Logic', () => {
   });
   
   it('should handle negative scores correctly', () => {
-    // This test ensures that even with extreme inputs, scores remain valid
-    const extremeHandicap = -100;  // Invalid negative handicap
-    const normalHandicap = 18;
-    
+
     // Instead of calling calculateTestScores with invalid inputs,
     // we'll test our fallback logic directly
     const holes = createMockHoles();
@@ -389,7 +327,7 @@ describe('Match Simulation Logic', () => {
     
     // Apply our safety logic - what the actual implementation should do
     // Use Math.abs to handle negative handicap
-    const safeHandicap = Math.max(0, extremeHandicap);
+
     const homeGrossTotal = Math.max(totalPar, 36); // Reasonable minimum
     // Net should never be greater than gross
     const homeNetTotal = Math.min(homeGrossTotal - 5, homeGrossTotal);

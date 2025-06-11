@@ -8,29 +8,44 @@ import TextField from '@mui/material/TextField';
 import Grid from '@mui/material/Grid';
 import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
-import Divider from '@mui/material/Divider';
+// import Divider from '@mui/material/Divider'; // Unused for now
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import CardActions from '@mui/material/CardActions';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
-import InputAdornment from '@mui/material/InputAdornment';
-import IconButton from '@mui/material/IconButton';
+import List from '@mui/material/List';
+import ListItem from '@mui/material/ListItem';
+import ListItemText from '@mui/material/ListItemText';
+// import InputAdornment from '@mui/material/InputAdornment'; // Unused for now
 import {
   ArrowBack as ArrowBackIcon,
   Save as SaveIcon,
   Search as SearchIcon,
-  Add as AddIcon,
-  Place as PlaceIcon,
-  GolfCourse as GolfCourseIcon
+  Add as AddIcon
+  // Place as PlaceIcon, // Unused for now
+  // GolfCourse as GolfCourseIcon // Unused for now
 } from '@mui/icons-material';
-import { supabase } from '../../utils/supabaseClient';
-import { searchCourses } from '../../api/golfCourseApi';
-
+import { useSupabase } from '../../contexts/SupabaseContext';
 // Import shared types and repositories
-import { ApiCourse, ApiCourseResponse } from '@saps-golf/shared/types/api';
+import { ApiCourseResponse as ApiCourse } from '@saps-golf/shared/api/golfCourse';
 import { Course, Tee } from '@saps-golf/shared/types';
 import { ServiceFactory } from '@saps-golf/shared/services/serviceFactory';
+
+
+// Helper function to determine tee color from its name
+const getTeeColorFromName = (teeName: string): string => {
+  const lowerName = teeName.toLowerCase();
+  if (lowerName.includes('blue')) return 'blue';
+  if (lowerName.includes('white')) return 'white';
+  if (lowerName.includes('red')) return 'red';
+  if (lowerName.includes('gold')) return 'gold';
+  if (lowerName.includes('black')) return 'black';
+  if (lowerName.includes('green')) return 'green';
+  if (lowerName.includes('yellow')) return 'yellow';
+  // Add more common tee colors if needed
+  return 'grey'; // Default color
+};
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -76,28 +91,28 @@ const CourseForm = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const isNewCourse = !id;
-  
+  const supabase = useSupabase();
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [tabValue, setTabValue] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<ApiCourseResponse[]>([]);
+  const [searchResults, setSearchResults] = useState<ApiCourse[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
-  const [selectedApiCourse, setSelectedApiCourse] = useState<ApiCourse | null>(null);
+  // const [selectedApiCourse, setSelectedApiCourse] = useState<ApiCourse | null>(null); // This state is not used
+  const [tees, setTees] = useState<Tee[]>([]);
+  const [teesLoading, setTeesLoading] = useState<boolean>(false);
+  const [teeFormOpen, setTeeFormOpen] = useState(false);
+  const [currentTee, setCurrentTee] = useState<Partial<Tee> | null>(null);
   
   // Course state
-  const [course, setCourse] = useState({
+  const [course, setCourse] = useState<CourseFormState>({
     name: '',
     city: '',
     state: '',
-    country: '',
-    par: 72,
-    holes: 18,
-    rating: 0,
-    slope: 0,
-    yards: 0
+    country: ''
+    // par, holes, rating, slope, yards are tee-specific or standard
   });
 
   // Load course data if editing
@@ -105,10 +120,12 @@ const CourseForm = () => {
     if (id) {
       loadCourse(id);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   const loadCourse = async (courseId: string) => {
     setLoading(true);
+    setTeesLoading(true);
     setError(null);
 
     try {
@@ -122,21 +139,28 @@ const CourseForm = () => {
       }
       
       setCourse({
+        id: courseData.id, // Make sure to set the id when loading existing course
         name: courseData.name,
         city: courseData.location?.city || '',
         state: courseData.location?.state || '',
         country: courseData.location?.country || '',
-        par: 72, // Default values, replace with actual values if available
-        holes: 18,
-        rating: 0,
-        slope: 0,
-        yards: 0
+        phone: courseData.contact?.phone || '', // Assuming contact info might be part of CourseFormState
+        email: courseData.contact?.email || '',
+        website: courseData.contact?.website || '',
+        latitude: courseData.location?.latitude,
+        longitude: courseData.location?.longitude
       });
+
+      // Load tees for the course
+      const courseTees = await courseRepository.getCourseTees(courseId);
+      setTees(courseTees);
+
     } catch (err) {
       console.error('Error loading course:', err);
       setError('Failed to load course. Please try again.');
     } finally {
       setLoading(false);
+      setTeesLoading(false);
     }
   };
 
@@ -147,7 +171,9 @@ const CourseForm = () => {
     setError(null);
     
     try {
-      const results = await searchCourses(searchQuery);
+      const serviceFactory = ServiceFactory.create(supabase);
+      const courseRepository = serviceFactory.getCourseRepository();
+      const results = await courseRepository.searchApiCourses(searchQuery);
       setSearchResults(results);
       if (results.length === 0) {
         setError('No courses found. Try a different search term.');
@@ -162,7 +188,7 @@ const CourseForm = () => {
   };
 
   const handleSelectApiCourse = async (course: ApiCourse) => {
-    setSelectedApiCourse(course);
+    // setSelectedApiCourse(course); // This state is not used, the 'course' param is used directly
     setSaving(true);
     setError(null);
     
@@ -178,8 +204,8 @@ const CourseForm = () => {
           city: course.location?.city || '',
           state: course.location?.state || '',
           country: course.location?.country || 'USA',
-          latitude: course.location?.latitude || course.latitude,
-          longitude: course.location?.longitude || course.longitude,
+          latitude: course.location?.latitude || course.location?.latitude,
+          longitude: course.location?.longitude || course.location?.longitude,
         }
       };
       
@@ -194,6 +220,7 @@ const CourseForm = () => {
 
       // Step 2: Create tees for the course
       const teePromises = [];
+      let isFirstTee = true; // For setting default tee
 
       // Process male tees
       if (course.tees?.male) {
@@ -203,14 +230,15 @@ const CourseForm = () => {
             course_id: courseId,
             name: apiTee.tee_name,
             rating: apiTee.course_rating,
-            color: apiTee.tee_name,
+            color: getTeeColorFromName(apiTee.tee_name),
             slope: apiTee.slope_rating,
             yardage: apiTee.yardage || 0,
-            is_default: false,
+            is_default: isFirstTee,
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString()
           };
           teePromises.push(courseRepository.saveCourseTee(tee));
+          if (isFirstTee) isFirstTee = false;
         }
       }
 
@@ -222,21 +250,26 @@ const CourseForm = () => {
             course_id: courseId,
             name: apiTee.tee_name,
             rating: apiTee.course_rating, 
-            color: apiTee.tee_name,
+            color: getTeeColorFromName(apiTee.tee_name),
             slope: apiTee.slope_rating,
             yardage: apiTee.yardage || 0,
-            is_default: false,
+            is_default: isFirstTee,
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString()
           };
           teePromises.push(courseRepository.saveCourseTee(tee));
+          if (isFirstTee) isFirstTee = false;
         }
       }
       
       // Wait for all tee creation operations to complete
       await Promise.all(teePromises);
 
-      navigate(`/admin/courses/${courseId}`);
+      // Reload the course data into the form and navigate to the tees tab
+      await loadCourse(courseId);
+      setTabValue(1); // Navigate to Tees tab (index 1)
+      setSuccess(true); // Set success to true, message is in Alert component
+      navigate(`/admin/courses/${courseId}`, { replace: true }); // Update URL without adding to history
     } catch (err) {
       console.error('Error importing course:', err);
       setError(err instanceof Error ? err.message : 'An unknown error occurred');
@@ -245,9 +278,16 @@ const CourseForm = () => {
     }
   };
 
-  const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
+  const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
   };
+
+  const handleAddTeeClick = () => {
+    setCurrentTee({ course_id: id, name: '', color: '', rating: 0, slope: 0, yardage: 0, is_default: false });
+    setTeeFormOpen(true);
+  };
+
+  // TODO: Add handleEditTeeClick, handleTeeFormClose, handleTeeFormSave, handleTeeDelete
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setCourse(prev => ({
@@ -324,9 +364,13 @@ const CourseForm = () => {
             Back to Courses
           </Button>
         </Box>
+
+        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+        {success && <Alert severity="success" sx={{ mb: 2 }}>Course saved successfully!</Alert>}
         
         <Tabs value={tabValue} onChange={handleTabChange} aria-label="course form tabs">
           <Tab label="Basic Information" />
+          <Tab label="Tees" />
           <Tab label="Search Golf Course" />
         </Tabs>
         
@@ -387,10 +431,41 @@ const CourseForm = () => {
             </Grid>
           </form>
         </TabPanel>
-        
+
         <TabPanel value={tabValue} index={1}>
-          <Box sx={{ mb: 3 }}>
+          <Box sx={{ my: 2 }}>
+            <Button 
+              variant="contained" 
+              startIcon={<AddIcon />} 
+              onClick={handleAddTeeClick}
+              sx={{ mb: 2 }}
+            >
+              Add New Tee
+            </Button>
+            {teesLoading ? (
+              <CircularProgress />
+            ) : tees.length > 0 ? (
+              <List>
+                {tees.map((tee) => (
+                  <ListItem key={tee.id}>
+                    <ListItemText 
+                      primary={tee.name} 
+                      secondary={`Color: ${tee.color}, Rating: ${tee.rating}, Slope: ${tee.slope}, Yardage: ${tee.yardage}`}
+                    />
+                    {/* TODO: Add Edit and Delete buttons here */}
+                  </ListItem>
+                ))}
+              </List>
+            ) : (
+              <Typography>No tees added yet. Import from API or add manually.</Typography>
+            )}
+          </Box>
+        </TabPanel>
+        
+        <TabPanel value={tabValue} index={2}>
+          <Box sx={{ mt: 2 }}>
             <Typography variant="h6" gutterBottom>
+              Search External Golf Course API
               Search for a golf course to import
             </Typography>
             <Box sx={{ display: 'flex', mb: 2 }}>
