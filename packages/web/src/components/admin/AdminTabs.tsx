@@ -22,6 +22,7 @@ export const AdminTabs: React.FC<AdminTabsProps> = ({ tabValue, onTabChange }) =
         <Tab label="Rounds" />
         <Tab label="Messages" />
         <Tab label="Settings" />
+        <Tab label="Test Data" />
       </Tabs>
     </Box>
   );

@@ -117,6 +117,35 @@ export class AdminService {
   }
 
   /**
+   * Delete a season by ID.
+   * This should cascade delete related matches and scores but not players.
+   */
+  async deleteSeason(seasonId: string): Promise<AdminOperationResult<{ id: string }>> {
+    try {
+      // This assumes database policies (ON DELETE CASCADE) are set up for related tables like matches, scores, etc.
+      const { error } = await this.supabase
+        .from('seasons')
+        .delete()
+        .eq('id', seasonId);
+
+      if (error) throw error;
+
+      return {
+        data: { id: seasonId },
+        error: null,
+        success: true
+      };
+    } catch (error) {
+      console.error(`Error deleting season ${seasonId}:`, error);
+      return {
+        data: null,
+        error: error as PostgrestError | Error,
+        success: false
+      };
+    }
+  }
+
+  /**
    * Generates schedules for a given season by calling the 'generate_schedules' RPC function.
    *
    * @param season_id The ID of the season for which to generate schedules.

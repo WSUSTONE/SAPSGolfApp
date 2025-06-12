@@ -16,7 +16,7 @@ import CourseManagement from '../components/admin/modules/courses/CourseManageme
 import ScheduleManagement from '../components/admin/modules/schedule/ScheduleManagement';
 import PlayerManagement from '../components/admin/modules/players/PlayerManagement';
 import TeamManagement from '../components/admin/modules/teams/TeamManagement';
-import TestDataTools from '../components/admin/modules/tools/TestDataTools';
+import TestDataTools from '../components/admin/TestDataTools';
 
 const Admin = () => {
   // Define tabs configuration
@@ -47,7 +47,7 @@ const Admin = () => {
       component: <TeamManagement />
     },
     { 
-      label: 'Admin Tools', 
+      label: 'Test Data', 
       icon: <SettingsIcon />, 
       component: <TestDataTools />
     }
