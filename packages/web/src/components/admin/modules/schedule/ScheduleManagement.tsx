@@ -265,8 +265,9 @@ const ScheduleManagement: React.FC = () => {
                 matches.map((match) => (
                   <TableRow key={match.id}>
                     <TableCell>{match.week_number || 'N/A'}</TableCell>
-                    <TableCell>{formatDate(match.match_date)}</TableCell>
+                    <TableCell>{formatDate(match.date)}</TableCell>
                     <TableCell>{formatTime(match.tee_time)}</TableCell>
+                    <TableCell>{match.front_back_ind === 'front' ? 'Front Nine' : 'Back Nine'}</TableCell>
                     <TableCell>{match.home_team?.name || 'Unknown'}</TableCell>
                     <TableCell>{match.away_team?.name || 'BYE'}</TableCell>
                     <TableCell>{match.course_details?.name || 'TBD'}</TableCell>

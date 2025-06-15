@@ -42,6 +42,28 @@ The database consists of the following main tables:
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
 
+#### `tees`
+
+Stores information about different sets of tees on a golf course. Each tee set has its own slope and rating.
+
+| Column Name  | Data Type                | Nullable | Default             | Description                                      |
+|--------------|--------------------------|----------|---------------------|--------------------------------------------------|
+| id           | uuid                     | NO       | uuid_generate_v4()  | Primary key, unique identifier for the tee.      |
+| name         | text                     | NO       |                     | Name of the tee set (e.g., "Championship", "Men's", "Ladies"). |
+| color        | text                     | NO       |                     | Color associated with the tee set (e.g., "Blue", "White", "Red"). |
+| slope        | integer                  | NO       |                     | Slope rating for this set of tees.               |
+| rating       | numeric                  | NO       |                     | Course rating for this set of tees.              |
+| created_at   | timestamp with time zone | YES      | now()               | Timestamp of when the record was created.        |
+| updated_at   | timestamp with time zone | YES      | now()               | Timestamp of when the record was last updated.   |
+| course_id    | uuid                     | YES      |                     | Foreign key referencing the `courses(id)` table, linking the tee to a specific course. |
+
+Relationships:
+- Belongs to `courses` (via `course_id`).
+- Referenced by `player_matches` (via `tee_id`).
+- Referenced by `holes` (via `tee_id`).
+
+---
+
 ### course_data
 
 | Column | Type | Nullable | Default | Description |
@@ -67,14 +89,12 @@ The database consists of the following main tables:
 | home_team_id | uuid | NO | | Foreign key to teams.id |
 | away_team_id | uuid | NO | | Foreign key to teams.id |
 | course | text | NO | | Course name |
-| tee_time | text | YES | | Scheduled tee time |
 | status | text | NO | 'scheduled'::text | Match status |
 | week_number | integer | NO | | Week number in season |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
 | home_team_score | numeric | YES | 0 | Home team's total points |
 | away_team_score | numeric | YES | 0 | Away team's total points |
-| front_back_ind | text | YES | | Front/back nine indicator |
 | course_id | uuid | NO | | Foreign key to courses.id |
 
 ### player_matches
@@ -85,6 +105,7 @@ The database consists of the following main tables:
 | match_id | uuid | NO | | Foreign key to matches.id |
 | player_id | uuid | NO | | Foreign key to players.id |
 | opponent_id | uuid | NO | | Foreign key to players.id |
+| tee_time | text | YES | | Scheduled tee time |
 | points | numeric | NO | 0 | Points earned in match |
 | gross_score | integer | YES | | Gross score for 9 holes |
 | net_score | integer | YES | | Net score for 9 holes |
@@ -95,10 +116,31 @@ The database consists of the following main tables:
 | opponent_net_score | integer | YES | | Opponent's net score |
 | opponent_points | numeric | YES | | Opponent's points |
 | tee_id | uuid | YES | | Foreign key to tees.id |
-| team_id | uuid | YES | | Team ID for this player |
 | position | integer | YES | | Player's position within team |
 
-### player_season_statistics
+#### `scores`
+
+Stores the gross score for each player on each hole within a match.
+
+| Column Name  | Data Type                | Nullable | Default             | Description                                      |
+|--------------|--------------------------|----------|---------------------|--------------------------------------------------|
+| id           | uuid                     | NO       | uuid_generate_v4()  | Primary key, unique identifier for the score entry. |
+| match_id     | uuid                     | NO       |                     | Foreign key referencing `matches(id)`.           |
+| player_id    | uuid                     | NO       |                     | Foreign key referencing `players(id)` for the player who made the score. |
+| opponent_id  | uuid                     | NO       |                     | Foreign key referencing `players(id)` for the opponent in that specific hole pairing. |
+| hole_number  | integer                  | NO       |                     | The number of the hole (1-18).                   |
+| gross_score  | integer                  | NO       |                     | The player's gross score on this hole.           |
+| created_at   | timestamp with time zone | YES      | now()               | Timestamp of when the record was created.        |
+| updated_at   | timestamp with time zone | YES      | now()               | Timestamp of when the record was last updated.   |
+
+Relationships:
+- Belongs to `matches` (via `match_id`).
+- Belongs to `players` (via `player_id`).
+- Belongs to `players` (via `opponent_id`).
+
+---
+
+### player_season_statistics    
 
 | Column | Type | Nullable | Default | Description |
 |--------|------|----------|---------|-------------|
@@ -173,6 +215,33 @@ The database consists of the following main tables:
 | is_active | boolean | YES | false | Whether season is active |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 
+
+### tournament_teams
+
+| Column        | Type                      | Nullable | Default           | Description                               |
+|---------------|---------------------------|----------|-------------------|-------------------------------------------|
+| id            | uuid                      | NO       | gen_random_uuid() | Primary key                               |
+| tournament_id | uuid                      | NO       |                   | Foreign key to tournaments.id             |
+| team_id       | uuid                      | NO       |                   | Foreign key to teams.id                   |
+| name          | text                      | NO       |                   | Team name for the tournament              |
+| position      | integer                   | YES      |                   | Seed or rank in the tournament            |
+| total_score   | numeric                   | YES      | 0                 | Total score for the team in the tournament|
+| created_at    | timestamp with time zone  | YES      | now()             | Record creation timestamp                 |
+| updated_at    | timestamp with time zone  | YES      | now()             | Record update timestamp                   |
+
+### tournament_players
+
+| Column        | Type                      | Nullable | Default           | Description                               |
+|---------------|---------------------------|----------|-------------------|-------------------------------------------|
+| id            | uuid                      | NO       | gen_random_uuid() | Primary key                               |
+| tournament_id | uuid                      | NO       |                   | Foreign key to tournaments.id             |
+| team_id       | uuid                      | NO       |                   | Foreign key to teams.id                   |
+| player_id     | uuid                      | NO       |                   | Foreign key to players.id                 |
+| handicap      | integer                   | YES      |                   | Player's handicap for the tournament      |
+| position      | integer                   | YES      |                   | Player's position on the team             |
+| total_score   | numeric                   | YES      | 0                 | Player's total score in the tournament    |
+| created_at    | timestamp with time zone  | YES      | now()             | Record creation timestamp                 |
+| updated_at    | timestamp with time zone  | YES      | now()             | Record update timestamp                   |
 
 ### team_players
 
@@ -307,6 +376,12 @@ Refreshes only the leaderboard materialized view.
 ```sql
 SELECT refresh_leaderboard();
 ```
+
+### Tournament Functions
+
+#### get_tournament_teams_with_players(p_tournament_id UUID)
+
+Retrieves all teams for a given tournament, embedding the full team record and a list of all players on that team for the tournament.
 
 ### System/Utility Functions
 

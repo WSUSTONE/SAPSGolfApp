@@ -1,6 +1,7 @@
 import { SupabaseClient, PostgrestError } from '@supabase/supabase-js';
 import { Database } from '../types/supabase';
 import { Player, Team, Season, Course, PlayerMatch, TeamPlayer } from '../types'; // Removed Match to avoid conflict, kept TeamPlayer for other methods
+import { calculateNineHoleHandicapSlopeAndRating, getAllocatedDifferentialStrokes } from '../utils/scoreCalculations';
 
 // Helper Interfaces for simulateMatchResultsForSeason
 interface SimPlayer extends Player {
@@ -181,8 +182,8 @@ export class TestDataManagementService {
         .rpc('get_orphan_player_matches'); // Assuming this RPC exists
       if (rpcPmError) {
         console.warn('Could not fetch orphan player_matches (RPC might not exist or failed):', rpcPmError.message);
-      } else if (orphanPlayerMatches && orphanPlayerMatches.length > 0) {
-        const idsToDelete = orphanPlayerMatches.map((pm: any) => pm.id);
+      } else if (orphanPlayerMatches && (orphanPlayerMatches as any[]).length > 0) {
+        const idsToDelete = (orphanPlayerMatches as any[]).map((pm: any) => pm.id);
         const { count, error: deletePmError } = await this.supabase
           .from('player_matches')
           .delete()
@@ -197,8 +198,8 @@ export class TestDataManagementService {
         .rpc('get_orphan_scores'); // Assuming this RPC exists
       if (rpcScoresError) {
         console.warn('Could not fetch orphan scores (RPC might not exist or failed):', rpcScoresError.message);
-      } else if (orphanScores && orphanScores.length > 0) {
-        const idsToDelete = orphanScores.map((s: any) => s.id);
+      } else if (orphanScores && (orphanScores as any[]).length > 0) {
+        const idsToDelete = (orphanScores as any[]).map((s: any) => s.id);
         const { count, error: deleteScoresError } = await this.supabase
           .from('scores')
           .delete()
@@ -213,8 +214,8 @@ export class TestDataManagementService {
         .rpc('get_orphan_player_statistics'); // Assuming this RPC exists
       if (rpcPlayerStatsError) {
         console.warn('Could not fetch orphan player_statistics (RPC might not exist or failed):', rpcPlayerStatsError.message);
-      } else if (orphanPlayerStats && orphanPlayerStats.length > 0) {
-        const idsToDelete = orphanPlayerStats.map((ps: any) => ps.id);
+      } else if (orphanPlayerStats && (orphanPlayerStats as any[]).length > 0) {
+        const idsToDelete = (orphanPlayerStats as any[]).map((ps: any) => ps.id);
         const { count, error: deletePlayerStatsError } = await this.supabase
           .from('player_statistics_base')
           .delete()
@@ -229,8 +230,8 @@ export class TestDataManagementService {
         .rpc('get_orphan_team_statistics'); // Assuming this RPC exists
       if (rpcTeamStatsError) {
         console.warn('Could not fetch orphan team_statistics (RPC might not exist or failed):', rpcTeamStatsError.message);
-      } else if (orphanTeamStats && orphanTeamStats.length > 0) {
-        const idsToDelete = orphanTeamStats.map((ts: any) => ts.id);
+      } else if (orphanTeamStats && (orphanTeamStats as any[]).length > 0) {
+        const idsToDelete = (orphanTeamStats as any[]).map((ts: any) => ts.id);
         const { count, error: deleteTeamStatsError } = await this.supabase
           .from('team_statistics_base')
           .delete()
@@ -787,483 +788,315 @@ export class TestDataManagementService {
       };
     }
   }
-  
-  /**
-   * Generates a specified number of test golf courses with default tee configurations
-   * 
-   * @param count The number of test courses to generate
-   * @returns Operation result with the created courses
-   */
-  async generateTestCourses(count: number = 2): Promise<TestDataOperationResult<Course[]>> {
+
+  async simulateMatchWeekResultsForSeason(
+    seasonId: string,
+    weekNumber: number = 1
+  ): Promise<TestDataOperationResult<{ matchesSimulated: number; playerMatchesUpdated: number; scoresCreated: number }>> {
     try {
-      const courses: Course[] = [];
-      
-      // Sample course data with realistic values
-      const courseTemplates = [
-        {
-          name: 'Pine Valley Test Course',
-          slope_front: 133,
-          slope_back: 135,
-          rating_front: 36.1,
-          rating_back: 36.4,
-          par_front: 36,
-          par_back: 36,
-          tee_color: 'Blue',
-          hole_data: [
-            { hole_number: 1, par: 4, yardage: 410, stroke_index: 7 },
-            { hole_number: 2, par: 5, yardage: 535, stroke_index: 3 },
-            { hole_number: 3, par: 3, yardage: 180, stroke_index: 15 },
-            { hole_number: 4, par: 4, yardage: 430, stroke_index: 1 },
-            { hole_number: 5, par: 4, yardage: 390, stroke_index: 9 },
-            { hole_number: 6, par: 3, yardage: 210, stroke_index: 17 },
-            { hole_number: 7, par: 4, yardage: 415, stroke_index: 5 },
-            { hole_number: 8, par: 5, yardage: 550, stroke_index: 11 },
-            { hole_number: 9, par: 4, yardage: 425, stroke_index: 13 },
-            { hole_number: 10, par: 4, yardage: 405, stroke_index: 8 },
-            { hole_number: 11, par: 3, yardage: 175, stroke_index: 16 },
-            { hole_number: 12, par: 5, yardage: 545, stroke_index: 4 },
-            { hole_number: 13, par: 4, yardage: 440, stroke_index: 2 },
-            { hole_number: 14, par: 4, yardage: 395, stroke_index: 10 },
-            { hole_number: 15, par: 3, yardage: 200, stroke_index: 18 },
-            { hole_number: 16, par: 4, yardage: 420, stroke_index: 6 },
-            { hole_number: 17, par: 5, yardage: 560, stroke_index: 12 },
-            { hole_number: 18, par: 4, yardage: 430, stroke_index: 14 }
-          ]
-        },
-        {
-          name: 'Oakmont Test Course',
-          slope_front: 138,
-          slope_back: 140,
-          rating_front: 37.2,
-          rating_back: 37.5,
-          par_front: 36,
-          par_back: 36,
-          tee_color: 'White',
-          hole_data: [
-            { hole_number: 1, par: 4, yardage: 400, stroke_index: 8 },
-            { hole_number: 2, par: 4, yardage: 420, stroke_index: 4 },
-            { hole_number: 3, par: 3, yardage: 170, stroke_index: 16 },
-            { hole_number: 4, par: 5, yardage: 530, stroke_index: 2 },
-            { hole_number: 5, par: 4, yardage: 380, stroke_index: 10 },
-            { hole_number: 6, par: 4, yardage: 410, stroke_index: 6 },
-            { hole_number: 7, par: 3, yardage: 190, stroke_index: 18 },
-            { hole_number: 8, par: 4, yardage: 440, stroke_index: 12 },
-            { hole_number: 9, par: 5, yardage: 520, stroke_index: 14 },
-            { hole_number: 10, par: 4, yardage: 395, stroke_index: 9 },
-            { hole_number: 11, par: 4, yardage: 425, stroke_index: 5 },
-            { hole_number: 12, par: 3, yardage: 175, stroke_index: 17 },
-            { hole_number: 13, par: 5, yardage: 540, stroke_index: 3 },
-            { hole_number: 14, par: 4, yardage: 385, stroke_index: 11 },
-            { hole_number: 15, par: 4, yardage: 415, stroke_index: 7 },
-            { hole_number: 16, par: 3, yardage: 195, stroke_index: 1 },
-            { hole_number: 17, par: 4, yardage: 450, stroke_index: 13 },
-            { hole_number: 18, par: 5, yardage: 525, stroke_index: 15 }
-          ]
-        },
-        {
-          name: 'Pebble Beach Test Course',
-          slope_front: 136,
-          slope_back: 138,
-          rating_front: 36.8,
-          rating_back: 37.0,
-          par_front: 36,
-          par_back: 36,
-          tee_color: 'Gold',
-          hole_data: [
-            { hole_number: 1, par: 4, yardage: 380, stroke_index: 9 },
-            { hole_number: 2, par: 5, yardage: 510, stroke_index: 5 },
-            { hole_number: 3, par: 3, yardage: 160, stroke_index: 17 },
-            { hole_number: 4, par: 4, yardage: 400, stroke_index: 3 },
-            { hole_number: 5, par: 4, yardage: 370, stroke_index: 11 },
-            { hole_number: 6, par: 3, yardage: 180, stroke_index: 1 },
-            { hole_number: 7, par: 4, yardage: 390, stroke_index: 7 },
-            { hole_number: 8, par: 5, yardage: 525, stroke_index: 13 },
-            { hole_number: 9, par: 4, yardage: 410, stroke_index: 15 },
-            { hole_number: 10, par: 4, yardage: 375, stroke_index: 10 },
-            { hole_number: 11, par: 5, yardage: 515, stroke_index: 6 },
-            { hole_number: 12, par: 3, yardage: 165, stroke_index: 18 },
-            { hole_number: 13, par: 4, yardage: 405, stroke_index: 4 },
-            { hole_number: 14, par: 4, yardage: 365, stroke_index: 12 },
-            { hole_number: 15, par: 3, yardage: 185, stroke_index: 2 },
-            { hole_number: 16, par: 4, yardage: 395, stroke_index: 8 },
-            { hole_number: 17, par: 5, yardage: 530, stroke_index: 14 },
-            { hole_number: 18, par: 4, yardage: 415, stroke_index: 16 }
-          ]
-        }
-      ];
-      
-      // Create the specified number of courses
-      for (let i = 0; i < count; i++) {
-        // Select a template, cycling through available templates
-        const template = courseTemplates[i % courseTemplates.length];
-        
-        // Create a unique name by adding a number if we're creating more than the templates available
-        const courseName = count <= courseTemplates.length 
-          ? template.name 
-          : `${template.name} ${Math.floor(i / courseTemplates.length) + 1}`;
-        
-        // Insert the course
-        const { data: courseData, error: courseError } = await this.supabase
-          .from('courses')
-          .insert({
-            name: courseName,
-            slope_front: template.slope_front,
-            slope_back: template.slope_back,
-            rating_front: template.rating_front,
-            rating_back: template.rating_back,
-            par_front: template.par_front,
-            par_back: template.par_back,
-            tee_color: template.tee_color
-          })
-          .select('*')
-          .single();
-        
-        if (courseError) {
-          throw courseError;
-        }
-        
-        // Insert the hole data for this course
-        const { error: holeError } = await this.supabase
-          .from('course_data')
-          .insert(
-            template.hole_data.map(hole => ({
-              course_id: courseData.id,
-              hole_number: hole.hole_number,
-              par: hole.par,
-              yardage: hole.yardage,
-              stroke_index: hole.stroke_index
-            }))
-          );
-        
-        if (holeError) {
-          throw holeError;
-        }
-        
-        courses.push(courseData as Course);
+      let matchesSimulatedCount = 0;
+      let playerMatchesUpdatedCount = 0;
+      let scoresCreatedCount = 0;
+
+      // 1. Fetch all matches for the given season and week number
+      const { data: matchesData, error: matchesError } = await this.supabase
+        .from('matches')
+        .select('id, course_id, home_team_id, away_team_id')
+        .eq('season_id', seasonId)
+        .eq('week_number', weekNumber);
+
+      if (matchesError) throw matchesError;
+
+      if (!matchesData || matchesData.length === 0) {
+        return {
+          success: true,
+          message: `No matches found for season ${seasonId}, week ${weekNumber}. Nothing to simulate.`,
+          data: { matchesSimulated: 0, playerMatchesUpdated: 0, scoresCreated: 0 },
+          error: null,
+        };
       }
-      
+
+      const allScoresToInsert: any[] = [];
+      const allPlayerMatchUpdates: any[] = [];
+      const allMatchUpdates: any[] = [];
+
+      for (const match of matchesData) {
+        // 2. Fetch all player_matches for this match, including player and opponent details
+        const { data: playerMatchesData, error: pmError } = await this.supabase
+          .from('player_matches')
+          .select(`
+            id,
+            player_id,
+            opponent_id,
+            tee_id,
+            nine_played,
+            player:players!player_matches_player_id_fkey!inner (id, index, name),
+            opponent:players!player_matches_opponent_id_fkey!inner (id, index, name)
+          `)
+          .eq('match_id', match.id);
+
+        if (pmError) {
+          console.error(`Error fetching player_matches for match ${match.id}:`, pmError);
+          continue; // Skip this match
+        }
+
+        if (!playerMatchesData || playerMatchesData.length === 0) {
+          console.warn(`No player_matches found for match ${match.id}. Skipping.`);
+          continue;
+        }
+
+        // Fetch all team players for the two teams in this match to create a player -> team map
+        const { data: teamPlayersData, error: tpError } = await this.supabase
+          .from('team_players')
+          .select('player_id, team_id')
+          .in('team_id', [match.home_team_id, match.away_team_id]);
+
+        if (tpError) {
+          console.error(`Error fetching team_players for match ${match.id}:`, tpError);
+          continue;
+        }
+
+        const playerTeamMap = new Map((teamPlayersData || []).map(p => [p.player_id, p.team_id]));
+
+        const processedPlayerMatchIds = new Set<string>();
+        const teamScoresForMatch: { [teamId: string]: number[] } = {
+          [match.home_team_id]: [],
+          [match.away_team_id]: [],
+        };
+
+        for (const pm of playerMatchesData) {
+          if (processedPlayerMatchIds.has(pm.id)) continue;
+
+          const playerTeamId = playerTeamMap.get(pm.player_id);
+
+          // Ensure we have all the data needed for simulation
+          if (!pm.player || !pm.opponent || typeof pm.player.index !== 'number' || typeof pm.opponent.index !== 'number' || !pm.tee_id || !pm.nine_played || !playerTeamId) {
+            console.warn(`Skipping player_match ${pm.id} due to missing critical data (player, opponent, index, tee, nine, or team).`);
+            continue;
+          }
+
+          const player = pm.player as { id: string; index: number; name: string };
+          const opponent = pm.opponent as { id: string; index: number; name: string };
+
+          // 3. Fetch tee data (slope and rating)
+          const { data: teeData, error: teeError } = await this.supabase
+            .from('tees')
+            .select('slope, rating') // Using single slope/rating as per schema
+            .eq('id', pm.tee_id)
+            .single();
+
+          if (teeError || !teeData) {
+            console.error(`Error fetching tee data for tee_id ${pm.tee_id}:`, teeError);
+            continue;
+          }
+
+          // 4. Fetch hole data for the specific nine to calculate par and get stroke indexes
+          const startHole = pm.nine_played === 'front' ? 1 : 10;
+          const endHole = pm.nine_played === 'front' ? 9 : 18;
+
+          const { data: holesData, error: holesError } = await this.supabase
+            .from('course_data')
+            .select('par, hole_number, stroke_index')
+            .eq('course_id', match.course_id)
+            .gte('hole_number', startHole)
+            .lte('hole_number', endHole)
+            .order('hole_number');
+
+          if (holesError || !holesData || holesData.length !== 9) {
+            console.error(`Error fetching hole data for match ${match.id}, nine ${pm.nine_played}:`, holesError);
+            continue;
+          }
+
+          const ninePar = holesData.reduce((sum, hole) => sum + hole.par, 0);
+
+          const nineDetails = {
+            slope: teeData.slope,
+            rating: teeData.rating / 2, // Halving rating for 9 holes
+            par: ninePar,
+            startHole,
+            endHole,
+          };
+
+          if (nineDetails.slope === null || nineDetails.rating === null || nineDetails.par === null) {
+            console.warn(`Skipping player_match ${pm.id} due to missing slope/rating/par for ${pm.nine_played} nine on tee ${pm.tee_id}.`);
+            continue;
+          }
+
+          // 5. Calculate course handicap for each player
+          const playerHandicap = calculateNineHoleHandicapSlopeAndRating(player.index, nineDetails.rating, nineDetails.slope, nineDetails.par);
+          const opponentHandicap = calculateNineHoleHandicapSlopeAndRating(opponent.index, nineDetails.rating, nineDetails.slope, nineDetails.par);
+
+          // 6. Simulate scores for each hole on the nine
+          // Initialize totals for this player_match
+          const playerTotals = { gross: 0, net: 0, points: 0 };
+          const opponentTotals = { gross: 0, net: 0, points: 0 };
+
+          // Calculate differential handicap strokes for the match.
+          let playerStrokesMap: Map<number, number>;
+          let opponentStrokesMap: Map<number, number>;
+
+          const handicapDifference = playerHandicap - opponentHandicap;
+
+          if (handicapDifference > 0) {
+            // Player gets strokes
+            playerStrokesMap = getAllocatedDifferentialStrokes(Math.round(handicapDifference), holesData);
+            opponentStrokesMap = new Map<number, number>();
+          } else if (handicapDifference < 0) {
+            // Opponent gets strokes
+            opponentStrokesMap = getAllocatedDifferentialStrokes(Math.round(Math.abs(handicapDifference)), holesData);
+            playerStrokesMap = new Map<number, number>();
+          } else {
+            // No strokes given
+            playerStrokesMap = new Map<number, number>();
+            opponentStrokesMap = new Map<number, number>();
+          }
+          
+          for (const hole of holesData) {
+            // Simulate gross scores for the current hole
+            let playerGrossScoreForHole = this._simulateHoleScore(player.index, hole.par);
+            let opponentGrossScoreForHole = this._simulateHoleScore(opponent.index, hole.par);
+
+            // Calculate net scores for the hole
+            let playerNetScoreForHole = playerGrossScoreForHole - (playerStrokesMap.get(hole.hole_number) || 0);
+            let opponentNetScoreForHole = opponentGrossScoreForHole - (opponentStrokesMap.get(hole.hole_number) || 0);
+
+            // Apply Net Double Bogey cap
+            if (playerNetScoreForHole > hole.par + 2) {
+              playerNetScoreForHole = hole.par + 2;
+              playerGrossScoreForHole = playerNetScoreForHole + (playerStrokesMap.get(hole.hole_number) || 0);
+            }
+            if (opponentNetScoreForHole > hole.par + 2) {
+              opponentNetScoreForHole = hole.par + 2;
+              opponentGrossScoreForHole = opponentNetScoreForHole + (opponentStrokesMap.get(hole.hole_number) || 0);
+            }
+
+            // Accumulate gross and net scores for the nine
+            playerTotals.gross += playerGrossScoreForHole;
+            opponentTotals.gross += opponentGrossScoreForHole;
+            playerTotals.net += playerNetScoreForHole;
+            opponentTotals.net += opponentNetScoreForHole;
+
+            // Award hole points
+            if (playerNetScoreForHole < opponentNetScoreForHole) {
+              playerTotals.points += 1;
+            } else if (opponentNetScoreForHole < playerNetScoreForHole) {
+              opponentTotals.points += 1;
+            } else { // Tied hole
+              playerTotals.points += 0.5;
+              opponentTotals.points += 0.5;
+            }
+
+            // Add scores for both players for this hole to the batch insert array
+            allScoresToInsert.push(
+              { match_id: match.id, player_id: player.id, opponent_id: opponent.id, hole_number: hole.hole_number, gross_score: playerGrossScoreForHole },
+              { match_id: match.id, player_id: opponent.id, opponent_id: player.id, hole_number: hole.hole_number, gross_score: opponentGrossScoreForHole }
+            );
+          }
+
+          // Add overall match points (SAPS rules: 3 points for low net, total 12 points for the match including hole points)
+          if (playerTotals.net < opponentTotals.net) {
+            playerTotals.points += 3;
+          } else if (opponentTotals.net < playerTotals.net) {
+            opponentTotals.points += 3;
+          } else { // Tied net overall
+            playerTotals.points += 1.5;
+            opponentTotals.points += 1.5;
+          }
+
+          // Ensure total points for the match sum to 12
+          const currentTotalPoints = playerTotals.points + opponentTotals.points;
+          if (currentTotalPoints !== 12) {
+            console.warn(`Match ${match.id}, Player ${player.id} vs ${opponent.id}: Total points ${currentTotalPoints} is not 12. Adjusting opponent points to ${12 - playerTotals.points}. Player points: ${playerTotals.points}`);
+            opponentTotals.points = 12 - playerTotals.points;
+            if (opponentTotals.points < 0) opponentTotals.points = 0; // Ensure opponent points are not negative
+          }
+
+          // Find the reciprocal player_match record
+          const opponentPm = playerMatchesData.find(p => p.player_id === opponent.id && p.opponent_id === player.id);
+          
+          // 5. Prepare updates for both player_match records
+          allPlayerMatchUpdates.push({
+            id: pm.id,
+            points: playerTotals.points,
+            gross_score: playerTotals.gross,
+            net_score: playerTotals.net,
+            opponent_points: opponentTotals.points,
+            opponent_gross_score: opponentTotals.gross,
+            opponent_net_score: opponentTotals.net,
+          });
+          playerMatchesUpdatedCount++;
+          processedPlayerMatchIds.add(pm.id);
+
+          if (opponentPm) {
+            allPlayerMatchUpdates.push({
+              id: opponentPm.id,
+              points: opponentTotals.points,
+              gross_score: opponentTotals.gross,
+              net_score: opponentTotals.net,
+              opponent_points: playerTotals.points,
+              opponent_gross_score: playerTotals.gross,
+              opponent_net_score: playerTotals.net,
+            });
+            playerMatchesUpdatedCount++;
+            processedPlayerMatchIds.add(opponentPm.id);
+          }
+          
+          // Add player points to their respective teams for later calculation
+          const opponentTeamId = playerTeamMap.get(opponent.id);
+          if (playerTeamId && teamScoresForMatch[playerTeamId]) {
+            teamScoresForMatch[playerTeamId].push(playerTotals.points);
+          }
+          if (opponentTeamId && teamScoresForMatch[opponentTeamId]) {
+             teamScoresForMatch[opponentTeamId].push(opponentTotals.points);
+          }
+        }
+
+        // 6. Calculate and prepare match-level updates (team scores)
+        const homeTeamScore = (teamScoresForMatch[match.home_team_id] || []).sort((a, b) => b - a).slice(0, 4).reduce((sum, pts) => sum + pts, 0);
+        const awayTeamScore = (teamScoresForMatch[match.away_team_id] || []).sort((a, b) => b - a).slice(0, 4).reduce((sum, pts) => sum + pts, 0);
+
+        allMatchUpdates.push({
+          id: match.id,
+          home_team_score: homeTeamScore,
+          away_team_score: awayTeamScore,
+          status: 'completed',
+        });
+        matchesSimulatedCount++;
+      }
+
+      // 7. Execute all database operations in batches
+      if (allScoresToInsert.length > 0) {
+        const { error: scoresError } = await this.supabase.from('scores').insert(allScoresToInsert);
+        if (scoresError) throw new Error(`Failed to insert scores: ${scoresError.message}`);
+        scoresCreatedCount = allScoresToInsert.length;
+      }
+
+      if (allPlayerMatchUpdates.length > 0) {
+        const { error: pmUpdateError } = await this.supabase.from('player_matches').upsert(allPlayerMatchUpdates);
+        if (pmUpdateError) throw new Error(`Failed to update player_matches: ${pmUpdateError.message}`);
+      }
+
+      if (allMatchUpdates.length > 0) {
+        const { error: matchUpdateError } = await this.supabase.from('matches').upsert(allMatchUpdates);
+        if (matchUpdateError) throw new Error(`Failed to update matches: ${matchUpdateError.message}`);
+      }
+
       return {
         success: true,
-        data: courses,
+        message: `Successfully simulated ${matchesSimulatedCount} matches. Updated ${playerMatchesUpdatedCount} player matches and created ${scoresCreatedCount} score entries.`,
+        data: { matchesSimulated: matchesSimulatedCount, playerMatchesUpdated: playerMatchesUpdatedCount, scoresCreated: scoresCreatedCount },
         error: null,
-        message: `Successfully created ${courses.length} test courses`
       };
     } catch (error: any) {
-      console.error('Error generating test courses:', error);
+      console.error('Error simulating match results:', error);
       return {
         success: false,
         data: null,
         error: error,
-        message: `Failed to generate test courses: ${error.message || error}`
+        message: `Failed to simulate match results: ${error.message || error}`,
       };
     }
   }
-
-  async simulateMatchResultsForSeason(
-    seasonId: string,
-    numWeeksToSimulate: number = 1 // Default to simulating a week
-  ): Promise<TestDataOperationResult<{ matchesCreated: number; playerMatchesCreated: number }>> {
-    try {
-      interface SimPlayer {
-        id: string;
-        name: string;
-        index: number; // handicap
-        team_id: string;
-        position: number;
-      }
-
-      interface PlayerSelectResult {
-        id: string;
-        name: string;
-        index: number;
-      }
-
-      // 1. Fetch all teams for the season
-      const { data: teamsData, error: teamsError } = await this.supabase
-        .from('teams')
-        .select('id, name, season_id') // Ensure Team type matches schema
-        .eq('season_id', seasonId);
-
-      if (teamsError || !teamsData || teamsData.length === 0) {
-        return {
-          success: false,
-          message: `No teams found for season ${seasonId} or error fetching teams.`,
-          error: teamsError as PostgrestError | Error,
-          data: null,
-        };
-      }
-      const teams: Team[] = teamsData as Team[];
-      console.log(`Found ${teams.length} teams for season ${seasonId}.`);
-
-      // 2. Fetch players for these teams, including their handicap index and position
-      const teamIds = teams.map(t => t.id);
-      const { data: fetchedTeamPlayersRaw, error: teamPlayersError } = await this.supabase
-        .from('team_players')
-        .select(`
-          team_id,
-          position,
-          players (
-            id,
-            name,
-            index
-          )
-        `)
-        .in('team_id', teamIds);
-
-      if (teamPlayersError) {
-        return {
-          success: false,
-          message: 'Failed to fetch team players with their details.',
-          error: teamPlayersError as PostgrestError | Error,
-          data: null,
-        };
-      }
-
-      // Transform fetchedTeamPlayersRaw to the structure expected by playersByTeam reduce
-      // PlayerSelectResult is { id: string; name: string; index: number; }
-      const teamPlayersData = (fetchedTeamPlayersRaw || []).map((tp_raw: any) => {
-        // Based on TS error, tp_raw.players might be an array from the join.
-        const playersArrayFromJoin = tp_raw.players as PlayerSelectResult[] | null;
-        const playerRecord = (playersArrayFromJoin && playersArrayFromJoin.length > 0) ? playersArrayFromJoin[0] : null;
-        return {
-          team_id: tp_raw.team_id as string,
-          position: tp_raw.position as number,
-          players: playerRecord ? [playerRecord] : [] // Ensure 'players' is PlayerSelectResult[] or [] for the reduce logic
-        };
-      });
-      console.log(`Processed ${teamPlayersData.length} team player entries.`);
-
-    // 3. Organize players by team and position (existing logic)
-    const playersByTeam = teamPlayersData.reduce((
-      acc: Record<string, SimPlayer[]>,
-      tp: { team_id: string; position: number; players: PlayerSelectResult[] }
-    ) => {
-      if (!tp.players) return acc; 
-      const playersArray = tp.players as PlayerSelectResult[];
-      if (!playersArray || playersArray.length === 0) return acc; 
-      const playerData = playersArray[0]; 
-      const playerWithDetails: SimPlayer = {
-        id: playerData.id,
-        name: playerData.name,
-        index: playerData.index, 
-        team_id: tp.team_id,
-        position: tp.position,
-      } as SimPlayer;
-
-      if (!acc[tp.team_id]) {
-        acc[tp.team_id] = [];
-      }
-      acc[tp.team_id].push(playerWithDetails);
-      acc[tp.team_id].sort((a: SimPlayer, b: SimPlayer) => (a.position || 0) - (b.position || 0));
-      return acc;
-    }, {} as Record<string, SimPlayer[]>);
-
-    // 4. Fetch available Courses (select one as default for now)
-    const { data: courses, error: coursesError } = await this.supabase
-      .from('courses')
-      .select('*')
-      .limit(1);
-
-    if (coursesError || !courses || courses.length === 0) {
-      return {
-        success: false,
-        message: 'No courses found in the database.',
-        error: coursesError,
-        data: null,
-      };
-    }
-    const defaultCourse = courses[0];
-
-    // 5. Generate Match Schedule & Create Matches
-    const matchesToInsert: MatchInsert[] = [];
-    const numTeams = teams.length;
-
-
-    const scheduleTeams = [...teams];
-    if (numTeams % 2 !== 0) {
-      scheduleTeams.push({ id: 'bye', name: 'BYE' } as Team);
-    }
-    const actualNumTeamsForScheduling = scheduleTeams.length;
-
-    for (let week = 0; week < numWeeksToSimulate; week++) {
-      for (let i = 0; i < actualNumTeamsForScheduling / 2; i++) {
-        const homeTeam = scheduleTeams[i];
-        const awayTeam = scheduleTeams[actualNumTeamsForScheduling - 1 - i];
-
-        if (homeTeam.id === 'bye' || awayTeam.id === 'bye') {
-          continue; 
-        }
-
-        const matchDate = new Date(); 
-        matchDate.setDate(matchDate.getDate() + week * 7);
-
-        matchesToInsert.push({
-          season_id: seasonId,
-          home_team_id: homeTeam.id,
-          away_team_id: awayTeam.id,
-          course_id: defaultCourse.id,
-          course_name: defaultCourse.name,
-          date: matchDate.toISOString(),
-          status: 'scheduled',
-          week_number: week + 1,
-          front_back_ind: (week % 2 === 0) ? 'front' : 'back',
-        });
-      }
-      if (actualNumTeamsForScheduling > 1) {
-        const lastTeam = scheduleTeams.pop();
-        if (lastTeam) scheduleTeams.splice(1, 0, lastTeam);
-      }
-    }
-
-    let matchesCreatedCount = 0;
-    let playerMatchesCreatedCount = 0; 
-    let createdMatchIds: string[] = [];
-    let insertedMatchesData: ({ id: string; home_team_id: string; away_team_id: string; })[] | null = null;
-
-    if (matchesToInsert.length > 0) {
-      const { data, error: insertError } = await this.supabase
-        .from('matches')
-        .insert(matchesToInsert)
-        .select('id, home_team_id, away_team_id'); 
-      insertedMatchesData = data;
-
-      if (insertError) {
-        return {
-          success: false,
-          message: 'Failed to insert matches into the database.',
-          error: insertError,
-          data: null,
-        };
-      }
-      matchesCreatedCount = insertedMatchesData?.length || 0;
-      createdMatchIds = insertedMatchesData?.map(m => m.id) || [];
-      console.log(`Successfully created ${matchesCreatedCount} matches for season ${seasonId}.`);
-    } else {
-      return {
-        success: true,
-        message: 'No matches needed to be scheduled based on the parameters.',
-        data: { matchesCreated: 0, playerMatchesCreated: 0 },
-        error: null,
-      };
-    }
-
-    // 6. Fetch Tee-Specific Course Data for Simulation
-    const { data: courseHoles, error: courseHolesError } = await this.supabase
-      .from('course_data')
-      .select('hole_number, par, stroke_index')
-      .eq('course_id', defaultCourse.id)
-      .eq('tee_id', defaultCourse.default_tee_id)
-      .order('hole_number');
-
-    if (courseHolesError || !courseHoles || courseHoles.length < 18) {
-      return {
-        success: false,
-        message: `Failed to fetch complete course data for ${defaultCourse.name} (Tee ID: ${defaultCourse.default_tee_id}). Needed 18 holes, found ${courseHoles?.length || 0}.`,
-        error: courseHolesError,
-        data: null,
-      };
-    }
-
-    const playerMatchesToInsert: PlayerMatchInsert[] = [];
-    const matchUpdates: { id: string; home_team_score: number; away_team_score: number; status: string }[] = [];
-
-    // 7. Simulate each match
-    for (const match of insertedMatchesData!) {
-      const homePlayers = playersByTeam[match.home_team_id] || [];
-      const awayPlayers = playersByTeam[match.away_team_id] || [];
-      const matchDetails = matchesToInsert.find(m => m.home_team_id === match.home_team_id && m.away_team_id === match.away_team_id && m.week_number === (matchesToInsert.find(mti => mti.home_team_id === match.home_team_id)?.week_number));
-
-      if (!matchDetails) continue;
-
-      const nineToPlay = matchDetails.front_back_ind === 'front' ? { start: 1, end: 9 } : { start: 10, end: 18 };
-      const holesForThisNine = courseHoles.filter(h => h.hole_number >= nineToPlay.start && h.hole_number <= nineToPlay.end);
-      const nineHolePar = holesForThisNine.reduce((sum, h) => sum + h.par, 0);
-      const nineHoleRating = nineToPlay.start === 1 ? defaultCourse.rating_front9! : defaultCourse.rating_back9!;
-      const nineHoleSlope = nineToPlay.start === 1 ? defaultCourse.slope_front9! : defaultCourse.slope_back9!;
-
-      let teamMatchPoints = { home: [] as number[], away: [] as number[] };
-
-      const numPlayerPairs = Math.min(homePlayers.length, awayPlayers.length);
-      for (let i = 0; i < numPlayerPairs; i++) {
-        const homePlayer = homePlayers[i];
-        const awayPlayer = awayPlayers[i];
-
-        const homeCH9 = this._calculate9HoleCourseHandicap(homePlayer.index, nineHoleSlope, nineHoleRating, nineHolePar);
-        const awayCH9 = this._calculate9HoleCourseHandicap(awayPlayer.index, nineHoleSlope, nineHoleRating, nineHolePar);
-
-        const homeStrokes = this._getAllocatedStrokes(homeCH9, holesForThisNine);
-        const awayStrokes = this._getAllocatedStrokes(awayCH9, holesForThisNine);
-
-        let homePlayerTotals = { gross: 0, net: 0, points: 0 };
-        let awayPlayerTotals = { gross: 0, net: 0, points: 0 };
-
-        for (const hole of holesForThisNine) {
-          const homeGross = this._simulateHoleScore(homePlayer.index, hole.par);
-          const awayGross = this._simulateHoleScore(awayPlayer.index, hole.par);
-
-          const homeNet = homeGross - (homeStrokes.get(hole.hole_number) || 0);
-          const awayNet = awayGross - (awayStrokes.get(hole.hole_number) || 0);
-
-          homePlayerTotals.gross += homeGross;
-          awayPlayerTotals.gross += awayGross;
-          homePlayerTotals.net += homeNet;
-          awayPlayerTotals.net += awayNet;
-
-          if (homeNet < awayNet) homePlayerTotals.points += 1;
-          else if (awayNet < homeNet) awayPlayerTotals.points += 1;
-          else { homePlayerTotals.points += 0.5; awayPlayerTotals.points += 0.5; }
-        }
-
-        if (homePlayerTotals.net < awayPlayerTotals.net) homePlayerTotals.points += 2;
-        else if (awayPlayerTotals.net < homePlayerTotals.net) awayPlayerTotals.points += 2;
-        else { homePlayerTotals.points += 1; awayPlayerTotals.points += 1; }
-
-        teamMatchPoints.home.push(homePlayerTotals.points);
-        teamMatchPoints.away.push(awayPlayerTotals.points);
-
-        // Add reciprocal player_match records
-        playerMatchesToInsert.push({ match_id: match.id, player_id: homePlayer.id, opponent_id: awayPlayer.id, team_id: homePlayer.team_id, opponent_team_id: awayPlayer.team_id, position: homePlayer.position, player_gross_score: homePlayerTotals.gross, player_net_score: homePlayerTotals.net, player_score: homePlayerTotals.points, opponent_gross_score: awayPlayerTotals.gross, opponent_net_score: awayPlayerTotals.net, opponent_score: awayPlayerTotals.points, status: 'completed', holes_played: 9 });
-        playerMatchesToInsert.push({ match_id: match.id, player_id: awayPlayer.id, opponent_id: homePlayer.id, team_id: awayPlayer.team_id, opponent_team_id: homePlayer.team_id, position: awayPlayer.position, player_gross_score: awayPlayerTotals.gross, player_net_score: awayPlayerTotals.net, player_score: awayPlayerTotals.points, opponent_gross_score: homePlayerTotals.gross, opponent_net_score: homePlayerTotals.net, opponent_score: homePlayerTotals.points, status: 'completed', holes_played: 9 });
-      }
-
-      const homeTop4 = teamMatchPoints.home.sort((a, b) => b - a).slice(0, 4);
-      const awayTop4 = teamMatchPoints.away.sort((a, b) => b - a).slice(0, 4);
-      const finalHomeScore = homeTop4.reduce((sum, pts) => sum + pts, 0);
-      const finalAwayScore = awayTop4.reduce((sum, pts) => sum + pts, 0);
-
-      matchUpdates.push({ id: match.id, home_team_score: finalHomeScore, away_team_score: finalAwayScore, status: 'completed' });
-    }
-
-    // 8. Batch insert player_matches and update matches
-    if (playerMatchesToInsert.length > 0) {
-      const { error } = await this.supabase.from('player_matches').insert(playerMatchesToInsert);
-      if (error) throw new Error(`Failed to insert player_matches: ${error.message}`);
-      playerMatchesCreatedCount = playerMatchesToInsert.length;
-    }
-
-    if (matchUpdates.length > 0) {
-      const { error } = await this.supabase.from('matches').upsert(matchUpdates);
-      if (error) throw new Error(`Failed to update matches with scores: ${error.message}`);
-    }
-
-    console.log(`Successfully simulated ${matchesCreatedCount} matches, creating ${playerMatchesCreatedCount} player match records.`);
-
-    return {
-      success: true,
-      message: `Successfully simulated ${matchesCreatedCount} matches and created ${playerMatchesCreatedCount} player match records.`,
-      data: { matchesCreated: matchesCreatedCount, playerMatchesCreated: playerMatchesCreatedCount },
-      error: null,
-    };
-  } catch (error: any) {
-    console.error(`Error in simulateMatchResultsForSeason:`, error);
-    return {
-      success: false,
-      message: error.message || 'An unknown error occurred during match simulation.',
-      error,
-      data: null,
-    };
-  }
-}
 /**
  * Reorders team positions based on player handicap index.
  * Players with lower index (better golfers) should have lower position numbers.

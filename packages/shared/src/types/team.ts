@@ -1,5 +1,5 @@
 import { Player } from './player';
-import { MatchStatus } from './match';
+import { MatchStatus, TeamMatch } from './match';
 
 /**
  * Represents a team in the SAPS Golf system
@@ -27,10 +27,10 @@ export interface Team {
   description?: string;
   
   /** Timestamp when the record was created */
-  created_at?: string;
+  created_at?: string | null;
   
   /** Timestamp when the record was last updated */
-  updated_at?: string;
+  updated_at?: string | null;
 }
 
 /**
@@ -69,61 +69,6 @@ export interface TeamMember {
 }
 
 /**
- * Represents a match between two teams
- */
-import { Course } from './course';
-
-export interface TeamMatch {
-  /** Unique identifier for the team match */
-  id: string;
-  
-  /** ID of the season this match belongs to */
-  season_id: string;
-  
-  /** ID of the home team */
-  home_team_id: string;
-  
-  /** ID of the away team */
-  away_team_id: string;
-  
-  /** Date of the match */
-  match_date: string;
-  
-  /** Tee time for the match */
-  tee_time: string;
-  
-  /** Course where the match is being played */
-  course: string; // Name of the course
-  course_id: string; // ID of the course
-  
-  /** Total points earned by the home team */
-  home_team_score?: number | null;
-  
-  /** Total points earned by the away team */
-  away_team_score?: number | null;
-  
-  /** Status of the match */
-  status: MatchStatus;
-  week_number: number;
-  
-  /** Optional notes about the match */
-  notes?: string;
-  
-  /** Timestamp when the record was created */
-  created_at?: string;
-  
-  /** Timestamp when the record was last updated */
-  updated_at?: string;
-  
-  /** Home team details (joined from teams table) */
-  home_team?: Team;
-  
-  /** Away team details (joined from teams table) */
-  away_team?: Team;
-  course_details?: Course; // Optional: for full course object if joined
-}
-
-/**
  * Represents a season in the SAPS Golf league
  */
 export interface Season {
@@ -140,13 +85,13 @@ export interface Season {
   end_date: string;
   
   /** Whether this is the currently active season */
-  is_active: boolean;
+  is_active: boolean | null;
   
   /** Optional description of the season */
   description?: string;
   
   /** Timestamp when the record was created */
-  created_at: string;
+  created_at: string | null;
 }
 
 /**

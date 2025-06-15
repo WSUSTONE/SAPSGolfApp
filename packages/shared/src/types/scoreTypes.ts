@@ -17,25 +17,6 @@ export interface Hole {
   };
 }
 
-export interface PlayerMatch {
-  player_id: string;
-  name: string;
-  index: number;
-  handicap: number;
-  position: number;
-  team_id: string;
-  team_name: string;
-  nine_played?: 'front' | 'back';
-  tee_id?: string;
-  opponent_id?: string;
-  points?: number;
-  gross_score?: number;
-  net_score?: number;
-  opponent_gross_score?: number;
-  opponent_net_score?: number;
-  opponent_points?: number;
-}
-
 export interface Score {
   id?: string;
   match_id: string;

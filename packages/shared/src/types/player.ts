@@ -21,16 +21,16 @@ export interface Player {
   date_of_birth: string | null;
   
   /** Number of years active in SAPS */
-  years_active: number;
+  years_active: number | null;
   
   /** Whether the player is currently active */
   is_active?: boolean;
   
   /** Timestamp when the record was created */
-  created_at: string;
+  created_at: string | null;
   
   /** Timestamp when the record was last updated */
-  updated_at: string;
+  updated_at: string | null;
 }
 
 /**

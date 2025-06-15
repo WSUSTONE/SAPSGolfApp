@@ -1,0 +1,334 @@
+import { SupabaseClient, PostgrestError } from '@supabase/supabase-js';
+import { Database } from '../../types/supabase';
+import { AdminOperationResult } from "../../types/admin";
+import { Season, Team } from "../../types";
+
+
+
+export class SeasonService {
+    private supabase: SupabaseClient<Database>;
+    constructor(supabaseClient: SupabaseClient<Database>) {
+        this.supabase = supabaseClient;
+    }
+
+
+
+    /**
+     * Get all seasons
+     */
+    async getSeasons(): Promise<AdminOperationResult<Season[]>> {
+        try {
+            const { data, error } = await this.supabase
+            .from('seasons')
+            .select('*')
+            .order('start_date', { ascending: false });
+            
+            if (error) throw error;
+            
+            return {
+            data: data || [],
+            error: null,
+            success: true
+            };
+        } catch (error) {
+            console.error('Error fetching seasons:', error);
+            return {
+            data: null,
+            error: error as PostgrestError | Error,
+            success: false
+            };
+        }
+    }
+
+    /**
+     * Get a season by ID
+     */
+    async getSeasonById(id: string): Promise<AdminOperationResult<Season>> {
+        try {
+            const { data, error } = await this.supabase
+            .from('seasons')
+            .select('*')
+            .eq('id', id)
+            .single();
+            if (error) {
+            return { success: false, error: error as PostgrestError | Error, data: null };
+            }
+            return { success: true, data, error: null };
+        } catch (err: any) {
+            return { success: false, error: err.message || 'An unexpected error occurred', data: null };
+        }
+    }
+
+    /**
+       * Create a new season
+       */
+      async createSeason(seasonData: Omit<Season, 'id' | 'created_at' | 'updated_at'>): Promise<AdminOperationResult<Season>> {
+        try {
+          if (seasonData.is_active) {
+            // Deactivate all other seasons
+            const { error: updateError } = await this.supabase
+              .from('seasons')
+              .update({ is_active: false })
+              .neq('is_active', false); // Only update those that are currently true, to avoid unnecessary writes
+            if (updateError) {
+              console.warn('Could not deactivate other seasons:', updateError);
+              // Decide if this should be a critical failure or a warning
+            }
+          }
+    
+          const { data, error } = await this.supabase
+            .from('seasons')
+            .insert([{
+              name: seasonData.name,
+              start_date: seasonData.start_date,
+              end_date: seasonData.end_date,
+              is_active: seasonData.is_active,
+            }])
+            .select()
+            .single();
+    
+          if (error) throw error;
+    
+          return {
+            data,
+            error: null,
+            success: true
+          };
+        } catch (error) {
+          console.error('Error creating season:', error);
+          return {
+            data: null,
+            error: error as PostgrestError | Error,
+            success: false
+          };
+        }
+      }
+    
+      /**
+       * Update an existing season
+       */
+      async updateSeason(
+        seasonId: string,
+        seasonData: Partial<Omit<Season, 'id' | 'created_at' | 'updated_at'>>
+      ): Promise<AdminOperationResult<Season>> {
+        try {
+          if (seasonData.is_active === true) { // Explicitly check for true to handle undefined/false cases
+            // Deactivate all other seasons
+            const { error: updateError } = await this.supabase
+              .from('seasons')
+              .update({ is_active: false })
+              .neq('id', seasonId) // Don't deactivate the current season being updated
+              .eq('is_active', true); // Only update those that are currently true
+            if (updateError) {
+              console.warn('Could not deactivate other seasons:', updateError);
+              // Decide if this should be a critical failure or a warning
+            }
+          }
+    
+          const { data, error } = await this.supabase
+            .from('seasons')
+            .update({
+              name: seasonData.name,
+              start_date: seasonData.start_date,
+              end_date: seasonData.end_date,
+              is_active: seasonData.is_active,
+            })
+            .eq('id', seasonId)
+            .select()
+            .single();
+    
+          if (error) throw error;
+    
+          return {
+            data,
+            error: null,
+            success: true
+          };
+        } catch (error) {
+          console.error(`Error updating season ${seasonId}:`, error);
+          return {
+            data: null,
+            error: error as PostgrestError | Error,
+            success: false
+          };
+        }
+      }
+/**
+   * Delete a season by ID.
+   * This should cascade delete related matches and scores but not players.
+   */
+  async deleteSeason(seasonId: string): Promise<AdminOperationResult<{ id: string }>> {
+    try {
+      // This assumes database policies (ON DELETE CASCADE) are set up for related tables like matches, scores, etc.
+      const { error } = await this.supabase
+        .from('seasons')
+        .delete()
+        .eq('id', seasonId);
+
+      if (error) throw error;
+
+      return {
+        data: { id: seasonId },
+        error: null,
+        success: true
+      };
+    } catch (error) {
+      console.error(`Error deleting season ${seasonId}:`, error);
+      return {
+        data: null,
+        error: error as PostgrestError | Error,
+        success: false
+      };
+    }
+  }
+
+   
+      // Function to reset a season by clearing all match data while keeping teams intact
+    async resetSeason(seasonId?: string) {
+    try {
+      console.log('Starting season reset...');
+      // If no season ID provided, get the active season
+      if (!seasonId) {
+        const { data: activeSeason, error: seasonError } = await this.supabase
+          .from('seasons')
+          .select('id')
+          .eq('is_active', true)
+          .single();
+        
+        if (seasonError) throw seasonError;
+        if (!activeSeason) {
+          return { success: false, message: 'No active season found' };
+        }
+        
+        seasonId = activeSeason.id;
+      }
+      
+      console.log(`Resetting season with ID: ${seasonId}`);
+      
+      // Get all matches for this season
+      const { data: matches, error: matchesError } = await this.supabase
+        .from('matches')
+        .select('id')
+        .eq('season_id', seasonId);
+      
+      if (matchesError) throw matchesError;
+      
+      if (!matches || matches.length === 0) {
+        console.log('No matches found for this season');
+        return { success: true, message: 'Season reset successfully' };
+      }
+      
+      const matchIds = matches.map(match => match.id);
+      console.log(`Found ${matchIds.length} matches to reset`);
+      
+      // Step 0: Get all players in matches for this season BEFORE deleting data
+      console.log('Finding players with statistics to reset...');
+      const { data: playerMatches, error: playerMatchesQueryError } = await this.supabase
+        .from('player_matches')
+        .select('player_id')
+        .in('match_id', matchIds);
+      
+      if (playerMatchesQueryError) {
+        console.error('Error fetching player matches:', playerMatchesQueryError);
+        throw playerMatchesQueryError;
+      }
+      
+      // Extract unique player IDs who participated in matches this season
+      const playerIds = playerMatches && playerMatches.length > 0 
+        ? [...new Set(playerMatches.map(pm => pm.player_id))]
+        : [];
+      console.log(`Found ${playerIds.length} players with statistics to reset`);
+      
+      // Step 1: Delete player_matches data
+      console.log('Deleting player_matches data...');
+      const { error: playerMatchesError } = await this.supabase
+        .from('player_matches')
+        .delete()
+        .in('match_id', matchIds);
+      
+      if (playerMatchesError) throw playerMatchesError;
+      
+      // Step 2: Reset match status to 'scheduled'
+      console.log('Resetting match statuses to scheduled...');
+      const { error: matchUpdateError } = await this.supabase
+        .from('matches')
+        .update({ 
+          status: 'scheduled',
+          home_team_score: null,
+          away_team_score: null
+        })
+        .in('id', matchIds);
+      
+      if (matchUpdateError) throw matchUpdateError;
+      
+      // Step 3: Clear player_statistics table for this season
+      console.log('Clearing player statistics for this season...');
+      
+      if (playerIds.length > 0) {
+        // Reset statistics for these players
+        // Check if player_statistics table exists
+        const { data: tableExists, error: tableCheckError } = await this.supabase
+          .from('player_statistics')
+          .select('id')
+          .limit(1);
+        
+        if (!tableCheckError) {
+          // Table exists, proceed with deletion
+          const { error: deleteStatsError } = await this.supabase
+            .from('player_statistics')
+            .delete()
+            .in('player_id', playerIds);
+          
+          if (deleteStatsError) {
+            console.error('Error deleting player statistics:', deleteStatsError);
+            throw deleteStatsError;
+          }
+        } else {
+          console.log('player_statistics table not found, checking player_statistics_base instead');
+          
+          // Try player_statistics_base as fallback
+          const { error: deleteBaseStatsError } = await this.supabase
+            .from('player_statistics_base')
+            .delete()
+            .in('player_id', playerIds);
+          
+          if (deleteBaseStatsError) {
+            console.warn('Warning: Could not delete player statistics base:', deleteBaseStatsError);
+            // Continue execution even if this fails
+          }
+        }
+        
+      
+        // Check and clear scores table if it exists
+        const { data: scoresExists, error: scoresCheckError } = await this.supabase
+          .from('scores')
+          .select('id')
+          .limit(1);
+          
+        if (!scoresCheckError) {
+          console.log('Clearing scores table...');
+          // Delete scores for players in these matches
+          const { error: deleteScoresError } = await this.supabase
+            .from('scores')
+            .delete()
+            .in('player_id', playerIds);
+            
+          if (deleteScoresError) {
+            console.warn('Warning: Could not delete scores:', deleteScoresError);
+            // Continue execution even if this fails
+          }
+        }
+      }
+      
+      console.log('Season reset completed successfully');
+      
+      return { 
+        success: true, 
+        message: `Successfully reset ${matches.length} matches and player statistics for the season while keeping teams intact` 
+      };
+    } catch (error) {
+      console.error('Error resetting season:', error);
+      return { success: false, message: 'Error resetting season', error };
+    }
+  }
+}

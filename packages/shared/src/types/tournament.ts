@@ -51,7 +51,7 @@ export interface Tournament {
   course_id?: string;
   
   /** Whether the tournament is open for registration */
-  is_registration_open: boolean;
+  is_registration_open?: boolean;
   
   /** Maximum number of participants (if applicable) */
   max_participants?: number;
@@ -191,7 +191,7 @@ export interface TournamentRound {
   tee_time?: string;
   
   /** Whether this is a practice round */
-  is_practice_round: boolean;
+  is_practice_round?: boolean;
   
   /** Timestamp when the record was created */
   created_at: string;

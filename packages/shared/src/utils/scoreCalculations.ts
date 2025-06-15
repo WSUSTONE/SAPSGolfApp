@@ -40,6 +40,39 @@ export const getPlayerStrokeCountForHole = (nineHoleHandicap: number, holeStroke
   return Math.min(strokes, 2); // Max 2 strokes per hole
 };
 
+
+export function getAllocatedDifferentialStrokes(
+    strokeDifferential: number,
+    holesData: { hole_number: number; stroke_index: number }[]
+  ): Map<number, number> {
+    const strokesMap = new Map<number, number>();
+    if (strokeDifferential <= 0) {
+      return strokesMap;
+    }
+
+    // Sort holes by stroke index, hardest to easiest
+    const sortedHoles = [...holesData].sort((a, b) => a.stroke_index - b.stroke_index);
+
+    const baseStrokes = Math.floor(strokeDifferential / 9);
+    const extraStrokes = strokeDifferential % 9;
+
+    // Iterate through all holes, sorted by stroke index
+    for (let i = 0; i < sortedHoles.length; i++) {
+      const hole = sortedHoles[i];
+      let strokesForThisHole = baseStrokes;
+      // Add an extra stroke if this hole is among the 'extraStrokes' hardest holes
+      if (i < extraStrokes) {
+        strokesForThisHole += 1;
+      }
+      // Only add to map if strokes are greater than 0
+      if (strokesForThisHole > 0) {
+        strokesMap.set(hole.hole_number, strokesForThisHole);
+      }
+    }
+
+    return strokesMap;
+  }
+
 /**
  * Determines which 18-hole stroke indexes on the current nine holes are entitled to a stroke
  * for a player in a differential handicap match.
@@ -195,6 +228,22 @@ export const calculateNineHoleHandicap = (playerIndex: number, courseSlope: numb
     return 0;
   }
   return Math.round((playerIndex * (courseSlope / 113)) / 2);
+};
+/**
+ * Calculate gross score from hole scores
+ * @param playerIndex Player's handicap index
+ * @param courseRating Course rating
+ * @param courseSlope Course slope
+ * @returns Calculated gross score or null if no hole scores exist
+ */
+export const calculateNineHoleHandicapSlopeAndRating = (playerIndex: number, courseRating: number, courseSlope: number, coursePar: number): number => {
+  if (typeof playerIndex !== 'number' || typeof courseSlope !== 'number' || 
+    courseSlope === 0 || typeof courseRating !== 'number' || courseRating === 0 ||
+    typeof coursePar !== 'number' || coursePar === 0) {
+    // console.warn('Invalid input to calculateNineHoleHandicap. Defaulting to 0.'); // Optional: for debugging
+    return 0;
+  }
+  return Math.round((playerIndex * courseSlope) / 113 + (courseRating - coursePar));
 };
 
 /**

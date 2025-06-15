@@ -2,11 +2,11 @@
 export * from './player';
 
 // Team types - export specific types to avoid naming conflicts
-export type { Team, TeamMember, Season, TeamWithPlayers, TeamMatch } from './team';
+export type { Team, TeamMember, Season, TeamWithPlayers } from './team';
 
 // Match and scoring types - export specific types to avoid naming conflicts
-export type { Match, HoleScore, MatchWithDetails, TeamMatchDetails } from './match';
-export type { Score, PlayerMatch, Hole, MatchScore } from './scoreTypes';
+export type { PlayerMatch, HoleScore, MatchWithDetails, TeamMatchDetails, TeamMatch } from './match';
+export type { Score, Hole, MatchScore } from './scoreTypes';
 export type { MatchResult } from './matchResult';
 
 // Tournament and course types
