@@ -216,43 +216,46 @@ export class Scheduling {
         homeTeamId: string,
         awayTeamId: string, 
         matchDate: string,
-        courseName: string,
         courseId: string,
+        courseName: string, // Re-added courseName
         weekNumber: number,
         seasonId: string,
     ): Promise<TeamMatch[]> {
-        try {   
-            const newMatch: TeamMatch = { // Changed type to TeamMatch
-                id: uuidv4(),
-                date: matchDate,
-                season_id: seasonId,
+        try {
+            // Define the object to insert, ensuring it matches columns in the 'matches' table
+            // and includes fields required by TeamMatch type where appropriate for a new match.
+            const newMatchData = {
                 home_team_id: homeTeamId,
                 away_team_id: awayTeamId,
-                course: courseName,
+                date: matchDate,
                 course_id: courseId,
-                status: MatchStatus.Scheduled, // Using enum member
+                course: courseName, // Added course name, as it's in 'matches' table and TeamMatch type
                 week_number: weekNumber,
-                home_team_score: 0, // TeamMatch allows home_team_score to be number | undefined
-                away_team_score: 0, // TeamMatch allows away_team_score to be number | undefined
-                // created_at and updated_at are optional in TeamMatch and will be handled by DB
+                season_id: seasonId,
+                status: MatchStatus.Scheduled, // 'matches' table has a default, but good to be explicit
+                // home_team_score and away_team_score have defaults in DB (0)
             };
 
             const { data, error } = await this.supabase
-                .from('matches')
-                .insert(newMatch)
-                .select()
-                .single();
+                .from('matches') // Corrected to 'matches' table
+                .insert(newMatchData)
+                .select(); // insert().select() typically returns an array of the inserted records
 
             if (error) {
                 console.error('Error creating team match:', error);
-                throw error;
+                // Throw a new error with a more specific message
+                throw new Error(`Failed to create team match: ${error.message}`);
             }
 
-            // Return the new match wrapped in an array to match the calling function's expectation
-            return data ? [data] : [];
+            // Data should be TeamMatch[] if .single() is not used after select()
+            return data as TeamMatch[];
         } catch (error) {
-            console.error('Error in createTeamMatchesForTeams:', error);
-            throw error;
+            // Log the error and rethrow a new error with context
+            console.error('Exception in createTeamMatches:', error);
+            if (error instanceof Error && error.message.startsWith('Failed to create team match:')) {
+                throw error; // Re-throw the specific error from above
+            }
+            throw new Error(`An unexpected error occurred while creating team match: ${(error as Error).message}`);
         }
     }     
 
@@ -460,11 +463,11 @@ export class Scheduling {
         const createdTeamMatches = await this.createTeamMatches(
             match.home.id,
             match.away.id,
-            monday.toISOString().split('T')[0],
-            course.name,
-            course.id,
+            monday.toISOString().split('T')[0], // matchDate
+            course.id,                           // courseId (was course.name)
+            course.name,                         // courseName (was course.id)
             weekNumber,
-            season.id,
+            season.id
         );
        
         if (createdTeamMatches && createdTeamMatches.length > 0) {

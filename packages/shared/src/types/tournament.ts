@@ -70,10 +70,12 @@ export interface Tournament {
   
   // Joined fields from relations
   season?: {
+    id: string;
     name: string;
   };
   
   course?: {
+    id: string;
     name: string;
     city?: string;
     state?: string;

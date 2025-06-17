@@ -25,6 +25,7 @@ export interface Player {
   
   /** Whether the player is currently active */
   is_active?: boolean;
+  is_admin?: boolean;
   
   /** Timestamp when the record was created */
   created_at: string | null;

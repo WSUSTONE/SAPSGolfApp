@@ -10,19 +10,19 @@ export interface Course {
   name: string;
 
   /** City where the course is located */
-  city?: string;
+  city: string | null;
 
   /** State or province where the course is located */
-  state?: string;
+  state: string | null;
 
   /** Country where the course is located */
-  country?: string;
+  country: string | null;
 
   /** Timestamp when the record was created */
-  created_at?: string;
+  created_at: string | null;
 
   /** Timestamp when the record was last updated */
-  updated_at?: string;
+  updated_at: string | null;
 
   /** Additional properties that might be added by the application */
   [key: string]: any;

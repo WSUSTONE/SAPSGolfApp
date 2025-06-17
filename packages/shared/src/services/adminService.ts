@@ -66,13 +66,13 @@ import {
 } from '../types/tournament';
 import type { Player, Team, Season, Course, PlayerMatch, TeamMatch } from '../types';
 export type { Player, Team, Season, Course, PlayerMatch, TeamMatch } from '../types'; // Re-export for consumers
-import { Scheduling } from './admin/Scheduling';
+import { Scheduling } from './admin/scheduling';
 import { AdminOperationResult } from '../types/admin';
-import { SeasonService } from './admin/Season';
-import { TeamPlayerInput, TeamService } from './admin/Teams';
-import { MatchService } from './admin/Matches';
-import { PlayerService } from './admin/Player';
-import { TournamentService } from './admin/Tournament';
+import { SeasonService } from './admin/season';
+import { TeamPlayerInput, TeamService } from './admin/teams';
+import { MatchService } from './admin/matches';
+import { PlayerService } from './admin/player';
+import { TournamentService } from './admin/tournament';
 
 
 
@@ -382,7 +382,7 @@ export class AdminService {
       if (error) throw error;
       
       return {
-        data: data || [],
+        data: data,
         error: null,
         success: true
       };
@@ -492,13 +492,15 @@ async cleanupOrphanedPlayers() {
       // 4. Identify orphaned statistics entries (player on leaderboard but not on any team)
       const orphanedStatIds: string[] = [];
       const orphanedPlayerInfo: {id: string; name: string}[] = [];
-      
+    
       playerStats.forEach(stat => {
-        if (!playerIdsOnTeams.has(stat.player_id)) {
-          orphanedStatIds.push(stat.id);
-          // @ts-ignore - Handle nested player data from the join
-          const playerName = stat.player?.name || 'Unknown';
-          orphanedPlayerInfo.push({id: stat.player_id, name: playerName});
+          if(stat.player_id !== null && stat.id !== null){
+          if (!playerIdsOnTeams.has(stat.player_id)) {
+            orphanedStatIds.push(stat.id);
+            // @ts-ignore - Handle nested player data from the join
+            const playerName = stat.player?.name || 'Unknown';
+            orphanedPlayerInfo.push({id: stat.player_id, name: playerName});
+          }
         }
       });
       

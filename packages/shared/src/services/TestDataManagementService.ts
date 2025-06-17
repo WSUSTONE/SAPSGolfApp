@@ -131,7 +131,10 @@ export class TestDataManagementService {
 
       return { data: data as Player[], error: null, success: true, message: `${count} test players created.` };
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
+      let errorMessage = 'An unknown error occurred.';
+      if (error && typeof error === 'object' && 'message' in error) {
+        errorMessage = (error as { message: string }).message;
+      }
       return { data: null, error: error as PostgrestError | Error, success: false, message: errorMessage };
     }
   }
@@ -159,217 +162,145 @@ export class TestDataManagementService {
 
       return { data: data as Team[], error: null, success: true, message: `${count} test teams created.` };
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
+      let errorMessage = 'An unknown error occurred.';
+      if (error && typeof error === 'object' && 'message' in error) {
+        errorMessage = (error as { message: string }).message;
+      }
       return { data: null, error: error as PostgrestError | Error, success: false, message: errorMessage };
     }
   }
 
   async removeOrphanedData(): Promise<TestDataOperationResult<{
-    deletedPlayerMatches: number;
-    deletedScores: number;
-    deletedPlayerStats: number;
-    deletedTeamStats: number;
+    deletedPlayerSeasonStats: number;
+    deletedPlayerBaseStats: number;
   }>> {
-    console.log('Starting orphan data removal process...');
-    let deletedPlayerMatches = 0;
-    let deletedScores = 0;
-    let deletedPlayerStats = 0;
-    let deletedTeamStats = 0;
+    console.log('Starting revised orphan data removal process...');
+    let deletedPlayerSeasonStats = 0;
+    let deletedPlayerBaseStats = 0;
 
     try {
-      // 1. Remove orphan player_matches
-      const { data: orphanPlayerMatches, error: rpcPmError } = await this.supabase
-        .rpc('get_orphan_player_matches'); // Assuming this RPC exists
-      if (rpcPmError) {
-        console.warn('Could not fetch orphan player_matches (RPC might not exist or failed):', rpcPmError.message);
-      } else if (orphanPlayerMatches && (orphanPlayerMatches as any[]).length > 0) {
-        const idsToDelete = (orphanPlayerMatches as any[]).map((pm: any) => pm.id);
-        const { count, error: deletePmError } = await this.supabase
-          .from('player_matches')
-          .delete()
-          .in('id', idsToDelete);
-        if (deletePmError) throw new Error(`Failed to delete orphan player_matches: ${deletePmError.message}`);
-        deletedPlayerMatches = count || 0;
-        console.log(`Deleted ${deletedPlayerMatches} orphan player_matches.`);
-      }
-
-      // 2. Remove orphan scores
-      const { data: orphanScores, error: rpcScoresError } = await this.supabase
-        .rpc('get_orphan_scores'); // Assuming this RPC exists
-      if (rpcScoresError) {
-        console.warn('Could not fetch orphan scores (RPC might not exist or failed):', rpcScoresError.message);
-      } else if (orphanScores && (orphanScores as any[]).length > 0) {
-        const idsToDelete = (orphanScores as any[]).map((s: any) => s.id);
-        const { count, error: deleteScoresError } = await this.supabase
-          .from('scores')
-          .delete()
-          .in('id', idsToDelete);
-        if (deleteScoresError) throw new Error(`Failed to delete orphan scores: ${deleteScoresError.message}`);
-        deletedScores = count || 0;
-        console.log(`Deleted ${deletedScores} orphan scores.`);
-      }
-
-      // 3. Remove orphan player_statistics_base
-      const { data: orphanPlayerStats, error: rpcPlayerStatsError } = await this.supabase
-        .rpc('get_orphan_player_statistics'); // Assuming this RPC exists
-      if (rpcPlayerStatsError) {
-        console.warn('Could not fetch orphan player_statistics (RPC might not exist or failed):', rpcPlayerStatsError.message);
-      } else if (orphanPlayerStats && (orphanPlayerStats as any[]).length > 0) {
-        const idsToDelete = (orphanPlayerStats as any[]).map((ps: any) => ps.id);
-        const { count, error: deletePlayerStatsError } = await this.supabase
-          .from('player_statistics_base')
-          .delete()
-          .in('id', idsToDelete);
-        if (deletePlayerStatsError) throw new Error(`Failed to delete orphan player_statistics_base: ${deletePlayerStatsError.message}`);
-        deletedPlayerStats = count || 0;
-        console.log(`Deleted ${deletedPlayerStats} orphan player_statistics_base.`);
-      }
-      
-      // 4. Remove orphan team_statistics_base
-      const { data: orphanTeamStats, error: rpcTeamStatsError } = await this.supabase
-        .rpc('get_orphan_team_statistics'); // Assuming this RPC exists
-      if (rpcTeamStatsError) {
-        console.warn('Could not fetch orphan team_statistics (RPC might not exist or failed):', rpcTeamStatsError.message);
-      } else if (orphanTeamStats && (orphanTeamStats as any[]).length > 0) {
-        const idsToDelete = (orphanTeamStats as any[]).map((ts: any) => ts.id);
-        const { count, error: deleteTeamStatsError } = await this.supabase
-          .from('team_statistics_base')
-          .delete()
-          .in('id', idsToDelete);
-        if (deleteTeamStatsError) throw new Error(`Failed to delete orphan team_statistics_base: ${deleteTeamStatsError.message}`);
-        deletedTeamStats = count || 0;
-        console.log(`Deleted ${deletedTeamStats} orphan team_statistics_base.`);
-      }
-
-      const message = `Orphan data removal complete. PlayerMatches: ${deletedPlayerMatches}, Scores: ${deletedScores}, PlayerStats: ${deletedPlayerStats}, TeamStats: ${deletedTeamStats}.`;
-      console.log(message);
-      return {
-        data: { deletedPlayerMatches, deletedScores, deletedPlayerStats, deletedTeamStats },
-        error: null,
-        success: true,
-        message
-      };
-
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred during orphan data removal.';
-      console.error('Error removing orphan data:', errorMessage, error);
-      return {
-        data: null,
-        error: error as PostgrestError | Error,
-        success: false,
-        message: errorMessage
-      };
-    }
-  }
-
-  async removeOrphanPlayersForSeason(seasonId: string): Promise<TestDataOperationResult<{
-    deletedPlayersCount: number;
-    deletedPlayerStatsCount: number;
-  }>> {
-    console.log(`Starting orphan player removal process for season ${seasonId}...`);
-    let deletedPlayersCount = 0;
-    let deletedPlayerStatsCount = 0;
-
-    try {
-      // Get all teams for the specified season
-      const { data: teams, error: teamsError } = await this.supabase
-        .from('teams')
+      // 1. Get active season IDs
+      const { data: activeSeasons, error: activeSeasonsError } = await this.supabase
+        .from('seasons')
         .select('id')
-        .eq('season_id', seasonId);
+        .eq('is_active', true);
 
-      if (teamsError) {
-        throw new Error(`Failed to fetch teams for season ${seasonId}: ${teamsError.message}`);
-      }
-      if (!teams || teams.length === 0) {
-        return { 
-            data: { deletedPlayersCount, deletedPlayerStatsCount }, 
-            error: null, 
-            success: true, 
-            message: `No teams found for season ${seasonId}. No players to check for orphanage.` 
-        };
-      }
-      const teamIds = teams.map(team => team.id);
-
-      // Get all players assigned to teams in this season
-      const { data: teamPlayers, error: teamPlayersError } = await this.supabase
-        .from('team_players')
-        .select('player_id')
-        .in('team_id', teamIds);
-
-      if (teamPlayersError) {
-        throw new Error(`Failed to fetch team players for season ${seasonId}: ${teamPlayersError.message}`);
-      }
-      const assignedPlayerIds = new Set((teamPlayers || []).map(tp => tp.player_id));
-
-      // Get all players
-      const { data: allPlayers, error: playersError } = await this.supabase
-        .from('players')
-        .select('id, name');
-
-      if (playersError) {
-        throw new Error(`Failed to fetch all players: ${playersError.message}`);
-      }
-      if (!allPlayers || allPlayers.length === 0) {
-        return { 
-            data: { deletedPlayersCount, deletedPlayerStatsCount }, 
-            error: null, 
-            success: true, 
-            message: 'No players found in the database.' 
-        };
-      }
-
-      // Find orphan players (not assigned to any team in the active season)
-      const orphanPlayers = allPlayers.filter(player => !assignedPlayerIds.has(player.id));
-
-      if (orphanPlayers.length === 0) {
-        return { 
-            data: { deletedPlayersCount, deletedPlayerStatsCount }, 
-            error: null, 
-            success: true, 
-            message: 'No orphan players found for this season. All players are assigned to teams.' 
-        };
-      }
+      if (activeSeasonsError) throw new Error(`Failed to fetch active seasons: ${activeSeasonsError.message}`);
       
-      const orphanPlayerIds = orphanPlayers.map(p => p.id);
-      console.log(`Found ${orphanPlayers.length} orphan players for season ${seasonId}: ${orphanPlayers.map(p=>p.name).join(', ')}`);
+      const activeSeasonIds = activeSeasons?.map(s => s.id) || [];
+      if (activeSeasonIds.length === 0) {
+        console.log('No active seasons found. All players with stats who are not in any team (even in inactive seasons) might be considered orphans by this logic if team_players is empty or they are not listed.');
+      }
 
-      // Delete from player_statistics_base first (due to potential FK constraints)
-      const { count: statsCount, error: deleteStatsError } = await this.supabase
+      let activePlayerIds = new Set<string>();
+
+      if (activeSeasonIds.length > 0) {
+        // 2. Get teams in active seasons
+        const { data: teamsInActiveSeasons, error: teamsError } = await this.supabase
+          .from('teams')
+          .select('id')
+          .in('season_id', activeSeasonIds);
+
+        if (teamsError) throw new Error(`Failed to fetch teams in active seasons: ${teamsError.message}`);
+
+        if (teamsInActiveSeasons && teamsInActiveSeasons.length > 0) {
+          const activeTeamIds = teamsInActiveSeasons.map(t => t.id);
+
+          // 3. Get players in active teams
+          const { data: playersInActiveTeams, error: teamPlayersError } = await this.supabase
+            .from('team_players')
+            .select('player_id')
+            .in('team_id', activeTeamIds);
+
+          if (teamPlayersError) throw new Error(`Failed to fetch players in active teams: ${teamPlayersError.message}`);
+          
+          if (playersInActiveTeams) {
+            playersInActiveTeams.forEach(tp => {
+              if (tp.player_id) activePlayerIds.add(tp.player_id);
+            });
+          }
+        }
+      }
+      console.log(`Found ${activePlayerIds.size} players associated with active seasons.`);
+
+      // 4. Get all player_ids from player_season_statistics
+      const { data: playersInSeasonStatsData, error: seasonStatsError } = await this.supabase
+        .from('player_season_statistics')
+        .select('player_id');
+
+      if (seasonStatsError) throw new Error(`Failed to fetch players from player_season_statistics: ${seasonStatsError.message}`);
+      const seasonStatsPlayerIds = new Set(playersInSeasonStatsData?.map(s => s.player_id).filter(id => id !== null) as string[] || []);
+
+      // 5. Get all player_ids from player_statistics_base
+      const { data: playersInBaseStatsData, error: baseStatsError } = await this.supabase
+        .from('player_statistics_base')
+        .select('player_id');
+
+      if (baseStatsError) throw new Error(`Failed to fetch players from player_statistics_base: ${baseStatsError.message}`);
+      const baseStatsPlayerIds = new Set(playersInBaseStatsData?.map(s => s.player_id).filter(id => id !== null) as string[] || []);
+      
+      // 6. Identify Orphaned Players
+      const allPlayersWithStats = new Set([...seasonStatsPlayerIds, ...baseStatsPlayerIds]);
+      const orphanPlayerIds: string[] = [];
+      allPlayersWithStats.forEach(playerId => {
+        if (!activePlayerIds.has(playerId)) {
+          orphanPlayerIds.push(playerId);
+        }
+      });
+
+      if (orphanPlayerIds.length === 0) {
+        console.log('No orphan player statistics found to remove.');
+        return {
+          data: { deletedPlayerSeasonStats, deletedPlayerBaseStats },
+          error: null,
+          success: true,
+          message: 'No orphan player statistics found to remove.'
+        };
+      }
+      console.log(`Found ${orphanPlayerIds.length} players with orphaned statistics: ${orphanPlayerIds.join(', ')}`);
+
+      // 7. Delete Orphaned Data
+      // Delete from player_season_statistics
+      const { count: pssCount, error: deletePssError } = await this.supabase
+        .from('player_season_statistics')
+        .delete()
+        .in('player_id', orphanPlayerIds);
+
+      if (deletePssError) {
+        console.warn(`Warning: Failed to delete some orphan player_season_statistics: ${deletePssError.message}.`);
+      } else {
+        deletedPlayerSeasonStats = pssCount || 0;
+        console.log(`Deleted ${deletedPlayerSeasonStats} orphan player_season_statistics records.`);
+      }
+
+      // Delete from player_statistics_base
+      const { count: psbCount, error: deletePsbError } = await this.supabase
         .from('player_statistics_base')
         .delete()
         .in('player_id', orphanPlayerIds);
 
-      if (deleteStatsError) {
-        console.warn(`Warning: Failed to delete some orphan player_statistics_base records for season ${seasonId}: ${deleteStatsError.message}. Continuing with player deletion.`);
+      if (deletePsbError) {
+        console.warn(`Warning: Failed to delete some orphan player_statistics_base: ${deletePsbError.message}.`);
+        if (deletePssError) { // If both deletions had issues
+          throw new Error(`Failed to delete orphan statistics. PSS Error: ${deletePssError?.message || 'None'}, PSB Error: ${deletePsbError.message}`);
+        }
       } else {
-        deletedPlayerStatsCount = statsCount || 0;
-        console.log(`Deleted ${deletedPlayerStatsCount} player_statistics_base records for orphan players.`);
+        deletedPlayerBaseStats = psbCount || 0;
+        console.log(`Deleted ${deletedPlayerBaseStats} orphan player_statistics_base records.`);
       }
-
-      // Then delete the orphan players
-      const { count: playerCount, error: deletePlayersError } = await this.supabase
-        .from('players')
-        .delete()
-        .in('id', orphanPlayerIds);
-
-      if (deletePlayersError) {
-        throw new Error(`Failed to delete orphan players for season ${seasonId}: ${deletePlayersError.message}`);
-      }
-      deletedPlayersCount = playerCount || 0;
-      console.log(`Deleted ${deletedPlayersCount} orphan players.`);
       
-      const message = `Orphan player removal for season ${seasonId} complete. Players deleted: ${deletedPlayersCount}, Player Stats deleted: ${deletedPlayerStatsCount}.`;
+      const message = `Orphan data removal complete. PlayerSeasonStats deleted: ${deletedPlayerSeasonStats}, PlayerBaseStats deleted: ${deletedPlayerBaseStats}.`;
       console.log(message);
       return {
-        data: { deletedPlayersCount, deletedPlayerStatsCount },
-        error: null,
-        success: true,
+        data: { deletedPlayerSeasonStats, deletedPlayerBaseStats },
+        error: deletePssError || deletePsbError || null, // Report first error if any, or null
+        success: !deletePssError && !deletePsbError, // Success only if both operations had no errors
         message
       };
 
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred during orphan player removal.';
-      console.error(`Error removing orphan players for season ${seasonId}:`, errorMessage, error);
+      const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred during revised orphan data removal.';
+      console.error('Error removing revised orphan data:', errorMessage, error);
       return {
         data: null,
         error: error as PostgrestError | Error,
@@ -378,12 +309,22 @@ export class TestDataManagementService {
       };
     }
   }
+
 
   async assignPlayersToAllTeamsInSeason(
     seasonId: string,
     playersPerTeam: number, // Simplified to a single number for all teams for now
     includeTestPlayers: boolean
   ): Promise<TestDataOperationResult<{ createdTeamPlayerRecords: TeamPlayer[] }>> {
+    if (playersPerTeam <= 0) {
+      return {
+        success: true,
+        message: 'Players per team is 0 or less, no assignments made.',
+        data: { createdTeamPlayerRecords: [] },
+        error: null,
+      };
+    }
+
     try {
       console.log(`Assigning players to all teams in season ${seasonId}. Players per team: ${playersPerTeam}, Include test players: ${includeTestPlayers}`);
 
@@ -435,7 +376,13 @@ export class TestDataManagementService {
       }
 
       for (const team of teams) {
-        for (let currentPosition = 1; currentPosition <= playersPerTeam && playerIndex < shuffledPlayers.length; currentPosition++) {
+        // Check if there are enough remaining players to form a full team
+        if (shuffledPlayers.length - playerIndex < playersPerTeam) {
+          console.warn(`Not enough players available to fully assign to team ${team.id}. Required: ${playersPerTeam}, Available: ${shuffledPlayers.length - playerIndex}. Skipping team.`);
+          continue; // Skip this team if it cannot be fully populated
+        }
+
+        for (let currentPosition = 1; currentPosition <= playersPerTeam; currentPosition++) {
           const player = shuffledPlayers[playerIndex++];
           teamPlayerRecordsToInsert.push({
             team_id: team.id,
@@ -484,31 +431,6 @@ export class TestDataManagementService {
         error: error as PostgrestError | Error,
       };
     }
-  }
-
-  // Private helper methods for score simulation
-  private _calculate9HoleCourseHandicap(handicapIndex: number, slope: number, rating: number, par: number): number {
-    // Using the formula: (HI / 2) * (9-hole Slope / 56.5) + (9-hole Rating - 9-hole Par)
-    const handicap = (handicapIndex / 2) * (slope / 56.5) + (rating - par);
-    return Math.round(handicap);
-  }
-
-  private _getAllocatedStrokes(courseHandicap: number, holesForNine: any[]): Map<number, number> {
-    const strokeAllocation = new Map<number, number>();
-    if (courseHandicap <= 0) {
-        return strokeAllocation;
-    }
-
-    const sortedHoles = [...holesForNine].sort((a, b) => a.stroke_index - b.stroke_index);
-    
-    for (let i = 0; i < courseHandicap; i++) {
-        const hole = sortedHoles[i % 9]; 
-        if (hole) {
-            const currentStrokes = strokeAllocation.get(hole.hole_number) || 0;
-            strokeAllocation.set(hole.hole_number, currentStrokes + 1);
-        }
-    }
-    return strokeAllocation;
   }
 
   private _simulateHoleScore(handicapIndex: number, holePar: number): number {

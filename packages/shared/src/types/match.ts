@@ -117,9 +117,6 @@ export interface TeamMatch {
   
   /** Away team details (joined from teams table) */
   away_team?: Team;
-  
-  /** Course details (joined) */
-  course_details?: Course;
 }
 
 /**

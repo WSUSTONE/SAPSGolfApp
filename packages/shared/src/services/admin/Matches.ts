@@ -41,8 +41,8 @@ export class MatchService {
             .select(`
               id, season_id, home_team_id, away_team_id, course_id,
               date, week_number, home_team_score, away_team_score, status, tee_time, created_at, updated_at,
-              home_team:home_team_id(id, name),
-              away_team:away_team_id(id, name),
+              home_team:home_team_id(id, name, season_id),
+              away_team:away_team_id(id, name, season_id),
               course:course_id(id, name)
             `)
             .eq('season_id', seasonId)
@@ -73,7 +73,6 @@ export class MatchService {
               // Format the related objects correctly
               home_team: match.home_team ? match.home_team : null,
               away_team: match.away_team ? match.away_team : null,
-              course_details: match.course ? match.course : null,
               // Additional fields might be required by TeamMatch
               course: match.course?.name || ''
             } as TeamMatch;

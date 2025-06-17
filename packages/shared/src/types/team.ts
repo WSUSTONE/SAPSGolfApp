@@ -92,6 +92,9 @@ export interface Season {
   
   /** Timestamp when the record was created */
   created_at: string | null;
+
+  /** Timestamp when the record was last updated */
+  updated_at: string | null;
 }
 
 /**
