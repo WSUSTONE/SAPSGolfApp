@@ -173,7 +173,7 @@ Relationships:
 | average_points | numeric | YES | 0 | Average points per match |
 | average_gross_score | numeric | YES | 0 | Average gross score |
 | average_net_score | numeric | YES | 0 | Average net score |
-| rank | integer | YES | 0 | Player rank |
+| Position  | integer | YES | 0 | Player position (1-6) |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
 

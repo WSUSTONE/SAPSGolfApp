@@ -127,7 +127,7 @@ export class DashboardService {
         name: player.name,
         email: player.email,
         index: player.index,
-        years_active: player.years_active,
+        years_active: player.years_active || undefined,
         phone: player.phone || '',
         date_of_birth: player.date_of_birth || '',
         is_active: player.is_active !== undefined ? player.is_active : true,
@@ -202,13 +202,22 @@ export class DashboardService {
     try {
       if (!playerId) return [];
       
-      // Use player_matches_extended view instead of complex joins
+      // Query player_matches and join with matches and courses to get the required data
       const { data, error } = await this.supabase
-        .from('player_matches_extended')
-        .select('id, match_id, match_date, course_name, gross_score, net_score, points')
+        .from('player_matches')
+        .select(`
+          id,
+          match_id,
+          gross_score,
+          net_score,
+          points,
+          match:matches!inner(
+            date,
+            course:course_id (name)
+          )`)
         .eq('player_id', playerId)
-        .lt('match_date', new Date().toISOString())
-        .order('match_date', { ascending: false })
+        .lt('matches.date', new Date().toISOString())
+        .order('matches.date', { ascending: false })
         .limit(limit);
 
       if (error) {
@@ -220,8 +229,8 @@ export class DashboardService {
       
       return data.map(round => ({
         id: round.id,
-        date: round.match_date || '',
-        course: round.course_name || '',
+        date: round.match?.date ? new Date(round.match.date).toISOString() : '',
+        course: round.match?.course?.name || 'Unknown Course',
         gross_score: round.gross_score || 0,
         net_score: round.net_score || 0,
         points: round.points || 0

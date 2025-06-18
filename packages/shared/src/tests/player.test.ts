@@ -1,5 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
-import { PlayerService } from '../services/admin/Player';
+import { PlayerService } from '../services/admin/player';
 import { Player } from '../types';
 import { AdminOperationResult } from '../types/admin';
 import { Database } from '../types/supabase';

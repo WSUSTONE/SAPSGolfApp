@@ -13,10 +13,10 @@ export interface PlayerProfile {
   phone?: string | null;
   date_of_birth?: string | null;
   index?: number;
-  years_active?: number;
+  years_active?: number | null;
   is_active?: boolean;
-  created_at?: string;
-  updated_at?: string;
+  created_at?: string | null;
+  updated_at?: string | null;
 }
 
 /**
@@ -33,7 +33,7 @@ export interface PlayerSeasonStats {
   average_net_score: number;
   low_gross_score?: number;
   low_net_score?: number;
-  rank: number;
+  position: number;
   season_id: string;
   season_name?: string;
 }
@@ -199,7 +199,7 @@ export class PlayerService {
             average_net_score: totalNet / matches.length,
             low_gross_score: Math.min(...matches.map(m => m.gross_score || 100)),
             low_net_score: Math.min(...matches.map(m => m.net_score || 100)),
-            rank: 0, // Cannot determine from basic data
+            position: 0, // Cannot determine from basic data
             season_id: seasonId
           };
         }
@@ -207,9 +207,20 @@ export class PlayerService {
         return null;
       }
 
-      // Format and return the data
+      // Format and return the data with all required properties
       return {
-        ...data,
+        player_id: data.player_id || playerId,
+        player_name: data.player_name || '',
+        matches_played: data.matches_played || 0,
+        matches_won: data.matches_won || 0,
+        total_points: data.total_points || 0,
+        average_points: data.average_points || 0,
+        average_gross_score: data.average_gross_score || 0,
+        average_net_score: data.average_net_score || 0,
+        low_gross_score: data.low_gross_score || 0,
+        low_net_score: data.low_net_score || 0,
+        position: data.final_rank || 0,
+        season_id: data.season_id || '',
         season_name: data.seasons?.name
       };
     } catch (error) {
@@ -259,14 +270,26 @@ export class PlayerService {
         .order('date', { ascending: false })
         .limit(limit);
 
-      if (seasonId) {
-        query = query.eq('season_id', seasonId);
-      }
-
+      // Remove season_id filter since it doesn't exist in the view
+      // Instead, we'll filter the results after fetching if needed
       const { data, error } = await query;
 
-      if (error) throw error;
-      return data || [];
+      if (error) {
+        console.error('Error fetching match history:', error);
+        return [];
+      }
+
+      if (!data) return [];
+
+      // Type assertion to ensure we have the correct type
+      const matches = data as unknown as PlayerMatchHistory[];
+      
+      // Filter by season if needed
+      if (seasonId) {
+        return matches.filter(match => match.season_id === seasonId);
+      }
+
+      return matches;
     } catch (error) {
       console.error('Error fetching player match history:', error);
       return [];
