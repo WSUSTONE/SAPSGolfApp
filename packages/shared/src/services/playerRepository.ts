@@ -194,7 +194,7 @@ export class PlayerRepository {
       .from('player_upcoming_matches')
       .select('*')
       .eq('player_id', playerId)
-      .order('match_date', { ascending: true });
+      .order('date', { ascending: true });
       
     if (error) {
       console.error('Error fetching player upcoming matches:', error);

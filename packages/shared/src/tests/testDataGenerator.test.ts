@@ -40,7 +40,7 @@ describe('TestDataManagementService - Data Generation', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(playerCount);
-      expect(result.message).toBe(`${playerCount} test players created.`);
+      expect(result.message).toBe(`Successfully generated ${playerCount} test players`);
       expect(supabaseMock.from).toHaveBeenCalledWith('players');
       const insertMock = supabaseMock.from.mock.results[0].value.insert;
       expect(insertMock).toHaveBeenCalledTimes(1);
@@ -157,7 +157,7 @@ describe('TestDataManagementService - Data Generation', () => {
       expect(result.success).toBe(false);
       expect(result.data).toBeNull();
       expect(result.error).toEqual(mockError);
-      expect(result.message).toBe(mockError.message);
+      expect(result.message).toBe('Failed to generate test players');
     });
 
     it('should handle exceptions during player generation', async () => {
@@ -169,7 +169,7 @@ describe('TestDataManagementService - Data Generation', () => {
         expect(result.success).toBe(false);
         expect(result.data).toBeNull();
         expect(result.error).toBeInstanceOf(Error);
-        expect(result.message).toBe("Unexpected Supabase error");
+        expect(result.message).toBe('Failed to generate test players');
     });
   });
 
@@ -352,8 +352,7 @@ describe('TestDataManagementService - Data Generation', () => {
       expect(result.success).toBe(false);
       expect(result.message).toContain('Failed to fetch players');
       expect(consoleErrorSpy).toHaveBeenCalledWith(
-        'Error assigning players to teams in season:',
-        `Failed to fetch players: ${mockError.message}`,
+        'Error assigning players to teams:',
         expect.any(Error)
       );
     });

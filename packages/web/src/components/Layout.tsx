@@ -87,7 +87,7 @@ const Layout = () => {
   React.useEffect(() => {
     const checkAdmin = async () => {
       console.log('Checking admin status for user:', user);
-      const isAdminResult = user ? await adminService.isAdmin() : false;
+      const isAdminResult = user ? await adminService.isAdmin(user.id) : false;
       setIsAdmin(isAdminResult);
       if (isAdminResult) {
         console.log('Admin check PASSED');

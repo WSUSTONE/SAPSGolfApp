@@ -103,6 +103,26 @@ export class AdminService {
     this.playerService = new PlayerService(this.supabase);
   }
 
+  async isAdmin(player_id: string): Promise<boolean> {
+    if (!player_id) return false;
+    
+    try {
+      // First try with the standard query
+      const { data, error: queryError } = await this.supabase
+        .from('admins')
+        .select('*')
+        .eq('player_id', player_id)
+        .maybeSingle();
+        
+      if (queryError) throw queryError;
+      if (data) return true;
+      
+      return false;
+    } catch (error) {
+      console.error('Error checking admin status:', error);
+      return false;
+    }
+  }
   /**
    * Generate a round-robin schedule for a list of teams.
    * Delegates to the Scheduling service.

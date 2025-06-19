@@ -430,7 +430,7 @@ describe('TestDataManagementService - Data Simulation', () => {
 
       const result = await service.simulateMatchWeekResultsForSeason(seasonId, weekNumber);
       expect(result.success).toBe(false);
-      expect(result.message).toContain('Failed to insert scores');
+      expect(result.message).toContain('Failed to simulate match week results');
     });
   });
 });

@@ -40,7 +40,7 @@ export class MatchService {
             .from('matches')
             .select(`
               id, season_id, home_team_id, away_team_id, course_id,
-              date, week_number, home_team_score, away_team_score, status, tee_time, created_at, updated_at,
+              date, week_number, home_team_score, away_team_score, status, created_at, updated_at,
               home_team:home_team_id(id, name, season_id),
               away_team:away_team_id(id, name, season_id),
               course:course_id(id, name)
@@ -67,7 +67,6 @@ export class MatchService {
               home_team_score: match.home_team_score,
               away_team_score: match.away_team_score,
               status: match.status,
-              tee_time: match.tee_time,
               created_at: match.created_at,
               updated_at: match.updated_at,
               // Format the related objects correctly

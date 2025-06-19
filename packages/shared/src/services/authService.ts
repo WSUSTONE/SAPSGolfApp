@@ -27,7 +27,7 @@ export interface AuthService {
   getCurrentUser(): Promise<{ user: User | null; error: Error | null }>;
   getSession(): Promise<{ session: Session | null; error: Error | null }>;
   onAuthStateChange(callback: (event: AuthChangeEvent, session: Session | null) => void): AuthSubscription;
-  isAdmin(email: string): Promise<boolean>;
+  
 }
 
 export function createAuthService(supabase: SupabaseClient): AuthService {
@@ -171,33 +171,6 @@ export function createAuthService(supabase: SupabaseClient): AuthService {
       };
     },
 
-    async isAdmin(email: string): Promise<boolean> {
-      if (!email) return false;
-      
-      try {
-        // First try with the standard query
-        const { data, error: queryError } = await supabase
-          .from('admins')
-          .select('*')
-          .eq('email', email.toLowerCase().trim())
-          .maybeSingle();
-          
-        if (queryError) throw queryError;
-        if (data) return true;
-        
-        // Fallback to RPC if no admin found
-        const { data: isAdmin, error: rpcError } = await supabase.rpc('is_player_admin', {
-          player_email: email
-        });
-        
-        if (rpcError) throw rpcError;
-        return !!isAdmin;
-      } catch (error) {
-        console.error('Error checking admin status:', error);
-        return false;
-      }
-    },
-    
     async resetPassword(email: string) {
       try {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {

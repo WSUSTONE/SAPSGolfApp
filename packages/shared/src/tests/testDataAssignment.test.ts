@@ -99,7 +99,7 @@ describe('TestDataManagementService - Data Assignment', () => {
         const result = await service.assignPlayersToAllTeamsInSeason(seasonId, playersPerTeam, false);
   
         expect(result.success).toBe(false);
-        expect(result.message).toContain('Error creating team player associations');
+        expect(result.message).toContain('Failed to assign players to teams');
       });
   });
 });

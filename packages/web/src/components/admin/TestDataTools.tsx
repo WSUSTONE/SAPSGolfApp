@@ -36,9 +36,10 @@ const TestDataTools: React.FC = () => {
   const [selectedSeason, setSelectedSeason] = useState<string>('');
   const [selectedTeam, setSelectedTeam] = useState<string>('');
   const [teams, setTeams] = useState<any[]>([]);
-  const [playerCount, setPlayerCount] = useState<number>(6);
-  const [teamCount, setTeamCount] = useState<number>(8);
-  const [courseCount, setCourseCount] = useState<number>(3);
+  const [playerCount, setPlayerCount] = useState(6 as number);
+  const [teamCount, setTeamCount] = useState(8 as number);
+  const [courseCount, setCourseCount] = useState(3 as number);
+  const [weekNumber, setWeekNumber] = useState(1);
   const [operationResult, setOperationResult] = useState<{
     success: boolean;
     message: string;
@@ -47,6 +48,8 @@ const TestDataTools: React.FC = () => {
 
   // Initialize the TestDataManagementService
   const testDataService = new TestDataManagementService(supabase);
+  
+  // No need for testDataServiceAny anymore since we've properly typed our service
 
   // Fetch seasons on component mount
   useEffect(() => {
@@ -95,6 +98,80 @@ const TestDataTools: React.FC = () => {
     }
   };
 
+  const handlePopulatePlayerMatches = async () => {
+    setLoading('populatePlayerMatches');
+    setOperationResult(null);
+    
+    try {
+      if (!selectedSeason) {
+        throw new Error('Please select a season first');
+      }
+
+      const result = await testDataService.populatePlayerMatchesForWeek(selectedSeason, weekNumber);
+      
+      setOperationResult({
+        success: result.success,
+        message: result.message,
+        details: result.success ? `Populated player matches for week ${weekNumber}` : 'Failed to populate player matches'
+      });
+      
+      if (result.success) {
+        showNotification(`Successfully populated player matches for week ${weekNumber}`, 'success');
+      } else {
+        showNotification(`Error: ${result.message || 'Failed to populate player matches'}`, 'error');
+      }
+    } catch (error: any) {
+      console.error('Error populating player matches:', error);
+      
+      setOperationResult({
+        success: false,
+        message: 'Failed to populate player matches',
+        details: error.message || 'An unknown error occurred'
+      });
+      
+      showNotification(`Error: ${error.message || 'Failed to populate player matches'}`, 'error');
+    } finally {
+      setLoading('');
+    }
+  };
+
+  const handleReorderTeamPositions = async () => {
+    setLoading('reorderPositions');
+    setOperationResult(null);
+    
+    try {
+      if (!selectedTeam) {
+        throw new Error('Please select a team first');
+      }
+
+      const result = await testDataService.reorderTeamPositions(selectedTeam);
+      
+      setOperationResult({
+        success: result.success,
+        message: result.message,
+        details: result.success ? `Reordered positions for team ${selectedTeam}. ${result.data?.updatedCount || 0} players updated.` : 'Failed to reorder team positions'
+      });
+      
+      if (result.success) {
+        showNotification(`Successfully reordered positions for team`, 'success');
+      } else {
+        showNotification(`Error: ${result.message || 'Failed to reorder team positions'}`, 'error');
+      }
+    } catch (error: any) {
+      console.error('Error reordering team positions:', error);
+      
+      setOperationResult({
+        success: false,
+        message: 'Failed to reorder team positions',
+        details: error.message || 'An unknown error occurred'
+      });
+      
+      showNotification(`Error: ${error.message || 'Failed to reorder team positions'}`, 'error');
+    } finally {
+      setLoading('');
+    }
+  };
+
   const handleSeasonChange = (event: SelectChangeEvent) => {
     const newSeasonId = event.target.value as string;
     setSelectedSeason(newSeasonId);
@@ -134,40 +211,6 @@ const TestDataTools: React.FC = () => {
       });
       
       showNotification(`Error: ${error.message || 'Failed to generate test players'}`, 'error');
-    } finally {
-      setLoading('');
-    }
-  };
-
-  const handleGenerateTestCourses = async () => {
-    setLoading('generateCourses');
-    setOperationResult(null);
-    
-    try {
-      // Check if the method exists before calling it
-      if (typeof testDataService.generateTestCourses === 'function') {
-        const result = await testDataService.generateTestCourses(courseCount);
-        
-        setOperationResult({
-          success: result.success,
-          message: result.message,
-          details: `Generated ${result.data?.length || 0} test courses with default tees.`
-        });
-        
-        showNotification(`Successfully generated ${result.data?.length || 0} test courses`, 'success');
-      } else {
-        throw new Error('The generateTestCourses method is not available in TestDataManagementService');
-      }
-    } catch (error: any) {
-      console.error('Error generating test courses:', error);
-      
-      setOperationResult({
-        success: false,
-        message: 'Failed to generate test courses',
-        details: error.message || 'An unknown error occurred'
-      });
-      
-      showNotification(`Error: ${error.message || 'Failed to generate test courses'}`, 'error');
     } finally {
       setLoading('');
     }
@@ -259,12 +302,12 @@ const TestDataTools: React.FC = () => {
         throw new Error('Please select a season first');
       }
       
-      const result = await testDataService.simulateMatchResultsForSeason(selectedSeason);
+      const result = await testDataService.simulateMatchWeekResultsForSeason(selectedSeason);
       
       setOperationResult({
         success: result.success,
         message: result.message,
-        details: `Simulated matches for season. Created ${result.data?.matchesCreated || 0} matches and ${result.data?.playerMatchesCreated || 0} player matches.`
+        details: `Simulated matches for season. Created ${result.data?.matchesSimulated || 0} matches and ${result.data?.playerMatchesUpdated || 0} player matches.`
       });
       
       showNotification(`Successfully simulated match results for the season`, 'success');
@@ -288,16 +331,12 @@ const TestDataTools: React.FC = () => {
     setOperationResult(null);
     
     try {
-      if (!selectedSeason) {
-        throw new Error('Please select a season first');
-      }
-      
-      const result = await testDataService.removeOrphanPlayersForSeason(selectedSeason);
+      const result = await testDataService.removeOrphanedData();
       
       setOperationResult({
         success: result.success,
         message: result.message,
-        details: `Removed ${result.data?.deletedPlayersCount || 0} orphan players and ${result.data?.deletedPlayerStatsCount || 0} player statistics from the season.`
+        details: `Removed ${result.data?.deletedPlayerSeasonStats || 0} orphan players and ${result.data?.deletedPlayerBaseStats || 0} player statistics from the season.`
       });
       
       showNotification(`Successfully removed orphan players from the season`, 'success');
@@ -311,42 +350,49 @@ const TestDataTools: React.FC = () => {
       });
       
       showNotification(`Error: ${error.message || 'Failed to remove orphan players'}`, 'error');
-    } finally {
-      setLoading('');
-    }
-  };
-
-  const handleReorderTeamPositions = async () => {
-    setLoading('reorderPositions');
+    
+    setOperationResult({
+      success: false,
+      message: 'Failed to populate player matches',
+      details: error.message || 'An unknown error occurred'
+    });
+  const handlePopulatePlayerMatches = async () => {
+    setLoading('populatePlayerMatches');
     setOperationResult(null);
     
     try {
-      if (!selectedTeam) {
-        throw new Error('Please select a team first');
+      if (!selectedSeason) {
+        throw new Error('Please select a season first');
       }
       
-      const result = await testDataService.reorderTeamPositionsByIndex(selectedTeam);
+      if (!weekNumber || weekNumber < 1) {
+        throw new Error('Please enter a valid week number (1 or higher)');
+      }
+      
+      const result = await testDataService.populatePlayerMatchesForWeek(selectedSeason, weekNumber);
       
       setOperationResult({
         success: result.success,
         message: result.message,
-        details: `Updated positions for ${result.data?.updatedCount || 0} players on the team.`
+        details: `Processed ${result.data?.matchesProcessed || 0} matches. ${result.data?.matchesWithErrors || 0} matches had errors.`
       });
       
-      showNotification(`Successfully reordered team positions based on handicap index`, 'success');
+      showNotification(`Successfully populated player matches for week ${weekNumber}`, 'success');
     } catch (error: any) {
-      console.error('Error reordering team positions:', error);
+      console.error('Error populating player matches:', error);
       
       setOperationResult({
         success: false,
-        message: 'Failed to reorder team positions',
+        message: 'Failed to populate player matches',
         details: error.message || 'An unknown error occurred'
       });
       
-      showNotification(`Error: ${error.message || 'Failed to reorder team positions'}`, 'error');
+      showNotification(`Error: ${error.message || 'Failed to populate player matches'}`, 'error');
     } finally {
       setLoading('');
     }
+  }
+  }
   };
 
   const handleReorderAllTeamPositions = async () => {
@@ -478,18 +524,6 @@ const TestDataTools: React.FC = () => {
                 inputProps={{ min: 1, max: 10 }}
                 sx={{ width: '150px' }}
               />
-              
-              <Button
-                variant="contained"
-                color="primary"
-                size="small"
-                startIcon={loading === 'generateCourses' ? <CircularProgress size={16} color="inherit" /> : <FlagIcon fontSize="small" />}
-                onClick={handleGenerateTestCourses}
-                disabled={!!loading}
-                sx={{ typography: 'caption', py: 1 }}
-              >
-                Generate Courses
-              </Button>
             </Stack>
           </Paper>
         </Grid>
@@ -575,18 +609,44 @@ const TestDataTools: React.FC = () => {
               Simulate match results for the selected season, including player scores and points.
             </Typography>
             
-            <Button
-              variant="contained"
-              color="primary"
-              size="small"
-              startIcon={loading === 'simulateMatches' ? <CircularProgress size={16} color="inherit" /> : <RefreshIcon fontSize="small" />}
-              onClick={handleSimulateMatchResults}
-              disabled={!!loading || !selectedSeason}
-              fullWidth
-              sx={{ typography: 'caption', py: 1 }}
-            >
-              Simulate Match Results
-            </Button>
+            <Stack spacing={2}>
+              <Button
+                variant="contained"
+                color="primary"
+                size="small"
+                startIcon={loading === 'simulateMatches' ? <CircularProgress size={16} color="inherit" /> : <RefreshIcon fontSize="small" />}
+                onClick={handleSimulateMatchResults}
+                disabled={!!loading || !selectedSeason}
+                fullWidth
+                sx={{ typography: 'caption', py: 1 }}
+              >
+                Simulate Match Results
+              </Button>
+              
+              <Stack direction="row" spacing={2} alignItems="center">
+                <TextField
+                  label="Week Number"
+                  type="number"
+                  value={weekNumber}
+                  onChange={(e) => setWeekNumber(Math.max(1, parseInt(e.target.value) || 1))}
+                  inputProps={{ min: 1 }}
+                  size="small"
+                  sx={{ width: '120px' }}
+                />
+                <Button
+                  variant="outlined"
+                  color="primary"
+                  size="small"
+                  startIcon={loading === 'populatePlayerMatches' ? <CircularProgress size={16} color="inherit" /> : <PeopleIcon fontSize="small" />}
+                  onClick={handlePopulatePlayerMatches}
+                  disabled={!!loading || !selectedSeason}
+                  fullWidth
+                  sx={{ typography: 'caption', py: 1 }}
+                >
+                  Setup Player Matches
+                </Button>
+              </Stack>
+            </Stack>
           </Paper>
         </Grid>
         

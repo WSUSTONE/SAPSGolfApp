@@ -289,40 +289,33 @@ export class DashboardService {
    */
   async getNextUpcomingMatchByTeam(playerId: string, teamId: string, playerPosition: number): Promise<DashboardUpcomingMatch | null> {
     try {
-      if (!teamId) return null;
+      if (!teamId || !playerId) return null;
 
-      // Use match_details_view to get upcoming matches for team
-      const matches = await this.teamRepository.getTeamUpcomingMatches(teamId);
+      // Use player_upcoming_matches view via PlayerRepository
+      const upcomingMatches = await this.playerRepository.getPlayerUpcomingMatches(playerId);
       
-      if (!matches || matches.length === 0) {
+      if (!upcomingMatches || upcomingMatches.length === 0) {
         return null;
       }
 
-      // Get the next match (first in the already sorted array)
-      const nextMatch = matches[0];
+      // Get the next match (first in the array since they're ordered by date)
+      const nextMatch = upcomingMatches[0];
+
+      // Determine opponent team name based on home/away
+      const isHomeTeam = nextMatch.home_team_name === teamId;
+      const opponentTeamName = isHomeTeam ? nextMatch.away_team_name : nextMatch.home_team_name;
       
-      // Get opponent team name
-      const opponentTeamId = nextMatch.home_team_id === teamId 
-        ? nextMatch.away_team_id 
-        : nextMatch.home_team_id;
-
-        const opponentTeamName = nextMatch.home_team_id === teamId 
-        ? nextMatch.away_team_name 
-        : nextMatch.home_team_name;
-
-      const opponentInfo = await this.teamRepository.getMatchOpponent(playerId, nextMatch.id);
-        
       return {
-        id: nextMatch.id,
-        match_id: nextMatch.id,
+        id: nextMatch.match_id,
+        match_id: nextMatch.match_id,
         date: nextMatch.date,
-        course: nextMatch.course_name ?? 'Course TBD',
-        opponent_id: opponentInfo?.opponentTeamId || opponentTeamId, // opponentTeamId from match as fallback
+        course: nextMatch.course || 'Course TBD',
+        opponent_id: nextMatch.opponent_id,
+        opponent_team_name: opponentTeamName,
         tee_time: nextMatch.tee_time,
         season_id: nextMatch.season_id,
-        opponent_team_name: opponentInfo?.opponentTeamName || opponentTeamName, // opponentTeamName from match as fallback
-        nine_played: nextMatch.nine_played,
-        opponent_player_name: opponentInfo?.opponentPlayerName
+        nine_played: nextMatch.nine_played as 'front' | 'back' | undefined,
+        opponent_player_name: nextMatch.opponent_name
       };
     } catch (error) {
       console.error('Error getting next upcoming match:', error);
