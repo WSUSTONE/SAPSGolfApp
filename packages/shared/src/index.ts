@@ -8,6 +8,9 @@ export * from './services/tournamentRepository';
 export * from './services/serviceFactory';
 export * from './services/dashboardService';
 export * from './services/teamRepository';
+export * from './services/playerRepository';
+export * from './services/leaderboardService';
+export * from './services/playerService';
 export * from './services/matchServices';
 export * from './services/adminService';
 // Export utilities

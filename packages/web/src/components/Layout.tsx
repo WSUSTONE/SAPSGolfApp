@@ -250,9 +250,27 @@ const Layout = () => {
           {drawer}
         </Drawer>
       </Box>
-      <Box component="main" sx={{ flexGrow: 1, p: 3 }}>
+      <Box component="main" sx={{ 
+        flexGrow: 1, 
+        width: '100%',
+        maxWidth: '100%',
+        p: 0,
+        m: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        '& > .MuiToolbar-root': {
+          mb: 2
+        }
+      }}>
         <Toolbar />
-        <Outlet />
+        <Box sx={{ 
+          width: '100%', 
+          flexGrow: 1,
+          p: 0,
+          m: 0
+        }}>
+          <Outlet />
+        </Box>
       </Box>
     </Box>
   );

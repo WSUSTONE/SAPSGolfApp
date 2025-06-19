@@ -1,4 +1,3 @@
-import { PostgrestQueryBuilder } from '@supabase/postgrest-js';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database as SupabaseDatabase } from '../types/supabase';
 import { 
@@ -32,6 +31,7 @@ interface PlayerLeaderboardRow {
 }
 import { PlayerRepository } from './playerRepository';
 import { TeamRepository } from './teamRepository';
+import { Season } from '../types';
 
 export interface LeaderboardPlayer {
   id: string;
@@ -67,17 +67,6 @@ export interface LeaderboardTeam {
   player_count: number;
 }
 
-export interface Season {
-  id: string;
-  name: string;
-  start_date: string;
-  end_date: string | null;
-  is_active: boolean | null;
-  created_at: string | null;
-  updated_at: string | null;
-  created_by: string | null;
-  creator: string | null;
-}
 
 /**
  * Service for fetching and managing leaderboard data

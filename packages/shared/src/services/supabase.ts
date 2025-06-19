@@ -52,7 +52,7 @@ interface PlayerStats {
  * PlayerProfile represents a player's profile in the system
  * This directly maps to the players table in Supabase
  */
-export type PlayerProfile = Player;
+
 
 // Create a Supabase client with common configuration
 export function createSupabaseClient(config: SupabaseConfig): SupabaseClient {

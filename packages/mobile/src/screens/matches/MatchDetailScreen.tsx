@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { ActivityIndicator, Card, Text, Button, Divider, useTheme } from 'react-native-paper';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import MatchServices, { MobileMatchCard } from '../../services/matchServices';
+import MatchServices, { MobileMatchCard } from '../../services/matchMobileServices';
 import { useAuth } from '../../hooks/useAuth';
 
 // MatchDetails type for fetched match with player matchups

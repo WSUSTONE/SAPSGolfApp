@@ -3,7 +3,8 @@ import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
 import { ActivityIndicator, Card, Text, Button, useTheme } from 'react-native-paper';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../hooks/useAuth';
-import MatchServices, { MobileMatchCard } from '../../services/matchServices';
+
+import { MobileMatchCard } from '@saps-golf/shared/src/services/matchServices';
 
 export default function MatchListScreen() {
   const { player } = useAuth();
@@ -12,7 +13,7 @@ export default function MatchListScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const theme = useTheme();
   const navigation = useNavigation();
-  const matchServices = new MatchServices(require('../../services/supabaseClient').supabaseClient);
+  const matchServices = new MatchMobileServices(require('../../services/supabaseClient').supabaseClient);
 
   const loadMatches = async () => {
     try {
@@ -20,7 +21,7 @@ export default function MatchListScreen() {
       setLoading(true);
       // Fetch both upcoming and completed matches
       const [upcoming, completed] = await Promise.all([
-        matchServices.getUpcomingMatchesForPlayerTeams(player.id),
+        matchServices.getUpcomingMatchesForPlayer(player.id),
         matchServices.getCompletedMatchesForPlayer(player.id)
       ]);
       // Combine, sort: upcoming (by date asc), then completed (by date desc)

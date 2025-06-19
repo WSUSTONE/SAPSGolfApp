@@ -260,10 +260,13 @@ export class PlayerRepository {
         opponent_team_name: match.opponent_team_name || '',
         position: playerPositionNumber || 0, 
         date: match.date,
-        course_name: match.course_name || '',
         tee_time: match.tee_time || '',
+        course_name: match.course_name || '',
+        course_id: match.course_id || '',
         season_id: match.season_id || '',
         week_number: match.week_number || 0,
+        player_index: match.player_index || 0,
+        opponent_index: match.opponent_index || 0,
         status: match.status || 'scheduled',
       }));
     } catch (error) {
