@@ -277,7 +277,55 @@ Combines player, team, and match data in a single query.
 
 ### player_matches_extended
 
-Pre-joins player, team, and match data to avoid complex joins.
+Pre-joins player, team, and match data to provide a comprehensive view of player matches with all related information.
+
+#### Schema
+
+| Column | Type | Nullable | Description |
+|--------|------|----------|-------------|
+| id | uuid | NO | Player match ID (from player_matches) |
+| match_id | uuid | NO | Reference to matches.id |
+| player_id | uuid | NO | Player's ID |
+| opponent_id | uuid | YES | Opponent's player ID |
+| tee_time | text | YES | Scheduled tee time |
+| tee_id | uuid | YES | Reference to tees.id |
+| position | integer | NO | Player's position in the match |
+| nine_played | text | NO | 'front' or 'back' nine |
+| gross_score | numeric | YES | Player's gross score |
+| net_score | numeric | YES | Player's net score |
+| points | numeric | YES | Points earned |
+| opponent_gross_score | numeric | YES | Opponent's gross score |
+| opponent_net_score | numeric | YES | Opponent's net score |
+| opponent_points | numeric | YES | Opponent's points |
+| created_at | timestamp | YES | Record creation timestamp |
+| updated_at | timestamp | YES | Record update timestamp |
+| date | date | YES | Match date |
+| week_number | integer | YES | Week number of the match |
+| status | text | YES | Match status |
+| course_id | uuid | YES | Reference to courses.id |
+| course_name | text | YES | Course name |
+| season_id | uuid | YES | Reference to seasons.id |
+| season_name | text | YES | Season name |
+| player_name | text | YES | Player's full name |
+| player_handicap | numeric | YES | Player's handicap index |
+| opponent_name | text | YES | Opponent's full name |
+| opponent_handicap | numeric | YES | Opponent's handicap index |
+| team_id | uuid | YES | Player's team ID |
+| team_name | text | YES | Player's team name |
+| opponent_team_id | uuid | YES | Opponent's team ID |
+| opponent_team_name | text | YES | Opponent's team name |
+| opponent_actual_team_id | uuid | YES | Opponent's actual team ID |
+| opponent_actual_team_name | text | YES | Opponent's actual team name |
+
+#### Description
+This view combines data from multiple tables to provide a complete picture of player matches, including:
+- Player and opponent details
+- Team information for both players
+- Match scheduling and status
+- Scoring information
+- Course and season details
+
+The view is designed to simplify queries that need to display or analyze match data by pre-joining the relevant tables.
 
 ### leaderboard_view (Materialized)
 

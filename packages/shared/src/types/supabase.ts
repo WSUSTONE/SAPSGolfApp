@@ -1886,6 +1886,13 @@ export type Database = {
           updated_at: string;
         }>;
       };
+      
+      is_player_admin: {
+        Args: {
+          player_id_param: string;  // UUID of the player to check
+        };
+        Returns: boolean;  // TRUE if player is an admin, FALSE otherwise
+      };
     }
     Enums: {
       [_ in never]: never

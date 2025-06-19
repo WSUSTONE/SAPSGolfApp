@@ -301,19 +301,14 @@ export class DashboardService {
       // Get the next match (first in the array since they're ordered by date)
       const nextMatch = upcomingMatches[0];
 
-      // Determine opponent team name based on home/away
-      const isHomeTeam = nextMatch.home_team_name === teamId;
-      const opponentTeamName = isHomeTeam ? nextMatch.away_team_name : nextMatch.home_team_name;
-      
       return {
         id: nextMatch.match_id,
         match_id: nextMatch.match_id,
         date: nextMatch.date,
-        course: nextMatch.course || 'Course TBD',
+        course: nextMatch.course_name,
         opponent_id: nextMatch.opponent_id,
-        opponent_team_name: opponentTeamName,
+        opponent_team_name: nextMatch.opponent_team_name,
         tee_time: nextMatch.tee_time,
-        season_id: nextMatch.season_id,
         nine_played: nextMatch.nine_played as 'front' | 'back' | undefined,
         opponent_player_name: nextMatch.opponent_name
       };

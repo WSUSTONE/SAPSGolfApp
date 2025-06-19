@@ -27,28 +27,50 @@ export interface MatchDetails {
 }
 
 export interface PlayerMatchExtended {
+  // Core match identifiers
   id: string; // player_match id
   match_id: string;
   player_id: string;
-  player_name?: string;
+  
+  // Player information
+  player_name: string;
   player_handicap?: number;
+  
+  // Team information
   team_id: string;
-  team_name?: string;
-  opponent_id?: string | null;
-  opponent_name?: string | null;
-  opponent_team_id?: string;
-  opponent_team_name?: string;
+  team_name: string;
+  
+  // Opponent information
+  opponent_id: string;
+  opponent_name: string;
+  opponent_team_id: string;
+  opponent_team_name: string;
+  
+  // Match details
   position: number;
+  date: string;
+  tee_time?: string;
+  status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
+  week_number?: number;
   
   // Score details
-  gross_score?: number | null;
-  net_score?: number | null;
-  points?: number | null;
-  opponent_gross_score?: number | null;
-  opponent_net_score?: number | null;
-  opponent_points?: number | null;
-
+  gross_score: number | null;
+  net_score: number | null;
+  points: number;
+  opponent_gross_score: number | null;
+  opponent_net_score: number | null;
+  opponent_points: number;
+  
+  // Course information
+  course_id?: string;
+  course_name: string;
+  
+  // Match play details
   nine_played: 'front' | 'back';
+  
+  // Timestamps
+  created_at?: string;
+  updated_at?: string;
 }
 
 
@@ -59,7 +81,7 @@ export interface UpcomingMatch {
   id: string;
   match_id: string;
   date: string;
-  tee_time: string;
+  tee_time?: string;
   course_id: string;
   course_name: string;
   home_team_id: string;
@@ -108,7 +130,7 @@ export interface CompletedMatch {
   player_net_score: number;
   opponent_gross_score: number;
   opponent_net_score: number;
-  status: string;
+  status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
 }
 
 /**
