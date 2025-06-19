@@ -19,7 +19,7 @@ interface MatchDetails {
   id: string;
   home_team: { id: string; name: string };
   away_team: { id: string; name: string };
-  match_date: string;
+  date: string;
   tee_time: string;
   course: { id: string; name: string };
   status: string;
@@ -99,7 +99,7 @@ export default function MatchDetailScreen() {
         id: matchData.id,
         home_team: Array.isArray(matchData.home_team) ? matchData.home_team[0] : matchData.home_team,
         away_team: Array.isArray(matchData.away_team) ? matchData.away_team[0] : matchData.away_team,
-        match_date: matchData.date,
+        date: matchData.date,
         tee_time: matchData.tee_time || '',
         course: { id: '', name: matchData.course || 'Course TBD' },
         status: matchData.status || 'Scheduled',
@@ -197,7 +197,7 @@ export default function MatchDetailScreen() {
           
           <View style={styles.matchInfo}>
             <Text variant="bodyMedium">
-              {new Date(match.match_date).toLocaleDateString()} • {match.tee_time || 'TBD'}
+              {new Date(match.date).toLocaleDateString()} • {match.tee_time || 'TBD'}
             </Text>
             <Text variant="bodyMedium">
               {match.course?.name || 'Course TBD'}

@@ -7,7 +7,7 @@ export interface MobileMatchCard {
   id: string;
   home_team: { id: string; name: string };
   away_team: { id: string; name: string };
-  match_date: string;
+  date: string;
   tee_time: string;
   course: { id: string; name: string };
   status: 'upcoming' | 'completed';
@@ -44,7 +44,7 @@ export class MatchServices {
       id: m.id,
       home_team: m.home_team || { id: m.home_team_id, name: 'Home' },
       away_team: m.away_team || { id: m.away_team_id, name: 'Away' },
-      match_date: m.date,
+      date: m.date,
       tee_time: m.tee_time || '',
       course: { id: '', name: m.course || 'Course TBD' },
       status: 'upcoming',
@@ -64,7 +64,7 @@ export class MatchServices {
       id: pm.match.id,
       home_team: pm.match.home_team || { id: pm.match.home_team_id, name: 'Home' },
       away_team: pm.match.away_team || { id: pm.match.away_team_id, name: 'Away' },
-      match_date: pm.match.date,
+      date: pm.match.date,
       tee_time: pm.match.tee_time || '',
       course: { id: '', name: pm.match.course || 'Course TBD' },
       status: 'completed',

@@ -1843,82 +1843,49 @@ export type Database = {
       }
     }
     Functions: {
-      admin_update_team_matches: {
-        Args: { team_id_1: string; team_id_2: string; match_date?: string }
-        Returns: undefined
-      }
-      calculate_all_season_statistics: {
-        Args: { p_season_id: string }
-        Returns: undefined
-      }
-      calculate_season_statistics: {
-        Args: { p_season_id: string; p_player_id: string }
-        Returns: undefined
-      }
-      get_front_nine_ranks: {
-        Args: { match_date: string; course_name: string }
-        Returns: number[]
-      }
-      get_orphan_player_matches: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
-      get_orphan_player_statistics: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
-      get_orphan_scores: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
-      get_orphan_team_statistics: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
-      get_player_by_email: {
-        Args: { email_param: string }
-        Returns: Json
-      }
-      get_player_by_id: {
-        Args: { player_id_param: string }
-        Returns: Json
-      }
-      get_tournament_teams_with_players: {
-        Args: { p_tournament_id: string }
-        Returns: Json
-      }
-      get_upcoming_match_for_player: {
-        Args: { player_id_param: string }
-        Returns: Json
-      }
-      is_admin: {
-        Args: Record<PropertyKey, never>
-        Returns: boolean
-      }
-      is_player_admin: {
-        Args: { player_id_param: string }
-        Returns: boolean
-      }
-      populate_match_with_rotation: {
-        Args: { match_id_param: string }
-        Returns: undefined
-      }
-      populate_player_matches: {
-        Args: { match_id_param: string; nine_played_front_ranks?: number[] }
-        Returns: undefined
-      }
-      populate_upcoming_week_matches: {
-        Args: Record<PropertyKey, never>
-        Returns: undefined
-      }
-      refresh_all_statistics: {
-        Args: Record<PropertyKey, never>
-        Returns: undefined
-      }
       refresh_leaderboard: {
-        Args: Record<PropertyKey, never>
-        Returns: undefined
-      }
+        Args: Record<string, never>;  // No parameters expected
+        Returns: void;
+      };
+      
+      get_tournament_teams_with_players: {
+        Args: {
+          p_tournament_id: string;  // UUID of the tournament
+        };
+        Returns: Array<{
+          team_id: string;
+          team_name: string;
+          team_captain_id: string;
+          player_id: string;
+          player_name: string;
+          player_position: number;
+          player_index: number;
+        }>;
+      };
+      
+      populate_player_matches_for_week: {
+        Args: {
+          p_week_number: number;  // Week number to populate matches for
+        };
+        Returns: void;
+      };
+      
+      get_player_by_id: {
+        Args: {
+          p_player_id: string;  // UUID of the player to retrieve
+        };
+        Returns: Array<{
+          id: string;
+          name: string;
+          email: string;
+          phone: string;
+          index: number;
+          date_of_birth: string;
+          years_active: number;
+          created_at: string;
+          updated_at: string;
+        }>;
+      };
     }
     Enums: {
       [_ in never]: never

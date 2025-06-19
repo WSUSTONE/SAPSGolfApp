@@ -81,6 +81,8 @@ Relationships:
 
 ### matches
 
+Stores information about golf matches between teams, including scheduling and results.
+
 | Column | Type | Nullable | Default | Description |
 |--------|------|----------|---------|-------------|
 | id | uuid | NO | uuid_generate_v4() | Primary key |
@@ -88,14 +90,25 @@ Relationships:
 | season_id | uuid | NO | | Foreign key to seasons.id |
 | home_team_id | uuid | NO | | Foreign key to teams.id |
 | away_team_id | uuid | NO | | Foreign key to teams.id |
-| course | text | NO | | Course name |
-| status | text | NO | 'scheduled'::text | Match status |
+| course | text | NO | | Course name (legacy field, prefer using course_id) |
+| status | text | NO | 'scheduled'::text | Match status (scheduled/in_progress/completed/canceled) |
 | week_number | integer | NO | | Week number in season |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
 | home_team_score | numeric | YES | 0 | Home team's total points |
 | away_team_score | numeric | YES | 0 | Away team's total points |
 | course_id | uuid | NO | | Foreign key to courses.id |
+
+**Relationships:**
+- Belongs to `seasons` (via `season_id`)
+- Belongs to `teams` (via `home_team_id` and `away_team_id`)
+- Belongs to `courses` (via `course_id`)
+- Has many `player_matches`
+- Has many `scores`
+
+**Important Notes:**
+- The `course` field is maintained for backward compatibility but `course_id` should be used for new development
+- Status values should be one of: 'scheduled', 'in_progress', 'completed', 'canceled'
 
 ### player_matches
 
@@ -272,123 +285,252 @@ Materialized view that combines player statistics with team info.
 
 ## SQL Functions
 
-The database leverages the following SQL functions to handle complex operations:
+### refresh_leaderboard()
 
-### Admin Functions
-
-#### admin_update_team_matches(team_id_1 UUID, team_id_2 UUID, match_date DATE DEFAULT NULL)
-
-Updates player matches for specific teams, optionally filtering by date.
-
-#### is_admin()
-
-Returns true if the current user has admin role.
-
-#### is_player_admin(player_id_param UUID)
-
-Checks if a player is in the admins table.
-
-### Match Management
-
-#### populate_player_matches(match_id_param UUID, nine_played_front_ranks INTEGER[] DEFAULT NULL)
-
-Populates the player_matches table for a given match, determining which players play which nine holes.
-
-Example usage:
-```sql
--- Week 1-2 logic (positions 1-3 front, 4-6 back)
-SELECT populate_player_matches('match-uuid-here', ARRAY[1, 2, 3]);
-
--- Week 3-4 logic (positions 4-6 front, 1-3 back)
-SELECT populate_player_matches('match-uuid-here', ARRAY[4, 5, 6]);
-```
-
-#### populate_match_with_rotation(match_id_param UUID)
-
-Populates player matches using the rotation system based on match date and course.
-
-#### populate_upcoming_week_matches()
-
-Automatically populates player matches for all scheduled matches in the upcoming week.
-
-#### get_front_nine_ranks(match_date DATE, course_name TEXT)
-
-Determines which ranks should play the front nine based on the week number.
-
-#### update_player_matches_for_team(team_id_param UUID)
-
-Updates player matches when team player ranks change.
-
-### Player Data Functions
-
-#### get_player_by_email(email_param TEXT)
-
-Retrieves player data by email address.
-
-#### get_player_by_id(player_id_param UUID)
-
-Retrieves player data by player ID.
-
-#### get_upcoming_match_for_player(player_id_param UUID)
-
-Gets the next upcoming match for a specific player.
-
-### Score Management
-
-#### update_team_scores(match_id_param UUID)
-
-Updates team scores based on player match points.
-
-#### update_match_team_scores() (trigger function)
-
-Trigger to update match team scores whenever player match data changes.
-
-#### sync_opponent_scores() (trigger function)
-
-Keeps opponent score records in sync.
-
-### Statistics Management
-
-#### calculate_season_statistics(p_season_id UUID, p_player_id UUID)
-
-Calculates detailed statistics for a player in a specific season.
-
-#### calculate_all_season_statistics(p_season_id UUID)
-
-Calculates statistics for all players in a given season.
-
-#### update_player_statistics() (trigger function)
-
-Updates player statistics when player match data changes.
-
-#### refresh_all_statistics()
-
-Refreshes all statistics and materialized views.
+Refreshes the materialized view that powers the leaderboard. This function should be called after any updates to player matches, scores, or team assignments to ensure the leaderboard shows current data.
 
 ```sql
-SELECT refresh_all_statistics();
+CREATE OR REPLACE FUNCTION public.refresh_leaderboard()
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+BEGIN
+    -- Refresh the materialized view that powers the leaderboard
+    -- Using CONCURRENTLY to allow reads during refresh
+    REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_view;
+    
+    -- Log the refresh
+    RAISE NOTICE 'Leaderboard view refreshed at %', NOW();
+EXCEPTION
+    WHEN OTHERS THEN
+        RAISE EXCEPTION 'Error refreshing leaderboard: %', SQLERRM;
+END;
+$$;
 ```
-
-#### refresh_leaderboard()
-
-Refreshes only the leaderboard materialized view.
-
+**Usage:**
 ```sql
 SELECT refresh_leaderboard();
 ```
 
-### Tournament Functions
+### get_tournament_teams_with_players()
 
-#### get_tournament_teams_with_players(p_tournament_id UUID)
+Returns a list of teams and their players for a specific tournament, including team name, team captain, player name, player position, and player index.
 
-Retrieves all teams for a given tournament, embedding the full team record and a list of all players on that team for the tournament.
+```sql
+CREATE OR REPLACE FUNCTION public.get_tournament_teams_with_players(p_tournament_id UUID)
+RETURNS TABLE (
+    team_id UUID,
+    team_name TEXT,
+    team_captain_id UUID,
+    player_id UUID,
+    player_name TEXT,
+    player_position INTEGER,
+    player_index NUMERIC
+) 
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+BEGIN
+    RETURN QUERY
+    SELECT 
+        t.id AS team_id,
+        t.name AS team_name,
+        t.captain_id AS team_captain_id,
+        p.id AS player_id,
+        p.name AS player_name,
+        tp.position AS player_position,
+        p.index AS player_index
+    FROM 
+        teams t
+    JOIN 
+        team_players tp ON t.id = tp.team_id
+    JOIN 
+        players p ON tp.player_id = p.id
+    WHERE 
+        t.tournament_id = p_tournament_id
+    ORDER BY 
+        t.name, 
+        tp.position;
+END;
+$$;
+```
 
-### System/Utility Functions
+**Usage:**
+```sql
+SELECT * FROM public.get_tournament_teams_with_players('your_tournament_id_here');
+```
 
-#### update_modified_column() (trigger function)
+### populate_upcoming_week_matches()
 
-Updates the updated_at timestamp when a record is modified.
+Populates the upcoming week matches table with the next week's matches.
 
-#### update_match_results_updated_at() (trigger function)
+```sql
+CREATE OR REPLACE FUNCTION public.populate_player_matches_for_week(
+    p_week_number INTEGER
+) 
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+    v_match RECORD;
+    v_home_players RECORD;
+    v_away_players RECORD;
+    v_tee_time TIMESTAMP;
+    v_tee_time_interval INTERVAL = '8 minutes'::INTERVAL;
+    v_rotation_offset INTEGER;
+    v_front_positions INTEGER[];
+    v_back_positions INTEGER[];
+    v_tee_id UUID;
+    v_blue_tee_id UUID;
+    v_white_tee_id UUID;
+    v_course_id UUID;
+    v_tee_time_counter INTEGER := 0;
+    v_tee_time_slot INTERVAL := '16 minutes'::INTERVAL;  -- Time between groups
+BEGIN
+    -- Calculate rotation offset (alternates front/back every 2 weeks)
+    v_rotation_offset := ((p_week_number - 1) / 2) % 2;
+    
+    -- Set front/back positions based on rotation
+    IF v_rotation_offset = 0 THEN
+        v_front_positions := ARRAY[1,2,3];
+        v_back_positions := ARRAY[4,5,6];
+    ELSE
+        v_front_positions := ARRAY[4,5,6];
+        v_back_positions := ARRAY[1,2,3];
+    END IF;
+    
+    -- Process each match for the week
+    FOR v_match IN 
+        SELECT m.*, c.id as course_id
+        FROM matches m
+        JOIN courses c ON m.course_id = c.id
+        WHERE m.week_number = p_week_number
+        ORDER BY m.date, m.tee_time
+    LOOP
+        -- Get tee IDs for this course
+        SELECT id INTO v_blue_tee_id 
+        FROM tees 
+        WHERE course_id = v_match.course_id AND tee_color = 'Blue' 
+        LIMIT 1;
+        
+        SELECT id INTO v_white_tee_id 
+        FROM tees 
+        WHERE course_id = v_match.course_id AND tee_color = 'White' 
+        LIMIT 1;
+        
+        -- Set initial tee time for this match
+        v_tee_time := (v_match.date || ' ' || COALESCE(v_match.tee_time, '10:00:00'))::TIMESTAMP;
+        v_tee_time := v_tee_time + (v_tee_time_slot * v_tee_time_counter);
+        v_tee_time_counter := v_tee_time_counter + 1;
+        
+        -- Process home team players
+        FOR v_home_players IN
+            SELECT tp.player_id, tp.position
+            FROM team_players tp
+            WHERE tp.team_id = v_match.home_team_id
+            ORDER BY tp.position
+            LIMIT 6  -- Only take first 6 players
+        LOOP
+            -- Find opponent from away team with same position
+            SELECT tp.player_id INTO v_away_players
+            FROM team_players tp
+            WHERE tp.team_id = v_match.away_team_id
+            AND tp.position = v_home_players.position
+            LIMIT 1;
+            
+            -- Only proceed if we found an opponent
+            CONTINUE WHEN v_away_players IS NULL;
+            
+            -- Determine if this position plays front or back and set tee time
+            DECLARE
+                v_nine_played TEXT;
+                v_player_tee_time TIMESTAMP;
+                v_tee_id_used UUID;
+            BEGIN
+                -- Assign tee time and nine based on position
+                IF v_home_players.position = ANY(v_front_positions) THEN
+                    v_nine_played := 'front';
+                    v_player_tee_time := v_tee_time;
+                ELSE
+                    v_nine_played := 'back';
+                    v_player_tee_time := v_tee_time + (v_tee_time_interval * 3);  -- Back nine starts after front nine
+                END IF;
+                
+                -- Set tee color based on position (1-3: Blue, 4-6: White)
+                IF v_home_players.position <= 3 THEN
+                    v_tee_id_used := v_blue_tee_id;
+                ELSE
+                    v_tee_id_used := v_white_tee_id;
+                END IF;
+                
+                -- Insert player match for home team player
+                INSERT INTO player_matches (
+                    match_id,
+                    player_id,
+                    opponent_id,
+                    tee_time,
+                    position,
+                    nine_played,
+                    tee_id,
+                    created_at,
+                    updated_at
+                ) VALUES (
+                    v_match.id,
+                    v_home_players.player_id,
+                    v_away_players.player_id,
+                    v_player_tee_time::TEXT,
+                    v_home_players.position,
+                    v_nine_played,
+                    v_tee_id_used,
+                    NOW(),
+                    NOW()
+                );
+                
+                -- Insert player match for away team player (same tee time as home player)
+                INSERT INTO player_matches (
+                    match_id,
+                    player_id,
+                    opponent_id,
+                    tee_time,
+                    position,
+                    nine_played,
+                    tee_id,
+                    created_at,
+                    updated_at
+                ) VALUES (
+                    v_match.id,
+                    v_away_players.player_id,
+                    v_home_players.player_id,
+                    v_player_tee_time::TEXT,  -- Same tee time as home player
+                    v_home_players.position,  -- Same position as home player
+                    v_nine_played,
+                    v_tee_id_used,  -- Same tee as home player
+                    NOW(),
+                    NOW()
+                );
+            END;
+        END LOOP;
+        
+        -- Update match status if it was just scheduled
+        IF v_match.status = 'scheduled' THEN
+            UPDATE matches 
+            SET status = 'pending',
+                updated_at = NOW()
+            WHERE id = v_match.id;
+        END IF;
+    END LOOP;
+    
+    RAISE NOTICE 'Successfully populated player matches for week %', p_week_number;
+EXCEPTION
+    WHEN OTHERS THEN
+        RAISE EXCEPTION 'Error populating player matches for week %: %', p_week_number, SQLERRM;
+END;
+$$;
+```
 
-Updates the updated_at timestamp for match results.
+**Usage:**
+```sql
+SELECT populate_player_matches_for_week(1);
+```

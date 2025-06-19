@@ -220,7 +220,7 @@ export interface TeamMatchDetails extends TeamMatch {
     status: MatchStatus;
     course: string;
     tee: string;
-    match_date: string;
+    date: string;
     tee_time: string;
     nine_played: NinePlayed;
   }>;
@@ -254,7 +254,7 @@ export interface PlayerMatchExtended extends PlayerMatch {
   opponent_team_name: string;
   
   /** Match date */
-  match_date: string;
+  date: string;
   
   /** Course name */
   course_name: string;

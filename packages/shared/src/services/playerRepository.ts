@@ -65,10 +65,11 @@ export class PlayerRepository {
   async getPlayerById(id: string): Promise<Player | null> {
     try {
       const { data, error } = await this.supabase
-        .rpc('get_player_by_id', { player_id_param: id });
+        .rpc('get_player_by_id', { p_player_id: id });
         
       if (error) throw error;
-      return data as Player;
+      // Return the first item since the function returns an array
+      return Array.isArray(data) ? data[0] as Player : null;
     } catch (error) {
       console.error('Error fetching player by ID:', error);
       return null;
@@ -176,7 +177,7 @@ export class PlayerRepository {
       .from('player_matches_extended')
       .select('*')
       .eq('player_id', playerId)
-      .order('match_date', { ascending: false });
+      .order('date', { ascending: false });
       
     if (error) {
       console.error('Error fetching player match history:', error);

@@ -164,23 +164,7 @@ export class PlayerService {
        * Check if a player is an admin
        */
       async isPlayerAdmin(playerId: string): Promise<AdminOperationResult<boolean>> {
-        try {
-          // Try RPC function first
-          try {
-            const { data, error } = await this.supabase
-              .rpc('is_player_admin', { player_id_param: playerId });
-            
-            if (error) throw error;
-            
-            return {
-              data: !!data,
-              error: null,
-              success: true
-            };
-          } catch (rpcError) {
-            // Fall back to direct query
-            console.error('Error using is_player_admin RPC, falling back to direct query:', rpcError);
-            
+        try {  
             const { data, error } = await this.supabase
               .from('admins')
               .select('id')
@@ -193,8 +177,7 @@ export class PlayerService {
               data: data && data.length > 0,
               error: null,
               success: true
-            };
-          }
+            }
         } catch (error) {
           console.error(`Error checking admin status for player ${playerId}:`, error);
           return {

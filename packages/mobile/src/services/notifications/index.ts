@@ -3,7 +3,7 @@
 
 import { Platform } from 'react-native';
 import { supabase } from '../supabase';
-import { Match } from '@saps-golf/shared';
+import { TeamMatch } from '@saps-golf/shared';
 // Mock function to register for push notifications
 export async function registerForPushNotifications() {
   // In a real implementation, this would:
@@ -69,9 +69,9 @@ async function getPlayerTeamInfo(playerId: string) {
 }
 
 // Schedule a match reminder
-export async function scheduleMatchReminder(match: Match, minutesBefore = 60, playerId?: string) {
+export async function scheduleMatchReminder(match: TeamMatch, minutesBefore = 60, playerId?: string) {
   // playerId: the current user's playerId (required to determine "own" team)
-  if (!match || !match.match_date) {
+  if (!match || !match.date) {
     console.error('Invalid match data for reminder');
     return;
   }
@@ -80,26 +80,36 @@ export async function scheduleMatchReminder(match: Match, minutesBefore = 60, pl
     return;
   }
 
-  // Fetch team info for both players
-  const [homeTeam, awayTeam] = await Promise.all([
-    getPlayerTeamInfo(match.home_player_id),
-    getPlayerTeamInfo(match.away_player_id)
-  ]);
-
-  // Determine which team is the player's own and which is the opponent
-  let ownTeamName = 'Your Team';
-  let opponentTeamName = 'Opponent';
-  if (homeTeam && awayTeam) {
-    if (match.home_player_id === playerId) {
-      ownTeamName = homeTeam.team_name;
-      opponentTeamName = awayTeam.team_name;
-    } else if (match.away_player_id === playerId) {
-      ownTeamName = awayTeam.team_name;
-      opponentTeamName = homeTeam.team_name;
-    }
+  // Fetch player matches for this team match
+  const { data: playerMatches, error } = await supabase
+    .from('player_matches')
+    .select('player_id, opponent_id')
+    .eq('match_id', match.id);
+  
+  if (error || !playerMatches || playerMatches.length === 0) {
+    console.error('Failed to fetch player matches for notification');
+    return;
   }
 
-  const matchTime = new Date(match.match_date);
+  // Find the current player's match and their opponent
+  const playerMatch = playerMatches.find(pm => pm.player_id === playerId);
+  if (!playerMatch) {
+    console.error('Current player not found in this match');
+    return;
+  }
+  
+  // Fetch team info for the current player and their opponent
+  const [playerTeam, opponentTeam] = await Promise.all([
+    getPlayerTeamInfo(playerId),
+    getPlayerTeamInfo(playerMatch.opponent_id)
+  ]);
+  
+  if (!playerTeam || !opponentTeam) {
+    console.error('Failed to fetch team info for notification');
+    return;
+  }
+
+  const matchTime = new Date(match.date);
   if (match.tee_time) {
     const [hours, minutes] = match.tee_time.split(':').map(Number);
     matchTime.setHours(hours, minutes);
@@ -112,10 +122,13 @@ export async function scheduleMatchReminder(match: Match, minutesBefore = 60, pl
 
   console.log(`Scheduled reminder for match ${match.id} at ${notificationTime.toLocaleString()}`);
 
+  const notificationTitle = `${playerTeam.team_name} vs ${opponentTeam.team_name}`;
+  const notificationBody = `Your match is starting in ${minutesBefore} minutes at ${match.course || 'the course'}`;
+
   return {
     id: `match-reminder-${match.id}`,
-    title: `Upcoming Match: ${ownTeamName} vs ${opponentTeamName}`,
-    body: `You play for ${ownTeamName} against ${opponentTeamName}. Starts in ${minutesBefore} minutes at ${match.course || 'the course'}`,
+    title: notificationTitle,
+    body: notificationBody,
     data: { matchId: match.id },
     trigger: notificationTime.getTime(),
   };

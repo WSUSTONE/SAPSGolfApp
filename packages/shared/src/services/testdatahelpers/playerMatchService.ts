@@ -53,10 +53,9 @@ export class PlayerMatchService {
         for (const match of matches) {
           try {
             const { error: populateError } = await this.supabase.rpc(
-              'populate_player_matches',
+              'populate_player_matches_for_week',
               {
-                match_id_param: match.id,
-                nine_played_front_ranks: frontNinePositions
+                p_week_number: weekNumber
               }
             );
             

@@ -128,8 +128,8 @@ export class TeamRepository {
       .from('match_details_view')
       .select('*')
       .or(`home_team_id.eq.${teamId},away_team_id.eq.${teamId}`)
-      .gte('match_date', new Date().toISOString().split('T')[0])
-      .order('match_date', { ascending: true });
+      .gte('date', new Date().toISOString().split('T')[0])
+      .order('date', { ascending: true });
       
     if (error) {
       console.error('Error fetching team upcoming matches:', error);

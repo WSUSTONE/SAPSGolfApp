@@ -25,8 +25,8 @@ export default function MatchListScreen() {
       ]);
       // Combine, sort: upcoming (by date asc), then completed (by date desc)
       const allMatches = [
-        ...upcoming.sort((a, b) => new Date(a.match_date).getTime() - new Date(b.match_date).getTime()),
-        ...completed.sort((a, b) => new Date(b.match_date).getTime() - new Date(a.match_date).getTime())
+        ...upcoming.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()),
+        ...completed.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
       ];
       setMatches(allMatches);
     } catch (error) {
@@ -74,7 +74,7 @@ export default function MatchListScreen() {
         
         <View style={styles.matchDetails}>
           <Text variant="bodyMedium">
-            {new Date(item.match_date).toLocaleDateString()} • {item.tee_time || 'TBD'}
+            {new Date(item.date).toLocaleDateString()} • {item.tee_time || 'TBD'}
           </Text>
           <Text variant="bodyMedium">
             {item.course?.name || 'Course TBD'}
