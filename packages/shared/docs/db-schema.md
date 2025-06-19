@@ -409,19 +409,19 @@ BEGIN
         WHERE m.week_number = p_week_number
         ORDER BY m.date, m.tee_time
     LOOP
-        -- Get tee IDs for this course
+        -- Get tee IDs for this course (using 'color' column instead of 'tee_color')
         SELECT id INTO v_blue_tee_id 
         FROM tees 
-        WHERE course_id = v_match.course_id AND tee_color = 'Blue' 
+        WHERE course_id = v_match.course_id AND color = 'Blue' 
         LIMIT 1;
         
         SELECT id INTO v_white_tee_id 
         FROM tees 
-        WHERE course_id = v_match.course_id AND tee_color = 'White' 
+        WHERE course_id = v_match.course_id AND color = 'White' 
         LIMIT 1;
         
-        -- Set initial tee time for this match
-        v_tee_time := (v_match.date || ' ' || COALESCE(v_match.tee_time, '10:00:00'))::TIMESTAMP;
+        -- Set initial tee time for this match (default to 10:00 AM)
+        v_tee_time := (v_match.date || ' 10:00:00')::TIMESTAMP;
         v_tee_time := v_tee_time + (v_tee_time_slot * v_tee_time_counter);
         v_tee_time_counter := v_tee_time_counter + 1;
         
