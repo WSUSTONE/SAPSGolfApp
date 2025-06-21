@@ -1,6 +1,10 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../../types/supabase';
-import { calculateNineHoleHandicapSlopeAndRating, getAllocatedDifferentialStrokes } from '../../utils/scoreCalculations';
+import { 
+  calculateNineHoleHandicap,
+  calculateNineHoleHandicapSlopeAndRating,
+  getAllocatedDifferentialStrokes,
+  } from '../../utils/scoreCalculations';
 import { 
   TestDataOperationResult} from './types';
 import { 
@@ -14,6 +18,102 @@ export class PlayerMatchService {
 
   constructor(supabaseClient: SupabaseClient<Database>) {
     this.supabase = supabaseClient;
+  }
+
+  async _updatePlayerHcp(playerId: string, opponentId: string, teeId: string, matchId: string): Promise<TestDataOperationResult<void>> {
+    try {
+      // Get the tee information for the course
+      const { data: tee, error: teeError } = await this.supabase
+        .from('tees')
+        .select('slope, rating, course_id')
+        .eq('id', teeId)
+        .single();
+
+      if (teeError || !tee) {
+        console.error('Error fetching tee info:', teeError);
+        return createErrorResult(teeError, 'Error fetching tee info');
+      }
+
+      // Get the course par from course_data
+      if (!tee.course_id) {
+        console.error('Tee does not have a course_id');
+        return createErrorResult(new Error('Tee does not have a course_id'), 'Invalid tee configuration');
+      }
+
+      const { data: courseData, error: courseDataError } = await this.supabase
+        .from('course_data')
+        .select('par')
+        .eq('course_id', tee.course_id)
+        .eq('hole_number', 1) // Just need one row to get the par
+        .single();
+
+      if (courseDataError || !courseData) {
+        console.error('Error fetching course data:', courseDataError);
+        return createErrorResult(courseDataError, 'Error fetching course data');
+      }
+
+      const coursePar = courseData.par * 2; // Convert 9-hole par to 18-hole par
+
+      // Get player and opponent data
+      const { data: playerData, error: playerError } = await    this.supabase
+        .from('players')
+        .select('index')
+        .eq('id', playerId)
+        .single();
+
+      const { data: opponentData, error: opponentError } = await this.supabase
+        .from('players')
+        .select('index')
+        .eq('id', opponentId)
+        .single();
+
+        if (playerError || opponentError || !playerData || !opponentData) {
+          console.error('Error fetching player data:', { playerError, opponentError });
+          const error = playerError || opponentError || new Error('Player data not found');
+          return createErrorResult(
+            error instanceof Error ? error : new Error(error || 'Unknown error'),
+            'Player data not found'
+          );
+        }
+
+      // Calculate handicaps
+      const playerHcp = calculateNineHoleHandicapSlopeAndRating(
+        playerData.index,
+        tee.rating,
+        tee.slope,
+        coursePar
+      );
+
+      const opponentHcp = calculateNineHoleHandicapSlopeAndRating(
+        opponentData.index,
+        tee.rating,
+        tee.slope,
+        coursePar
+      );
+
+      // Update the player_match record with calculated handicaps
+      const { error: updateError } = await this.supabase
+        .from('player_matches')
+        .update({
+          player_hcp: playerHcp,
+          opponent_hcp: opponentHcp
+        })
+        .eq('match_id', matchId)
+        .eq('player_id', playerId);
+
+      if (updateError) {
+        console.error('Error updating player match with HCPs:', updateError);
+        return createErrorResult(updateError, 'Failed to update player match with HCPs');
+      }
+
+      return createSuccessResult(
+        null,
+        'Player match updated with HCPs',
+      );
+    } catch (error) {
+      console.error('Error processing match:', error);
+      return createErrorResult(error instanceof Error ? error : new Error(error as string || 'Unknown error'), 'Error processing match');
+    }
   }
 
   /**
@@ -59,19 +159,43 @@ export class PlayerMatchService {
               }
             );
             
-            if (populateError) {
-              console.error(`Error populating player matches for match ${match.id}:`, populateError);
-              matchesWithErrors++;
-            }
-          } catch (error) {
-            console.error(`Error processing match ${match.id}:`, error);
-            matchesWithErrors++;
-          }
+           // Instead of using match.player_id and match.opponent_id, we need to get player matches first
+    const { data: playerMatches, error: playerMatchesError } = await this.supabase
+    .from('player_matches')
+    .select('player_id, opponent_id, tee_id')
+    .eq('match_id', match.id);
+  
+  if (playerMatchesError) {
+    console.error(`Error getting player matches for match ${match.id}:`, playerMatchesError);
+    matchesWithErrors++;
+    continue;
+  }
+  
+  // Update HCP for each player in the match
+  for (const playerMatch of playerMatches) {
+    await this._updatePlayerHcp(
+      playerMatch.player_id, 
+      playerMatch.opponent_id, 
+      playerMatch.tee_id!, 
+      match.id
+    );
+  }
+  
+  if (populateError) {
+    console.error(`Error populating player matches for match ${match.id}:`, populateError);
+    matchesWithErrors++;
+  }
+} catch (error) {
+  console.error(`Error processing match ${match.id}:`, error);
+  matchesWithErrors++;
+}
         }
         
         const processedCount = matches.length - matchesWithErrors;
         const message = `Successfully processed ${processedCount} matches. ${matchesWithErrors} matches had errors.`;
         
+        //todo: go through each created match and udpate player and opponent hcp based on the tee_id for each player
+
         if (matchesWithErrors > 0) {
           return createErrorResult(
             new Error(`Failed to process ${matchesWithErrors} matches`),
@@ -132,6 +256,8 @@ export class PlayerMatchService {
            .from('player_matches')
            .select(`
              id,
+             player_hcp,
+             opponent_hcp,
              player_id,
              opponent_id,
              tee_id,
@@ -176,7 +302,7 @@ export class PlayerMatchService {
            const playerTeamId = playerTeamMap.get(pm.player_id);
  
            // Ensure we have all the data needed for simulation
-           if (!pm.player || !pm.opponent || typeof pm.player.index !== 'number' || typeof pm.opponent.index !== 'number' || !pm.tee_id || !pm.nine_played || !playerTeamId) {
+           if (!pm.player_id || !pm.opponent_id || !pm.player_hcp || !pm.opponent_hcp || !pm.tee_id || !pm.nine_played || !playerTeamId) {
              console.warn(`Skipping player_match ${pm.id} due to missing critical data (player, opponent, index, tee, nine, or team).`);
              continue;
            }
@@ -184,17 +310,6 @@ export class PlayerMatchService {
            const player = pm.player as { id: string; index: number; name: string };
            const opponent = pm.opponent as { id: string; index: number; name: string };
  
-           // 3. Fetch tee data (slope and rating)
-           const { data: teeData, error: teeError } = await this.supabase
-             .from('tees')
-             .select('slope, rating') // Using single slope/rating as per schema
-             .eq('id', pm.tee_id)
-             .single();
- 
-           if (teeError || !teeData) {
-             console.error(`Error fetching tee data for tee_id ${pm.tee_id}:`, teeError);
-             continue;
-           }
  
            // 4. Fetch hole data for the specific nine to calculate par and get stroke indexes
            const startHole = pm.nine_played === 'front' ? 1 : 10;
@@ -215,22 +330,11 @@ export class PlayerMatchService {
  
            const ninePar = holesData.reduce((sum, hole) => sum + hole.par, 0);
  
-           const nineDetails = {
-             slope: teeData.slope,
-             rating: teeData.rating / 2, // Halving rating for 9 holes
-             par: ninePar,
-             startHole,
-             endHole,
-           };
  
-           if (nineDetails.slope === null || nineDetails.rating === null || nineDetails.par === null) {
-             console.warn(`Skipping player_match ${pm.id} due to missing slope/rating/par for ${pm.nine_played} nine on tee ${pm.tee_id}.`);
-             continue;
-           }
  
            // 5. Calculate course handicap for each player
-           const playerHandicap = calculateNineHoleHandicapSlopeAndRating(player.index, nineDetails.rating, nineDetails.slope, nineDetails.par);
-           const opponentHandicap = calculateNineHoleHandicapSlopeAndRating(opponent.index, nineDetails.rating, nineDetails.slope, nineDetails.par);
+           const playerHandicap = pm.player_hcp;
+           const opponentHandicap = pm.opponent_hcp;
  
            // 6. Simulate scores for each hole on the nine
            // Initialize totals for this player_match

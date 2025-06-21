@@ -19,7 +19,13 @@ import {
   CardActions,
   Chip,
   Avatar,
-  IconButton
+  IconButton,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow
 } from '@mui/material';
 import {
   ArrowBack,
@@ -32,6 +38,7 @@ import {
   SportsGolf
 } from '@mui/icons-material';
 import { format } from 'date-fns';
+import { useMatchDetails, useHeadtoHead } from '../hooks/MatchDetailsHook';
 
 
 const MatchDetailsPage: React.FC = () => {
@@ -39,122 +46,205 @@ const MatchDetailsPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const supabase = useSupabase(); 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [match, setMatch] = useState<MatchDetails | null>(null);
-  const [upcomingMatches, setUpcomingMatches] = useState<UpcomingMatch[]>([]);
-  const [completedMatches, setCompletedMatches] = useState<CompletedMatch[]>([]);
-  const [playerTeamUpcomingHeadtoHead, setPlayerTeamUpcomingHeadtoHead] = useState<UpcomingMatch[]>([]);
-  const [opponentTeamUpcomingHeadtoHead, setOpponentTeamUpcomingHeadtoHead] = useState<UpcomingMatch[]>([]);
-  const [playerTeamCompletedHeadtoHead, setPlayerTeamCompletedHeadtoHead] = useState<CompletedMatch[]>([]);
-  const [opponentTeamCompletedHeadtoHead, setOpponentTeamCompletedHeadtoHead] = useState<CompletedMatch[]>([]);
   const [activeTab, setActiveTab] = useState(0);
 
-  const matchService = new MatchesService(supabase, new PlayerRepository(supabase));
+  // Define a type for the player pair data
+  type PlayerData = {
+    id?: string;
+    name: string;
+    hcp: number;
+    grossScore: number | string;
+    position: number;
+    points: number;
+  };
 
-  useEffect(() => {
-    const fetchMatchDetails = async () => {
-      if (!id || !user?.id) return;
-      
-      try {
-        setLoading(true);
-        const matchDetails = await matchService.getMatchDetails(id, user.id);
+  type PlayerPair = {
+    player: PlayerData;
+    opponent: PlayerData;
+  };
 
-        console.log(matchDetails);
-        if (!matchDetails) {
-          throw new Error('Match not found');
-        }
-        const playerTeamUpcomingHeadtoHead = await matchService.getHeadToHeadMatchesUpcoming(matchDetails.id);
-        const playerTeamCompletedHeadtoHead = await matchService.getHeadToHeadMatchesCompleted(matchDetails.id);
-        const opponentTeamUpcomingHeadtoHead = await matchService.getHeadToHeadMatchesUpcoming(matchDetails.id);
-        const opponentTeamCompletedHeadtoHead = await matchService.getHeadToHeadMatchesCompleted(matchDetails.id);
-        setMatch(matchDetails);
-        setUpcomingMatches(playerTeamUpcomingHeadtoHead);
-        setCompletedMatches(playerTeamCompletedHeadtoHead);
+  
 
+  // Use the custom hook to fetch match details and related data
+  const { 
+    data: match, 
+    loading, 
+    error,
+    upcomingMatches = [],
+    completedMatches = [],
+    opponentUpcomingMatches = [],
+    opponentCompletedMatches = []
+  } = useMatchDetails(user?.id);
 
+  // Head to head data using the second hook
+  const {
+    playerTeamUpcomingHeadtoHead = [],
+    playerTeamCompletedHeadtoHead = [],
+    opponentTeamUpcomingHeadtoHead = [],
+    opponentTeamCompletedHeadtoHead = []
+  } = useHeadtoHead(user?.id, match?.opponent_id, id);
 
-        //TODO: BREAK out the players into a player vs player format for easy viewing below
-        const playerUpcomingTeamPlayers = playerTeamUpcomingHeadtoHead.filter(match => match.team_id === matchDetails.player_team_id);
-        const opponentUpcomingTeamPlayers = opponentTeamUpcomingHeadtoHead.filter(match => match.opponent_id === matchDetails.opponent_team_id);
- 
-        const playerCompletedTeamPlayers = playerTeamCompletedHeadtoHead.filter(match => match.team_id === matchDetails.player_team_id);
-        const opponentCompletedTeamPlayers = opponentTeamCompletedHeadtoHead.filter(match => match.opponent_id === matchDetails.opponent_team_id);
+  // Show loading state
+  if (loading) {
+    return (
+      <Box display="flex" justifyContent="center" alignItems="center" minHeight="60vh">
+        <CircularProgress />
+      </Box>
+    );
+  }
 
-        //todo sort the players by position
-        playerUpcomingTeamPlayers.sort((a, b) => a.position - b.position);
-        opponentUpcomingTeamPlayers.sort((a, b) => a.position - b.position);
-        
-        playerCompletedTeamPlayers.sort((a, b) => a.position - b.position);
-        opponentCompletedTeamPlayers.sort((a, b) => a.position - b.position);
-        
-        setPlayerTeamUpcomingHeadtoHead(playerUpcomingTeamPlayers);
-        setPlayerTeamCompletedHeadtoHead(playerCompletedTeamPlayers);
-        setOpponentTeamUpcomingHeadtoHead(opponentUpcomingTeamPlayers);
-        setOpponentTeamCompletedHeadtoHead(opponentCompletedTeamPlayers);
-        console.log(playerUpcomingTeamPlayers);
-        console.log(opponentUpcomingTeamPlayers);
-        console.log(playerCompletedTeamPlayers);
-        console.log(opponentCompletedTeamPlayers);
-        
-      } catch (err) {
-        console.error('Error fetching match details:', err);
-        setError(err instanceof Error ? err.message : 'Failed to load match details');
-      } finally {
-        setLoading(false);
+  // Show error state
+  if (error) {
+    return (
+      <Box p={3}>
+        <Typography color="error" gutterBottom>
+          Error loading match details
+        </Typography>
+        <Typography variant="body2" color="textSecondary">
+          {error.message}
+        </Typography>
+        <Button 
+          variant="contained" 
+          color="primary" 
+          onClick={() => navigate(-1)}
+          startIcon={<ArrowBack />}
+          sx={{ mt: 2 }}
+        >
+          Go Back
+        </Button>
+      </Box>
+    );
+  }
+
+  // Handle case where match is not found
+  if (!match) {
+    return (
+      <Box p={3}>
+        <Typography variant="h6" gutterBottom>
+          Match not found
+        </Typography>
+        <Button 
+          variant="contained" 
+          color="primary" 
+          onClick={() => navigate(-1)}
+          startIcon={<ArrowBack />}
+        >
+          Go Back
+        </Button>
+      </Box>
+    );
+  }
+
+ // Head-to-Head Table Component
+ const HeadToHeadTable = async ({ 
+  playerMatches, 
+  opponentMatches,
+  currentUserId
+}: { 
+  playerMatches: Array<UpcomingMatch | CompletedMatch>, 
+  opponentMatches: Array<UpcomingMatch | CompletedMatch>,
+  currentUserId?: string
+}) => {
+  // Create pairs of players based on position
+  const playerPairs: PlayerPair[] = playerMatches.map((playerMatch) => {
+    const opponentMatch = opponentMatches.find(
+      (oppMatch) => oppMatch.position === playerMatch.position
+    );
+    
+    // Helper function to safely get gross score from a match
+    const getGrossScore = (match: UpcomingMatch | CompletedMatch): number | string => {
+      if ('gross_score' in match && typeof match.gross_score === 'number') {
+        return match.gross_score;
       }
+      return '-';
     };
 
-    fetchMatchDetails();
-  }, [id, user?.id]);
-  if (loading) {
-    return (
-      <Box display="flex" justifyContent="center" alignItems="center" minHeight="60vh">
-        <CircularProgress />
-      </Box>
-    );
-  }
+    
+    const playerData: PlayerData = {
+      id: playerMatch.player_id,
+      name: playerMatch.player_name || 'Unknown Player',
+      hcp: playerMatch.player_hcp, 
+      grossScore: getGrossScore(playerMatch),
+      position: playerMatch.position || 0,
+      points: 0
+    };
+    
+    const defaultOpponentData: PlayerData = {
+      id: undefined,
+      name: 'TBD',
+      hcp: 0,
+      grossScore: '-',
+      position: playerMatch.position || 0,
+      points: 0
+    };
+    
+    const opponentData: PlayerData = opponentMatch ? {
+      id: opponentMatch.player_id,
+      name: opponentMatch.player_name || 'TBD',
+      hcp: opponentMatch.opponent_hcp, 
+      grossScore: getGrossScore(opponentMatch),
+      position: opponentMatch.position || playerMatch.position || 0,
+      points: 0  
+    } : defaultOpponentData;
+    
+    return {
+      player: playerData,
+      opponent: opponentData
+    };
+  });
 
-  //now that we ahve the player details lets get all of the team vs team info
-  if (error || !match) {
-    return (
-      <Box p={3}>
-        <Typography color="error">{error || 'Match not found'}</Typography>
-        <Button 
-          startIcon={<ArrowBack />} 
-          onClick={() => navigate('/matches')}
-          sx={{ mt: 2 }}
-        >
-          Back to Matches
-        </Button>
-      </Box>
-    );
-  }
+  return (
+    <Box sx={{ mt: 3 }}>
+      <Typography variant="h6" gutterBottom>
+        {match?.player_team_name} vs {match?.opponent_team_name}
+      </Typography>
+      <TableContainer component={Paper}>
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableCell>Player Name</TableCell>
+              <TableCell align="right">HCP</TableCell>
+              <TableCell align="right">Score</TableCell>
+              <TableCell align="right">Pts</TableCell>
+              <TableCell align="center">Pos</TableCell>
+              <TableCell align="left">Score</TableCell>
+              <TableCell align="left">Pts</TableCell>
+              <TableCell align="left">HCP</TableCell>
+              <TableCell>Opponent Name</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {playerPairs.map((pair, index) => {
+              const isCurrentUser = pair.player.id === currentUserId || pair.opponent.id === currentUserId;
+              return (
+                <TableRow 
+                  key={index}
+                  sx={{
+                    backgroundColor: isCurrentUser ? 'rgba(25, 118, 210, 0.08)' : 'inherit',
+                    '&:hover': {
+                      backgroundColor: isCurrentUser ? 'rgba(25, 118, 210, 0.12)' : 'rgba(0, 0, 0, 0.04)'
+                    }
+                  }}
+                >
+                  <TableCell>{pair.player.name}</TableCell>
+                  <TableCell align="right">{pair.player.hcp}</TableCell>
+                  <TableCell align="right">{pair.player.grossScore}</TableCell>
+                  <TableCell align="right">{pair.player.points}</TableCell>
+                  <TableCell align="center">{pair.player.position}</TableCell>
+                  <TableCell align="left">{pair.opponent.points}</TableCell>
+                  <TableCell align="left">{pair.opponent.grossScore}</TableCell>
+                  <TableCell align="left">{pair.opponent.hcp}</TableCell>
+                  <TableCell>{String(pair.opponent.name)}</TableCell>
+                </TableRow>
+              )})}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </Box>
+  );
+};
 
-  if (loading) {
-    return (
-      <Box display="flex" justifyContent="center" alignItems="center" minHeight="60vh">
-        <CircularProgress />
-      </Box>
-    );
-  }
-
-  if (error || !match) {
-    return (
-      <Box p={3}>
-        <Typography color="error">{error || 'Match not found'}</Typography>
-        <Button 
-          startIcon={<ArrowBack />} 
-          onClick={() => navigate('/matches')}
-          sx={{ mt: 2 }}
-        >
-          Back to Matches
-        </Button>
-      </Box>
-    );
-  }
-
-
+  
   return (
     <Box>
       {/* Header with back button and match title */}
@@ -175,91 +265,6 @@ const MatchDetailsPage: React.FC = () => {
         />
       </Box>
 
-      {/* Match details upcoming */}
-      <Paper sx={{ p: 3, mb: 3 }}>
-        <Grid container spacing={3}>
-          {/* Home Team */}
-          <Grid item xs={12} md={6}>
-            <Box display="flex" alignItems="center" mb={2}>
-              <Groups color="primary" sx={{ mr: 1 }} />
-              <Typography variant="h6">
-                {match.player_team_name}: {match.player_team_score || 0}
-              </Typography>
-            </Box>
-            {playerTeamUpcomingHeadtoHead.map((player) => (
-              <Box key={player.player_name} display="flex" alignItems="center" mb={2} ml={2}>
-                <Avatar sx={{ width: 32, height: 32, mr: 1.5 }}>
-                  <Person />
-                </Avatar>
-                <Box>
-                  <Typography>{player.player_name}</Typography>
-                  <Box display="flex" alignItems="center" mt={0.5}>
-                    <Chip 
-                      label={`Position ${player.position || 0}`}
-                      size="small"
-                      variant="outlined"
-                      sx={{ mr: 1 }}
-                    />
-                  </Box>
-                </Box>
-              </Box>
-            ))}
-          </Grid>
-
-          {/* Away Team */}
-          <Grid item xs={12} md={6}>
-            <Box display="flex" alignItems="center" mb={2}>
-              <Groups color="secondary" sx={{ mr: 1 }} />
-              <Typography variant="h6">
-                {match.opponent_team_name}: {match.opponent_team_score || 0}
-              </Typography>
-            </Box>
-            {opponentTeamUpcomingHeadtoHead.map((player) => (
-              <Box key={player.player_name} display="flex" alignItems="center" mb={2} ml={2}>
-                <Avatar sx={{ width: 32, height: 32, mr: 1.5 }}>
-                  <Person />
-                </Avatar>
-                <Box>
-                  <Typography>{player.player_name}</Typography>
-                  <Box display="flex" alignItems="center" mt={0.5}>
-                    <Chip 
-                      label={`Position ${player.position || 0}`}
-                      size="small"
-                      variant="outlined"
-                      sx={{ mr: 1 }}
-                    />
-                  </Box>
-                </Box>
-              </Box>
-            ))}
-          </Grid>
-        </Grid>
-
-        {/* Match info */}
-        <Divider sx={{ my: 3 }} />
-        <Grid container spacing={2}>
-          <Grid item xs={12} sm={6} md={4}>
-            <Box display="flex" alignItems="center">
-              <CalendarToday sx={{ mr: 1, color: 'text.secondary' }} />
-              <Typography>
-                {new Date(match.date).toLocaleDateString()}
-              </Typography>
-            </Box>
-          </Grid>
-          <Grid item xs={12} sm={6} md={4}>
-            <Box display="flex" alignItems="center">
-              <Schedule sx={{ mr: 1, color: 'text.secondary' }} />
-              <Typography>{match.tee_time || 'Tee time TBD'}</Typography>
-            </Box>
-          </Grid>
-          <Grid item xs={12} md={4}>
-            <Box display="flex" alignItems="center">
-              <LocationOn sx={{ mr: 1, color: 'text.secondary' }} />
-              <Typography>{match.course_name || 'Location TBD'}</Typography>
-            </Box>
-          </Grid>
-        </Grid>
-      </Paper>
 
       {/* Tabs for additional match information */}
       <Paper>
@@ -269,36 +274,66 @@ const MatchDetailsPage: React.FC = () => {
           variant="fullWidth"
           sx={{ borderBottom: 1, borderColor: 'divider' }}
         >
-          <Tab label="Overview" />
-          <Tab label="Scorecard" disabled={match.status !== 'completed'} />
-          <Tab label="Statistics" disabled={match.status !== 'completed'} />
+          <Tab label="Match Info" />
+          <Tab label="Scorecard" />
         </Tabs>
 
         <Box p={3}>
-          {activeTab === 0 && (
-            <Box>
-              <Typography variant="h6" gutterBottom>Match Information</Typography>
-              <Typography paragraph>
-                This is a {match.nine_played} nine match. {match.status === 'completed' ? 
-                'The match has been completed.' : 
-                match.status === 'in_progress' ? 'The match is in progress.' : 
-                'The match is scheduled.'}
-              </Typography>
-              
-              {match.status === 'completed' && (
-                <Button
-                  variant="contained"
-                  color="primary"
-                  startIcon={<Score />}
-                  onClick={() => navigate(`/matches/${id}/scorecard`)}
-                >
-                  View Full Scorecard
-                </Button>
-              )}
-            </Box>
+          {activeTab === 0 && match && (
+            <>
+              <HeadToHeadTable 
+                playerMatches={playerTeamUpcomingHeadtoHead}
+                opponentMatches={opponentTeamUpcomingHeadtoHead}
+                currentUserId={user?.id}
+              />
+              <Box mt={3}>
+                <Typography variant="h6" gutterBottom>Match Information</Typography>
+                <Typography paragraph>
+                  This is a {match.nine_played} nine match. {match.status === 'completed' ? 
+                  'The match has been completed.' : 
+                  match.status === 'in_progress' ? 'The match is in progress.' : 
+                  'The match is scheduled.'}
+                </Typography>
+                
+                {/* Match details moved here */}
+                <Grid container spacing={2} sx={{ mb: 3 }}>
+                  <Grid item xs={12} sm={6} md={4}>
+                    <Box display="flex" alignItems="center">
+                      <CalendarToday sx={{ mr: 1, color: 'text.secondary' }} />
+                      <Typography>
+                        {new Date(match.date).toLocaleDateString()}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={4}>
+                    <Box display="flex" alignItems="center">
+                      <Schedule sx={{ mr: 1, color: 'text.secondary' }} />
+                      <Typography>{match.tee_time || 'Tee time TBD'}</Typography>
+                    </Box>
+                  </Grid>
+                  <Grid item xs={12} md={4}>
+                    <Box display="flex" alignItems="center">
+                      <LocationOn sx={{ mr: 1, color: 'text.secondary' }} />
+                      <Typography>{match.course_name || 'Location TBD'}</Typography>
+                    </Box>
+                  </Grid>
+                </Grid>
+                
+                {match.status === 'completed' && (
+                  <Button
+                    variant="contained"
+                    color="primary"
+                    startIcon={<Score />}
+                    onClick={() => navigate(`/matches/${id}/scorecard`)}
+                  >
+                    View Full Scorecard
+                  </Button>
+                )}
+              </Box>
+            </>
           )}
           
-          {activeTab === 1 && match.status === 'completed' && (
+          {activeTab === 1 && (
             <Box>
               <Typography variant="h6" gutterBottom>Match Scorecard</Typography>
               <Box display="flex" justifyContent="center" my={3}>

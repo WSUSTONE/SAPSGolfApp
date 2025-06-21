@@ -404,12 +404,12 @@ const TestDataTools: React.FC = () => {
         throw new Error('Please select a season first');
       }
       
-      const result = await testDataService.reorderAllTeamPositionsInSeason(selectedSeason);
+      const result = await testDataService.reorderTeamPositions(selectedSeason);
       
       setOperationResult({
         success: result.success,
         message: result.message,
-        details: `Updated positions for ${result.data?.playersUpdated || 0} players across ${result.data?.teamsUpdated || 0} teams.`
+        details: `Updated positions for ${result.data?.updatedCount || 0} players.`
       });
       
       showNotification(`Successfully reordered all team positions in the season`, 'success');

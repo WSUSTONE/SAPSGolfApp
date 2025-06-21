@@ -275,9 +275,11 @@ export type Database = {
           net_score: number | null
           nine_played: string
           opponent_gross_score: number | null
+          opponent_hcp: number | null
           opponent_id: string
           opponent_net_score: number | null
           opponent_points: number | null
+          player_hcp: number | null
           player_id: string
           points: number
           position: number | null
@@ -293,9 +295,11 @@ export type Database = {
           net_score?: number | null
           nine_played: string
           opponent_gross_score?: number | null
+          opponent_hcp?: number | null
           opponent_id: string
           opponent_net_score?: number | null
           opponent_points?: number | null
+          player_hcp?: number | null
           player_id: string
           points?: number
           position?: number | null
@@ -311,9 +315,11 @@ export type Database = {
           net_score?: number | null
           nine_played?: string
           opponent_gross_score?: number | null
+          opponent_hcp?: number | null
           opponent_id?: string
           opponent_net_score?: number | null
           opponent_points?: number | null
+          player_hcp?: number | null
           player_id?: string
           points?: number
           position?: number | null

@@ -118,18 +118,70 @@ Stores information about golf matches between teams, including scheduling and re
 | match_id | uuid | NO | | Foreign key to matches.id |
 | player_id | uuid | NO | | Foreign key to players.id |
 | opponent_id | uuid | NO | | Foreign key to players.id |
-| tee_time | text | YES | | Scheduled tee time |
 | points | numeric | NO | 0 | Points earned in match |
 | gross_score | integer | YES | | Gross score for 9 holes |
 | net_score | integer | YES | | Net score for 9 holes |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
-| nine_played | text | NO | | Which nine holes played (front/back) |
+| player_hcp | integer | YES | | Player's handicap for this match |
+| opponent_hcp | integer | YES | | Opponent's handicap for this match |
 | opponent_gross_score | integer | YES | | Opponent's gross score |
 | opponent_net_score | integer | YES | | Opponent's net score |
 | opponent_points | numeric | YES | | Opponent's points |
 | tee_id | uuid | YES | | Foreign key to tees.id |
 | position | integer | YES | | Player's position within team |
+| nine_played | text | NO | | Which nine holes played (front/back) |
+| tee_time | text | YES | | Scheduled tee time |
+
+**Relationships:**
+- Belongs to `matches` (via `match_id`)
+- Belongs to `players` (via `player_id` and `opponent_id`)
+- Belongs to `tees` (via `tee_id`)
+- Has many `scores`
+
+### player_matches_extended
+
+A comprehensive view that joins player_matches with related data from other tables.
+
+| Column | Type | Nullable | Description |
+|--------|------|----------|-------------|
+| id | uuid | YES | Primary key from player_matches |
+| match_id | uuid | YES | Foreign key to matches.id |
+| player_id | uuid | YES | Foreign key to players.id |
+| opponent_id | uuid | YES | Foreign key to players.id |
+| updated_at | timestamp with time zone | YES | Record update timestamp |
+| date | date | YES | Match date |
+| week_number | integer | YES | Week number in season |
+| course_id | uuid | YES | Foreign key to courses.id |
+| season_id | uuid | YES | Foreign key to seasons.id |
+| player_index | numeric | YES | Player's handicap index |
+| opponent_index | numeric | YES | Opponent's handicap index |
+| team_id | uuid | YES | Player's team ID |
+| opponent_team_id | uuid | YES | Opponent's team ID |
+| opponent_actual_team_id | uuid | YES | Actual team ID of the opponent |
+| tee_id | uuid | YES | Foreign key to tees.id |
+| position | integer | YES | Player's position within team |
+| gross_score | integer | YES | Player's gross score |
+| net_score | integer | YES | Player's net score |
+| points | numeric | YES | Points earned in match |
+| opponent_gross_score | integer | YES | Opponent's gross score |
+| opponent_net_score | integer | YES | Opponent's net score |
+| opponent_points | numeric | YES | Opponent's points |
+| created_at | timestamp with time zone | YES | Record creation timestamp |
+| tee_time | text | YES | Scheduled tee time |
+| season_name | text | YES | Name of the season |
+| player_name | text | YES | Player's full name |
+| nine_played | text | YES | Which nine holes played (front/back) |
+| team_name | text | YES | Player's team name |
+| opponent_name | text | YES | Opponent's full name |
+| status | text | YES | Match status |
+| opponent_actual_team_name | text | YES | Actual team name of the opponent |
+| course_name | text | YES | Name of the course |
+| opponent_team_name | text | YES | Opponent's team name |
+
+**Relationships:**
+- Joins data from `player_matches`, `matches`, `players`, `teams`, `seasons`, and `courses`
+- Provides a comprehensive view of match data with related information for easier querying
 
 #### `scores`
 

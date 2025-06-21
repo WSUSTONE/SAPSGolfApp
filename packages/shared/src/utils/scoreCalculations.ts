@@ -239,7 +239,7 @@ export const calculateNineHoleHandicap = (playerIndex: number, courseSlope: numb
 export const calculateNineHoleHandicapSlopeAndRating = (playerIndex: number, courseRating: number, courseSlope: number, coursePar: number): number => {
   if (typeof playerIndex !== 'number' || typeof courseSlope !== 'number' || 
     courseSlope === 0 || typeof courseRating !== 'number' || courseRating === 0 ||
-    typeof coursePar !== 'number' || coursePar === 0) {
+    typeof coursePar !== 'number' || coursePar === 36) {
     // console.warn('Invalid input to calculateNineHoleHandicap. Defaulting to 0.'); // Optional: for debugging
     return 0;
   }
