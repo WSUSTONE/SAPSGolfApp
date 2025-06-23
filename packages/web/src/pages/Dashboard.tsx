@@ -6,8 +6,8 @@ import { useSupabase } from '../contexts/SupabaseContext';
 import { Typography, Box } from '@mui/material';
 import { Paper, Grid, Chip } from '@mui/material';
 import type { PlayerInfo, TeamInfo, RecentRound, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
-import { format } from 'date-fns';
 import { useMediaQuery, useTheme } from '@mui/material';
+import { NinePlayed } from '@saps-golf/shared';
 
 const Dashboard = () => {
   const { user } = useAuth();
@@ -27,7 +27,7 @@ const Dashboard = () => {
     teeTime: string;
     opponent_team_name?: string;
     opponent_player_name?: string;
-    nine_played?: 'front' | 'back';
+    nine_played: NinePlayed;
   } | null>(null);
 
   const theme = useTheme();
@@ -171,7 +171,7 @@ const Dashboard = () => {
                 <Typography>Tee Time: {nextMatch.teeTime || 'TBD'}</Typography>
                 <Typography>Opponent Team: {nextMatch.opponent_team_name || 'TBD'}</Typography>
                 <Typography>Opponent: {nextMatch.opponent_player_name || 'TBD'}</Typography>
-                <Typography>Nine: {nextMatch.nine_played ? (nextMatch.nine_played === 'front' ? 'Front 9' : 'Back 9') : 'TBD'}</Typography>
+                <Typography>Nine: {nextMatch.nine_played ? (nextMatch.nine_played === NinePlayed.Front ? 'Front 9' : 'Back 9') : 'TBD'}</Typography>
               </>
             ) : (
               <Typography>No upcoming matches</Typography>

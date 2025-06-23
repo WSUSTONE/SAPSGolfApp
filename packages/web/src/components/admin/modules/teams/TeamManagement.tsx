@@ -32,7 +32,7 @@ import {
   PersonAdd as PersonAddIcon,
   PersonRemove as PersonRemoveIcon,
 } from '@mui/icons-material';
-import { Team, Player, TeamPlayerInput } from '@saps-golf/shared';
+import { Team, Player, TeamPlayer } from '@saps-golf/shared';
 import { useAdmin } from '../../../../contexts/AdminContext';
 
 // Define a combined player with position type
@@ -55,7 +55,7 @@ const TeamManagement: React.FC = () => {
   const [openTeamDialog, setOpenTeamDialog] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [currentTeam, setCurrentTeam] = useState<Partial<Team>>({});
-  const [selectedPlayers, setSelectedPlayers] = useState<TeamPlayerInput[]>([]);
+  const [selectedPlayers, setSelectedPlayers] = useState<TeamPlayer[]>([]);
   const [teamPlayers, setTeamPlayers] = useState<Record<string, Player[]>>({});
   const [selectedSeason, setSelectedSeason] = useState<string>('');
 
@@ -129,8 +129,10 @@ const TeamManagement: React.FC = () => {
       const result = await adminService.getTeamPlayers(team.id);
       if (result.success && result.data) {
         setSelectedPlayers(result.data.map(tp => ({
+          id: tp.id,
           player_id: tp.player_id,
-          position: tp.position
+          position: tp.position,
+          team_id: tp.team_id
         })));
       } else {
         setSelectedPlayers([]);
@@ -161,7 +163,7 @@ const TeamManagement: React.FC = () => {
     // Add player with the next position
     setSelectedPlayers([
       ...selectedPlayers,
-      { player_id: playerId, position: maxPosition + 1 }
+      { id: '', player_id: playerId, position: maxPosition + 1, team_id: currentTeam.id || '' }
     ]);
   };
 

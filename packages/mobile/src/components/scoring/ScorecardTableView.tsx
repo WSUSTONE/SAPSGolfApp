@@ -3,12 +3,13 @@ import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import HoleScoreInput,{ HoleInfo } from './HoleScoreInput';
 import ScoreHeader,{ ScoreData } from './ScoreHeader';
 import { PlayerScoringData, PlayerMatchInfo } from '../../../../shared/src/types/player';
+import { NinePlayed } from '@saps-golf/shared';
 
 interface ScorecardTableViewProps {
   players: PlayerScoringData[];
   holes: Record<string, HoleInfo[]>;
   scores: ScoreData[];
-  ninePlayed: 'front' | 'back';
+  ninePlayed: NinePlayed;
   playerId: string;
   getScore: (pid: string, holeNum: number) => number;
   saveScore: (playerId: string, score: number, holeNumberOverride?: number) => Promise<void>;
@@ -42,8 +43,8 @@ const ScorecardTableView: React.FC<ScorecardTableViewProps> = ({
     if (!playerWithTee) return [];
     
     const playerHoles = holes[playerWithTee.tee_id] || [];
-    const startHole = ninePlayed === 'front' ? 1 : 10;
-    const endHole = ninePlayed === 'front' ? 9 : 18;
+    const startHole = ninePlayed === NinePlayed.Front ? 1 : 10;
+    const endHole = ninePlayed === NinePlayed.Front ? 9 : 18;
     
     return playerHoles
       .filter(h => h.number >= startHole && h.number <= endHole)

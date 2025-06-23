@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { PlayerService, Season, PlayerProfile, PlayerSeasonStats, PlayerMatchHistory } from '@saps-golf/shared/services/playerService';
+import { PlayerService, Season, PlayerProfile, PlayerSeasonStats, CompletedMatch } from '@saps-golf/shared';
 import {
   Box,
   Typography,
@@ -73,7 +73,7 @@ const PlayerDetails: React.FC = () => {
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null);
   const [seasonStats, setSeasonStats] = useState<PlayerSeasonStats | null>(null);
   const [currentSeasonStats, setCurrentSeasonStats] = useState<PlayerSeasonStats | null>(null);
-  const [matchHistory, setMatchHistory] = useState<PlayerMatchHistory[]>([]);
+  const [matchHistory, setMatchHistory] = useState<CompletedMatch[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
   // Load player data
@@ -122,7 +122,7 @@ const PlayerDetails: React.FC = () => {
       // Fetch season-specific data
       const [stats, matches] = await Promise.all([
         playerService.getPlayerSeasonStats(playerId, newSeasonId),
-        playerService.getPlayerMatchHistory(playerId, newSeasonId)
+        playerService.getPlayerMatchHistory(playerId)
       ]);
       
       setSeasonStats(stats);
@@ -270,7 +270,7 @@ const PlayerDetails: React.FC = () => {
               <StatCard title="Avg Points/Match" value={stats.average_points.toFixed(2)} icon={<ChartIcon />} />
             </Grid>
             <Grid item xs={6} sm={3}>
-              <StatCard title="Rank" value={`#${stats.rank}`} icon={<TrophyIcon />} />
+              <StatCard title="Rank" value={`#${stats.position}`} icon={<TrophyIcon />} />
             </Grid>
             <Grid item xs={6} sm={4}>
               <StatCard title="Avg Gross Score" value={stats.average_gross_score.toFixed(1)} icon={<GolfIcon />} />
@@ -315,11 +315,11 @@ const PlayerDetails: React.FC = () => {
                   <TableCell>
                     {format(new Date(match.date), 'MMM d, yyyy')}
                   </TableCell>
-                  <TableCell>{match.course}</TableCell>
+                  <TableCell>{match.course_name}</TableCell>
                   <TableCell>{match.opponent_name}</TableCell>
-                  <TableCell align="right">{match.gross_score}</TableCell>
-                  <TableCell align="right">{match.net_score}</TableCell>
-                  <TableCell align="right">{match.points}</TableCell>
+                  <TableCell align="right">{match.player_gross_score}</TableCell>
+                  <TableCell align="right">{match.player_net_score}</TableCell>
+                  <TableCell align="right">{match.player_points}</TableCell>
                   <TableCell align="right">
                     <Button 
                       size="small" 

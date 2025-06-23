@@ -1,5 +1,5 @@
+import { TeamMatch } from './matchInterfaces';
 import { Player } from './player';
-import { MatchStatus, TeamMatch } from './match';
 
 /**
  * Represents a team in the SAPS Golf system

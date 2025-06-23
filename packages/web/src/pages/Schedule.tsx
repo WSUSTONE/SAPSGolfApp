@@ -91,7 +91,7 @@ const Schedule = () => {
             const { data: playerData, error: playerError } = await supabase
               .from('players')
               .select('*')
-              .eq('email', user.email)
+              .eq('id', user.id)
               .single();
             
             if (playerError && playerError.code !== 'PGRST116') throw playerError;

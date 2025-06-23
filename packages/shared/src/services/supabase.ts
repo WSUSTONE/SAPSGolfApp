@@ -35,25 +35,6 @@ interface Player {
   updated_at: string;
 }
 
-interface PlayerWithTeam extends Player {
-  team_id: string;
-  team_name: string;
-}
-
-interface PlayerStats {
-  player_id: string;
-  games_played: number;
-  wins: number;
-  losses: number;
-  draws: number;
-}
-
-/**
- * PlayerProfile represents a player's profile in the system
- * This directly maps to the players table in Supabase
- */
-
-
 // Create a Supabase client with common configuration
 export function createSupabaseClient(config: SupabaseConfig): SupabaseClient {
   const { supabaseUrl, supabaseAnonKey, storageAdapter } = config;

@@ -1,6 +1,5 @@
 import { SupabaseClient, PostgrestError } from '@supabase/supabase-js';
 import { Database } from '../types/supabase';
-import { v4 as uuidv4 } from 'uuid';
 // Types for External Golf Course API Response
 export interface ExtApiHole {
   par: number;
@@ -64,8 +63,8 @@ import {
   TournamentTeam as SharedTournamentTeam,
   TournamentRound as SharedTournamentRound,
 } from '../types/tournament';
-import type { Player, Team, Season, Course, PlayerMatch, TeamMatch } from '../types';
-export type { Player, Team, Season, Course, PlayerMatch, TeamMatch } from '../types'; // Re-export for consumers
+import type { Player, Team, Season, Course, PlayerMatch, TeamMatch, BaseMatch, UpcomingMatch } from '../types';
+export type { Player, Team, Season, Course, PlayerMatch, TeamMatch, BaseMatch } from '../types'; // Re-export for consumers
 import { Scheduling } from './admin/scheduling';
 import { AdminOperationResult } from '../types/admin';
 import { SeasonService } from './admin/season';
@@ -596,7 +595,7 @@ async cleanupOrphanedPlayers() {
    * @returns Array of match objects ready to be inserted into the database
    */
   
-  async createTeamMatchesFromSchedule(season: { id: string; start_date: string }, teams: Team[]): Promise<TeamMatch[]> {
+  async createTeamMatchesFromSchedule(season: { id: string; start_date: string }, teams: Team[]): Promise<UpcomingMatch[]> {
     return this.scheduling.createTeamMatchesFromSchedule(season, teams);
   }
 /*
@@ -606,7 +605,7 @@ async cleanupOrphanedPlayers() {
    * @returns Array of match objects ready to be inserted into the database
    */
   
-async createPlayerMatchesFromSchedule(weekNumber: number): Promise<PlayerMatch[]> {
+async createPlayerMatchesFromSchedule(weekNumber: number): Promise<BaseMatch[]> {
   return this.scheduling.createPlayerMatchesForDate(weekNumber);
 }
 
@@ -625,7 +624,7 @@ async createPlayerMatchesFromSchedule(weekNumber: number): Promise<PlayerMatch[]
    * @param matches Array of match objects
    * @returns Result of the database operation
    */
-  async saveMatchesToDatabase(matches: TeamMatch[]) {
+  async saveMatchesToDatabase(matches: UpcomingMatch[]) {
     return this.matchService.saveMatchesToDatabase(matches);
   }
 

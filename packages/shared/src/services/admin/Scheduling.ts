@@ -1,7 +1,8 @@
 import { SupabaseClient } from "@supabase/supabase-js";
-import { Team } from "../../types";
+import { Team } from "../../types/team";
 import { Database } from "../../types/supabase";
-import { PlayerMatch, MatchStatus, TeamMatch } from '../../types/match';
+import { TeamMatch, UpcomingMatch } from '@saps-golf/shared';
+import { MatchStatus, NinePlayed } from '../../types/enums';
 import { v4 as uuidv4 } from 'uuid';
 
 
@@ -77,13 +78,13 @@ export class Scheduling {
      */
     async generateTeeTimesForWeek(): Promise<Array<{
         time: Date,
-        nine: 'front' | 'back',
+        nine: NinePlayed,
         teeTime: string, // Formatted time as string (e.g., "3:00 PM")
         available: boolean
     }>> {
         const teeTimesArray: Array<{
             time: Date,
-            nine: 'front' | 'back',
+            nine: NinePlayed,
             teeTime: string,
             available: boolean
         }> = [];
@@ -111,7 +112,7 @@ export class Scheduling {
             // Add a tee time for the front nine
             teeTimesArray.push({
                 time: new Date(currentTime),
-                nine: 'front',
+                nine: NinePlayed.Front,
                 teeTime: formattedTime,
                 available: true
             });
@@ -119,7 +120,7 @@ export class Scheduling {
             // Add a tee time for the back nine at the same time
             teeTimesArray.push({
                 time: new Date(currentTime),
-                nine: 'back',
+                nine: NinePlayed.Back,
                 teeTime: formattedTime,
                 available: true
             });
@@ -133,7 +134,7 @@ export class Scheduling {
 
     async createPlayerMatchesForDate(
         matchWeek: number,
-    ): Promise<PlayerMatch[]> {
+    ): Promise<TeamMatch[]> {
         try {
             const { data: allMatchesData, error: matchesError } = await this.supabase
                 .from('matches')
@@ -150,7 +151,7 @@ export class Scheduling {
                 return [];
             }
 
-            const allPlayerMatchesGenerated: PlayerMatch[] = [];
+            const allPlayerMatchesGenerated: TeamMatch[] = [];
 
             for (const match of allMatchesData) {
                 // Ensure all required fields from the match record are present and valid
@@ -183,7 +184,8 @@ export class Scheduling {
                     match.away_team_id,
                     match.date,
                     match.course_id,
-                    isPositions1to3OnFront // Pass the calculated value
+                    isPositions1to3OnFront, // Pass the calculated value
+                    match.week_number // Add weekNumber parameter
                 );
                 allPlayerMatchesGenerated.push(...playerMatchesForThisGame);
             }
@@ -220,7 +222,7 @@ export class Scheduling {
         courseName: string, // Re-added courseName
         weekNumber: number,
         seasonId: string,
-    ): Promise<TeamMatch[]> {
+    ): Promise<UpcomingMatch[]> {
         try {
             // Define the object to insert, ensuring it matches columns in the 'matches' table
             // and includes fields required by TeamMatch type where appropriate for a new match.
@@ -247,8 +249,24 @@ export class Scheduling {
                 throw new Error(`Failed to create team match: ${error.message}`);
             }
 
-            // Data should be TeamMatch[] if .single() is not used after select()
-            return data as TeamMatch[];
+            //create player matches for this team match 
+            const currentDate = new Date().toISOString();
+            return (data || []).map(match => ({
+              id: uuidv4(),
+              match_id: match.id,
+              home_team_id: match.home_team_id,
+              away_team_id: match.away_team_id,
+              date: match.date,
+              course_id: match.course_id,
+              course: match.course,
+              week_number: match.week_number,
+              season_id: match.season_id,
+              status: match.status,
+              home_team_score: 0,
+              away_team_score: 0,
+              created_at: currentDate, //Matches are created prior to player_matches
+              updated_at: currentDate, //Matches are created prior to player_matches
+            })) as unknown as UpcomingMatch[];
         } catch (error) {
             // Log the error and rethrow a new error with context
             console.error('Exception in createTeamMatches:', error);
@@ -278,205 +296,246 @@ export class Scheduling {
         matchDate: string,
         courseId: string,
         isPositions1to3OnFront: boolean,
-    ): Promise<PlayerMatch[]> {
+        weekNumber: number,
+    ): Promise<TeamMatch[]> {
         try {        
-
-            //TODO: Look up match_id from team_matches for this week and hometeamID
+            // Look up match_id from team_matches for this week and hometeamID
             const { data: matchData, error: matchError } = await this.supabase
-            .from('matches')
-            .select('id')
-            .eq('home_team_id', homeTeamId)
-            .eq('date', matchDate)
-            .single();
+                .from('matches')
+                .select('id')
+                .eq('home_team_id', homeTeamId)
+                .eq('date', matchDate)
+                .single();
+                
             if (matchError) {
                 console.error(`Error fetching match_id for home team ${homeTeamId} on date ${matchDate}:`, matchError);
                 throw new Error(`Match not found for home team ${homeTeamId} on date ${matchDate}`);
-              }
-              if (!matchData) {
+            }
+            
+            if (!matchData) {
                 throw new Error(`No match data returned for home team ${homeTeamId} on date ${matchDate}`);
-              }
+            }
+            
             const match_id = matchData.id;
       
-            const {data: courseData, error: courseError} = await this.supabase
-            .from('courses')
-            .select('id')
-            .eq('id', courseId)
-            .single();
+            const { data: courseData, error: courseError } = await this.supabase
+                .from('courses')
+                .select('id')
+                .eq('id', courseId)
+                .single();
+                
             if (courseError) {
                 console.error(`Error fetching course_id for course ${courseId}:`, courseError);
                 throw new Error(`Course not found for course ${courseId}`);
-              }
-              if (!courseData) {
+            }
+            
+            if (!courseData) {
                 throw new Error(`No course data returned for course ${courseId}`);
-              }
-            const course_id = courseData.id;
-
+            }
 
             // Get players from both teams with their positions
             const { data: homePlayers, error: homeError } = await this.supabase
-            .from('team_players')
-            .select('player_id, position')
-            .eq('team_id', homeTeamId)
-            .order('position');
+                .from('team_players')
+                .select('player_id, position')
+                .eq('team_id', homeTeamId)
+                .order('position');
             
             if (homeError) throw homeError;
             
             const { data: awayPlayers, error: awayError } = await this.supabase
-            .from('team_players')
-            .select('player_id, position')
-            .eq('team_id', awayTeamId)
-            .order('position');
+                .from('team_players')
+                .select('player_id, position')
+                .eq('team_id', awayTeamId)
+                .order('position');
             
             if (awayError) throw awayError;
             
             // Create matches based on positions
-            const playerMatchesData: PlayerMatch[] = [];
+            const playerMatchesData: TeamMatch[] = [];
             
             // Create a map to track which positions go on which nine
             const frontPositions = isPositions1to3OnFront ? [1, 2, 3] : [4, 5, 6];
-            const backPositions = isPositions1to3OnFront ? [4, 5, 6] : [1, 2, 3];
             
-            // Assign matches for front nine
-            const frontMatches: PlayerMatch[] = [];
-            const backMatches: PlayerMatch[] = [];
+            // Assign matches for front and back nines
+            const frontMatches: TeamMatch[] = [];
+            const backMatches: TeamMatch[] = [];
             
             // Match players by position
             for (let position = 1; position <= 6; position++) {
                 const homePlayer = homePlayers.find(p => p.position === position);
                 const awayPlayer = awayPlayers.find(p => p.position === position);
-                let tee_id: string | null = null;
-               //look up tee data for players. Blue for position 1-3 and white for 4-6
-                if(position <= 3) {
-                  const { data: teeData, error: teeError } = await this.supabase
-                  .from('tees')
-                  .select('id')
-                  .eq('course_id', courseId)
-                  .eq('color', 'blue')
-                  .single();
-                  if(teeError) {
-                    console.error(`Error fetching tee_id for course ${courseId}:`, teeError);
-                    throw new Error(`Tee not found for course ${courseId}`);
-                  }
-                  if (!teeData) {
-                    throw new Error(`No tee data returned for course ${courseId}`);
-                  }
-                  
-                  tee_id = teeData.id;
-                } else {
-                  const { data: teeData, error: teeError } = await this.supabase
-                  .from('tees')
-                  .select('id')
-                  .eq('course_id', courseId)
-                  .eq('color', 'white')
-                  .single();
-                  if(teeError) {
-                    console.error(`Error fetching tee_id for course ${courseId}:`, teeError);
-                    throw new Error(`Tee not found for course ${courseId}`);
-                  }
-                  if (!teeData) {
-                    throw new Error(`No tee data returned for course ${courseId}`);
-                  }
-                  
-                  tee_id = teeData.id;
-                }  
-                if (homePlayer && awayPlayer) {
-                    const nine = frontPositions.includes(position) ? 'front' : 'back';
-                    const matchDetails: PlayerMatch = {
-                        id: uuidv4(),
-                        match_id: match_id, // Will be populated later when the team match is created
-                        player_id: homePlayer.player_id,
-                        opponent_id: awayPlayer.player_id,
-                        points: 0, // Initialize with zero
-                        nine_played: nine,
-                        position: position,
-                        tee_id: tee_id, // Can be populated later if needed
-                        created_at: new Date().toISOString(),
-                        updated_at: new Date().toISOString(),
-                    };
+                
+                if (!homePlayer || !awayPlayer) {
+                    console.warn(`Missing player at position ${position} for one of the teams`);
+                    continue;
+                }
+                
+                // Look up tee data for players. Blue for position 1-3 and white for 4-6
+                const teeColor = position <= 3 ? 'blue' : 'white';
+                const { data: teeData, error: teeError } = await this.supabase
+                    .from('tees')
+                    .select('id')
+                    .eq('course_id', courseId)
+                    .eq('color', teeColor)
+                    .single();
                     
-                    if (nine === 'front') {
-                        frontMatches.push(matchDetails);
-                    } else {
-                        backMatches.push(matchDetails);
+                if (teeError || !teeData) {
+                    console.error(`Error fetching tee_id for course ${courseId}, color ${teeColor}:`, teeError);
+                    throw new Error(`Tee not found for course ${courseId}, color ${teeColor}`);
+                }
+                
+                const tee_id = teeData.id;
+                const isFrontNine = frontPositions.includes(position);
+                
+                const matchDetails: TeamMatch = {
+                    id: uuidv4(),
+                    match_id: match_id,
+                    player_id: homePlayer.player_id,
+                    opponent_id: awayPlayer.player_id,
+                    team_id: homeTeamId,
+                    opponent_team_id: awayTeamId,
+                    course_id: courseId,
+                    course_name: '', // Will be set by the database
+                    date: matchDate,
+                    team_name: '', // Will be set by the database
+                    opponent_team_name: '', // Will be set by the database
+                    season_id: '', // Will be set by the caller
+                    week_number: weekNumber,
+                    status: MatchStatus.Scheduled,
+                    tee_time: '', // Will be set by the caller
+                    position: position,
+                    player_index: 0, // Will be set by the database
+                    opponent_index: 0, // Will be set by the database
+                    nine_played: isFrontNine ? NinePlayed.Front : NinePlayed.Back,
+                    tee_id: tee_id,
+                    player_hcp: 0,
+                    opponent_hcp: 0,
+                    created_at: new Date().toISOString(),
+                    updated_at: new Date().toISOString(),
+                };
+                
+                if (isFrontNine) {
+                    frontMatches.push(matchDetails);
+                } else {
+                    backMatches.push(matchDetails);
+                }
+                
+                // Also create the reverse match for the away player
+                const awayMatchDetails: TeamMatch = {
+                    ...matchDetails,
+                    id: uuidv4(),
+                    player_id: awayPlayer.player_id,
+                    opponent_id: homePlayer.player_id,
+                    team_id: awayTeamId,
+                    opponent_team_id: homeTeamId,
+                };
+                
+                if (isFrontNine) {
+                    frontMatches.push(awayMatchDetails);
+                } else {
+                    backMatches.push(awayMatchDetails);
+                }
+            }
+            
+            // Combine all matches
+            playerMatchesData.push(...frontMatches, ...backMatches);
+            
+            return playerMatchesData;
+            
+        } catch (error) {
+            console.error('Error creating player matches:', error);
+            throw error;
+        }
+    }
+
+    /**
+     * Creates match objects from a round-robin schedule
+     * @param season Season object with id and start_date
+     * @param teams Array of team objects
+     * @returns Array of match objects ready to be inserted into the database
+     */
+    async createTeamMatchesFromSchedule(season: { id: string; start_date: string }, teams: Team[]): Promise<UpcomingMatch[]> {
+        try {
+            const allTeamMatches: UpcomingMatch[] = [];
+            
+            // Fetch courses data
+            const { data: coursesData, error: coursesError } = await this.supabase
+                .from('courses')
+                .select('id, name')
+                .ilike('name', '%Heron Lakes%')
+                .or('name.ilike.%Blue%,name.ilike.%Green%');
+            
+            if (coursesError) {
+                console.error('Error fetching courses:', coursesError);
+                throw coursesError;
+            }
+            
+            // Generate the round-robin schedule
+            const schedule = await this.generateRoundRobinSchedule(teams);
+            
+            // Find the green and blue courses
+            const greenCourse = coursesData?.find(course => course.name.includes('Green'));
+            const blueCourse = coursesData?.find(course => course.name.includes('Blue'));
+            
+            if (!greenCourse || !blueCourse) {
+                throw new Error('Could not find both Green and Blue courses');
+            }
+            
+            // Generate tee times for the week
+            await this.generateTeeTimesForWeek();
+            
+            // Process each round in the schedule
+            for (const [roundIndex, round] of schedule.entries()) {
+                const monday = new Date(season.start_date);
+                monday.setDate(monday.getDate() + roundIndex * 7);
+                const weekNumber = roundIndex + 1;
+                
+                // Determine course and nine rotation based on the week number
+                const useGreenCourse = weekNumber % 2 === 0;
+                const course = useGreenCourse ? greenCourse : blueCourse;
+                
+                // Rotates every two weeks: Weeks 1-2 front, 3-4 back, etc.
+                const isPositions1to3OnFront = Math.floor(roundIndex / 2) % 2 === 0;
+                
+                // Process each match in the round
+                for (const match of round) {
+                    try {
+                        // Create the TeamMatch record in the 'matches' table
+                        const createdTeamMatches = await this.createTeamMatches(
+                            match.home.id,
+                            match.away.id,
+                            monday.toISOString().split('T')[0], // matchDate
+                            course.id,   // courseId
+                            course.name, // courseName
+                            weekNumber,
+                            season.id
+                        );
+                        
+                        if (createdTeamMatches && createdTeamMatches.length > 0) {
+                            allTeamMatches.push(...createdTeamMatches);
+                            
+                            // Create player matches for this team match
+                            await this.createPlayerMatches(
+                                match.home.id,
+                                match.away.id,
+                                monday.toISOString().split('T')[0],
+                                course.id,
+                                isPositions1to3OnFront,
+                                weekNumber
+                            );
+                        }
+                    } catch (error) {
+                        console.error(`Error creating matches for ${match.home.name} vs ${match.away.name}:`, error);
+                        // Continue with the next match even if one fails
+                        continue;
                     }
                 }
             }
             
-            
-            // Combine all matches
-            playerMatchesData.push(...frontMatches, ...backMatches);
-           
-            return playerMatchesData;
-            
+            return allTeamMatches;
         } catch (error) {
-            console.error('Error creating matches:', error);
+            console.error('Error in createTeamMatchesFromSchedule:', error);
             throw error;
         }
-    }  
-
-    /*
-   * Creates match objects from a round-robin schedule
-   * @param season Season object with id and start_date
-   * @param teams Array of team objects
-   * @returns Array of match objects ready to be inserted into the database
-   */
-  
-  async createTeamMatchesFromSchedule(season: { id: string; start_date: string }, teams: Team[]): Promise<TeamMatch[]> {
-    const allTeamMatches: TeamMatch[] = [];
-    const { data: coursesData, error: coursesError } = await this.supabase
-      .from('courses')
-      .select('id, name')
-      .ilike('name', '%Heron Lakes%')
-      .or('name.ilike.%Blue%,name.ilike.%Green%');
-    
-    if (coursesError) {
-      console.error('Error fetching courses:', coursesError);
-      throw coursesError;
     }
-    
-    const schedule = await this.generateRoundRobinSchedule(teams);
-
-    const green_course = coursesData.find(course => course.name.includes('Green'));
-    const blue_course = coursesData.find(course => course.name.includes('Blue'));
-    const tee_times = await this.generateTeeTimesForWeek();
-    
-    for (const [roundIndex, round] of schedule.entries()) {
-      const monday = new Date(season.start_date);
-      monday.setDate(monday.getDate() + roundIndex * 7);
-
-      for (const match of round) {
-        // Determine course and nine rotation based on the week number
-        const weekNumber = roundIndex + 1;
-        // Blue on odd weeks (1, 3), Green on even weeks (2, 4)
-        const useGreenCourse = weekNumber % 2 === 0; 
-        const course = useGreenCourse ? green_course : blue_course;
-        
-        // Rotates every two weeks: Weeks 1-2 front, 3-4 back, etc.
-        const isPositions1to3OnFront = Math.floor(roundIndex / 2) % 2 === 0;
-
-        if (!course) {
-            console.warn(`Course not found for week ${weekNumber}. Skipping match generation.`);
-            continue;
-        }
-
-        // Step 1: Create the TeamMatch record in the 'matches' table
-        const createdTeamMatches = await this.createTeamMatches(
-            match.home.id,
-            match.away.id,
-            monday.toISOString().split('T')[0], // matchDate
-            course.id,                           // courseId (was course.name)
-            course.name,                         // courseName (was course.id)
-            weekNumber,
-            season.id
-        );
-       
-        if (createdTeamMatches && createdTeamMatches.length > 0) {
-            const newTeamMatch = createdTeamMatches[0];
-            allTeamMatches.push(newTeamMatch);
-        }
-      }
-    }
-    
-    return allTeamMatches;
-  }
 }

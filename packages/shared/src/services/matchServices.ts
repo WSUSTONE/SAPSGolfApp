@@ -2,162 +2,33 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { PlayerRepository } from './playerRepository';
 import { PlayerService } from './playerService';
-import { Season } from '../types/team'; // Canonical Season type
-import { Player } from '../types'; // Assuming Player type is in types/index.ts or similar
+import { Season } from '../types/team';
+import { Player } from '../types/player';
 import { calculateNineHoleHandicapSlopeAndRating } from '../utils/scoreCalculations';
 import { MatchService } from './admin/matches';
+import { 
+  MatchStatus,
+  PlayerMatchView, 
+  PlayerMatchExtended,
+  UpcomingMatch, 
+  CompletedMatch,
+  isCompletedMatch,
+  isUpcomingMatch,
+  isTeamMatch,
+  isScoredMatch,
+  InProgressMatch
+} from '../types/matchInterfaces';
+import { NinePlayed } from '../types/enums';
+import { CourseHole, Score } from '../types';
 
-
-export interface MatchDetails {
-  id: string;
-  date: string;
-  season_id: string;
-  course_id: string;
-  course_name?: string;
-  tee_time?: string;
-  status: 'pending' | 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
-  week_number: number;
-  player_team_score?: number;
-  opponent_team_score?: number;
-  player_team_name?: string;
-  opponent_team_name?: string;
-  player_team_id?: string;
-  opponent_team_id?: string;  
-  player_id: string;
-  opponent_id: string;
-  player_name: string;
-  opponent_name: string;
-  player_index: number;
-  opponent_index: number;
-  player_points: number;
-  opponent_points: number;
-  player_gross_score: number;
-  player_net_score: number;
-  opponent_gross_score: number;
-  opponent_net_score: number;
-  position: number; // both players have the same postion in at match
-  nine_played: 'front' | 'back';
-  created_at?: string;
-  updated_at?: string;
-}
-
-export interface PlayerMatchExtended {
-  // Core match identifiers
-  id: string; // player_match id
-  season_id: string;
-  match_id: string;
-  player_id: string;
-  
-  // Player information
-  player_name: string;
-  player_index: number;
-  
-  // Team information
-  team_id: string;
-  team_name: string;
-  
-  // Opponent information
-  opponent_id: string;
-  opponent_name: string;
-  opponent_team_id: string;
-  opponent_team_name: string;
-  opponent_index: number;
-  
-  // Match details
-  position: number;
-  date: string;
-  tee_time?: string;
-  status: 'pending' | 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
-  week_number: number;
-  
-  // Score details
-  gross_score: number;
-  net_score: number;
-  points: number;
-  opponent_gross_score: number;
-  opponent_net_score: number;
-  opponent_points: number;
-  
-  // Course information
-  course_id: string;
-  course_name: string;
-  
-  // Match play details
-  nine_played: 'front' | 'back';
-  
-  // Timestamps
-  created_at?: string;
-  updated_at?: string;
-}
-
-
-/**
- * Interface for upcoming matches with player and opponent data
- */
-export interface UpcomingMatch {
-  id: string;
-  season_id: string;
-  match_id: string;
-  date: string;
-  tee_time: string;
-  course_id: string;
-  course_name: string;
-  home_team_id: string;
-  away_team_id: string;
-  home_team_name: string;
-  away_team_name: string;
-  player_id: string;
-  player_name: string;
-  team_id: string;
-  team_name: string;
-  opponent_id: string;
-  opponent_name: string;
-  opponent_team_id: string;
-  opponent_team_name: string;
-  position: number;
-  player_hcp: number;
-  opponent_hcp: number;
-  week_number: number;
-  nine_played: 'front' | 'back';
-  status: 'pending' | 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
-}
-
-/**
- * Interface for completed matches with score information
- */
-export interface CompletedMatch {
-  id: string;
-  season_id: string;
-  match_id: string;
-  date: string;
-  tee_time: string;
-  course_id: string;
-  course_name: string;
-  home_team_id: string;
-  away_team_id: string;
-  home_team_name: string;
-  away_team_name: string;
-  player_id: string;
-  player_name: string;
-  team_id: string;
-  team_name: string;
-  opponent_id: string;
-  opponent_name: string;
-  opponent_team_id: string;
-  opponent_team_name: string;
-  position: number;
-  player_hcp: number;
-  opponent_hcp: number;
-  player_points: number;
-  opponent_points: number;
-  player_gross_score: number;
-  player_net_score: number;
-  opponent_gross_score: number;
-  opponent_net_score: number;
-  week_number: number;
-  nine_played: 'front' | 'back';
-  status: 'pending' | 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
-}
+// Re-export types for backward compatibility
+export type { 
+  PlayerMatchView, 
+  PlayerMatchExtended,
+  UpcomingMatch, 
+  CompletedMatch,
+  InProgressMatch 
+};
 
 /**
  * Service for optimized match-related operations using database views and RPCs
@@ -220,13 +91,142 @@ export class MatchesService {
     }
   }
 
+
+  async getCourseHoles(courseId: string, teeId: string, ninePlayed: NinePlayed): Promise<CourseHole[]> {
+    try {
+      console.log('Fetching course holes for course:', courseId);
+      
+      const { data: holes, error } = await this.supabase
+        .from('course_holes')
+        .select('*')
+        .eq('course_id', courseId)
+        .eq('tee_id', teeId)
+        .order('hole_number', { ascending: true });
+
+      if (error) {
+        console.error('Error fetching course holes:', error);
+        return [];
+      }
+
+      console.log('Course holes:', holes);
+      
+      if (!holes || holes.length === 0) {
+        console.log('No course holes found for course:', courseId);
+        return [];
+      }
+      
+      if (ninePlayed === NinePlayed.Front) {
+        console.log('Fetching front nine holes for course:', courseId);
+        return holes.slice(1, 9);
+      }else{
+        console.log('Fetching back nine holes for course:', courseId);
+        return holes.slice(9, 18);
+      }
+    } catch (error) {
+      console.error('Error in getCourseHoles:', error);
+      return [];
+    }
+  }
+  
+  async getUpcomingMatchesForTeam(teamId: string): Promise<UpcomingMatch[]> {
+    try {
+      console.log('Fetching upcoming matches for team:', teamId);
+      
+      // Define the type for the database response
+      type TeamMatchRow = {
+        id: string;
+        match_id: string;
+        date: string;
+        season_id: string;
+        course_id?: string | null;
+        course_name?: string | null;
+        week_number?: number;
+        status: MatchStatus;
+        tee_time?: string | null;
+        tee_id: string;
+        player_id: string;
+        player_name?: string | null;
+        player_index?: number;
+        opponent_index?: number;
+        player_handicap?: number;
+        opponent_handicap?: number;
+        position?: number;
+        team_id: string;
+        opponent_team_id: string;
+        team_name?: string | null;
+        opponent_team_name?: string | null;
+        opponent_id: string;
+        opponent_name?: string | null;
+        nine_played: NinePlayed;
+      };
+
+      // Fetch matches from the view
+      const { data: matches, error } = await this.supabase
+        .from('player_matches_extended')
+        .select('*')
+        .eq('team_id', teamId)
+        .or('status.eq.pending,status.eq.scheduled,status.eq.in_progress')
+        .order('date', { ascending: true });
+      
+      if (error) {
+        console.error('Error fetching upcoming matches:', error);
+        return [];
+      }
+
+      console.log('Upcoming matches:', matches);
+      
+      if (!matches || matches.length === 0) {
+        console.log('No upcoming matches found for team:', teamId);
+        return [];
+      }
+
+      // Map the data to the UpcomingMatch interface with all required properties
+      return (matches as TeamMatchRow[]).map((match): UpcomingMatch => ({
+        id: match.id,
+        match_id: match.match_id,
+        date: match.date,
+        season_id: match.season_id,
+        course_id: match.course_id || '',
+        tee_id: match.tee_id,
+        course_name: match.course_name || 'Course TBD',
+        week_number: match.week_number || 1,
+        status: match.status as MatchStatus.Scheduled,
+        tee_time: match.tee_time || '',
+        player_id: match.player_id,
+        player_name: match.player_name || '',
+        player_index: match.player_index || 0,
+        opponent_index: match.opponent_index || 0,
+        player_hcp: match.player_handicap || 0,
+        opponent_hcp: match.opponent_handicap || 0,
+        position: match.position || 0,
+        team_id: match.team_id,
+        opponent_team_id: match.opponent_team_id,
+        player_points: 0,
+        opponent_points: 0,
+        player_gross_score: 0,
+        player_net_score: 0,
+        opponent_gross_score: 0,
+        opponent_net_score: 0,
+        team_name: match.team_name || '',
+        opponent_team_name: match.opponent_team_name || '',
+        opponent_id: match.opponent_id,
+        opponent_name: match.opponent_name || '',
+        nine_played: match.nine_played,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      }));
+    } catch (error) {
+      console.error('Error in getUpcomingMatchesForTeam:', error);
+      return [];
+    }
+  }
   /**
    * Get upcoming matches for a player using player_upcoming_matches view
    * 
    * @param playerId Player ID
    * @returns Array of upcoming matches with opponent information
    */
-  async getUpcomingMatchesForPlayer(playerId: string): Promise<UpcomingMatch[]> {
+  async getPlayerUpcomingMatches(playerId: string): Promise<UpcomingMatch[]> {
     try {
       console.log('Fetching upcoming matches for player:', playerId);
       
@@ -250,34 +250,45 @@ export class MatchesService {
         return [];
       }
 
-        // Map the data to the UpcomingMatch interface
-        return matches.map((match: any) => ({
-          id: match.id,
-          season_id: match.season_id,
-          match_id: match.match_id,
-          date: match.date,
-          tee_time: match.tee_time || '',
-          course_id: match.course_id || '',
-          course_name: match.course_name || 'Course TBD',
-          home_team_id: match.team_id,
-          away_team_id: match.opponent_team_id,
-          home_team_name: match.team_name || '',
-          away_team_name: match.opponent_team_name || '',
-          player_id: playerId,
-          player_name: match.player_name || '',
-          position: match.position || 0,
-          player_hcp: match.player_hcp || 0, // Default HCP to 0
-          opponent_hcp: match.opponent_hcp || 0, // Default HCP to 0
-          team_id: match.team_id || '',
-          team_name: match.team_name || '',
-          opponent_id: match.opponent_id || '',
-          opponent_name: match.opponent_name || '',
-          opponent_team_id: match.opponent_team_id || '',
-          opponent_team_name: match.opponent_team_name || '',
-          week_number: match.week_number || 0,
-          nine_played: match.nine_played as 'front' | 'back' || 'front',
-          status: 'scheduled' as const
-        }));
+        // Map the data to the UpcomingMatch interface with all required properties
+      return matches.map((match: any) => ({
+        id: match.id,
+        match_id: match.match_id,
+        date: match.date,
+        season_id: match.season_id,
+        course_id: match.course_id || '',
+        course_name: match.course_name || 'Course TBD',
+        week_number: match.week_number || 1,
+        status: match.status || MatchStatus.Scheduled,
+        tee_time: match.tee_time || '',
+        tee_id: match.tee_id,
+        player_id: match.player_id,
+        player_name: match.player_name || '',
+        player_index: match.player_index || 0,
+        opponent_index: match.opponent_index || 0,
+        player_hcp: match.player_handicap || 0,
+        opponent_hcp: match.opponent_handicap || 0,
+        position: match.position || 0,
+        team_id: match.team_id || '',
+        opponent_team_id: match.opponent_team_id || '',
+        player_points: 0,
+        opponent_points: 0,
+        player_gross_score: 0,
+        player_net_score: 0,
+        opponent_gross_score: 0,
+        opponent_net_score: 0,
+        home_team_id: match.team_id || '',
+        away_team_id: match.opponent_team_id || '',
+        home_team_name: match.team_name || '',
+        away_team_name: match.opponent_team_name || '',
+        home_team_score: 0,
+        away_team_score: 0,
+        team_name: match.team_name || '',
+        opponent_team_name: match.opponent_team_name || '',
+        opponent_id: match.opponent_id || '',
+        opponent_name: match.opponent_name || '',
+        nine_played: match.nine_played,
+      }));
     } catch (error) {
       console.error('Error in getUpcomingMatchesForPlayer:', error);
       return [];
@@ -290,7 +301,7 @@ export class MatchesService {
    * @param playerId Player ID
    * @returns Array of completed matches with score information
    */
-  async getCompletedMatchesForPlayer(playerId: string): Promise<CompletedMatch[]> {
+  async getPlayerCompletedMatches(playerId: string): Promise<CompletedMatch[]> {
     try {
       console.log('Fetching completed matches for player:', playerId);
       
@@ -298,7 +309,7 @@ export class MatchesService {
         .from('player_matches_extended')
         .select('*')
         .eq('player_id', playerId)
-        .eq('status', 'completed')
+        .eq('status', MatchStatus.Completed)
         .order('date', { ascending: false });
 
       if (error) {
@@ -325,10 +336,12 @@ export class MatchesService {
           away_team_id: match.away_team_id || '',
           home_team_name: match.home_team_name || '',
           away_team_name: match.away_team_name || '',
-          player_id: playerId,
+          player_id: match.player_id,
           player_name: match.player_name || '',
           position: match.position || 0,
-          player_hcp: match.player_hcp || 0,
+          player_index: match.player_index || 0,
+          player_hcp: match.player_hcp || 0,  
+          opponent_index: match.opponent_index || 0,
           opponent_hcp: match.opponent_hcp || 0,
           team_id: match.team_id || '',
           team_name: match.team_name || '',
@@ -336,14 +349,15 @@ export class MatchesService {
           opponent_name: match.opponent_name || '',
           opponent_team_id: match.opponent_team_id || '',
           opponent_team_name: match.opponent_team_name || '',
-          nine_played: (match.nine_played as 'front' | 'back') || 'front',
+          nine_played: match.nine_played,
+          tee_id: match.tee_id,
           player_points: match.points || 0,
           opponent_points: match.opponent_points || 0,
           player_gross_score: match.gross_score || 0,
           player_net_score: match.net_score || 0,
           opponent_gross_score: match.opponent_gross_score || 0,
           opponent_net_score: match.opponent_net_score || 0,
-          status: match.status as 'completed',
+          status: MatchStatus.Completed,
           week_number: match.week_number || 0
         }));
     } catch (error) {
@@ -353,107 +367,96 @@ export class MatchesService {
   }
 
   /**
- * Get match details by ID using player_matches_extended view
- * 
- * @param matchId Match ID
- * @returns Match details or null if not found
- */
-  async getMatchDetails(matchId: string, playerId: string): Promise<MatchDetails | null> {
-    try {
-      console.log('Getting match details for:', { matchId, playerId });
-      
-      // Then get all player matches for this match
-      const playerMatches = await this.getPlayerMatchesForMatch(matchId);
-      console.log('Player matches found:', playerMatches.length);
-      
-      if (!playerMatches || playerMatches.length === 0) {
-        console.log('No player matches found for match ID:', matchId);
-        throw new Error(`No player data found for match (ID: ${matchId}). The match exists but has no players assigned.`);
-      }
-
-      // Find the current player's match details
-      console.log('Looking for player ID in matches:', playerId);
-      const playerMatch = playerMatches.find(pm => {
-      const found = pm.player_id === playerId;
-      if (found) {
-        console.log('Found matching player match:', pm);
-      }
-      return found;
-    });
-    
-    if (!playerMatch) {
-      console.log('No match found for player ID:', playerId, 'in match:', matchId);
-      console.log('Available player IDs in match:', playerMatches.map(pm => ({
-        player_id: pm.player_id,
-        player_name: pm.player_name,
-        team_name: pm.team_name
-      })));
-      return null;
-    }
-
-
-    // Construct the match details object
-    const matchDetails: MatchDetails = {
-      id: playerMatch.match_id,
-      player_id: playerMatch.player_id,
-      opponent_id: playerMatch.opponent_id,
-      player_name: playerMatch.player_name,
-      opponent_name: playerMatch.opponent_name,
-      date: playerMatch.date,
-      season_id: playerMatch.season_id,
-      course_id: playerMatch.course_id,
-      course_name: playerMatch.course_name,
-      tee_time: playerMatch.tee_time,
-      status: playerMatch.status,
-      week_number: playerMatch.week_number,
-      player_team_id: playerMatch.team_id,
-      opponent_team_id: playerMatch.opponent_team_id,
-      player_team_name: playerMatch.team_name,
-      opponent_team_name: playerMatch.opponent_team_name,
-      player_points: playerMatch.points,
-      opponent_points: playerMatch.opponent_points,
-      player_gross_score: playerMatch.gross_score,
-      player_net_score: playerMatch.net_score,
-      opponent_gross_score: playerMatch.opponent_gross_score,
-      opponent_net_score: playerMatch.opponent_net_score,
-      nine_played: playerMatch.nine_played as 'front' | 'back',
-      position: playerMatch.position,
-      player_index: playerMatch.player_index,
-      opponent_index: playerMatch.opponent_index,
-    };
-
-    return matchDetails;
-  } catch (error) {
-    console.error('Error in getMatchDetails:', error);
-    return null;
-  }
-}
-
-  /**
-   * Get player matches for a specific match using player_matches_extended view
+   * Get match details for a player in progress using player_matches_extended view
    * 
    * @param matchId Match ID
-   * @returns Array of player matches for the specified match
+   * @param playerId Player ID
+   * @returns Match details or null if not found
    */
-  async getPlayerMatchesForMatch(matchId: string): Promise<PlayerMatchExtended[]> {
+  async getPlayerInProgressMatch(playerId: string): Promise<InProgressMatch[]> {
     try {
-      const { data, error } = await this.supabase
+      console.log('Fetching in progress matches for player:', playerId);
+      
+      const { data: matches, error } = await this.supabase
         .from('player_matches_extended')
         .select('*')
-        .eq('match_id', matchId)
+        .eq('player_id', playerId)
+        .eq('status', MatchStatus.InProgress)
+        .order('date', { ascending: false });
 
       if (error) {
-        console.error('Error fetching player matches for match:', error);
+        console.error('Error fetching in progress matches:', error);
         return [];
       }
 
-      return data || [];
-    } catch (error) {
-      console.error('Error in getPlayerMatchesForMatch:', error);
-      return []; // Ensure this path returns the correct type
+      console.log('In progress matches:', matches);
+      
+      if (!matches || matches.length === 0) {
+        console.log('No in progress matches found for player:', playerId);
+        return [];
+      }
+      
+      return matches.map((match: any) => ({
+        id: match.id,
+        season_id: match.season_id,
+        match_id: match.match_id,
+        date: match.date,
+        tee_time: match.tee_time || '',
+        course_id: match.course_id || '',
+        course_name: match.course_name || 'Course TBD',
+        home_team_id: match.home_team_id || '',
+        away_team_id: match.away_team_id || '',
+        home_team_name: match.home_team_name || '',
+        away_team_name: match.away_team_name || '',
+        player_id: match.player_id,
+        player_name: match.player_name || '',
+        position: match.position || 0,
+        player_index: match.player_index || 0,
+        player_hcp: match.player_handicap || 0,
+        opponent_index: match.opponent_index || 0,
+        opponent_hcp: match.opponent_handicap || 0,
+        team_id: match.team_id || '',
+        team_name: match.team_name || '',
+        opponent_id: match.opponent_id || '',
+        opponent_name: match.opponent_name || '',
+        opponent_team_id: match.opponent_team_id || '',
+        opponent_team_name: match.opponent_team_name || '',
+        nine_played: match.nine_played,
+        tee_id: match.tee_id,
+        player_points: match.points || 0,
+        opponent_points: match.opponent_points || 0,
+        player_gross_score: match.gross_score || 0,
+        player_net_score: match.net_score || 0,
+        opponent_gross_score: match.opponent_gross_score || 0,
+        opponent_net_score: match.opponent_net_score || 0,
+        status: MatchStatus.InProgress,
+        week_number: match.week_number || 0
+      }));
+    }  catch (error) {
+      console.error('Error in getPlayerInProgressMatch:', error);
+      return [];
+    }
   }
-}
 
+  async getScoresByMatchId(matchId: string, playerId: string): Promise<Score[]> {
+    try {
+      const { data, error } = await this.supabase
+        .from('scores')
+        .select('*')
+        .eq('match_id', matchId)
+        .eq('player_id', playerId);
+      
+      if (error) {
+        console.error('Error fetching scores:', error);
+        return [];
+      }
+      
+      return data as Score[];
+    } catch (error) {
+      console.error('Error in getScoresByMatchId:', error);
+      return [];
+    }
+  }
   /**
    * Get all player and match data needed for the matches page in a single call
    * 
@@ -462,53 +465,39 @@ export class MatchesService {
    */
   async getPlayerMatchesData(playerId: string): Promise<{
     player: Player | null;
-    team: any; 
+    team: any; // You might want to type this more specifically
     upcomingMatches: UpcomingMatch[];
     completedMatches: CompletedMatch[];
+    inProgressMatches: InProgressMatch[];
   }> {
     try {
-      if (!playerId) { 
-        console.warn('getPlayerMatchesData called with no playerId');
-        return {
-          player: null,
-          team: null,
-          upcomingMatches: [],
-          completedMatches: []
-        };
-      }
-      const player = await this.playerRepository.getPlayerById(playerId); 
-      if (!player || !player.id) { 
-        return {
-          player: null,
-          team: null,
-          upcomingMatches: [],
-          completedMatches: []
-        };
+      // Get player info
+      const player = await this.playerRepository.getPlayerById(playerId);
+      
+      if (!player) {
+        throw new Error('Player not found');
       }
 
-      // Ensure player.id is used for subsequent calls if player object itself is complex
-      const effectivePlayerId = player.id;
-
-      const [team, upcomingMatches, completedMatches] = await Promise.all([
-        this.getPlayerTeam(effectivePlayerId),
-        this.getUpcomingMatchesForPlayer(effectivePlayerId),
-        this.getCompletedMatchesForPlayer(effectivePlayerId)
+      // Get team info
+      const team = await this.getPlayerTeam(playerId);
+      
+      // Get matches in parallel
+      const [upcomingMatches, completedMatches, inProgressMatches] = await Promise.all([
+        this.getPlayerUpcomingMatches(playerId),
+        this.getPlayerCompletedMatches(playerId),
+        this.getPlayerInProgressMatch(playerId)
       ]);
 
       return {
         player,
         team,
         upcomingMatches,
-        completedMatches
+        completedMatches,
+        inProgressMatches
       };
     } catch (error) {
       console.error('Error in getPlayerMatchesData:', error);
-      return {
-        player: null,
-        team: null,
-        upcomingMatches: [],
-        completedMatches: []
-      };
+      throw error; // Re-throw to be handled by the caller
     }
   }
 }

@@ -1,4 +1,5 @@
 // In Matches.tsx
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { useMatchDetails } from '../hooks/MatchDetailsHook';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -12,48 +13,74 @@ import {
   InputAdornment,
   Typography,
 } from '@mui/material';
-import MatchCard from '../components/MatchCard';
 import { Search } from '@mui/icons-material';
-import { useSupabase } from '../contexts/SupabaseContext';
-import { useCallback, useMemo, useState } from 'react';
-import { PlayerRepository } from '@saps-golf/shared';
-import { MatchesService } from '@saps-golf/shared';
 import { TabPanel } from '../components/player';
 import { TransformedMatch, transformMatchList } from '../components/match/matchTransformers';
+import MatchCard from '../components/MatchCard';
 
 const Matches: React.FC = () => {
   const { user } = useAuth();
-  const navigate = useNavigate();
-  const supabase = useSupabase();
-  const [playerRepository] = useState(() => new PlayerRepository(supabase));
-  const [matchesService] = useState(() => new MatchesService(supabase, playerRepository));
-  
+  const navigate = useNavigate(); 
+ 
+ 
   // Tab state
   const [tabValue, setTabValue] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
  
   // Use the custom hook to fetch matches data
   const { 
-    data: matchesData, 
     loading: isLoading, 
     error,
     upcomingMatches = [],
     completedMatches = []
   } = useMatchDetails(user?.id);
 
+  // Transform the matches data with proper typing
+  const transformedUpcomingMatches = useMemo(() => 
+    transformMatchList(upcomingMatches, user?.id || '', false) as TransformedMatch[], 
+    [upcomingMatches, user?.id]
+  );
 
-  // Transform the matches data
-const transformedUpcomingMatches = useMemo(() => 
-  transformMatchList(upcomingMatches, user?.id || '', false), 
-  [upcomingMatches, user?.id]
-);
+  const transformedCompletedMatches = useMemo(() => 
+    transformMatchList(completedMatches, user?.id || '', true) as TransformedMatch[], 
+    [completedMatches, user?.id]
+  );
 
-const transformedCompletedMatches = useMemo(() => 
-  transformMatchList(completedMatches, user?.id || '', true), 
-  [completedMatches, user?.id]
-);
+  // Memoize the filter function to prevent recreation on every render
+  const filterMatches = useCallback((matches: TransformedMatch[], query: string) => {
+    if (!query.trim()) return matches;
+    
+    const searchQuery = query.toLowerCase();
+    return matches.filter(match => 
+      match.player_name?.toLowerCase().includes(searchQuery) ||
+      match.opponent_name?.toLowerCase().includes(searchQuery) ||
+      match.course_name?.toLowerCase().includes(searchQuery)
+    );
+  }, []);
 
-  console.log('Matches data:', matchesData);
+  // Apply filters
+  const filteredUpcomingMatches = useMemo(() => 
+    filterMatches(transformedUpcomingMatches, searchQuery),
+    [transformedUpcomingMatches, searchQuery, filterMatches]
+  );
+
+  const filteredCompletedMatches = useMemo(() => 
+    filterMatches(transformedCompletedMatches, searchQuery),
+    [transformedCompletedMatches, searchQuery, filterMatches]
+  );
+
+  // Debug logs
+  // Debug logs
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'development') {
+      if (filteredUpcomingMatches.length > 0) {
+        console.log('Filtered upcoming matches:', filteredUpcomingMatches);
+      }
+      if (filteredCompletedMatches.length > 0) {
+        console.log('Filtered completed matches:', filteredCompletedMatches);
+      }
+    }
+  }, [filteredUpcomingMatches, filteredCompletedMatches]);
   const handleTabChange = (_: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
   };
@@ -63,28 +90,12 @@ const transformedCompletedMatches = useMemo(() =>
   };
 
   const navigateToMatchDetails = (matchId: string) => {
-    navigate(`/matches/${matchId}`);
+    navigate(`/matchDetails/${matchId}`);
   };
 
 
-// Update your filter functions to work with the transformed data
-const filterMatches = useCallback((matches: TransformedMatch[], searchQuery: string) => {
-  if (!searchQuery.trim()) return matches;
-  
-  const query = searchQuery.toLowerCase();
-  return matches.filter(match => 
-    match.player_name.toLowerCase().includes(query) ||
-    match.opponent_name.toLowerCase().includes(query) ||
-    match.course_name.toLowerCase().includes(query)
-  );
-}, []);
 
-const filteredUpcomingMatches = filterMatches(transformedUpcomingMatches, searchQuery);
-const filteredCompletedMatches = filterMatches(transformedCompletedMatches, searchQuery);
 
-  // Filtered matches
-  console.log('Filtered upcoming matches:', filteredUpcomingMatches);
-  console.log('Filtered completed matches:', filteredCompletedMatches);
   // Show loading state
   if (isLoading) {
     return (

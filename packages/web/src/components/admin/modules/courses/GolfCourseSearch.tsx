@@ -15,7 +15,7 @@ import {
   Divider,
   Alert,
 } from '@mui/material';
-import { searchGolfCourses, ApiCourseResponse, transformApiCoursesToAppFormat } from '@saps-golf/shared';
+import { searchGolfCourses, transformApiCoursesToAppFormat } from '@saps-golf/shared';
 
 // Define local interface for the Course to be saved to database
 interface GolfCourse {
@@ -113,7 +113,7 @@ const GolfCourseSearch: React.FC<GolfCourseSearchProps> = ({ open, onClose, onSe
               label="Search for courses by name or location"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              onKeyPress={(e) => {
+              onKeyDown={(e) => {
                 if (e.key === 'Enter' && !loading) {
                   handleSearch();
                 }

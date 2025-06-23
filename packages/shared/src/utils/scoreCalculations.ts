@@ -236,14 +236,29 @@ export const calculateNineHoleHandicap = (playerIndex: number, courseSlope: numb
  * @param courseSlope Course slope
  * @returns Calculated gross score or null if no hole scores exist
  */
+/**
+ * Calculate a player's 9-hole course handicap using the formula:
+ * (Player Index × (Slope Rating ÷ 113)) + (Course Rating - Course Par)
+ * 
+ * @param playerIndex The player's handicap index
+ * @param courseRating The course rating
+ * @param courseSlope The course slope rating
+ * @param coursePar The course par
+ * @returns The calculated 9-hole course handicap, rounded to the nearest whole number
+ */
 export const calculateNineHoleHandicapSlopeAndRating = (playerIndex: number, courseRating: number, courseSlope: number, coursePar: number): number => {
-  if (typeof playerIndex !== 'number' || typeof courseSlope !== 'number' || 
-    courseSlope === 0 || typeof courseRating !== 'number' || courseRating === 0 ||
-    typeof coursePar !== 'number' || coursePar === 36) {
-    // console.warn('Invalid input to calculateNineHoleHandicap. Defaulting to 0.'); // Optional: for debugging
+  if (typeof playerIndex !== 'number' || 
+      typeof courseSlope !== 'number' || courseSlope <= 0 || 
+      typeof courseRating !== 'number' || 
+      typeof coursePar !== 'number') {
     return 0;
   }
-  return Math.round((playerIndex * courseSlope) / 113 + (courseRating - coursePar));
+  
+  // Calculate the course handicap using the standard formula
+  const courseHandicap = (playerIndex * courseSlope) / 113 + (courseRating - coursePar);
+  
+  // Round to nearest whole number (0.5 rounds up)
+  return Math.round(courseHandicap);
 };
 
 /**

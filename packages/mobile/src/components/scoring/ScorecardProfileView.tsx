@@ -2,8 +2,9 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Button, Card, Divider } from 'react-native-paper';
 import HoleScoreInput, { HoleInfo } from './HoleScoreInput';
-import { PlayerScoringData, PlayerMatchInfo } from '../../../../shared/src/types/player';
 import { logComponentRender } from '../../utils/debugLogger';
+import { PlayerScoringData } from '../../types';
+import { NinePlayed } from '@saps-golf/shared';
 
 interface ScorecardProfileViewProps {
   players: PlayerScoringData[];
@@ -15,7 +16,7 @@ interface ScorecardProfileViewProps {
   playerId: string;
   saving: boolean;
   setCurrentHole: (hole: number) => void;
-  ninePlayed: 'front' | 'back';
+  ninePlayed: NinePlayed;
   pointsData: any;
 }
 
@@ -44,8 +45,8 @@ const ScorecardProfileView: React.FC<ScorecardProfileViewProps> = ({
     );
   }
   
-  const startHole = ninePlayed === 'front' ? 1 : 10;
-  const endHole = ninePlayed === 'front' ? 9 : 18;
+  const startHole = ninePlayed === NinePlayed.Front ? 1 : 10;
+  const endHole = ninePlayed === NinePlayed.Front ? 9 : 18;
 
   const handlePrevHole = () => {
     if (currentHole > 1) {

@@ -342,7 +342,7 @@ Pre-joins player, team, and match data to provide a comprehensive view of player
 | tee_time | text | YES | Scheduled tee time |
 | tee_id | uuid | YES | Reference to tees.id |
 | position | integer | NO | Player's position in the match |
-| nine_played | text | NO | 'front' or 'back' nine |
+| nine_played | text | NO | NinePlayed enum value (front/back) |
 | gross_score | numeric | YES | Player's gross score |
 | net_score | numeric | YES | Player's net score |
 | points | numeric | YES | Points earned |
@@ -551,10 +551,10 @@ BEGIN
             BEGIN
                 -- Assign tee time and nine based on position
                 IF v_home_players.position = ANY(v_front_positions) THEN
-                    v_nine_played := 'front';
+                    v_nine_played := NinePlayed.Front;
                     v_player_tee_time := v_tee_time;
                 ELSE
-                    v_nine_played := 'back';
+                    v_nine_played := NinePlayed.Back;
                     v_player_tee_time := v_tee_time + (v_tee_time_interval * 3);  -- Back nine starts after front nine
                 END IF;
                 

@@ -14,11 +14,9 @@ import {
   ListItemAvatar,
   Avatar,
   Chip,
-  Button,
   CircularProgress,
   TextField,
   InputAdornment,
-  IconButton,
   Tabs,
   Tab
 } from '@mui/material';
@@ -31,19 +29,7 @@ import {
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { Team, TeamMember } from '@saps-golf/shared';
-
-// Define the MatchResult interface to match our database schema
-interface MatchResult {
-  id?: string;
-  match_id: string;
-  player_id: string;
-  gross_score: number;
-  net_score: number;
-  points: number;
-  created_at?: string;
-  updated_at?: string;
-}
+import { CompletedMatch, Team, TeamMember, UpcomingMatch } from '@saps-golf/shared';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -70,6 +56,7 @@ function TabPanel(props: TabPanelProps) {
     </div>
   );
 }
+//todo update to use services
 
 const Teams = () => {
   const { user } = useAuth();
@@ -137,7 +124,7 @@ const Teams = () => {
             if (matchesError) throw matchesError;
             
             // Fetch match results for these matches
-            let matchResults: MatchResult[] = [];
+            let matchResults: CompletedMatch[] = [];
             if (matchesData && matchesData.length > 0) {
               const matchIds = matchesData.map(match => match.id);
               

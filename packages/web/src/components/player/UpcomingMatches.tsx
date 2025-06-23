@@ -10,11 +10,7 @@ import {
   Button,
   CircularProgress
 } from '@mui/material';
-import { MatchData } from '@saps-golf/shared';
-
-interface UpcomingMatch extends Pick<MatchData, 'id' | 'date' | 'course' | 'opponent_name'> {
-  tee_time: string;
-}
+import { UpcomingMatch } from '@saps-golf/shared';
 
 interface UpcomingMatchesProps {
   matches: UpcomingMatch[];
@@ -88,7 +84,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
                 secondary={
                   <>
                     <Typography variant="body2" component="span">
-                      {formatDate(match.date)} at {match.course}
+                      {formatDate(match.date)} at {match.course_name}
                     </Typography>
                     <Typography variant="body2" component="div">
                       Tee Time: {match.tee_time}

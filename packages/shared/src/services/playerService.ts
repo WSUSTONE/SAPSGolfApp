@@ -2,6 +2,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../types/supabase';
 import { PlayerRepository } from './playerRepository';
 import { Season } from '../types/team'; // Import canonical Season type
+import { CompletedMatch, MatchesService } from './matchServices';
 
 /**
  * Player profile information
@@ -39,28 +40,13 @@ export interface PlayerSeasonStats {
 }
 
 /**
- * Player match history record
- */
-export interface PlayerMatchHistory {
-  match_id: string;
-  date: string;
-  course: string;
-  opponent_name: string;
-  gross_score: number;
-  net_score: number;
-  points: number;
-  season_id: string;
-  season_name?: string;
-}
-
-/**
  * Aggregated player data structure
  */
 export interface PlayerDetailsData {
   profile: PlayerProfile | null;
   currentSeasonStats: PlayerSeasonStats | null;
   seasonStats: PlayerSeasonStats | null;
-  matchHistory: PlayerMatchHistory[];
+  matchHistory: CompletedMatch[];
   seasons: Season[];
   selectedSeason: string | null;
 }
@@ -72,10 +58,12 @@ export interface PlayerDetailsData {
 export class PlayerService {
   private supabase: SupabaseClient<Database>;
   private playerRepository: PlayerRepository;
+  private matchesService: MatchesService;
 
   constructor(supabaseClient: SupabaseClient<Database>) {
     this.supabase = supabaseClient;
     this.playerRepository = new PlayerRepository(supabaseClient);
+    this.matchesService = new MatchesService(supabaseClient, this.playerRepository);
   }
 
   /**
@@ -145,84 +133,42 @@ export class PlayerService {
     try {
       if (!playerId || !seasonId) return null;
 
-      // Try to get from player_season_statistics view first
-      const { data, error } = await this.supabase
-        .from('player_season_statistics')
-        .select(`
-          *,
-          seasons!inner(name)
-        `)
-        .eq('player_id', playerId)
-        .eq('season_id', seasonId)
-        .single();
-
-      if (error) {
-        // If not found in the view, try to calculate basic stats from player_matches
-        const { data: matches, error: matchesError } = await this.supabase
-          .from('player_matches')
-          .select(`
-            id,
-            player_id,
-            gross_score,
-            net_score,
-            points,
-            matches!inner(
-              date,
-              season_id
-            )
-          `)
-          .eq('player_id', playerId)
-          .eq('matches.season_id', seasonId);
-
-        if (matchesError) throw matchesError;
-
-        if (matches && matches.length > 0) {
-          // Calculate basic stats from matches
-          const totalPoints = matches.reduce((sum, match) => sum + (match.points || 0), 0);
-          const totalGross = matches.reduce((sum, match) => sum + (match.gross_score || 0), 0);
-          const totalNet = matches.reduce((sum, match) => sum + (match.net_score || 0), 0);
-          
-          const { data: player } = await this.supabase
-            .from('players')
-            .select('name')
-            .eq('id', playerId)
-            .single();
-
-          return {
-            player_id: playerId,
-            player_name: player?.name || 'Unknown Player',
-            matches_played: matches.length,
-            matches_won: 0, // Cannot determine from basic data
-            total_points: totalPoints,
-            average_points: totalPoints / matches.length,
-            average_gross_score: totalGross / matches.length,
-            average_net_score: totalNet / matches.length,
-            low_gross_score: Math.min(...matches.map(m => m.gross_score || 100)),
-            low_net_score: Math.min(...matches.map(m => m.net_score || 100)),
-            position: 0, // Cannot determine from basic data
-            season_id: seasonId
-          };
-        }
-
+      const playerStats = this.playerRepository.getPlayerStatistics(playerId);
+      if (!playerStats) {
         return null;
       }
+      
+      const playerMatches = await this.playerRepository.getPlayerMatchHistory(playerId);       
 
-      // Format and return the data with all required properties
-      return {
-        player_id: data.player_id || playerId,
-        player_name: data.player_name || '',
-        matches_played: data.matches_played || 0,
-        matches_won: data.matches_won || 0,
-        total_points: data.total_points || 0,
-        average_points: data.average_points || 0,
-        average_gross_score: data.average_gross_score || 0,
-        average_net_score: data.average_net_score || 0,
-        low_gross_score: data.low_gross_score || 0,
-        low_net_score: data.low_net_score || 0,
-        position: data.final_rank || 0,
-        season_id: data.season_id || '',
-        season_name: data.seasons?.name
-      };
+      if (playerMatches && playerMatches.length > 0) {
+        // Calculate basic stats from matches
+        let matchesWon = 0
+        playerMatches.forEach(match => {
+          if(match.player_points > 6){
+            matchesWon++;
+          }
+        })
+        const totalPoints = playerMatches.reduce((sum, match) => sum + (match.player_points || 0), 0);
+        const totalGross = playerMatches.reduce((sum, match) => sum + (match.player_gross_score || 0), 0);
+        const totalNet = playerMatches.reduce((sum, match) => sum + (match.player_net_score || 0), 0); 
+
+        return {
+          player_id: playerId,
+          player_name: playerMatches[0].player_name || 'Unknown Player',
+          matches_played: playerMatches.length,
+          matches_won: matchesWon,
+          total_points: totalPoints,
+          average_points: totalPoints / playerMatches.length,
+          average_gross_score: totalGross / playerMatches.length,
+          average_net_score: totalNet / playerMatches.length,
+          low_gross_score: Math.min(...playerMatches.map(m => m.player_gross_score || 100)),
+          low_net_score: Math.min(...playerMatches.map(m => m.player_net_score || 100)),
+          position: playerMatches[0].position || 0,
+          season_id: seasonId
+        };
+      }else{
+        return null;
+      }
     } catch (error) {
       console.error('Error fetching player season stats:', error);
       return null;
@@ -249,47 +195,10 @@ export class PlayerService {
   /**
    * Get player match history for a specific season
    */
-  async getPlayerMatchHistory(playerId: string, seasonId?: string, limit: number = 10): Promise<PlayerMatchHistory[]> {
+  async getPlayerMatchHistory(playerId: string): Promise<CompletedMatch[]> {
     try {
-      if (!playerId) return [];
-
-      let query = this.supabase
-        .from('player_matches_extended')
-        .select(`
-          match_id,
-          date,
-          course,
-          opponent_name,
-          gross_score,
-          net_score,
-          points,
-          season_id,
-          season_name
-        `)
-        .eq('player_id', playerId)
-        .order('date', { ascending: false })
-        .limit(limit);
-
-      // Remove season_id filter since it doesn't exist in the view
-      // Instead, we'll filter the results after fetching if needed
-      const { data, error } = await query;
-
-      if (error) {
-        console.error('Error fetching match history:', error);
-        return [];
-      }
-
-      if (!data) return [];
-
-      // Type assertion to ensure we have the correct type
-      const matches = data as unknown as PlayerMatchHistory[];
-      
-      // Filter by season if needed
-      if (seasonId) {
-        return matches.filter(match => match.season_id === seasonId);
-      }
-
-      return matches;
+      const playerHistorty= this.matchesService.getPlayerCompletedMatches(playerId); 
+      return playerHistorty;
     } catch (error) {
       console.error('Error fetching player match history:', error);
       return [];
@@ -324,7 +233,7 @@ export class PlayerService {
         this.getPlayerProfile(playerId),
         currentSeason ? this.getCurrentSeasonStats(playerId) : null,
         selectedSeasonId ? this.getPlayerSeasonStats(playerId, selectedSeasonId) : null,
-        this.getPlayerMatchHistory(playerId, selectedSeasonId || undefined)
+        this.getPlayerMatchHistory(playerId)
       ]);
 
       return {

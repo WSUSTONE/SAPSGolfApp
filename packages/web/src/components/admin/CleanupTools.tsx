@@ -12,7 +12,7 @@ import {
   Alert,
   Chip
 } from '@mui/material';
-import { supabase } from '../../utils/enhancedSupabaseClient';
+import { useSupabase } from '../../contexts/SupabaseContext';
 
 const CleanupTools = () => {
   const [loading, setLoading] = useState(false);
@@ -20,6 +20,7 @@ const CleanupTools = () => {
   const [orphanedStats, setOrphanedStats] = useState<any[]>([]);
   const [cleanupComplete, setCleanupComplete] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const supabase = useSupabase();
 
   // Find player statistics that reference seasons that no longer exist
   const findOrphanedStats = async () => {

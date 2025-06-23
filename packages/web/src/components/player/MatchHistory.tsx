@@ -11,12 +11,11 @@ import {
   Button,
   CircularProgress
 } from '@mui/material';
-import { MatchData } from '@saps-golf/shared';
+import { MatchDetails } from '@saps-golf/shared';
 
 interface MatchHistoryProps {
-  matches: MatchData[];
+  matches: MatchDetails[];
   isLoading: boolean;
-  playerId: string;
 }
 
 /**
@@ -24,8 +23,7 @@ interface MatchHistoryProps {
  */
 const MatchHistory: React.FC<MatchHistoryProps> = ({
   matches,
-  isLoading,
-  playerId
+  isLoading 
 }) => {
   const navigate = useNavigate();
 
@@ -94,8 +92,8 @@ const MatchHistory: React.FC<MatchHistoryProps> = ({
                   <Typography variant="body1">
                     vs. {match.opponent_name}
                     <Chip
-                      label={match.result.toUpperCase()}
-                      color={getResultColor(match.result) as any}
+                      label={match.player_points > match.opponent_points ? 'Win' : match.player_points === match.opponent_points ? 'Tie' : 'Loss'}
+                      color={getResultColor(match.player_points > match.opponent_points ? 'win' : match.player_points === match.opponent_points ? 'tie' : 'loss')}
                       size="small"
                       sx={{ ml: 1 }}
                     />
@@ -104,10 +102,10 @@ const MatchHistory: React.FC<MatchHistoryProps> = ({
                 secondary={
                   <>
                     <Typography variant="body2" component="span">
-                      {formatDate(match.date)} at {match.course}
+                      {formatDate(match.tee_time)} at {match.course_name}
                     </Typography>
                     <Typography variant="body2" component="div">
-                      Points earned: {match.points_earned} | Score: {match.score}
+                      Points earned: {match.player_points} | Score: {match.player_net_score}
                     </Typography>
                   </>
                 }

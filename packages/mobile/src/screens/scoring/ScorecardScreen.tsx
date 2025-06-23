@@ -85,6 +85,7 @@ const useOrientation = () => {
 };
 import { getPlayerStrokeCountForHole, getDifferentialStrokeIndexesForNine } from '../../../../shared/src/utils/scoreCalculations';
 import useMatchData from '../../hooks/useMatchData';
+import { NinePlayed } from '@saps-golf/shared/types/enums.js';
 console.log('Imported getPlayerStrokeCountForHole:', !!getPlayerStrokeCountForHole);
 console.log('Imported getDifferentialStrokeIndexesForNine:', !!getDifferentialStrokeIndexesForNine);
 
@@ -307,8 +308,8 @@ function ScorecardScreen() {
   }, [hookPlayers, hookHoles, hookLoading, hookError, hookMatchOpponentId]);
 
   // Determine which 9 holes we're playing (front or back)
-  const ninePlayed = players.find(p => p.player_id === playerId)?.nine_played || 'front';
-  const holeNumberOffset = ninePlayed === 'front' ? 0 : 9;
+  const ninePlayed = players.find(p => p.player_id === playerId)?.nine_played || NinePlayed.Front;
+  const holeNumberOffset = ninePlayed === NinePlayed.Front ? 0 : 9;
 
   // Get hole info for the current hole (for the current player)
   const currentPlayer = players.find(p => p.player_id === playerId);
@@ -506,8 +507,8 @@ function ScorecardScreen() {
     let player1TotalNet = 0;
     let player2TotalNet = 0;
     
-    const startHole = ninePlayed === 'front' ? 1 : 10;
-    const endHole = ninePlayed === 'front' ? 9 : 18;
+    const startHole = ninePlayed === NinePlayed.Front ? 1 : 10;
+    const endHole = ninePlayed === NinePlayed.Front ? 9 : 18;
     
     for (let holeNumber = startHole; holeNumber <= endHole; holeNumber++) {
       // Find hole info from either player's tee
@@ -586,8 +587,8 @@ function ScorecardScreen() {
     if (players.length === 0) return false;
     
     // Get visible holes based on nine_played
-    const startHole = ninePlayed === 'front' ? 1 : 10;
-    const endHole = ninePlayed === 'front' ? 9 : 18;
+    const startHole = ninePlayed === NinePlayed.Front ? 1 : 10;
+    const endHole = ninePlayed === NinePlayed.Front ? 9 : 18;
     
     // Check if each player has a score for each hole
     for (const player of players) {
@@ -656,8 +657,8 @@ function ScorecardScreen() {
         let netTotal = 0;
         
         // Get visible holes based on nine_played
-        const startHole = ninePlayed === 'front' ? 1 : 10;
-        const endHole = ninePlayed === 'front' ? 9 : 18;
+        const startHole = ninePlayed === NinePlayed.Front ? 1 : 10;
+        const endHole = ninePlayed === NinePlayed.Front ? 9 : 18;
         
         for (let holeNum = startHole; holeNum <= endHole; holeNum++) {
           const holeInfo = player.tee_id && holes[player.tee_id] ? 

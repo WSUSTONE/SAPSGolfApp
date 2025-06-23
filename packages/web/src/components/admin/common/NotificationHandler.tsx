@@ -1,5 +1,5 @@
 import React from 'react';
-import { Snackbar, Alert, AlertColor } from '@mui/material';
+import { Snackbar, Alert } from '@mui/material';
 import { useAdmin } from '../../../contexts/AdminContext';
 
 interface NotificationHandlerProps {

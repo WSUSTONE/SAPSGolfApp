@@ -1,5 +1,6 @@
 import { PostgrestError } from '@supabase/supabase-js';
 import { Player, Team } from '../../types';
+import { MatchStatus, NinePlayed } from '../../types/enums';
 
 export interface TestDataOperationResult<T = any> {
   data: T | null;
@@ -24,11 +25,11 @@ export interface MatchInsert {
   course: string; // Course name (text, not ID)
   course_id: string;
   date: string; // ISO date string (YYYY-MM-DD)
-  status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
+  status: MatchStatus;
   week_number: number;
   home_team_score?: number;
   away_team_score?: number;
-  front_back_ind?: 'front' | 'back' | null; // 'front' or 'back'
+  front_back_ind: NinePlayed; // 'front' or 'back'
   tee_time?: string | null; // Format: 'HH:MM:SS'
 }
 // Local interface for player_matches table inserts, based on db-schema.md
@@ -46,7 +47,7 @@ interface PlayerMatchInsert {
   opponent_gross_score?: number | null;
   opponent_net_score?: number | null;
   holes_played?: number | null; // Default 9
-  status?: string | null; // Default 'pending'
+  status: MatchStatus;
   notes?: string | null;
   position?: number | null;
 }

@@ -1,6 +1,6 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Player } from '../types/player';
-import { PlayerMatchExtended } from './matchServices';
+import { MatchesService, InProgressMatch, UpcomingMatch, CompletedMatch } from './matchServices';
 
 interface PlayerStatistics {
   player_id: string;
@@ -19,9 +19,11 @@ interface PlayerStatistics {
  */
 export class PlayerRepository {
   private supabase: SupabaseClient;
-
+  private matchesService: MatchesService;
   constructor(supabaseClient: SupabaseClient) {
     this.supabase = supabaseClient;
+    this.matchesService = new MatchesService(supabaseClient, this);
+
   }
 
   /**
@@ -149,7 +151,7 @@ export class PlayerRepository {
    */
   async getPlayerStatistics(playerId: string): Promise<PlayerStatistics | null> {
     const { data, error } = await this.supabase
-      .from('leaderboard_view')
+      .from('player_season_statistics')
       .select('*')
       .eq('player_id', playerId)
       .single();
@@ -172,103 +174,29 @@ export class PlayerRepository {
   /**
    * Get player match history with detailed information using player_matches_extended view
    */
-  async getPlayerMatchHistory(playerId: string): Promise<PlayerMatchExtended[]> {
-    const { data, error } = await this.supabase
-      .from('player_matches_extended')
-      .select('*')
-      .eq('player_id', playerId)
-      .order('date', { ascending: false });
-      
-    if (error) {
-      console.error('Error fetching player match history:', error);
-      return [];
-    }
-    
-    return data as PlayerMatchExtended[];
+  async getPlayerMatchHistory(playerId: string): Promise<CompletedMatch[]> {
+   try{
+    return this.matchesService.getPlayerCompletedMatches(playerId);
+   } catch (error) {
+    console.error('Unexpected error in getPlayerMatchHistory:', error);
+    return [];
+   }
   }
 
+  async getPlayerInProgressMatch(playerId: string): Promise<InProgressMatch[]> {
+    try {
+      return this.matchesService.getPlayerInProgressMatch(playerId);
+    } catch (error) {
+      console.error('Unexpected error in getPlayerInProgressMatches:', error);
+      return [];
+    }
+  }
   /**
    * Get player's upcoming matches using player_matches_extended view
    */
-  async getPlayerUpcomingMatches(playerId: string): Promise<PlayerMatchExtended[]> {
+  async getPlayerUpcomingMatches(playerId: string): Promise<UpcomingMatch[]> {
     try {
-      // Get current date in YYYY-MM-DD format
-      const today = new Date().toISOString().split('T')[0];
-      
-      //todo get player position:
-      const { data: playerPosition, error: playerPositionError } = await this.supabase
-        .from('team_players')
-        .select('position')
-        .eq('player_id', playerId)
-        .single();
-      
-      if (playerPositionError) {
-        console.error('Error fetching player position:', playerId, playerPositionError);
-        return [];
-      }
-      
-      if (!playerPosition) {
-        console.error('Player position not found for player:', playerId);
-        return [];
-      }
-      
-      const playerPositionNumber = playerPosition.position;
-      // Query the player_matches_extended view directly
-      const { data, error } = await this.supabase
-        .from('player_matches_extended')
-        .select('*')
-        .eq('player_id', playerId)
-        .order('week_number', { ascending: true })  // Then by week number
-        .limit(5);  // Limit to 5 matches
-
-      if (error) {
-        console.error('Error fetching upcoming matches:', error);
-        return [];
-      }
-
-      if (!data || data.length === 0) {
-        return [];
-      }
-
-      // If there are multiple pending matches, take the one with the lowest week number
-      const pendingMatches = data.filter(match => match.status === 'pending');
-      const matchesToReturn = pendingMatches.length > 0 
-        ? [pendingMatches[0]]  // Take the first one (lowest week number due to ordering)
-        : [data[0]];  // Fallback to the first match if no pending matches
-
-      console.log('Matches to return:', matchesToReturn);
-     
-
-      
-      return matchesToReturn.map(match => ({
-        id: match.id,
-        match_id: match.match_id,
-        player_id: match.player_id,
-        opponent_id: match.opponent_id,
-        points: match.points || 0,
-        gross_score: match.gross_score || null,
-        net_score: match.net_score || null,
-        nine_played: match.nine_played as 'front' | 'back' || 'front',
-        opponent_gross_score: match.opponent_gross_score || null,
-        opponent_net_score: match.opponent_net_score || null,
-        opponent_points: match.opponent_points || 0,
-        player_name: match.player_name || '',
-        opponent_name: match.opponent_name || '',
-        team_id: match.team_id || '', 
-        team_name: match.team_name || '',
-        opponent_team_id: match.opponent_team_id || '',
-        opponent_team_name: match.opponent_team_name || '',
-        position: playerPositionNumber || 0, 
-        date: match.date,
-        tee_time: match.tee_time || '',
-        course_name: match.course_name || '',
-        course_id: match.course_id || '',
-        season_id: match.season_id || '',
-        week_number: match.week_number || 0,
-        player_index: match.player_index || 0,
-        opponent_index: match.opponent_index || 0,
-        status: match.status || 'scheduled',
-      }));
+      return this.matchesService.getPlayerUpcomingMatches(playerId);
     } catch (error) {
       console.error('Unexpected error in getPlayerUpcomingMatches:', error);
       return [];

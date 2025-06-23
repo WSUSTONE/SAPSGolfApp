@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { IconButton, Divider, Badge } from 'react-native-paper';
 import { maxScore } from '../../../../shared/src/utils/scoreCalculations';
-import { PlayerMatchInfo } from '../../../../shared/src/types/player';
 import { logComponentRender } from '../../utils/debugLogger';
 
 

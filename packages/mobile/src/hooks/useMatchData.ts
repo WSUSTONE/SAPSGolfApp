@@ -1,5 +1,5 @@
 import { supabase } from '../services/supabase';
-import { PlayerMatchInfo, PlayerScoringData, CourseHole, Score, NinePlayed } from '../../../shared/src/types';
+import { PlayerMatchInfo, CourseHole, Score, NinePlayed } from '@saps-golf/shared/';
 import { useEffect, useState, useCallback } from 'react';
 import { calculateNetScore, getPlayerStrokeCountForHole, getDifferentialStrokeIndexesForNine } from '../../../shared/src/utils/scoreCalculations';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -76,7 +76,7 @@ const useMatchData = ({ matchId, playerId: currentUserId, courseName: courseName
   const [error, setError] = useState<any>(null);
   const [currentRoundScores, setCurrentRoundScores] = useState<Record<string, number>>({}); 
   const [matchOpponentId, setMatchOpponentId] = useState<string | null>(null);
-  const [initialNinePlayed, setInitialNinePlayed] = useState<NinePlayed>('front');
+  const [initialNinePlayed, setInitialNinePlayed] = useState<NinePlayed>(NinePlayed.Front);
   const [resolvedCourseName, setResolvedCourseName] = useState<string>('');
 
   const loadOfflineScores = useCallback(async (playerIds: string[]) => {
@@ -216,13 +216,13 @@ const useMatchData = ({ matchId, playerId: currentUserId, courseName: courseName
       setMatchOpponentId(opponentPlayerId);
       
       // 5. Determine initialNinePlayed based on current user's position (temporary logic)
-      let determinedNinePlayed: NinePlayed = 'front'; 
+      let determinedNinePlayed: NinePlayed = NinePlayed.Front; 
       if (initialNinePlayedProp) {
         determinedNinePlayed = initialNinePlayedProp;
       } else if (currentUserPosition >= 1 && currentUserPosition <= 3) {
-        determinedNinePlayed = 'front';
+        determinedNinePlayed = NinePlayed.Front;
       } else if (currentUserPosition >= 4 && currentUserPosition <= 6) {
-        determinedNinePlayed = 'back';
+        determinedNinePlayed = NinePlayed.Back;
       }
       setInitialNinePlayed(determinedNinePlayed);
 
@@ -281,7 +281,7 @@ const useMatchData = ({ matchId, playerId: currentUserId, courseName: courseName
       const all18CourseHoles: CourseHole[] = await getCourseData(finalCourseName, currentUserActualTeeId || 'default_tee_id');
       
       // Select the 9 holes for the current ninePlayed (for display and initial score objects)
-      const nineHolesForDisplayAndInitialScores = determinedNinePlayed === 'front' 
+      const nineHolesForDisplayAndInitialScores = determinedNinePlayed === NinePlayed.Front 
         ? all18CourseHoles.slice(0, 9) 
         : all18CourseHoles.slice(9, 18);
 

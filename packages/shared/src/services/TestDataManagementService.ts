@@ -1,6 +1,6 @@
 import { SupabaseClient, PostgrestError } from '@supabase/supabase-js';
 import { Database } from '../types/supabase';
-import { Player, Team, Season, Course, PlayerMatch, TeamPlayer } from '../types'; // Removed Match to avoid conflict, kept TeamPlayer for other methods
+import { Player, Team, TeamMember, Season, Course, UpcomingMatch } from '../types';
 import { PlayerGenerator } from './testdatahelpers/playerGenerator';
 import { MatchGenerator } from './testdatahelpers/matchGenerator';
 import { TeamGenerator } from './testdatahelpers/teamGenerator';
@@ -67,7 +67,7 @@ export class TestDataManagementService {
   /**
    * Generates a specified number of test matches for a season.
    */
-  async generateTestMatches(seasonId: string, count: number): Promise<TestDataOperationResult<PlayerMatch[]>> {
+  async generateTestMatches(seasonId: string, count: number): Promise<TestDataOperationResult<UpcomingMatch[]>> {
     return this.matchGenerator.generateTestMatches(seasonId, count);
   }
 
@@ -79,7 +79,7 @@ export class TestDataManagementService {
     seasonId: string,
     playersPerTeam: number, // Simplified to a single number for all teams for now
     includeTestPlayers: boolean
-  ): Promise<TestDataOperationResult<{ createdTeamPlayerRecords: TeamPlayer[] }>> {
+  ): Promise<TestDataOperationResult<{ createdTeamPlayerRecords: TeamMember[] }>> {
     return this.playerAssignmentService.assignPlayersToAllTeamsInSeason(seasonId, playersPerTeam, includeTestPlayers);
   }
 
@@ -96,7 +96,7 @@ export class TestDataManagementService {
     teamId: string,
     playerCount: number = 6,
     includeTestPlayers: boolean = true
-  ): Promise<TestDataOperationResult<TeamPlayer[]>> {
+  ): Promise<TestDataOperationResult<TeamMember[]>> {
    return await this.playerAssignmentService.assignPlayersToTeam(teamId, playerCount, includeTestPlayers);
   }
 

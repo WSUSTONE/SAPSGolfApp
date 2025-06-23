@@ -2,7 +2,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../../types/supabase';
 import { TestDataOperationResult, MatchInsert } from './types';
 import { createSuccessResult, createErrorResult } from './utils';
-import { PlayerMatch } from '../../types/';
+import { UpcomingMatch } from '../../types/';
 export class MatchGenerator {
   private supabase: SupabaseClient<Database>;
 
@@ -10,7 +10,7 @@ export class MatchGenerator {
     this.supabase = supabaseClient; 
   }
 
-  async generateTestMatches(seasonId: string, count: number): Promise<TestDataOperationResult<PlayerMatch[]>> {
+  async generateTestMatches(seasonId: string, count: number): Promise<TestDataOperationResult<UpcomingMatch[]>> {
     try {
       if (count <= 0) {
         return createErrorResult(

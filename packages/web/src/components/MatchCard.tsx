@@ -3,7 +3,8 @@ import React from 'react';
 import { Card, CardContent, Typography, Box, CardActionArea, Chip } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import { useNavigate } from 'react-router-dom';
-import { SportsGolf, Schedule, GolfCourse } from '@mui/icons-material';
+import { Schedule, GolfCourse } from '@mui/icons-material';
+import { MatchStatus, NinePlayed } from '@saps-golf/shared';
 
 interface MatchCardProps {
   match: {
@@ -13,14 +14,14 @@ interface MatchCardProps {
     course_name: string;
     date: string;
     tee_time: string;
-    status: 'upcoming' | 'completed' | 'in_progress';
+    status: MatchStatus;
     player_points?: number;
     opponent_points?: number;
     player_gross_score?: number;
     opponent_gross_score?: number;
     player_net_score?: number;
     opponent_net_score?: number;
-    nine_played: 'front' | 'back';
+    nine_played: NinePlayed;
   };
   onClick?: () => void;
 }
@@ -41,7 +42,7 @@ const MatchCard: React.FC<MatchCardProps> = ({ match, onClick }) => {
     if (onClick) {
       onClick();
     } else {
-      navigate(`/match/${match.id}`);
+      navigate(`/matchDetails/${match.id}`);
     }
   };
 
@@ -59,9 +60,9 @@ const MatchCard: React.FC<MatchCardProps> = ({ match, onClick }) => {
           <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
             <Box display="flex" alignItems="center" gap={1}>      
               <Chip 
-                label={match.nine_played === 'front' ? 'Front 9' : 'Back 9'}
+                label={match.nine_played === NinePlayed.Front ? 'Front 9' : 'Back 9'}
                 size="small"
-                color={match.nine_played === 'front' ? 'primary' : 'secondary'}
+                color={match.nine_played === NinePlayed.Front ? 'primary' : 'secondary'}
                 variant="outlined"
               />
             </Box>

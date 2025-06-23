@@ -16,7 +16,6 @@ import {
   Typography, 
   Button,
   Tooltip,
-  useMediaQuery
 } from '@mui/material';
 import {
   Menu as MenuIcon,
@@ -42,24 +41,17 @@ import { useSupabase } from '../contexts/SupabaseContext';
 const drawerWidth = 240;
 
 const Layout = () => {
-  console.log('[LAYOUT] Mounting Layout component', { themeMode: null, isMobile: null });
   
   const [isAdmin, setIsAdmin] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
   const { user, signOut } = useAuth();
-  const { themeMode, toggleTheme, breakpoints } = useTheme();
+  const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
-  const isMobile = useMediaQuery(breakpoints.down('sm'));
   const supabase = useSupabase();
   const adminService = new AdminService(supabase);
   
   useEffect(() => {
-    console.log('[LAYOUT] Component mounted');
-  }, []);
-
-  useEffect(() => {
-    console.log('[LAYOUT] Layout component mounted');
     return () => {
       console.log('[LAYOUT] Layout component unmounted');
     };
@@ -86,12 +78,9 @@ const Layout = () => {
 
   React.useEffect(() => {
     const checkAdmin = async () => {
-      console.log('Checking admin status for user:', user);
       const isAdminResult = user ? await adminService.isAdmin(user.id) : false;
       setIsAdmin(isAdminResult);
       if (isAdminResult) {
-        console.log('Admin check PASSED');
-      } else {
         console.log('Admin check FAILED');
       }
     };
@@ -120,7 +109,6 @@ const Layout = () => {
         {menuItems.map((item) => (
           <ListItem key={item.text} disablePadding component={Link} to={item.path}>
             <ListItemButton onClick={() => {
-              console.log(`[NAV] Menu item clicked: ${item.text}, path: ${item.path}`);
             }}>
               <ListItemIcon>
                 {item.icon}

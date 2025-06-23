@@ -52,7 +52,7 @@ export type Database = SupabaseDatabase & {
 export interface LeaderboardPlayer {
   id: string;
   name: string;
-  rank: number;
+  position: number;
   player_handicap: number;
   team_id: string;
   team_name: string;
@@ -99,11 +99,6 @@ export interface TeamLeaderboardEntry {
   player_count: number;
   rank: number;
   win_percentage: number;
-}
-
-export interface PositionLeaderboard {
-  position: number;
-  players: PlayerLeaderboardEntry[];
 }
 
 // Types for the database views

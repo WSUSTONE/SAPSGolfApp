@@ -1,7 +1,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../../types/supabase';
 import { TestDataOperationResult } from './types';
-import { TeamPlayer } from '../../types';
+import { TeamMember } from '../../types';
 import { createSuccessResult, createErrorResult } from './utils';
 import { PlayerGenerator } from './playerGenerator';
 
@@ -20,7 +20,7 @@ export class PlayerAssignmentService {
      seasonId: string,
      playersPerTeam: number, // Simplified to a single number for all teams for now
      includeTestPlayers: boolean
-   ): Promise<TestDataOperationResult<{ createdTeamPlayerRecords: TeamPlayer[] }>> {
+   ): Promise<TestDataOperationResult<{ createdTeamPlayerRecords: TeamMember[] }>> {
      if (playersPerTeam <= 0) {
        return createSuccessResult(
          { createdTeamPlayerRecords: [] },
@@ -65,7 +65,7 @@ export class PlayerAssignmentService {
        }
        
        // 3. Prepare team_players records (logic from TestDataTools.assignPlayersToTeams)
-       const teamPlayerRecordsToInsert: Omit<TeamPlayer, 'id'>[] = []; // Use Omit as 'id' is auto-generated
+       const teamPlayerRecordsToInsert: Omit<TeamMember, 'id'>[] = []; // Use Omit as 'id' is auto-generated
        let playerIndex = 0;
        
        const shuffledPlayers = [...allPlayers];
@@ -87,6 +87,10 @@ export class PlayerAssignmentService {
              team_id: team.id,
              player_id: player.id,
              position: currentPosition,
+             created_at: new Date().toISOString(),
+             updated_at: new Date().toISOString(),
+             is_active: true,
+             joined_date: new Date().toISOString(),
            });
          }
        }
@@ -103,7 +107,7 @@ export class PlayerAssignmentService {
          }
 
          return createSuccessResult(
-           { createdTeamPlayerRecords: createdRecords as TeamPlayer[] },
+           { createdTeamPlayerRecords: createdRecords as TeamMember[] },
            `Successfully assigned players to ${teams.length} teams`
          );
        }
@@ -135,7 +139,7 @@ export class PlayerAssignmentService {
       teamId: string,
       playerCount: number = 6,
       includeTestPlayers: boolean = true
-    ): Promise<TestDataOperationResult<TeamPlayer[]>> {
+    ): Promise<TestDataOperationResult<TeamMember[]>> {
       try {
         // 1. Get the team to verify it exists
         const { data: team, error: teamError } = await this.supabase
@@ -233,7 +237,7 @@ export class PlayerAssignmentService {
         console.log(message);
   
         return createSuccessResult(
-          createdTeamPlayers as TeamPlayer[],
+          createdTeamPlayers as TeamMember[],
           message
         );
   

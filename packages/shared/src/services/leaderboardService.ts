@@ -3,9 +3,6 @@ import { Database as SupabaseDatabase } from '../types/supabase';
 import { 
   PlayerLeaderboardEntry, 
   TeamLeaderboardEntry, 
-  PositionLeaderboard,
-  PlayerLeaderboardView,
-  TeamLeaderboardView
 } from '../types/leaderboard';
 
 type Database = SupabaseDatabase;
@@ -80,7 +77,7 @@ export class LeaderboardService {
   constructor(supabaseClient: SupabaseClient<Database>) {
     this.supabase = supabaseClient;
     this.playerRepository = new PlayerRepository(supabaseClient);
-    this.teamRepository = new TeamRepository(supabaseClient);
+    this.teamRepository = new TeamRepository(supabaseClient, this.playerRepository);
   }
 
   /**

@@ -16,14 +16,11 @@ import {
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
-import { Hole, PlayerMatch, Score } from '@saps-golf/shared';
+import {PlayerRepository, InProgressMatch, Hole, Score, MatchesService } from '@saps-golf/shared';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { AdminService } from '@saps-golf/shared/services/adminService';
-
 interface HoleByHoleProps {
   matchId: string;
-  players: PlayerMatch[];
-  holes: Hole[];
+  match: InProgressMatch;
   scores: Score[];
   onScoresChange: (updatedScores: Score[]) => void;
   onNavigateToScorecard: () => void;
@@ -31,8 +28,7 @@ interface HoleByHoleProps {
 
 const HoleByHole: React.FC<HoleByHoleProps> = ({
   matchId,
-  players,
-  holes,
+  match,
   scores,
   onScoresChange,
   onNavigateToScorecard
@@ -41,14 +37,24 @@ const HoleByHole: React.FC<HoleByHoleProps> = ({
   const [localScores, setLocalScores] = useState<Score[]>(scores);
   const [saving, setSaving] = useState(false);
   const supabase = useSupabase();
-  const adminService = new AdminService(supabase);
+  const [holes, setHoles] = useState<Hole[]>([]);
+  const playerRepository = new PlayerRepository(supabase);
+  const matchService = new MatchesService(supabase, playerRepository);
+
+  useEffect(() => {
+    const fetchHoles = async () => {
+      const holesData = await matchService.getCourseHoles(match.course_id, match.tee_id, match.nine_played);
+      setHoles(holesData);
+    };
+    fetchHoles();
+  }, [match.course_id, match.tee_id, match.nine_played]);
 
   // Reset current hole index when holes change
   useEffect(() => {
     console.log('HoleByHole received holes:', holes.map(h => h.number).join(', '));
-    console.log('Current player nine:', players[0]?.nine_played);
+    console.log('Current player nine:', match.players[0]?.nine_played);
     setCurrentHoleIndex(0);
-  }, [holes, players]);
+  }, [holes]);
 
   useEffect(() => {
     setLocalScores(scores);
@@ -56,7 +62,7 @@ const HoleByHole: React.FC<HoleByHoleProps> = ({
 
   // Get the current hole
   const currentHole = holes[currentHoleIndex] || {
-    number: players.length > 0 && players[0].nine_played === 'back' ? 10 : 1,
+    number: match.players.length > 0 && match.players[0].nine_played === 'back' ? 10 : 1,
     par: 4,
     yardage: 400,
     strokeIndex: 1
@@ -387,7 +393,7 @@ const HoleByHole: React.FC<HoleByHoleProps> = ({
             <ArrowBackIcon />
           </IconButton>
           <Typography variant="h6">
-            Hole {currentHole.number} / {players.length > 0 ? (players[0].nine_played === 'front' ? '9' : '18') : '9'}
+            Hole {currentHole.number} / {players.length > 0 ? (players[0].nine_played === NinePlayed.Front ? '9' : '18') : '9'}
           </Typography>
           <IconButton 
             onClick={handleNextHole} 

@@ -1,7 +1,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../types/supabase';
 import { PlayerRepository } from './playerRepository';
-import { TeamRepository } from './teamRepository';
+import { NinePlayed } from '../types/enums';
 
 /**
  * Player information for the dashboard
@@ -43,7 +43,7 @@ export interface DashboardUpcomingMatch {
   opponent_player_name?: string; // For singles or if one primary opponent
   // opponent_players?: { id: string; name: string }[]; // For team matches if multiple opponents listed
   tee_time?: string;
-  nine_played?: 'front' | 'back';
+  nine_played: NinePlayed;
   season_id?: string;
   season_name?: string;
 }
@@ -96,12 +96,10 @@ interface AuthUser {
 export class DashboardService {
   private supabase: SupabaseClient<Database>;
   private playerRepository: PlayerRepository;
-  private teamRepository: TeamRepository;
 
   constructor(supabaseClient: SupabaseClient<Database>) {
     this.supabase = supabaseClient;
     this.playerRepository = new PlayerRepository(supabaseClient);
-    this.teamRepository = new TeamRepository(supabaseClient);
   }
 
   /**
@@ -306,11 +304,11 @@ export class DashboardService {
         match_id: nextMatch.match_id,
         date: nextMatch.date,
         course: nextMatch.course_name,
-        opponent_id: nextMatch.opponent_id,
-        opponent_team_name: nextMatch.opponent_team_name,
-        tee_time: nextMatch.tee_time,
-        nine_played: nextMatch.nine_played as 'front' | 'back' | undefined,
-        opponent_player_name: nextMatch.opponent_name
+        opponent_id: nextMatch.opponent_id || '',
+        opponent_team_name: nextMatch.opponent_team_name || '',
+        tee_time: nextMatch.tee_time || '',
+        nine_played: nextMatch.nine_played as NinePlayed,
+        opponent_player_name: nextMatch.opponent_name || ''
       };
     } catch (error) {
       console.error('Error getting next upcoming match:', error);

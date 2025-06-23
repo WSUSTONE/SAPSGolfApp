@@ -266,7 +266,7 @@ const ScheduleManagement: React.FC = () => {
                   <TableRow key={match.id}>
                     <TableCell>{match.week_number || 'N/A'}</TableCell>
                     <TableCell>{formatDate(match.date)}</TableCell>
-                    <TableCell>{match.front_back_ind === 'front' ? 'Front Nine' : 'Back Nine'}</TableCell>
+                    <TableCell>{match.front_back_ind === NinePlayed.Front ? 'Front Nine' : 'Back Nine'}</TableCell>
                     <TableCell>{match.home_team?.name || 'Unknown'}</TableCell>
                     <TableCell>{match.away_team?.name || 'BYE'}</TableCell>
                     <TableCell>{match.course || 'TBD'}</TableCell>

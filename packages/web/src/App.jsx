@@ -108,8 +108,8 @@ function App() {
           {console.log('[APP] Rendering protected routes')}
           <Route path="/" element={<Dashboard />} />
           <Route path="/matches" element={<Matches />} />
-          <Route path="/matches/:id" element={<MatchDetails />} />
-          <Route path="/matches/:id/scorecard" element={<MatchScorecard />} />
+          <Route path="/matchDetails/:id" element={<MatchDetails />} />
+          <Route path="/matchDetails/:id/scorecard" element={<MatchScorecard />} />
           <Route path="/players/:playerId" element={<PlayerDetails />} />
           <Route path="/teams" element={<Teams />} />
           <Route path="/teams/:id" element={<Teams />} />

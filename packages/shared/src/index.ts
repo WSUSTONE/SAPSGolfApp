@@ -16,7 +16,7 @@ export * from './services/adminService';
 // Export utilities
 export * from './utils/scoreCalculations';
 export * from './api/golfCourse';
-
+export * from './types/enums';
 
 // Add version for debugging
 export const version = '1.0.0';

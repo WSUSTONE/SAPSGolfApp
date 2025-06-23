@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { LeaderboardService, LeaderboardPlayer, LeaderboardTeam, Season } from '@saps-golf/shared/services/leaderboardService';
+import { LeaderboardService, LeaderboardPlayer, LeaderboardTeam, Season } from '@saps-golf/shared';
 
 import {
   Box,

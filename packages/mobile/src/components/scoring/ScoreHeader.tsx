@@ -3,6 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { Card, Chip } from 'react-native-paper';
 import { logComponentRender } from '../../utils/debugLogger';
 import { PlayerScoringData } from '../../../../shared/src/types/player';
+import { NinePlayed } from '@saps-golf/shared';
 
 interface Player {
   player_id: string;
@@ -34,7 +35,7 @@ export interface ScoreData {
 interface ScoreHeaderProps {
   matchId: string;
   players: PlayerScoringData[];
-  ninePlayed: 'front' | 'back';
+  ninePlayed: NinePlayed;
   currentHole: number;
   pointsData: PointsData | null;
 }
@@ -60,7 +61,7 @@ const ScoreHeader: React.FC<ScoreHeaderProps> = ({
     <Card style={styles.headerCard}>
       <View style={styles.headerRow}>
         <Text style={styles.headerText}>
-          {ninePlayed === 'front' ? 'Front 9' : 'Back 9'} • Hole {ninePlayed === 'front' ? currentHole : currentHole + 9}
+          {ninePlayed === NinePlayed.Front ? 'Front 9' : 'Back 9'} • Hole {ninePlayed === NinePlayed.Front ? currentHole : currentHole + 9}
         </Text>
         <Chip 
           mode="outlined" 

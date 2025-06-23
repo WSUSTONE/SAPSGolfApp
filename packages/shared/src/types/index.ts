@@ -1,13 +1,14 @@
 // Core types
-export * from './player';
+export type { Player } from './player';
 
 // Team types - export specific types to avoid naming conflicts
 export type { Team, TeamMember, Season, TeamWithPlayers } from './team';
 
 // Match and scoring types - export specific types to avoid naming conflicts
-export type { PlayerMatch, HoleScore, MatchWithDetails, TeamMatchDetails, TeamMatch } from './match';
-export type { Score, Hole, MatchScore } from './scoreTypes';
-export type { MatchResult } from './matchResult';
+export type { Score, Hole, HoleScore, MatchScore } from './scoreTypes';
+
+// Match types
+export * from './matchInterfaces';
 
 // Tournament and course types
 export * from './tournament';
@@ -31,16 +32,6 @@ export type Timestamp = {
 };
 
 // Pagination
-
-// Represents a player's assignment to a team
-export interface TeamPlayer {
-  id: string;
-  team_id: string;
-  player_id: string;
-  position: number; // Player's position or rank within the team
-  created_at?: string; 
-  updated_at?: string; 
-}
 export interface PaginatedResponse<T> {
   data: T[];
   total: number;

@@ -12,6 +12,7 @@ import {
   createErrorResult, 
   _simulateHoleScore
 } from './utils';
+import { NinePlayed } from '../../types/enums';
 
 export class PlayerMatchService {
   private supabase: SupabaseClient<Database>;
@@ -312,8 +313,8 @@ export class PlayerMatchService {
  
  
            // 4. Fetch hole data for the specific nine to calculate par and get stroke indexes
-           const startHole = pm.nine_played === 'front' ? 1 : 10;
-           const endHole = pm.nine_played === 'front' ? 9 : 18;
+           const startHole = pm.nine_played === NinePlayed.Front ? 1 : 10;
+           const endHole = pm.nine_played === NinePlayed.Front ? 9 : 18;
  
            const { data: holesData, error: holesError } = await this.supabase
              .from('course_data')

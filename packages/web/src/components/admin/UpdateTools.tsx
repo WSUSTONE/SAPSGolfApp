@@ -6,8 +6,7 @@ import {
   Paper,
   Grid,
   CircularProgress,
-  Alert,
-  Divider
+  Alert
 } from '@mui/material';
 import { Refresh as RefreshIcon } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';

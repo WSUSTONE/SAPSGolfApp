@@ -1,7 +1,8 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Team, TeamWithPlayers } from '../types/team';
-import { Player } from '../types/player';
-import { MatchDetails } from './matchServices';
+import { CompletedMatch, MatchStatus } from '../types';
+import { MatchesService } from './matchServices';
+import { PlayerRepository } from './playerRepository';
 
 export interface MatchOpponentInfo {
   opponentPlayerId: string;
@@ -26,9 +27,13 @@ interface TeamPlayerStats {
 
 export class TeamRepository {
   private supabase: SupabaseClient;
-
-  constructor(supabaseClient: SupabaseClient) {
+  private matchService: MatchesService;
+  private playerRepository: PlayerRepository;
+  
+  constructor(supabaseClient: SupabaseClient, playerRepository: PlayerRepository) {
     this.supabase = supabaseClient;
+    this.playerRepository = playerRepository;
+    this.matchService = new MatchesService(this.supabase, this.playerRepository);
   }
   
   /**
@@ -54,7 +59,7 @@ export class TeamRepository {
   async getTeamById(teamId: string): Promise<Team | null> {
     const { data, error } = await this.supabase
       .from('teams')
-      .select('*, captains:captain_id(id, name)')
+      .select('*')
       .eq('id', teamId)
       .single();
       
@@ -74,7 +79,7 @@ export class TeamRepository {
       // Get base team data
       const teamResult = await this.supabase
         .from('teams')
-        .select('*, captains:captain_id(id, name)')
+        .select('*')
         .eq('id', teamId)
         .single();
         
@@ -102,7 +107,7 @@ export class TeamRepository {
       }));
       
       // Get upcoming matches for this team
-      const upcomingMatches = await this.getTeamUpcomingMatches(teamId);
+      const upcomingMatches = await this.matchService.getUpcomingMatchesForTeam(teamId);
       
       // Get match history for this team
       const matchHistory = await this.getTeamMatchHistory(teamId);
@@ -120,34 +125,16 @@ export class TeamRepository {
     }
   }
   
-  /**
-   * Get upcoming matches for a team using match_details_view
-   */
-  async getTeamUpcomingMatches(teamId: string): Promise<MatchDetails[]> {
-    const { data, error } = await this.supabase
-      .from('match_details_view')
-      .select('*')
-      .or(`home_team_id.eq.${teamId},away_team_id.eq.${teamId}`)
-      .gte('date', new Date().toISOString().split('T')[0])
-      .order('date', { ascending: true });
-      
-    if (error) {
-      console.error('Error fetching team upcoming matches:', error);
-      return [];
-    }
-    
-    return data as MatchDetails[];
-  }
   
   /**
    * Get match history for a team using match_details_view
    */
-  async getTeamMatchHistory(teamId: string): Promise<MatchDetails[]> {
+  async getTeamMatchHistory(teamId: string): Promise<CompletedMatch[]> {
     const { data, error } = await this.supabase
       .from('match_details_view')
       .select('*')
-      .or(`home_team_id.eq.${teamId},away_team_id.eq.${teamId}`)
-      .lt('date', new Date().toISOString().split('T')[0])
+      .eq('team_id', teamId)
+      .is('status', MatchStatus.Completed)
       .order('date', { ascending: false });
       
     if (error) {
@@ -155,7 +142,7 @@ export class TeamRepository {
       return [];
     }
     
-    return data as MatchDetails[];
+    return data as CompletedMatch[];
   }
 
   /**
@@ -252,90 +239,6 @@ export class TeamRepository {
     } catch (error) {
       console.error('Error refreshing all statistics:', error);
       return false;
-    }
-  }
-
-  /**
-   * Get the direct opponent for a player in a specific match based on team position.
-   */
-  async getMatchOpponent(playerId: string, matchId: string): Promise<MatchOpponentInfo | null> {
-    try {
-      // 1. Get current player's team and position (position column is used for position)
-      const { data: currentPlayerTeamInfo, error: playerTeamError } = await this.supabase
-        .from('team_players')
-        .select('team_id, position') // position is the 1-6 position
-        .eq('player_id', playerId)
-        .single();
-
-      if (playerTeamError || !currentPlayerTeamInfo) {
-        console.error(`Error fetching current player's team info or player not on a team: ${playerId}`, playerTeamError);
-        return null;
-      }
-      const currentPlayerTeamId = currentPlayerTeamInfo.team_id;
-      const currentPlayerPosition = currentPlayerTeamInfo.position;
-
-      // 2. Get match details to find home and away teams
-      const { data: match, error: matchError } = await this.supabase
-        .from('match_details_view') 
-        .select('home_team_id, away_team_id, home_team_name, away_team_name')
-        .eq('id', matchId)
-        .single();
-
-      if (matchError || !match) {
-        console.error(`Error fetching match details for matchId: ${matchId}`, matchError);
-        return null;
-      }
-
-      // 3. Determine opponent team ID and name
-      let opponentTeamId: string;
-      let opponentTeamName: string;
-      if (match.home_team_id === currentPlayerTeamId) {
-        opponentTeamId = match.away_team_id;
-        opponentTeamName = match.away_team_name || 'Opponent Team'; 
-      } else if (match.away_team_id === currentPlayerTeamId) {
-        opponentTeamId = match.home_team_id;
-        opponentTeamName = match.home_team_name || 'Opponent Team'; 
-      } else {
-        console.error(`Player ${playerId}'s team ${currentPlayerTeamId} is not participating in match ${matchId}.`);
-        return null;
-      }
-
-      // 4. Find opponent player on the opponent team with the same position
-      const { data: opponentTeamPlayer, error: opponentPlayerError } = await this.supabase
-        .from('team_players')
-        .select('player_id, position') 
-        .eq('team_id', opponentTeamId)
-        .eq('position', currentPlayerPosition)
-        .single();
-
-      if (opponentPlayerError || !opponentTeamPlayer) {
-        console.warn(`No opponent player found at position ${currentPlayerPosition} for team ${opponentTeamId} in match ${matchId}.`, opponentPlayerError);
-        return null;
-      }
-
-      // 5. Get opponent player's name
-      const { data: opponentPlayerDetails, error: opponentDetailsError } = await this.supabase
-        .from('players')
-        .select('name')
-        .eq('id', opponentTeamPlayer.player_id)
-        .single();
-
-      if (opponentDetailsError || !opponentPlayerDetails) {
-        console.warn(`Could not fetch opponent player name for ID: ${opponentTeamPlayer.player_id}`, opponentDetailsError);
-        return null;
-      }
-
-      return {
-        opponentPlayerId: opponentTeamPlayer.player_id,
-        opponentPlayerName: opponentPlayerDetails.name,
-        opponentPlayerPosition: opponentTeamPlayer.position, 
-        opponentTeamId: opponentTeamId,
-        opponentTeamName: opponentTeamName,
-      };
-
-    } catch (error) {
-      console.error('Error in getMatchOpponent:', error);
-      return null;
     }
   }
 }

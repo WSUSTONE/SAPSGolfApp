@@ -4,6 +4,7 @@ import { ActivityIndicator, Card, Text, Button, Divider, useTheme } from 'react-
 import { useNavigation, useRoute } from '@react-navigation/native';
 import MatchServices, { MobileMatchCard } from '../../services/matchMobileServices';
 import { useAuth } from '../../hooks/useAuth';
+import { NinePlayed } from '../../types/enums';
 
 // MatchDetails type for fetched match with player matchups
 interface PlayerMatchDetails {
@@ -11,7 +12,7 @@ interface PlayerMatchDetails {
   player_id: string;
   team_id: string;
   position?: number;
-  nine_played?: 'front' | 'back';
+  nine_played: NinePlayed;
   player?: { id: string; name: string };
 }
 
@@ -40,6 +41,7 @@ export default function MatchDetailScreen() {
   const matchServices = new MatchServices(require('../../services/supabaseClient').supabaseClient);
 
   // Fetch match details from shared service
+  // TODO: refactor to use services
   const loadMatchDetails = async () => {
     try {
       setLoading(true);
@@ -79,7 +81,7 @@ export default function MatchDetailScreen() {
             .eq('team_id', homeTeamObj.id);
           homeRoster = (homePlayers || []).map((pm: any) => ({
             ...pm,
-            nine_played: undefined
+            nine_played: NinePlayed.Front
           }));
         }
         if (awayTeamObj && awayTeamObj.id) {
@@ -89,7 +91,7 @@ export default function MatchDetailScreen() {
             .eq('team_id', awayTeamObj.id);
           awayRoster = (awayPlayers || []).map((pm: any) => ({
             ...pm,
-            nine_played: undefined
+            nine_played: NinePlayed.Back
           }));
         }
         player_matches = [...homeRoster, ...awayRoster];
