@@ -1,8 +1,8 @@
 import { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { useSupabase } from './contexts/SupabaseContext';
 import './App.css';
+import { ServiceProvider } from './contexts/ServiceContext';
+import { useAuth } from './contexts/AuthContext';  
 
 // Lazy load pages for better performance
 import React from 'react';
@@ -12,7 +12,7 @@ const Register = React.lazy(() => import('./pages/Register'));
 const ResetPassword = React.lazy(() => import('./pages/ResetPassword'));
 const Matches = React.lazy(() => import('./pages/Matches'));
 const MatchDetails = React.lazy(() => import('./pages/MatchDetails'));
-const MatchScorecard = React.lazy(() => import('./pages/MatchScorecard'));
+const MatchScorecard = React.lazy(() => import('./components/match/MatchScorecard'));
 const Teams = React.lazy(() => import('./pages/Teams'));
 const Schedule = React.lazy(() => import('./pages/Schedule'));
 const Leaderboard = React.lazy(() => import('./pages/Leaderboard'));

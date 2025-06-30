@@ -21,7 +21,7 @@ export interface AuthService {
   signIn(email: string, password: string): Promise<AuthResult>;
   signInWithPassword(email: string, password: string): Promise<AuthResult>;
   signUp(email: string, password: string, playerData: Partial<Player>): Promise<AuthResult>;
-  resetPassword(email: string): Promise<{ error: Error | null }>;
+  resetPassword(email: string, redirectTo?: string): Promise<{ error: Error | null }>;
   updatePassword(newPassword: string): Promise<{ error: Error | null }>;
   signOut(): Promise<{ error: Error | null }>;
   getCurrentUser(): Promise<{ user: User | null; error: Error | null }>;
@@ -171,11 +171,10 @@ export function createAuthService(supabase: SupabaseClient): AuthService {
       };
     },
 
-    async resetPassword(email: string) {
+    async resetPassword(email: string, redirectTo?: string) {
       try {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/reset-password`,
-        });
+        const options = redirectTo ? { redirectTo } : {};
+        const { error } = await supabase.auth.resetPasswordForEmail(email, options);
         return { error: error ? new Error(error.message) : null };
       } catch (error) {
         return { error: error instanceof Error ? error : new Error('Failed to send password reset email') };

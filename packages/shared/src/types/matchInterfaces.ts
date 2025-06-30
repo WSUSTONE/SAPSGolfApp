@@ -60,8 +60,8 @@ export interface BaseMatch {
   nine_played: NinePlayed;
   
   // Team fields for player matches
-  team_id?: string;
-  opponent_team_id?: string;
+  home_team_id?: string;
+  away_team_id?: string;
   
   // Tee information
   tee_id?: string;
@@ -72,19 +72,27 @@ export interface BaseMatch {
  */
 export interface TeamMatch extends BaseMatch {
   /** ID of the home team */
-  team_id: string;
+  home_team_id: string;
   /** ID of the away team */
-  opponent_team_id: string;
+  away_team_id: string;
   /** Name of the home team */
-  team_name: string;
+  home_team_name: string;
   /** Name of the away team */
-  opponent_team_name: string;
+  away_team_name: string;
 }
 
 /**
  * Extended with scoring information for completed matches
  */
 export interface ScoredMatch extends TeamMatch {
+  /** Player's team ID */
+  team_id: string;
+  /** Player's team name */
+  team_name: string;
+  /** Opponent's team ID */
+  opponent_team_id: string;
+  /** Opponent's team name */
+  opponent_team_name: string;
   /** Player's points in the match */
   player_points: number;
   /** Opponent's points in the match */
@@ -179,63 +187,62 @@ export interface PlayerMatchView {
 }
 
 /**
- * A match that has not yet been completed
+ * A match that has not yet started.
  */
-export interface UpcomingMatch extends Omit<BaseMatch, 'status'> {
-  status: Exclude<MatchStatus, MatchStatus.Completed>;
-  player_points: number;
-  opponent_points: number;
-  player_gross_score: number;
-  player_net_score: number;
-  opponent_gross_score: number;
-  opponent_net_score: number;
-  team_id: string;
-  opponent_team_id: string;
-  team_name: string;
-  opponent_team_name: string;
-  player_hcp: number;
-  opponent_hcp: number;
-  player_index: number;
-  opponent_index: number;
-  position: number;
-  tee_time: string;
-  course_name: string;
-  season_id: string;
-  week_number: number;
+export interface UpcomingMatch extends ScoredMatch {
+  status: MatchStatus.Scheduled | MatchStatus.Pending;
 }
 
 /**
  * A match that is in progress
  */
-export interface InProgressMatch extends Omit<BaseMatch, 'status'> {
+export interface InProgressMatch extends ScoredMatch {
   status: MatchStatus.InProgress;
-    /** Detailed scores for each hole */
-    hole_scores?: HoleScore[];
+  /** Detailed scores for each hole */
+  hole_scores?: HoleScore[];
 }
 /**
  * A match that has been completed
  */
-export type CompletedMatch = ScoredMatch & {
+export interface CompletedMatch extends ScoredMatch {
   status: MatchStatus.Completed;
-};
-
-/**
- * Detailed view of a match with all possible fields
- */
-export type MatchDetails = CompletedMatch & {
   /** Detailed scores for each hole */
   hole_scores?: HoleScore[];
-  /** Team name */
-  team_name?: string;
-  /** Opponent team name */
-  opponent_team_name?: string;
-  /** Course name */
-  course_name?: string;
-  /** Updated at timestamp */
-  updated_at?: string;
-  /** Created at timestamp */
-  created_at?: string;
-};
+}
+
+/**
+ * Represents a single player pairing within a larger match
+ */
+export interface PlayerMatchup {
+  id: string; // This is the player_matches.id
+  player_id: string;
+  player_name: string;
+  opponent_id: string;
+  opponent_name: string;
+  tee_time: string;
+  nine_played: NinePlayed;
+}
+
+/**
+ * Detailed view of a match with all possible fields.
+ * Primarily for completed matches but maintains flexibility.
+ */
+export interface MatchDetails {
+  id: string; // This is the matches.id
+  date: string;
+  status: MatchStatus;
+  course_name: string;
+  season_name: string;
+  home_team_name: string;
+  away_team_name: string;
+  home_team_score: number;
+  away_team_score: number;
+  home_team_id: string;
+  away_team_id: string;
+  season_id: string;
+  course_id: string;
+  player_matches: PlayerMatchup[];
+}
 
 /**
  * Union type representing any match state

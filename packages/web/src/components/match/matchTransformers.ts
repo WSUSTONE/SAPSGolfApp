@@ -26,7 +26,7 @@ export const transformUpcomingMatch = (
   const isHomeTeam = match.player_id === currentPlayerId;
   
   return {
-    id: match.match_id,
+    id: match.id,
     match_id: match.match_id,
     player_name: (isHomeTeam ? match.player_name : match.opponent_name) || 'Unknown Player',
     opponent_name: (isHomeTeam ? match.opponent_name : match.player_name) || 'Unknown Opponent',
@@ -53,7 +53,7 @@ export const transformCompletedMatch = (
   const opponentPoints = isHomeTeam ? match.opponent_points : match.player_points;
 
   return {
-    id: match.match_id,
+    id: match.id,
     match_id: match.match_id,
     player_name: (isHomeTeam ? match.player_name : match.opponent_name) || 'Unknown Player',
     opponent_name: (isHomeTeam ? match.opponent_name : match.player_name) || 'Unknown Opponent',

@@ -1,8 +1,9 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../types/supabase';
 import { PlayerRepository } from './playerRepository';
+import { ServiceFactory } from './serviceFactory';
 import { Season } from '../types/team'; // Import canonical Season type
-import { CompletedMatch, MatchesService } from './matchServices';
+import { CompletedMatch, MatchesService } from './MatchesService';
 
 /**
  * Player profile information
@@ -60,10 +61,10 @@ export class PlayerService {
   private playerRepository: PlayerRepository;
   private matchesService: MatchesService;
 
-  constructor(supabaseClient: SupabaseClient<Database>) {
+  constructor(supabaseClient: SupabaseClient<Database>, factory: ServiceFactory) {
     this.supabase = supabaseClient;
-    this.playerRepository = new PlayerRepository(supabaseClient);
-    this.matchesService = new MatchesService(supabaseClient, this.playerRepository);
+    this.playerRepository = new PlayerRepository(supabaseClient, factory);
+    this.matchesService = new MatchesService(supabaseClient, factory);
   }
 
   /**
@@ -75,14 +76,8 @@ export class PlayerService {
         throw new Error('Player ID is required');
       }
 
-      const { data, error } = await this.supabase
-        .from('players')
-        .select('*')
-        .eq('id', playerId)
-        .single();
-
-      if (error) throw error;
-      return data || null;
+      const data = await this.playerRepository.getPlayerById(playerId);
+      return data as PlayerProfile | null;
     } catch (error) {
       console.error('Error fetching player profile:', error);
       return null;
@@ -94,10 +89,7 @@ export class PlayerService {
    */
   async getSeasons(): Promise<import('../types/team').Season[]> {
     try {
-      const { data, error } = await this.supabase
-        .from('seasons')
-        .select('*')
-        .order('start_date', { ascending: false });
+      const { data, error } = await this.supabase.rpc('get_all_seasons');
 
       if (error) throw error;
       return data || [];
@@ -112,14 +104,9 @@ export class PlayerService {
    */
   async getCurrentSeason(): Promise<import('../types/team').Season | null> {
     try {
-      const { data, error } = await this.supabase
-        .from('seasons')
-        .select('*')
-        .eq('is_active', true)
-        .single();
-
-      if (error && error.code !== 'PGRST116') throw error;
-      return data || null;
+      const seasons = await this.getSeasons();
+      const activeSeason = seasons.find(s => s.is_active);
+      return activeSeason || null;
     } catch (error) {
       console.error('Error fetching current season:', error);
       return null;

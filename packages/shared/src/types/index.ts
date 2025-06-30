@@ -10,6 +10,9 @@ export type { Score, Hole, HoleScore, MatchScore } from './scoreTypes';
 // Match types
 export * from './matchInterfaces';
 
+// Leaderboard types
+export * from './leaderboard';
+
 // Tournament and course types
 export * from './tournament';
 export * from './course';

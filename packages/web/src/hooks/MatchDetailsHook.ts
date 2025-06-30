@@ -1,84 +1,34 @@
-// hooks/useMatchDetails.ts
-import { useState, useEffect } from 'react';
-import { MatchDetails, MatchesService, PlayerRepository } from '@saps-golf/shared'; // Adjust the import path as needed
-import { useParams } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+import { useState, useEffect, useMemo } from 'react';
+import {
+  Match,
+  MatchesService,
+  UpcomingMatch,
+  InProgressMatch,
+  CompletedMatch,
+  MatchStatus,
+} from '@saps-golf/shared';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { UpcomingMatch, InProgressMatch, CompletedMatch } from '@saps-golf/shared';
 
-export function useMatchDetails(playerId?: string) {
-    const supabase = useSupabase();
-    const matchService = new MatchesService(supabase, new PlayerRepository(supabase));
-    const [data, setData] = useState<MatchDetails | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<Error | null>(null);
-    const [upcomingMatches, setUpcomingMatches] = useState<UpcomingMatch[]>([]);
-    const [completedMatches, setCompletedMatches] = useState<CompletedMatch[]>([]);
-    const [opponentUpcomingMatches, setOpponentUpcomingMatches] = useState<UpcomingMatch[]>([]);
-    const [opponentCompletedMatches, setOpponentCompletedMatches] = useState<CompletedMatch[]>([]);    
-    useEffect(() => {
-      const fetchData = async () => {
-        if (!playerId) {
-          setLoading(false);
-          return;
-        }
+type PlayerMatches = UpcomingMatch | InProgressMatch | CompletedMatch;
 
-        try {
-          setLoading(true);
-          const matches = await matchService.getUpcomingMatchesForPlayer(playerId);
-          if (!matches || matches.length === 0) {
-            throw new Error('Matches not found');
-          }
-          console.log('Matches loaded:', matches);
-          const matchDetails = await matchService.getMatchDetails(matches[0].match_id, playerId);
-          if (!matchDetails) {
-            throw new Error('Match not found');
-          }
-          console.log('Match details loaded:', matchDetails);
-          const [upcoming, completed] = await Promise.all([
-            matchService.getUpcomingMatchesForPlayer(matchDetails.player_id),
-            matchService.getCompletedMatchesForPlayer(matchDetails.player_id)
-          ]);
-          console.log('Upcoming matches loaded:', upcoming);
-          console.log('Completed matches loaded:', completed);            
-          const [opponentUpcoming, opponentCompleted] = await Promise.all([
-            matchService.getUpcomingMatchesForPlayer(matchDetails.opponent_id),
-            matchService.getCompletedMatchesForPlayer(matchDetails.opponent_id)
-          ]);
-          console.log('Opponent upcoming matches loaded:', opponentUpcoming);
-          console.log('Opponent completed matches loaded:', opponentCompleted);
-          setData(matchDetails);
-          setUpcomingMatches(upcoming);
-          setCompletedMatches(completed);
-          setOpponentUpcomingMatches(opponentUpcoming);
-          setOpponentCompletedMatches(opponentCompleted);
-        } catch (err) {
-          setError(err instanceof Error ? err : new Error('Failed to fetch match details'));
-        } finally {
-          setLoading(false);
-        }
-      };
-  
-      fetchData();
-    }, [playerId]);
-  
-    return { data, loading, error, upcomingMatches, completedMatches, opponentUpcomingMatches, opponentCompletedMatches };
-  }
-
-export function useHeadtoHead(matchId: string) {
-  const { user } = useAuth();
+/**
+ * Hook to fetch and manage all details for a specific match, including the individual player matchups.
+ * @param matchId - The ID of the match to fetch.
+ * @returns Object containing the main match data, home and away player matches, loading state, and any errors.
+ */
+export function useMatchDetails(matchId?: string) {
   const supabase = useSupabase();
-  const matchService = new MatchesService(supabase, new PlayerRepository(supabase));
+  // Use useMemo to prevent re-creating the service on every render
+  const matchesService = useMemo(() => new MatchesService(supabase), [supabase]);
+
+  const [match, setMatch] = useState<Match | null>(null);
+  const [homePlayerMatches, setHomePlayerMatches] = useState<PlayerMatches[]>([]);
+  const [awayPlayerMatches, setAwayPlayerMatches] = useState<PlayerMatches[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
-  const [playerTeamUpcomingHeadtoHead, setPlayerTeamUpcomingHeadtoHead] = useState<MatchDetails[]>([]);
-  const [playerTeamCompletedHeadtoHead, setPlayerTeamCompletedHeadtoHead] = useState<MatchDetails[]>([]);
-  const [opponentTeamUpcomingHeadtoHead, setOpponentTeamUpcomingHeadtoHead] = useState<MatchDetails[]>([]);
-  const [opponentTeamCompletedHeadtoHead, setOpponentTeamCompletedHeadtoHead] = useState<MatchDetails[]>([]);
-  const [matchDetails, setMatchDetails] = useState<any>(null);
-  
+
   useEffect(() => {
-    const fetchData = async () => {
+    const fetchMatchDetails = async () => {
       if (!matchId) {
         setLoading(false);
         return;
@@ -86,66 +36,59 @@ export function useHeadtoHead(matchId: string) {
 
       try {
         setLoading(true);
+        setError(null);
 
-        // Get all player matches for this match
-        const allPlayerMatches = await matchService.getPlayerMatchesForMatch(matchId);
-        
-        if (!allPlayerMatches || allPlayerMatches.length === 0) {
-          throw new Error('No player matches found for this match');
+        // 1. Fetch the main match object
+        const matchData = await matchesService.getMatchById(matchId);
+        if (!matchData) {
+          throw new Error('Match not found');
+        }
+        setMatch(matchData);
+
+        // 2. Determine the status category for fetching player matches
+        let playerMatchStatus: 'upcoming' | 'completed' | 'in_progress';
+        if (matchData.status === MatchStatus.Completed) {
+          playerMatchStatus = 'completed';
+        } else if (matchData.status === MatchStatus.InProgress) {
+          playerMatchStatus = 'in_progress';
+        } else {
+          playerMatchStatus = 'upcoming'; // Covers 'pending' and 'scheduled'
         }
 
-        // Get match details from the first player match
-        const firstMatch = allPlayerMatches[0];
-        setMatchDetails(firstMatch);
+        // 3. Fetch all player matches for both teams in parallel
+        const [homeMatches, awayMatches] = await Promise.all([
+          matchesService.getPlayerMatchesByStatus(
+            matchId,
+            matchData.home_team_id,
+            playerMatchStatus
+          ),
+          matchesService.getPlayerMatchesByStatus(
+            matchId,
+            matchData.away_team_id,
+            playerMatchStatus
+          ),
+        ]);
 
-        // Separate matches by team and status
-        const playerTeamId = firstMatch.team_id;
-        const opponentTeamId = firstMatch.opponent_team_id;
-
-        const playerTeamMatches = allPlayerMatches.filter(match => match.team_id === playerTeamId);
-        const opponentTeamMatches = allPlayerMatches.filter(match => match.team_id === opponentTeamId);
-
-        // Separate into upcoming and completed for each team
-        const playerTeamUpcoming = playerTeamMatches
-          .filter(match => match.status !== 'completed')
-          .sort((a, b) => (a.position || 0) - (b.position || 0));
-
-        const playerTeamCompleted = playerTeamMatches
-          .filter(match => match.status === 'completed')
-          .sort((a, b) => (a.position || 0) - (b.position || 0));
-
-        const opponentTeamUpcoming = opponentTeamMatches
-          .filter(match => match.status !== 'completed')
-          .sort((a, b) => (a.position || 0) - (b.position || 0));
-
-        const opponentTeamCompleted = opponentTeamMatches
-          .filter(match => match.status === 'completed')
-          .sort((a, b) => (a.position || 0) - (b.position || 0));
-
-        // Set the state
-        setPlayerTeamUpcomingHeadtoHead(playerTeamUpcoming as MatchDetails[]);
-        setPlayerTeamCompletedHeadtoHead(playerTeamCompleted as MatchDetails[]);
-        setOpponentTeamUpcomingHeadtoHead(opponentTeamUpcoming as MatchDetails[]);
-        setOpponentTeamCompletedHeadtoHead(opponentTeamCompleted as MatchDetails[]);
+        setHomePlayerMatches(homeMatches);
+        setAwayPlayerMatches(awayMatches);
 
       } catch (err) {
-        console.error('Error in useHeadtoHead:', err);
-        setError(err instanceof Error ? err : new Error('Failed to fetch match details'));
+        console.error('Error fetching match details:', err);
+        setError(
+          err instanceof Error ? err : new Error('Failed to fetch match details')
+        );
+        // Clear data on error
+        setMatch(null);
+        setHomePlayerMatches([]);
+        setAwayPlayerMatches([]);
       } finally {
         setLoading(false);
       }
     };
 
-    fetchData();
-  }, [matchId, user?.id]);
-  
-  return {
-    playerTeamUpcomingHeadtoHead,
-    playerTeamCompletedHeadtoHead,
-    opponentTeamUpcomingHeadtoHead,
-    opponentTeamCompletedHeadtoHead,
-    matchDetails,
-    loading,
-    error
-  };
+    fetchMatchDetails();
+    // Adding matchesService to dependency array as it's created with useMemo
+  }, [matchId, matchesService]);
+
+  return { match, homePlayerMatches, awayPlayerMatches, loading, error };
 }

@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode, useMemo } from 'react';
 import { AdminService, Season, Course, Player, Team } from '@saps-golf/shared';
-import { useSupabase } from './SupabaseContext';
-import { SupabaseClient } from '@supabase/supabase-js';
+import { useServiceFactory } from './ServiceContext';
 import { AlertColor } from '@mui/material';
 
 // Define notification state interface
@@ -21,7 +20,7 @@ interface ConfirmDialogState {
 
 // Define the context interface
 interface AdminContextState {
-  adminService: AdminService | null;
+  adminService: AdminService;
   loading: boolean;
   setLoading: (loading: boolean) => void;
   notification: NotificationState;
@@ -48,14 +47,13 @@ const AdminContext = createContext<AdminContextState | undefined>(undefined);
 
 // Provider component
 export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const supabase = useSupabase();
+  const serviceFactory = useServiceFactory();
   const [loading, setLoading] = useState(false);
   
   // Initialize AdminService
   const adminService = useMemo(() => {
-    if (!supabase) return null;
-    return new AdminService(supabase as unknown as SupabaseClient);
-  }, [supabase]);
+    return serviceFactory.getAdminService();
+  }, [serviceFactory]);
 
   // Data state
   const [seasons, setSeasons] = useState<Season[]>([]);
@@ -115,8 +113,6 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   // Data fetching
   const fetchData = useCallback(async () => {
-    if (!adminService) return;
-    
     setLoading(true);
     try {
       const seasonsResult = await adminService.getSeasons();
@@ -140,11 +136,6 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   // Delete item handler
   const handleDeleteItem = useCallback(async (id: string, type: string) => {
-    if (!adminService) {
-      showNotification('Admin service is not available', 'error');
-      return;
-    }
-    
     setLoading(true);
     
     try {

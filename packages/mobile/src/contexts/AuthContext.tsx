@@ -114,7 +114,7 @@ const fetchPlayer = useCallback(async (email: string): Promise<{ player: Player 
       // Try the RPC function first
       try {
         const { data, error } = await supabaseClient
-          .rpc('is_player_admin', { player_id_param: playerData.id });
+          .rpc('is_admin', { p_player_id: playerData.id });
           
         if (!error && data !== null) return !!data;
       } catch (e) {

@@ -31,7 +31,6 @@ export class TeamService {
         }
       }
     
-
     /**
      * Get a team by ID
      */

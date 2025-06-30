@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
-import { useSupabase } from '../contexts/SupabaseContext';
+import { useAuth } from '../../contexts/AuthContext';
+import { useSupabase } from '../../contexts/SupabaseContext';
 import { MatchesService, AdminService, PlayerRepository } from '@saps-golf/shared';
 import { InProgressMatch, PlayerMatchView, Score, CourseHole } from '@saps-golf/shared';
 import { 
@@ -57,8 +57,7 @@ const MatchScorecard: React.FC<MatchScorecardProps> = () => {
   const supabase = useSupabase();
   
   // Initialize services
-  const playerRepository = useMemo(() => new PlayerRepository(supabase), [supabase]);
-  const matchesService = useMemo(() => new MatchesService(supabase, playerRepository), [supabase]);
+  const matchesService = useMemo(() => new MatchesService(supabase), [supabase]);
   const adminService = useMemo(() => new AdminService(supabase), [supabase]);
 
   if (!user) {

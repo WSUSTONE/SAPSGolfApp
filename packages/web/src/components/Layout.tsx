@@ -49,7 +49,7 @@ const Layout = () => {
   const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const supabase = useSupabase();
-  const adminService = new AdminService(supabase);
+  const adminService = React.useMemo(() => new AdminService(supabase), [supabase]);
   
   useEffect(() => {
     return () => {
@@ -78,14 +78,21 @@ const Layout = () => {
 
   React.useEffect(() => {
     const checkAdmin = async () => {
-      const isAdminResult = user ? await adminService.isAdmin(user.id) : false;
-      setIsAdmin(isAdminResult);
-      if (isAdminResult) {
-        console.log('Admin check FAILED');
+      if (!user) {
+        setIsAdmin(false);
+        return;
+      }
+      try {
+        const isAdminResult = await adminService.isAdmin(user.id);
+        setIsAdmin(isAdminResult);
+      } catch (error) {
+        console.error('Failed to check admin status:', error);
+        setIsAdmin(false); // Default to non-admin on error
       }
     };
+
     checkAdmin();
-  }, [user]);
+  }, [user, adminService]);
 
   // Admin menu items
   const adminMenuItems = [

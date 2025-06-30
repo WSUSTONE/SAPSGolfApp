@@ -1,5 +1,5 @@
 import { supabase } from '../services/supabase';
-import { PlayerMatchInfo, CourseHole, Score, NinePlayed } from '@saps-golf/shared/';
+import { CourseHole, Score, NinePlayed } from '@saps-golf/shared/';
 import { useEffect, useState, useCallback } from 'react';
 import { calculateNetScore, getPlayerStrokeCountForHole, getDifferentialStrokeIndexesForNine } from '../../../shared/src/utils/scoreCalculations';
 import AsyncStorage from '@react-native-async-storage/async-storage';

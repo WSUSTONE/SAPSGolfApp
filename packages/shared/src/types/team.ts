@@ -105,11 +105,28 @@ export interface TeamWithPlayers extends Team {
     id: string;
     player_id: string;
     position: number;
-    players: Pick<Player, 'id' | 'name' | 'index'>;
+    player_name: string;
+    player_index: number;
   }>;
-  members: Array<TeamMember & { player: Player }>;
-  player: Player;
-  season?: Season;
-  upcoming_matches?: TeamMatch[];
-  match_history?: TeamMatch[];
+
+}
+export interface MatchOpponentInfo {
+  opponentPlayerId: string;
+  opponentPlayerName: string;
+  opponentPlayerPosition: number;
+  opponentTeamId: string;
+  opponentTeamName: string;
+}
+
+export interface TeamPlayerStats {
+  player_id: string;
+  team_id: string;
+  player_name: string;
+  team_name: string;
+  matches_played: number;
+  total_points: number;
+  average_points: number;
+  win_percentage: number;
+  rank: number; 
+  [key: string]: any;
 }

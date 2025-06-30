@@ -1,39 +1,16 @@
 import { SupabaseClient } from '@supabase/supabase-js';
-import { Team, TeamWithPlayers } from '../types/team';
+import { Team, TeamPlayerStats, TeamWithPlayers } from '../types/team';
 import { CompletedMatch, MatchStatus } from '../types';
-import { MatchesService } from './matchServices';
-import { PlayerRepository } from './playerRepository';
+import { ServiceFactory } from './serviceFactory';
 
-export interface MatchOpponentInfo {
-  opponentPlayerId: string;
-  opponentPlayerName: string;
-  opponentPlayerPosition: number;
-  opponentTeamId: string;
-  opponentTeamName: string;
-}
-
-interface TeamPlayerStats {
-  player_id: string;
-  team_id: string;
-  player_name: string;
-  team_name: string;
-  matches_played: number;
-  total_points: number;
-  average_points: number;
-  win_percentage: number;
-  rank: number; 
-  [key: string]: any;
-}
 
 export class TeamRepository {
   private supabase: SupabaseClient;
-  private matchService: MatchesService;
-  private playerRepository: PlayerRepository;
+  private factory: ServiceFactory;
   
-  constructor(supabaseClient: SupabaseClient, playerRepository: PlayerRepository) {
+  constructor(supabaseClient: SupabaseClient, factory: ServiceFactory) {
     this.supabase = supabaseClient;
-    this.playerRepository = playerRepository;
-    this.matchService = new MatchesService(this.supabase, this.playerRepository);
+    this.factory = factory;
   }
   
   /**
@@ -85,37 +62,14 @@ export class TeamRepository {
         
       if (teamResult.error) throw teamResult.error;
       
-      // Get players and their statistics from leaderboard view
-      const statsResult = await this.supabase
-        .from('leaderboard_view')
-        .select('*')
-        .eq('team_id', teamId)
-        .order('rank');
-        
-      if (statsResult.error) throw statsResult.error;
-      
-      // Map player stats to team_players structure
-      const members = statsResult.data.map(playerStat => ({
-        id: `${teamId}_${playerStat.player_id}`,  // Generate a team_players ID
-        rank: playerStat.rank,
-        player_id: playerStat.player_id,
-        player: {
-          id: playerStat.player_id,
-          name: playerStat.player_name,
-          ...playerStat  // Include all stats
-        }
-      }));
-      
       // Get upcoming matches for this team
-      const upcomingMatches = await this.matchService.getUpcomingMatchesForTeam(teamId);
+      const upcomingMatches = await this.factory.getMatchesService().getUpcomingMatchesForTeam(teamId);
       
       // Get match history for this team
       const matchHistory = await this.getTeamMatchHistory(teamId);
       
       return {
         ...teamResult.data,
-        members,
-        season: undefined,
         upcoming_matches: upcomingMatches,
         match_history: matchHistory
       } as TeamWithPlayers;
@@ -178,6 +132,22 @@ export class TeamRepository {
       return false;
     }
   }
+
+  async getPlayersTeam(playerId: string): Promise<Team> {
+        try {
+          const { data, error } = await this.supabase
+          .from('teams')
+          .select('*')
+          .eq('team_players.player_id', playerId)
+          .single();
+          if (error) {
+            throw error;
+          }
+          return data;
+        } catch (error) {
+          throw error;
+        }
+      }
 
   /**
    * Get team statistics from the leaderboard view

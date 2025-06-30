@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { createClient } from '@supabase/supabase-js';
 import { AuthProvider } from './contexts/AuthContext';
-import { SupabaseProvider } from './contexts/SupabaseContext';
+import { ServiceProvider } from './contexts/ServiceContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import App from './App.jsx';
 import './index.css';
@@ -24,13 +24,13 @@ const root = createRoot(container);
 root.render(
   <StrictMode>
     <BrowserRouter>
-      <SupabaseProvider supabase={supabase}>
+      <ServiceProvider supabase={supabase}>
         <AuthProvider>
           <ThemeProvider>
             <App />
           </ThemeProvider>
         </AuthProvider>
-      </SupabaseProvider>
+      </ServiceProvider>
     </BrowserRouter>
   </StrictMode>
 );

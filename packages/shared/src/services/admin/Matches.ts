@@ -1,7 +1,7 @@
 import { SupabaseClient, PostgrestError } from '@supabase/supabase-js';
 import { Database } from '../../types/supabase';
 import { AdminOperationResult } from '../../types/admin';
-import { TeamMatch, UpcomingMatch } from '@saps-golf/shared';
+import { TeamMatch, UpcomingMatch } from '../../types/match';
 
 export class MatchService {
     private supabase: SupabaseClient<Database>;

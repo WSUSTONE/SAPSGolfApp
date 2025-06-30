@@ -1,7 +1,7 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { Team } from "../../types/team";
 import { Database } from "../../types/supabase";
-import { TeamMatch, UpcomingMatch } from '@saps-golf/shared';
+import { TeamMatch, UpcomingMatch } from '../../types/match';
 import { MatchStatus, NinePlayed } from '../../types/enums';
 import { v4 as uuidv4 } from 'uuid';
 

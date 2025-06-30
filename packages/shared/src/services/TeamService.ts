@@ -1,6 +1,8 @@
 import { SupabaseClient } from '@supabase/supabase-js';
-import { TeamWithPlayers } from '../types/team';
+import { TeamWithPlayers, TeamPlayerStats, Team } from '../types/team';
 import { Player } from '../types/player';
+import { CompletedMatch } from '../types';
+import { ServiceFactory } from './serviceFactory';
 
 interface TeamPlayerRow {
   id: string;
@@ -9,17 +11,53 @@ interface TeamPlayerRow {
   players: Pick<Player, 'id' | 'name' | 'index'>;
 }
 
-interface TeamRow extends TeamWithPlayers {
+interface TeamRow {
   team_players: TeamPlayerRow[];
 }
 
 export class TeamService {
   private supabase: SupabaseClient;
-
-  constructor(supabase: SupabaseClient) {
+  private factory: ServiceFactory;
+  constructor(supabase: SupabaseClient, factory: ServiceFactory) {
     this.supabase = supabase;
+    this.factory = factory;
   }
 
+  async getAllTeams(): Promise<TeamWithPlayers[]> {
+    return this.factory.getTeamRepository().getAllTeams();
+  }
+
+  async getPlayersTeam(playerId: string): Promise<Team> {
+    return this.factory.getTeamRepository().getPlayersTeam(playerId);
+  }
+
+  async getTeamById(teamId: string): Promise<TeamWithPlayers | null> {
+    return this.factory.getTeamRepository().getTeamById(teamId);
+  }
+
+  async getTeamWithPlayers(teamId: string): Promise<TeamWithPlayers | null> {
+    return this.factory.getTeamRepository().getTeamWithPlayers(teamId);
+  }
+
+  async getTeamMatchHistory(teamId: string): Promise<CompletedMatch[]> {
+    return this.factory.getTeamRepository().getTeamMatchHistory(teamId);
+  }
+
+  async getLeagueLeaderboard(): Promise<TeamPlayerStats[]> {
+    return this.factory.getTeamRepository().getLeagueLeaderboard();
+  }
+
+  async refreshLeaderboard(): Promise<boolean> {
+    return this.factory.getTeamRepository().refreshLeaderboard();
+  }
+
+  async refreshAllStatistics(): Promise<boolean> {
+    return this.factory.getTeamRepository().refreshAllStatistics();
+  }
+
+  async updateTeamPlayerPositions(teamId: string, playerPositions: { player_id: string, position: number }[]): Promise<boolean> {
+    return this.factory.getTeamRepository().updateTeamPlayerPositions(teamId, playerPositions);
+  }
   /**
    * Updates player ranks within teams based on their handicap index
    * @param seasonId Optional season ID to filter teams

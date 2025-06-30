@@ -1,7 +1,7 @@
 // In MatchDetails.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { UpcomingMatch, CompletedMatch } from '@saps-golf/shared';
+import { UpcomingMatch, CompletedMatch, InProgressMatch } from '@saps-golf/shared';
 import {
   Box,
   Typography,
@@ -13,13 +13,15 @@ import {
   TableCell,
   TableContainer,
   TableHead,
-  TableRow
+  TableRow,
 } from '@mui/material';
 import { ArrowBack } from '@mui/icons-material';
 import { format } from 'date-fns';
-import { useHeadtoHead } from '../hooks/MatchDetailsHook';
+import { useMatchDetails } from '../hooks/MatchDetailsHook';
 
-// Define types outside the component
+// Combined type for any player match
+type PlayerMatch = UpcomingMatch | CompletedMatch | InProgressMatch;
+
 interface PlayerData {
   id?: string;
   name: string;
@@ -29,11 +31,9 @@ interface PlayerData {
   points: number;
 }
 
-// PlayerPair type removed as it's not used in the component
-
 interface HeadToHeadTableProps {
-  playerMatches: (UpcomingMatch | CompletedMatch)[];
-  opponentMatches: (UpcomingMatch | CompletedMatch)[];
+  playerMatches: PlayerMatch[];
+  opponentMatches: PlayerMatch[];
   homeTeamName?: string;
   awayTeamName?: string;
   matchDate?: string;
@@ -45,14 +45,16 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   opponentMatches,
   homeTeamName = 'Home Team',
   awayTeamName = 'Away Team',
-  matchDate
+  matchDate,
 }) => {
   // Helper function to safely get gross score
-  const getGrossScore = (m: UpcomingMatch | CompletedMatch): string => {
-    if ('player_gross_score' in m && m.player_gross_score !== null) {
-      return m.player_gross_score.toString();
-    }
-    return 'N/A';
+  const getGrossScore = (m: PlayerMatch): string => {
+    return m.player_gross_score?.toString() ?? 'N/A';
+  };
+
+  // Helper function to safely get points
+  const getPoints = (m: PlayerMatch): number => {
+    return m.player_points ?? 0;
   };
 
   // Create pairs of players based on position
@@ -68,30 +70,37 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
       hcp: playerMatch.player_hcp || 0,
       grossScore: getGrossScore(playerMatch),
       position: playerMatch.position || 0,
-      points: (playerMatch as any).points_earned || 0
+      points: getPoints(playerMatch),
     };
 
     // Create opponent data
-    const opponentData: PlayerData = opponentMatch ? {
-      id: opponentMatch.player_id,
-      name: opponentMatch.player_name || 'Unknown Player',
-      hcp: opponentMatch.player_hcp || 0,
-      grossScore: getGrossScore(opponentMatch),
-      position: opponentMatch.position || 0,
-      points: (opponentMatch as any).points_earned || 0
-    } : {
-      name: 'TBD',
-      hcp: 0,
-      grossScore: 'N/A',
-      position: playerMatch.position || 0,
-      points: 0
-    };
+    const opponentData: PlayerData = opponentMatch
+      ? {
+          id: opponentMatch.player_id,
+          name: opponentMatch.player_name || 'Unknown Player',
+          hcp: opponentMatch.player_hcp || 0,
+          grossScore: getGrossScore(opponentMatch),
+          position: opponentMatch.position || 0,
+          points: getPoints(opponentMatch),
+        }
+      : {
+          name: 'TBD',
+          hcp: 0,
+          grossScore: 'N/A',
+          position: playerMatch.position || 0,
+          points: 0,
+        };
 
     return { player: playerData, opponent: opponentData };
   });
 
   // Sort pairs by position
-  const sortedPairs = [...playerPairs].sort((a, b) => (a.player.position || 0) - (b.player.position || 0));
+  const sortedPairs = [...playerPairs].sort(
+    (a, b) => (a.player.position || 0) - (b.player.position || 0)
+  );
+
+  const totalHomePoints = playerMatches.reduce((sum, m) => sum + getPoints(m), 0);
+  const totalAwayPoints = opponentMatches.reduce((sum, m) => sum + getPoints(m), 0);
 
   return (
     <Box>
@@ -103,7 +112,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
           {matchDate ? format(new Date(matchDate), 'PPPP') : 'Date not specified'}
         </Typography>
       </Box>
-      
+
       <TableContainer component={Paper}>
         <Table size="small">
           <TableHead>
@@ -129,14 +138,14 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                 <TableCell align="right">
                   <Typography fontWeight="bold">{pair.player.points}</Typography>
                 </TableCell>
-                
+
                 {/* Position */}
                 <TableCell align="center">
                   <Typography variant="body2" color="textSecondary">
                     {pair.player.position || index + 1}
                   </Typography>
                 </TableCell>
-                
+
                 {/* Away Player */}
                 <TableCell align="right">
                   <Typography fontWeight="bold">{pair.opponent.points}</Typography>
@@ -146,22 +155,18 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                 <TableCell>{pair.opponent.name}</TableCell>
               </TableRow>
             ))}
-            
+
             {/* Totals Row */}
             <TableRow sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
               <TableCell colSpan={3} align="right">
                 <Typography fontWeight="bold">Total:</Typography>
               </TableCell>
               <TableCell align="right">
-                <Typography fontWeight="bold">
-                  {playerMatches.reduce((sum, m) => sum + ((m as any).points_earned || 0), 0)}
-                </Typography>
+                <Typography fontWeight="bold">{totalHomePoints}</Typography>
               </TableCell>
               <TableCell />
               <TableCell align="right">
-                <Typography fontWeight="bold">
-                  {opponentMatches.reduce((sum, m) => sum + ((m as any).points_earned || 0), 0)}
-                </Typography>
+                <Typography fontWeight="bold">{totalAwayPoints}</Typography>
               </TableCell>
               <TableCell colSpan={3} />
             </TableRow>
@@ -175,36 +180,16 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
 const MatchDetailsPage: React.FC = () => {
   const { id: matchId = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [shouldRender, setShouldRender] = useState(false);
 
-  // Head to head data using the hook
-  const {
-    playerTeamUpcomingHeadtoHead,
-    playerTeamCompletedHeadtoHead,
-    opponentTeamUpcomingHeadtoHead,
-    opponentTeamCompletedHeadtoHead,
-    matchDetails,
-    loading,
-    error
-  } = useHeadtoHead(matchId);
+  // Correctly call the hook and destructure its return value
+  const { match, homePlayerMatches, awayPlayerMatches, loading, error } = useMatchDetails(matchId);
 
   useEffect(() => {
-    if (!matchId) {
+    if (!loading && !match && !error) {
+      // This case handles when matchId is invalid or not found, but not an API error
       navigate('/matches');
-      setShouldRender(false);
-    } else {
-      setShouldRender(true);
     }
-  }, [matchId, navigate]);
-
-  if (!shouldRender) {
-    return null;
-  }
-
-  console.log('Player Team Upcoming HeadtoHead:', playerTeamUpcomingHeadtoHead);
-  console.log('Player Team Completed HeadtoHead:', playerTeamCompletedHeadtoHead);
-  console.log('Opponent Team Upcoming HeadtoHead:', opponentTeamUpcomingHeadtoHead);
-  console.log('Opponent Team Completed HeadtoHead:', opponentTeamCompletedHeadtoHead);
+  }, [matchId, navigate, loading, match, error]);
 
   // Show loading state
   if (loading) {
@@ -226,9 +211,9 @@ const MatchDetailsPage: React.FC = () => {
         <Typography variant="body2" color="textSecondary">
           {error?.message}
         </Typography>
-        <Button 
-          variant="contained" 
-          color="primary" 
+        <Button
+          variant="contained"
+          color="primary"
           onClick={() => navigate(-1)}
           startIcon={<ArrowBack />}
           sx={{ mt: 2 }}
@@ -239,11 +224,16 @@ const MatchDetailsPage: React.FC = () => {
     );
   }
 
+  // If match is null after loading and no error, it might be a redirect case
+  if (!match) {
+    return null; 
+  }
+
   return (
     <Box p={3}>
       <Box mb={4}>
-        <Button 
-          startIcon={<ArrowBack />} 
+        <Button
+          startIcon={<ArrowBack />}
           onClick={() => navigate(-1)}
           sx={{ mb: 2 }}
         >
@@ -253,13 +243,12 @@ const MatchDetailsPage: React.FC = () => {
 
       <Paper elevation={3} sx={{ mb: 4 }}>
         <Box p={3}>
-          <Typography variant="h6" gutterBottom>Matchup</Typography>
-          <HeadToHeadTable 
-            playerMatches={[...playerTeamUpcomingHeadtoHead, ...playerTeamCompletedHeadtoHead]}
-            opponentMatches={[...opponentTeamUpcomingHeadtoHead, ...opponentTeamCompletedHeadtoHead]}
-            homeTeamName={matchDetails?.team_name}
-            awayTeamName={matchDetails?.opponent_team_name}
-            matchDate={matchDetails?.date}
+          <HeadToHeadTable
+            playerMatches={homePlayerMatches}
+            opponentMatches={awayPlayerMatches}
+            homeTeamName={match.home_team_name}
+            awayTeamName={match.away_team_name}
+            matchDate={match.date}
           />
         </Box>
       </Paper>

@@ -1,21 +1,18 @@
 // This file's content is from its optimized version, now integrated as the standard file.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { DashboardService } from '@saps-golf/shared/services/dashboardService';
-import { useSupabase } from '../contexts/SupabaseContext';
-import { Typography, Box } from '@mui/material';
-import { Paper, Grid, Chip } from '@mui/material';
-import type { PlayerInfo, TeamInfo, RecentRound, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
-import { useMediaQuery, useTheme } from '@mui/material';
-import { NinePlayed } from '@saps-golf/shared';
+import { useServiceFactory } from '../contexts/ServiceContext';
+import { Typography, Box, Paper, Grid, Chip, useMediaQuery, useTheme } from '@mui/material';
+import type { PlayerInfo, TeamInfo, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
+import { NinePlayed, CompletedMatch } from '@saps-golf/shared';
 
 const Dashboard = () => {
   const { user } = useAuth();
-  const supabase = useSupabase();
-  const [dashboardService] = useState(() => new DashboardService(supabase));
+  const serviceFactory = useServiceFactory();
+  const dashboardService = useMemo(() => serviceFactory.getDashboardService(), [serviceFactory]);
   const [playerInfo, setPlayerInfo] = useState<PlayerInfo | null>(null);
   // const [upcomingMatches, setUpcomingMatches] = useState<DashboardUpcomingMatch[]>([]); // This state was unused, nextMatch is used instead
-  const [recentRounds, setRecentRounds] = useState<RecentRound[]>([]);
+  const [completedMatches, setCompletedMatches] = useState<CompletedMatch[]>([]);
   const [playerTeamInfo, setPlayerTeamInfo] = useState<TeamInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +50,7 @@ const Dashboard = () => {
           player,
           teamInfo,
           leaderboardStats,
-          recentRounds,
+          completedMatches,
           upcomingMatch
         } = await dashboardService.getPlayerDashboardData({
           id: user.id
@@ -64,7 +61,7 @@ const Dashboard = () => {
         setPlayerInfo(player);
         setPlayerTeamInfo(teamInfo);
         setLeaderboardStats(leaderboardStats);
-        setRecentRounds(recentRounds);
+        setCompletedMatches(completedMatches);
         // setUpcomingMatches(upcomingMatch ? [upcomingMatch] : []); // This state was unused
 
         if (upcomingMatch) {
@@ -179,15 +176,15 @@ const Dashboard = () => {
           </Paper>
         </Grid>
         
-        {/* Recent Rounds */}
+        {/* Completed Matches */}
         <Grid item xs={12}>
           <Paper sx={{ p: 2 }}>
-            <Typography variant="h6" gutterBottom>Recent Rounds</Typography>
-            {recentRounds.length > 0 ? (
+            <Typography variant="h6" gutterBottom>Completed Matches</Typography>
+            {completedMatches.length > 0 ? (
               <Box>
-                {recentRounds.map((round) => (
+                {completedMatches.map((match) => (
                   <Box 
-                    key={round.id} 
+                    key={match.id} 
                     sx={{ 
                       display: 'flex', 
                       flexDirection: isMobile ? 'column' : 'row',
@@ -198,19 +195,19 @@ const Dashboard = () => {
                     }}
                   >
                     <Box sx={{ mb: isMobile ? 1 : 0 }}>
-                      <Typography variant="body1">{round.course}</Typography>
-                      <Typography variant="caption">{new Date(round.date).toLocaleDateString()}</Typography>
+                      <Typography variant="body1">{match.course_name}</Typography>
+                      <Typography variant="caption">{new Date(match.date).toLocaleDateString()}</Typography>
                     </Box>
                     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                      <Chip label={`Gross: ${round.gross_score}`} size="small" />
-                      <Chip label={`Net: ${round.net_score}`} size="small" />
-                      <Chip label={`Points: ${round.points}`} color="primary" size="small" />
+                      <Chip label={`Gross: ${match.player_gross_score}`} size="small" />
+                      <Chip label={`Net: ${match.player_net_score}`} size="small" />
+                      <Chip label={`Points: ${match.player_points}`} color="primary" size="small" />
                     </Box>
                   </Box>
                 ))}
               </Box>
             ) : (
-              <Typography>No recent rounds found</Typography>
+              <Typography>No completed matches found</Typography>
             )}
           </Paper>
         </Grid>

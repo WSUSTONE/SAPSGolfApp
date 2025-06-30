@@ -27,7 +27,7 @@ import {
   Add as AddIcon,
 } from '@mui/icons-material';
 import { useAdmin } from '../../../../contexts/AdminContext';
-import { TeamMatch, Season, Team } from '@saps-golf/shared';
+import { TeamMatch, Season, Team, NinePlayed } from '@saps-golf/shared';
 
 const ScheduleManagement: React.FC = () => {
   const { adminService, seasons, showNotification, showConfirmDialog, setLoading } = useAdmin();
@@ -264,13 +264,13 @@ const ScheduleManagement: React.FC = () => {
               {matches.length > 0 ? (
                 matches.map((match) => (
                   <TableRow key={match.id}>
-                    <TableCell>{match.week_number || 'N/A'}</TableCell>
+                    <TableCell>{match.week_number}</TableCell>
                     <TableCell>{formatDate(match.date)}</TableCell>
-                    <TableCell>{match.front_back_ind === NinePlayed.Front ? 'Front Nine' : 'Back Nine'}</TableCell>
-                    <TableCell>{match.home_team?.name || 'Unknown'}</TableCell>
-                    <TableCell>{match.away_team?.name || 'BYE'}</TableCell>
-                    <TableCell>{match.course || 'TBD'}</TableCell>
-                    <TableCell align="right">{match.status || 'Scheduled'}</TableCell>
+                    <TableCell>{match.nine_played === NinePlayed.Front ? 'Front Nine' : 'Back Nine'}</TableCell>
+                    <TableCell>{match.team_name}</TableCell>
+                    <TableCell>{match.opponent_team_name}</TableCell>
+                    <TableCell>{match.course_name}</TableCell>
+                    <TableCell align="right">{match.status}</TableCell>
                   </TableRow>
                 ))
               ) : (

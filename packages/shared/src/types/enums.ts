@@ -1,6 +1,7 @@
 // Shared enums for the SAPS Golf App
 
 export enum MatchStatus {
+  Pending = 'pending',
   Scheduled = 'scheduled',
   InProgress = 'in_progress',
   Completed = 'completed',

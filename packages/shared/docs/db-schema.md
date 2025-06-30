@@ -153,7 +153,6 @@ A comprehensive view that joins player_matches with related data from other tabl
 | date | date | YES | Match date |
 | week_number | integer | YES | Week number in season |
 | course_id | uuid | YES | Foreign key to courses.id |
-| season_id | uuid | YES | Foreign key to seasons.id |
 | player_index | numeric | YES | Player's handicap index |
 | opponent_index | numeric | YES | Opponent's handicap index |
 | team_id | uuid | YES | Player's team ID |
@@ -169,7 +168,6 @@ A comprehensive view that joins player_matches with related data from other tabl
 | opponent_points | numeric | YES | Opponent's points |
 | created_at | timestamp with time zone | YES | Record creation timestamp |
 | tee_time | text | YES | Scheduled tee time |
-| season_name | text | YES | Name of the season |
 | player_name | text | YES | Player's full name |
 | nine_played | text | YES | Which nine holes played (front/back) |
 | team_name | text | YES | Player's team name |
@@ -356,8 +354,7 @@ Pre-joins player, team, and match data to provide a comprehensive view of player
 | status | text | YES | Match status |
 | course_id | uuid | YES | Reference to courses.id |
 | course_name | text | YES | Course name |
-| season_id | uuid | YES | Reference to seasons.id |
-| season_name | text | YES | Season name |
+
 | player_name | text | YES | Player's full name |
 | player_handicap | numeric | YES | Player's handicap index |
 | opponent_name | text | YES | Opponent's full name |
@@ -384,6 +381,13 @@ The view is designed to simplify queries that need to display or analyze match d
 Materialized view that combines player statistics with team info.
 
 ## SQL Functions
+
+### is_admin(p_player_id uuid)
+
+Checks if a given player is an administrator. This function is marked as `SECURITY DEFINER` to bypass Row Level Security (RLS) policies, allowing it to securely check the `admins` table.
+
+- **p_player_id**: The UUID of the player to check.
+- **Returns**: `boolean` - `true` if the player is an admin, otherwise `false`.
 
 ### refresh_leaderboard()
 

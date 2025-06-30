@@ -3,51 +3,57 @@ import { TournamentRepository } from './tournamentRepository';
 import { PlayerRepository } from './playerRepository';
 import { CourseRepository } from './courseRepository';
 import { AdminService } from './adminService';
+import { AuthService, createAuthService } from './authService';
+import { DashboardService } from './dashboardService';
+import { MatchesService } from './MatchesService';
+import { LeaderboardService } from './leaderboardService';
+import { TeamService } from './TeamService';
+import { TeamRepository } from './teamRepository';
 
 /**
- * Service factory to create repository instances
- * This provides a central place to manage all repositories
- * and ensures we only create each repository once
+ * Service factory to create service instances
+ * This provides a central place to manage all services
+ * and ensures we only create each service once
  */
 export class ServiceFactory {
   private supabase: SupabaseClient;
+  // Services (public interface)
+  private playerServiceInstance?: any; // Will be PlayerService once implemented
+  private courseServiceInstance?: any; // Will be CourseService once implemented
+  private dashboardServiceInstance?: DashboardService;
+  private matchesServiceInstance?: MatchesService;
+  private leaderboardServiceInstance?: LeaderboardService;
+  private adminServiceInstance?: AdminService;
+  private authServiceInstance?: AuthService;
+  private teamServiceInstance?: TeamService;
+  
+  // Repositories (private implementation details)
   private tournamentRepo?: TournamentRepository;
   private playerRepo?: PlayerRepository;
   private courseRepo?: CourseRepository;
-  private adminServiceInstance?: AdminService;
+  private teamRepo?: TeamRepository;
 
   constructor(supabaseClient: SupabaseClient) {
     this.supabase = supabaseClient;
   }
 
   /**
-   * Get the tournament repository instance
+   * Static factory method to create a ServiceFactory instance
+   * @param supabaseClient The Supabase client instance
+   * @returns A new ServiceFactory instance
    */
-  getTournamentRepository(): TournamentRepository {
-    if (!this.tournamentRepo) {
-      this.tournamentRepo = new TournamentRepository(this.supabase);
-    }
-    return this.tournamentRepo;
+  static create(supabaseClient: SupabaseClient): ServiceFactory {
+    return new ServiceFactory(supabaseClient);
   }
 
   /**
-   * Get the player repository instance
+   * Get the auth service instance
    */
-  getPlayerRepository(): PlayerRepository {
-    if (!this.playerRepo) {
-      this.playerRepo = new PlayerRepository(this.supabase);
+  getAuthService(): AuthService {
+    if (!this.authServiceInstance) {
+      this.authServiceInstance = createAuthService(this.supabase);
     }
-    return this.playerRepo;
-  }
-
-  /**
-   * Get the course repository instance
-   */
-  getCourseRepository(): CourseRepository {
-    if (!this.courseRepo) {
-      this.courseRepo = new CourseRepository(this.supabase);
-    }
-    return this.courseRepo;
+    return this.authServiceInstance;
   }
 
   /**
@@ -61,9 +67,95 @@ export class ServiceFactory {
   }
 
   /**
-   * Create a service factory with the given Supabase client
+   * Get the team service instance
    */
-  static create(supabaseClient: SupabaseClient): ServiceFactory {
-    return new ServiceFactory(supabaseClient);
+  getTeamService(): TeamService {
+    if (!this.teamServiceInstance) {
+      this.teamServiceInstance = new TeamService(this.supabase, this);
+    }
+    return this.teamServiceInstance;
+  }
+
+  /**
+   * Get the player service instance
+   */
+  getPlayerService(): any {
+    if (!this.playerServiceInstance) {
+      const repo = this.getPlayerRepository();
+      // TODO: Implement PlayerService that wraps PlayerRepository
+      this.playerServiceInstance = repo;
+    }
+    return this.playerServiceInstance;
+  }
+
+  /**
+   * Get the course service instance
+   */
+  getCourseService(): any {
+    if (!this.courseServiceInstance) {
+      const repo = this.getCourseRepository();
+      // TODO: Implement CourseService that wraps CourseRepository
+      this.courseServiceInstance = repo;
+    }
+    return this.courseServiceInstance;
+  }
+
+  /**
+   * Get the dashboard service instance
+   */
+  getDashboardService(): DashboardService {
+    if (!this.dashboardServiceInstance) {
+      this.dashboardServiceInstance = new DashboardService(this.supabase, this);
+    }
+    return this.dashboardServiceInstance;
+  }
+
+  /**
+   * Get the matches service instance
+   */
+  getMatchesService(): MatchesService {
+    if (!this.matchesServiceInstance) {
+      this.matchesServiceInstance = new MatchesService(this.supabase, this);
+    }
+    return this.matchesServiceInstance;
+  }
+
+  /**
+   * Get the leaderboard service instance
+   */
+  getLeaderboardService(): LeaderboardService {
+    if (!this.leaderboardServiceInstance) {
+      this.leaderboardServiceInstance = new LeaderboardService(this.supabase);
+    }
+    return this.leaderboardServiceInstance;
+  }
+
+  // Public repository getters
+  getPlayerRepository(): PlayerRepository {
+    if (!this.playerRepo) {
+      this.playerRepo = new PlayerRepository(this.supabase, this);
+    }
+    return this.playerRepo;
+  }
+
+  getCourseRepository(): CourseRepository {
+    if (!this.courseRepo) {
+      this.courseRepo = new CourseRepository(this.supabase);
+    }
+    return this.courseRepo;
+  }
+
+  getTournamentRepository(): TournamentRepository {
+    if (!this.tournamentRepo) {
+      this.tournamentRepo = new TournamentRepository(this.supabase);
+    }
+    return this.tournamentRepo;
+  }
+
+  getTeamRepository(): TeamRepository {
+    if (!this.teamRepo) {
+      this.teamRepo = new TeamRepository(this.supabase, this);
+    }
+    return this.teamRepo;
   }
 }

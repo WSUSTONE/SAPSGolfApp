@@ -15,7 +15,7 @@
       },
       "env": {
         "SUPABASE_URL": "https://sqqpnlotyyootgdjzqkz.supabase.co",
-        "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+        "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNxcXBubG90eXlvb3RnZGp6cWt6Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NjIxNjczNywiZXhwIjoyMDYxNzkyNzM3fQ.B1SAPTAKDJKdC1m8u6k2oEC5yWGN-cu6oVOnS62w3dY"
       }
     },
     "preview": {
@@ -29,7 +29,7 @@
       },
       "env": {
         "SUPABASE_URL": "https://sqqpnlotyyootgdjzqkz.supabase.co",
-        "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+        "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNxcXBubG90eXlvb3RnZGp6cWt6Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NjIxNjczNywiZXhwIjoyMDYxNzkyNzM3fQ.B1SAPTAKDJKdC1m8u6k2oEC5yWGN-cu6oVOnS62w3dY"
       }
     },
     "production": {
@@ -37,16 +37,16 @@
       "autoIncrement": true,
       "env": {
         "SUPABASE_URL": "https://sqqpnlotyyootgdjzqkz.supabase.co",
-        "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+        "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNxcXBubG90eXlvb3RnZGp6cWt6Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NjIxNjczNywiZXhwIjoyMDYxNzkyNzM3fQ.B1SAPTAKDJKdC1m8u6k2oEC5yWGN-cu6oVOnS62w3dY"
       }
     }
   },
   "submit": {
     "production": {
       "ios": {
-        "appleId": "justonmorgan@gmail.com",
-        "ascAppId": "YOUR_APP_STORE_CONNECT_APP_ID",
-        "appleTeamId": "YOUR_APPLE_TEAM_ID"
+        "appleId": "e9c705b9-3e47-469b-81bc-9df3d61b8c58",
+        "ascAppId": "1086622666",
+        "appleTeamId": "P2QG4DQU2L"
       },
       "android": {
         "track": "production"

@@ -1,7 +1,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../types/supabase';
-import { PlayerRepository } from './playerRepository';
 import { NinePlayed } from '../types/enums';
+import { ServiceFactory } from './serviceFactory';
 
 /**
  * Player information for the dashboard
@@ -95,11 +95,10 @@ interface AuthUser {
  */
 export class DashboardService {
   private supabase: SupabaseClient<Database>;
-  private playerRepository: PlayerRepository;
-
-  constructor(supabaseClient: SupabaseClient<Database>) {
+  private factory: ServiceFactory;
+  constructor(supabaseClient: SupabaseClient<Database>, factory: ServiceFactory) {
     this.supabase = supabaseClient;
-    this.playerRepository = new PlayerRepository(supabaseClient);
+    this.factory = factory;
   }
 
   /**
@@ -115,7 +114,7 @@ export class DashboardService {
 
 
       // Use the optimized player repository, fetching by ID
-      const player = await this.playerRepository.getPlayerById(authUser.id);
+      const player = await this.factory.getPlayerRepository().getPlayerById(authUser.id);
       if (!player) {
         return null;
       }
@@ -148,97 +147,20 @@ export class DashboardService {
         return null;
       }
 
-      // 1. Get player's team_id and position from team_players table
-      const { data: teamPlayerData, error: teamPlayerError } = await this.supabase
-        .from('team_players')
-        .select('team_id, position') // position is player_position
-        .eq('player_id', playerId)
-        .single(); // Use single as player should be on one team, or it's an issue
+      const { data, error } = await this.supabase
+        .rpc('get_player_team_info', { p_player_id: playerId });
 
-      if (teamPlayerError || !teamPlayerData) {
-        console.warn(`Player ${playerId} not found in team_players or error fetching:`, teamPlayerError);
+      if (error) {
+        console.error(`Error fetching team info for player ${playerId}:`, error);
         return null;
       }
 
-      if (!teamPlayerData.team_id || typeof teamPlayerData.position !== 'number') {
-        console.error(`Incomplete data for player ${playerId} in team_players: team_id or position missing.`);
-        return null;
-      }
-
-      // 2. Get team_name from the teams table using the team_id
-      const { data: teamData, error: teamError } = await this.supabase
-        .from('teams')
-        .select('name')
-        .eq('id', teamPlayerData.team_id)
-        .single();
-
-      if (teamError || !teamData) {
-        console.error(`Could not fetch team name for team_id ${teamPlayerData.team_id}:`, teamError);
-        // Return with team_id and position, but name will be missing/defaulted by UI
-        return {
-          team_id: teamPlayerData.team_id,
-          team_name: 'Team Name Unavailable',
-          player_position: teamPlayerData.position,
-        };
-      }
-
-      return {
-        team_id: teamPlayerData.team_id,
-        team_name: teamData.name,
-        player_position: teamPlayerData.position,
-      };
+      return data && data.length > 0 ? data[0] : null;
     } catch (error) {
       console.error('Unexpected error in getPlayerTeamInfo:', error);
       return null;
     }
   }
-
-  /**
-   * Get recent rounds for a player using player_matches_extended view
-   */
-  async getRecentRounds(playerId: string, limit: number = 5): Promise<RecentRound[]> {
-    try {
-      if (!playerId) return [];
-      
-      // Query player_matches and join with matches and courses to get the required data
-      const { data, error } = await this.supabase
-        .from('player_matches')
-        .select(`
-          id,
-          match_id,
-          gross_score,
-          net_score,
-          points,
-          match:matches!inner(
-            date,
-            course:course_id (name)
-          )`)
-        .eq('player_id', playerId)
-        .lt('matches.date', new Date().toISOString())
-        .order('matches.date', { ascending: false })
-        .limit(limit);
-
-      if (error) {
-        console.error('Supabase error:', error);
-        return [];
-      }
-
-      if (!data) return [];
-      
-      return data.map(round => ({
-        id: round.id,
-        date: round.match?.date ? new Date(round.match.date).toISOString() : '',
-        course: round.match?.course?.name || 'Unknown Course',
-        gross_score: round.gross_score || 0,
-        net_score: round.net_score || 0,
-        points: round.points || 0
-      }));
-    } catch (error) {
-      console.error('Error getting recent rounds:', error);
-      return [];
-    }
-  }
-
   /**
    * Get player's leaderboard statistics using leaderboard_view
    */
@@ -246,29 +168,30 @@ export class DashboardService {
     try {
       if (!playerId) return null;
 
-      // Use the leaderboard_view directly
-      const playerStats = await this.playerRepository.getPlayerStatistics(playerId);
-      if (!playerStats) {
+      const { data, error } = await this.supabase
+        .rpc('get_player_leaderboard_stats', { p_player_id: playerId });
+
+      if (error) {
+        throw error;
+      }
+
+      // The RPC returns an array, we expect a single player's stats
+      const stats = data && data.length > 0 ? data[0] : null;
+
+      if (!stats) {
         return null;
       }
 
-      // Get total player count for relative ranking
-      const { count, error: countError } = await this.supabase
-        .from('leaderboard_view')
-        .select('*', { count: 'exact', head: true });
-
-      if (countError) {
-        throw countError;
-      }
-
       return {
-        player_id: playerId,
-        rank: playerStats.rank || 0,
-        points: playerStats.total_points || 0,
-        total_players: count || 0,
-        team_id: playerStats.team_id,
-        team_name: playerStats.team_name,
-        handicap: playerStats.player_handicap || 0
+        player_id: stats.player_id,
+        rank: stats.rank || 0,
+        points: stats.points || 0,
+        total_players: stats.total_players || 0,
+        team_id: stats.team_id,
+        team_name: stats.team_name,
+        handicap: stats.handicap || 0,
+        position_in_team: stats.position_in_team,
+        team_rank: stats.team_rank
       };
     } catch (error) {
       console.error('Error getting player leaderboard stats:', error);
@@ -285,33 +208,35 @@ export class DashboardService {
   /**
    * Get next upcoming match for a player's team
    */
-  async getNextUpcomingMatchByTeam(playerId: string, teamId: string, playerPosition: number): Promise<DashboardUpcomingMatch | null> {
+  async getNextUpcomingMatch(
+    playerId: string
+  ): Promise<DashboardUpcomingMatch | null> {
     try {
-      if (!teamId || !playerId) return null;
+      if (!playerId) return null;
 
-      // Use player_upcoming_matches view via PlayerRepository
-      const upcomingMatches = await this.playerRepository.getPlayerUpcomingMatches(playerId);
-      
-      if (!upcomingMatches || upcomingMatches.length === 0) {
+      const { data, error } = await this.supabase
+        .rpc('get_next_upcoming_match', { p_player_id: playerId });
+
+      if (error) {
+        // PGRST116: "The result contains 0 rows" - this is not an error, just no match found.
+        if (error.code !== 'PGRST116') {
+          console.error('Error fetching next upcoming match:', error);
+        }
         return null;
       }
 
-      // Get the next match (first in the array since they're ordered by date)
-      const nextMatch = upcomingMatches[0];
+      const match = data && data.length > 0 ? data[0] : null;
+
+      if (!match) {
+        return null;
+      }
 
       return {
-        id: nextMatch.match_id,
-        match_id: nextMatch.match_id,
-        date: nextMatch.date,
-        course: nextMatch.course_name,
-        opponent_id: nextMatch.opponent_id || '',
-        opponent_team_name: nextMatch.opponent_team_name || '',
-        tee_time: nextMatch.tee_time || '',
-        nine_played: nextMatch.nine_played as NinePlayed,
-        opponent_player_name: nextMatch.opponent_name || ''
+        ...match,
+        nine_played: match.nine_played as NinePlayed,
       };
     } catch (error) {
-      console.error('Error getting next upcoming match:', error);
+      console.error('Unexpected error in getNextUpcomingMatch:', error);
       return null;
     }
   }
@@ -329,19 +254,16 @@ export class DashboardService {
       }
 
       // Then load all other data in parallel
-      const [teamInfo, leaderboardStats, recentRounds] = await Promise.all([
+      const [teamInfo, leaderboardStats, completedMatches] = await Promise.all([
         this.getPlayerTeamInfo(player.id),
         this.getPlayerLeaderboardStats(player.id),
-        this.getRecentRounds(player.id)
+        this.factory.getMatchesService().getPlayerCompletedMatches(player.id)
       ]);
 
       // If team info exists, get upcoming match
-      let upcomingMatch = null;
-      if (teamInfo && typeof teamInfo.player_position === 'number' && player.id) {
-        upcomingMatch = await this.getNextUpcomingMatchByTeam(player.id, teamInfo.team_id, teamInfo.player_position);
-      }
+      const upcomingMatch = await this.getNextUpcomingMatch(player.id);
 
-      return { player, teamInfo, leaderboardStats, recentRounds, upcomingMatch };
+      return { player, teamInfo, leaderboardStats, completedMatches, upcomingMatch };
     } catch (error) {
       console.error('Error getting player dashboard data:', error);
       throw error;

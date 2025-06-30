@@ -26,8 +26,8 @@ interface PlayerLeaderboardRow {
   position_rank: number;
   overall_rank: number;
 }
-import { PlayerRepository } from './playerRepository';
 import { TeamRepository } from './teamRepository';
+import { ServiceFactory } from './serviceFactory';
 import { Season } from '../types';
 
 export interface LeaderboardPlayer {
@@ -71,13 +71,12 @@ export interface LeaderboardTeam {
  */
 export class LeaderboardService {
   private supabase: SupabaseClient<Database>;
-  private playerRepository: PlayerRepository;
   private teamRepository: TeamRepository;
 
   constructor(supabaseClient: SupabaseClient<Database>) {
     this.supabase = supabaseClient;
-    this.playerRepository = new PlayerRepository(supabaseClient);
-    this.teamRepository = new TeamRepository(supabaseClient, this.playerRepository);
+    const factory = new ServiceFactory(supabaseClient);
+    this.teamRepository = new TeamRepository(supabaseClient, factory);
   }
 
   /**
@@ -205,7 +204,7 @@ export class LeaderboardService {
         }));
     } catch (error) {
       console.error('Error in getPlayerLeaderboard:', error);
-      throw error;
+      return []; // Return empty array on error to prevent crashing the UI
     }
   }
 
@@ -275,13 +274,17 @@ export class LeaderboardService {
       }
 
       const { data: leaderboardData, error: viewError } = await query;
-      
-      if (leaderboardData && leaderboardData.length > 0 && !viewError) {
-        return leaderboardData as unknown as TeamLeaderboardEntry[];
+
+      if (!viewError) {
+        // The view executed successfully, return its data (even if empty)
+        return (leaderboardData || []) as unknown as TeamLeaderboardEntry[];
       }
-      
-      // Fallback to manual calculation if view is not available or empty
-      console.warn('Team leaderboard view not available, falling back to manual calculation');
+
+      // The view failed, log a warning and fall back to manual calculation
+      console.warn(
+        'Team leaderboard view query failed, falling back to manual calculation. Error:',
+        viewError
+      );
       
       // Get all teams for the season
       const { data: teamsData, error: teamsError } = await this.supabase

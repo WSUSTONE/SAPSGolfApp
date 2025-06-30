@@ -1,6 +1,6 @@
 // In Matches.tsx
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
-import { useMatchDetails } from '../hooks/MatchDetailsHook';
+import { usePlayerMatches } from '../hooks/usePlayerMatches';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { 
@@ -33,7 +33,7 @@ const Matches: React.FC = () => {
     error,
     upcomingMatches = [],
     completedMatches = []
-  } = useMatchDetails(user?.id);
+  } = usePlayerMatches(user?.id);
 
   // Transform the matches data with proper typing
   const transformedUpcomingMatches = useMemo(() => 

@@ -103,22 +103,23 @@ export class AdminService {
   }
 
   async isAdmin(player_id: string): Promise<boolean> {
-    if (!player_id) return false;
-    
-    try {
-      // First try with the standard query
-      const { data, error: queryError } = await this.supabase
-        .from('admins')
-        .select('*')
-        .eq('player_id', player_id)
-        .maybeSingle();
-        
-      if (queryError) throw queryError;
-      if (data) return true;
-      
+    if (!player_id) {
       return false;
+    }
+
+    try {
+      const { data, error } = await this.supabase.rpc('is_admin', {
+        p_player_id: player_id,
+      });
+
+      if (error) {
+        console.error('Error checking admin status via RPC:', error);
+        return false;
+      }
+
+      return data ?? false;
     } catch (error) {
-      console.error('Error checking admin status:', error);
+      console.error('Unexpected error in isAdmin RPC call:', error);
       return false;
     }
   }

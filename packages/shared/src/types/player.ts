@@ -26,6 +26,9 @@ export interface Player {
   /** Whether the player is currently active */
   is_active?: boolean;
   is_admin?: boolean;
+
+  /** The ID of the team the player belongs to */
+  team_id?: string | null;
   
   /** Timestamp when the record was created */
   created_at: string | null;
