@@ -34,6 +34,7 @@ export function useMatchDetails(matchId?: string) {
 
       if (matchDetails) {
         const allPlayerMatches = await matchesService.getPlayerMatches(matchId);
+        console.log('All player matches data:', allPlayerMatches);
 
         const homeMatches = allPlayerMatches.filter(
           (pm) => pm.team_id === matchDetails.home_team_id
@@ -41,6 +42,9 @@ export function useMatchDetails(matchId?: string) {
         const awayMatches = allPlayerMatches.filter(
           (pm) => pm.team_id === matchDetails.away_team_id
         );
+        
+        console.log('Home player matches:', homeMatches);
+        console.log('Away player matches:', awayMatches);
 
         setHomePlayerMatches(homeMatches);
         setAwayPlayerMatches(awayMatches);

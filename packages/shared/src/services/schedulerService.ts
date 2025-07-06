@@ -26,6 +26,6 @@ export class SchedulerService {
     } catch (error) {
       console.error('Failed to populate player matches:', error);
       return { success: false, error };
-    }
+    } 
   }
 }

@@ -4,8 +4,17 @@ import { Database } from "../../types/supabase";
 import { TeamMatch } from '../../types/match';
 import { MatchStatus, NinePlayed } from '../../types/enums';
 import { Team } from "../../types/team";
+import { calculateNineHoleHandicap } from '../../utils/scoreCalculations';
 
 type TeamPlayer = Database['public']['Tables']['team_players']['Row'];
+
+// Define type for team player with joined player data
+type TeamPlayerWithPlayer = Database['public']['Tables']['team_players']['Row'] & {
+    player: {
+        id: string;
+        index: number;
+    };
+};
 
 /**
  * Service class for handling scheduling logic, including generating round-robin
@@ -116,25 +125,49 @@ export class SchedulingService {
         weekNumber: number,
         seasonId: string
     ): Promise<void> {
-        // 1. Fetch team names and course name
+        // 1. Fetch team names and course data
         const { data: homeTeamData, error: homeTeamError } = await this.supabase.from('teams').select('name').eq('id', homeTeamId).single();
         const { data: awayTeamData, error: awayTeamError } = await this.supabase.from('teams').select('name').eq('id', awayTeamId).single();
         const { data: courseData, error: courseError } = await this.supabase.from('courses').select('name').eq('id', courseId).single();
 
-        if (homeTeamError || awayTeamError || courseError || !homeTeamData || !awayTeamData || !courseData) {
-            throw new Error('Failed to fetch team or course names.');
+        // Fetch the standard tee data (blue tees) to get the slope
+        const { data: teeData, error: teeError } = await this.supabase
+            .from('tees')
+            .select('slope, id')
+            .eq('course_id', courseId)
+            .eq('color', 'Blue')
+            .single();
+
+        if (homeTeamError || awayTeamError || courseError || teeError || !homeTeamData || !awayTeamData || !courseData || !teeData) {
+            throw new Error('Failed to fetch team, course, or tee data.');
         }
 
-        // 2. Fetch players for both teams
-        const { data: homePlayers, error: homePlayersError } = await this.supabase.from('team_players').select('*').eq('team_id', homeTeamId);
-        const { data: awayPlayers, error: awayPlayersError } = await this.supabase.from('team_players').select('*').eq('team_id', awayTeamId);
+        // Get the course slope for handicap calculation (default to standard 113 if somehow missing)
+        const courseSlope = teeData.slope || 113;
+        const teeId = teeData.id;
+
+        // 2. Fetch players for both teams (including player info for handicap calculation)
+        const { data: homePlayers, error: homePlayersError } = await this.supabase
+            .from('team_players')
+            .select('*, player:player_id(id, index)')
+            .eq('team_id', homeTeamId);
+        const { data: awayPlayers, error: awayPlayersError } = await this.supabase
+            .from('team_players')
+            .select('*, player:player_id(id, index)')
+            .eq('team_id', awayTeamId);
 
         if (homePlayersError || awayPlayersError || !homePlayers || !awayPlayers) {
             throw new Error('Failed to fetch players for one or both teams.');
         }
 
-        const homePlayersMap = new Map<number, TeamPlayer>(homePlayers.map(p => [p.position, p]));
-        const awayPlayersMap = new Map<number, TeamPlayer>(awayPlayers.map(p => [p.position, p]));
+        // Cast to the correct type that includes the joined player data
+        const homePlayersMap = new Map<number, TeamPlayerWithPlayer>(
+            (homePlayers as TeamPlayerWithPlayer[]).map(p => [p.position, p])
+        );
+        
+        const awayPlayersMap = new Map<number, TeamPlayerWithPlayer>(
+            (awayPlayers as TeamPlayerWithPlayer[]).map(p => [p.position, p])
+        );
 
         // 3. Define tee times and nine played based on position and week rotation
         const frontPositions = [1, 2, 3];
@@ -143,7 +176,11 @@ export class SchedulingService {
         const backTeeTimes = ["3:00 PM", "3:10 PM", "3:20 PM"];
 
         // Define a type that matches the columns in the 'player_matches' table for insertion.
-        type PlayerMatchInsert = Database['public']['Tables']['player_matches']['Insert'];
+        // Make sure we include all the fields we need for player matches including handicaps
+        type PlayerMatchInsert = Database['public']['Tables']['player_matches']['Insert'] & {
+            player_hcp?: number;
+            opponent_hcp?: number;
+        };
 
         const playerMatchesData: PlayerMatchInsert[] = [];
 
@@ -164,18 +201,37 @@ export class SchedulingService {
 
             // The object being inserted should only contain columns that exist in the 'player_matches' table.
             // By creating a clean object, we avoid type errors and ensure we're not sending unnecessary data.
+            // Get player indexes from the players table (or default to 0 if missing)
+            const homePlayerIndex = homePlayer.player?.index || 0;
+            const awayPlayerIndex = awayPlayer.player?.index || 0;
+
+            // Calculate proper 9-hole handicaps using the course slope and player index
+            const homePlayerHandicap = calculateNineHoleHandicap(homePlayerIndex, courseSlope);
+            const awayPlayerHandicap = calculateNineHoleHandicap(awayPlayerIndex, courseSlope);
+
+            console.log(`Calculating handicaps for match ${matchId}:`);
+            console.log(`Home player ${homePlayer.player_id}: index=${homePlayerIndex}, slope=${courseSlope}, handicap=${homePlayerHandicap}`);
+            console.log(`Away player ${awayPlayer.player_id}: index=${awayPlayerIndex}, slope=${courseSlope}, handicap=${awayPlayerHandicap}`);
+
+            // Create player match records with calculated handicaps
             playerMatchesData.push(
                 {
                     match_id: matchId,
                     player_id: homePlayer.player_id,
                     opponent_id: awayPlayer.player_id,
                     nine_played: ninePlayed,
+                    tee_id: teeId,
+                    player_hcp: homePlayerHandicap,
+                    opponent_hcp: awayPlayerHandicap,
                 },
                 {
                     match_id: matchId,
                     player_id: awayPlayer.player_id,
                     opponent_id: homePlayer.player_id,
                     nine_played: ninePlayed,
+                    tee_id: teeId,
+                    player_hcp: awayPlayerHandicap,
+                    opponent_hcp: homePlayerHandicap,
                 }
             );
         }

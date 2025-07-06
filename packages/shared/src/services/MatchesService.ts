@@ -86,6 +86,8 @@ export class MatchesService {
   }
 
   public async getPlayerMatches(matchId: string): Promise<PlayerMatchView[]> {
+    console.log(`Fetching player matches for match ID: ${matchId}`);
+    
     const { data, error } = await this.supabase
       .from('player_matches_extended')
       .select('*')
@@ -95,6 +97,15 @@ export class MatchesService {
       console.error('Error fetching player matches for match:', error);
       return [];
     }
+    
+    console.log('Raw player matches data from database:', data);
+    if (data && data.length > 0) {
+      console.log('First player match fields:', Object.keys(data[0]));
+      console.log('First player match player_handicap:', data[0].player_handicap);
+      console.log('First player match handicap:', data[0].handicap);
+      console.log('First player match player_index:', data[0].player_index);
+    }
+    
     return (data as PlayerMatchView[]) || [];
   }
 

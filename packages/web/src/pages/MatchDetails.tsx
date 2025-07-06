@@ -1,5 +1,6 @@
 // In MatchDetails.tsx
 import React from 'react';
+import { useAuth } from '../hooks/useAuth';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   PlayerMatchView,
@@ -26,6 +27,8 @@ import {
 import { ArrowBack, PlayArrow, Scoreboard } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { useMatchDetails } from '../hooks/MatchDetailsHook';
+// Import the calculateNineHoleHandicap function which only requires player index and course slope
+import { calculateNineHoleHandicap } from '@saps-golf/shared';
 
 // Use PlayerMatchView for type safety
 type PlayerMatch = PlayerMatchView;
@@ -43,36 +46,69 @@ interface HeadToHeadTableProps {
   playerMatches: PlayerMatch[];
   opponentMatches: PlayerMatch[];
   isCompleted: boolean;
+  highlightPlayerId?: string;
+  match?: MatchDetails;
 }
 
 const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   playerMatches,
   opponentMatches,
   isCompleted,
+  highlightPlayerId,
+  match,
 }) => {
+  console.log('HeadToHeadTable playerMatches:', playerMatches);
+  console.log('HeadToHeadTable opponentMatches:', opponentMatches);
   const playerPairs = playerMatches.map((playerMatch) => {
+    console.log('Processing player match:', playerMatch);
+    console.log('Available fields in playerMatch:', Object.keys(playerMatch));
+    console.log('playerMatch.handicap value:', playerMatch.handicap);
+    console.log('playerMatch.player_index value:', playerMatch.player_index);
+    
     const opponentMatch = opponentMatches.find((opp) => opp.position === playerMatch.position);
+    if (opponentMatch) {
+      console.log('Matching opponent match:', opponentMatch);
+      console.log('Available fields in opponentMatch:', Object.keys(opponentMatch));
+      console.log('opponentMatch.handicap value:', opponentMatch.handicap);
+      console.log('opponentMatch.player_index value:', opponentMatch.player_index);
+    }
+
+    // Calculate the proper 9-hole handicap using the player index
+    // Use standard slope of 113 if no course data available
+    const playerHandicap = calculateNineHoleHandicap(
+      playerMatch.player_index || 0, 
+      113 // Using standard slope rating as we don't have course-specific data available
+    );
 
     const playerData: PlayerData = {
       id: playerMatch.player_id,
       name: playerMatch.player_name || 'Unknown Player',
-      hcp: playerMatch.player_index || 0,
-      grossScore: isCompleted ? playerMatch.gross_score?.toString() ?? 'N/A' : '-',
+      hcp: playerHandicap,
+      grossScore: playerMatch.gross_score?.toString() ?? '-',
       position: playerMatch.position || 0,
-      points: isCompleted ? playerMatch.points ?? 0 : 0,
+      points: playerMatch.points ?? 0,
     };
+
+    // Calculate proper 9-hole handicap for the opponent using the player index
+    const opponentHandicap = opponentMatch ? calculateNineHoleHandicap(
+      opponentMatch.player_index || 0,
+      113 // Using standard slope rating as we don't have course-specific data available
+    ) : 0;
 
     const opponentData: PlayerData = opponentMatch
       ? {
           id: opponentMatch.player_id,
           name: opponentMatch.player_name || 'Unknown Player',
-          hcp: opponentMatch.player_index || 0,
-          grossScore: isCompleted ? opponentMatch.gross_score?.toString() ?? 'N/A' : '-',
+          hcp: opponentHandicap,
+          grossScore: opponentMatch.gross_score?.toString() ?? '-',
           position: opponentMatch.position || 0,
-          points: isCompleted ? opponentMatch.points ?? 0 : 0,
+          points: opponentMatch.points ?? 0,
         }
       : { name: 'TBD', hcp: 0, grossScore: '-', position: playerMatch.position || 0, points: 0 };
 
+    console.log('Created playerData:', playerData);
+    console.log('Created opponentData:', opponentData);
+    
     return { player: playerData, opponent: opponentData };
   });
 
@@ -84,107 +120,208 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
     <TableContainer component={Paper}>
       <Table size="small">
         <TableHead>
-          <TableRow>
-            <TableCell>Home Player</TableCell>
-            <TableCell align="right">HCP</TableCell>
-            {isCompleted && <TableCell align="right">Score</TableCell>}
-            {isCompleted && <TableCell align="right">Points</TableCell>}
-            <TableCell align="center">Pos</TableCell>
-            {isCompleted && <TableCell align="right">Points</TableCell>}
-            {isCompleted && <TableCell align="right">Score</TableCell>}
-            <TableCell align="right">HCP</TableCell>
-            <TableCell>Away Player</TableCell>
+          <TableRow sx={{ backgroundColor: 'rgba(0, 0, 0, 0.04)' }}>
+            <TableCell>
+              <Typography fontWeight="medium">Home Player</Typography>
+            </TableCell>
+            <TableCell align="right">
+              <Typography variant="body2">HCP</Typography>
+            </TableCell>
+            <TableCell align="right">
+              <Typography variant="body2">Score</Typography>
+            </TableCell>
+            <TableCell align="right">
+              <Typography fontWeight="medium">Points</Typography>
+            </TableCell>
+            <TableCell align="center">
+              <Typography variant="body2" color="textSecondary">Pos</Typography>
+            </TableCell>
+            <TableCell align="right">
+              <Typography fontWeight="medium">Points</Typography>
+            </TableCell>
+            <TableCell align="right">
+              <Typography variant="body2">Score</Typography>
+            </TableCell>
+            <TableCell align="right">
+              <Typography variant="body2">HCP</Typography>
+            </TableCell>
+            <TableCell>
+              <Typography fontWeight="medium">Away Player</Typography>
+            </TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
-          {sortedPairs.map((pair, index) => (
-            <TableRow key={index} hover>
-              <TableCell>{pair.player.name}</TableCell>
+          {sortedPairs.map((pair, index) => {
+            // Check if this row contains the current player
+            const isCurrentPlayerRow = highlightPlayerId && (pair.player.id === highlightPlayerId || pair.opponent.id === highlightPlayerId);
+            
+            return (
+            <TableRow 
+              key={index} 
+              hover
+              sx={isCurrentPlayerRow ? { backgroundColor: 'rgba(66, 165, 245, 0.15)' } : undefined}
+            >
+              <TableCell>
+                {pair.player.id === highlightPlayerId ? 
+                  <Typography fontWeight="bold">{pair.player.name}</Typography> : 
+                  pair.player.name
+                }
+              </TableCell>
               <TableCell align="right">{pair.player.hcp}</TableCell>
-              {isCompleted && <TableCell align="right">{pair.player.grossScore}</TableCell>}
-              {isCompleted && (
-                <TableCell align="right">
-                  <Typography fontWeight="bold">{pair.player.points}</Typography>
-                </TableCell>
-              )}
+              <TableCell align="right">
+                <Typography variant="body2" color={pair.player.grossScore !== '-' ? "text.primary" : "text.secondary"}>
+                  {pair.player.grossScore}
+                </Typography>
+              </TableCell>
+              <TableCell align="right">
+                <Typography 
+                  fontWeight={pair.player.points > 0 ? "bold" : "normal"}
+                  color={pair.player.points > 0 ? "primary" : "text.secondary"}
+                >
+                  {pair.player.points}
+                </Typography>
+              </TableCell>
               <TableCell align="center">
                 <Typography variant="body2" color="textSecondary">
                   {pair.player.position}
                 </Typography>
               </TableCell>
-              {isCompleted && (
-                <TableCell align="right">
-                  <Typography fontWeight="bold">{pair.opponent.points}</Typography>
-                </TableCell>
-              )}
-              {isCompleted && <TableCell align="right">{pair.opponent.grossScore}</TableCell>}
+              <TableCell align="right">
+                <Typography 
+                  fontWeight={pair.opponent.points > 0 ? "bold" : "normal"}
+                  color={pair.opponent.points > 0 ? "primary" : "text.secondary"}
+                >
+                  {pair.opponent.points}
+                </Typography>
+              </TableCell>
+              <TableCell align="right">
+                <Typography variant="body2" color={pair.opponent.grossScore !== '-' ? "text.primary" : "text.secondary"}>
+                  {pair.opponent.grossScore}
+                </Typography>
+              </TableCell>
               <TableCell align="right">{pair.opponent.hcp}</TableCell>
-              <TableCell>{pair.opponent.name}</TableCell>
+              <TableCell>
+                {pair.opponent.id === highlightPlayerId ? 
+                  <Typography fontWeight="bold">{pair.opponent.name}</Typography> : 
+                  pair.opponent.name
+                }
+              </TableCell>
             </TableRow>
-          ))}
-          {isCompleted && (
-            <TableRow sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
-              <TableCell colSpan={isCompleted ? 3 : 1} align="right">
-                <Typography fontWeight="bold">Total:</Typography>
-              </TableCell>
-              <TableCell align="right">
-                <Typography fontWeight="bold">{totalHomePoints}</Typography>
-              </TableCell>
-              <TableCell />
-              <TableCell align="right">
-                <Typography fontWeight="bold">{totalAwayPoints}</Typography>
-              </TableCell>
-              <TableCell colSpan={isCompleted ? 3 : 1} />
-            </TableRow>
-          )}
+          );
+          })}
+          <TableRow sx={{ '&:last-child td, &:last-child th': { border: 0 }, backgroundColor: 'rgba(0, 0, 0, 0.04)' }}>
+            <TableCell />
+            <TableCell />
+            <TableCell align="right">
+              <Typography fontWeight="bold">Total:</Typography>
+            </TableCell>
+            <TableCell align="right">
+              <Typography fontWeight="bold" color="primary">{totalHomePoints}</Typography>
+            </TableCell>
+            <TableCell />
+            <TableCell align="right">
+              <Typography fontWeight="bold" color="primary">{totalAwayPoints}</Typography>
+            </TableCell>
+            <TableCell />
+            <TableCell />
+            <TableCell />
+          </TableRow>
         </TableBody>
       </Table>
     </TableContainer>
   );
 };
 
-const MatchHeader: React.FC<{ match: MatchDetails }> = ({ match }) => (
-  <Card elevation={3} sx={{ mb: 4 }}>
-    <CardContent>
-      <Grid container justifyContent="space-between" alignItems="center">
-        <Grid item>
-          <Typography variant="h5">{match.home_team_name}</Typography>
+const MatchHeader: React.FC<{ match: MatchDetails }> = ({ match }) => {
+  const isMatchLive = match.status === MatchStatus.InProgress;
+  const matchDate = new Date(match.date);
+  
+  return (
+    <Card elevation={3} sx={{ mb: 2 }}>
+      <CardContent sx={{ pb: 2 }}>
+        {/* Team names with vs */}
+        <Grid container justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+          <Grid item xs={5}>
+            <Typography variant="h5" align="right" fontWeight="bold">{match.home_team_name}</Typography>
+          </Grid>
+          <Grid item xs={2}>
+            <Box display="flex" justifyContent="center" alignItems="center">
+              <Typography variant="h5" color="text.secondary" fontWeight="bold">vs</Typography>
+            </Box>
+          </Grid>
+          <Grid item xs={5}>
+            <Typography variant="h5" align="left" fontWeight="bold">{match.away_team_name}</Typography>
+          </Grid>
         </Grid>
-        <Grid item>
-          <Typography variant="h5" color="text.secondary">vs</Typography>
-        </Grid>
-        <Grid item>
-          <Typography variant="h5">{match.away_team_name}</Typography>
-        </Grid>
-      </Grid>
-      <Divider sx={{ my: 2 }} />
-      <Typography variant="body1" color="text.secondary" align="center">
-        {format(new Date(match.date), 'EEEE, MMMM do, yyyy')} at {match.course_name}
-      </Typography>
-    </CardContent>
-  </Card>
-);
+        
+        {/* Status indicator */}
+        <Box display="flex" justifyContent="center" sx={{ mb: 1 }}>
+          <Typography 
+            variant="subtitle2" 
+            sx={{ 
+              bgcolor: isMatchLive ? 'success.main' : 'primary.main',
+              color: 'white',
+              py: 0.5,
+              px: 2,
+              borderRadius: 1,
+              display: 'inline-block'
+            }}
+          >
+            {match.status.toUpperCase().replace('_', ' ')}
+          </Typography>
+        </Box>
+        
+        <Divider sx={{ my: 1.5 }} />
+        
+        {/* Date and location */}
+        <Box>
+          <Typography variant="body1" color="text.secondary" align="center" gutterBottom>
+            {format(matchDate, 'EEEE, MMMM do, yyyy')} 
+          </Typography>
+          <Typography variant="body1" fontWeight="medium" align="center">
+            {match.course_name}
+          </Typography>
+        </Box>
+      </CardContent>
+    </Card>
+  );
+}
 
 const MatchControls: React.FC<{ match: MatchDetails; onStartMatch: () => void }> = ({ match, onStartMatch }) => {
   const navigate = useNavigate();
+  
+  // Only show controls for scheduled or in-progress matches
+  const showControls = match.status === MatchStatus.Scheduled || match.status === MatchStatus.InProgress;
+  
+  if (!showControls) return null;
+  
   return (
-    <Box sx={{ mb: 4, display: 'flex', justifyContent: 'center', gap: 2 }}>
-      {match.status === MatchStatus.Scheduled && (
-        <Button variant="contained" color="primary" startIcon={<PlayArrow />} onClick={onStartMatch}>
-          Start Match
-        </Button>
-      )}
-      {match.status === MatchStatus.InProgress && (
-        <Button
-          variant="contained"
-          color="secondary"
-          startIcon={<Scoreboard />}
-          onClick={() => navigate(`/scorecard/${match.id}`)}
-        >
-          View Scorecard
-        </Button>
-      )}
-    </Box>
+    <Card elevation={1} sx={{ mb: 4 }}>
+      <CardContent sx={{ display: 'flex', justifyContent: 'center', gap: 2, py: 2 }}>
+        {match.status === MatchStatus.Scheduled && (
+          <Button 
+            variant="contained" 
+            color="primary" 
+            startIcon={<PlayArrow />} 
+            onClick={onStartMatch}
+            size="large"
+          >
+            Start Match
+          </Button>
+        )}
+        {match.status === MatchStatus.InProgress && (
+          <Button
+            variant="contained"
+            color="secondary"
+            startIcon={<Scoreboard />}
+            onClick={() => navigate(`/scorecard/${match.id}`)}
+            size="large"
+          >
+            View Scorecard
+          </Button>
+        )}
+      </CardContent>
+    </Card>
   );
 };
 
@@ -192,6 +329,7 @@ const MatchDetailsPage: React.FC = () => {
   const { id: matchId = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { match, homePlayerMatches, awayPlayerMatches, loading, error, updateMatchStatus } = useMatchDetails(matchId);
+  const { player } = useAuth(); // Get the current logged-in player
 
   const handleStartMatch = async () => {
     await updateMatchStatus(MatchStatus.InProgress);
@@ -231,15 +369,29 @@ const MatchDetailsPage: React.FC = () => {
       </Button>
 
       <MatchHeader match={match} />
+      
+      {/* Player Matchups Table moved directly below match header */}
+      <Box sx={{ mt: 2, mb: 4 }}>
+        <Card variant="outlined" sx={{ mb: 1, backgroundColor: 'primary.light', py: 0.5 }}>
+          <Typography 
+            variant="subtitle1" 
+            fontWeight="medium" 
+            align="center" 
+            color="primary.contrastText"
+          >
+            {tableTitle}
+          </Typography>
+        </Card>
+        <HeadToHeadTable
+          playerMatches={homePlayerMatches}
+          opponentMatches={awayPlayerMatches}
+          isCompleted={isCompleted}
+          highlightPlayerId={player?.id}
+          match={match}
+        />
+      </Box>
 
       <MatchControls match={match} onStartMatch={handleStartMatch} />
-
-      <Typography variant="h6" gutterBottom align="center">{tableTitle}</Typography>
-      <HeadToHeadTable
-        playerMatches={homePlayerMatches}
-        opponentMatches={awayPlayerMatches}
-        isCompleted={isCompleted}
-      />
     </Box>
   );
 };
