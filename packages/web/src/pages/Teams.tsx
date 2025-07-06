@@ -1,5 +1,5 @@
 // Teams.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   Box, 
   Typography, 
@@ -12,57 +12,31 @@ import {
   Paper, 
   TextField,
   InputAdornment,
-  CircularProgress
+  CircularProgress,
+  Grid
 } from '@mui/material';
 import { useAuth } from '../contexts/AuthContext';
-import { TeamWithPlayers, TeamService} from '@saps-golf/shared';
-import { useSupabase } from '../contexts/SupabaseContext';
+import { useTeams, DisplayTeam } from '../hooks/useTeams';
 import SearchIcon from '@mui/icons-material/Search';
 
 const Teams: React.FC = () => {
   const { user } = useAuth();
-  const supabase = useSupabase();
   const [activeTab, setActiveTab] = useState(0);
-  const [myTeam, setMyTeam] = useState<TeamWithPlayers | null>(null);
-  const [allTeams, setAllTeams] = useState<TeamWithPlayers[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [loading, setLoading] = useState(true);
-  const teamService = new TeamService(supabase);
+  const { teams: allTeams, loading, error } = useTeams();
 
-  useEffect(() => {
-    const fetchData = async () => {
-      if (!user?.id) return;
-      
-      try {
-        setLoading(true);
-        
-        // Fetch user's team
-        const userTeam = await teamService.getTeamWithPlayers(user.id);
-        setMyTeam(userTeam);
-        
-        // Fetch all teams
-        const teams = await teamService.getAllTeams();
-        const teamsWithPlayers = await Promise.all(
-          teams.map(team => teamService.getTeamWithPlayers(team.id))
-        );
+  const myTeam = useMemo(() => {
+    if (!user?.id || !allTeams) return null;
+    return allTeams.find(team => 
+        team.team_players.some(player => player.player_id === user.id)
+    ) || null;
+  }, [allTeams, user?.id]);
 
-        setAllTeams(teamsWithPlayers.filter(team => team !== null) as TeamWithPlayers[]);
-        
-      } catch (error) {
-        console.error('Error fetching team data:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, [user?.id]);
-
-  const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
+  const handleTabChange = (_: React.SyntheticEvent, newValue: number) => {
     setActiveTab(newValue);
   };
 
-  const filteredTeams = allTeams.filter(team => 
+  const filteredTeams = allTeams.filter((team: DisplayTeam) => 
     team.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     team?.team_players?.some(tp => 
       tp.player_name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -73,6 +47,14 @@ const Teams: React.FC = () => {
     return (
       <Box display="flex" justifyContent="center" p={4}>
         <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (error) {
+    return (
+      <Box p={3}>
+        <Typography color="error">Error loading teams: {error.message}</Typography>
       </Box>
     );
   }
@@ -100,19 +82,19 @@ const Teams: React.FC = () => {
           {myTeam ? (
             <>
               <Typography variant="h5" gutterBottom>
-                {myTeam.name}
+                {myTeam?.name}
               </Typography>
-              <List>
+              <Grid container spacing={2}>
                 {myTeam?.team_players?.sort((a, b) => a.position - b.position)?.map((member) => (
-                    <ListItem key={member.id}>
-                      <Avatar sx={{ mr: 2 }}>{member.position}</Avatar>
-                      <ListItemText
-                        primary={member.player_name}
-                        secondary={`Position: ${member.position} | Index: ${member.player_index}`}
-                      />
-                    </ListItem>
-                  ))}
-              </List>
+                  <ListItem key={member.id}>
+                    <Avatar sx={{ mr: 2 }}>{member.position}</Avatar>
+                    <ListItemText
+                      primary={member.player_name}
+                      secondary={`Position: ${member.position} | Index: ${member.player_index}`}
+                    />
+                  </ListItem>
+                ))}
+              </Grid>
             </>
           ) : (
             <Typography>No team assigned</Typography>

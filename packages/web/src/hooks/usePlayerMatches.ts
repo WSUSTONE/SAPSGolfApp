@@ -1,61 +1,47 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
-  UpcomingMatch,
-  CompletedMatch,
+  PlayerMatchExtended,
   ServiceFactory,
 } from '@saps-golf/shared';
 import { useSupabase } from '../contexts/SupabaseContext';
 
 /**
- * Hook to fetch all matches (upcoming and completed) for a given player.
+ * Hook to fetch all matches (upcoming and completed) for a given player using the optimized service.
  * @param playerId - The ID of the player whose matches to fetch.
  * @returns Object containing upcoming matches, completed matches, loading state, and any errors.
  */
 export function usePlayerMatches(playerId?: string) {
   const supabase = useSupabase();
-  
-  // Services are memoized to prevent re-creation on every render.
-  const { matchesService, playerRepository } = useMemo(() => {
+  console.log(`[usePlayerMatches] Hook rendered with playerId: ${playerId}`);
+
+  const matchesService = useMemo(() => {
     const factory = new ServiceFactory(supabase);
-    return {
-      matchesService: factory.getMatchesService(),
-      playerRepository: factory.getPlayerRepository(),
-    };
+    return factory.getMatchesService();
   }, [supabase]);
 
-  const [upcomingMatches, setUpcomingMatches] = useState<UpcomingMatch[]>([]);
-  const [completedMatches, setCompletedMatches] = useState<CompletedMatch[]>([]);
+  const [matches, setMatches] = useState<PlayerMatchExtended[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
+    console.log(`[usePlayerMatches] useEffect triggered with playerId: ${playerId}`);
     const fetchMatches = async () => {
       if (!playerId) {
+        console.log('[usePlayerMatches] No playerId, skipping fetch.');
         setLoading(false);
         return;
       }
 
       try {
+        console.log(`[usePlayerMatches] Fetching matches for playerId: ${playerId}`);
         setLoading(true);
         setError(null);
-        console.log(`[usePlayerMatches] Fetching matches for player ID: ${playerId}`);
 
-        // First, get the player's team ID, as it's needed for upcoming matches.
-        const player = await playerRepository.getPlayerById(playerId);
-        if (!player || !player.team_id) {
-          throw new Error('Could not find player or team for the current user.');
-        }
-        const teamId = player.team_id;
+        // Fetch all matches using the optimized service method
+        const allMatches = await matchesService.getPlayerMatchesByPlayerId(playerId);
+        console.log('[usePlayerMatches] Fetched matches data:', allMatches);
+        setMatches(allMatches);
 
-        // Fetch upcoming and completed matches in parallel for efficiency.
-        const [upcoming, completed] = await Promise.all([
-          matchesService.getUpcomingMatchesForTeam(teamId),
-          matchesService.getPlayerCompletedMatches(playerId),
-        ]);
-
-        setUpcomingMatches(upcoming);
-        setCompletedMatches(completed);
-        console.log(`[usePlayerMatches] Fetched matches for player ID: ${playerId}`);
       } catch (err) {
         console.error('Error fetching player matches:', err);
         setError(err instanceof Error ? err : new Error('Failed to fetch matches'));
@@ -65,7 +51,7 @@ export function usePlayerMatches(playerId?: string) {
     };
 
     fetchMatches();
-  }, [playerId, matchesService, playerRepository]);
+  }, [playerId, matchesService]);
 
-  return { upcomingMatches, completedMatches, loading, error };
+  return { matches, loading, error };
 }

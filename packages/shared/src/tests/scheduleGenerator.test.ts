@@ -1,7 +1,6 @@
 import { Team } from '../types/team';
 import { MatchStatus, TeamMatchDetails, UpcomingMatch, TeamMatch } from '../types/match';
 import { Course } from '../types/course';
-import { Scheduling } from '../services/admin/scheduling';
 import { AdminService } from '../services/adminService';
 import { NinePlayed } from '../types/enums';
 

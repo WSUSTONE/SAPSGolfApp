@@ -1,3 +1,5 @@
+export type { Database } from '../supabase';
+
 // Core types
 export type { Player } from './player';
 
@@ -16,6 +18,7 @@ export * from './leaderboard';
 // Tournament and course types
 export * from './tournament';
 export * from './course';
+export * from './enums';
 
 // API response types
 export interface ApiResponse<T> {

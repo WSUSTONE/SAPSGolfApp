@@ -1,6 +1,9 @@
-// src/utils/matchTransformers.ts
-import {NinePlayed, UpcomingMatch, CompletedMatch, MatchStatus } from '@saps-golf/shared';
+// src/components/match/matchTransformers.ts
+import { PlayerMatchExtended, NinePlayed, MatchStatus } from '@saps-golf/shared';
 
+/**
+ * Defines the shape of a match object after transformation, suitable for UI components.
+ */
 export interface TransformedMatch {
   id: string;
   match_id: string;
@@ -19,67 +22,44 @@ export interface TransformedMatch {
   nine_played: NinePlayed;
 }
 
-export const transformUpcomingMatch = (
-  match: UpcomingMatch, 
-  currentPlayerId: string
+/**
+ * Transforms a single PlayerMatchExtended object into a TransformedMatch object.
+ * The PlayerMatchExtended view is already from the player's perspective, so no field swapping is needed.
+ * @param match - The match data from the optimized view.
+ * @returns A match object formatted for the UI.
+ */
+export const transformPlayerMatchExtended = (
+  match: PlayerMatchExtended
 ): TransformedMatch => {
-  const isHomeTeam = match.player_id === currentPlayerId;
-  
   return {
     id: match.id,
     match_id: match.match_id,
-    player_name: (isHomeTeam ? match.player_name : match.opponent_name) || 'Unknown Player',
-    opponent_name: (isHomeTeam ? match.opponent_name : match.player_name) || 'Unknown Opponent',
-    course_name: match.course_name || 'Unknown Course',
+    player_name: match.player_name || 'N/A',
+    opponent_name: match.opponent_name || 'N/A',
+    course_name: match.course_name || 'TBD',
     date: match.date,
     tee_time: match.tee_time || '',
     status: match.status,
-    player_points: 0,
-    opponent_points: 0,
-    player_gross_score: 0,
-    opponent_gross_score: 0,
-    player_net_score: 0,
-    opponent_net_score: 0,
-    nine_played: match.nine_played || NinePlayed.Front // Default to 'front' if not specified
+    player_points: match.points || 0,
+    opponent_points: match.opponent_points || 0,
+    player_gross_score: match.gross_score || 0,
+    opponent_gross_score: match.opponent_gross_score || 0,
+    player_net_score: match.net_score || 0,
+    opponent_net_score: match.opponent_net_score || 0,
+    nine_played: match.nine_played || NinePlayed.Front,
   };
 };
 
-export const transformCompletedMatch = (
-  match: CompletedMatch,
-  currentPlayerId: string
-): TransformedMatch => {
-  const isHomeTeam = match.player_id === currentPlayerId;
-  const playerPoints = isHomeTeam ? match.player_points : match.opponent_points;
-  const opponentPoints = isHomeTeam ? match.opponent_points : match.player_points;
-
-  return {
-    id: match.id,
-    match_id: match.match_id,
-    player_name: (isHomeTeam ? match.player_name : match.opponent_name) || 'Unknown Player',
-    opponent_name: (isHomeTeam ? match.opponent_name : match.player_name) || 'Unknown Opponent',
-    course_name: match.course_name || 'Unknown Course',
-    date: match.date,
-    tee_time: match.tee_time || '',
-    status: match.status,
-    player_points: playerPoints,
-    opponent_points: opponentPoints,
-    player_gross_score: match.player_gross_score,
-    opponent_gross_score: match.opponent_gross_score,
-    player_net_score: match.player_net_score,
-    opponent_net_score: match.opponent_net_score,
-    nine_played: match.nine_played || NinePlayed.Front // Default to 'front' if not specified
-  };
-};
-
-// Helper function to transform an array of matches
-export const transformMatchList = <T extends UpcomingMatch | CompletedMatch>(
-  matches: T[],
-  currentPlayerId: string,
-  isCompleted: boolean
+/**
+ * Transforms a list of PlayerMatchExtended objects into a list of TransformedMatch objects.
+ * @param matches - An array of matches from the optimized view.
+ * @returns An array of match objects formatted for the UI.
+ */
+export const transformMatchList = (
+  matches: PlayerMatchExtended[],
 ): TransformedMatch[] => {
-  return matches.map(match => 
-    isCompleted 
-      ? transformCompletedMatch(match as CompletedMatch, currentPlayerId)
-      : transformUpcomingMatch(match as UpcomingMatch, currentPlayerId)
-  );
+  if (!matches) {
+    return [];
+  }
+  return matches.map(transformPlayerMatchExtended);
 };

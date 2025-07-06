@@ -1,8 +1,9 @@
 // In Matches.tsx
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { MatchStatus } from '@saps-golf/shared';
 import { usePlayerMatches } from '../hooks/usePlayerMatches';
 import { useAuth } from '../contexts/AuthContext';
-import { useNavigate } from 'react-router-dom';
+
 import { 
   Box,
   CircularProgress,
@@ -20,7 +21,7 @@ import MatchCard from '../components/MatchCard';
 
 const Matches: React.FC = () => {
   const { user } = useAuth();
-  const navigate = useNavigate(); 
+   
  
  
   // Tab state
@@ -31,19 +32,29 @@ const Matches: React.FC = () => {
   const { 
     loading: isLoading, 
     error,
-    upcomingMatches = [],
-    completedMatches = []
+    matches = []
   } = usePlayerMatches(user?.id);
+
+  // Filter matches into upcoming and completed lists
+  const upcomingMatches = useMemo(() => 
+    matches.filter(m => m.status === MatchStatus.Scheduled || m.status === MatchStatus.InProgress || m.status === MatchStatus.Upcoming),
+    [matches]
+  );
+
+  const completedMatches = useMemo(() => 
+    matches.filter(m => m.status === MatchStatus.Completed),
+    [matches]
+  );
 
   // Transform the matches data with proper typing
   const transformedUpcomingMatches = useMemo(() => 
-    transformMatchList(upcomingMatches, user?.id || '', false) as TransformedMatch[], 
-    [upcomingMatches, user?.id]
+    transformMatchList(upcomingMatches), 
+    [upcomingMatches]
   );
 
   const transformedCompletedMatches = useMemo(() => 
-    transformMatchList(completedMatches, user?.id || '', true) as TransformedMatch[], 
-    [completedMatches, user?.id]
+    transformMatchList(completedMatches), 
+    [completedMatches]
   );
 
   // Memoize the filter function to prevent recreation on every render
@@ -89,9 +100,7 @@ const Matches: React.FC = () => {
     setSearchQuery(event.target.value.toLowerCase());
   };
 
-  const navigateToMatchDetails = (matchId: string) => {
-    navigate(`/matchDetails/${matchId}`);
-  };
+
 
 
 
@@ -154,7 +163,6 @@ const Matches: React.FC = () => {
               <Grid item xs={12} key={match.id}>
                 <MatchCard 
                   match={match}
-                  onClick={() => navigateToMatchDetails(match.id)} 
                 />
               </Grid>
             ))}
@@ -171,7 +179,6 @@ const Matches: React.FC = () => {
               <Grid item xs={12} key={match.id}>
                 <MatchCard 
                   match={match}
-                  onClick={() => navigateToMatchDetails(match.id)} 
                 />
               </Grid>
             ))}

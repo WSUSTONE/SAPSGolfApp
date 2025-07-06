@@ -71,7 +71,8 @@ export class ServiceFactory {
    */
   getTeamService(): TeamService {
     if (!this.teamServiceInstance) {
-      this.teamServiceInstance = new TeamService(this.supabase, this);
+      const teamRepo = this.getTeamRepository();
+      this.teamServiceInstance = new TeamService(this.supabase, teamRepo);
     }
     return this.teamServiceInstance;
   }
@@ -115,6 +116,7 @@ export class ServiceFactory {
    */
   getMatchesService(): MatchesService {
     if (!this.matchesServiceInstance) {
+      const playerRepo = this.getPlayerRepository();
       this.matchesServiceInstance = new MatchesService(this.supabase, this);
     }
     return this.matchesServiceInstance;
@@ -129,6 +131,7 @@ export class ServiceFactory {
     }
     return this.leaderboardServiceInstance;
   }
+  
 
   // Public repository getters
   getPlayerRepository(): PlayerRepository {

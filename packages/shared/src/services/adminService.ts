@@ -65,7 +65,7 @@ import {
 } from '../types/tournament';
 import type { Player, Team, Season, Course, PlayerMatch, TeamMatch, BaseMatch, UpcomingMatch } from '../types';
 export type { Player, Team, Season, Course, PlayerMatch, TeamMatch, BaseMatch } from '../types'; // Re-export for consumers
-import { Scheduling } from './admin/scheduling';
+import { SchedulingService } from './admin/scheduling';
 import { AdminOperationResult } from '../types/admin';
 import { SeasonService } from './admin/season';
 import { TeamPlayerInput, TeamService } from './admin/teams';
@@ -85,7 +85,7 @@ export type TeamOrBye = Team | { id: string; name: string };
 
 export class AdminService {
   private supabase: SupabaseClient<Database>;
-  private scheduling: Scheduling;
+  private scheduling: SchedulingService;
   private seasonService: SeasonService;
   private teamService: TeamService;
   private matchService: MatchService;
@@ -94,7 +94,7 @@ export class AdminService {
 
   constructor(supabaseClient: SupabaseClient<Database>) {
     this.supabase = supabaseClient;
-    this.scheduling = new Scheduling(this.supabase);
+    this.scheduling = new SchedulingService(this.supabase);
     this.seasonService = new SeasonService(this.supabase);
     this.teamService = new TeamService(this.supabase);
     this.matchService = new MatchService(this.supabase);
@@ -596,7 +596,7 @@ async cleanupOrphanedPlayers() {
    * @returns Array of match objects ready to be inserted into the database
    */
   
-  async createTeamMatchesFromSchedule(season: { id: string; start_date: string }, teams: Team[]): Promise<UpcomingMatch[]> {
+  async createTeamMatchesFromSchedule(season: { id: string; start_date: string }, teams: Team[]): Promise<void> {
     return this.scheduling.createTeamMatchesFromSchedule(season, teams);
   }
 /*
@@ -606,9 +606,9 @@ async cleanupOrphanedPlayers() {
    * @returns Array of match objects ready to be inserted into the database
    */
   
-async createPlayerMatchesFromSchedule(weekNumber: number): Promise<BaseMatch[]> {
-  return this.scheduling.createPlayerMatchesForDate(weekNumber);
-}
+// async createPlayerMatchesFromSchedule(weekNumber: number): Promise<BaseMatch[]> {
+//   return this.scheduling.createPlayerMatchesForDate(weekNumber);
+// }
 
   /**
    * Generates a full round-robin schedule for a season, creates team matches, and saves them.
@@ -636,9 +636,12 @@ async createPlayerMatchesFromSchedule(weekNumber: number): Promise<BaseMatch[]> 
    * @returns Array of created match objects
    */
   async generateAndSaveSchedule(season: { id: string, start_date: string }, teams: Team[]): Promise<TeamMatch[]> {
-    const matches = await this.createTeamMatchesFromSchedule(season, teams);
-    await this.matchService.saveMatchesToDatabase(matches);
-    return matches;
+    await this.createTeamMatchesFromSchedule(season, teams);
+    const result = await this.getMatchesBySeason(season.id);
+    if (result.success && result.data) {
+      return result.data;
+    }
+    return [];
   }
 
   /**

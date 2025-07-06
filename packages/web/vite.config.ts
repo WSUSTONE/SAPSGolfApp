@@ -1,42 +1,39 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { visualizer } from 'rollup-plugin-visualizer';
 import path from 'path';
 
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
-    react({
-      jsxImportSource: 'react',
-      babel: {
-        plugins: [
-          ['@babel/plugin-transform-react-jsx', { 
-            runtime: 'automatic',
-            importSource: 'react'
-          }]
-        ]
-      }
-    })
+    react(),
+    visualizer({
+      open: true,
+      gzipSize: true,
+      brotliSize: true,
+    }),
   ],
-  server: {
-    port: 5227,
-    open: true
-  },
-  preview: {
-    port: 4227
-  },
   resolve: {
     alias: [
       {
-        find: /^~(.+)/,
-        replacement: path.resolve(process.cwd(), 'node_modules/$1')
+        find: '@react-native-async-storage/async-storage',
+        replacement: path.resolve(__dirname, 'src/mocks/async-storage.ts'),
       },
       {
-        find: /^src\/(.*)/,
-        replacement: path.resolve(process.cwd(), 'src/$1')
+        find: /^~(.+)/,
+        replacement: path.join(process.cwd(), 'node_modules/$1'),
+      },
+      {
+        find: /^src(.+)/,
+        replacement: path.join(process.cwd(), 'src/$1'),
       },
       {
         find: 'date-fns',
-        replacement: 'date-fns/'
+        replacement: 'date-fns/esm'
+      },
+      {
+        find: '@mui/icons-material',
+        replacement: '@mui/icons-material/esm'
       },
       {
         find: '@saps-golf/shared',

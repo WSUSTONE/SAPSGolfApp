@@ -1,4 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
+import { SchedulerService } from '../schedulerService';
 import { Database } from '../../types/supabase';
 import { 
   calculateNineHoleHandicap,
@@ -16,9 +17,11 @@ import { NinePlayed } from '../../types/enums';
 
 export class PlayerMatchService {
   private supabase: SupabaseClient<Database>;
+  private schedulerService: SchedulerService;
 
   constructor(supabaseClient: SupabaseClient<Database>) {
     this.supabase = supabaseClient;
+    this.schedulerService = new SchedulerService(supabaseClient);
   }
 
   async _updatePlayerHcp(playerId: string, opponentId: string, teeId: string, matchId: string): Promise<TestDataOperationResult<void>> {
@@ -128,12 +131,16 @@ export class PlayerMatchService {
       weekNumber: number
     ): Promise<TestDataOperationResult<{ matchesProcessed: number; matchesWithErrors: number }>> {
       try {
-        // Determine which positions play front nine based on week number (odd/even)
-        // Odd weeks: positions 1-3 play front, 4-6 play back
-        // Even weeks: positions 4-6 play front, 1-3 play back
-        const frontNinePositions = weekNumber % 2 === 1 ? [1, 2, 3] : [4, 5, 6];
-        
-        // Get all matches for the specified season and week
+        // 1. Populate player matches for the entire week using the service
+        try {
+          await this.schedulerService.populateUpcomingWeekMatches(weekNumber);
+        } catch (populateError) {
+          console.error(`Error populating player matches for week ${weekNumber}:`, populateError);
+          const error = populateError instanceof Error ? populateError : new Error(String(populateError));
+          return createErrorResult(error, `Failed to populate player matches for week ${weekNumber}`);
+        }
+  
+        // 2. Get all matches for the specified season and week to update HCPs
         const { data: matches, error: matchesError } = await this.supabase
           .from('matches')
           .select('id')
@@ -149,70 +156,61 @@ export class PlayerMatchService {
         }
   
         let matchesWithErrors = 0;
-        
-        // Process each match
+  
+        // 3. Process each match to update handicaps
         for (const match of matches) {
           try {
-            const { error: populateError } = await this.supabase.rpc(
-              'populate_player_matches_for_week',
-              {
-                p_week_number: weekNumber
+            const { data: playerMatches, error: playerMatchesError } = await this.supabase
+              .from('player_matches')
+              .select('player_id, opponent_id, tee_id')
+              .eq('match_id', match.id);
+  
+            if (playerMatchesError) {
+              console.error(`Error getting player matches for match ${match.id}:`, playerMatchesError);
+              matchesWithErrors++;
+              continue;
+            }
+  
+            if (!playerMatches) continue;
+  
+            // Update HCP for each player in the match
+            for (const playerMatch of playerMatches) {
+              if (playerMatch.tee_id && playerMatch.player_id && playerMatch.opponent_id) {
+                await this._updatePlayerHcp(
+                  playerMatch.player_id,
+                  playerMatch.opponent_id,
+                  playerMatch.tee_id,
+                  match.id
+                );
+              } else {
+                console.warn(`Skipping HCP update for a player in match ${match.id} due to missing data.`);
               }
-            );
-            
-           // Instead of using match.player_id and match.opponent_id, we need to get player matches first
-    const { data: playerMatches, error: playerMatchesError } = await this.supabase
-    .from('player_matches')
-    .select('player_id, opponent_id, tee_id')
-    .eq('match_id', match.id);
-  
-  if (playerMatchesError) {
-    console.error(`Error getting player matches for match ${match.id}:`, playerMatchesError);
-    matchesWithErrors++;
-    continue;
-  }
-  
-  // Update HCP for each player in the match
-  for (const playerMatch of playerMatches) {
-    await this._updatePlayerHcp(
-      playerMatch.player_id, 
-      playerMatch.opponent_id, 
-      playerMatch.tee_id!, 
-      match.id
-    );
-  }
-  
-  if (populateError) {
-    console.error(`Error populating player matches for match ${match.id}:`, populateError);
-    matchesWithErrors++;
-  }
-} catch (error) {
-  console.error(`Error processing match ${match.id}:`, error);
-  matchesWithErrors++;
-}
+            }
+          } catch (error) {
+            console.error(`Error processing match ${match.id} for HCP update:`, error);
+            matchesWithErrors++;
+          }
         }
-        
+  
         const processedCount = matches.length - matchesWithErrors;
-        const message = `Successfully processed ${processedCount} matches. ${matchesWithErrors} matches had errors.`;
-        
-        //todo: go through each created match and udpate player and opponent hcp based on the tee_id for each player
-
+        const message = `Successfully processed ${processedCount} matches for HCP update. ${matchesWithErrors} matches had errors.`;
+  
         if (matchesWithErrors > 0) {
           return createErrorResult(
             new Error(`Failed to process ${matchesWithErrors} matches`),
             message
           );
         }
-        
+  
         return createSuccessResult(
           { matchesProcessed: processedCount, matchesWithErrors },
           message
         );
-        
+  
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred';
         console.error('Error populating player matches for week:', error);
-        
+  
         return createErrorResult(
           error instanceof Error ? error : new Error(errorMessage),
           `Failed to populate player matches: ${errorMessage}`

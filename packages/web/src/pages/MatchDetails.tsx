@@ -1,7 +1,11 @@
 // In MatchDetails.tsx
-import React, { useEffect } from 'react';
+import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { UpcomingMatch, CompletedMatch, InProgressMatch } from '@saps-golf/shared';
+import {
+  PlayerMatchView,
+  MatchStatus,
+  MatchDetails,
+} from '@saps-golf/shared';
 import {
   Box,
   Typography,
@@ -14,13 +18,17 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  Grid,
+  Card,
+  CardContent,
+  Divider,
 } from '@mui/material';
-import { ArrowBack } from '@mui/icons-material';
+import { ArrowBack, PlayArrow, Scoreboard } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { useMatchDetails } from '../hooks/MatchDetailsHook';
 
-// Combined type for any player match
-type PlayerMatch = UpcomingMatch | CompletedMatch | InProgressMatch;
+// Use PlayerMatchView for type safety
+type PlayerMatch = PlayerMatchView;
 
 interface PlayerData {
   id?: string;
@@ -34,131 +42,89 @@ interface PlayerData {
 interface HeadToHeadTableProps {
   playerMatches: PlayerMatch[];
   opponentMatches: PlayerMatch[];
-  homeTeamName?: string;
-  awayTeamName?: string;
-  matchDate?: string;
+  isCompleted: boolean;
 }
 
-// Head-to-Head Table Component
 const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   playerMatches,
   opponentMatches,
-  homeTeamName = 'Home Team',
-  awayTeamName = 'Away Team',
-  matchDate,
+  isCompleted,
 }) => {
-  // Helper function to safely get gross score
-  const getGrossScore = (m: PlayerMatch): string => {
-    return m.player_gross_score?.toString() ?? 'N/A';
-  };
-
-  // Helper function to safely get points
-  const getPoints = (m: PlayerMatch): number => {
-    return m.player_points ?? 0;
-  };
-
-  // Create pairs of players based on position
   const playerPairs = playerMatches.map((playerMatch) => {
-    const opponentMatch = opponentMatches.find(
-      (oppMatch) => oppMatch.position === playerMatch.position
-    );
+    const opponentMatch = opponentMatches.find((opp) => opp.position === playerMatch.position);
 
-    // Create player data
     const playerData: PlayerData = {
       id: playerMatch.player_id,
       name: playerMatch.player_name || 'Unknown Player',
-      hcp: playerMatch.player_hcp || 0,
-      grossScore: getGrossScore(playerMatch),
+      hcp: playerMatch.player_index || 0,
+      grossScore: isCompleted ? playerMatch.gross_score?.toString() ?? 'N/A' : '-',
       position: playerMatch.position || 0,
-      points: getPoints(playerMatch),
+      points: isCompleted ? playerMatch.points ?? 0 : 0,
     };
 
-    // Create opponent data
     const opponentData: PlayerData = opponentMatch
       ? {
           id: opponentMatch.player_id,
           name: opponentMatch.player_name || 'Unknown Player',
-          hcp: opponentMatch.player_hcp || 0,
-          grossScore: getGrossScore(opponentMatch),
+          hcp: opponentMatch.player_index || 0,
+          grossScore: isCompleted ? opponentMatch.gross_score?.toString() ?? 'N/A' : '-',
           position: opponentMatch.position || 0,
-          points: getPoints(opponentMatch),
+          points: isCompleted ? opponentMatch.points ?? 0 : 0,
         }
-      : {
-          name: 'TBD',
-          hcp: 0,
-          grossScore: 'N/A',
-          position: playerMatch.position || 0,
-          points: 0,
-        };
+      : { name: 'TBD', hcp: 0, grossScore: '-', position: playerMatch.position || 0, points: 0 };
 
     return { player: playerData, opponent: opponentData };
   });
 
-  // Sort pairs by position
-  const sortedPairs = [...playerPairs].sort(
-    (a, b) => (a.player.position || 0) - (b.player.position || 0)
-  );
-
-  const totalHomePoints = playerMatches.reduce((sum, m) => sum + getPoints(m), 0);
-  const totalAwayPoints = opponentMatches.reduce((sum, m) => sum + getPoints(m), 0);
+  const sortedPairs = [...playerPairs].sort((a, b) => a.player.position - b.player.position);
+  const totalHomePoints = playerMatches.reduce((sum, m) => sum + (isCompleted ? m.points ?? 0 : 0), 0);
+  const totalAwayPoints = opponentMatches.reduce((sum, m) => sum + (isCompleted ? m.points ?? 0 : 0), 0);
 
   return (
-    <Box>
-      <Box mb={2}>
-        <Typography variant="h6" align="center" gutterBottom>
-          {homeTeamName} vs {awayTeamName}
-        </Typography>
-        <Typography variant="body2" color="textSecondary" align="center" gutterBottom>
-          {matchDate ? format(new Date(matchDate), 'PPPP') : 'Date not specified'}
-        </Typography>
-      </Box>
-
-      <TableContainer component={Paper}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Home Player</TableCell>
-              <TableCell align="right">HCP</TableCell>
-              <TableCell align="right">Score</TableCell>
-              <TableCell align="right">Points</TableCell>
-              <TableCell align="center">Pos</TableCell>
-              <TableCell align="right">Points</TableCell>
-              <TableCell align="right">Score</TableCell>
-              <TableCell align="right">HCP</TableCell>
-              <TableCell>Away Player</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {sortedPairs.map((pair, index) => (
-              <TableRow key={index} hover>
-                {/* Home Player */}
-                <TableCell>{pair.player.name}</TableCell>
-                <TableCell align="right">{pair.player.hcp}</TableCell>
-                <TableCell align="right">{pair.player.grossScore}</TableCell>
+    <TableContainer component={Paper}>
+      <Table size="small">
+        <TableHead>
+          <TableRow>
+            <TableCell>Home Player</TableCell>
+            <TableCell align="right">HCP</TableCell>
+            {isCompleted && <TableCell align="right">Score</TableCell>}
+            {isCompleted && <TableCell align="right">Points</TableCell>}
+            <TableCell align="center">Pos</TableCell>
+            {isCompleted && <TableCell align="right">Points</TableCell>}
+            {isCompleted && <TableCell align="right">Score</TableCell>}
+            <TableCell align="right">HCP</TableCell>
+            <TableCell>Away Player</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {sortedPairs.map((pair, index) => (
+            <TableRow key={index} hover>
+              <TableCell>{pair.player.name}</TableCell>
+              <TableCell align="right">{pair.player.hcp}</TableCell>
+              {isCompleted && <TableCell align="right">{pair.player.grossScore}</TableCell>}
+              {isCompleted && (
                 <TableCell align="right">
                   <Typography fontWeight="bold">{pair.player.points}</Typography>
                 </TableCell>
-
-                {/* Position */}
-                <TableCell align="center">
-                  <Typography variant="body2" color="textSecondary">
-                    {pair.player.position || index + 1}
-                  </Typography>
-                </TableCell>
-
-                {/* Away Player */}
+              )}
+              <TableCell align="center">
+                <Typography variant="body2" color="textSecondary">
+                  {pair.player.position}
+                </Typography>
+              </TableCell>
+              {isCompleted && (
                 <TableCell align="right">
                   <Typography fontWeight="bold">{pair.opponent.points}</Typography>
                 </TableCell>
-                <TableCell align="right">{pair.opponent.grossScore}</TableCell>
-                <TableCell align="right">{pair.opponent.hcp}</TableCell>
-                <TableCell>{pair.opponent.name}</TableCell>
-              </TableRow>
-            ))}
-
-            {/* Totals Row */}
+              )}
+              {isCompleted && <TableCell align="right">{pair.opponent.grossScore}</TableCell>}
+              <TableCell align="right">{pair.opponent.hcp}</TableCell>
+              <TableCell>{pair.opponent.name}</TableCell>
+            </TableRow>
+          ))}
+          {isCompleted && (
             <TableRow sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
-              <TableCell colSpan={3} align="right">
+              <TableCell colSpan={isCompleted ? 3 : 1} align="right">
                 <Typography fontWeight="bold">Total:</Typography>
               </TableCell>
               <TableCell align="right">
@@ -168,11 +134,56 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
               <TableCell align="right">
                 <Typography fontWeight="bold">{totalAwayPoints}</Typography>
               </TableCell>
-              <TableCell colSpan={3} />
+              <TableCell colSpan={isCompleted ? 3 : 1} />
             </TableRow>
-          </TableBody>
-        </Table>
-      </TableContainer>
+          )}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+};
+
+const MatchHeader: React.FC<{ match: MatchDetails }> = ({ match }) => (
+  <Card elevation={3} sx={{ mb: 4 }}>
+    <CardContent>
+      <Grid container justifyContent="space-between" alignItems="center">
+        <Grid item>
+          <Typography variant="h5">{match.home_team_name}</Typography>
+        </Grid>
+        <Grid item>
+          <Typography variant="h5" color="text.secondary">vs</Typography>
+        </Grid>
+        <Grid item>
+          <Typography variant="h5">{match.away_team_name}</Typography>
+        </Grid>
+      </Grid>
+      <Divider sx={{ my: 2 }} />
+      <Typography variant="body1" color="text.secondary" align="center">
+        {format(new Date(match.date), 'EEEE, MMMM do, yyyy')} at {match.course_name}
+      </Typography>
+    </CardContent>
+  </Card>
+);
+
+const MatchControls: React.FC<{ match: MatchDetails; onStartMatch: () => void }> = ({ match, onStartMatch }) => {
+  const navigate = useNavigate();
+  return (
+    <Box sx={{ mb: 4, display: 'flex', justifyContent: 'center', gap: 2 }}>
+      {match.status === MatchStatus.Scheduled && (
+        <Button variant="contained" color="primary" startIcon={<PlayArrow />} onClick={onStartMatch}>
+          Start Match
+        </Button>
+      )}
+      {match.status === MatchStatus.InProgress && (
+        <Button
+          variant="contained"
+          color="secondary"
+          startIcon={<Scoreboard />}
+          onClick={() => navigate(`/scorecard/${match.id}`)}
+        >
+          View Scorecard
+        </Button>
+      )}
     </Box>
   );
 };
@@ -180,18 +191,12 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
 const MatchDetailsPage: React.FC = () => {
   const { id: matchId = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { match, homePlayerMatches, awayPlayerMatches, loading, error, updateMatchStatus } = useMatchDetails(matchId);
 
-  // Correctly call the hook and destructure its return value
-  const { match, homePlayerMatches, awayPlayerMatches, loading, error } = useMatchDetails(matchId);
+  const handleStartMatch = async () => {
+    await updateMatchStatus(MatchStatus.InProgress);
+  };
 
-  useEffect(() => {
-    if (!loading && !match && !error) {
-      // This case handles when matchId is invalid or not found, but not an API error
-      navigate('/matches');
-    }
-  }, [matchId, navigate, loading, match, error]);
-
-  // Show loading state
   if (loading) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" minHeight="60vh">
@@ -201,57 +206,40 @@ const MatchDetailsPage: React.FC = () => {
     );
   }
 
-  // Show error state
   if (error) {
     return (
       <Box p={3}>
-        <Typography color="error" gutterBottom>
-          Error loading match details
-        </Typography>
-        <Typography variant="body2" color="textSecondary">
-          {error?.message}
-        </Typography>
-        <Button
-          variant="contained"
-          color="primary"
-          onClick={() => navigate(-1)}
-          startIcon={<ArrowBack />}
-          sx={{ mt: 2 }}
-        >
+        <Typography color="error">Error: {error.message}</Typography>
+        <Button startIcon={<ArrowBack />} onClick={() => navigate(-1)} sx={{ mt: 2 }}>
           Go Back
         </Button>
       </Box>
     );
   }
 
-  // If match is null after loading and no error, it might be a redirect case
   if (!match) {
-    return null; 
+    return null;
   }
+
+  const isCompleted = match.status === MatchStatus.Completed;
+  const tableTitle = isCompleted ? 'Match Results' : 'Player Matchups';
 
   return (
     <Box p={3}>
-      <Box mb={4}>
-        <Button
-          startIcon={<ArrowBack />}
-          onClick={() => navigate(-1)}
-          sx={{ mb: 2 }}
-        >
-          Back to Matches
-        </Button>
-      </Box>
+      <Button startIcon={<ArrowBack />} onClick={() => navigate(-1)} sx={{ mb: 2 }}>
+        Back to Matches
+      </Button>
 
-      <Paper elevation={3} sx={{ mb: 4 }}>
-        <Box p={3}>
-          <HeadToHeadTable
-            playerMatches={homePlayerMatches}
-            opponentMatches={awayPlayerMatches}
-            homeTeamName={match.home_team_name}
-            awayTeamName={match.away_team_name}
-            matchDate={match.date}
-          />
-        </Box>
-      </Paper>
+      <MatchHeader match={match} />
+
+      <MatchControls match={match} onStartMatch={handleStartMatch} />
+
+      <Typography variant="h6" gutterBottom align="center">{tableTitle}</Typography>
+      <HeadToHeadTable
+        playerMatches={homePlayerMatches}
+        opponentMatches={awayPlayerMatches}
+        isCompleted={isCompleted}
+      />
     </Box>
   );
 };

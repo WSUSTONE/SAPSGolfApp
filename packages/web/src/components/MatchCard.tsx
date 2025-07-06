@@ -9,6 +9,7 @@ import { MatchStatus, NinePlayed } from '@saps-golf/shared';
 interface MatchCardProps {
   match: {
     id: string;
+    match_id?: string; // Added match_id property
     player_name: string;
     opponent_name: string;
     course_name: string;
@@ -23,7 +24,6 @@ interface MatchCardProps {
     opponent_net_score?: number;
     nine_played: NinePlayed;
   };
-  onClick?: () => void;
 }
 
 const StyledCard = styled(Card)(({ theme }) => ({
@@ -35,15 +35,11 @@ const StyledCard = styled(Card)(({ theme }) => ({
   },
 }));
 
-const MatchCard: React.FC<MatchCardProps> = ({ match, onClick }) => {
+const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
   const navigate = useNavigate();
 
   const handleClick = () => {
-    if (onClick) {
-      onClick();
-    } else {
-      navigate(`/matchDetails/${match.id}`);
-    }
+    navigate(`/matchDetails/${match.match_id || match.id}`);
   };
 
   return (

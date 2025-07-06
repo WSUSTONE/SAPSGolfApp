@@ -63,8 +63,8 @@ export class PlayerService {
 
   constructor(supabaseClient: SupabaseClient<Database>, factory: ServiceFactory) {
     this.supabase = supabaseClient;
-    this.playerRepository = new PlayerRepository(supabaseClient, factory);
-    this.matchesService = new MatchesService(supabaseClient, factory);
+    this.playerRepository = factory.getPlayerRepository();
+    this.matchesService = factory.getMatchesService();
   }
 
   /**
@@ -184,8 +184,8 @@ export class PlayerService {
    */
   async getPlayerMatchHistory(playerId: string): Promise<CompletedMatch[]> {
     try {
-      const playerHistorty= this.matchesService.getPlayerCompletedMatches(playerId); 
-      return playerHistorty;
+      const playerHistory = await this.playerRepository.getPlayerMatchHistory(playerId);
+      return playerHistory as CompletedMatch[];
     } catch (error) {
       console.error('Error fetching player match history:', error);
       return [];

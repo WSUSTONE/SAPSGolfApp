@@ -2,9 +2,10 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
-import { Typography, Box, Paper, Grid, Chip, useMediaQuery, useTheme } from '@mui/material';
+import { Typography, Box, Paper, Grid, useMediaQuery, useTheme } from '@mui/material';
 import type { PlayerInfo, TeamInfo, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
-import { NinePlayed, CompletedMatch } from '@saps-golf/shared';
+import { PlayerNextMatchComponent } from '../components/PlayerNextMatch';
+
 
 const Dashboard = () => {
   const { user } = useAuth();
@@ -12,20 +13,10 @@ const Dashboard = () => {
   const dashboardService = useMemo(() => serviceFactory.getDashboardService(), [serviceFactory]);
   const [playerInfo, setPlayerInfo] = useState<PlayerInfo | null>(null);
   // const [upcomingMatches, setUpcomingMatches] = useState<DashboardUpcomingMatch[]>([]); // This state was unused, nextMatch is used instead
-  const [completedMatches, setCompletedMatches] = useState<CompletedMatch[]>([]);
   const [playerTeamInfo, setPlayerTeamInfo] = useState<TeamInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [leaderboardStats, setLeaderboardStats] = useState<LeaderboardStats | null>(null);
-
-  const [nextMatch, setNextMatch] = useState<{
-    date: string;
-    course: string;
-    teeTime: string;
-    opponent_team_name?: string;
-    opponent_player_name?: string;
-    nine_played: NinePlayed;
-  } | null>(null);
 
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -49,9 +40,7 @@ const Dashboard = () => {
         const {
           player,
           teamInfo,
-          leaderboardStats,
-          completedMatches,
-          upcomingMatch
+          leaderboardStats
         } = await dashboardService.getPlayerDashboardData({
           id: user.id
           // email: user.email // Email is no longer required by getPlayerDashboardData
@@ -61,20 +50,6 @@ const Dashboard = () => {
         setPlayerInfo(player);
         setPlayerTeamInfo(teamInfo);
         setLeaderboardStats(leaderboardStats);
-        setCompletedMatches(completedMatches);
-        // setUpcomingMatches(upcomingMatch ? [upcomingMatch] : []); // This state was unused
-
-        if (upcomingMatch) {
-          const matchDate = new Date(upcomingMatch.date).toLocaleDateString();
-          setNextMatch({
-            date: matchDate,
-            course: upcomingMatch.course || '',
-            teeTime: upcomingMatch.tee_time || '',
-            opponent_team_name: upcomingMatch.opponent_team_name,
-            opponent_player_name: upcomingMatch.opponent_player_name,
-            nine_played: upcomingMatch.nine_played
-          });
-        }
 
       } catch (err: any) {
         console.error('Error loading dashboard data:', err);
@@ -158,59 +133,11 @@ const Dashboard = () => {
         </Grid>
         
         {/* Next Match */}
-        <Grid item xs={12} md={6}>
-          <Paper sx={{ p: 2 }}>
-            <Typography variant="h6" gutterBottom>Next Match</Typography>
-            {nextMatch ? (
-              <>
-                <Typography>Date: {nextMatch.date && new Date(nextMatch.date).toLocaleDateString()}</Typography>
-                <Typography>Course: {nextMatch.course}</Typography>
-                <Typography>Tee Time: {nextMatch.teeTime || 'TBD'}</Typography>
-                <Typography>Opponent Team: {nextMatch.opponent_team_name || 'TBD'}</Typography>
-                <Typography>Opponent: {nextMatch.opponent_player_name || 'TBD'}</Typography>
-                <Typography>Nine: {nextMatch.nine_played ? (nextMatch.nine_played === NinePlayed.Front ? 'Front 9' : 'Back 9') : 'TBD'}</Typography>
-              </>
-            ) : (
-              <Typography>No upcoming matches</Typography>
-            )}
-          </Paper>
+        <Grid item xs={12}>
+          <PlayerNextMatchComponent />
         </Grid>
         
-        {/* Completed Matches */}
-        <Grid item xs={12}>
-          <Paper sx={{ p: 2 }}>
-            <Typography variant="h6" gutterBottom>Completed Matches</Typography>
-            {completedMatches.length > 0 ? (
-              <Box>
-                {completedMatches.map((match) => (
-                  <Box 
-                    key={match.id} 
-                    sx={{ 
-                      display: 'flex', 
-                      flexDirection: isMobile ? 'column' : 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'flex-start', 
-                      borderBottom: '1px solid #eee', 
-                      p: 1
-                    }}
-                  >
-                    <Box sx={{ mb: isMobile ? 1 : 0 }}>
-                      <Typography variant="body1">{match.course_name}</Typography>
-                      <Typography variant="caption">{new Date(match.date).toLocaleDateString()}</Typography>
-                    </Box>
-                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                      <Chip label={`Gross: ${match.player_gross_score}`} size="small" />
-                      <Chip label={`Net: ${match.player_net_score}`} size="small" />
-                      <Chip label={`Points: ${match.player_points}`} color="primary" size="small" />
-                    </Box>
-                  </Box>
-                ))}
-              </Box>
-            ) : (
-              <Typography>No completed matches found</Typography>
-            )}
-          </Paper>
-        </Grid>
+
       </Grid>
     </Box>
   );

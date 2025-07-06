@@ -21,7 +21,7 @@ export class MatchService {
                 .from('matches')
                 .select(`
                   id, season_id, home_team_id, away_team_id, course_id,
-                  date, week_number, home_team_score, away_team_score, status, created_at, updated_at,
+                  date, week_number, home_team_score, away_team_score, status, created_at, updated_at, tee_time, nine_played,
                   home_team:home_team_id(id, name, season_id),
                   away_team:away_team_id(id, name, season_id),
                   course:course_id(id, name)
@@ -36,39 +36,28 @@ export class MatchService {
             const matchData = data as any[];
 
             // Convert to proper structure for TeamMatch[]
-            const matches: UpcomingMatch[] = matchData?.map(match => ({
+            const matches: TeamMatch[] = matchData?.map(match => ({
                 id: match.id,
-                match_id: match.id, // Ensure match_id is set
+                match_id: match.id, // Add missing match_id
                 season_id: match.season_id,
+                home_team_id: match.home_team_id,
+                away_team_id: match.away_team_id,
                 course_id: match.course_id,
-                course_name: match.course?.name || '',
                 date: match.date,
                 week_number: match.week_number,
+                home_team_score: match.home_team_score,
+                away_team_score: match.away_team_score,
                 status: match.status,
-                tee_time: match.tee_time || '', // Provide default value for tee_time
-                tee_id: match.tee_id,
-                player_id: match.player_id,
-                player_name: match.player_name || '',
-                player_index: match.player_index || 0,
-                opponent_index: match.opponent_index || 0,
-                player_hcp: match.player_handicap || 0,
-                opponent_hcp: match.opponent_handicap || 0,
-                position: match.position || 0,
-                team_id: match.team_id,
-                opponent_team_id: match.opponent_team_id,
-                player_points: 0,
-                opponent_points: 0,
-                player_gross_score: 0,
-                player_net_score: 0,
-                opponent_gross_score: 0,
-                opponent_net_score: 0,
-                team_name: match.team_name || '',
-                opponent_team_name: match.opponent_team_name || '',
-                opponent_id: match.opponent_id,
-                opponent_name: match.opponent_name || '',
-                nine_played: match.nine_played,
+                tee_time: match.tee_time || null, // Add missing tee_time
+                nine_played: match.nine_played || null, // Add missing nine_played
                 created_at: match.created_at,
-                updated_at: match.updated_at
+                updated_at: match.updated_at,
+                home_team: match.home_team,
+                away_team: match.away_team,
+                course: match.course,
+                home_team_name: match.home_team?.name || 'TBD',
+                away_team_name: match.away_team?.name || 'TBD',
+                course_name: match.course?.name || 'TBD',
             })) || [];
 
             return { 

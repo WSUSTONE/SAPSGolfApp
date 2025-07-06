@@ -190,7 +190,7 @@ export interface PlayerMatchView {
  * A match that has not yet started.
  */
 export interface UpcomingMatch extends ScoredMatch {
-  status: MatchStatus.Scheduled | MatchStatus.Pending;
+  status: MatchStatus.Upcoming;
 }
 
 /**
@@ -366,6 +366,35 @@ export interface PlayerMatchExtended {
 
 // Legacy type aliases for backward compatibility
 export { MatchStatus } from './enums';
+
+/**
+ * Represents a player's next match (either InProgress or Upcoming)
+ * Used by the player_next_match_view in the database
+ */
+export interface PlayerNextMatch {
+  player_match_id: string;
+  player_id: string;
+  opponent_id: string | null;
+  tee_time: string | null;
+  nine_played: string | null;
+  tee_id: string | null;
+  position: number | null;
+  match_id: string;
+  date: string;
+  course_id: string;
+  status: string;
+  week_number: number | null;
+  course_name: string;
+  player_name: string;
+  player_handicap: number | null;
+  opponent_name: string | null;
+  opponent_handicap: number | null;
+  team_id: string | null;
+  team_name: string | null;
+  opponent_team_id: string | null;
+  opponent_team_name: string | null;
+  status_priority: number;
+}
 
 /**
  * @deprecated Use TeamMatch instead

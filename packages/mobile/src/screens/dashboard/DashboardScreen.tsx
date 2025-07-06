@@ -39,7 +39,7 @@ export default function DashboardScreen() {
     course_id: '',
     course_name: dashboardData.upcomingMatch.course,
     season_id: dashboardData.teamInfo?.season_id || '',
-    status: 'scheduled',
+    status: 'upcoming',
     week_number: 0,
     tee_time: dashboardData.upcomingMatch.tee_time || '',
     nine_played: dashboardData.upcomingMatch.nine_played || 'front',

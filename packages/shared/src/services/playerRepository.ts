@@ -1,4 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
+
 import { ServiceFactory } from './serviceFactory';
 import { Player } from '../types/player';
 import { MatchesService, InProgressMatch, UpcomingMatch, CompletedMatch } from './MatchesService';
@@ -19,6 +20,37 @@ interface PlayerStatistics {
  * Repository for player-related database operations
  */
 export class PlayerRepository {
+
+  async getPlayersByTeamId(teamId: string): Promise<Player[]> {
+    const { data: teamPlayers, error: teamPlayersError } = await this.supabase
+      .from('team_players')
+      .select('player_id')
+      .eq('team_id', teamId);
+
+    if (teamPlayersError) {
+      console.error('Error fetching team players:', teamPlayersError);
+      return [];
+    }
+
+    if (!teamPlayers) {
+      return [];
+    }
+
+    const playerIds = teamPlayers.map(tp => tp.player_id);
+
+    const { data: players, error: playersError } = await this.supabase
+      .from('players')
+      .select('*')
+      .in('id', playerIds);
+
+    if (playersError) {
+      console.error('Error fetching players:', playersError);
+      return [];
+    }
+
+    return players || [];
+  }
+
   private supabase: SupabaseClient;
   private factory: ServiceFactory;
   constructor(supabaseClient: SupabaseClient, factory: ServiceFactory) {
@@ -168,17 +200,26 @@ export class PlayerRepository {
    * Get player match history with detailed information using player_matches_extended view
    */
   async getPlayerMatchHistory(playerId: string): Promise<CompletedMatch[]> {
-   try{
-    return this.factory.getMatchesService().getPlayerCompletedMatches(playerId);
-   } catch (error) {
-    console.error('Unexpected error in getPlayerMatchHistory:', error);
-    return [];
-   }
+    try {
+      // Get all player matches and filter for completed status
+      const matchesService = this.factory.getMatchesService();
+      const playerMatches = await matchesService.getPlayerMatchesByPlayerId(playerId);
+      return playerMatches
+        .filter(match => match.status === 'completed')
+        .map(match => match as unknown as CompletedMatch);
+    } catch (error) {
+      console.error('Unexpected error in getPlayerMatchHistory:', error);
+      return [];
+    }
   }
 
   async getPlayerInProgressMatch(playerId: string): Promise<InProgressMatch | null> {
     try {
-      return await this.factory.getMatchesService().getPlayerInProgressMatch(playerId);
+      // Get player matches and find one with in_progress status
+      const matchesService = this.factory.getMatchesService();
+      const playerMatches = await matchesService.getPlayerMatchesByPlayerId(playerId);
+      const inProgressMatch = playerMatches.find(match => match.status === 'in_progress');
+      return inProgressMatch ? (inProgressMatch as unknown as InProgressMatch) : null;
     } catch (error) {
       console.error('Unexpected error in getPlayerInProgressMatch:', error);
       return null;
@@ -189,7 +230,12 @@ export class PlayerRepository {
    */
   async getPlayerUpcomingMatches(playerId: string): Promise<UpcomingMatch[]> {
     try {
-      return this.factory.getMatchesService().getPlayerUpcomingMatches(playerId);
+      // Get all player matches and filter for scheduled status
+      const matchesService = this.factory.getMatchesService();
+      const playerMatches = await matchesService.getPlayerMatchesByPlayerId(playerId);
+      return playerMatches
+        .filter(match => match.status === 'scheduled')
+        .map(match => match as unknown as UpcomingMatch);
     } catch (error) {
       console.error('Unexpected error in getPlayerUpcomingMatches:', error);
       return [];

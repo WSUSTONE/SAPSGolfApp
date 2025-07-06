@@ -3,7 +3,11 @@ import { Database as SupabaseDatabase } from '../types/supabase';
 import { 
   PlayerLeaderboardEntry, 
   TeamLeaderboardEntry, 
+  LeaderboardPlayer
 } from '../types/leaderboard';
+import { TeamRepository } from './teamRepository';
+import { ServiceFactory } from './serviceFactory';
+import { Season } from '../types';
 
 type Database = SupabaseDatabase;
 
@@ -25,43 +29,6 @@ interface PlayerLeaderboardRow {
   low_net_score: number | null;
   position_rank: number;
   overall_rank: number;
-}
-import { TeamRepository } from './teamRepository';
-import { ServiceFactory } from './serviceFactory';
-import { Season } from '../types';
-
-export interface LeaderboardPlayer {
-  id: string;
-  name: string;
-  rank: number;
-  player_handicap: number;
-  team_id: string;
-  team_name: string;
-  team_position: number | null;
-  matches_played: number;
-  matches_won: number;
-  total_points: number;
-  average_points: number;
-  average_gross_score: number;
-  average_net_score: number;
-  low_gross_score: number | null;
-  low_net_score: number | null;
-  win_percentage: number;
-  position_rank: number;
-  overall_rank: number;
-}
-
-export interface LeaderboardTeam {
-  id: string;
-  name: string;
-  total_points: number;
-  average_points: number;
-  matches_played: number;
-  wins: number;
-  losses: number;
-  ties: number;
-  win_percentage: number;
-  player_count: number;
 }
 
 
@@ -233,7 +200,7 @@ export class LeaderboardService {
       return players.map((player, index) => ({
         id: player.player_id || '',
         name: player.player_name || 'Unknown Player',
-        rank: index + 1,
+        position: index + 1,
         player_handicap: 0, // Not available in leaderboard_view
         team_id: player.team_id || '',
         team_name: player.team_name || 'No Team',

@@ -1,6 +1,6 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../types/supabase';
-import { NinePlayed } from '../types/enums';
+import { NinePlayed, MatchStatus } from '../types/enums';
 import { ServiceFactory } from './serviceFactory';
 
 /**
@@ -254,11 +254,14 @@ export class DashboardService {
       }
 
       // Then load all other data in parallel
-      const [teamInfo, leaderboardStats, completedMatches] = await Promise.all([
+      const [teamInfo, leaderboardStats, allMatches] = await Promise.all([
         this.getPlayerTeamInfo(player.id),
         this.getPlayerLeaderboardStats(player.id),
-        this.factory.getMatchesService().getPlayerCompletedMatches(player.id)
+        this.factory.getMatchesService().getPlayerMatchesByPlayerId(player.id),
       ]);
+
+      // Filter for completed matches from the result
+      const completedMatches = allMatches.filter(m => m.status === MatchStatus.Completed);
 
       // If team info exists, get upcoming match
       const upcomingMatch = await this.getNextUpcomingMatch(player.id);

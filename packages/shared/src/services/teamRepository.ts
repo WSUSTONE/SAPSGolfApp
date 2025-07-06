@@ -1,6 +1,6 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Team, TeamPlayerStats, TeamWithPlayers } from '../types/team';
-import { CompletedMatch, MatchStatus } from '../types';
+import { CompletedMatch, MatchStatus, PlayerMatchExtended } from '../types';
 import { ServiceFactory } from './serviceFactory';
 
 
@@ -63,7 +63,25 @@ export class TeamRepository {
       if (teamResult.error) throw teamResult.error;
       
       // Get upcoming matches for this team
-      const upcomingMatches = await this.factory.getMatchesService().getUpcomingMatchesForTeam(teamId);
+      const playerRepo = this.factory.getPlayerRepository();
+      const matchesService = this.factory.getMatchesService();
+      const players = await playerRepo.getPlayersByTeamId(teamId);
+      const allPlayerMatches: PlayerMatchExtended[] = [];
+
+      if (players) {
+        for (const player of players) {
+          const matches = await matchesService.getPlayerMatchesByPlayerId(player.id);
+          allPlayerMatches.push(...matches);
+        }
+      }
+
+      const upcomingMatches = Array.from(
+        new Map(
+          allPlayerMatches
+            .filter(m => m.status === MatchStatus.Upcoming || m.status === MatchStatus.InProgress)
+            .map(m => [m.id, m])
+        ).values()
+      );
       
       // Get match history for this team
       const matchHistory = await this.getTeamMatchHistory(teamId);

@@ -25,7 +25,7 @@ describe('TestDataManagementService - Data Simulation', () => {
 
   // Mock data
   const mockMatches: Partial<TeamMatch>[] = [
-    { id: 'match-1', course_id: 'course-1', team_id: 'team-1', opponent_team_id: 'team-2', season_id: 'season-1', week_number: 1 },
+    { id: 'match-1', course_id: 'course-1', home_team_id: 'team-1', away_team_id: 'team-2', season_id: 'season-1', week_number: 1 },
   ];
   const mockPlayerMatches = [
     { 
