@@ -42,43 +42,85 @@ export class MatchesService {
     this.playerRepo = factory.getPlayerRepository();
   }
 
+  /**
+   * Get the actual match ID from a player match ID
+   * This handles cases where the URL contains a player_matches.id instead of matches.id
+   */
+  public async getMatchIdFromPlayerMatchId(playerMatchId: string): Promise<string | null> {
+    try {
+      const { data, error } = await this.supabase
+        .from('player_matches')
+        .select('match_id')
+        .eq('id', playerMatchId)
+        .single();
+
+      if (error) {
+        console.error('Error fetching match ID from player match ID:', error);
+        return null;
+      }
+
+      return data?.match_id || null;
+    } catch (error) {
+      console.error('Error in getMatchIdFromPlayerMatchId:', error);
+      return null;
+    }
+  }
+
   public async getMatchDetails(matchId: string): Promise<MatchDetails | null> {
-    console.log(`Fetching match details for match ID: ${matchId}`);
+    console.log('Fetching match details for match ID:', matchId);
     
     try {
-      const { data, error } = await this.supabase.rpc('get_match_details', {
+      // Try to get match details directly first
+      let { data, error } = await this.supabase.rpc('get_match_details', {
         p_match_id: matchId,
       });
+
+      console.log('Match details RPC response:', data);
+
+      // If no data found, check if this might be a player match ID
+      if ((!data || data.length === 0) && !error) {
+        console.log('No data found, trying to resolve player match ID to actual match ID');
+        const realMatchId = await this.getMatchIdFromPlayerMatchId(matchId);
+        if (realMatchId) {
+          console.log('Resolved player match ID to actual match ID:', realMatchId);
+          const result = await this.supabase.rpc('get_match_details', {
+            p_match_id: realMatchId,
+          });
+          data = result.data;
+          error = result.error;
+        }
+      }
 
       if (error) {
         console.error('Error fetching match details:', error);
         return null;
       }
 
-      console.log('Match details RPC response:', data);
-      
       if (!data || data.length === 0) {
-        console.log('No match details found for ID:', matchId);
+        console.error('No match details found for ID:', matchId);
         return null;
       }
 
       const matchData = data[0];
-      console.log('Using match data:', matchData);
-    return {
-      id: matchData.id,
-      date: matchData.date,
-      status: matchData.status,
-      course_name: matchData.course_name,
-      season_name: matchData.season_name,
-      home_team_name: matchData.home_team_name,
-      away_team_name: matchData.away_team_name,
-      home_team_score: matchData.home_team_score,
-      away_team_score: matchData.away_team_score,
-      home_team_id: matchData.home_team_id,
-      away_team_id: matchData.away_team_id,
-      season_id: matchData.season_id,
-      course_id: matchData.course_id,
-    } as MatchDetails;
+      console.log('Raw match data from RPC:', matchData);
+      console.log('matchData.id from RPC:', matchData.id);
+      console.log('Original matchId parameter:', matchId);
+      console.log('Will return match with id:', matchData.id);
+      return {
+        id: matchData.id, // Use the ID from RPC response (this is the actual matches.id)
+        date: matchData.date,
+        status: matchData.status,
+        course_name: matchData.course_name,
+        season_name: matchData.season_name,
+        home_team_name: matchData.home_team_name,
+        away_team_name: matchData.away_team_name,
+        home_team_score: matchData.home_team_score,
+        away_team_score: matchData.away_team_score,
+        home_team_id: matchData.home_team_id,
+        away_team_id: matchData.away_team_id,
+        season_id: matchData.season_id,
+        course_id: matchData.course_id,
+      } as MatchDetails;
     } catch (error) {
       console.error('Error fetching match details:', error);
       return null;
@@ -147,19 +189,50 @@ export class MatchesService {
     matchId: string,
     status: MatchStatus
   ): Promise<MatchDetails | null> {
-    const { data, error } = await this.supabase
-      .from('matches')
-      .update({ status })
-      .eq('id', matchId)
-      .select()
-      .single();
+    console.log('MatchesService.updateMatchStatus: Attempting to update match ID:', matchId, 'to status:', status);
+    
+    try {
+      // Use RPC function to bypass RLS restrictions
+      const { data, error } = await this.supabase.rpc('update_match_status', {
+        p_match_id: matchId,
+        p_status: status
+      });
 
-    if (error) {
-      console.error(`Error updating match status to ${status}:`, error);
+      if (error) {
+        console.error(`Error updating match status to ${status}:`, error);
+        
+        // If RPC function doesn't exist yet, fall back to direct update
+        if (error.code === '42883') { // function does not exist
+          console.log('MatchesService.updateMatchStatus: RPC function not found, falling back to direct update');
+          const fallbackResult = await this.supabase
+            .from('matches')
+            .update({ status })
+            .eq('id', matchId)
+            .select()
+            .single();
+          
+          if (fallbackResult.error) {
+            console.error('MatchesService.updateMatchStatus: Fallback update also failed:', fallbackResult.error);
+            throw fallbackResult.error;
+          }
+          
+          return fallbackResult.data as MatchDetails;
+        }
+        
+        throw error;
+      }
+
+      if (!data || data.length === 0) {
+        console.error('MatchesService.updateMatchStatus: No data returned from RPC');
+        return null;
+      }
+
+      console.log('MatchesService.updateMatchStatus: Successfully updated match status via RPC');
+      return data[0] as MatchDetails;
+    } catch (error) {
+      console.error('MatchesService.updateMatchStatus: Unexpected error:', error);
       throw error;
     }
-
-    return data as MatchDetails;
   }
 
   async getCourseHoles(

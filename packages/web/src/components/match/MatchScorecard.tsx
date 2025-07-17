@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { MatchesService, AdminService, PlayerRepository } from '@saps-golf/shared';
+import { MatchesService, AdminService, ServiceFactory } from '@saps-golf/shared';
 import { InProgressMatch, PlayerMatchView, Score, CourseHole } from '@saps-golf/shared';
 import { 
   Box, 
@@ -55,9 +55,11 @@ const MatchScorecard: React.FC<MatchScorecardProps> = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const supabase = useSupabase();
+  const [searchParams] = useSearchParams();
   
   // Initialize services
-  const matchesService = useMemo(() => new MatchesService(supabase), [supabase]);
+  const serviceFactory = useMemo(() => new ServiceFactory(supabase), [supabase]);
+  const matchesService = useMemo(() => new MatchesService(supabase, serviceFactory), [supabase, serviceFactory]);
   const adminService = useMemo(() => new AdminService(supabase), [supabase]);
 
   if (!user) {
@@ -145,37 +147,74 @@ const MatchScorecard: React.FC<MatchScorecardProps> = () => {
     
     try {
       updateState({ loading: true, error: null });
-      const playerId = user.id;
-      // Check admin status
-      const isAdmin = await adminService.isAdmin(playerId);
+      const currentUserId = user.id;
       
-      // Fetch match details
-      const inProgressMatches = await matchesService.getPlayerInProgressMatch(playerId);
-      if (!inProgressMatches || inProgressMatches.length === 0) {
+      // Get the target player ID from URL params (defaults to current user)
+      const targetPlayerId = searchParams.get('player') || currentUserId;
+      
+      console.log('MatchScorecard: Loading scorecard for match:', matchId, 'player:', targetPlayerId);
+      
+      // Check admin status
+      const isAdmin = await adminService.isAdmin(currentUserId);
+      
+      // Fetch match details using the match ID
+      const matchDetails = await matchesService.getMatchDetails(matchId);
+      if (!matchDetails) {
         throw new Error('Match not found');
       }
-      const inProgressMatch = inProgressMatches[0]; //just want the first one because there should only be one match in progress at a time for a player
-
+      
+      console.log('MatchScorecard: Match details loaded:', matchDetails);
+      
+      // Get all player matches for this match
+      const playerMatches = await matchesService.getPlayerMatches(matchId);
+      console.log('MatchScorecard: Player matches loaded:', playerMatches);
+      
+      // Find the specific player match for the target player
+      const targetPlayerMatch = playerMatches.find(pm => pm.player_id === targetPlayerId);
+      if (!targetPlayerMatch) {
+        throw new Error('Player match not found for this player in this match');
+      }
+      
+      console.log('MatchScorecard: Target player match found:', targetPlayerMatch);
+      
+      // Determine if the current user can edit this scorecard
+      const canEdit = isAdmin || (currentUserId === targetPlayerId);
+      
       let holes: CourseHole[] = [];
-      if (inProgressMatch.course_id) {
-        const courseData = await matchesService.getCourseHoles(inProgressMatch.course_id, inProgressMatch.tee_id, inProgressMatch.nine_played);
+      if (targetPlayerMatch.course_id) {
+        // Cast to any to handle potential type mismatch with tee_id
+        const playerMatchAny = targetPlayerMatch as any;
+        const courseData = await matchesService.getCourseHoles(
+          targetPlayerMatch.course_id, 
+          playerMatchAny.tee_id, 
+          targetPlayerMatch.nine_played
+        );
         holes = courseData || [];
       }
       
-      // Get scores for this match
-      const scores = await matchesService.getScoresByMatchId(matchId, playerId);
+      // Get scores for this specific player match
+      const scores = await matchesService.getScoresByMatchId(matchId, targetPlayerId);
+      
+      // Create a match object that matches the expected InProgressMatch type
+      const matchForState = {
+        ...targetPlayerMatch,
+        home_team_id: matchDetails.home_team_id,
+        away_team_id: matchDetails.away_team_id,
+        home_team_name: matchDetails.home_team_name,
+        away_team_name: matchDetails.away_team_name,
+      };
       
       updateState({
-        match: inProgressMatch,
-        players: {homePlayers: inProgressMatch.player_name, awayPlayers: inProgressMatch.opponent_name},
+        match: matchForState as any, // Cast to handle type differences
+        players: {homePlayers: targetPlayerMatch.player_name, awayPlayers: targetPlayerMatch.opponent_name},
         scores,
         isAdmin,
-        canEditScores: isAdmin,
+        canEditScores: canEdit,
         holes,
-        homePlayers: homeTeamPlayers,
-        awayPlayers: awayTeamPlayers,
-        homeTeamName: matchData.home_team_name || 'Home Team',
-        awayTeamName: matchData.away_team_name || 'Away Team',
+        homePlayers: [],
+        awayPlayers: [],
+        homeTeamName: matchDetails.home_team_name || 'Home Team',
+        awayTeamName: matchDetails.away_team_name || 'Away Team',
         homeTeamScore: matchData.home_team_score || 0,
         awayTeamScore: matchData.away_team_score || 0,
         loading: false,

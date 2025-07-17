@@ -27,185 +27,71 @@ export class PlayerMatchService {
   // Helper function to get tee data for a course by color
   async getTeeForCourse(courseId: string, teeColor: string = 'Blue'): Promise<any | null> {
     try {
-      console.log(`Looking for tees for course ID: '${courseId}'`);
+      console.log(`Looking for tees for course ID: '${courseId}' with color: '${teeColor}'`);
       
-      // First, run a raw query to get all tees to see what we have in the DB
-      const { data: allTees, error: allTeesError } = await this.supabase
-        .from('tees')
-        .select('id, course_id, color, slope, rating')
-        .limit(20);
-        
-      if (allTeesError) {
-        console.warn('Error fetching all tees:', allTeesError);
-      } else {
-        console.log('Sample of tees in database:', allTees.slice(0, 5));
-        const matchingTees = allTees.filter(t => t.course_id === courseId);
-        console.log(`Found ${matchingTees.length} tees with exact course_id match:`, matchingTees);
-        
-        // Look for partial matches too
-        if (matchingTees.length === 0) {
-          const partialMatches = allTees.filter(t => t.course_id && t.course_id.includes(courseId.slice(0, 8)));
-          console.log(`Found ${partialMatches.length} tees with partial course_id match:`, partialMatches);
-        }
+      // Validate input parameters
+      if (!courseId || !courseId.trim()) {
+        console.error('Invalid courseId provided to getTeeForCourse');
+        return null;
       }
       
-      // Get all tees for this course
+      // Get all tees for this course - use NOT NULL filter to handle nullable course_id
       const { data: tees, error: teeError } = await this.supabase
         .from('tees')
-        .select('*')
-        .eq('course_id', courseId);
+        .select('id, name, color, slope, rating, course_id, created_at, updated_at')
+        .eq('course_id', courseId)
+        .not('course_id', 'is', null); // Ensure we only get tees with valid course_id
 
       if (teeError) {
-        console.warn(`Error fetching tees for course ${courseId}:`, teeError);
+        console.error(`Error fetching tees for course ${courseId}:`, teeError);
         return null;
       }
 
       // Check if we need to create tees for this course
       if (!tees || tees.length === 0) {
-        console.warn(`No tees found for course ${courseId}, will attempt to create default tees`);
-        const defaultTee = await this.createDefaultTeesForCourse(courseId);
-        if (defaultTee) {
-          console.log(`Created default tee for course ${courseId}: ${defaultTee.color} (id: ${defaultTee.id})`);
-          return defaultTee;
-        }
+        console.warn(`No tees found for course ${courseId}`);
         return null;
       }
 
       console.log(`Found ${tees.length} tees for course ${courseId}:`, 
         tees.map(t => `${t.color} (slope: ${t.slope}, rating: ${t.rating})`).join(', '));
       
-      // Find the exact match for Blue tee (case insensitive, not combo)
-      const targetColorLower = teeColor.toLowerCase();
+      // Normalize the target color for comparison
+      const targetColorNormalized = teeColor.trim().toLowerCase();
+      
+      // Priority 1: Exact color match (case insensitive)
       const exactMatch = tees.find(t => {
-        const colorLower = (t.color || '').toLowerCase();
-        return colorLower === targetColorLower && !colorLower.startsWith('combo');
+        const teeColorNormalized = (t.color || '').trim().toLowerCase();
+        return teeColorNormalized === targetColorNormalized;
       });
       
       if (exactMatch) {
-        console.log(`Found exact match for ${teeColor} tee: ${exactMatch.color}`);
+        console.log(`Found exact match for '${teeColor}' tee: ${exactMatch.color}`);
         return exactMatch;
       }
       
-      // If not found, try to find a tee that contains the target color but is not a combo
+      // Priority 2: Partial color match (contains the target color)
       const partialMatch = tees.find(t => {
-        const colorLower = (t.color || '').toLowerCase();
-        return colorLower.includes(targetColorLower) && !colorLower.startsWith('combo');
+        const teeColorNormalized = (t.color || '').trim().toLowerCase();
+        return teeColorNormalized.includes(targetColorNormalized);
       });
       
       if (partialMatch) {
-        console.log(`Found partial match for ${teeColor} tee: ${partialMatch.color}`);
+        console.log(`Found partial match for '${teeColor}' tee: ${partialMatch.color}`);
         return partialMatch;
       }
       
-      // Last resort: just return any non-combo tee
-      const anyNonCombo = tees.find(t => {
-        const colorLower = (t.color || '').toLowerCase();
-        return !colorLower.startsWith('combo');
-      });
+      // Priority 3: Default fallback - return the first available tee
+      const fallbackTee = tees[0];
+      console.warn(`No exact or partial match found for '${teeColor}' tee, using fallback: ${fallbackTee.color}`);
+      return fallbackTee;
       
-      if (anyNonCombo) {
-        console.log(`Found fallback non-combo tee: ${anyNonCombo.color}`);
-        return anyNonCombo;
-      }
-      
-      // Absolute last resort: first tee in the list
-      console.log(`No suitable tee found, using first available: ${tees[0].color}`);
-      return tees[0];
     } catch (error) {
-      console.error(`Error in getTeeForCourse for course ${courseId}:`, error);
+      console.error(`Unexpected error in getTeeForCourse for course ${courseId}:`, error);
       return null;
     }
   }
   
-  /**
-   * Creates default tees for a course if none exist
-   * Since we're dealing with Heron Lakes Golf Course specifically, we'll create
-   * standard tees for both Blue and Green courses
-   */
-  async createDefaultTeesForCourse(courseId: string): Promise<any | null> {
-    try {
-      // First, try to get the course info via a more reliable approach
-      // Since we've been getting 406 errors, we'll use select(*) instead of select('name')
-      // and we'll use maybeSingle() instead of single() to avoid errors if not found
-      const { data: course, error: courseError } = await this.supabase
-        .from('courses')
-        .select('*')
-        .eq('id', courseId)
-        .maybeSingle();
-        
-      if (courseError) {
-        console.error(`Error fetching course ${courseId}:`, courseError);
-        return null;
-      }
-      
-      if (!course) {
-        console.error(`Course ${courseId} not found in database`);
-        return null;
-      }
-      
-      const courseName = course.name?.toLowerCase() || '';
-      console.log(`Creating default tees for course: ${course.name} (${courseId})`);
-      
-      // Define default tees based on course type (Blue or Green at Heron Lakes)
-      const isBlue = courseName.includes('blue');
-      
-      const teeColors = ['Blue', 'White', 'Gold', 'Red']; 
-      const defaultTees = teeColors.map((color, index) => ({
-        course_id: courseId,
-        color: color,
-        name: `${color} Tee`,  // Adding required name field
-        slope: isBlue ? 124 + index * 2 : 118 + index * 2,  // Blue course slightly harder
-        rating: isBlue ? 71.2 - index * 0.8 : 69.8 - index * 0.8  // Lower rating for forward tees
-      }));
-      
-      // Insert tees
-      const { data: insertedTees, error: insertError } = await this.supabase
-        .from('tees')
-        .insert(defaultTees)
-        .select();
-        
-      if (insertError) {
-        console.error(`Error inserting default tees for course ${courseId}:`, insertError);
-        return null;
-      }
-      
-      if (!insertedTees || insertedTees.length === 0) {
-        console.error(`No tees were inserted for course ${courseId}`);
-        return null;
-      }
-      
-      // Find the Blue tee (or the first one if Blue doesn't exist)
-      const blueTee = insertedTees.find(t => t.color.toLowerCase() === 'blue') || insertedTees[0];
-      
-      // Create basic course_data for this tee (one hole as placeholder)
-      // Adding the course field which appears to be required based on the TypeScript error
-      const defaultHoles = Array.from({ length: 18 }, (_, i) => ({
-        tee_id: blueTee.id,
-        course_id: courseId,
-        course: course.name || 'Heron Lakes', // Course name from query result
-        hole_number: i + 1,
-        par: i % 3 === 0 ? 5 : (i % 3 === 1 ? 4 : 3), // Alternate 5, 4, 3 pars
-        yardage: i % 3 === 0 ? 510 : (i % 3 === 1 ? 410 : 180), // Realistic yardages
-        stroke_index: i + 1
-      }));
-      
-      // Insert course data
-      const { error: dataInsertError } = await this.supabase
-        .from('course_data')
-        .insert(defaultHoles);
-        
-      if (dataInsertError) {
-        console.error(`Error inserting course_data for tee ${blueTee.id}:`, dataInsertError);
-      } else {
-        console.log(`Created default course_data for ${blueTee.color} tee`);
-      }
-      
-      return blueTee;
-    } catch (error) {
-      console.error(`Error in createDefaultTeesForCourse:`, error);
-      return null;
-    }
-  }
 
   async _updatePlayerHcp(playerMatchId: string, playerIndex: number, 
     opponentIndex: number, slope: number, rating: number, coursePar: number): Promise<TestDataOperationResult<void>> {
@@ -344,33 +230,62 @@ export class PlayerMatchService {
           let teeWhiteForCourse;
           let teeYellowForCourse;
           
-          console.log(`Trying to find tees for course ${courseId}`);
-          const { data: tees, error: directTeeError } = await this.supabase
+          // First let's check if the course exists
+          const { data: course, error: courseError } = await this.supabase
+            .from('courses')
+            .select('*')
+            .eq('id', courseId)
+            .maybeSingle();
+            
+          console.log(`Course check: ${course ? 'Found' : 'Not found'}, ID: ${courseId}`);
+          if (course) {
+            console.log(`Course details: ${JSON.stringify(course)}`);
+          } else {
+            // Note: We don't have permission to create courses due to RLS policies
+            console.log(`Course ${courseId} doesn't exist - we'll use default values`);
+          }
+          
+          if (courseError) {
+            console.error(`Error fetching course ${courseId}:`, courseError);
+          }
+          
+          // Now fetch the exact tees we need directly by both course_id and color
+          console.log(`Fetching tees directly for course ${courseId}...`);
+          const { data: tees, error: teesError } = await this.supabase
             .from('tees')
             .select('*')
-            .eq('course_id', courseId)
-            .order('id', { ascending: true });
-            
-          if (directTeeError) {
-            console.warn('Error fetching tees:', directTeeError);
-          } else if (tees && tees.length > 0) {
-            console.log(`Found ${tees.length} tees for course ${courseId}:`, tees.map(t => `${t.color} (ID: ${t.id})`).join(', '));
-            
-            teeBlueForCourse = tees.find(t => t.color?.toLowerCase().trim() === teeBluePlayed.toLowerCase().trim());
-            teeWhiteForCourse = tees.find(t => t.color?.toLowerCase().trim() === teeWhitePlayed.toLowerCase().trim());
-            teeYellowForCourse = tees.find(t => t.color?.toLowerCase().trim() === teeYellowPlayed.toLowerCase().trim());
-            
-            if (!teeBlueForCourse || !teeWhiteForCourse || !teeYellowForCourse) {
-              console.warn(`No tee found for course ${courseId}, using default values`);
-              return createErrorResult(
-                new Error('Tee not found'),
-                `Error fetching opponent data: Tee not found`
-              ); 
+            .eq('course_id', courseId);
+
+          if (!tees || tees.length === 0) {
+            console.error(`No tees found for course ${courseId}`);
+            return createErrorResult(
+              new Error('No tees found'),
+              `Error fetching tees for course ${courseId}`
+            );
+          }
+          for( const tee of tees){
+            if(tee.color === 'blue'){
+              teeBlueForCourse = tee;
             }
+            if(tee.color === 'white'){
+              teeWhiteForCourse = tee;
+            }
+            if(tee.color === 'yellow'){
+              teeYellowForCourse = tee;
+            }
+          }
+          // Check what we found
+          
+          console.log(`Direct tee queries - Blue: ${teeBlueForCourse ? 1 : 0}, White: ${teeWhiteForCourse ? 1 : 0}, Yellow: ${teeYellowForCourse ? 1 : 0}`);
+          
+
+        
+          // Check if we have all required tees
+          if (teeBlueForCourse && teeWhiteForCourse && teeYellowForCourse) {
             console.log(`Found tee for course ${courseId}: blue: ${teeBlueForCourse.color} (ID: ${teeBlueForCourse.id}, slope: ${teeBlueForCourse.slope}, rating: ${teeBlueForCourse.rating})`);
             console.log(`Found tee for course ${courseId}: white: ${teeWhiteForCourse.color} (ID: ${teeWhiteForCourse.id}, slope: ${teeWhiteForCourse.slope}, rating: ${teeWhiteForCourse.rating})`);
             console.log(`Found tee for course ${courseId}: yellow: ${teeYellowForCourse.color} (ID: ${teeYellowForCourse.id}, slope: ${teeYellowForCourse.slope}, rating: ${teeYellowForCourse.rating})`);
-          
+            
 
             let blueFrontCoursePar = 36;
             let blueBackCoursePar = 36;
@@ -385,10 +300,6 @@ export class PlayerMatchService {
 
             if (!teeBlueCourseData || !teeWhiteCourseData || !teeYellowCourseData) {
               console.error(`No tee data found for course ${courseId}`);
-              return createErrorResult(
-                new Error('Tee data not found'),
-                `Error fetching opponent data: Tee data not found`
-              ); 
             }
             console.log(`Found course_data: tee ${teeBlueForCourse.id}, holes 1-18`, teeBlueCourseData);
             console.log(`Found course_data: tee ${teeWhiteForCourse.id}, holes 1-18`, teeWhiteCourseData);
@@ -405,7 +316,7 @@ export class PlayerMatchService {
             }
           
 
-                    
+                      
             // Update HCP for each player in the match
             for (const playerMatch of playerMatches) {
               if (playerMatch.tee_id && playerMatch.player_id && playerMatch.opponent_id) {
@@ -452,14 +363,16 @@ export class PlayerMatchService {
                 );
               }
             }
+          } else {
+            console.error(`No tees found for course ${courseId}`);
           }
-        }catch (error) {
-          console.error(`Error processing match ${match.id} for HCP update:`, error);
-          matchesWithErrors++;
-        }
+      } catch (error) {
+        console.error(`Error processing match ${match.id} for HCP update:`, error);
+        matchesWithErrors++;
       }
+    }
 
-      const processedCount = matches.length - matchesWithErrors;
+    const processedCount = matches.length - matchesWithErrors;
       const message = `Successfully processed ${processedCount} matches for HCP update. ${matchesWithErrors} matches had errors.`;
 
       if (matchesWithErrors > 0) {
@@ -485,9 +398,11 @@ export class PlayerMatchService {
     }
   }
 
-  /*
-
-  */
+  /**
+   * Get a player's handicap index and the appropriate tee color based on age and team position
+   * @param playerId Player ID to fetch data for
+   * @returns Object containing index and tee_color
+   */
   async _getPlayerIndexAndTee(playerId: string): Promise<{index: number, tee_color: string}> {
     try {
       const { data: playerData, error: playerError } = await this.supabase

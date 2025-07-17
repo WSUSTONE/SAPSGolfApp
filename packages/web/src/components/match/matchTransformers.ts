@@ -7,6 +7,7 @@ import { PlayerMatchExtended, NinePlayed, MatchStatus } from '@saps-golf/shared'
 export interface TransformedMatch {
   id: string;
   match_id: string;
+  player_match_id?: string; // Optional reference to the player_matches.id
   player_name: string;
   opponent_name: string;
   course_name: string;
@@ -32,8 +33,9 @@ export const transformPlayerMatchExtended = (
   match: PlayerMatchExtended
 ): TransformedMatch => {
   return {
-    id: match.id,
+    id: match.match_id, // Use the actual matches.id for navigation, not player_matches.id
     match_id: match.match_id,
+    player_match_id: match.id, // Keep the player_matches.id for reference if needed
     player_name: match.player_name || 'N/A',
     opponent_name: match.opponent_name || 'N/A',
     course_name: match.course_name || 'TBD',

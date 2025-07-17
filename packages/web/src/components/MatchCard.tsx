@@ -39,7 +39,9 @@ const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
   const navigate = useNavigate();
 
   const handleClick = () => {
-    navigate(`/matchDetails/${match.match_id || match.id}`);
+    // Now that we've fixed the data transformation, match.id is always the correct matches.id
+    console.log('MatchCard navigation - using match ID:', match.id, 'from match object:', match);
+    navigate(`/matchDetails/${match.id}`);
   };
 
   return (

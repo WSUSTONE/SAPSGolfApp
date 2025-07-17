@@ -23,15 +23,14 @@ import {
   Card,
   CardContent,
   Divider,
+  Tooltip,
+  IconButton,
 } from '@mui/material';
 import { ArrowBack, PlayArrow, Scoreboard } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { useMatchDetails } from '../hooks/MatchDetailsHook';
 // Import the calculateNineHoleHandicap function which only requires player index and course slope
 import { calculateNineHoleHandicap } from '@saps-golf/shared';
-
-// Use PlayerMatchView for type safety
-type PlayerMatch = PlayerMatchView;
 
 interface PlayerData {
   id?: string;
@@ -43,11 +42,13 @@ interface PlayerData {
 }
 
 interface HeadToHeadTableProps {
-  playerMatches: PlayerMatch[];
-  opponentMatches: PlayerMatch[];
+  playerMatches: PlayerMatchView[];
+  opponentMatches: PlayerMatchView[];
   isCompleted: boolean;
   highlightPlayerId?: string;
-  match?: MatchDetails;
+  match: MatchDetails;
+  currentUserId?: string;
+  onStartMatch?: () => Promise<void>;
 }
 
 const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
@@ -56,7 +57,27 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   isCompleted,
   highlightPlayerId,
   match,
+  currentUserId,
+  onStartMatch,
 }) => {
+  const navigate = useNavigate();
+
+  // Handle row click to navigate to scorecard
+  const handleRowClick = (playerData: PlayerData, opponentData: PlayerData) => {
+    if (!match?.id) return;
+    
+    // Determine which player to focus on (current user if they're in this match, otherwise the home player)
+    const focusPlayerId = currentUserId && (playerData.id === currentUserId || opponentData.id === currentUserId) 
+      ? currentUserId 
+      : playerData.id;
+    
+    console.log('HeadToHeadTable handleRowClick - using match.id:', match.id, 'for navigation');
+    console.log('HeadToHeadTable handleRowClick - full match object:', match);
+    
+    // Navigate to scorecard with the match ID and focus player
+    navigate(`/matchDetails/${match.id}/scorecard?player=${focusPlayerId}`);
+  };
+  
   console.log('HeadToHeadTable playerMatches:', playerMatches);
   console.log('HeadToHeadTable opponentMatches:', opponentMatches);
   const playerPairs = playerMatches.map((playerMatch) => {
@@ -148,6 +169,9 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
             <TableCell>
               <Typography fontWeight="medium">Away Player</Typography>
             </TableCell>
+            <TableCell align="center">
+              <Typography variant="body2">Actions</Typography>
+            </TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
@@ -156,11 +180,19 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
             const isCurrentPlayerRow = highlightPlayerId && (pair.player.id === highlightPlayerId || pair.opponent.id === highlightPlayerId);
             
             return (
-            <TableRow 
-              key={index} 
-              hover
-              sx={isCurrentPlayerRow ? { backgroundColor: 'rgba(66, 165, 245, 0.15)' } : undefined}
-            >
+            <Tooltip title="Click to view scorecard" arrow>
+              <TableRow 
+                key={index} 
+                hover
+                onClick={() => handleRowClick(pair.player, pair.opponent)}
+                sx={{
+                  cursor: 'pointer',
+                  ...(isCurrentPlayerRow ? { backgroundColor: 'rgba(66, 165, 245, 0.15)' } : {}),
+                  '&:hover': {
+                    backgroundColor: 'rgba(0, 0, 0, 0.04)',
+                  }
+                }}
+              >
               <TableCell>
                 {pair.player.id === highlightPlayerId ? 
                   <Typography fontWeight="bold">{pair.player.name}</Typography> : 
@@ -206,7 +238,29 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                   pair.opponent.name
                 }
               </TableCell>
-            </TableRow>
+              <TableCell align="center">
+                {!isCompleted && match.status !== MatchStatus.InProgress && (
+                  <Tooltip title="Start Match" arrow>
+                    <IconButton
+                      size="small"
+                      color="primary"
+                      onClick={(e) => {
+                        e.stopPropagation(); // Prevent row click
+                        onStartMatch?.();
+                      }}
+                    >
+                      <PlayArrow />
+                    </IconButton>
+                  </Tooltip>
+                )}
+                {match.status === MatchStatus.InProgress && (
+                  <Typography variant="body2" color="success.main">
+                    In Progress
+                  </Typography>
+                )}
+              </TableCell>
+              </TableRow>
+            </Tooltip>
           );
           })}
           <TableRow sx={{ '&:last-child td, &:last-child th': { border: 0 }, backgroundColor: 'rgba(0, 0, 0, 0.04)' }}>
@@ -222,6 +276,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
             <TableCell align="right">
               <Typography fontWeight="bold" color="primary">{totalAwayPoints}</Typography>
             </TableCell>
+            <TableCell />
             <TableCell />
             <TableCell />
             <TableCell />
@@ -388,6 +443,8 @@ const MatchDetailsPage: React.FC = () => {
           isCompleted={isCompleted}
           highlightPlayerId={player?.id}
           match={match}
+          currentUserId={player?.id}
+          onStartMatch={handleStartMatch}
         />
       </Box>
 
