@@ -1,7 +1,7 @@
 import { SupabaseClient, PostgrestError } from '@supabase/supabase-js';
 import { Database } from '../../types/supabase';
 import { AdminOperationResult } from "../../types/admin";
-import { Season, Team } from "../../types";
+import { Season } from "../../types";
 
 
 

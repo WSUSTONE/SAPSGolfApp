@@ -116,7 +116,6 @@ export class ServiceFactory {
    */
   getMatchesService(): MatchesService {
     if (!this.matchesServiceInstance) {
-      const playerRepo = this.getPlayerRepository();
       this.matchesServiceInstance = new MatchesService(this.supabase, this);
     }
     return this.matchesServiceInstance;

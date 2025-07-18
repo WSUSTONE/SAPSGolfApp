@@ -10,7 +10,7 @@ import {
 } from '@mui/material';
 import { Refresh as RefreshIcon } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { TeamService } from '@saps-golf/shared/services/TeamService';
+import { ServiceFactory } from '@saps-golf/shared';
 
 interface UpdateToolsProps {
   setNotification: (notification: { show: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }) => void;
@@ -25,8 +25,11 @@ const UpdateTools: React.FC<UpdateToolsProps> = ({ setNotification }) => {
     details?: string;
   } | null>(null);
 
-  // Initialize the TeamService with the supabase client
-  const teamService = useMemo(() => new TeamService(supabase), [supabase]);
+  // Initialize the TeamService using the service factory
+  const teamService = useMemo(() => {
+    const factory = new ServiceFactory(supabase);
+    return factory.getTeamService();
+  }, [supabase]);
 
   const handleUpdateRanks = async () => {
     setLoading(true);

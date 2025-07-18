@@ -5,18 +5,17 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { supabaseClient } from '../../services/supabaseClient';
 import { 
-  Match, 
+  MatchDetails, 
   Player, 
+  ServiceFactory, 
   TeamWithPlayers,
-  MatchesService,
-  TeamService,
  } from '@saps-golf/shared';
 
 type RouteParams = {
   matchId: string;
 };
 
-export default function MatchDetailScreen() {
+export default function MatchDetailScreen({ factory }: { factory: ServiceFactory }) {
   const theme = useTheme();
   const navigation = useNavigation();
   const route = useRoute();
@@ -24,13 +23,13 @@ export default function MatchDetailScreen() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [match, setMatch] = useState<Match | null>(null);
+  const [match, setMatch] = useState<MatchDetails | null>(null);
   const [homeTeamPlayers, setHomeTeamPlayers] = useState<Player[]>([]);
   const [awayTeamPlayers, setAwayTeamPlayers] = useState<Player[]>([]);
 
   // Initialize services
-  const matchService = new MatchesService(supabaseClient);
-  const teamService = new TeamService(supabaseClient);
+  const matchService = factory.getMatchesService();
+  const teamService = factory.getTeamService();
 
   // Load match details
   const loadMatchDetails = useCallback(async () => {
@@ -41,7 +40,7 @@ export default function MatchDetailScreen() {
 
     try {
       // Fetch match details
-      const matchDetails = await matchService.getMatchByIndexId(matchId);
+      const matchDetails = await matchService.getMatchDetails(matchId);
       if (!matchDetails) {
         throw new Error('Match not found');
       }
@@ -52,7 +51,7 @@ export default function MatchDetailScreen() {
     } finally {
       setLoading(false);
     }
-  }, [matchId, matchService]);
+  }, [matchId]);
 
   // Handle refresh
   const handleRefresh = useCallback(() => {
@@ -69,5 +68,5 @@ export default function MatchDetailScreen() {
     loadMatchDetails();
   };
       
-}, [matchId, matchService]);
+}
 

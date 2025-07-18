@@ -172,6 +172,10 @@ export interface PlayerMatchView {
   opponent_net_score: number;
   /** Player position */
   position: number;
+  /** Player handicap from database view */
+  player_handicap: number;
+  /** Opponent handicap from database view */
+  opponent_handicap: number;
   /** opponent handicap */
   opponent_hcp: number;
   /** Opponent handicap index */

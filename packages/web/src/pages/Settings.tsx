@@ -30,10 +30,12 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import type { Player } from '@saps-golf/shared/types/player';
+import { useServiceFactory } from '../contexts/ServiceContext';
 
 const Settings = () => {
   const { user, signOut } = useAuth();
   const supabase = useSupabase();
+  const factory = useServiceFactory();
   // PlayerService might not be strictly needed if we do direct supabase calls for write ops
   // const [playerService] = useState<PlayerService>(new PlayerService(supabase)); 
 

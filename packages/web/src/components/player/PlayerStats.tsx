@@ -13,10 +13,10 @@ import {
   CircularProgress
 } from '@mui/material';
 import CustomGrid from '../CustomGrid';
-import { PlayerStatsData, MatchData } from '@saps-golf/shared';
+import { PlayerSeasonStats } from '@saps-golf/shared';
 
 interface PlayerStatsProps {
-  playerStats: PlayerStatsData | null;
+  playerStats: PlayerSeasonStats | null;
   isLoading: boolean;
   recentRounds?: Array<{
     date: string;

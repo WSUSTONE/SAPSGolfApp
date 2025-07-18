@@ -2,7 +2,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 
 import { ServiceFactory } from './serviceFactory';
 import { Player } from '../types/player';
-import { MatchesService, InProgressMatch, UpcomingMatch, CompletedMatch } from './MatchesService';
+import { InProgressMatch, UpcomingMatch, CompletedMatch } from '../types/matchInterfaces';
 
 interface PlayerStatistics {
   player_id: string;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, forwardRef } from 'react';
+import React, { useState, useEffect, useCallback, forwardRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   Typography,
@@ -24,45 +24,109 @@ import {
   ListItemSecondaryAction,
   Chip,
   Divider,
-  Alert,
   Select,
   MenuItem,
   FormControl,
   InputLabel,
   FormHelperText,
   Checkbox,
-  Snackbar,
-  Slide,
-  SlideProps
 } from '@mui/material';
-import MuiAlert, { AlertProps } from '@mui/material/Alert';
-import {
-  Add as AddIcon,
-  Delete as DeleteIcon,
-  Edit as EditIcon,
-  PersonAdd as PersonAddIcon,
-  Person as PersonIcon,
-  ArrowBack as ArrowBackIcon
-} from '@mui/icons-material';
-import { useSupabase } from '../../contexts/SupabaseContext';
-import { 
-  Tournament, 
-  TournamentTeam, 
-  TournamentPlayer,
-  ScoringTypeRequiresTeams, 
-  ScoringTypeTeamSize,
-  Player
-} from '@saps-golf/shared';
+import { Slide, SlideProps, Snackbar, Alert } from '@mui/material';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import AddIcon from '@mui/icons-material/Add';
+import PersonAddIcon from '@mui/icons-material/PersonAdd';
+import EditIcon from '@mui/icons-material/Edit';
+import DeleteIcon from '@mui/icons-material/Delete';
+import { useSupabaseClient } from '@supabase/auth-helpers-react';
 
-// Custom Alert component for toast notifications
-const Toast = forwardRef<HTMLDivElement, AlertProps>((props, ref) => {
-  return <MuiAlert elevation={6} ref={ref} variant="filled" {...props} />;
-});
-
-// Slide transition for toast notifications
-const SlideTransition = (props: SlideProps) => {
-  return <Slide {...props} direction="up" />;
+// Define types locally since shared types import is failing
+type Player = {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone?: string;
+  handicap_index?: number;
+  created_at: string;
+  updated_at: string;
+  name?: string; // For backward compatibility
+  index?: number; // For backward compatibility
+  date_of_birth?: string; // Added missing field
+  years_active?: number; // Added missing field
+  team_id?: string; // Added missing field
+  player?: Player; // For nested player reference
+  handicap?: number; // For backward compatibility
+  team_name?: string; // For backward compatibility
+  position?: number; // For backward compatibility
+  is_active?: boolean; // For backward compatibility
 };
+
+type Tournament = {
+  id: string;
+  name: string;
+  description?: string;
+  start_date: string;
+  end_date: string;
+  status: 'upcoming' | 'active' | 'completed' | 'cancelled';
+  scoring_type: 'individual' | 'team' | 'individual_team';
+  created_at: string;
+  updated_at: string;
+};
+
+type TournamentPlayer = {
+  id: string;
+  tournament_id: string;
+  player_id: string;
+  team_id?: string | null;
+  position?: number | null;
+  is_active: boolean;
+  total_score?: number | null;
+  handicap?: number; // Added handicap property
+  created_at: string;
+  updated_at: string;
+  player: Player;
+};
+
+type TournamentTeam = {
+  id: string;
+  tournament_id: string;
+  name: string;
+  description?: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  players: TournamentPlayer[];
+};
+
+// Helper functions for scoring type checks
+const SCORING_TYPE_PROPERTIES = {
+  individual: { teamSize: false, requiresTeams: false },
+  team: { teamSize: true, requiresTeams: true },
+  individual_team: { teamSize: true, requiresTeams: false }
+} as const;
+
+function ScoringTypeTeamSize(scoringType: keyof typeof SCORING_TYPE_PROPERTIES): boolean {
+  return SCORING_TYPE_PROPERTIES[scoringType]?.teamSize || false;
+}
+
+function ScoringTypeRequiresTeams(scoringType: keyof typeof SCORING_TYPE_PROPERTIES): boolean {
+  return SCORING_TYPE_PROPERTIES[scoringType]?.requiresTeams || false;
+}
+
+// Alert component for toast notifications
+interface AlertProps {
+  severity?: 'success' | 'error' | 'info' | 'warning';
+  children: React.ReactNode;
+  onClose?: () => void;
+}
+
+const Toast = forwardRef<HTMLDivElement, AlertProps>(({ severity = 'info', children, onClose }, ref) => {
+  return (
+    <Alert severity={severity} onClose={onClose} ref={ref}>
+      {children}
+    </Alert>
+  );
+});
 
 const TournamentTeams = () => {
   const { id } = useParams<{ id: string }>();
@@ -70,13 +134,50 @@ const TournamentTeams = () => {
   const [loading, setLoading] = useState(true);
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
-  const [players, setPlayers] = useState<TournamentPlayer[]>([]);
-  const [availablePlayers, setAvailablePlayers] = useState<any[]>([]);
-  
+  const [tournamentPlayers, setTournamentPlayers] = useState<TournamentPlayer[]>([]);
+  const [players, setPlayers] = useState<Player[]>([]); // For backward compatibility
+  const [availablePlayers, setAvailablePlayers] = useState<Player[]>([]);
+  const supabase = useSupabaseClient();
+
   // Toast notification state
-  const [toastOpen, setToastOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState('');
-  const [toastSeverity, setToastSeverity] = useState<'success' | 'error' | 'info' | 'warning'>('info');
+  const [toastState, setToastState] = useState<{ 
+    open: boolean; 
+    message: string; 
+    severity: 'success' | 'error' | 'info' | 'warning' 
+  }>({ 
+    open: false, 
+    message: '', 
+    severity: 'info' 
+  });
+
+  // Helper function to show toast notifications
+  const showToast = useCallback((message: string, severity: 'success' | 'error' | 'info' | 'warning' = 'info') => {
+    setToastState({ open: true, message, severity });
+  }, []);
+
+  // Close toast
+  const handleCloseToast = useCallback(() => {
+    setToastState(prev => ({ ...prev, open: false }));
+  }, []);
+
+  // Helper function to get player name
+  const getPlayerName = (player: Player | undefined): string => {
+    if (!player) return 'Unknown Player';
+    return [player.first_name, player.last_name].filter(Boolean).join(' ').trim() || 'Unknown Player';
+  };
+
+  // Helper function to get player handicap (used in the component)
+  const getPlayerHandicap = (player: Player | undefined): string => {
+    if (!player) return 'N/A';
+    return player.handicap_index?.toFixed(1) || 'N/A';
+  };
+
+  // Validate team form
+  const validateTeamForm = (team: Partial<TournamentTeam>): Record<string, string> => {
+    const errors: Record<string, string> = {};
+    if (!team.name) errors.name = 'Team name is required';
+    return errors;
+  };
   
   const [openTeamDialog, setOpenTeamDialog] = useState(false);
   const [openPlayerDialog, setOpenPlayerDialog] = useState(false);
@@ -88,7 +189,105 @@ const TournamentTeams = () => {
   const [deleteTeamDialogOpen, setDeleteTeamDialogOpen] = useState(false);
   const [teamToDelete, setTeamToDelete] = useState<TournamentTeam | null>(null);
 
-  const supabase = useSupabase();
+  const fetchTournament = useCallback(async () => {
+    if (!id) return;
+
+    try {
+      const { data, error } = await supabase
+        .from('tournaments')
+        .select('*')
+        .eq('id', id)
+        .single();
+
+      if (error) throw error;
+      setTournament(data);
+    } catch (error) {
+      console.error('Error fetching tournament:', error);
+      showToast('Failed to load tournament', 'error');
+    }
+  }, [id, supabase, showToast]);
+
+  const fetchTeams = useCallback(async () => {
+    if (!id) return;
+
+    try {
+      const { data, error } = await supabase
+        .from('tournament_teams')
+        .select('*')
+        .eq('tournament_id', id);
+
+      if (error) throw error;
+      setTeams(data || []);
+    } catch (error) {
+      console.error('Error fetching teams:', error);
+      showToast('Failed to load teams', 'error');
+    }
+  }, [id, supabase]);
+
+  const fetchPlayers = useCallback(async () => {
+    if (!id) return;
+
+    try {
+      const { data, error } = await supabase
+        .from('tournament_players')
+        .select(`
+          *,
+          player:players(*)
+        `)
+        .eq('tournament_id', id);
+
+      if (error) throw error;
+
+      const tournamentPlayers = (data || []).map(item => ({
+        id: item.id,
+        tournament_id: item.tournament_id,
+        player_id: item.player_id,
+        team_id: item.team_id || undefined,
+        is_active: item.is_active !== false,
+        position: item.position || null,
+        total_score: item.total_score || null,
+        created_at: item.created_at,
+        updated_at: item.updated_at,
+        player: item.player ? {
+          id: item.player.id,
+          first_name: item.player.first_name || '',
+          last_name: item.player.last_name || '',
+          email: item.player.email || '',
+          phone: item.player.phone || null,
+          handicap_index: item.player.handicap_index || 0,
+          date_of_birth: item.player.date_of_birth || null,
+          years_active: item.player.years_active || 0,
+          created_at: item.player.created_at,
+          updated_at: item.player.updated_at
+        } : undefined
+      })) as TournamentPlayer[];
+
+      setTournamentPlayers(tournamentPlayers);
+    } catch (error) {
+      console.error('Error fetching players:', error);
+      showToast('Failed to load players', 'error');
+    }
+  }, [id, supabase, showToast]);
+
+  const fetchAvailablePlayers = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from('players')
+        .select('*')
+        .order('last_name')
+        .order('first_name');
+
+      if (error) throw error;
+
+      const tournamentPlayerIds = new Set(tournamentPlayers.map(p => p.player_id));
+      const available = (data || []).filter((p: Player) => !tournamentPlayerIds.has(p.id));
+      
+      setAvailablePlayers(available);
+    } catch (error) {
+      console.error('Error fetching available players:', error);
+      showToast('Failed to load available players', 'error');
+    }
+  }, [tournamentPlayers, supabase]);
 
   useEffect(() => {
     if (!id) return;
@@ -96,57 +295,10 @@ const TournamentTeams = () => {
     const fetchTournamentData = async () => {
       setLoading(true);
       try {
-        // Fetch tournament details
-        const { data: tournamentData, error: tournamentError } = await supabase
-          .from('tournaments')
-          .select('*')
-          .eq('id', id)
-          .single();
-        
-        if (tournamentError) throw tournamentError;
-        setTournament(tournamentData);
-        
-        // If not a team tournament, redirect back
-        if (!ScoringTypeRequiresTeams(tournamentData.scoring_type)) {
-          navigate(`/admin/tournaments/edit/${id}`);
-          return;
-        }
-
-        // Fetch tournament teams
-        const { data: teamsData, error: teamsError } = await supabase
-          .from('tournament_teams')
-          .select('*')
-          .eq('tournament_id', id)
-          .order('name');
-        
-        if (teamsError) throw teamsError;
-        setTeams(teamsData || []);
-
-        // Fetch tournament players
-        const { data: playersData, error: playersError } = await supabase
-          .from('tournament_players')
-          .select(`
-            *,
-            player:player_id (id, name, index)
-          `)
-          .eq('tournament_id', id);
-        
-        if (playersError) throw playersError;
-        setPlayers(playersData || []);
-
-        // Fetch all available players (players who are not yet in this tournament)
-        const { data: allPlayersData, error: allPlayersError } = await supabase
-          .from('players')
-          .select('*')
-          .order('name');
-        
-        if (allPlayersError) throw allPlayersError;
-        
-        // Filter out players already in the tournament
-        const tournamentPlayerIds = playersData?.map((p: TournamentPlayer) => p.player_id) || [];
-        const filteredPlayers = allPlayersData?.filter((p: Player) => !tournamentPlayerIds.includes(p.id)) || [];
-        
-        setAvailablePlayers(filteredPlayers);
+        await fetchTournament();
+        await fetchTeams();
+        await fetchPlayers();
+        await fetchAvailablePlayers();
       } catch (error) {
         console.error('Error fetching tournament data:', error);
       } finally {
@@ -195,72 +347,9 @@ const TournamentTeams = () => {
     setTeamToDelete(null);
     setDeleteTeamDialogOpen(false);
   };
-  
-  // Helper function to show toast notifications
-  const showToast = (message: string, severity: 'success' | 'error' | 'info' | 'warning' = 'info') => {
-    setToastMessage(message);
-    setToastSeverity(severity);
-    setToastOpen(true);
-  };
-  
-  // Handler for closing toast notifications
-  const handleCloseToast = (event?: React.SyntheticEvent | Event, reason?: string) => {
-    if (reason === 'clickaway') return;
-    setToastOpen(false);
-  };
-
-  const validateTeamForm = () => {
-    const newErrors: { [key: string]: string } = {};
-    
-    if (!teamName.trim()) {
-      newErrors.teamName = 'Team name is required';
-    }
-    
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const validatePlayerForm = () => {
-    const newErrors: { [key: string]: string } = {};
-    
-    if (selectedPlayerIds.length === 0) {
-      newErrors.selectedPlayerIds = 'At least one player must be selected';
-    }
-    
-    // For team tournaments, check if a valid team option was selected
-    if (tournament?.scoring_type && ScoringTypeRequiresTeams(tournament.scoring_type)) {
-      // If no teams exist yet, warn the user
-      if (teams.length === 0) {
-        newErrors.selectedTeamId = 'Please create at least one team before adding players';
-      }
-      // If all teams are full, warn the user
-      else if (teams.filter(team => !isTeamFull(team.id)).length === 0 && selectedTeamId) {
-        newErrors.selectedTeamId = 'All teams are full. Please create a new team or remove players from existing teams.';
-      }
-      // If team is required but none selected
-      else if (selectedTeamId === undefined && 
-          tournament.scoring_type !== 'net' && tournament.scoring_type !== 'gross') {
-        newErrors.selectedTeamId = 'Please select a team or choose "No Team (Assign Later)"';
-      }
-    }
-    
-    // Verify selected players exist
-    if (selectedPlayerIds.length > 0) {
-      const missingPlayers = selectedPlayerIds.filter(id => 
-        !availablePlayers.some(p => p.id === id)
-      );
-      
-      if (missingPlayers.length > 0) {
-        newErrors.selectedPlayerIds = `${missingPlayers.length} selected player(s) not found in available players list`;
-      }
-    }
-    
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
 
   const handleSaveTeam = async () => {
-    if (!validateTeamForm()) return;
+    if (!validateTeamForm({ name: teamName })) return;
     
     try {
       if (currentTeam) {
@@ -320,7 +409,7 @@ const TournamentTeams = () => {
     
     try {
       // First update any players assigned to this team
-      const teamPlayers = players.filter(p => p.team_id === teamToDelete.id);
+      const teamPlayers = tournamentPlayers.filter(p => p.team_id === teamToDelete.id);
       
       if (teamPlayers.length > 0) {
         const playerIds = teamPlayers.map(p => p.id);
@@ -343,7 +432,7 @@ const TournamentTeams = () => {
       
       // Update local state
       setTeams(teams.filter(team => team.id !== teamToDelete.id));
-      setPlayers(players.map(player => 
+      setTournamentPlayers(tournamentPlayers.map(player => 
         player.team_id === teamToDelete.id ? { ...player, team_id: undefined } : player
       ));
       
@@ -353,27 +442,40 @@ const TournamentTeams = () => {
     }
   };
 
-  const handleAddPlayer = async () => {
-    if (!validatePlayerForm()) return;
-    
+  const handleAddPlayers = async (selectedPlayerIds: string[]) => {
+    if (!id || selectedPlayerIds.length === 0) return;
+
     try {
-      // Find the selected players
-      const selectedPlayers = availablePlayers.filter(p => selectedPlayerIds.includes(p.id));
+      const playersToAdd = selectedPlayerIds.map(playerId => {
+        const player = availablePlayers.find(p => p.id === playerId);
+        if (!player) return null;
+
+        return {
+          id: player.id,
+          first_name: player.first_name || '',
+          last_name: player.last_name || '',
+          email: player.email || '',
+          handicap_index: player.handicap_index || 0,
+          date_of_birth: player.date_of_birth || null,
+          years_active: player.years_active || 0,
+          phone: player.phone || null,
+          created_at: player.created_at || new Date().toISOString(),
+          updated_at: player.updated_at || new Date().toISOString()
+        } as Player;
+      }).filter((p): p is Player => p !== null);
       
-      if (selectedPlayers.length === 0) {
-        showToast('No selected players found. Please select at least one player.', 'error');
-        return;
-      }
-      
-      // Prepare player data for insertion
-      const playerData = selectedPlayers.map(player => ({
-        tournament_id: id, 
+      // Prepare player data for insertion with all required fields
+      const playerData = playersToAdd.map(player => ({
+        tournament_id: id,
         player_id: player.id,
-        team_id: selectedTeamId || null, // Use null instead of undefined for database insert
-        handicap: player.index || null // Handle undefined index
+        team_id: selectedTeamId || null,
+        handicap: player.handicap_index || 0,
+        is_active: true,
+        position: null,
+        total_score: null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
       }));
-      
-      console.log('Adding players:', playerData);
       
       // Add players to tournament
       const { data, error } = await supabase
@@ -389,26 +491,56 @@ const TournamentTeams = () => {
         throw error;
       }
       
-      console.log('Players added successfully:', data);
-      
       // Update local state
       if (data && data.length > 0) {
         // Map the database response to TournamentPlayer type
-        const newPlayers = data.map((item: TournamentPlayer) => {
-          // Convert null to undefined for team_id to match TournamentPlayer interface
-          const player: TournamentPlayer = {
-            ...item,
-            // Handle the potential null value in team_id
-            team_id: item.team_id === null ? undefined : item.team_id
+        const newPlayers = data.map((item: any): TournamentPlayer => {
+          const playerData = item.player ? {
+            id: item.player.id,
+            first_name: item.player.first_name || '',
+            last_name: item.player.last_name || '',
+            email: item.player.email || '',
+            phone: item.player.phone || '',
+            handicap_index: item.player.handicap_index || 0,
+            date_of_birth: item.player.date_of_birth || '',
+            years_active: item.player.years_active || 0,
+            created_at: item.player.created_at,
+            updated_at: item.player.updated_at,
+            // Backward compatibility fields
+            name: `${item.player.first_name || ''} ${item.player.last_name || ''}`.trim(),
+            index: item.player.handicap_index || 0,
+            team_id: item.team_id || undefined,
+            handicap: item.handicap || 0,
+            team_name: item.team_name || '',
+            position: item.position || undefined,
+            is_active: item.is_active !== false
+          } : undefined;
+
+          return {
+            id: item.id,
+            tournament_id: item.tournament_id,
+            player_id: item.player_id,
+            team_id: item.team_id === null ? undefined : item.team_id,
+            handicap: item.handicap || 0,
+            is_active: item.is_active !== false,
+            position: item.position || undefined,
+            total_score: item.total_score || undefined,
+            created_at: item.created_at,
+            updated_at: item.updated_at,
+            player: playerData
           };
-          return player;
         });
         
-        setPlayers([...players, ...newPlayers]);
-        setAvailablePlayers(availablePlayers.filter(p => !selectedPlayerIds.includes(p.id)));
+        // Update players state with proper type assertion
+        setPlayers(prevPlayers => [...prevPlayers, ...newPlayers] as Player[]);
+        
+        // Update available players by filtering out the newly added ones
+        setAvailablePlayers(prevAvailable => 
+          prevAvailable.filter(p => !selectedPlayerIds.includes(p.id))
+        );
         
         // Show success message
-        showToast(`${selectedPlayers.length} player(s) added successfully`, 'success');
+        showToast(`${selectedPlayerIds.length} player(s) added successfully`, 'success');
       }
       
       closePlayerDialog();
@@ -418,19 +550,17 @@ const TournamentTeams = () => {
     }
   };
 
-
-
   const handleRemovePlayer = async (playerId: string) => {
     try {
-      const playerToRemove = players.find(p => p.id === playerId);
-      
-      if (!playerToRemove) {
+      const playerToRemove = tournamentPlayers.find(p => p.player_id === playerId);
+      if (!playerToRemove?.player) {
         console.error('Player not found:', playerId);
-        alert('Player not found. Please refresh the page and try again.');
+        showToast('Player not found. Please refresh the page and try again.', 'error');
         return;
       }
       
       // Show loading indicator or disable buttons here if needed
+      setLoading(true);
       
       const { error } = await supabase
         .from('tournament_players')
@@ -440,21 +570,35 @@ const TournamentTeams = () => {
       if (error) throw error;
       
       // Update local state
-      setPlayers(players.filter(p => p.id !== playerId));
+      setPlayers(prevPlayers => prevPlayers.filter(p => p.id !== playerId));
       
-      // Add player back to available players
+      // Add player back to available players if they exist in the player object
       if (playerToRemove.player) {
-        const playerToAdd = {
+        const playerToAdd: Player = {
           id: playerToRemove.player_id,
-          name: playerToRemove.player.name,
-          email: playerToRemove.player.email,
-          index: playerToRemove.player.index
+          first_name: playerToRemove.player.first_name || '',
+          last_name: playerToRemove.player.last_name || '',
+          email: playerToRemove.player.email || '',
+          phone: playerToRemove.player.phone || '',
+          handicap_index: playerToRemove.player.handicap_index || 0,
+          created_at: playerToRemove.player.created_at,
+          updated_at: playerToRemove.player.updated_at,
+          // Backward compatibility fields
+          name: playerToRemove.player.name || `${playerToRemove.player.first_name || ''} ${playerToRemove.player.last_name || ''}`.trim(),
+          index: playerToRemove.player.index || playerToRemove.player.handicap_index || 0,
+          team_id: playerToRemove.team_id || undefined,
+          handicap: playerToRemove.handicap || 0,
+          team_name: playerToRemove.player.team_name || '',
+          position: playerToRemove.position || undefined,
+          is_active: playerToRemove.is_active !== false,
+          date_of_birth: playerToRemove.player.date_of_birth || '',
+          years_active: playerToRemove.player.years_active || 0
         };
         setAvailablePlayers([...availablePlayers, playerToAdd]);
       }
       
       // Show success message
-      const playerName = playerToRemove.player?.name || 'Player';
+      const playerName = getPlayerName(playerToRemove.player);
       console.log(`Successfully removed ${playerName} from the tournament`);
     } catch (error) {
       console.error('Error removing player:', error);
@@ -474,7 +618,7 @@ const TournamentTeams = () => {
       }
       
       // Get player name for messages
-      const playerName = playerToAssign.player?.name || 'Player';
+      const playerName = getPlayerName(playerToAssign.player);
       
       // If assigning to a team (not removing)
       if (teamId !== undefined && teamId !== '') {
@@ -520,33 +664,24 @@ const TournamentTeams = () => {
         `);
       
       if (error) {
-        console.error('Database error:', error);
-        showToast(`Database error: ${error.message}`, 'error');
+        console.error('Error assigning player to team:', error);
+        showToast(`Failed to assign player to team: ${error instanceof Error ? error.message : 'An unknown error occurred'}`, 'error');
         return false;
       }
       
-      if (data && data.length > 0) {
-        // Update local state with the returned data to ensure we have the latest values
-        const updatedPlayer = {
-          ...data[0],
-          // Convert null to undefined for team_id to match TournamentPlayer interface
-          team_id: data[0].team_id === null ? undefined : data[0].team_id
-        };
-        
-        setPlayers(players.map(p => p.id === playerId ? updatedPlayer : p));
-        
-        // Show success message
-        if (teamId && teamId !== '') {
-          const teamAssigned = teams.find(t => t.id === teamId);
-          showToast(`Successfully assigned ${playerName} to team "${teamAssigned?.name || 'Unknown'}"`, 'success');
-        } else {
-          showToast(`Successfully removed ${playerName} from their team`, 'success');
-        }
-        
-        return true;
-      }
+      // Update local state
+      setPlayers(players.map(player => 
+        player.id === playerId ? { ...player, team_id: teamId } : player
+      ));
       
-      return false;
+      if (teamId) {
+        const teamAssigned = teams.find(t => t.id === teamId);
+        showToast(`Successfully assigned ${playerName} to team "${teamAssigned?.name || 'Unknown'}"`, 'success');
+      } else {
+        showToast(`Successfully removed ${playerName} from their team`, 'success');
+      }
+        
+      return true;
     } catch (error) {
       console.error('Error assigning player to team:', error);
       showToast(`Failed to assign player to team: ${error instanceof Error ? error.message : 'An unknown error occurred'}`, 'error');
@@ -565,9 +700,10 @@ const TournamentTeams = () => {
   const isTeamFull = (teamId: string) => {
     if (!tournament) return false;
     
-    const teamSize = ScoringTypeTeamSize[tournament.scoring_type];
-    if (!teamSize) return false;
+    // Get the team size based on the tournament's scoring type
+    const teamSize = tournament.scoring_type === 'team' ? 2 : 1; // Default team sizes
     
+    // Get the number of players currently on the team
     const teamPlayerCount = players.filter(player => player.team_id === teamId).length;
     return teamPlayerCount >= teamSize;
   };
@@ -937,7 +1073,11 @@ const TournamentTeams = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={closePlayerDialog}>Cancel</Button>
-          <Button onClick={handleAddPlayer} color="primary">
+          <Button 
+            onClick={() => handleAddPlayers(selectedPlayerIds)} 
+            color="primary"
+            disabled={selectedPlayerIds.length === 0}
+          >
             Add {selectedPlayerIds.length > 0 ? `(${selectedPlayerIds.length})` : ''}
           </Button>
         </DialogActions>
@@ -966,15 +1106,15 @@ const TournamentTeams = () => {
       
       {/* Toast notification */}
       <Snackbar
-        open={toastOpen}
+        open={toastState.open}
         autoHideDuration={6000}
         onClose={handleCloseToast}
-        TransitionComponent={SlideTransition}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+        TransitionComponent={(props: SlideProps) => <Slide {...props} direction="up" />}
       >
-        <Toast onClose={handleCloseToast} severity={toastSeverity}>
-          {toastMessage}
-        </Toast>
+        <Alert onClose={handleCloseToast} severity={toastState.severity} sx={{ width: '100%' }}>
+          {toastState.message}
+        </Alert>
       </Snackbar>
     </Box>
   );

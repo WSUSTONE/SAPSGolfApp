@@ -18,7 +18,6 @@ import {
 import { 
   AddCircle as AddIcon, 
   People as PeopleIcon, 
-  Flag as FlagIcon, 
   SportsSoccer as TeamIcon, 
   Delete as DeleteIcon,
   Refresh as RefreshIcon
@@ -351,48 +350,12 @@ const TestDataTools: React.FC = () => {
       
       showNotification(`Error: ${error.message || 'Failed to remove orphan players'}`, 'error');
     
-    setOperationResult({
-      success: false,
-      message: 'Failed to populate player matches',
-      details: error.message || 'An unknown error occurred'
-    });
-  const handlePopulatePlayerMatches = async () => {
-    setLoading('populatePlayerMatches');
-    setOperationResult(null);
-    
-    try {
-      if (!selectedSeason) {
-        throw new Error('Please select a season first');
-      }
-      
-      if (!weekNumber || weekNumber < 1) {
-        throw new Error('Please enter a valid week number (1 or higher)');
-      }
-      
-      const result = await testDataService.populatePlayerMatchesForWeek(selectedSeason, weekNumber);
-      
-      setOperationResult({
-        success: result.success,
-        message: result.message,
-        details: `Processed ${result.data?.matchesProcessed || 0} matches. ${result.data?.matchesWithErrors || 0} matches had errors.`
-      });
-      
-      showNotification(`Successfully populated player matches for week ${weekNumber}`, 'success');
-    } catch (error: any) {
-      console.error('Error populating player matches:', error);
-      
       setOperationResult({
         success: false,
         message: 'Failed to populate player matches',
         details: error.message || 'An unknown error occurred'
       });
-      
-      showNotification(`Error: ${error.message || 'Failed to populate player matches'}`, 'error');
-    } finally {
-      setLoading('');
     }
-  }
-  }
   };
 
   const handleReorderAllTeamPositions = async () => {

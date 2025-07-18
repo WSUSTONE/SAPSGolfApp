@@ -1,4 +1,3 @@
-import { TeamMatch } from './matchInterfaces';
 import { Player } from './player';
 
 /**

@@ -1,12 +1,8 @@
-// packages/shared/src/services/MatchesService.ts
-import { MatchWithDetails, Player, PlayerMatch } from '../types';
-
 import { SupabaseClient } from '@supabase/supabase-js';
 import { ServiceFactory } from './serviceFactory';
 import { PlayerRepository } from './playerRepository';
 import {
   MatchDetails,
-  PlayerMatchup,
   MatchStatus,
   PlayerMatchView,
   PlayerMatchExtended,

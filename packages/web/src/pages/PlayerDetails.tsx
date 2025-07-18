@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { PlayerService, Season, PlayerProfile, PlayerSeasonStats, CompletedMatch } from '@saps-golf/shared';
+import { Season, PlayerProfile, PlayerSeasonStats, CompletedMatch } from '@saps-golf/shared';
+import { ServiceFactory } from '@saps-golf/shared';
 import {
   Box,
   Typography,
@@ -63,7 +64,10 @@ const PlayerDetails: React.FC = () => {
   const navigate = useNavigate();
   const { playerId } = useParams<{ playerId: string }>();
   const supabase = useSupabase();
-  const [playerService] = useState(() => new PlayerService(supabase));
+  const [playerService] = useState(() => {
+    const factory = new ServiceFactory(supabase);
+    return factory.getPlayerService();
+  });
   
   // State
   const [loading, setLoading] = useState(true);

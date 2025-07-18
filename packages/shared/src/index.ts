@@ -5,6 +5,7 @@ export * from './services/MatchesService';
 export * from './services/TeamService';
 export * from './services/TestDataManagementService';
 export * from './services/adminService';
+export type { TeamPlayerInput } from './services/admin/teams';
 export * from './services/authService';
 export * from './services/courseRepository';
 export * from './services/dashboardService';

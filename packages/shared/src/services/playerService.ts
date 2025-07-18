@@ -59,12 +59,10 @@ export interface PlayerDetailsData {
 export class PlayerService {
   private supabase: SupabaseClient<Database>;
   private playerRepository: PlayerRepository;
-  private matchesService: MatchesService;
 
   constructor(supabaseClient: SupabaseClient<Database>, factory: ServiceFactory) {
     this.supabase = supabaseClient;
     this.playerRepository = factory.getPlayerRepository();
-    this.matchesService = factory.getMatchesService();
   }
 
   /**

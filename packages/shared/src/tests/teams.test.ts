@@ -1,5 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
-import { TeamPlayerInput, TeamService } from '../services/admin/teams.js'; // Fixed import case
+import { TeamPlayerInput, TeamService } from '../services/admin/teams';
 import { Team } from '../types';
 import { AdminOperationResult } from '../types/admin';
 import { Database } from '../types/supabase';

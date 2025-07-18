@@ -1,12 +1,8 @@
 import { SupabaseClient } from "@supabase/supabase-js";
-import { v4 as uuidv4 } from 'uuid';
 import { Database } from "../../types/supabase";
-import { TeamMatch } from '../../types/match';
 import { MatchStatus, NinePlayed } from '../../types/enums';
 import { Team } from "../../types/team";
 import { calculateNineHoleHandicap } from '../../utils/scoreCalculations';
-
-type TeamPlayer = Database['public']['Tables']['team_players']['Row'];
 
 // Define type for team player with joined player data
 type TeamPlayerWithPlayer = Database['public']['Tables']['team_players']['Row'] & {

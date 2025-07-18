@@ -1,6 +1,6 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../../types/supabase';
-import { TestDataOperationResult, MatchInsert } from './types';
+import { TestDataOperationResult } from './types';
 import { createSuccessResult, createErrorResult } from './utils';
 import { UpcomingMatch } from '../../types/';
 export class MatchGenerator {

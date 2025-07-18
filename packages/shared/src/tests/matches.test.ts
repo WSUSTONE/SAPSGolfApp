@@ -1,5 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
-import { MatchService } from '../services/admin/matches.js';
+import { MatchService } from '../services/admin/matches';
 import { MatchStatus, NinePlayed} from '../types/enums';
 import { Course } from '../types/course';
 import { Team } from '../types/team';

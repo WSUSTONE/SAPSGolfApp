@@ -16,13 +16,9 @@ import {
   TableHead,
   TableRow,
   Chip,
-  CircularProgress,
-  Divider
+  CircularProgress
 } from '@mui/material';
-import {
-  CalendarMonth as CalendarIcon,
-  SportsTennis as GolfIcon
-} from '@mui/icons-material';
+
 import { format } from 'date-fns';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -34,7 +30,7 @@ const Schedule = () => {
   const [loading, setLoading] = useState(true);
   const [seasons, setSeasons] = useState<any[]>([]);
   const [selectedSeason, setSelectedSeason] = useState<string>('');
-  const [teamMatches, setTeamMatches] = useState<any[]>([]);
+  const [, setTeamMatches] = useState<any[]>([]);
   const [weeklySchedule, setWeeklySchedule] = useState<any[]>([]);
   const [playerTeam, setPlayerTeam] = useState<any>(null);
   const [teams, setTeams] = useState<{[key: string]: any}>({});

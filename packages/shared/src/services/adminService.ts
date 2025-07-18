@@ -37,10 +37,6 @@ export interface ExtApiCourseResponse {
   };
 }
 
-interface ExtCourseSearchResponse {
-  courses: ExtApiCourseResponse[];
-}
-
 // Transformation function (adapted from golfCourseApi.ts)
 // In a real scenario, this might involve more complex mapping to shared Course/Tee types
 // For now, it largely preserves the structure of ExtApiCourseResponse
@@ -65,13 +61,13 @@ import {
 } from '../types/tournament';
 import type { Player, Team, Season, Course, PlayerMatch, TeamMatch, BaseMatch, UpcomingMatch } from '../types';
 export type { Player, Team, Season, Course, PlayerMatch, TeamMatch, BaseMatch } from '../types'; // Re-export for consumers
-import { SchedulingService } from './admin/scheduling.js';
+import { SchedulingService } from './admin/scheduling';
 import { AdminOperationResult } from '../types/admin';
-import { SeasonService } from './admin/season.js';
-import { TeamPlayerInput, TeamService } from './admin/teams.js';
-import { MatchService } from './admin/matches.js';
-import { PlayerService } from './admin/player.js';
-import { TournamentService } from './admin/tournament.js';
+import { SeasonService } from './admin/season';
+import { TeamPlayerInput, TeamService } from './admin/teams';
+import { MatchService } from './admin/matches';
+import { PlayerService } from './admin/player';
+import { TournamentService } from './admin/tournament';
 
 
 

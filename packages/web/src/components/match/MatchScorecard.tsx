@@ -337,7 +337,6 @@ const MatchScorecard = (): React.ReactElement | null => {
   const playerTotal = calculateTotal(playerScores);
   const opponentTotal = calculateTotal(opponentScores);
   
-  const isEditing = Object.keys(editingScores).length > 0;
 
   return (
     <Box sx={{ p: 2 }}>
