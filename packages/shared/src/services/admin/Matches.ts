@@ -49,6 +49,7 @@ export class MatchService {
                 away_team_score: match.away_team_score,
                 status: match.status,
                 tee_time: match.tee_time || null, // Add missing tee_time
+                tee_id: match.tee_id || null, // Add missing tee_id
                 nine_played: match.nine_played || null, // Add missing nine_played
                 created_at: match.created_at,
                 updated_at: match.updated_at,
