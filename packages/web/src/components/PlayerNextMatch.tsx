@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Card, CardContent, Typography, Box, Chip, CircularProgress, Grid, Divider, Button } from '@mui/material';
-import { CalendarToday, Flag, Waves, SportsGolf, Phone, Email, GolfCourse, Group, Face } from '@mui/icons-material';
+import { CalendarToday, SportsGolf, Phone, Email, GolfCourse, Group, Face } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
 import { PlayerNextMatch } from '@saps-golf/shared/types/matchInterfaces';
@@ -176,7 +176,16 @@ export const PlayerNextMatchComponent: React.FC = () => {
               </Typography>
               <Typography variant="body2" color="textSecondary" sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
                 <GolfCourse fontSize="small" sx={{ mr: 1 }} />
-                {nextMatch.course_name + (nextMatch.nine_played ? ' • ' + nextMatch.nine_played : '')}
+                {nextMatch.course_name}
+                {nextMatch.nine_played && (
+                  <Chip 
+                    label={nextMatch.nine_played === 'front' ? 'Front 9' : 'Back 9'}
+                    size="small"
+                    color={nextMatch.nine_played === 'front' ? 'primary' : 'secondary'}
+                    variant="outlined"
+                    sx={{ ml: 1 }}
+                  />
+                )}
               </Typography>
               
               <Divider sx={{ my: 1 }} />
