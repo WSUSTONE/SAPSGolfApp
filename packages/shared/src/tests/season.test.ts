@@ -1,5 +1,5 @@
 import { SupabaseClient, PostgrestError } from '@supabase/supabase-js';
-import { SeasonService } from '../services/admin/season';
+import { SeasonService } from '../services/admin/season.js';
 import { Season } from '../types';
 import { AdminOperationResult } from '../types/admin';
 import { Database } from '../types/supabase';

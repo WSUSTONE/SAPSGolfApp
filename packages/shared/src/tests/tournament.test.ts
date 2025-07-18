@@ -1,5 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
-import { TournamentService } from '../services/admin/tournament';
+import { TournamentService } from '../services/admin/tournament.js';
 import { Database } from '../types/supabase';
 import { Tournament, TournamentStatus, TournamentScoringType } from '../types/tournament';
 
