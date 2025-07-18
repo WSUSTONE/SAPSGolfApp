@@ -29,8 +29,6 @@ import {
 import { ArrowBack, PlayArrow, Scoreboard } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { useMatchDetails } from '../hooks/MatchDetailsHook';
-// Import the calculateNineHoleHandicap function which only requires player index and course slope
-import { calculateNineHoleHandicap } from '@saps-golf/shared';
 
 interface PlayerData {
   id?: string;
@@ -94,33 +92,22 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
       console.log('opponentMatch.player_index value:', opponentMatch.player_index);
     }
 
-    // Calculate the proper 9-hole handicap using the player index
-    // Use standard slope of 113 if no course data available
-    const playerHandicap = calculateNineHoleHandicap(
-      playerMatch.player_index || 0, 
-      113 // Using standard slope rating as we don't have course-specific data available
-    );
-
+    // Use the calculated handicap directly from the player_matches_extended view
     const playerData: PlayerData = {
       id: playerMatch.player_id,
       name: playerMatch.player_name || 'Unknown Player',
-      hcp: playerHandicap,
+      hcp: playerMatch.player_handicap || 0,
       grossScore: playerMatch.gross_score?.toString() ?? '-',
       position: playerMatch.position || 0,
       points: playerMatch.points ?? 0,
     };
 
-    // Calculate proper 9-hole handicap for the opponent using the player index
-    const opponentHandicap = opponentMatch ? calculateNineHoleHandicap(
-      opponentMatch.player_index || 0,
-      113 // Using standard slope rating as we don't have course-specific data available
-    ) : 0;
-
+    // Use the calculated handicap directly from the player_matches_extended view for opponent
     const opponentData: PlayerData = opponentMatch
       ? {
           id: opponentMatch.player_id,
           name: opponentMatch.player_name || 'Unknown Player',
-          hcp: opponentHandicap,
+          hcp: opponentMatch.player_handicap || 0,
           grossScore: opponentMatch.gross_score?.toString() ?? '-',
           position: opponentMatch.position || 0,
           points: opponentMatch.points ?? 0,
@@ -254,7 +241,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                   </Tooltip>
                 )}
                 {match.status === MatchStatus.InProgress && (
-                  <Typography variant="body2" color="success.main">
+                  <Typography variant="body2" color="primary.main">
                     In Progress
                   </Typography>
                 )}

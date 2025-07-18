@@ -160,9 +160,9 @@ const TournamentDetails = () => {
   const getStatusChipColor = (status: SharedTournament['status']) => {
     switch (status) {
       case 'scheduled':
-        return 'info';
-      case 'in_progress':
         return 'warning';
+      case 'in_progress':
+        return 'primary';
       case 'completed':
         return 'success';
       default:

@@ -75,15 +75,6 @@ const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
           {/* Matchup */}
           <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
             <Typography variant="body1" fontWeight={500}>
-              {match.player_name}
-            </Typography>
-            <Chip
-              label="VS"
-              size="small"
-              color="primary"
-              variant="outlined"
-            />
-            <Typography variant="body1" fontWeight={500}>
               {match.opponent_name}
             </Typography>
           </Box>
@@ -110,12 +101,18 @@ const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
             <Chip 
               label={
                 match.status === 'completed' ? 'Completed' : 
-                match.status === 'in_progress' ? 'In Progress' : 'Scheduled'
+                match.status === 'in_progress' ? 'In Progress' :
+                match.status === 'scheduled' ? 'Scheduled' :
+                match.status === 'upcoming' ? 'Upcoming' :
+                'Unknown'
               }
               size="small"
               color={
                 match.status === 'completed' ? 'success' : 
-                match.status === 'in_progress' ? 'warning' : 'default'
+                match.status === 'in_progress' ? 'primary' : 
+                match.status === 'scheduled' ? 'warning' : 
+                match.status === 'upcoming' ? 'warning' : 
+                'default'
               }
               variant="outlined"
             />

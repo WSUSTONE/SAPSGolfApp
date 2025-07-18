@@ -360,49 +360,7 @@ const MatchScorecard = (): React.ReactElement | null => {
           Back to Matches
         </Button>
         
-        {canEditScores && (
-          <Box>
-            {!isEditing ? (
-              <Button 
-                startIcon={<EditIcon />} 
-                variant="contained" 
-                color="primary"
-                onClick={() => {
-                  // Start editing with current scores
-                  const initialEditing: Record<string, number> = {};
-                  playerScores.forEach(score => {
-                    initialEditing[score.id || ''] = score.gross_score || 0;
-                  });
-                  updateState({ editingScores: initialEditing });
-                }}
-              >
-                Edit Scores
-              </Button>
-            ) : (
-              <Box>
-                <Button 
-                  startIcon={<SaveIcon />}
-                  variant="contained"
-                  color="primary"
-                  onClick={saveEditingScores}
-                  disabled={saving}
-                  sx={{ ml: 2 }}
-                >
-                  {saving ? 'Saving...' : 'Save'}
-                </Button>
-                <Button 
-                  startIcon={<CancelIcon />} 
-                  variant="outlined" 
-                  color="secondary"
-                  onClick={cancelEditing}
-                  disabled={saving}
-                >
-                  Cancel
-                </Button>
-              </Box>
-            )}
-          </Box>
-        )}
+
       </Box>
 
       <Box mb={3}>

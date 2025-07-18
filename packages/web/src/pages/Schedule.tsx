@@ -294,10 +294,10 @@ const Schedule = () => {
       case 'completed':
         return <Chip label="Completed" color="success" size="small" />;
       case 'in_progress':
-        return <Chip label="In Progress" color="warning" size="small" />;
+        return <Chip label="In Progress" color="primary" size="small" />;
       case 'scheduled':
       default:
-        return <Chip label="Scheduled" color="primary" size="small" />;
+        return <Chip label="Scheduled" color="warning" size="small" />;
     }
   };
 

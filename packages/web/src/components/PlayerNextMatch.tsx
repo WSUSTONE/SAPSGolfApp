@@ -86,9 +86,14 @@ export const PlayerNextMatchComponent: React.FC = () => {
 
   const getStatusChip = (status: string) => {
     if (status === 'in_progress') {
-      return <Chip label="IN PROGRESS" color="success" size="small" sx={{ fontWeight: 'bold' }} />;
+      return <Chip label="In Progress" color="primary" size="small" variant="outlined"/>;
+    } else if (status === 'scheduled') {
+      return <Chip label="Scheduled" color="warning" size="small" variant="outlined" />;
+    } else if (status === 'upcoming') {
+      return <Chip label="Upcoming" color="warning" size="small" variant="outlined" />;
+    } else {
+      return <Chip label="Unknown" color="default" size="small" />;
     }
-    return <Chip label="UPCOMING" color="primary" size="small" sx={{ fontWeight: 'bold' }} />;
   };
 
   const calculateStrokesGiven = (playerHcp: number | null, opponentHcp: number | null) => {
@@ -174,7 +179,7 @@ export const PlayerNextMatchComponent: React.FC = () => {
                 {formatDate(nextMatch.date)}
                 {nextMatch.tee_time ? ` • ${nextMatch.tee_time}` : ''}
               </Typography>
-              <Typography variant="body2" color="textSecondary" sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
+              <Typography variant="body2" color="textSecondary" component="div" sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
                 <GolfCourse fontSize="small" sx={{ mr: 1 }} />
                 {nextMatch.course_name}
                 {nextMatch.nine_played && (

@@ -183,9 +183,9 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
   const getStatusChipColor = (status: Tournament['status']) => {
     switch (status) {
       case 'scheduled':
-        return 'info';
-      case 'in_progress':
         return 'warning';
+      case 'in_progress':
+        return 'primary';
       case 'completed':
         return 'success';
       default:
