@@ -93,26 +93,26 @@ const Dashboard = () => {
       <Typography variant={isMobile ? 'h5' : 'h4'} gutterBottom>Welcome, {playerInfo.name}</Typography>
       
       <Grid container spacing={isMobile ? 1 : 3}>
-        {/* Player Info Card */}
-        <Grid item xs={12}>
-          <Paper sx={{ p: 2 }}>
-            <Typography variant="h6" gutterBottom>Player Information</Typography>
-            <Typography>Email: {playerInfo.email || 'N/A'}</Typography>
-            <Typography>Handicap Index: {playerInfo.index?.toFixed(1) || 'Not set'}</Typography>
-            <Typography>Years in SAPS: {playerInfo.years_active ?? 'N/A'}</Typography>
+        {/* Profile Card - Combined Player and Team Info */}
+        <Grid item xs={12} md={6}>
+          <Paper sx={{ p: 2, height: '100%' }}>
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={6}>
+                <Typography variant="subtitle2" color="textSecondary" gutterBottom>Player Info</Typography>
+                <Typography variant="body2">Email: {playerInfo.email || 'N/A'}</Typography>
+                <Typography variant="body2">Handicap: {playerInfo.index?.toFixed(1) || 'Not set'}</Typography>
+                <Typography variant="body2">Years in SAPS: {playerInfo.years_active ?? 'N/A'}</Typography>
+              </Grid>
+              {playerTeamInfo && (
+                <Grid item xs={12} sm={6}>
+                  <Typography variant="subtitle2" color="textSecondary" gutterBottom>Team Info</Typography>
+                  <Typography variant="body2">Team: {playerTeamInfo.team_name || 'N/A'}</Typography>
+                  <Typography variant="body2">Position: {playerTeamInfo.player_position ?? 'N/A'}</Typography>
+                </Grid>
+              )}
+            </Grid>
           </Paper>
         </Grid>
-
-        {/* Team Information Card */}
-        {playerTeamInfo && (
-          <Grid item xs={12}>
-            <Paper sx={{ p: 2 }}>
-              <Typography variant="h6" gutterBottom>Team Information</Typography>
-              <Typography>Team: {playerTeamInfo.team_name || 'N/A'}</Typography>
-              <Typography>Your Position: {playerTeamInfo.player_position ?? 'N/A'}</Typography>
-            </Paper>
-          </Grid>
-        )}
         
         {/* Leaderboard Position */} 
         <Grid item xs={12} md={6}>

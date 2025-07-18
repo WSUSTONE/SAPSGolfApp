@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { Card, CardContent, Typography, Box, Chip, CircularProgress, Button, Grid } from '@mui/material';
-import { CalendarToday, Person, Flag, Waves } from '@mui/icons-material';
+import { Card, CardContent, Typography, Box, Chip, CircularProgress, Grid, Divider, Button } from '@mui/material';
+import { CalendarToday, Flag, Waves, SportsGolf, Phone, Email, GolfCourse, Group, Face } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
 import { PlayerNextMatch } from '@saps-golf/shared/types/matchInterfaces';
 import { format } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 
+interface OpponentContact {
+  phone?: string;
+  email?: string;
+}
+
 export const PlayerNextMatchComponent: React.FC = () => {
   const [nextMatch, setNextMatch] = useState<PlayerNextMatch | null>(null);
+  const [opponentContact, setOpponentContact] = useState<OpponentContact | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { user } = useAuth();
@@ -25,6 +31,23 @@ export const PlayerNextMatchComponent: React.FC = () => {
         const matchesService = serviceFactory.getMatchesService();
         const match = await matchesService.getPlayerNextMatch(user.id);
         setNextMatch(match);
+        
+        // Fetch opponent contact information if opponent exists
+        if (match?.opponent_id) {
+          try {
+            const playerRepo = serviceFactory.getPlayerRepository();
+            const opponent = await playerRepo.getPlayerById(match.opponent_id);
+            if (opponent) {
+              setOpponentContact({
+                phone: opponent.phone || undefined,
+                email: opponent.email || undefined
+              });
+            }
+          } catch (opponentErr) {
+            console.warn('Could not fetch opponent contact info:', opponentErr);
+            // Don't fail the whole component if opponent info fails
+          }
+        }
       } catch (err) {
         console.error('Error fetching next match:', err);
         setError('Failed to load your next match.');
@@ -42,6 +65,16 @@ export const PlayerNextMatchComponent: React.FC = () => {
     }
   };
 
+  const navigateToScorecard = () => {
+    if (nextMatch?.match_id) {
+      navigate(`/matchDetails/${nextMatch.match_id}/scorecard?player=${user?.id}`);
+    }
+  };
+
+  const handleCardClick = () => {
+    navigateToMatch();
+  };
+
   const formatDate = (dateString: string) => {
     try {
       const date = new Date(dateString);
@@ -53,9 +86,20 @@ export const PlayerNextMatchComponent: React.FC = () => {
 
   const getStatusChip = (status: string) => {
     if (status === 'in_progress') {
-      return <Chip label="IN PROGRESS" color="error" size="small" sx={{ fontWeight: 'bold' }} />;
+      return <Chip label="IN PROGRESS" color="success" size="small" sx={{ fontWeight: 'bold' }} />;
     }
     return <Chip label="UPCOMING" color="primary" size="small" sx={{ fontWeight: 'bold' }} />;
+  };
+
+  const calculateStrokesGiven = (playerHcp: number | null, opponentHcp: number | null) => {
+    if (playerHcp === null || opponentHcp === null) return null;
+    return opponentHcp - playerHcp;
+  };
+
+  const getStrokesGivenColor = (strokesGiven: number) => {
+    if (strokesGiven > 0) return 'error.main'; // Red for positive (giving strokes - disadvantage)
+    if (strokesGiven < 0) return 'success.main'; // Green for negative (receiving strokes - advantage)
+    return 'text.primary'; // Default for zero
   };
 
   if (loading) {
@@ -87,72 +131,99 @@ export const PlayerNextMatchComponent: React.FC = () => {
     );
   }
 
+  const strokesGiven = calculateStrokesGiven(nextMatch.player_handicap, nextMatch.opponent_handicap);
+
   return (
-    <Card sx={{ mb: 3, height: '100%' }}>
+    <Card 
+      sx={{ 
+        mb: 3, 
+        height: '100%', 
+        cursor: 'pointer',
+        '&:hover': {
+          boxShadow: 4,
+          transform: 'translateY(-2px)',
+          transition: 'all 0.2s ease-in-out'
+        }
+      }}
+      onClick={handleCardClick}
+    >
       <CardContent>
-        <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
-          <Typography variant="h5" component="div">Your Next Match</Typography>
+        <Box display="flex" justifyContent="flex-start" alignItems="center" gap={1} mb={2}>
           {getStatusChip(nextMatch.status)}
+          {nextMatch.status === 'in_progress' && (
+            <Button 
+              variant="outlined" 
+              size="small"
+              color="primary"
+              onClick={(e) => {
+                e.stopPropagation();
+                navigateToScorecard();
+              }}
+            >
+              Scorecard
+            </Button>
+          )}
         </Box>
 
         <Grid container spacing={2}>
+          {/* Match Details */}
           <Grid item xs={12} md={6}>
             <Box mb={2}>
               <Typography variant="body2" color="textSecondary" sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
                 <CalendarToday fontSize="small" sx={{ mr: 1 }} />
                 {formatDate(nextMatch.date)}
-              </Typography>
-              <Typography variant="body2" color="textSecondary" sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
-                <Flag fontSize="small" sx={{ mr: 1 }} />
-                {nextMatch.course_name}
-              </Typography>
-              <Typography variant="body2" color="textSecondary" sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
-                <Waves fontSize="small" sx={{ mr: 1 }} />
-                {nextMatch.nine_played || 'Not specified'} Nine
                 {nextMatch.tee_time ? ` • ${nextMatch.tee_time}` : ''}
               </Typography>
-            </Box>
-          </Grid>
-
-          <Grid item xs={12} md={6}>
-            <Box mb={2} sx={{ borderLeft: { md: '1px solid #e0e0e0' }, pl: { md: 2 } }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
-                <Typography variant="body1" sx={{ fontWeight: 'bold' }}>
-                  {nextMatch.team_name || 'Your Team'}
+              <Typography variant="body2" color="textSecondary" sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
+                <GolfCourse fontSize="small" sx={{ mr: 1 }} />
+                {nextMatch.course_name + (nextMatch.nine_played ? ' • ' + nextMatch.nine_played : '')}
+              </Typography>
+              
+              <Divider sx={{ my: 1 }} />
+              
+              <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
+                <Group fontSize="small" sx={{ mr: 1 }} />
+                {nextMatch.opponent_team_name || 'Opponent Team'}
+              </Typography>
+              <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
+                <Face fontSize="small" sx={{ mr: 1 }} />
+                {nextMatch.opponent_name || 'TBD'}
+                {nextMatch.opponent_handicap !== null ? ` (HCP: ${nextMatch.opponent_handicap})` : ''}
+              </Typography>
+              
+              {/* Strokes Given */}
+              {strokesGiven !== null && (
+                <Typography 
+                  variant="body2" 
+                  sx={{ 
+                    color: getStrokesGivenColor(strokesGiven),
+                    fontWeight: 'bold',
+                    display: 'flex',
+                    alignItems: 'center',
+                    mb: 0.5
+                  }}
+                >
+                  <SportsGolf fontSize="small" sx={{ mr: 1 }} />
+                  {strokesGiven > 0 ? `Giving ${strokesGiven}` : strokesGiven < 0 ? `Receiving ${Math.abs(strokesGiven)}` : 'Even'} strokes
                 </Typography>
-              </Box>
-              <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                <Person fontSize="small" sx={{ mr: 1 }} />
-                <Typography variant="body2">
-                  You ({nextMatch.player_handicap !== null ? `HCP: ${nextMatch.player_handicap}` : 'No HCP'})
+              )}
+              
+              {/* Contact Information */}
+              {opponentContact?.phone && (
+                <Typography variant="body2" color="textSecondary" sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
+                  <Phone fontSize="small" sx={{ mr: 1 }} />
+                  {opponentContact.phone}
                 </Typography>
-              </Box>
-              <Typography variant="body1" sx={{ mt: 1 }}>vs</Typography>
-              <Box sx={{ display: 'flex', alignItems: 'center', mt: 0.5 }}>
-                <Typography variant="body1" sx={{ fontWeight: 'bold' }}>
-                  {nextMatch.opponent_team_name || 'Opponent Team'}
+              )}
+              {opponentContact?.email && (
+                <Typography variant="body2" color="textSecondary" sx={{ display: 'flex', alignItems: 'center' }}>
+                  <Email fontSize="small" sx={{ mr: 1 }} />
+                  {opponentContact.email}
                 </Typography>
-              </Box>
-              <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                <Person fontSize="small" sx={{ mr: 1 }} />
-                <Typography variant="body2">
-                  {nextMatch.opponent_name || 'TBD'}
-                  {nextMatch.opponent_handicap !== null ? ` (HCP: ${nextMatch.opponent_handicap})` : ''}
-                </Typography>
-              </Box>
+              )}
             </Box>
           </Grid>
         </Grid>
-
-        <Box display="flex" justifyContent="flex-end" mt={2}>
-          <Button 
-            variant="contained" 
-            color="primary" 
-            onClick={navigateToMatch}
-          >
-            {nextMatch.status === 'in_progress' ? 'Continue Match' : 'View Match Details'}
-          </Button>
-        </Box>
       </CardContent>
     </Card>
   );
