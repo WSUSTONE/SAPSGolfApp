@@ -21,9 +21,9 @@ export interface Score {
   id?: string;
   match_id: string;
   player_id: string;
+  opponent_id: string;
   hole_number: number;
   gross_score: number;
-  hole_id: string;
   net_score?: number;
   points?: number;
   created_at?: string;

@@ -369,7 +369,7 @@ const MatchControls: React.FC<{ match: MatchDetails; onStartMatch: () => void }>
             variant="contained"
             color="secondary"
             startIcon={<Scoreboard />}
-            onClick={() => navigate(`/scorecard/${match.id}`)}
+            onClick={() => navigate(`/matchDetails/${match.id}/scorecard`)}
             size="large"
           >
             View Scorecard

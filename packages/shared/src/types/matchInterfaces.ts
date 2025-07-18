@@ -42,6 +42,8 @@ export interface BaseMatch {
   status: MatchStatus;
   /** Scheduled tee time */
   tee_time: string;
+  /** ID of the tee where the match is played */
+  tee_id: string;
   /** When the match was created */
   created_at?: string;
   /** When the match was last updated */
@@ -62,9 +64,6 @@ export interface BaseMatch {
   // Team fields for player matches
   home_team_id?: string;
   away_team_id?: string;
-  
-  // Tee information
-  tee_id?: string;
 }
 
 /**
@@ -141,6 +140,8 @@ export interface PlayerMatchView {
   date: string;
   /** Tee time */
   tee_time: string;
+  /** Tee ID */
+  tee_id: string;
   /** Course ID */
   course_id: string;
   /** Course name */
@@ -324,6 +325,8 @@ export interface PlayerMatchExtended {
   date: string;
   /** Tee time */
   tee_time: string;
+  /** Tee ID */
+  tee_id: string;
   /** Course ID */
   course_id: string;
   /** Course name */
@@ -353,9 +356,9 @@ export interface PlayerMatchExtended {
   /** Opponent handicap index */
   opponent_index: number;
   /** Player handicap */
-  player_hcp: number;
+  player_handicap: number;
   /** Opponent handicap */
-  opponent_hcp: number; 
+  opponent_handicap: number; 
   /** Which nine is being played */
   nine_played: NinePlayed;
   /** Created at timestamp */

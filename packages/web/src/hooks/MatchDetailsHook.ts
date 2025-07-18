@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { ServiceFactory, MatchDetails, PlayerMatchView } from '@saps-golf/shared';
+import { ServiceFactory, MatchDetails, PlayerMatchView, MatchStatus } from '@saps-golf/shared';
 import { useSupabase } from '../contexts/SupabaseContext';
 
 /**
@@ -63,7 +63,7 @@ export function useMatchDetails(matchId?: string) {
     fetchMatchDetails();
   }, [fetchMatchDetails]);
 
-  const updateMatchStatus = useCallback(async (status: string) => {
+  const updateMatchStatus = useCallback(async (status: MatchStatus) => {
     if (!match) return;
 
     try {

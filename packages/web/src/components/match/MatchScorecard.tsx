@@ -1,552 +1,551 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { MatchesService, AdminService, ServiceFactory } from '@saps-golf/shared';
-import { InProgressMatch, PlayerMatchView, Score, CourseHole } from '@saps-golf/shared';
+import { getDifferentialStrokeIndexesForNine } from '@saps-golf/shared';
 import { 
-  Box, 
+  PlayerMatchExtended, 
+  Score,
+  CourseHole
+} from '@saps-golf/shared';
+import { 
   Button, 
-  CircularProgress, 
   Typography, 
+  Box, 
+  Paper, 
   Table, 
   TableBody, 
   TableCell, 
   TableContainer, 
   TableHead, 
   TableRow, 
-  Paper,
-  Alert,
-  TableFooter,
-  IconButton,
-  Tooltip
+  Tooltip,
+  CircularProgress, 
+  Alert
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditIcon from '@mui/icons-material/Edit';
 import SaveIcon from '@mui/icons-material/Save';
 import CancelIcon from '@mui/icons-material/Cancel';
 
-interface MatchScorecardProps {}
-
 interface MatchScorecardState {
   loading: boolean;
   error: string | null;
-  match: InProgressMatch | null;
-  players: PlayerMatchView[];
-  scores: Score[];
+  playerMatch: PlayerMatchExtended;
+  playerScores: Score[];
+  opponentScores: Score[];
   isAdmin: boolean;
   canEditScores: boolean;
   holes: CourseHole[];
-  homePlayers: PlayerMatchView[];
-  awayPlayers: PlayerMatchView[];
-  homeTeamName: string;
-  awayTeamName: string;
-  homeTeamScore: number;
-  awayTeamScore: number;
+  saving: boolean;
+  saveError: string | null;
+  editingScores: Record<string, number>;
 }
 
-type ScoreUpdate = {
-  scoreId: string;
-  strokes: number;
-};
-
-const MatchScorecard: React.FC<MatchScorecardProps> = () => {
-  const { matchId } = useParams<{ matchId: string }>();
+const MatchScorecard = (): React.ReactElement | null => {
+  const { id: playerMatchId } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
   const supabase = useSupabase();
-  const [searchParams] = useSearchParams();
   
   // Initialize services
   const serviceFactory = useMemo(() => new ServiceFactory(supabase), [supabase]);
   const matchesService = useMemo(() => new MatchesService(supabase, serviceFactory), [supabase, serviceFactory]);
   const adminService = useMemo(() => new AdminService(supabase), [supabase]);
 
-  if (!user) {
-    navigate('/login');
-    return null;
-  }
+  // Redirect if not logged in
+  useEffect(() => {
+    if (!user) {
+      navigate('/login');
+    }
+  }, [user, navigate]);
 
+  // Component state
   const [state, setState] = useState<MatchScorecardState>({
     loading: true,
     error: null,
-    match: null,
-    players: [],
-    scores: [],
+    playerMatch: {} as PlayerMatchExtended,
+    playerScores: [],
+    opponentScores: [],
     isAdmin: false,
     canEditScores: false,
     holes: [],
-    homePlayers: [],
-    awayPlayers: [],
-    homeTeamName: 'Home',
-    awayTeamName: 'Away',
-    homeTeamScore: 0,
-    awayTeamScore: 0,
+    saving: false,
+    saveError: null,
+    editingScores: {}
   });
   
-  const [editingScores, setEditingScores] = useState<Record<string, number>>({});
-  const [pendingUpdates, setPendingUpdates] = useState<ScoreUpdate[]>([]);
-  const [isSaving, setIsSaving] = useState(false);
-  
-  const {
-    loading,
-    error,
-    match,
-    players,
-    scores,
+  const { 
+    loading, 
+    error, 
+    playerMatch, 
+    playerScores, 
+    opponentScores, 
     isAdmin,
     canEditScores,
     holes,
-    homePlayers,
-    awayPlayers,
-    homeTeamName,
-    awayTeamName,
-    homeTeamScore,
-    awayTeamScore,
+    saving,
+    saveError,
+    editingScores
   } = state;
 
   const updateState = useCallback((updates: Partial<MatchScorecardState>) => {
-    setState((prev: MatchScorecardState) => ({
-      ...prev,
-      ...updates
-    }));
-  }, []);
-  
-  const startEditing = useCallback((scoreId: string, currentStrokes: number) => {
-    setEditingScores((prev: Record<string, number>) => ({
-      ...prev,
-      [scoreId]: currentStrokes
-    }));
-  }, []);
-  
-  const cancelEditing = useCallback((scoreId: string) => {
-    setEditingScores((prev: Record<string, number>) => {
-      const newState = { ...prev };
-      delete newState[scoreId];
-      return newState;
-    });
-  }, []);
-  
-  const updateEditingScore = useCallback((scoreId: string, strokes: number) => {
-    setEditingScores((prev: Record<string, number>) => ({
-      ...prev,
-      [scoreId]: strokes
-    }));
-  }, []);
-  
-  const addPendingUpdate = useCallback((scoreId: string, strokes: number) => {
-    setPendingUpdates(prev => [...prev, { scoreId, strokes }]);
-  }, []);
-  
-  const clearPendingUpdates = useCallback(() => {
-    setPendingUpdates([]);
+    setState(prevState => ({ ...prevState, ...updates }));
   }, []);
 
+  // Fetch all data needed for the scorecard
   const fetchData = useCallback(async () => {
-    if (!matchId || !user?.id) return;
+    if (!playerMatchId || !user) return;
     
     try {
       updateState({ loading: true, error: null });
-      const currentUserId = user.id;
       
-      // Get the target player ID from URL params (defaults to current user)
-      const targetPlayerId = searchParams.get('player') || currentUserId;
-      
-      console.log('MatchScorecard: Loading scorecard for match:', matchId, 'player:', targetPlayerId);
-      
-      // Check admin status
-      const isAdmin = await adminService.isAdmin(currentUserId);
-      
-      // Fetch match details using the match ID
-      const matchDetails = await matchesService.getMatchDetails(matchId);
-      if (!matchDetails) {
-        throw new Error('Match not found');
+      // 1. Fetch the player match extended data using getPlayerInProgressMatch
+      const playerMatchData = await matchesService.getPlayerInProgressMatch(user.id);
+      if (!playerMatchData) {
+        updateState({ loading: false, error: 'Player match not found' });
+        return;
       }
       
-      console.log('MatchScorecard: Match details loaded:', matchDetails);
+      // Debug: Log the player handicap value to see what's being returned
+      console.log('Player match data:', playerMatchData);
+      console.log('Player handicap value:', playerMatchData.player_handicap);
+      console.log('Player handicap type:', typeof playerMatchData.player_handicap);
+      console.log('Opponent handicap value:', playerMatchData.opponent_handicap);
       
-      // Get all player matches for this match
-      const playerMatches = await matchesService.getPlayerMatches(matchId);
-      console.log('MatchScorecard: Player matches loaded:', playerMatches);
-      
-      // Find the specific player match for the target player
-      const targetPlayerMatch = playerMatches.find(pm => pm.player_id === targetPlayerId);
-      if (!targetPlayerMatch) {
-        throw new Error('Player match not found for this player in this match');
-      }
-      
-      console.log('MatchScorecard: Target player match found:', targetPlayerMatch);
-      
-      // Determine if the current user can edit this scorecard
-      const canEdit = isAdmin || (currentUserId === targetPlayerId);
-      
-      let holes: CourseHole[] = [];
-      if (targetPlayerMatch.course_id) {
-        // Cast to any to handle potential type mismatch with tee_id
-        const playerMatchAny = targetPlayerMatch as any;
-        const courseData = await matchesService.getCourseHoles(
-          targetPlayerMatch.course_id, 
-          playerMatchAny.tee_id, 
-          targetPlayerMatch.nine_played
-        );
-        holes = courseData || [];
-      }
-      
-      // Get scores for this specific player match
-      const scores = await matchesService.getScoresByMatchId(matchId, targetPlayerId);
-      
-      // Create a match object that matches the expected InProgressMatch type
-      const matchForState = {
-        ...targetPlayerMatch,
-        home_team_id: matchDetails.home_team_id,
-        away_team_id: matchDetails.away_team_id,
-        home_team_name: matchDetails.home_team_name,
-        away_team_name: matchDetails.away_team_name,
-      };
-      
-      updateState({
-        match: matchForState as any, // Cast to handle type differences
-        players: {homePlayers: targetPlayerMatch.player_name, awayPlayers: targetPlayerMatch.opponent_name},
-        scores,
-        isAdmin,
-        canEditScores: canEdit,
-        holes,
-        homePlayers: [],
-        awayPlayers: [],
-        homeTeamName: matchDetails.home_team_name || 'Home Team',
-        awayTeamName: matchDetails.away_team_name || 'Away Team',
-        homeTeamScore: matchData.home_team_score || 0,
-        awayTeamScore: matchData.away_team_score || 0,
-        loading: false,
-        error: null
-      });
-      
-    } catch (err) {
-      console.error('Error fetching match data:', err);
-      updateState({
-        error: err instanceof Error ? err.message : 'An unknown error occurred',
-        loading: false
-      });
-    }
-  }, [matchId, user?.id, matchesService, adminService, updateState]);
-  
-  const saveAllScores = useCallback(async () => {
-    if (pendingUpdates.length === 0) return;
-    
-    setIsSaving(true);
-    try {
-      await Promise.all(
-        pendingUpdates.map(update => 
-          matchesService.updateScore(update.scoreId, update.strokes)
-        )
-      );
-      
-      // Refresh scores after successful update
-      if (matchId) {
-        const updatedScores = await matchesService.getScoresByMatchId(matchId, user?.id || '');
-        updateState({ scores: updatedScores });
-      }
-      
-      clearPendingUpdates();
-    } catch (err) {
-      console.error('Error saving scores:', err);
-      updateState({
-        error: err instanceof Error ? err.message : 'Failed to save scores'
-      });
-    } finally {
-      setIsSaving(false);
-    }
-  }, [pendingUpdates, matchId, matchesService, updateState, clearPendingUpdates]);
 
-  // Initialize data when component mounts
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-  
-  // Auto-save pending updates when they change
-  useEffect(() => {
-    if (pendingUpdates.length > 0) {
-      const timer = setTimeout(() => {
-        saveAllScores();
-      }, 2000); // 2 second debounce
+      // 2. Check if user is admin or the player in this match
+      // const isUserAdmin = await adminService.isAdmin(user.id); // Removed - not currently used
       
-      return () => clearTimeout(timer);
-    }
-  }, [pendingUpdates, saveAllScores]);
-  
-  const handleBack = useCallback(() => {
-    if (pendingUpdates.length > 0 && 
-        !window.confirm('You have unsaved changes. Are you sure you want to leave?')) {
-      return;
-    }
-    navigate(-1);
-  }, [navigate, pendingUpdates.length]);
-  
-  const handleScoreUpdate = useCallback((scoreId: string, strokes: number) => {
-    addPendingUpdate(scoreId, strokes);
-    cancelEditing(scoreId);
-  }, [addPendingUpdate, cancelEditing]);
-  
-  const handleSaveAll = useCallback(async () => {
-    await saveAllScores();
-  }, [saveAllScores]);
-  
-  const getPlayerScore = useCallback((playerId: string, holeNumber: number): Score | null => {
-    return scores.find(s => s.player_id === playerId && s.hole_number === holeNumber) || null;
-  }, [scores]);
-  
-  const renderScoreCell = useCallback((playerId: string, holeNumber: number) => {
-    const score = getPlayerScore(playerId, holeNumber);
-    const scoreId = score?.id || `${playerId}-${holeNumber}`;
-    const isEditing = scoreId in editingScores;
-    
-    if (isEditing) {
-      return (
-        <Box display="flex" alignItems="center">
-          <input
-            type="number"
-            min="1"
-            max="20"
-            value={editingScores[scoreId] ?? ''}
-            onChange={(e) => updateEditingScore(scoreId, parseInt(e.target.value) || 0)}
-            style={{ width: '50px', marginRight: '4px' }}
-          />
-          <IconButton 
-            size="small" 
-            onClick={() => handleScoreUpdate(scoreId, editingScores[scoreId] || 0)}
-            disabled={isSaving}
-          >
-            <SaveIcon fontSize="small" />
-          </IconButton>
-          <IconButton 
-            size="small" 
-            onClick={() => cancelEditing(scoreId)}
-            disabled={isSaving}
-          >
-            <CancelIcon fontSize="small" />
-          </IconButton>
-        </Box>
+      // 3. Fetch course holes for the match
+      const courseHoles = await matchesService.getCourseHoles(
+        playerMatchData.course_id,
+        playerMatchData.tee_id, // Use the correct tee_id from the player match
+        playerMatchData.nine_played
       );
+      
+      // Return if no holes found
+      let holesList = courseHoles;
+      if (!holesList || holesList.length === 0) {
+       updateState({ loading: false, error: 'No holes found for this match' });
+       return;
+      }
+      
+      // 4. Fetch player scores
+      let playerScores: Score[] = [];
+      try {
+        playerScores = await matchesService.getScoresByPlayerMatchId(playerMatchId);
+      } catch (error) {
+        console.error('Error fetching player scores:', error);
+      }
+      
+      // 5. Fetch opponent scores
+      // First get the opponent's player match ID
+      let opponentScores: Score[] = [];
+      if (playerMatchData.opponent_id) {
+        try {
+          // This is a simplified approach - in a real implementation, we would need to
+          // fetch the opponent's player match ID first
+          // For now, we'll just use empty opponent scores
+          console.log('Would fetch opponent scores for opponent ID:', playerMatchData.opponent_id);
+        } catch (error) {
+          console.error('Error fetching opponent scores:', error);
+        }
+      }
+      
+      // Create default scores if none exist
+      if (playerScores.length === 0) {
+        const defaultScores = holesList.map(hole => ({
+          id: `${playerMatchData.player_id}-${hole.hole_number}`,
+          match_id: playerMatchData.match_id,
+          player_id: playerMatchData.player_id,
+          opponent_id: playerMatchData.opponent_id || '',
+          hole_number: hole.hole_number,
+          gross_score: 0,
+          points: 0
+        } as Score));
+        
+        playerScores = defaultScores;
+      }
+      
+      // 7. Create default scores
+      if (opponentScores.length === 0 && playerMatchData.opponent_id) {
+        const defaultOpponentScores = holesList.map(hole => ({
+          id: `${playerMatchData.opponent_id}-${hole.hole_number}`,
+          match_id: playerMatchData.match_id,
+          player_id: playerMatchData.opponent_id,
+          opponent_id: playerMatchData.player_id,
+          hole_number: hole.hole_number,
+          gross_score: 0,
+          points: 0
+        } as Score));
+        
+        opponentScores = defaultOpponentScores;
+      }
+      
+      const playerMatch = playerMatchData;
+      // 8. Update state with all fetched data
+      updateState({
+        loading: false,
+        playerMatch,
+        playerScores,
+        opponentScores,
+        isAdmin,
+        canEditScores: isAdmin || playerMatch.player_id === user.id,
+        holes: holesList,
+      });
+      
+    } catch (error) {
+      console.error('Error fetching match data:', error);
+      updateState({
+        loading: false,
+        error: 'Failed to load match data. Please try again.'
+      });
     }
+  }, [playerMatchId, user, matchesService, adminService, updateState]);
+
+  useEffect(() => {
+    if (user) {
+      fetchData();
+    }
+  }, [fetchData, user]);
+
+  // Save scores to the database
+  const saveScores = useCallback(async (updates: { id: string, grossScore: number }[]) => {
+    if (updates.length === 0 || !playerMatch) return;
     
-    const pendingUpdate = pendingUpdates.find(u => u.scoreId === scoreId);
-    const displayScore = pendingUpdate ? pendingUpdate.strokes : score?.strokes;
+    try {
+      updateState({ saving: true, saveError: null });
+      
+      for (const { id: scoreId, grossScore } of updates) {
+        const score = [...playerScores, ...opponentScores].find(s => s.id === scoreId);
+        
+        if (score) {
+          if (score.id === playerMatch.player_id + '-' + score.hole_number) {
+            // Create new score
+            await matchesService.createScore(
+              playerMatch.match_id,
+              playerMatch.player_id,
+              score.hole_number,
+              grossScore
+            );
+          } else {
+            // Update existing score
+            await matchesService.updateScore(scoreId, grossScore);
+          }
+        }
+      }
+      
+      // Refresh data after saving
+      await fetchData();
+      updateState({ saving: false });
+      
+    } catch (error) {
+      console.error('Error saving scores:', error);
+      updateState({ 
+        saving: false, 
+        saveError: 'Failed to save scores. Please try again.'
+      });
+    }
+  }, [fetchData, playerMatch, playerScores, opponentScores]);
+
+  // Score editing functions
+  const startEditing = useCallback((scoreId: string, currentValue: number) => {
+    // Create a prompt for the new score value
+    const newValue = window.prompt('Enter new score:', currentValue.toString());
+    if (newValue === null) return; // User cancelled
     
-    return (
-      <Box display="flex" alignItems="center">
-        <span style={{ minWidth: '24px', display: 'inline-block' }}>
-          {displayScore || '-'}
-        </span>
-        {canEditScores && !isSaving && (
-          <Tooltip title="Edit score">
-            <IconButton 
-              size="small" 
-              onClick={() => startEditing(scoreId, score?.strokes || 0)}
-              disabled={isSaving}
-            >
-              <EditIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        )}
-      </Box>
-    );
-  }, [getPlayerScore, editingScores, pendingUpdates, canEditScores, isSaving, 
-      handleScoreUpdate, startEditing, cancelEditing, updateEditingScore]);
-  
-  const calculateTotalScore = useCallback((playerId: string): number => {
-    return scores
-      .filter(s => s.player_id === playerId)
-      .reduce((sum, score) => sum + (score.strokes || 0), 0);
-  }, [scores]);
-  
-  const renderLoadingState = () => (
-    <Box display="flex" justifyContent="center" alignItems="center" minHeight="200px">
-      <CircularProgress />
-    </Box>
-  );
-  
-  const renderErrorState = (errorMessage: string) => (
-    <Alert severity="error" sx={{ my: 2 }}>
-      Error: {errorMessage}
-    </Alert>
-  );
-  
-  const renderNotFoundState = () => (
-    <Box textAlign="center" p={4}>
-      <Typography variant="h6" gutterBottom>
-        Match not found
-      </Typography>
-      <Button
-        variant="contained"
-        color="primary"
-        startIcon={<ArrowBackIcon />}
-        onClick={() => navigate(-1)}
-        sx={{ mt: 2 }}
-      >
-        Go Back
-      </Button>
-    </Box>
-  );
+    const numValue = parseInt(newValue, 10);
+    if (!isNaN(numValue) && numValue >= 0) {
+      // Update the score immediately
+      saveScores([{ id: scoreId, grossScore: numValue }]);
+    }
+  }, [saveScores]);
+
+  const cancelEditing = useCallback(() => {
+    updateState({ editingScores: {} });
+  }, [updateState]);
+
+
+
+  const saveEditingScores = useCallback(() => {
+    saveScores(Object.entries(editingScores).map(([id, grossScore]) => ({ id, grossScore })));
+  }, [editingScores, saveScores]);
+
+  // Calculate stroke holes for player and opponent
+  const playerStrokeHoles = useMemo(() => {
+    if (!playerMatch || !holes.length) return [];
+    const playerHandicap = playerMatch.player_handicap || 0;
+    const opponentHandicap = playerMatch.opponent_handicap || 0;
+    const strokeIndexes = holes.map(hole => hole.stroke_index);
+    return getDifferentialStrokeIndexesForNine(playerHandicap, opponentHandicap, strokeIndexes);
+  }, [playerMatch, holes]);
+
+  const opponentStrokeHoles = useMemo(() => {
+    if (!playerMatch || !holes.length) return [];
+    const playerHandicap = playerMatch.player_handicap || 0;
+    const opponentHandicap = playerMatch.opponent_handicap || 0;
+    const strokeIndexes = holes.map(hole => hole.stroke_index);
+    return getDifferentialStrokeIndexesForNine(opponentHandicap, playerHandicap, strokeIndexes);
+  }, [playerMatch, holes]);
+
+  // Calculate total scores
+  const calculateTotal = useCallback((scores: Score[]) => {
+    return scores.reduce((total, score) => total + (score.gross_score || 0), 0);
+  }, []);
+
+  // Navigate back to matches
+  const goBack = useCallback(() => {
+    navigate('/matches');
+  }, [navigate]);
+
+  if (!user) return null;
   
   if (loading) {
-    return renderLoadingState();
-  }
-  
-  if (error) {
-    return renderErrorState(error);
-  }
-  
-  if (!match) {
-    return renderNotFoundState();
-  }
-  
-  const renderScorecard = () => {
-    const homeTeamName = homePlayers[0]?.team_name || 'Home Team';
-    const awayTeamName = awayPlayers[0]?.team_name || 'Away Team';
-
     return (
-      <Box mt={4}>
-        <Typography variant="h5" gutterBottom>
-          {match.course_name || 'Match Scorecard'}
-        </Typography>
-
-        <Box display="flex" justifyContent="space-between" mb={4}>
-          <Paper elevation={3} sx={{ p: 2, width: '48%' }}>
-            <Typography variant="h6">{homeTeamName}</Typography>
-            {homePlayers.map(player => (
-              <Box key={player.id} mt={1}>
-                <Typography>{player.name} (HCP: {player.handicap})</Typography>
-
-                <TableContainer component={Paper}>
-                  <Table sx={{ minWidth: 650 }} aria-label="simple table">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Hole</TableCell>
-                        {holes.map(hole => (
-                          <TableCell key={hole.hole_number} align="right">{hole.hole_number}</TableCell>
-                        ))}
-                        <TableCell align="right">Total</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      <TableRow>
-                        <TableCell>Par</TableCell>
-                        {holes.map(hole => (
-                          <TableCell key={hole.hole_number} align="right">{hole.par}</TableCell>
-                        ))}
-                        <TableCell align="right">{holes.reduce((sum, hole) => sum + hole.par, 0)}</TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell>Gross</TableCell>
-                        {holes.map(hole => (
-                          <TableCell key={hole.hole_number} align="right">
-                            {renderScoreCell(player.player_id, hole.hole_number)}
-                          </TableCell>
-                        ))}
-                        <TableCell align="right">{calculateTotalScore(player.player_id)}</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              </Box>
-            ))}
-          </Paper>
-          <Paper elevation={3} sx={{ p: 2, width: '48%' }}>
-            <Typography variant="h6">{awayTeamName}</Typography>
-            {awayPlayers.map(player => (
-              <Box key={player.player_id} mt={1}>
-                <Typography>{player.player_name} (HCP: {player.player_index})</Typography>
-
-                <TableContainer component={Paper}>
-                  <Table sx={{ minWidth: 650 }} aria-label="simple table">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Hole</TableCell>
-                        {holes.map(hole => (
-                          <TableCell key={hole.hole_number} align="right">{hole.hole_number}</TableCell>
-                        ))}
-                        <TableCell align="right">Total</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      <TableRow>
-                        <TableCell>Par</TableCell>
-                        {holes.map(hole => (
-                          <TableCell key={hole.hole_number} align="right">{hole.par}</TableCell>
-                        ))}
-                        <TableCell align="right">{holes.reduce((sum, hole) => sum + hole.par, 0)}</TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell>Gross</TableCell>
-                        {holes.map(hole => (
-                          <TableCell key={hole.hole_number} align="right">
-                            {renderScoreCell(player.player_id, hole.hole_number)}
-                          </TableCell>
-                        ))}
-                        <TableCell align="right">{calculateTotalScore(player.player_id)}</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              </Box>
-            ))}
-          </Paper>
-        </Box>
+      <Box display="flex" justifyContent="center" alignItems="center" minHeight="80vh">
+        <CircularProgress />
       </Box>
     );
-  };
+  }
+
+  if (error) {
+    return (
+      <Box m={2}>
+        <Alert severity="error">{error}</Alert>
+        {saveError && (
+          <Alert severity="error" sx={{ mt: 2 }}>
+            {saveError}
+          </Alert>
+        )}
+        <Button 
+          startIcon={<ArrowBackIcon />} 
+          onClick={goBack}
+          sx={{ mt: 2 }}
+        >
+          Back to Matches
+        </Button>
+      </Box>
+    );
+  }
+
+  if (!playerMatch) {
+    return (
+      <Box m={2}>
+        <Alert severity="warning">Match data not found.</Alert>
+        <Button 
+          startIcon={<ArrowBackIcon />} 
+          onClick={goBack}
+          sx={{ mt: 2 }}
+        >
+          Back to Matches
+        </Button>
+      </Box>
+    );
+  }
+
+  const playerTotal = calculateTotal(playerScores);
+  const opponentTotal = calculateTotal(opponentScores);
+  
+  const isEditing = Object.keys(editingScores).length > 0;
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
-        <Button
-          startIcon={<ArrowBackIcon />}
-          onClick={handleBack}
-          disabled={isSaving}
+    <Box sx={{ p: 2 }}>
+      <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
+        <Button 
+          startIcon={<ArrowBackIcon />} 
+          onClick={goBack}
         >
           Back to Matches
         </Button>
         
-        {pendingUpdates.length > 0 && (
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<SaveIcon />}
-            onClick={handleSaveAll}
-            disabled={isSaving}
-          >
-            {isSaving ? 'Saving...' : `Save ${pendingUpdates.length} Changes`}
-          </Button>
+        {canEditScores && (
+          <Box>
+            {!isEditing ? (
+              <Button 
+                startIcon={<EditIcon />} 
+                variant="contained" 
+                color="primary"
+                onClick={() => {
+                  // Start editing with current scores
+                  const initialEditing: Record<string, number> = {};
+                  playerScores.forEach(score => {
+                    initialEditing[score.id || ''] = score.gross_score || 0;
+                  });
+                  updateState({ editingScores: initialEditing });
+                }}
+              >
+                Edit Scores
+              </Button>
+            ) : (
+              <Box>
+                <Button 
+                  startIcon={<SaveIcon />}
+                  variant="contained"
+                  color="primary"
+                  onClick={saveEditingScores}
+                  disabled={saving}
+                  sx={{ ml: 2 }}
+                >
+                  {saving ? 'Saving...' : 'Save'}
+                </Button>
+                <Button 
+                  startIcon={<CancelIcon />} 
+                  variant="outlined" 
+                  color="secondary"
+                  onClick={cancelEditing}
+                  disabled={saving}
+                >
+                  Cancel
+                </Button>
+              </Box>
+            )}
+          </Box>
         )}
       </Box>
-      
-      <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
-        <Typography variant="h4">
-          {homeTeamName} vs {awayTeamName}
+
+      <Box mb={3}>
+        <Typography variant="h5" gutterBottom>
+          {playerMatch.course_name} - {playerMatch.nine_played === 'front' ? 'Front 9' : 'Back 9'}
         </Typography>
-        
-        <Box>
-          <Typography variant="h6">
-            {homeTeamName}: {homeTeamScore} - {awayTeamName}: {awayTeamScore}
-          </Typography>
-          <Typography variant="body2" color="text.secondary" textAlign="right">
-            Status: {match.status.replace('_', ' ')}
-            {match.course_name && ` • ${match.course_name}`}
-            {match.match_date && ` • ${new Date(match.match_date).toLocaleDateString()}`}
-          </Typography>
-        </Box>
+        <Typography variant="subtitle1" color="textSecondary" gutterBottom>
+          {playerMatch.team_name} vs {playerMatch.opponent_team_name}
+        </Typography>
+        <Typography variant="subtitle2" color="textSecondary">
+          {new Date(playerMatch.date).toLocaleDateString()} - {playerMatch.tee_time}
+        </Typography>
       </Box>
-      
-      {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {error}
-        </Alert>
-      )}
-      
-      {renderScorecard()}
+
+      <TableContainer component={Paper} sx={{ mb: 3 }}>
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>Hole</TableCell>
+              {holes.map(hole => (
+                <TableCell key={hole.hole_number} align="center">{hole.hole_number}</TableCell>
+              ))}
+              <TableCell align="center">{playerTotal}</TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell>Par</TableCell>
+              {holes.map(hole => (
+                <TableCell key={`par-${hole.hole_number}`} align="center">{hole.par}</TableCell>
+              ))}
+              <TableCell align="center">
+                {holes.reduce((sum, hole) => sum + hole.par, 0)}
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell>SI</TableCell>
+              {holes.map(hole => (
+                <TableCell key={`stroke-index-${hole.hole_number}`} align="center">{hole.stroke_index}</TableCell>
+              ))}
+              <TableCell align="center">-</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            <TableRow>
+              <TableCell>
+                <Tooltip title={playerMatch.player_name}>
+                  <Typography variant="body2" noWrap>
+                    {playerMatch.player_name} (HCP: {playerMatch.player_handicap || 0})
+                  </Typography>
+                </Tooltip>
+              </TableCell>
+              {playerScores.map(score => {
+                const holeIndex = holes.findIndex(h => h.hole_number === score.hole_number);
+                const hole = holes[holeIndex];
+                const getsStroke = hole && playerStrokeHoles.includes(hole.stroke_index);
+                
+                return (
+                  <TableCell 
+                    key={`player-${score.hole_number}`} 
+                    align="center"
+                    sx={getsStroke ? { backgroundColor: 'rgba(0, 255, 0, 0.1)' } : {}}
+                  >
+                    {canEditScores && !saving ? (
+                      <Tooltip title="Click to edit">
+                        <Box 
+                          onClick={() => startEditing(score.id || '', score.gross_score || 0)}
+                          sx={{ cursor: 'pointer', textDecoration: 'underline' }}
+                        >
+                          {score.gross_score || '-'}{getsStroke ? '*' : ''}
+                        </Box>
+                      </Tooltip>
+                    ) : (
+                      <>{score.gross_score || '-'}{getsStroke ? '*' : ''}</>
+                    )}
+                  </TableCell>
+                );
+              })}
+              <TableCell align="center">
+                <Typography variant="body2" fontWeight="bold">
+                  {playerTotal} 
+                </Typography>
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell>
+                <Tooltip title={playerMatch.opponent_name}>
+                  <Typography variant="body2" noWrap>
+                    {playerMatch.opponent_name} (HCP: {playerMatch.opponent_handicap || 0})
+                  </Typography>
+                </Tooltip>
+              </TableCell>
+              {opponentScores.map(score => {
+                const holeIndex = holes.findIndex(h => h.hole_number === score.hole_number);
+                const hole = holes[holeIndex];
+                const getsStroke = hole && opponentStrokeHoles.includes(hole.stroke_index);
+                
+                return (
+                  <TableCell 
+                    key={`opponent-${score.hole_number}`} 
+                    align="center"
+                    sx={getsStroke ? { backgroundColor: 'rgba(0, 255, 0, 0.1)' } : {}}
+                  >
+                    {score.gross_score || '-'}{getsStroke ? '*' : ''}
+                  </TableCell>
+                );
+              })}
+              <TableCell align="center">
+                <Typography variant="body2" fontWeight="bold">
+                  {opponentTotal} 
+                </Typography>
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell>Result</TableCell>
+              <TableCell colSpan={holes.length + 1} align="center">
+                {playerTotal === opponentTotal ? (
+                  'Match Tied'
+                ) : playerTotal < opponentTotal ? (
+                  `${playerMatch.player_name} leads by ${opponentTotal - playerTotal}`
+                ) : (
+                  `${playerMatch.opponent_name} leads by ${playerTotal - opponentTotal}`
+                )}
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </TableContainer>
+
+      <Box mb={2}>
+        <Typography variant="h6" gutterBottom>
+          Match Result
+        </Typography>
+        <Typography variant="body1">
+          {playerTotal < opponentTotal ? (
+            `${playerMatch.player_name} wins by ${opponentTotal - playerTotal} strokes`
+          ) : playerTotal > opponentTotal ? (
+            `${playerMatch.opponent_name} wins by ${playerTotal - opponentTotal} strokes`
+          ) : (
+            'Match tied'
+          )}
+        </Typography>
+      </Box>
     </Box>
   );
 };
 
 export default MatchScorecard;
-

@@ -17,6 +17,7 @@ import {
 } from '../types/matchInterfaces';
 import { NinePlayed } from '../types/enums';
 import { CourseHole } from '../types';
+import { Score } from '../types/scoreTypes';
 
 // Re-export types for backward compatibility
 export type {
@@ -336,7 +337,7 @@ export class MatchesService {
    * @param playerId The ID of the player
    * @returns The player's in-progress match or null if none exists
    */
-  public async getPlayerInProgressMatch(playerId: string): Promise<InProgressMatch | null> {
+  public async getPlayerInProgressMatch(playerId: string): Promise<PlayerMatchExtended | null> {
     try {
       console.log(`Fetching in-progress match for player ID: ${playerId}`);
       
@@ -353,7 +354,7 @@ export class MatchesService {
         throw error;
       }
       
-      return matches && matches.length > 0 ? matches[0] as InProgressMatch : null;
+      return matches && matches.length > 0 ? matches[0] as PlayerMatchExtended : null;
     } catch (error) {
       console.error('Error in getPlayerInProgressMatch:', error);
       throw error;
@@ -365,7 +366,7 @@ export class MatchesService {
    * @param playerId The ID of the player
    * @returns Array of upcoming matches
    */
-  public async getPlayerUpcomingMatches(playerId: string): Promise<UpcomingMatch[]> {
+  public async getPlayerUpcomingMatches(playerId: string): Promise<PlayerMatchExtended[]> {
     try {
       console.log(`Fetching upcoming matches for player ID: ${playerId}`);
       
@@ -381,10 +382,248 @@ export class MatchesService {
         throw error;
       }
       
-      return (matches || []) as UpcomingMatch[];
+      return (matches || []) as PlayerMatchExtended[];
     } catch (error) {
       console.error('Error in getPlayerUpcomingMatches:', error);
       throw error;
+    }
+  }
+
+  /**
+   * Get a single player match by its ID from player_matches_extended view
+   * @param playerMatchId The ID of the player match
+   * @returns The player match or null if not found
+   */
+  public async getPlayerMatchById(playerMatchId: string): Promise<PlayerMatchExtended | null> {
+    try {
+      console.log(`Fetching player match by ID: ${playerMatchId}`);
+      
+      const { data, error } = await this.supabase
+        .from('player_matches_extended')
+        .select('*')
+        .eq('id', playerMatchId)
+        .single();
+      
+      if (error) {
+        console.error('Error fetching player match by ID:', error);
+        return null;
+      }
+      
+      return data as PlayerMatchExtended;
+    } catch (error) {
+      console.error('Error in getPlayerMatchById:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Get scores for a player match
+   * @param playerMatchId The ID of the player_match
+   * @returns Array of scores for the player match
+   */
+  public async getScoresByPlayerMatchId(playerMatchId: string): Promise<Score[]> {
+    try {
+      console.log(`Fetching scores for player match ID: ${playerMatchId}`);
+      
+      // First try to use the RPC function
+      try {
+        const { data: rpcData, error: rpcError } = await this.supabase.rpc('get_player_match_scores', {
+          p_player_match_id: playerMatchId
+        });
+        
+        if (!rpcError && rpcData) {
+          console.log('Successfully fetched scores using RPC');
+          return rpcData as Score[];
+        } else if (rpcError) {
+          console.warn('RPC error:', rpcError);
+        }
+      } catch (rpcErr) {
+        console.warn('RPC method not available, falling back to direct query:', rpcErr);
+      }
+      
+      // Fall back to direct query if RPC fails
+      // Get the match_id and player_id from player_matches for fallback query
+      const { data: playerMatch, error: playerMatchError } = await this.supabase
+        .from('player_matches')
+        .select('match_id, player_id')
+        .eq('id', playerMatchId)
+        .single();
+        
+      if (playerMatchError) {
+        console.warn('Error fetching player_match details:', playerMatchError);
+        return [];
+      }
+      
+      // Try different approaches to query scores based on possible schema variations
+      let data: any[] = [];
+      let error: any = null;
+      
+      // Approach 1: Try using match_id and player_id (as per documentation)
+      try {
+        const response = await this.supabase
+          .from('scores')
+          .select('*')
+          .eq('match_id', playerMatch.match_id)
+          .eq('player_id', playerMatch.player_id);
+        
+        if (!response.error && response.data && response.data.length > 0) {
+          console.log('Successfully fetched scores using match_id and player_id');
+          return response.data as Score[];
+        }
+      } catch (err) {
+        console.warn('Error with approach 1:', err);
+      }
+      
+      // Approach 2: Try using player_match_id directly
+      try {
+        const response = await this.supabase
+          .from('scores')
+          .select('*')
+          .eq('player_match_id', playerMatchId);
+        
+        if (!response.error && response.data && response.data.length > 0) {
+          console.log('Successfully fetched scores using player_match_id');
+          return response.data as Score[];
+        }
+      } catch (err) {
+        console.warn('Error with approach 2:', err);
+      }
+      
+      // Approach 3: Try using a more generic query to inspect what's available
+      try {
+        const { data: tableInfo, error: tableError } = await this.supabase
+          .from('scores')
+          .select('*')
+          .limit(1);
+        
+        if (!tableError && tableInfo) {
+          console.log('Scores table structure:', tableInfo);
+          // If we got here, the table exists but our queries didn't match
+          // Return empty array since we couldn't find matching scores
+        }
+      } catch (err) {
+        console.warn('Error inspecting scores table:', err);
+      }
+      
+      // If we got here, we couldn't find any scores with our approaches
+      console.log('No scores found for player match ID:', playerMatchId);
+      return [];
+    } catch (error) {
+      console.error('Error in getScoresByPlayerMatchId:', error);
+      return [];
+    }
+  }
+  
+  /**
+   * Creates a new score for a hole
+   * @param matchId The match ID
+   * @param playerId The player ID
+   * @param holeNumber The hole number
+   * @param grossScore The gross score value
+   * @returns The created score or null if creation failed
+   */
+  public async createScore(
+    matchId: string,
+    playerId: string,
+    holeNumber: number,
+    grossScore: number = 0
+  ): Promise<Score | null> {
+    try {
+      console.log(`Creating score for match: ${matchId}, player: ${playerId}, hole: ${holeNumber}`);
+      
+      const { data, error } = await this.supabase
+        .from('scores')
+        .insert({
+          match_id: matchId,
+          player_id: playerId,
+          hole_number: holeNumber,
+          gross_score: grossScore
+        })
+        .select()
+        .single();
+      
+      if (error) {
+        console.error('Error creating score:', error);
+        throw error;
+      }
+      
+      return data as Score;
+    } catch (error) {
+      console.error('Error in createScore:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Updates a score for a hole, creating it first if it doesn't exist
+   * @param scoreId The ID of the score to update, or a default ID string if it needs to be created
+   * @param strokes The new gross score value
+   * @param scoreData Optional data needed to create the score if it doesn't exist
+   * @returns The updated or created score, or null if the operation failed
+   */
+  public async updateScore(
+    scoreId: string, 
+    strokes: number, 
+    scoreData?: { 
+      matchId: string, 
+      playerId: string, 
+      holeNumber: number 
+    }
+  ): Promise<Score | null> {
+    try {
+      console.log(`Updating score ID: ${scoreId} with strokes: ${strokes}`);
+      
+      // Check if this is a default ID that needs to be created first
+      if (scoreId.startsWith('default-') && scoreData) {
+        console.log('Creating new score record for default ID:', scoreId);
+        const newScore = await this.createScore(
+          scoreData.matchId,
+          scoreData.playerId,
+          scoreData.holeNumber,
+          strokes
+        );
+        
+        if (newScore) {
+          console.log('Successfully created new score:', newScore.id);
+          return newScore;
+        } else {
+          console.error('Failed to create new score');
+          return null;
+        }
+      }
+      
+      // For existing scores, try the RPC function first
+      try {
+        const { data: rpcData, error: rpcError } = await this.supabase.rpc('update_player_score', {
+          p_score_id: scoreId,
+          p_gross_score: strokes
+        });
+        
+        if (!rpcError && rpcData) {
+          console.log('Successfully updated score using RPC');
+          return rpcData as Score;
+        }
+      } catch (rpcErr) {
+        console.warn('RPC method not available, falling back to direct update:', rpcErr);
+      }
+      
+      // Fall back to direct update if RPC fails
+      const { data, error } = await this.supabase
+        .from('scores')
+        .update({ gross_score: strokes })
+        .eq('id', scoreId)
+        .select()
+        .single();
+      
+      if (error) {
+        console.error('Error updating score:', error);
+        throw error;
+      }
+      
+      return data as Score;
+    } catch (error) {
+      console.error('Error in updateScore:', error);
+      return null;
     }
   }
 }
