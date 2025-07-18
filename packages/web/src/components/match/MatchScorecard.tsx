@@ -25,9 +25,6 @@ import {
   Alert
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import EditIcon from '@mui/icons-material/Edit';
-import SaveIcon from '@mui/icons-material/Save';
-import CancelIcon from '@mui/icons-material/Cancel';
 
 interface MatchScorecardState {
   loading: boolean;
@@ -263,15 +260,7 @@ const MatchScorecard = (): React.ReactElement | null => {
     }
   }, [saveScores]);
 
-  const cancelEditing = useCallback(() => {
-    updateState({ editingScores: {} });
-  }, [updateState]);
 
-
-
-  const saveEditingScores = useCallback(() => {
-    saveScores(Object.entries(editingScores).map(([id, grossScore]) => ({ id, grossScore })));
-  }, [editingScores, saveScores]);
 
   // Calculate stroke holes for player and opponent
   const playerStrokeHoles = useMemo(() => {
