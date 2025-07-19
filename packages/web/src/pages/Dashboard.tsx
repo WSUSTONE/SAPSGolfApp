@@ -90,7 +90,7 @@ const Dashboard = () => {
   }
   return (
     <Box sx={{ p: isMobile ? 1 : 3 }}>
-      <Typography variant={isMobile ? 'h5' : 'h4'} gutterBottom>Welcome, {playerInfo.name}</Typography>
+      <Typography variant={isMobile ? 'h5' : 'h4'} gutterBottom>{playerInfo.name}</Typography>
       
       <Grid container spacing={isMobile ? 1 : 3}>
         {/* Profile Card - Combined Player and Team Info */}

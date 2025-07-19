@@ -25,7 +25,7 @@ export class TeamService {
         try {
           const { data, error } = await this.supabase.from('teams').select('*');
           if (error) throw error;
-          return { success: true, data, error: null };
+          return { success: true, data: data as Team[], error: null };
         } catch (error) {
           return { success: false, data: null, error };
         }
@@ -44,7 +44,7 @@ export class TeamService {
             if (error) {
             return { success: false, error: error as PostgrestError | Error, data: null };
             }
-            return { success: true, data, error: null };
+            return { success: true, data: data as Team, error: null };
         } catch (err: any) {
             return { success: false, error: err.message || 'An unexpected error occurred', data: null };
         }
@@ -134,7 +134,7 @@ export class TeamService {
             .select()
             .single();
           if (error) throw error;
-          savedTeam = data;
+          savedTeam = data as Team;
         } else {
           // Create new team
           const { data, error } = await this.supabase
@@ -146,7 +146,7 @@ export class TeamService {
             .select()
             .single();
           if (error) throw error;
-          savedTeam = data;
+          savedTeam = data as Team;
           teamId = savedTeam?.id; // Get the new team's ID
         }
   
@@ -294,7 +294,7 @@ export class TeamService {
         if (error) throw error;
         
         return {
-            data: data || [],
+            data: data as Team[] || [],
             error: null,
             success: true
         };

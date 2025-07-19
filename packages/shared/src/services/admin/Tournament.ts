@@ -1,18 +1,25 @@
 import { SupabaseClient, PostgrestError } from "@supabase/supabase-js";
 import { Database } from "../../types/supabase";
 import { AdminOperationResult } from "../../types/admin";
+import { TournamentRepository } from "../tournamentRepository";
+import { ServiceFactory } from "../serviceFactory";
 
 import {
     Tournament as SharedTournament,
     TournamentPlayer as SharedTournamentPlayer,
     TournamentTeam as SharedTournamentTeam,
     TournamentRound as SharedTournamentRound,
-  } from '../../types/tournament';
-  
+} from '../../types/tournament';
+
 export class TournamentService {
     private supabase: SupabaseClient<Database>;
-    constructor(supabaseClient: SupabaseClient<Database>) {
+    private tournamentRepo: TournamentRepository;
+    private factory: ServiceFactory;
+
+    constructor(supabaseClient: SupabaseClient<Database>, factory: ServiceFactory) {
         this.supabase = supabaseClient;
+        this.factory = factory;
+        this.tournamentRepo = new TournamentRepository(supabaseClient, factory);
     }
 
      /**

@@ -26,6 +26,7 @@ export class ServiceFactory {
   private adminServiceInstance?: AdminService;
   private authServiceInstance?: AuthService;
   private teamServiceInstance?: TeamService;
+  private tournamentServiceInstance?: any; // Will be TournamentService once implemented
   
   // Repositories (private implementation details)
   private tournamentRepo?: TournamentRepository;
@@ -147,17 +148,32 @@ export class ServiceFactory {
     return this.courseRepo;
   }
 
-  getTournamentRepository(): TournamentRepository {
-    if (!this.tournamentRepo) {
-      this.tournamentRepo = new TournamentRepository(this.supabase);
-    }
-    return this.tournamentRepo;
-  }
-
   getTeamRepository(): TeamRepository {
     if (!this.teamRepo) {
       this.teamRepo = new TeamRepository(this.supabase, this);
     }
     return this.teamRepo;
+  }
+
+  /**
+   * Get the tournament repository instance
+   */
+  getTournamentRepository(): TournamentRepository {
+    if (!this.tournamentRepo) {
+      this.tournamentRepo = new TournamentRepository(this.supabase, this);
+    }
+    return this.tournamentRepo;
+  }
+
+  /**
+   * Get the tournament service instance
+   */
+  getTournamentService(): any {
+    if (!this.tournamentServiceInstance) {
+      const tournamentRepo = this.getTournamentRepository();
+      // TODO: Implement TournamentService that wraps TournamentRepository
+      this.tournamentServiceInstance = tournamentRepo;
+    }
+    return this.tournamentServiceInstance;
   }
 }

@@ -85,12 +85,12 @@ export class PlayerService {
   /**
    * Get list of all seasons
    */
-  async getSeasons(): Promise<import('../types/team').Season[]> {
+  async getSeasons(): Promise<Season[]> {
     try {
       const { data, error } = await this.supabase.rpc('get_all_seasons');
 
       if (error) throw error;
-      return data || [];
+      return data as Season[] || [];
     } catch (error) {
       console.error('Error fetching seasons:', error);
       return [];
@@ -100,7 +100,7 @@ export class PlayerService {
   /**
    * Get current active season
    */
-  async getCurrentSeason(): Promise<import('../types/team').Season | null> {
+  async getCurrentSeason(): Promise<Season | null> {
     try {
       const seasons = await this.getSeasons();
       const activeSeason = seasons.find(s => s.is_active);

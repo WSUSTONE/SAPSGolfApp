@@ -38,8 +38,7 @@ const PlayerManagement: React.FC = () => {
 
   // Filter players based on search term
   const filteredPlayers = players.filter(player => 
-    player.first_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    player.last_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    player.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     player.email?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
@@ -49,7 +48,7 @@ const PlayerManagement: React.FC = () => {
       setCurrentPlayer({ ...player });
       setEditMode(true);
     } else {
-      setCurrentPlayer({ first_name: '', last_name: '', email: '', handicap_index: 0 });
+      setCurrentPlayer({ name: '', email: '', index: 0 });
       setEditMode(false);
     }
     setOpenDialog(true);
@@ -69,8 +68,8 @@ const PlayerManagement: React.FC = () => {
     }
 
     // Validate required fields
-    if (!currentPlayer.first_name || !currentPlayer.last_name || !currentPlayer.email) {
-      showNotification('First name, last name, and email are required', 'error');
+    if (!currentPlayer.name || !currentPlayer.email) {
+      showNotification('Name and email are required', 'error');
       return;
     }
 
@@ -82,19 +81,20 @@ const PlayerManagement: React.FC = () => {
         result = await adminService.updatePlayer(
           currentPlayer.id,
           {
-            first_name: currentPlayer.first_name,
-            last_name: currentPlayer.last_name,
+            name: currentPlayer.name,
             email: currentPlayer.email,
-            handicap_index: currentPlayer.handicap_index || 0
+            index: currentPlayer.index || 0
           }
         );
       } else {
         // Create new player
         result = await adminService.createPlayer({
-          first_name: currentPlayer.first_name,
-          last_name: currentPlayer.last_name,
+          name: currentPlayer.name,
           email: currentPlayer.email,
-          handicap_index: currentPlayer.handicap_index || 0
+          index: currentPlayer.index || 0,
+          phone: currentPlayer.phone || null,
+          date_of_birth: currentPlayer.date_of_birth || null,
+          years_active: currentPlayer.years_active || null
         });
       }
 
@@ -170,9 +170,9 @@ const PlayerManagement: React.FC = () => {
             {filteredPlayers.length > 0 ? (
               filteredPlayers.map((player) => (
                 <TableRow key={player.id}>
-                  <TableCell>{`${player.first_name} ${player.last_name}`}</TableCell>
+                  <TableCell>{player.name}</TableCell>
                   <TableCell>{player.email}</TableCell>
-                  <TableCell>{player.handicap_index}</TableCell>
+                  <TableCell>{player.index}</TableCell>
                   <TableCell align="right">
                     <IconButton
                       size="small"
@@ -182,7 +182,7 @@ const PlayerManagement: React.FC = () => {
                     </IconButton>
                     <IconButton
                       size="small"
-                      onClick={() => handleDeletePlayer(player.id, `${player.first_name} ${player.last_name}`)}
+                      onClick={() => handleDeletePlayer(player.id, `${player.name}`)}
                     >
                       <DeleteIcon />
                     </IconButton>
@@ -209,24 +209,15 @@ const PlayerManagement: React.FC = () => {
           <Grid container spacing={2} sx={{ mt: 1 }}>
             <Grid item xs={12} sm={6}>
               <TextField
-                label="First Name"
+                label="Name"
                 fullWidth
-                value={currentPlayer.first_name || ''}
-                onChange={(e) => setCurrentPlayer({ ...currentPlayer, first_name: e.target.value })}
+                value={currentPlayer.name || ''}
+                onChange={(e) => setCurrentPlayer({ ...currentPlayer, name: e.target.value })}
               />
             </Grid>
             <Grid item xs={12} sm={6}>
               <TextField
-                label="Last Name"
-                fullWidth
-                value={currentPlayer.last_name || ''}
-                onChange={(e) => setCurrentPlayer({ ...currentPlayer, last_name: e.target.value })}
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
                 label="Email"
-                type="email"
                 fullWidth
                 value={currentPlayer.email || ''}
                 onChange={(e) => setCurrentPlayer({ ...currentPlayer, email: e.target.value })}
@@ -234,14 +225,23 @@ const PlayerManagement: React.FC = () => {
             </Grid>
             <Grid item xs={12}>
               <TextField
-                label="Handicap Index"
+                label="Phone"
+                type="phone"
+                fullWidth
+                value={currentPlayer.phone || ''}
+                onChange={(e) => setCurrentPlayer({ ...currentPlayer, phone: e.target.value })}
+              />
+            </Grid>
+            <Grid item xs={12}>
+              <TextField
+                label="Index"
                 type="number"
                 fullWidth
                 InputProps={{ inputProps: { step: 0.1 } }}
-                value={currentPlayer.handicap_index || 0}
+                value={currentPlayer.index || 0}
                 onChange={(e) => setCurrentPlayer({ 
                   ...currentPlayer, 
-                  handicap_index: parseFloat(e.target.value) || 0 
+                  index: parseFloat(e.target.value) || 0 
                 })}
               />
             </Grid>

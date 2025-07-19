@@ -79,7 +79,7 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
         .order('start_date', { ascending: false });
 
       if (error) throw error;
-      setTournaments(data || []);
+      setTournaments(data as Tournament[] || []);
     } catch (err) {
       const error = err instanceof Error ? err : new Error('Failed to fetch tournaments');
       console.error('Error fetching tournaments:', error);

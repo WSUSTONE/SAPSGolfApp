@@ -61,7 +61,7 @@ const TestDataTools: React.FC = () => {
         
         if (error) throw error;
         if (data) {
-          setSeasons(data);
+          setSeasons(data as Season[]);
           if (data.length > 0) {
             setSelectedSeason(data[0].id);
             fetchTeams(data[0].id);

@@ -16,17 +16,17 @@ interface PlayerLeaderboardRow {
   player_id: string;
   player_name: string;
   player_index: number;
-  team_id: string | null;
-  team_name: string | null;
-  team_position: number | null;
+  team_id: string;
+  team_name: string;
+  team_position: number;
   matches_played: number;
   matches_won: number;
   total_points: number;
   average_points: number;
   average_gross_score: number;
   average_net_score: number;
-  low_gross_score: number | null;
-  low_net_score: number | null;
+  low_gross_score: number;
+  low_net_score: number;
   position_rank: number;
   overall_rank: number;
 }
@@ -80,7 +80,7 @@ export class LeaderboardService {
         .single();
 
       if (error) throw error;
-      return data;
+      return data as Season;
     } catch (error) {
       console.error('Error fetching current season:', error);
       return null;

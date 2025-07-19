@@ -26,10 +26,10 @@ export interface Team {
   description?: string;
   
   /** Timestamp when the record was created */
-  created_at?: string | null;
+  created_at: string;
   
   /** Timestamp when the record was last updated */
-  updated_at?: string | null;
+  updated_at: string;
 }
 
 /**
@@ -84,8 +84,7 @@ export interface Season {
   end_date: string;
   
   /** Whether this is the currently active season */
-  is_active: boolean | null;
-  
+  is_active: boolean;
   /** Optional description of the season */
   description?: string;
   

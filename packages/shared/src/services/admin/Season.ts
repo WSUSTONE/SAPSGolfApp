@@ -19,23 +19,26 @@ export class SeasonService {
     async getSeasons(): Promise<AdminOperationResult<Season[]>> {
         try {
             const { data, error } = await this.supabase
-            .from('seasons')
-            .select('*')
-            .order('start_date', { ascending: false });
+              .from('seasons')
+              .select(`
+                *,
+                is_active:coalesce(is_active, false)
+              `)
+              .order('start_date', { ascending: false });
             
             if (error) throw error;
             
             return {
-            data: data || [],
-            error: null,
-            success: true
+              data: data || [],
+              error: null,
+              success: true
             };
         } catch (error) {
             console.error('Error fetching seasons:', error);
             return {
-            data: null,
-            error: error as PostgrestError | Error,
-            success: false
+              data: null,
+              error: error as PostgrestError | Error,
+              success: false
             };
         }
     }
@@ -53,7 +56,7 @@ export class SeasonService {
             if (error) {
             return { success: false, error: error as PostgrestError | Error, data: null };
             }
-            return { success: true, data, error: null };
+            return { success: true, data: data as Season, error: null };
         } catch (err: any) {
             return { success: false, error: err.message || 'An unexpected error occurred', data: null };
         }
@@ -90,7 +93,7 @@ export class SeasonService {
           if (error) throw error;
     
           return {
-            data,
+            data: data as Season,
             error: null,
             success: true
           };
@@ -140,7 +143,7 @@ export class SeasonService {
           if (error) throw error;
     
           return {
-            data,
+            data: data as Season,
             error: null,
             success: true
           };

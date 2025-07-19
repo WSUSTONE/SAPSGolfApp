@@ -1,5 +1,6 @@
-import { SupabaseClient, PostgrestError } from '@supabase/supabase-js';
-import { Database } from '../types/supabase';
+import { SupabaseClient, PostgrestError } from "@supabase/supabase-js";
+import { Database } from "../types/supabase";
+import { ServiceFactory } from "./serviceFactory";
 // Types for External Golf Course API Response
 export interface ExtApiHole {
   par: number;
@@ -90,11 +91,12 @@ export class AdminService {
 
   constructor(supabaseClient: SupabaseClient<Database>) {
     this.supabase = supabaseClient;
+    const factory = new ServiceFactory(supabaseClient);
     this.scheduling = new SchedulingService(this.supabase);
     this.seasonService = new SeasonService(this.supabase);
     this.teamService = new TeamService(this.supabase);
     this.matchService = new MatchService(this.supabase);
-    this.tournamentService = new TournamentService(this.supabase);
+    this.tournamentService = new TournamentService(this.supabase, factory);
     this.playerService = new PlayerService(this.supabase);
   }
 

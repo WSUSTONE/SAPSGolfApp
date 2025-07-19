@@ -26,12 +26,25 @@ import {
 import { Season } from '@saps-golf/shared';
 import { useAdmin } from '../../../../contexts/AdminContext';
 
+interface SeasonFormData {
+  id?: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  is_active: boolean;
+  description?: string;
+}
 const SeasonManagement: React.FC = () => {
   const { adminService, seasons, fetchData, showNotification, showConfirmDialog } = useAdmin();
   
   const [openDialog, setOpenDialog] = useState(false);
   const [editMode, setEditMode] = useState(false);
-  const [currentSeason, setCurrentSeason] = useState<Partial<Season>>({});
+  const [currentSeason, setCurrentSeason] = useState<SeasonFormData>({
+    name: '', 
+    start_date: '', 
+    end_date: '', 
+    is_active: false 
+  });
 
   // Open the dialog for creating or editing a season
   const handleOpenDialog = (season?: Season) => {
@@ -39,7 +52,7 @@ const SeasonManagement: React.FC = () => {
       setCurrentSeason({ ...season });
       setEditMode(true);
     } else {
-      setCurrentSeason({ name: '', start_date: '', is_active: false });
+      setCurrentSeason({ name: '', start_date: '', end_date: '', is_active: false });
       setEditMode(false);
     }
     setOpenDialog(true);
@@ -48,7 +61,12 @@ const SeasonManagement: React.FC = () => {
   // Close the dialog
   const handleCloseDialog = () => {
     setOpenDialog(false);
-    setCurrentSeason({});
+    setCurrentSeason({
+      name: '', 
+      start_date: '', 
+      end_date: '', 
+      is_active: false 
+    });
   };
 
   // Save the season (create or update)
@@ -73,7 +91,9 @@ const SeasonManagement: React.FC = () => {
           {
             name: currentSeason.name,
             start_date: currentSeason.start_date,
-            is_active: currentSeason.is_active
+            end_date: currentSeason.end_date,
+            is_active: currentSeason.is_active || false,
+            description: currentSeason.description || ''
           }
         );
       } else {
@@ -81,7 +101,9 @@ const SeasonManagement: React.FC = () => {
         result = await adminService.createSeason({
           name: currentSeason.name,
           start_date: currentSeason.start_date,
-          is_active: !!currentSeason.is_active
+          end_date: currentSeason.end_date,
+          is_active: currentSeason.is_active || false,
+          description: currentSeason.description || ''
         });
       }
 

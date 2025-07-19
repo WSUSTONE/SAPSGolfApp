@@ -7,15 +7,18 @@ import {
   PlayerScore
 } from '../types/tournament';
 import { CourseHole } from '../types/course';
+import { ServiceFactory } from './serviceFactory';
 
 /**
  * Repository for tournament-related database operations
  */
 export class TournamentRepository {
   private supabase: SupabaseClient;
+  private factory: ServiceFactory;
 
-  constructor(supabaseClient: SupabaseClient) {
+  constructor(supabaseClient: SupabaseClient, factory: ServiceFactory) {
     this.supabase = supabaseClient;
+    this.factory = factory;
   }
 
   /**

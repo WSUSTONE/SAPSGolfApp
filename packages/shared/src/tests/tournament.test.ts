@@ -2,17 +2,27 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { TournamentService } from '../services/admin/tournament';
 import { Database } from '../types/supabase';
 import { Tournament, TournamentStatus, TournamentScoringType } from '../types/tournament';
+import { ServiceFactory } from '../services/serviceFactory';
 
 // Mock Supabase client
 const mockSupabaseClient = {
   from: jest.fn(),
 } as unknown as SupabaseClient<Database>;
 
+// Mock ServiceFactory
+const mockServiceFactory = {
+  getPlayerRepository: jest.fn(),
+  getTeamRepository: jest.fn(),
+  getMatchRepository: jest.fn(),
+  getTournamentRepository: jest.fn(),
+  // Add other required methods if needed
+} as unknown as ServiceFactory;
+
 describe('TournamentService', () => {
   let tournamentService: TournamentService;
 
   beforeEach(() => {
-    tournamentService = new TournamentService(mockSupabaseClient);
+    tournamentService = new TournamentService(mockSupabaseClient, mockServiceFactory);
     jest.clearAllMocks();
   });
 
