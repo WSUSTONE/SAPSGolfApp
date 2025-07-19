@@ -24,7 +24,7 @@ import {
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useAdmin } from '../../contexts/AdminContext';
-import { TestDataManagementService } from '@saps-golf/shared/services/TestDataManagementService';
+import { TestDataManagementService } from '@saps-golf/shared/services/testDataManagementService';
 import type { Season } from '@saps-golf/shared/types/team';
 
 const TestDataTools: React.FC = () => {

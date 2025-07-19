@@ -1,5 +1,5 @@
 // testDataCleanup.test.ts
-import { TestDataManagementService } from '../services/TestDataManagementService';
+import { TestDataManagementService } from '../services/testDataManagementService';
 import { SupabaseClient } from '@supabase/supabase-js';
 beforeAll(() => {
   // Suppress console.error and console.warn output during tests

@@ -1,5 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
-import { TestDataManagementService } from '../services/TestDataManagementService';
+import { TestDataManagementService } from '../services/testDataManagementService';
 import { Database } from '../types/supabase';
 import { Tee } from '../types';
 import { TeamMatch } from '../types/match';

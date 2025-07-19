@@ -1,9 +1,9 @@
 export * from './types';
 
 // Export services directly to avoid resolution issues
-export * from './services/MatchesService';
-export * from './services/TeamService';
-export * from './services/TestDataManagementService';
+export * from './services/matchesService';
+export * from './services/teamService';
+export * from './services/testDataManagementService';
 export * from './services/adminService';
 export type { TeamPlayerInput } from './services/admin/teams';
 export * from './services/authService';

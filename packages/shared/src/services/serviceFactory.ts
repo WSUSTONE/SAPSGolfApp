@@ -5,9 +5,9 @@ import { CourseRepository } from './courseRepository';
 import { AdminService } from './adminService';
 import { AuthService, createAuthService } from './authService';
 import { DashboardService } from './dashboardService';
-import { MatchesService } from './MatchesService';
+import { MatchesService } from './matchesService';
 import { LeaderboardService } from './leaderboardService';
-import { TeamService } from './TeamService';
+import { TeamService } from './teamService';
 import { TeamRepository } from './teamRepository';
 
 /**
