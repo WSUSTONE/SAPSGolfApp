@@ -3,7 +3,7 @@ import { Database } from '../types/supabase';
 import { PlayerRepository } from './playerRepository';
 import { ServiceFactory } from './serviceFactory';
 import { Season } from '../types/team'; // Import canonical Season type
-import { CompletedMatch, MatchesService } from './matchesService';
+import { CompletedMatch } from '../types/matchInterfaces';
 
 /**
  * Player profile information

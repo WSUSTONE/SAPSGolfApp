@@ -1,6 +1,6 @@
 import { SupabaseClient, PostgrestError } from '@supabase/supabase-js';
 import { Database } from '../types/supabase';
-import { Player, Team, TeamMember, Season, Course, UpcomingMatch } from '../types';
+import { Player, Team, TeamMember, UpcomingMatch } from '../types';
 import { PlayerGenerator } from './testdatahelpers/playerGenerator';
 import { MatchGenerator } from './testdatahelpers/matchGenerator';
 import { TeamGenerator } from './testdatahelpers/teamGenerator';

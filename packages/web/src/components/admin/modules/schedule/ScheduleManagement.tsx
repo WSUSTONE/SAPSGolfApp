@@ -102,6 +102,7 @@ const ScheduleManagement: React.FC = () => {
     }
 
     setLoading(true);
+    
     try {
       // First delete any existing matches
       const deleteResult = await adminService.deleteMatchesForSeason(selectedSeason);
