@@ -2,8 +2,11 @@ import { MatchStatus, NinePlayed } from './enums';
 
 /**
  * Represents a score for a single hole in a match
+ * Maps to the 'scores' table in the database
  */
 export interface HoleScore {
+  /** Unique identifier */
+  id?: string;
   /** The hole number (1-18) */
   hole_number: number;
   /** Par for the hole */
@@ -21,205 +24,153 @@ export interface HoleScore {
 }
 
 /**
- * Base interface for all match types with common fields
+ * Base match interface aligned with 'matches' table in database
  */
-export interface BaseMatch {
+export interface Match {
   /** Unique identifier for the match */
   id: string;
-  /** Match identifier (may be same as id) */
-  match_id: string;
-  /** Date of the match in ISO format */
+  /** Date of the match */
   date: string;
   /** ID of the season this match belongs to */
   season_id: string;
-  /** ID of the course where the match is played */
-  course_id: string;
-  /** Name of the course */
-  course_name: string;
-  /** Week number in the season */
-  week_number: number;
-  /** Current status of the match */
-  status: MatchStatus;
-  /** Scheduled tee time */
-  tee_time: string;
-  /** ID of the tee where the match is played */
-  tee_id: string;
-  /** When the match was created */
-  created_at?: string;
-  /** When the match was last updated */
-  updated_at?: string;
-  
-  // Player-specific fields (can be undefined for team views)
-  player_id?: string;
-  opponent_id?: string;
-  player_name?: string;
-  opponent_name?: string;
-  player_hcp?: number;
-  opponent_hcp?: number;
-  player_index?: number;
-  opponent_index?: number;
-  position?: number;
-  nine_played: NinePlayed;
-  
-  // Team fields for player matches
-  home_team_id?: string;
-  away_team_id?: string;
-}
-
-/**
- * Extended with team information for team matches
- */
-export interface TeamMatch extends BaseMatch {
   /** ID of the home team */
   home_team_id: string;
   /** ID of the away team */
   away_team_id: string;
-  /** Name of the home team */
-  home_team_name: string;
-  /** Name of the away team */
-  away_team_name: string;
+  /** Course name (legacy field, prefer using course_id) */
+  course: string;
+  /** Current status of the match */
+  status: MatchStatus;
+  /** Week number in the season */
+  week_number: number;
+  /** When the match was created */
+  created_at?: string;
+  /** When the match was last updated */
+  updated_at?: string;
+  /** Home team's total points */
+  home_team_score?: number;
+  /** Away team's total points */
+  away_team_score?: number;
+  /** ID of the course where the match is played */
+  course_id: string;
 }
 
 /**
- * Extended with scoring information for completed matches
+ * Player match interface aligned with 'player_matches' table in database
  */
-export interface ScoredMatch extends TeamMatch {
-  /** Player's team ID */
-  team_id: string;
-  /** Player's team name */
-  team_name: string;
-  /** Opponent's team ID */
-  opponent_team_id: string;
-  /** Opponent's team name */
-  opponent_team_name: string;
-  /** Player's points in the match */
-  player_points: number;
-  /** Opponent's points in the match */
-  opponent_points: number;
-  /** Player's gross score */
-  player_gross_score: number;
-  /** Player's net score */
-  player_net_score: number;
-  /** Opponent's gross score */
-  opponent_gross_score: number;
-  /** Opponent's net score */
-  opponent_net_score: number;
-}
-
-/**
- * Player-specific view of a match with team context
- */
-export interface PlayerMatchView {
-  /** Match ID */
+export interface PlayerMatch {
+  /** Unique identifier */
   id: string;
-  /** Match ID (duplicate of id for compatibility) */
+  /** Foreign key to matches.id */
+  match_id: string;
+  /** Foreign key to players.id */
+  player_id: string;
+  /** Foreign key to players.id for opponent */
+  opponent_id: string;
+  /** Points earned in match */
+  points: number;
+  /** Gross score for 9 holes */
+  gross_score?: number;
+  /** Net score for 9 holes */
+  net_score?: number;
+  /** When the record was created */
+  created_at?: string;
+  /** When the record was updated */
+  updated_at?: string;
+  /** Player's handicap for this match */
+  player_hcp?: number;
+  /** Opponent's handicap for this match */
+  opponent_hcp?: number;
+  /** Opponent's gross score */
+  opponent_gross_score?: number;
+  /** Opponent's net score */
+  opponent_net_score?: number;
+  /** Opponent's points */
+  opponent_points?: number;
+  /** Foreign key to tees.id */
+  tee_id?: string;
+  /** Player's position within team */
+  position?: number;
+  /** Which nine holes played (front/back) */
+  nine_played: NinePlayed;
+  /** Scheduled tee time */
+  tee_time?: string;
+}
+
+/**
+ * Extended player match information from the player_matches_extended view
+ * 
+ * NOTE: This interface has been corrected to match the actual database view structure.
+ * Some fields previously documented may not exist in the actual view.
+ */
+export interface PlayerMatchExtended {
+  /** Unique identifier */
+  id: string;
+  /** Match ID */
   match_id: string;
   /** Player ID */
   player_id: string;
-  /** Player name */
-  player_name: string;
-  /** Player's name (alias for player_name) */
-  name: string;
-  /** Player's handicap (alias for player_index) */
-  handicap: number;
-  /** Player's handicap index */
-  player_index: number;
-  /** Team ID */
-  team_id: string;
-  /** Team name */
-  team_name: string;
   /** Opponent ID */
   opponent_id: string;
-  /** Opponent name */
-  opponent_name: string;
-  /** Opponent team ID */
-  opponent_team_id: string;
-  /** Opponent team name */
-  opponent_team_name: string;
+  /** Optional tee time */
+  tee_time?: string;
+  /** Optional tee ID */
+  tee_id: string;
+  /** Player position (rank) */
+  position: number;
+  /** Which nine holes are played (front/back) */
+  nine_played: NinePlayed;
+  /** Player's gross score */
+  gross_score?: number;
+  /** Player's net score */
+  net_score?: number;
+  /** Player's points */
+  points: number;
+  /** Opponent's gross score */
+  opponent_gross_score?: number;
+  /** Opponent's net score */
+  opponent_net_score?: number;
+  /** Opponent's points */
+  opponent_points?: number;
+  /** When the record was created */
+  created_at?: string;
+  /** When the record was last updated */
+  updated_at?: string;
   /** Match date */
   date: string;
-  /** Tee time */
-  tee_time: string;
-  /** Tee ID */
-  tee_id: string;
-  /** Course ID */
-  course_id: string;
-  /** Course name */
-  course_name: string;
-  /** Season ID */
-  season_id: string;
-  /** Week number */
+  /** Week number in the season */
   week_number: number;
   /** Match status */
   status: MatchStatus;
-  /** Player points */
-  points: number;
-  /** Player points (alias for points) */
-  player_points: number;
-  /** Opponent points */
-  opponent_points: number;
-  /** Player gross score */
-  gross_score: number;
-  /** Player gross score (alias for gross_score) */
-  player_gross_score: number;
-  /** Player net score */
-  net_score: number;
-  /** Player net score (alias for net_score) */
-  player_net_score: number;
-  /** Opponent gross score */
-  opponent_gross_score: number;
-  /** Opponent net score */
-  opponent_net_score: number;
-  /** Player position */
-  position: number;
-  /** Player handicap from database view */
+  /** Course ID */
+  course_id: string;
+  /** Player name */
+  player_name: string;
+  /** Player handicap */
   player_handicap: number;
-  /** Opponent handicap from database view */
+  /** Opponent name */
+  opponent_name: string;
+  /** Opponent handicap */
   opponent_handicap: number;
-  /** opponent handicap */
-  opponent_hcp: number;
-  /** Opponent handicap index */
-  opponent_index: number;
-  /** Which nine is being played */
-  nine_played: NinePlayed;
-  /** Created at timestamp */
-  created_at: string;
-  /** Updated at timestamp */
-  updated_at: string;
-  // Team match fields
-  team_score?: number;
-  opponent_team_score?: number;
-}
-
-/**
- * A match that has not yet started.
- */
-export interface UpcomingMatch extends ScoredMatch {
-  status: MatchStatus.Upcoming;
-}
-
-/**
- * A match that is in progress
- */
-export interface InProgressMatch extends ScoredMatch {
-  status: MatchStatus.InProgress;
-  /** Detailed scores for each hole */
-  hole_scores?: HoleScore[];
-}
-/**
- * A match that has been completed
- */
-export interface CompletedMatch extends ScoredMatch {
-  status: MatchStatus.Completed;
-  /** Detailed scores for each hole */
-  hole_scores?: HoleScore[];
+  /** Team ID */
+  team_id: string;
+  
+  // Backward compatibility fields for legacy components
+  // These may not exist in the actual database view but are needed for type compatibility
+  course_name: string;
+  team_name: string;
+  opponent_team_id: string;
+  opponent_team_name?: string;
+  opponent_actual_team_id?: string;
+  opponent_actual_team_name?: string;
+  is_complete?: boolean;
 }
 
 /**
  * Represents a single player pairing within a larger match
  */
 export interface PlayerMatchup {
-  id: string; // This is the player_matches.id
+  id: string;
   player_id: string;
   player_name: string;
   opponent_id: string;
@@ -230,18 +181,17 @@ export interface PlayerMatchup {
 
 /**
  * Detailed view of a match with all possible fields.
- * Primarily for completed matches but maintains flexibility.
  */
 export interface MatchDetails {
-  id: string; // This is the matches.id
+  id: string;
   date: string;
   status: MatchStatus;
   course_name: string;
-  season_name: string;
+  season_name?: string;
   home_team_name: string;
   away_team_name: string;
-  home_team_score: number;
-  away_team_score: number;
+  home_team_score?: number;
+  away_team_score?: number;
   home_team_id: string;
   away_team_id: string;
   season_id: string;
@@ -250,175 +200,106 @@ export interface MatchDetails {
 }
 
 /**
- * Union type representing any match state
- */
-export type Match = UpcomingMatch | CompletedMatch | InProgressMatch;
-
-/**
- * Type guard to check if a match is completed
- * @param match The match to check
- * @returns True if the match is completed
- */
-export function isCompletedMatch(match: Match): match is CompletedMatch {
-  return (match as any).status === MatchStatus.Completed;
-}
-
-/**
- * Type guard to check if a match is upcoming
- * @param match The match to check
- * @returns True if the match is scheduled or in progress
- */
-export function isUpcomingMatch(match: Match): match is UpcomingMatch {
-  const status = (match as any).status;
-  return status === MatchStatus.Scheduled || status === MatchStatus.InProgress;
-}
-
-/**
- * Type guard to check if a match has team information
- * @param match The match to check
- * @returns True if the match has team information
- */
-export function isTeamMatch(match: Match | TeamMatch): match is TeamMatch {
-  return 'home_team_id' in match && 'away_team_id' in match;
-}
-
-/**
- * Type guard to check if a match has scoring information
- * @param match The match to check
- * @returns True if the match has scoring information and is in progress or completed
- */
-export function isScoredMatch(match: Match | ScoredMatch): match is ScoredMatch {
-  const hasScoringFields = (
-    'player_points' in match && 
-    'opponent_points' in match &&
-    'player_gross_score' in match &&
-    'player_net_score' in match &&
-    'opponent_gross_score' in match &&
-    'opponent_net_score' in match
-  );
-  
-  return hasScoringFields && 
-         (match.status === MatchStatus.Completed || 
-          match.status === MatchStatus.InProgress);
-}
-/**
- * Extended player match information from the player_matches_extended view
- */
-export interface PlayerMatchExtended {
-  /** Match ID */
-  id: string;
-  /** Match ID (duplicate of id for compatibility) */
-  match_id: string;
-  /** Player ID */
-  player_id: string;
-  /** Player name */
-  player_name: string;
-  /** Team ID */
-  team_id: string;
-  /** Team name */
-  team_name: string;
-  /** Opponent ID */
-  opponent_id: string;
-  /** Opponent name */
-  opponent_name: string;
-  /** Opponent team ID */
-  opponent_team_id: string;
-  /** Opponent team name */
-  opponent_team_name: string;
-  /** Match date */
-  date: string;
-  /** Tee time */
-  tee_time: string;
-  /** Tee ID */
-  tee_id: string;
-  /** Course ID */
-  course_id: string;
-  /** Course name */
-  course_name: string;
-  /** Season ID */
-  season_id: string;
-  /** Week number */
-  week_number: number;
-  /** Match status */
-  status: MatchStatus;
-  /** Player points */
-  points: number;
-  /** Opponent points */
-  opponent_points: number;
-  /** Player gross score */
-  gross_score: number;
-  /** Player net score */
-  net_score: number;
-  /** Opponent gross score */
-  opponent_gross_score: number;
-  /** Opponent net score */
-  opponent_net_score: number;
-  /** Player position */
-  position: number;
-  /** Player handicap index */
-  player_index: number;
-  /** Opponent handicap index */
-  opponent_index: number;
-  /** Player handicap */
-  player_handicap: number;
-  /** Opponent handicap */
-  opponent_handicap: number; 
-  /** Which nine is being played */
-  nine_played: NinePlayed;
-  /** Created at timestamp */
-  created_at: string;
-  /** Updated at timestamp */
-  updated_at: string;
-}
-
-// Legacy type aliases for backward compatibility
-export { MatchStatus } from './enums';
-
-/**
  * Represents a player's next match (either InProgress or Upcoming)
- * Used by the player_next_match_view in the database
+ * Maps to the player_upcoming_matches view in the database
  */
 export interface PlayerNextMatch {
+  /** Player match ID */
   player_match_id: string;
+  /** Player ID */
   player_id: string;
+  /** Opponent ID (null if not assigned) */
   opponent_id: string | null;
+  /** Scheduled tee time */
   tee_time: string | null;
+  /** Which nine holes are played (front/back) */
   nine_played: string | null;
+  /** Tee ID reference */
   tee_id: string | null;
+  /** Player position (rank) */
   position: number | null;
+  
+  /** Match ID */
   match_id: string;
+  /** Match date */
   date: string;
+  /** Course ID */
   course_id: string;
+  /** Match status (as string) */
   status: string;
+  /** Week number in the season */
   week_number: number | null;
+  /** Course name */
   course_name: string;
+  
+  /** Player name */
   player_name: string;
+  /** Player handicap */
   player_handicap: number | null;
+  /** Opponent name */
   opponent_name: string | null;
+  /** Opponent handicap */
   opponent_handicap: number | null;
+  
+  /** Team ID */
   team_id: string | null;
+  /** Team name */
   team_name: string | null;
+  /** Opponent team ID */
   opponent_team_id: string | null;
+  /** Opponent team name */
   opponent_team_name: string | null;
+  
+  /**
+   * Status priority for sorting
+   * (lower numbers appear first in lists)
+   */
   status_priority: number;
 }
 
-/**
- * @deprecated Use TeamMatch instead
- */
-export type TeamMatchDetails = TeamMatch;
+// Type guards
+export function isCompletedMatch(match: { status: MatchStatus }): boolean {
+  return match.status === MatchStatus.Completed;
+}
+
+export function isUpcomingMatch(match: { status: MatchStatus }): boolean {
+  return match.status === MatchStatus.Upcoming;
+}
 
 /**
- * @deprecated Use PlayerMatchView instead
+ * Legacy type aliases for backward compatibility
+ * These types maintain compatibility with existing code while we transition to the new schema
  */
-export type PlayerMatch = PlayerMatchView;
 
-/**
- * @deprecated Use MatchDetails instead
- */
-export type MatchWithDetails = MatchDetails;
+// Match status export for backward compatibility
+export { MatchStatus } from './enums';
 
-/**
- * @deprecated Use BaseMatch instead
- */
-export type DisplayMatch = BaseMatch;
+// Legacy type definitions for backward compatibility
+export type BaseMatch = Omit<Match, 'home_team_score' | 'away_team_score' | 'course_id'>;
+export type TeamMatch = Match; // Alias for Match
+export type MatchWithDetails = MatchDetails; // Alias for MatchDetails
+export type TeamMatchDetails = MatchDetails; // Alias for MatchDetails
+export type DisplayMatch = Match; // Alias for Match
+
+// Match status-specific types (for backward compatibility)
+export type UpcomingMatch = Match & {
+  status: MatchStatus.Scheduled | MatchStatus.Upcoming;
+  // Additional backward compatibility fields
+  tee_time?: string | null;
+  course_name?: string;
+};
+
+export type CompletedMatch = Match & {
+  status: MatchStatus.Completed;
+  // Additional backward compatibility fields
+  player_points?: number;
+  player_gross_score?: number;
+  player_net_score?: number;
+  player_name?: string;
+  position?: number;
+};
+
+export type InProgressMatch = Match & { status: MatchStatus.InProgress };
+
+// Legacy view type (for backward compatibility)
+export type PlayerMatchView = PlayerMatchExtended;

@@ -61,19 +61,27 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   const navigate = useNavigate();
 
   // Handle row click to navigate to scorecard
-  const handleRowClick = (playerData: PlayerData, opponentData: PlayerData) => {
-    if (!match?.id) return;
+  const handleRowClick = (playerData: PlayerData, opponentData: PlayerData, playerMatch: PlayerMatchView) => {
+    if (!playerMatch?.id) return;
     
-    // Determine which player to focus on (current user if they're in this match, otherwise the home player)
-    const focusPlayerId = currentUserId && (playerData.id === currentUserId || opponentData.id === currentUserId) 
-      ? currentUserId 
-      : playerData.id;
+    // Determine which player match to use based on current user
+    let targetPlayerMatchId = playerMatch.id;
     
-    console.log('HeadToHeadTable handleRowClick - using match.id:', match.id, 'for navigation');
-    console.log('HeadToHeadTable handleRowClick - full match object:', match);
+    // If current user is the opponent, find their player match ID
+    if (currentUserId === opponentData.id) {
+      const opponentMatch = opponentMatches.find(om => 
+        om.player_id === opponentData.id && om.position === playerMatch.position
+      );
+      if (opponentMatch?.id) {
+        targetPlayerMatchId = opponentMatch.id;
+      }
+    }
     
-    // Navigate to scorecard with the match ID and focus player
-    navigate(`/matchDetails/${match.id}/scorecard?player=${focusPlayerId}`);
+    console.log('HeadToHeadTable handleRowClick - using player_match_id:', targetPlayerMatchId, 'for navigation');
+    console.log('HeadToHeadTable handleRowClick - playerMatch object:', playerMatch);
+    
+    // Navigate to scorecard with the player match ID
+    navigate(`/matchDetails/${targetPlayerMatchId}/scorecard`);
   };
   
   console.log('HeadToHeadTable playerMatches:', playerMatches);
@@ -117,7 +125,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
     console.log('Created playerData:', playerData);
     console.log('Created opponentData:', opponentData);
     
-    return { player: playerData, opponent: opponentData };
+    return { player: playerData, opponent: opponentData, playerMatch, opponentMatch };
   });
 
   const sortedPairs = [...playerPairs].sort((a, b) => a.player.position - b.player.position);
@@ -171,7 +179,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
               <TableRow 
                 key={index} 
                 hover
-                onClick={() => handleRowClick(pair.player, pair.opponent)}
+                onClick={() => handleRowClick(pair.player, pair.opponent, pair.playerMatch)}
                 sx={{
                   cursor: 'pointer',
                   ...(isCurrentPlayerRow ? { backgroundColor: 'rgba(66, 165, 245, 0.15)' } : {}),

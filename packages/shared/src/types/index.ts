@@ -6,8 +6,27 @@ export type { Player } from './player';
 // Team types - export specific types to avoid naming conflicts
 export type { Team, TeamMember, Season, TeamWithPlayers } from './team';
 
-// Match and scoring types - export specific types to avoid naming conflicts
-export type { Score, Hole, HoleScore, MatchScore } from './scoreTypes';
+// Export types for type checking
+export type { RoundType, RoundStatus } from './scoreTypes';
+
+// Export RoundType as a const value for runtime use
+export const RoundTypes = {
+  front: 'front' as const,
+  back: 'back' as const
+} as const;
+
+// Export types for type checking
+export type { 
+  Score, 
+  Hole, 
+  HoleScore, 
+  MatchScore,
+  PlayerRound,
+  SetPlayerScoreRequest,
+  GetPlayerRoundRequest,
+  GetMatchScoresRequest,
+  ScoreResponse
+} from './scoreTypes';
 
 // Match types
 export * from './matchInterfaces';

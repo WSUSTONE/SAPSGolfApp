@@ -1,5 +1,4 @@
 import { SupabaseClient } from '@supabase/supabase-js';
-import { TournamentRepository } from './tournamentRepository';
 import { PlayerRepository } from './playerRepository';
 import { CourseRepository } from './courseRepository';
 import { AdminService } from './adminService';
@@ -9,6 +8,7 @@ import { MatchesService } from './matchesService';
 import { LeaderboardService } from './leaderboardService';
 import { TeamService } from './teamService';
 import { TeamRepository } from './teamRepository';
+import { ScoreService } from './scoreService';
 
 /**
  * Service factory to create service instances
@@ -26,10 +26,9 @@ export class ServiceFactory {
   private adminServiceInstance?: AdminService;
   private authServiceInstance?: AuthService;
   private teamServiceInstance?: TeamService;
-  private tournamentServiceInstance?: any; // Will be TournamentService once implemented
+  private scoreServiceInstance?: ScoreService;
   
   // Repositories (private implementation details)
-  private tournamentRepo?: TournamentRepository;
   private playerRepo?: PlayerRepository;
   private courseRepo?: CourseRepository;
   private teamRepo?: TeamRepository;
@@ -155,25 +154,18 @@ export class ServiceFactory {
     return this.teamRepo;
   }
 
-  /**
-   * Get the tournament repository instance
-   */
-  getTournamentRepository(): TournamentRepository {
-    if (!this.tournamentRepo) {
-      this.tournamentRepo = new TournamentRepository(this.supabase, this);
-    }
-    return this.tournamentRepo;
-  }
+
 
   /**
-   * Get the tournament service instance
+   * Get the score service instance for handling score-related operations
+   * @returns The score service instance
    */
-  getTournamentService(): any {
-    if (!this.tournamentServiceInstance) {
-      const tournamentRepo = this.getTournamentRepository();
-      // TODO: Implement TournamentService that wraps TournamentRepository
-      this.tournamentServiceInstance = tournamentRepo;
+  getScoreService(): ScoreService {
+    if (!this.scoreServiceInstance) {
+      this.scoreServiceInstance = new ScoreService(this.supabase, this);
     }
-    return this.tournamentServiceInstance;
+    return this.scoreServiceInstance;
   }
+
+
 }

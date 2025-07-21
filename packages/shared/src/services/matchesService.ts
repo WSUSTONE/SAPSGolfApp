@@ -394,14 +394,18 @@ export class MatchesService {
     try {
       console.log(`Fetching player match by ID: ${playerMatchId}`);
       
+      // Use RPC function to work with RLS
       const { data, error } = await this.supabase
-        .from('player_matches_extended')
-        .select('*')
-        .eq('id', playerMatchId)
+        .rpc('get_player_match_by_id', { p_player_match_id: playerMatchId })
         .single();
       
       if (error) {
-        console.error('Error fetching player match by ID:', error);
+        console.error('Error fetching player match by ID via RPC:', error);
+        return null;
+      }
+      
+      if (!data) {
+        console.log('No player match found for ID:', playerMatchId);
         return null;
       }
       
@@ -580,7 +584,7 @@ export class MatchesService {
         );
         
         if (newScore) {
-          console.log('Successfully created new score:', newScore.id);
+          console.log('Successfully created new score for hole', newScore.hole_number);
           return newScore;
         } else {
           console.error('Failed to create new score');

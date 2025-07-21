@@ -24,7 +24,6 @@ interface UpcomingMatchesProps {
 const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
   matches,
   isLoading,
-  playerId
 }) => {
   const navigate = useNavigate();
 

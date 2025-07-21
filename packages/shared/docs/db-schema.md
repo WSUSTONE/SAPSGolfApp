@@ -12,7 +12,7 @@ The database consists of the following main tables:
 - **matches** - Match information and scheduling
 - **player_matches** - Player-specific match data including scores
 - **players** - Player information
-- **scores** - Individual hole scores
+- **scores** - Individual hole scores for players in matches
 - **seasons** - Season information
 - **teams** - Team information
 - **team_players** - Player assignments to teams
@@ -23,7 +23,208 @@ The database consists of the following main tables:
 - **tournament_teams** - Teams participating in tournaments
 - **tournament_players** - Players participating in tournaments
 - **tournament_rounds** - Rounds within tournaments
-- **tournament_scores** - Scores recorded in tournament rounds
+- **players_match_scores** - Individual hole scores for players in matches (including tournament rounds)
+- **tournament_scores** - Aggregated scores and standings for players in tournament rounds
+
+## Detailed Schema
+
+### scores
+
+Stores individual hole scores for players in matches. Each row represents a single hole score for a player in a specific match.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | uuid_generate_v4() | Primary key |
+| match_id | uuid | NO | | Foreign key to matches.id |
+| player_id | uuid | NO | | Foreign key to players.id |
+| opponent_id | uuid | YES | | Foreign key to players.id |
+| course_id | uuid | NO | | Foreign key to courses.id |
+| tee_id | uuid | NO | | Foreign key to tees.id |
+| hole_number | integer | NO | | Hole number (1-18) |
+| gross_score | integer | YES | | Gross score for the hole |
+| round_type | text | NO | 'nine_hole' | Type of round (nine_hole, eighteen_hole, tournament_round) |
+| nine_played | text | NO | 'front' | Which nine was played (front, back) |
+| tournament_id | uuid | YES | | Foreign key to tournaments.id (for tournament rounds) |
+| round_number | integer | YES | | Round number (for multi-round tournaments) |
+| created_at | timestamptz | NO | NOW() | When the record was created |
+| updated_at | timestamptz | NO | NOW() | When the record was last updated |
+
+**Relationships:**
+- `match_id` references `matches(id)`
+- `player_id` references `players(id)`
+- `opponent_id` references `players(id)`
+- `course_id` references `courses(id)`
+- `tee_id` references `tees(id)`
+- `tournament_id` references `tournaments(id)`
+
+**Indexes:**
+- Primary key on `id`
+- Index on `(match_id, player_id, hole_number)` for fast lookups
+- Index on `player_id` for player statistics
+- Index on `match_id` for match-related queries
+- Automatically updated `updated_at` timestamp via trigger
+
+### players_match_scores
+
+Stores individual hole scores for players in matches, including tournament rounds. This table replaces the previous approach of storing all hole scores in a single row in the player_rounds table.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | uuid_generate_v4() | Primary key |
+| player_id | uuid | NO | | Foreign key to players.id |
+| match_id | uuid | NO | | Foreign key to matches.id |
+| tournament_round_id | uuid | YES | | Foreign key to tournament_rounds.id (for tournament rounds) |
+| hole_number | integer | NO | | Hole number (1-18) |
+| gross_score | integer | YES | | Gross score for the hole |
+| net_score | integer | YES | | Net score (gross - handicap) |
+| points_earned | numeric(5,2) | YES | 0 | Points earned on this hole |
+| created_at | timestamptz | NO | NOW() | When the record was created |
+| updated_at | timestamptz | NO | NOW() | When the record was last updated |
+
+**Relationships:**
+- `player_id` references `players(id)`
+- `match_id` references `matches(id)`
+- `tournament_round_id` references `tournament_rounds(id)`
+
+**Indexes:**
+- Primary key on `id`
+- Unique constraint on `(player_id, match_id, hole_number)`
+- Indexes on `player_id`, `match_id`, and `tournament_round_id`
+
+### tournament_scores
+
+Stores aggregated scores and standings for players in tournament rounds.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | uuid_generate_v4() | Primary key |
+| tournament_id | uuid | NO | | Foreign key to tournaments.id |
+| player_id | uuid | NO | | Foreign key to players.id |
+| tournament_round_id | uuid | NO | | Foreign key to tournament_rounds.id |
+| total_gross_score | integer | YES | | Total gross score for the round |
+| total_net_score | integer | YES | | Total net score for the round |
+| total_points_earned | numeric(8,2) | YES | 0 | Total points earned in the round |
+| position | integer | YES | | Player's position/ranking in the round |
+| tiebreaker_info | text | YES | | Additional tiebreaker information |
+| created_at | timestamptz | NO | NOW() | When the record was created |
+| updated_at | timestamptz | NO | NOW() | When the record was last updated |
+
+**Relationships:**
+- `tournament_id` references `tournaments(id)`
+- `player_id` references `players(id)`
+- `tournament_round_id` references `tournament_rounds(id)`
+
+**Indexes:**
+- Primary key on `id`
+- Unique constraint on `(tournament_id, player_id, tournament_round_id)`
+- Indexes on `tournament_id`, `player_id`, and `tournament_round_id`
+
+Note: The `player_rounds` table has been deprecated and removed. All scoring is now handled through the `scores` table, which stores individual hole scores for better flexibility and querying capabilities.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | uuid_generate_v4() | Primary key |
+| match_id | uuid | NO | | Foreign key to matches.id |
+| player_id | uuid | NO | | Foreign key to players.id |
+| opponent_id | uuid | YES | | Foreign key to players.id |
+| tee_id | uuid | YES | | Foreign key to tees.id |
+| round_type | text | NO | | Type of round: 'nine_hole', 'eighteen_hole', or 'tournament_round' |
+| nine_played | text | YES | | For 9-hole rounds: 'front' or 'back' |
+| course_id | uuid | NO | | Foreign key to courses.id |
+| status | text | NO | 'not_started' | Round status: 'not_started', 'in_progress', 'completed' |
+| hole1_score - hole18_score | integer | YES | | Individual hole scores |
+| front_nine_gross | integer | YES | | Sum of holes 1-9 |
+| back_nine_gross | integer | YES | | Sum of holes 10-18 (for 18-hole rounds) |
+| total_gross_score | integer | YES | | Total gross score for the round |
+| total_net_score | integer | YES | | Total net score (gross - handicap) |
+| points_earned | numeric(4,1) | YES | | Points earned in match play |
+| round_result | text | YES | | Match result: 'win', 'loss', or 'tie' |
+| tournament_id | uuid | YES | | For tournament rounds: foreign key to tournaments.id |
+| round_number | integer | YES | | For multi-round tournaments |
+| tournament_round_id | uuid | YES | | For tournament rounds: foreign key to tournament_rounds.id |
+| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
+| updated_at | timestamp with time zone | YES | now() | Record update timestamp |
+| completed_at | timestamp with time zone | YES | | When the round was completed |
+| submitted_by | uuid | YES | | Foreign key to players.id - who submitted the score |
+
+**Indexes:**
+- Primary key on id
+- Indexes on player_id, match_id, tournament_id
+- Unique constraint on (player_id, match_id, round_type, nine_played, tournament_id, round_number)
+
+**Relationships:**
+- player_rounds.match_id → matches.id
+- player_rounds.player_id → players.id
+- player_rounds.opponent_id → players.id
+- player_rounds.tee_id → tees.id
+- player_rounds.course_id → courses.id
+- player_rounds.tournament_id → tournaments.id
+- player_rounds.submitted_by → players.id
+
+**Triggers:**
+- `update_player_round_calculations`: Automatically updates calculated fields (front_nine_gross, back_nine_gross, total_gross_score) when scores are updated
+
+### scores
+
+[LEGACY] Individual hole scores (deprecated in favor of player_rounds)
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| match_id | uuid | NO | | Foreign key to matches.id |
+| player_id | uuid | NO | | Foreign key to players.id |
+| opponent_id | uuid | NO | | Foreign key to players.id |
+| hole_number | integer | NO | | Hole number (1-18) |
+| gross_score | integer | NO | | Score for the hole |
+| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
+| updated_at | timestamp with time zone | YES | now() | Record update timestamp |
+
+## Score Management Functions
+
+### set_player_score
+
+Sets a single hole score for a player, creating the round record if it does not exist.
+
+**Parameters:**
+- `p_match_id` (uuid): Match ID
+- `p_player_id` (uuid): Player ID
+- `p_opponent_id` (uuid): Opponent's player ID
+- `p_course_id` (uuid): Course ID
+- `p_tee_id` (uuid): Tee ID
+- `p_hole_number` (integer): Hole number (1-18)
+- `p_score` (integer): Score for the hole
+- `p_round_type` (text): 'nine_hole', 'eighteen_hole', or 'tournament_round' (default: 'nine_hole')
+- `p_nine_played` (text): For 9-hole rounds: 'front' or 'back' (default: 'front')
+- `p_tournament_id` (uuid, optional): For tournament rounds
+- `p_round_number` (integer, optional): For multi-round tournaments
+
+**Returns:** JSONB with success status and the updated round data
+
+### get_player_round
+
+Retrieves the round data for a specific player in a match.
+
+**Parameters:**
+- `p_match_id` (uuid): Match ID
+- `p_player_id` (uuid): Player ID
+- `p_round_type` (text): 'nine_hole', 'eighteen_hole', or 'tournament_round' (default: 'nine_hole')
+- `p_nine_played` (text): For 9-hole rounds: 'front' or 'back' (default: 'front')
+- `p_tournament_id` (uuid, optional): For tournament rounds
+- `p_round_number` (integer, optional): For multi-round tournaments
+
+**Returns:** JSONB with success status and the round data
+
+### get_match_scores
+
+Retrieves all player rounds for a specific match.
+
+**Parameters:**
+- `p_match_id` (uuid): Match ID
+- `p_round_type` (text): 'nine_hole', 'eighteen_hole', or 'tournament_round' (default: 'nine_hole')
+- `p_tournament_id` (uuid, optional): For tournament rounds
+- `p_round_number` (integer, optional): For multi-round tournaments
+
+**Returns:** JSONB with success status and an array of round data
 
 ## Detailed Schema
 

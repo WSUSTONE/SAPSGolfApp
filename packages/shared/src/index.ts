@@ -1,4 +1,11 @@
+// Core type exports
 export * from './types';
+export * from './types/matchInterfaces';
+export * from './types/scoreTypes';
+export * from './types/enums';
+export * from './types/player';
+export * from './types/team';
+export * from './types/course';
 
 // Export services directly to avoid resolution issues
 export * from './services/matchesService';
@@ -17,6 +24,7 @@ export * from './services/serviceFactory';
 export * from './services/supabase';
 export * from './services/teamRepository';
 export * from './services/tournamentRepository';
+export * from './services/tournamentScoreService';
 
 // Export utilities
 export * from './utils/scoreCalculations';

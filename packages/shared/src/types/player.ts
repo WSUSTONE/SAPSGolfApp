@@ -1,5 +1,6 @@
 /**
  * Represents a player in the SAPS Golf system
+ * Maps to the 'players' table in the database
  */
 export interface Player {
   /** Unique identifier for the player */
@@ -8,32 +9,31 @@ export interface Player {
   /** Player's full name */
   name: string;
   
-  /** Player's email address */
+  /** Player's email address (used for auth) */
   email: string;
   
-  /** Player's phone number */
+  /** Contact phone number */
   phone: string | null;
   
-  /** Current handicap index */
+  /** Player's handicap index */
   index: number;
   
-  /** Date of birth in YYYY-MM-DD format */
+  /** Date of birth */
   date_of_birth: string | null;
   
-  /** Number of years active in SAPS */
+  /** Years active in SAPS */
   years_active: number | null;
-  
-  /** Whether the player is currently active */
-  is_active?: boolean;
-  is_admin?: boolean;
-
-  /** The ID of the team the player belongs to */
-  team_id?: string | null;
   
   /** Timestamp when the record was created */
   created_at: string | null;
   
   /** Timestamp when the record was last updated */
   updated_at: string | null;
+
+  /** Whether the player is active in the system - backward compatibility field */
+  is_active?: boolean;
+
+  /** Whether the player is an admin - backward compatibility field */
+  is_admin?: boolean;
 }
 

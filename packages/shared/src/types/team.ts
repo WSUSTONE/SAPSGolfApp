@@ -34,6 +34,7 @@ export interface Team {
 
 /**
  * Represents a player's membership in a team
+ * Maps to the 'team_players' table in the database
  */
 export interface TeamMember {
   /** Unique identifier for the team membership */
@@ -45,26 +46,21 @@ export interface TeamMember {
   /** ID of the player */
   player_id: string;
   
-  /** Player's position within the team (1-6) */
+  /** Player's position within the team */
   position: number;
   
-  /** Whether this player is currently active on the team */
-  is_active: boolean;
-  
-  /** Date when the player joined the team */
-  joined_date: string;
-  
-  /** Optional date when the player left the team */
-  left_date?: string;
-  
   /** Timestamp when the record was created */
-  created_at: string;
+  created_at?: string;
   
   /** Timestamp when the record was last updated */
-  updated_at: string;
-  
+  updated_at?: string;
   /** Player details (joined from players table) */
   player?: Player;
+  /** Whether the team member is active - backward compatibility field */
+  is_active?: boolean;
+
+  /** Date when player joined the team - backward compatibility field */
+  joined_date?: string;
 }
 
 /**

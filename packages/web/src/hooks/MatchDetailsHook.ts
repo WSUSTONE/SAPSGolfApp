@@ -42,12 +42,65 @@ export function useMatchDetails(matchId?: string) {
       const playerMatchesData = await matchesService.getPlayerMatches(details.id);
       console.log('MatchDetailsHook: All player matches data:', playerMatchesData);
       
-      // Separate home and away team matches
-      const homeMatches = playerMatchesData.filter(pm => pm.team_id === details.home_team_id);
-      const awayMatches = playerMatchesData.filter(pm => pm.team_id === details.away_team_id);
+      // Process matches to ensure we have both players for each match
+      const processedMatches = playerMatchesData.flatMap(pm => {
+        const matches = [];
+        
+        // Add the main player
+        matches.push({
+          ...pm,
+          // Ensure we use consistent field names for the player data
+          player_id: pm.player_id,
+          player_name: pm.player_name,
+          player_handicap: pm.player_handicap,
+          position: pm.position,
+          team_id: pm.team_id,
+          opponent_id: pm.opponent_id,
+          opponent_name: pm.opponent_name,
+          opponent_handicap: pm.opponent_handicap,
+          points: pm.points,
+          gross_score: pm.gross_score,
+          net_score: pm.net_score,
+          status: pm.status,
+          match_id: pm.match_id
+        });
+        
+        // If there's an opponent, add them as a separate record
+        if (pm.opponent_id) {
+          matches.push({
+            ...pm,
+            // Swap player and opponent fields
+            player_id: pm.opponent_id,
+            player_name: pm.opponent_name,
+            player_handicap: pm.opponent_handicap,
+            opponent_id: pm.player_id,
+            opponent_name: pm.player_name,
+            opponent_handicap: pm.player_handicap,
+            // Invert points since this is from the opponent's perspective
+            points: pm.opponent_points,
+            // Keep other fields the same
+            position: pm.position,
+            team_id: pm.opponent_team_id,
+            gross_score: pm.opponent_gross_score,
+            net_score: pm.opponent_net_score,
+            status: pm.status,
+            match_id: pm.match_id
+          });
+        }
+        
+        return matches;
+      });
       
-      console.log('MatchDetailsHook: Home player matches:', homeMatches);
-      console.log('MatchDetailsHook: Away player matches:', awayMatches);
+      // Now separate by team
+      const homeMatches = processedMatches.filter(pm => pm.team_id === details.home_team_id);
+      const awayMatches = processedMatches.filter(pm => pm.team_id === details.away_team_id);
+      
+      console.log('MatchDetailsHook: Processed home player matches:', homeMatches);
+      console.log('MatchDetailsHook: Processed away player matches:', awayMatches);
+      
+      // Sort by position to ensure consistent ordering
+      homeMatches.sort((a, b) => (a.position || 0) - (b.position || 0));
+      awayMatches.sort((a, b) => (a.position || 0) - (b.position || 0));
       
       setHomePlayerMatches(homeMatches);
       setAwayPlayerMatches(awayMatches);

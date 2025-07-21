@@ -1,4 +1,4 @@
-import { GolfCourse } from '../types/golfCourse';
+import { Course } from '../types/course';
 
 /**
  * Type definitions for golf course API responses
@@ -79,50 +79,40 @@ export const API_BASE_URL = 'https://api.golfcourseapi.com/v1';
 // Alternate endpoint to try if the main one fails
 export const ALTERNATE_API_BASE_URL = 'https://golfcourseapi.com/api/v1';
 
-
-// Transform Supabase row to GolfCourse
-export type SupabaseCourseRow = {
-  id: number;
-  club_name: string;
-  course_name: string;
-  address: string;
-  city: string;
-  state: string;
-  country: string;
-  latitude: number;
-  longitude: number;
-  tees: any;
+/**
+ * Transform Supabase row to Course
+ */
+export interface SupabaseCourseRow {
+  id: string;
+  name: string;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  created_at: string | null;
+  updated_at: string | null;
 };
 
-export function fromSupabaseRow(row: SupabaseCourseRow): GolfCourse {
+export function fromSupabaseRow(row: SupabaseCourseRow): Course {
   return {
     id: row.id,
-    club_name: row.club_name,
-    course_name: row.course_name,
-    location: {
-      address: row.address,
-      city: row.city,
-      state: row.state,
-      country: row.country,
-      latitude: row.latitude,
-      longitude: row.longitude,
-    },
-    tees: row.tees,
+    name: row.name,
+    city: row.city,
+    state: row.state,
+    country: row.country,
+    created_at: row.created_at,
+    updated_at: row.updated_at
   };
 }
 
-export function toSupabaseRow(course: GolfCourse): SupabaseCourseRow {
+export function toSupabaseRow(course: Course): SupabaseCourseRow {
   return {
     id: course.id,
-    club_name: course.club_name,
-    course_name: course.course_name,
-    address: course.location.address,
-    city: course.location.city,
-    state: course.location.state,
-    country: course.location.country,
-    latitude: course.location.latitude,
-    longitude: course.location.longitude,
-    tees: course.tees,
+    name: course.name,
+    city: course.city,
+    state: course.state,
+    country: course.country,
+    created_at: course.created_at,
+    updated_at: course.updated_at
   };
 }
 
@@ -199,25 +189,20 @@ export async function searchGolfCourses(query: string): Promise<CourseSearchResp
 }
 
 /**
- * Transform API course response to app's GolfCourse format
+ * Transform API course response to app's Course format
  * @param courses Courses from API response
- * @returns Array of GolfCourse objects
+ * @returns Array of Course objects
  */
-export function transformApiCoursesToAppFormat(courses: ApiCourseResponse[]): GolfCourse[] {
+export function transformApiCoursesToAppFormat(courses: ApiCourseResponse[]): Course[] {
   return courses.map(course => {
     return {
-      id: course.id,
-      club_name: course.club_name || '',
-      course_name: course.course_name || '',
-      location: {
-        address: course.location?.address || course.address || '',
-        city: course.location?.city || course.city || '',
-        state: course.location?.state || course.state || '',
-        country: course.location?.country || course.country || '',
-        latitude: course.location?.latitude || course.latitude || 0,
-        longitude: course.location?.longitude || course.longitude || 0,
-      },
-      tees: course.tees || { male: [], female: [] }
+      id: course.id.toString(), // Convert number to string for database compatibility
+      name: course.course_name || course.club_name || '',
+      city: course.location?.city || course.city || null,
+      state: course.location?.state || course.state || null,
+      country: course.location?.country || course.country || null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
     };
   });
 }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { GolfCourse } from '@saps-golf/shared/types/golfCourse';
-import { searchGolfCourses, transformApiCoursesToAppFormat } from '@saps-golf/shared';
+import { ApiCourseResponse } from '@saps-golf/shared/api/golfCourse';
+import { searchGolfCourses } from '@saps-golf/shared';
 import { 
   Box, 
   Button, 
@@ -20,9 +20,9 @@ import {
 
 const CourseSelector: React.FC = () => {
   const [search, setSearch] = useState('');
-  const [results, setResults] = useState<GolfCourse[]>([]);
+  const [results, setResults] = useState<ApiCourseResponse[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selectedCourse, setSelectedCourse] = useState<GolfCourse | null>(null);
+  const [selectedCourse, setSelectedCourse] = useState<ApiCourseResponse | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,10 +41,9 @@ const CourseSelector: React.FC = () => {
     
     try {
       const response = await searchGolfCourses(search);
-      const courses = transformApiCoursesToAppFormat(response.courses);
-      setResults(courses);
+      setResults(response.courses);
       
-      if (courses.length === 0) {
+      if (response.courses.length === 0) {
         setMessage('No courses found. Try a different search term.');
       }
     } catch (err: any) {
@@ -55,7 +54,7 @@ const CourseSelector: React.FC = () => {
     }
   };
 
-  const handleSelect = (course: GolfCourse) => {
+  const handleSelect = (course: ApiCourseResponse) => {
     setSelectedCourse(course);
     setMessage('Course selected. Click "Save Course" to add it to your database.');
   };
@@ -160,7 +159,7 @@ const CourseSelector: React.FC = () => {
                       >
                         <ListItemText 
                           primary={course.course_name} 
-                          secondary={`${course.location.city}, ${course.location.state} ${course.location.country}`}
+                          secondary={course.location ? `${course.location.city || ''}, ${course.location.state || ''} ${course.location.country || ''}` : `${course.city || ''}, ${course.state || ''} ${course.country || ''}`}
                           primaryTypographyProps={{
                             fontWeight: selectedCourse?.id === course.id ? 'bold' : 'normal'
                           }}
@@ -190,7 +189,7 @@ const CourseSelector: React.FC = () => {
                     {selectedCourse.course_name}
                   </Typography>
                   <Typography color="text.secondary">
-                    {selectedCourse.location.city}, {selectedCourse.location.state} {selectedCourse.location.country}
+                    {selectedCourse.location ? `${selectedCourse.location.city || ''}, ${selectedCourse.location.state || ''} ${selectedCourse.location.country || ''}` : `${selectedCourse.city || ''}, ${selectedCourse.state || ''} ${selectedCourse.country || ''}`}
                   </Typography>
                 </Box>
                 

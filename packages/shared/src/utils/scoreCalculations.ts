@@ -97,15 +97,167 @@ export const getDifferentialStrokeIndexesForNine = (
   const handicapDifference = playerNineHoleHandicap - opponentNineHoleHandicap;
   const playerEffectiveStrokes = handicapDifference > 0 ? Math.round(handicapDifference) : 0;
 
+  console.log(`Stroke Calculation: Player HCP: ${playerNineHoleHandicap}, Opponent HCP: ${opponentNineHoleHandicap}, Difference: ${handicapDifference}, Effective Strokes: ${playerEffectiveStrokes}`);
+
   if (playerEffectiveStrokes === 0 || SIsForCurrentNine.length === 0) {
     return [];
   }
 
-  // Sort the SIs of the current nine in ascending order (hardest to easiest for this nine)
-  const sortedSIsOnThisNine = [...SIsForCurrentNine].sort((a, b) => a - b);
+  // Create a mapping from stroke index to hole number
+  const strokeIndexToHole = new Map<number, number>();
+  SIsForCurrentNine.forEach((strokeIndex, index) => {
+    strokeIndexToHole.set(strokeIndex, index + 1); // hole numbers are 1-based
+  });
 
-  // The player gets strokes on the 'playerEffectiveStrokes' hardest holes of this nine
-  return sortedSIsOnThisNine.slice(0, playerEffectiveStrokes);
+  // Determine if this is front 9 or back 9 based on stroke indexes
+  // Front 9 typically has odd SIs (1,3,5,7,9) prioritized
+  // Back 9 typically has even SIs (2,4,6,8) prioritized
+  const hasLowOddSIs = SIsForCurrentNine.some(si => si <= 9 && si % 2 === 1);
+  const isFrontNine = hasLowOddSIs;
+  
+  // Create stroke allocation order based on golf handicap rules
+  let strokeOrder: number[];
+  if (isFrontNine) {
+    // Front 9: Odd SIs first (1,3,5,7,9), then even SIs (2,4,6,8)
+    const oddSIs = SIsForCurrentNine.filter(si => si % 2 === 1).sort((a, b) => a - b);
+    const evenSIs = SIsForCurrentNine.filter(si => si % 2 === 0).sort((a, b) => a - b);
+    strokeOrder = [...oddSIs, ...evenSIs];
+  } else {
+    // Back 9: Even SIs first (2,4,6,8), then odd SIs (1,3,5,7,9)
+    const evenSIs = SIsForCurrentNine.filter(si => si % 2 === 0).sort((a, b) => a - b);
+    const oddSIs = SIsForCurrentNine.filter(si => si % 2 === 1).sort((a, b) => a - b);
+    strokeOrder = [...evenSIs, ...oddSIs];
+  }
+
+  // Handle stroke allocation - convert stroke indexes to hole numbers
+  const strokeHoleNumbers: number[] = [];
+  
+  if (playerEffectiveStrokes <= 9) {
+    // 1-9 strokes: Take first N stroke indexes from stroke order and convert to hole numbers
+    const selectedStrokeIndexes = strokeOrder.slice(0, playerEffectiveStrokes);
+    for (const strokeIndex of selectedStrokeIndexes) {
+      const holeNumber = strokeIndexToHole.get(strokeIndex);
+      if (holeNumber) {
+        strokeHoleNumbers.push(holeNumber);
+      }
+    }
+  } else {
+    // >9 strokes: 1 stroke on every hole, then additional strokes starting from lowest SI
+    // First stroke on every hole
+    for (let holeNum = 1; holeNum <= SIsForCurrentNine.length; holeNum++) {
+      strokeHoleNumbers.push(holeNum);
+    }
+    
+    const additionalStrokes = playerEffectiveStrokes - 9;
+    const sortedSIs = [...SIsForCurrentNine].sort((a, b) => a - b);
+    
+    // Add additional strokes starting from lowest SI (convert to hole numbers)
+    for (let i = 0; i < additionalStrokes && i < sortedSIs.length; i++) {
+      const holeNumber = strokeIndexToHole.get(sortedSIs[i]);
+      if (holeNumber) {
+        strokeHoleNumbers.push(holeNumber);
+      }
+    }
+  }
+
+  console.log(`Final stroke hole assignments: ${strokeHoleNumbers.join(', ')} (Total: ${strokeHoleNumbers.length} strokes)`);
+  return strokeHoleNumbers;
+};
+
+/**
+ * Get stroke counts per hole for proper display of multiple strokes
+ * Returns a Map where key is hole number and value is number of strokes on that hole
+ */
+export const getStrokeCountsPerHole = (
+  playerNineHoleHandicap: number,
+  opponentNineHoleHandicap: number,
+  SIsForCurrentNine: number[]
+): Map<number, number> => {
+  if (typeof playerNineHoleHandicap !== 'number' || typeof opponentNineHoleHandicap !== 'number' || !Array.isArray(SIsForCurrentNine)) {
+    console.warn('Invalid input to getStrokeCountsPerHole. Defaulting to no strokes.');
+    return new Map();
+  }
+
+  const handicapDifference = playerNineHoleHandicap - opponentNineHoleHandicap;
+  const playerEffectiveStrokes = handicapDifference > 0 ? Math.round(handicapDifference) : 0;
+
+  console.log(`Stroke Count Calculation: Player HCP: ${playerNineHoleHandicap}, Opponent HCP: ${opponentNineHoleHandicap}, Difference: ${handicapDifference}, Effective Strokes: ${playerEffectiveStrokes}`);
+
+  if (playerEffectiveStrokes === 0 || SIsForCurrentNine.length === 0) {
+    return new Map();
+  }
+
+  // Create a mapping from stroke index to hole number
+  const strokeIndexToHole = new Map<number, number>();
+  SIsForCurrentNine.forEach((strokeIndex, index) => {
+    strokeIndexToHole.set(strokeIndex, index + 1); // hole numbers are 1-based
+  });
+
+  // Initialize stroke counts for all holes
+  const strokeCounts = new Map<number, number>();
+  for (let holeNum = 1; holeNum <= SIsForCurrentNine.length; holeNum++) {
+    strokeCounts.set(holeNum, 0);
+  }
+
+  // Determine if this is front 9 or back 9 based on stroke indexes
+  const hasLowOddSIs = SIsForCurrentNine.some(si => si <= 9 && si % 2 === 1);
+  const isFrontNine = hasLowOddSIs;
+  
+  // Create stroke allocation order based on golf handicap rules
+  let strokeOrder: number[];
+  if (isFrontNine) {
+    // Front 9: Odd SIs first (1,3,5,7,9), then even SIs (2,4,6,8)
+    const oddSIs = SIsForCurrentNine.filter(si => si % 2 === 1).sort((a, b) => a - b);
+    const evenSIs = SIsForCurrentNine.filter(si => si % 2 === 0).sort((a, b) => a - b);
+    strokeOrder = [...oddSIs, ...evenSIs];
+  } else {
+    // Back 9: Even SIs first (2,4,6,8), then odd SIs (1,3,5,7,9)
+    const evenSIs = SIsForCurrentNine.filter(si => si % 2 === 0).sort((a, b) => a - b);
+    const oddSIs = SIsForCurrentNine.filter(si => si % 2 === 1).sort((a, b) => a - b);
+    strokeOrder = [...evenSIs, ...oddSIs];
+  }
+
+  // Handle stroke allocation
+  if (playerEffectiveStrokes <= 9) {
+    // 1-9 strokes: Take first N stroke indexes from stroke order and give 1 stroke each
+    const selectedStrokeIndexes = strokeOrder.slice(0, playerEffectiveStrokes);
+    for (const strokeIndex of selectedStrokeIndexes) {
+      const holeNumber = strokeIndexToHole.get(strokeIndex);
+      if (holeNumber) {
+        strokeCounts.set(holeNumber, 1);
+      }
+    }
+  } else {
+    // >9 strokes: 1 stroke on every hole, then additional strokes starting from lowest SI
+    // First stroke on every hole
+    for (let holeNum = 1; holeNum <= SIsForCurrentNine.length; holeNum++) {
+      strokeCounts.set(holeNum, 1);
+    }
+    
+    const additionalStrokes = playerEffectiveStrokes - 9;
+    const sortedSIs = [...SIsForCurrentNine].sort((a, b) => a - b);
+    
+    // Add additional strokes starting from lowest SI
+    for (let i = 0; i < additionalStrokes && i < sortedSIs.length; i++) {
+      const holeNumber = strokeIndexToHole.get(sortedSIs[i]);
+      if (holeNumber) {
+        const currentCount = strokeCounts.get(holeNumber) || 0;
+        strokeCounts.set(holeNumber, currentCount + 1);
+      }
+    }
+  }
+
+  // Log the stroke distribution
+  const strokeDistribution: string[] = [];
+  for (let holeNum = 1; holeNum <= SIsForCurrentNine.length; holeNum++) {
+    const count = strokeCounts.get(holeNum) || 0;
+    if (count > 0) {
+      strokeDistribution.push(`Hole ${holeNum}: ${count} stroke${count > 1 ? 's' : ''}`);
+    }
+  }
+  console.log(`Stroke distribution: ${strokeDistribution.join(', ')}`);
+
+  return strokeCounts;
 };
 
 /**

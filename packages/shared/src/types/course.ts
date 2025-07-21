@@ -23,9 +23,33 @@ export interface Course {
 
   /** Timestamp when the record was last updated */
   updated_at: string | null;
-
-  /** Additional properties that might be added by the application */
-  [key: string]: any;
+  
+  /** Street address - backward compatibility field */
+  address?: string;
+  
+  /** Zip/postal code - backward compatibility field */
+  zip?: string;
+  
+  /** Contact phone number - backward compatibility field */
+  phone?: string;
+  
+  /** Website URL - backward compatibility field */
+  website?: string;
+  
+  /** Slope rating - backward compatibility field */
+  slope_rating?: number;
+  
+  /** Course rating - backward compatibility field */
+  course_rating?: number;
+  
+  /** Location data - backward compatibility field */
+  location?: string | Record<string, any>;
+  
+  /** Contact information - backward compatibility field */
+  contact?: string | Record<string, any>;
+  
+  /** Additional metadata - backward compatibility field */
+  metadata?: Record<string, any> | null;
 }
 
 /**
@@ -48,58 +72,59 @@ export interface CourseHole {
   /** Yardage for the hole */
   yardage: number;
 
-  /** Stroke index for the hole */
+  /** Stroke index for handicap purposes */
   stroke_index: number;
 
-  /** Reference to the course (foreign key) */
-  course_id?: string;
+  /** Foreign key to courses table */
+  course_id: string;
 
-  /** Reference to the tee (foreign key) */
-  tee_id?: string;
+  /** Foreign key to tees table (optional) */
+  tee_id?: string | null;
 
   /** Timestamp when the record was created */
-  created_at?: string;
+  created_at?: string | null;
 
   /** Timestamp when the record was last updated */
-  updated_at?: string;
+  updated_at?: string | null;
 }
 
 /**
  * Represents a tee box for a course
+ * Maps to the 'tees' table in the database
  */
 export interface Tee {
-  /** Unique identifier */
+  /** Unique identifier for the tee */
   id: string;
 
-  /** Name of the tee box (e.g., 'Blue', 'White', 'Red') */
+  /** Name of the tee (e.g., 'Championship', 'Men's', 'Ladies') */
   name: string;
 
-  /** Color of the tee box */
+  /** Color of the tee (e.g., 'Blue', 'White', 'Red') */
   color: string;
 
-  /** Course slope rating from this tee */
+  /** Slope rating for this tee */
   slope: number;
 
-  /** Course rating from this tee */
+  /** Course rating for this tee */
   rating: number;
 
-  /** Total yardage from this tee */
-  yardage: number;
-
-  /** Whether this is the default tee for the course */
-  is_default: boolean;
-
-  /** Reference to the course this tee belongs to */
+  /** Foreign key to courses table */
   course_id: string;
 
-  /** Optional description of the tee box */
-  description?: string;
-
   /** Timestamp when the record was created */
-  created_at?: string;
+  created_at?: string | null;
 
   /** Timestamp when the record was last updated */
-  updated_at?: string;
+  updated_at?: string | null;
+  
+  /** Optional description field for backward compatibility */
+  description?: string;
+  
+  /** Optional yardage field for backward compatibility */
+  yardage?: number;
+  
+  /** Optional default flag for backward compatibility */
+  is_default?: boolean;
 }
 
 /**
@@ -143,7 +168,6 @@ export interface Hole {
   tee_distances?: TeeDistance[];
 }
 
-
 /**
  * Represents the distance from a specific tee to a specific hole
  */
@@ -169,19 +193,4 @@ export interface TeeDistance {
   // Relations (joined from database)
   tee?: Tee;
   hole?: Hole;
-}
-
-/**
- * Simplified representation of a course hole
- * Used primarily for displaying hole information in tournament scorecards
- */
-export interface CourseHole {
-  /** Hole number (1-18) */
-  hole_number: number;
-
-  /** Par for the hole (typically 3, 4, or 5) */
-  par: number;
-
-  /** Stroke index (1-18) used for handicap calculations */
-  stroke_index: number;
 }

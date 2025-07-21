@@ -1,6 +1,6 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Course, CourseHole, Tee } from '../types/course';
-import { GolfCourse } from '../types/golfCourse';
+// Using Course type instead of old GolfCourse type
 import { 
   getApiKey, 
   API_BASE_URL, 
@@ -299,7 +299,7 @@ async searchApiCourses(searchQuery: string): Promise<ApiCourseResponse[]> {
 
   
   // Save a course to Supabase
-  async saveGolfCourse(course: GolfCourse) {
+  async saveGolfCourse(course: Course) {
     console.log('Saving golf course:', course);
     console.log('Supabase row to save:', toSupabaseRow(course));
     
@@ -336,7 +336,7 @@ async searchApiCourses(searchQuery: string): Promise<ApiCourseResponse[]> {
       }
       
       console.log('Save successful, data:', data);
-      return data ? (data as SupabaseCourseRow[]).map(fromSupabaseRow) : ([] as GolfCourse[]);
+      return data ? (data as SupabaseCourseRow[]).map(fromSupabaseRow) : ([] as Course[]);
     } catch (err) {
       console.error('Exception in saveGolfCourse:', err);
       throw err;
@@ -344,12 +344,12 @@ async searchApiCourses(searchQuery: string): Promise<ApiCourseResponse[]> {
   }
 
   // Load all courses from Supabase
-  async loadGolfCourses(): Promise<GolfCourse[]> {
+  async loadGolfCourses(): Promise<Course[]> {
     const { data, error } = await this.supabase
       .from('golf_courses')
       .select('*');
     if (error) throw error;
-    return data ? data.map(fromSupabaseRow) : ([] as GolfCourse[]);
+    return data ? data.map(fromSupabaseRow) : ([] as Course[]);
   }
 
 

@@ -129,7 +129,7 @@ export class PlayerService {
         // Calculate basic stats from matches
         let matchesWon = 0
         playerMatches.forEach(match => {
-          if(match.player_points > 6){
+          if(match.player_points && match.player_points > 6){
             matchesWon++;
           }
         })
