@@ -58,7 +58,7 @@ export function useMatchDetails(matchId?: string) {
           opponent_id: pm.opponent_id,
           opponent_name: pm.opponent_name,
           opponent_handicap: pm.opponent_handicap,
-          points: pm.points,
+          points: pm.points || 0,
           gross_score: pm.gross_score,
           net_score: pm.net_score,
           status: pm.status,
@@ -77,7 +77,7 @@ export function useMatchDetails(matchId?: string) {
             opponent_name: pm.player_name,
             opponent_handicap: pm.player_handicap,
             // Invert points since this is from the opponent's perspective
-            points: pm.opponent_points,
+            points: pm.opponent_points || 0,
             // Keep other fields the same
             position: pm.position,
             team_id: pm.opponent_team_id,
@@ -148,5 +148,6 @@ export function useMatchDetails(matchId?: string) {
     loading,
     error,
     updateMatchStatus,
+    refreshMatchDetails: fetchMatchDetails,
   };
 }

@@ -234,12 +234,12 @@ export interface PlayerNextMatch {
   
   /** Player name */
   player_name: string;
-  /** Player handicap */
-  player_handicap: number | null;
+  /** Player handicap index (decimal) */
+  player_handicap: number;
   /** Opponent name */
-  opponent_name: string | null;
-  /** Opponent handicap */
-  opponent_handicap: number | null;
+  opponent_name: string;
+  /** Opponent handicap index (decimal) */
+  opponent_handicap: number;
   
   /** Team ID */
   team_id: string | null;
@@ -280,6 +280,24 @@ export type TeamMatch = Match; // Alias for Match
 export type MatchWithDetails = MatchDetails; // Alias for MatchDetails
 export type TeamMatchDetails = MatchDetails; // Alias for MatchDetails
 export type DisplayMatch = Match; // Alias for Match
+
+/**
+ * Match leader information with live score calculations
+ * Returned by the get_match_leader RPC
+ */
+export interface MatchLeaderInfo {
+  found: boolean;
+  match_id: string;
+  player_one_id: string;
+  player_two_id: string;
+  player_one_name: string;
+  player_two_name: string;
+  player_one_points: number;
+  player_two_points: number;
+  leader_id: string | null;
+  leader_name: string | null;
+  points_difference: number;
+}
 
 // Match status-specific types (for backward compatibility)
 export type UpcomingMatch = Match & {

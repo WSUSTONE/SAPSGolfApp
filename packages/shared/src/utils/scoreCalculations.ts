@@ -1,4 +1,61 @@
 /**
+ * Get stroke counts per hole for a player's full course handicap (not head-to-head)
+ * This is used for calculating net scores against the course
+ * Returns a Map where key is hole number and value is number of strokes on that hole
+ */
+export const getFullHandicapStrokeCountsPerHole = (
+  playerNineHoleHandicap: number,
+  strokeIndexes: number[]
+): Map<number, number> => {
+  const strokeCounts = new Map<number, number>();
+  
+  if (typeof playerNineHoleHandicap !== 'number' || !Array.isArray(strokeIndexes)) {
+    console.warn('Invalid input to getFullHandicapStrokeCountsPerHole. Defaulting to no strokes.');
+    return strokeCounts;
+  }
+  
+  // No strokes if handicap is 0 or negative (plus handicap)
+  if (playerNineHoleHandicap <= 0) {
+    return strokeCounts;
+  }
+  
+  // Create mapping from stroke index to hole number
+  const strokeIndexToHole = new Map<number, number>();
+  strokeIndexes.forEach((si, index) => {
+    const holeNumber = index + 1;
+    strokeIndexToHole.set(si, holeNumber);
+  });
+  
+  // Sort stroke indexes from hardest (lowest SI) to easiest (highest SI)
+  const sortedSIs = [...strokeIndexes].sort((a, b) => a - b);
+  
+  // Distribute strokes starting from hardest holes
+  let strokesToDistribute = playerNineHoleHandicap;
+  
+  // First pass: give one stroke to the hardest holes
+  for (let i = 0; i < Math.min(9, strokesToDistribute) && i < sortedSIs.length; i++) {
+    const holeNumber = strokeIndexToHole.get(sortedSIs[i]);
+    if (holeNumber) {
+      strokeCounts.set(holeNumber, 1);
+    }
+  }
+  
+  // Second pass: if handicap > 9, give second strokes starting from hardest holes again
+  if (strokesToDistribute > 9) {
+    const additionalStrokes = strokesToDistribute - 9;
+    for (let i = 0; i < Math.min(9, additionalStrokes) && i < sortedSIs.length; i++) {
+      const holeNumber = strokeIndexToHole.get(sortedSIs[i]);
+      if (holeNumber) {
+        const currentCount = strokeCounts.get(holeNumber) || 0;
+        strokeCounts.set(holeNumber, currentCount + 1);
+      }
+    }
+  }
+  
+  return strokeCounts;
+};
+
+/**
  * Calculates the number of strokes a player receives on a specific hole based on their 9-hole handicap
  * and the hole's 18-hole stroke index.
  * This is typically used for full handicap application (e.g., "Tournament Mode" or solo play against the course).

@@ -329,14 +329,15 @@ Stores information about golf matches between teams, including scheduling and re
 | net_score | integer | YES | | Net score for 9 holes |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
-| player_hcp | integer | YES | | Player's handicap for this match |
-| opponent_hcp | integer | YES | | Opponent's handicap for this match |
+| player_handicap | integer | YES | | Player's handicap for this match |
+| opponent_handicap | integer | YES | | Opponent's handicap for this match |
 | opponent_gross_score | integer | YES | | Opponent's gross score |
 | opponent_net_score | integer | YES | | Opponent's net score |
 | opponent_points | numeric | YES | | Opponent's points |
 | tee_id | uuid | YES | | Foreign key to tees.id |
 | position | integer | YES | | Player's position within team |
 | nine_played | text | NO | | Which nine holes played (front/back) |
+| status | text | YES | | Match status (scheduled/in_progress/upcoming/completed) |
 | tee_time | text | YES | | Scheduled tee time |
 
 **Relationships:**

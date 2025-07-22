@@ -59,7 +59,7 @@ const PlayerHeader: React.FC<PlayerHeaderProps> = ({
       <CustomGrid item xs={12} md={5}>
         <Typography variant="h5">{playerData.name}</Typography>
         <Typography variant="body2" color="text.secondary">
-          Handicap: {playerData.index}
+          Index: {playerData.index}
         </Typography>
         <Typography variant="body2" color="text.secondary">
           Years Active: {playerData.years_active || 'N/A'}

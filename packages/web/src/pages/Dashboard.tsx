@@ -98,14 +98,12 @@ const Dashboard = () => {
           <Paper sx={{ p: 2, height: '100%' }}>
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}>
-                <Typography variant="subtitle2" color="textSecondary" gutterBottom>Player Info</Typography>
                 <Typography variant="body2">Email: {playerInfo.email || 'N/A'}</Typography>
-                <Typography variant="body2">Handicap: {playerInfo.index?.toFixed(1) || 'Not set'}</Typography>
+                <Typography variant="body2">Index: {playerInfo.index?.toFixed(1) || 'Not set'}</Typography>
                 <Typography variant="body2">Years in SAPS: {playerInfo.years_active ?? 'N/A'}</Typography>
               </Grid>
               {playerTeamInfo && (
                 <Grid item xs={12} sm={6}>
-                  <Typography variant="subtitle2" color="textSecondary" gutterBottom>Team Info</Typography>
                   <Typography variant="body2">Team: {playerTeamInfo.team_name || 'N/A'}</Typography>
                   <Typography variant="body2">Position: {playerTeamInfo.player_position ?? 'N/A'}</Typography>
                 </Grid>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { TableRow, TableCell, TextField, Typography, Tooltip } from '@mui/material';
+import { TableRow, TableCell, TextField, Typography } from '@mui/material';
 import { HoleNumber, PlayerScores } from '@saps-golf/shared/types/scoreTypes';
 import { formatHandicapForDisplay } from '@saps-golf/shared/utils/handicapUtils';
 import { calculateNetScore } from '@saps-golf/shared/utils/scoreCalculations';
@@ -84,11 +84,22 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
   return (
     <TableRow>
       <TableCell>
-        <Tooltip title={`${player.name} ${player.handicap != null ? `(HCP: ${formatHandicapForDisplay(player.handicap)})` : ''}`}>
-          <Typography variant="body2" noWrap>
-            {player.name}
-          </Typography>
-        </Tooltip>
+        <Typography variant="body2" noWrap>
+          {player.name}
+          {player.handicap != null && (
+            <Typography 
+              component="span" 
+              variant="caption" 
+              sx={{ 
+                ml: 1, 
+                color: 'text.secondary',
+                fontWeight: 'bold'
+              }}
+            >
+              (HCP: {formatHandicapForDisplay(player.handicap)})
+            </Typography>
+          )}
+        </Typography>
       </TableCell>
       {Array.from({ length: 9 }, (_, i) => i + 1).map((holeNumber) => {
         const score = getHoleScore(holeNumber as unknown as HoleNumber);
@@ -142,34 +153,63 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
                 sx={{ width: '60px' }}
               />
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                {strokeCount > 0 && (
+              <div style={{ 
+                display: 'flex', 
+                flexDirection: 'column', 
+                alignItems: 'center',
+                minHeight: '40px',
+                justifyContent: 'center',
+                width: '100%'
+              }}>
+                {/* Fixed-height container for stroke indicators */}
+                <div style={{ 
+                  height: '12px', 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  justifyContent: 'center',
+                  minWidth: '20px'
+                }}>
+                  {strokeCount > 0 && (
+                    <Typography 
+                      variant="caption" 
+                      sx={{ 
+                        color: 'green',
+                        fontSize: '0.7rem',
+                        lineHeight: 1,
+                        fontFamily: 'monospace',
+                        letterSpacing: '1px'
+                      }}
+                    >
+                      {'*'.repeat(strokeCount)}
+                    </Typography>
+                  )}
+                </div>
+                {/* Fixed-height container for scores */}
+                <div style={{ 
+                  height: '20px', 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  justifyContent: 'center',
+                  minWidth: '30px'
+                }}>
                   <Typography 
-                    variant="caption" 
+                    variant="body2" 
                     sx={{ 
-                      color: 'green',
-                      fontSize: '0.7rem',
-                      lineHeight: 0.8,
-                      height: '10px'
+                      color: score !== null ? getScoreColor(score, holeNumber) : 'inherit',
+                      fontWeight: score !== null ? 'bold' : 'normal',
+                      fontSize: '0.875rem', // Consistent font size
+                      fontFamily: 'monospace', // Monospace for consistent character width
+                      textAlign: 'center',
+                      lineHeight: 1
                     }}
                   >
-                    {'*'.repeat(strokeCount)}
+                    {score !== null ? (
+                      strokeCount > 0 ? 
+                        `${score}/${calculateNetScore(score, strokeCount)}` : 
+                        score.toString().padStart(1, ' ') // Ensure consistent spacing
+                    ) : '0'}
                   </Typography>
-                )}
-                <Typography 
-                  variant="body2" 
-                  sx={{ 
-                    color: score !== null ? getScoreColor(score, holeNumber) : 'inherit',
-                    fontWeight: score !== null ? 'bold' : 'normal',
-                    fontSize: strokeCount > 0 ? '0.75rem' : '0.875rem'
-                  }}
-                >
-                  {score !== null ? (
-                    strokeCount > 0 ? 
-                      `${score}/${calculateNetScore(score, strokeCount)}` : 
-                      score.toString()
-                  ) : '0'}
-                </Typography>
+                </div>
               </div>
             )}
           </TableCell>

@@ -10,6 +10,7 @@ import {
   CompletedMatch,
   InProgressMatch,
   PlayerNextMatch,
+  MatchLeaderInfo,
 } from '../types/matchInterfaces';
 import { NinePlayed } from '../types/enums';
 import { CourseHole } from '../types';
@@ -232,6 +233,37 @@ export class MatchesService {
     }
   }
 
+  /**
+   * Get the match leader information using the get_match_leader RPC
+   * This calculates live scores and points based on recorded scores
+   */
+  async getMatchLeader(matchId: string): Promise<MatchLeaderInfo | null> {
+    try {
+      const { data, error } = await this.supabase
+        .rpc('get_match_leader', {
+          p_match_id: matchId
+        });
+
+      if (error) {
+        console.error('Error fetching match leader:', error);
+        return null;
+      }
+
+      if (!data || !data.found) {
+        console.log('No match leader data found');
+        return null;
+      }
+
+      return data as MatchLeaderInfo;
+    } catch (error) {
+      console.error('Error in getMatchLeader:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Get course holes for a course
+   */
   async getCourseHoles(
     courseId: string,
     teeId: string,
@@ -275,25 +307,34 @@ export class MatchesService {
     try {
       console.log(`Fetching next match for player ID: ${playerId}`);
       
-      // Use player_matches_extended directly instead of the RPC
-      const { data, error } = await this.supabase
+      // Get the extended match data which includes player_handicap and opponent_handicap
+      const { data: extendedData, error } = await this.supabase
         .from('player_matches_extended')
         .select('*')
         .eq('player_id', playerId)
         .in('status', ['in_progress', 'scheduled', 'upcoming'])
-        .order('status', { ascending: true }) // in_progress first (alphabetically)
+        .order('status', { ascending: true })
         .order('date', { ascending: true })
         .order('tee_time', { ascending: true })
         .limit(1)
         .maybeSingle();
-      
+
       if (error) {
-        console.error('Error fetching player next match:', error);
+        console.error('Error fetching extended match data:', error);
         throw error;
       }
-      
-      // Return result or null if no match found
-      return data as PlayerNextMatch | null;
+
+      if (!extendedData) {
+        return null;
+      }
+
+      // Transform the data to match PlayerNextMatch interface
+      const result: PlayerNextMatch = {
+        ...extendedData,
+        player_match_id: extendedData.id,
+      };
+
+      return result;
     } catch (error) {
       console.error('Error in getPlayerNextMatch:', error);
       throw error;

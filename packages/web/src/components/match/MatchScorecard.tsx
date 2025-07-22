@@ -15,14 +15,14 @@ import CircularProgress from '@mui/material/CircularProgress';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useAuth } from '../../contexts/AuthContext';
 import { useServiceFactory } from '../../contexts/ServiceContext';
-import { PlayerMatchExtended } from '@saps-golf/shared';
+import { PlayerMatchExtended, MatchStatus } from '@saps-golf/shared';
 import { 
   Hole, 
   PlayerScores,
   HoleNumber,
   createEmptyScores
 } from '@saps-golf/shared/types/scoreTypes';
-import { getStrokeCountsPerHole, calculateHolePoints, calculateNetScore, calculateTotalPoints } from '@saps-golf/shared/utils/scoreCalculations';
+import { getStrokeCountsPerHole, getFullHandicapStrokeCountsPerHole, calculateHolePoints, calculateNetScore, calculateTotalPoints } from '@saps-golf/shared/utils/scoreCalculations';
 import { ScoreRow } from './ScoreRow';
 import { PointsRow } from './PointsRow';
 
@@ -162,17 +162,30 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         yards: courseHole.yardage,
       }));
       
+      // Check if match is completed based on status
+      // The RPC sets status to 'Completed' when both players confirm
+      const isMatchCompleted = playerMatchData?.status === MatchStatus.Completed;
+      
+      // Determine if scores can be edited
+      // Scores can only be edited if:
+      // 1. User is admin or player in match AND
+      // 2. Match is not completed (status is not 'Completed')
+      const canEdit = (isAdmin || isPlayerInMatch) && !isMatchCompleted;
+      
       updateState({
         loading: false,
         playerMatch: playerMatchData,
         playerScores,
         opponentScores,
-        canEditScores: isAdmin || isPlayerInMatch,
+        canEditScores: canEdit,
         holes: transformedHoles,
         pendingSaves: {},
         showSaveSuccess: false,
         showSaveError: false,
         editingScore: null,
+        // Initialize confirmation states - will be updated when confirmations happen
+        playerConfirmed: false,
+        opponentConfirmed: false,
       });
     } catch (error) {
       console.error('Error fetching match data:', error);
@@ -188,6 +201,28 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
       fetchMatchData();
     }
   }, [fetchMatchData, user]);
+
+  // Update canEditScores when confirmation states change
+  useEffect(() => {
+    if (!playerMatch || !user) return;
+    
+    const isAdmin = user.role === 'admin';
+    const isPlayerInMatch = playerMatch.player_id === user.id || playerMatch.opponent_id === user.id;
+    const bothConfirmed = state.playerConfirmed && state.opponentConfirmed;
+    
+    // Scores can only be edited if:
+    // 1. User is admin or player in match AND
+    // 2. Both players haven't confirmed (match not finalized)
+    const canEdit = (isAdmin || isPlayerInMatch) && !bothConfirmed;
+    
+    // Only update if the value has changed to avoid unnecessary re-renders
+    if (state.canEditScores !== canEdit) {
+      updateState(prev => ({
+        ...prev,
+        canEditScores: canEdit
+      }));
+    }
+  }, [playerMatch, user, state.playerConfirmed, state.opponentConfirmed, state.canEditScores, updateState]);
 
   // Save scores using ScoreService
   const handleScoreSave = useCallback(async (holeNumber: HoleNumber, score: number | string | null, playerId: string): Promise<void> => {
@@ -290,14 +325,15 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         // Don't fail the score save if points update fails
       }
       
-      // Update state to show success
+      // Update state to show success and clear editing state
       updateState(prev => ({
         ...prev,
         pendingSaves: {
           ...prev.pendingSaves,
           [saveKey]: false
         },
-        showSaveSuccess: true
+        showSaveSuccess: true,
+        editingScore: null // Clear editing state to exit input mode
       }));
       
       // Hide success message after 3 seconds
@@ -348,8 +384,8 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         let opponentGrossTotal = 0;
         let opponentNetTotal = 0;
         
-        // Calculate stroke counts inline
-        const playerStrokeMap = playerMatch?.player_handicap != null && playerMatch?.opponent_handicap != null && holes.length
+        // Calculate stroke counts for match play points (head-to-head)
+        const playerMatchPlayStrokeMap = playerMatch?.player_handicap != null && playerMatch?.opponent_handicap != null && holes.length
           ? getStrokeCountsPerHole(
               playerMatch.player_handicap,
               playerMatch.opponent_handicap,
@@ -357,10 +393,25 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
             )
           : new Map<number, number>();
           
-        const opponentStrokeMap = playerMatch?.opponent_handicap != null && playerMatch?.player_handicap != null && holes.length
+        const opponentMatchPlayStrokeMap = playerMatch?.opponent_handicap != null && playerMatch?.player_handicap != null && holes.length
           ? getStrokeCountsPerHole(
               playerMatch.opponent_handicap,
               playerMatch.player_handicap,
+              holes.map(h => (h as any).stroke_index || h.strokeIndex)
+            )
+          : new Map<number, number>();
+        
+        // Calculate stroke counts for net scores (full course handicap)
+        const playerFullHandicapStrokeMap = playerMatch?.player_handicap != null && holes.length
+          ? getFullHandicapStrokeCountsPerHole(
+              playerMatch.player_handicap,
+              holes.map(h => (h as any).stroke_index || h.strokeIndex)
+            )
+          : new Map<number, number>();
+          
+        const opponentFullHandicapStrokeMap = playerMatch?.opponent_handicap != null && holes.length
+          ? getFullHandicapStrokeCountsPerHole(
+              playerMatch.opponent_handicap,
               holes.map(h => (h as any).stroke_index || h.strokeIndex)
             )
           : new Map<number, number>();
@@ -372,13 +423,15 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
           
           if (playerScore > 0) {
             playerGrossTotal += playerScore;
-            const playerStrokes = playerStrokeMap.get(holeNum) || 0;
+            // Use full handicap strokes for net score calculation
+            const playerStrokes = playerFullHandicapStrokeMap.get(holeNum) || 0;
             playerNetTotal += calculateNetScore(playerScore, playerStrokes);
           }
           
           if (opponentScore > 0) {
             opponentGrossTotal += opponentScore;
-            const opponentStrokes = opponentStrokeMap.get(holeNum) || 0;
+            // Use full handicap strokes for net score calculation
+            const opponentStrokes = opponentFullHandicapStrokeMap.get(holeNum) || 0;
             opponentNetTotal += calculateNetScore(opponentScore, opponentStrokes);
           }
         });
@@ -391,8 +444,9 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
           const opponentScore = opponentScores[holeNum as HoleNumber] || 0;
           
           if (playerScore > 0 && opponentScore > 0) {
-            const playerStrokes = playerStrokeMap.get(holeNum) || 0;
-            const opponentStrokes = opponentStrokeMap.get(holeNum) || 0;
+            // Use head-to-head strokes for match play points calculation
+            const playerStrokes = playerMatchPlayStrokeMap.get(holeNum) || 0;
+            const opponentStrokes = opponentMatchPlayStrokeMap.get(holeNum) || 0;
             
             const playerNet = calculateNetScore(playerScore, playerStrokes);
             const opponentNet = calculateNetScore(opponentScore, opponentStrokes);
@@ -442,6 +496,9 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
           },
           databaseResult: completeResult.data
         });
+        
+        // Refresh match data to get updated status and make scorecard read-only
+        await fetchMatchData();
       }
       
       updateState(prev => ({ ...prev, confirming: false }));
@@ -464,8 +521,8 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
       let opponentGrossTotal = 0;
       let opponentNetTotal = 0;
       
-      // Calculate stroke counts inline
-      const playerStrokeMap = playerMatch?.player_handicap != null && playerMatch?.opponent_handicap != null && holes.length
+      // Calculate stroke counts for match play points (head-to-head)
+      const playerMatchPlayStrokeMap = playerMatch?.player_handicap != null && playerMatch?.opponent_handicap != null && holes.length
         ? getStrokeCountsPerHole(
             playerMatch.player_handicap,
             playerMatch.opponent_handicap,
@@ -473,10 +530,25 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
           )
         : new Map<number, number>();
         
-      const opponentStrokeMap = playerMatch?.opponent_handicap != null && playerMatch?.player_handicap != null && holes.length
+      const opponentMatchPlayStrokeMap = playerMatch?.opponent_handicap != null && playerMatch?.player_handicap != null && holes.length
         ? getStrokeCountsPerHole(
             playerMatch.opponent_handicap,
             playerMatch.player_handicap,
+            holes.map(h => (h as any).stroke_index || h.strokeIndex)
+          )
+        : new Map<number, number>();
+      
+      // Calculate stroke counts for net scores (full course handicap)
+      const playerFullHandicapStrokeMap = playerMatch?.player_handicap != null && holes.length
+        ? getFullHandicapStrokeCountsPerHole(
+            playerMatch.player_handicap,
+            holes.map(h => (h as any).stroke_index || h.strokeIndex)
+          )
+        : new Map<number, number>();
+        
+      const opponentFullHandicapStrokeMap = playerMatch?.opponent_handicap != null && holes.length
+        ? getFullHandicapStrokeCountsPerHole(
+            playerMatch.opponent_handicap,
             holes.map(h => (h as any).stroke_index || h.strokeIndex)
           )
         : new Map<number, number>();
@@ -488,13 +560,15 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         
         if (playerScore > 0) {
           playerGrossTotal += playerScore;
-          const playerStrokes = playerStrokeMap.get(holeNum) || 0;
+          // Use full handicap strokes for net score calculation
+          const playerStrokes = playerFullHandicapStrokeMap.get(holeNum) || 0;
           playerNetTotal += calculateNetScore(playerScore, playerStrokes);
         }
         
         if (opponentScore > 0) {
           opponentGrossTotal += opponentScore;
-          const opponentStrokes = opponentStrokeMap.get(holeNum) || 0;
+          // Use full handicap strokes for net score calculation
+          const opponentStrokes = opponentFullHandicapStrokeMap.get(holeNum) || 0;
           opponentNetTotal += calculateNetScore(opponentScore, opponentStrokes);
         }
       });
@@ -507,8 +581,9 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         const opponentScore = opponentScores[holeNum as HoleNumber] || 0;
         
         if (playerScore > 0 && opponentScore > 0) {
-          const playerStrokes = playerStrokeMap.get(holeNum) || 0;
-          const opponentStrokes = opponentStrokeMap.get(holeNum) || 0;
+          // Use head-to-head strokes for match play points calculation
+          const playerStrokes = playerMatchPlayStrokeMap.get(holeNum) || 0;
+          const opponentStrokes = opponentMatchPlayStrokeMap.get(holeNum) || 0;
           
           const playerNet = calculateNetScore(playerScore, playerStrokes);
           const opponentNet = calculateNetScore(opponentScore, opponentStrokes);
@@ -537,6 +612,9 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
       if (!completeResult.success) {
         throw new Error(completeResult.error || 'Failed to complete match');
       }
+      
+      // Refresh match data to get updated status and make scorecard read-only
+      await fetchMatchData();
       
       // Update local state
       updateState(prev => ({

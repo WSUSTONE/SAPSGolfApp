@@ -58,7 +58,7 @@ export interface LeaderboardStats {
   total_players: number;
   team_rank?: number;
   position_in_team?: number;
-  handicap?: number;
+  index?: number;
   team_id?: string;
   team_name?: string;
   error_info?: string;
@@ -189,7 +189,7 @@ export class DashboardService {
         total_players: stats.total_players || 0,
         team_id: stats.team_id,
         team_name: stats.team_name,
-        handicap: stats.handicap || 0,
+        index: stats.handicap || 0,
         position_in_team: stats.position_in_team,
         team_rank: stats.team_rank
       };

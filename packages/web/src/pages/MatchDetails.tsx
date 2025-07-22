@@ -1,5 +1,5 @@
 // In MatchDetails.tsx
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
@@ -26,9 +26,10 @@ import {
   Tooltip,
   IconButton,
 } from '@mui/material';
-import { ArrowBack, PlayArrow, Scoreboard , TrendingUp } from '@mui/icons-material';
+import { ArrowBack, PlayArrow, TrendingUp } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { useMatchDetails } from '../hooks/MatchDetailsHook';
+
 
 interface PlayerData {
   id?: string;
@@ -38,6 +39,7 @@ interface PlayerData {
   netScore: number | string;
   position: number;
   points: number;
+  status: string;
 }
 
 interface HeadToHeadTableProps {
@@ -106,6 +108,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
       netScore: playerMatch.net_score?.toString() ?? '-',
       position: playerMatch.position || 0,
       points: playerMatch.points ?? 0,
+      status: playerMatch.status || MatchStatus.InProgress,
     };
 
     // Use the calculated handicap directly from the player_matches_extended view for opponent
@@ -118,8 +121,9 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
           netScore: opponentMatch.net_score?.toString() ?? '-',
           position: opponentMatch.position || 0,
           points: opponentMatch.points ?? 0,
+          status: opponentMatch.status || MatchStatus.InProgress,
         }
-      : { name: 'TBD', hcp: 0, grossScore: '-', netScore: '-', position: playerMatch.position || 0, points: 0 };
+      : { name: 'TBD', hcp: 0, grossScore: '-', netScore: '-', position: playerMatch.position || 0, points: 0, status: MatchStatus.InProgress };
 
     console.log('Created playerData:', playerData);
     console.log('Created opponentData:', opponentData);
@@ -139,18 +143,12 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
     return 'tied';
   };
 
-  // Helper function to render leading indicator
-  const renderLeadingIndicator = (isLeading: boolean, isTied: boolean) => {
-    if (!isLeading && !isTied) return null;
+  // Helper function to render leading indicator - only shows who is ahead, no indicator for ties
+  const renderLeadingIndicator = (isLeading: boolean) => {
+    if (!isLeading) return null;
     return (
       <Box component="span" sx={{ ml: 1, display: 'inline-flex', alignItems: 'center' }}>
-        {isTied ? (
-          <Typography variant="caption" color="warning.main" sx={{ fontWeight: 'bold' }}>
-            T
-          </Typography>
-        ) : (
-          <TrendingUp sx={{ fontSize: 16, color: 'success.main' }} />
-        )}
+        <TrendingUp sx={{ fontSize: 16, color: 'success.main' }} />
       </Box>
     );
   };
@@ -208,7 +206,6 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
             const matchLeader = getMatchLeader(pair.player.points, pair.opponent.points);
             const isPlayerLeading = matchLeader === 'player';
             const isOpponentLeading = matchLeader === 'opponent';
-            const isTied = matchLeader === 'tied';
             
             return (
             <Tooltip title="Click to view scorecard" arrow>
@@ -218,9 +215,12 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                 onClick={() => handleRowClick(pair.opponent, pair.playerMatch)}
                 sx={{
                   cursor: 'pointer',
+                  transition: 'all 0.2s ease-in-out',
                   ...(isCurrentPlayerRow ? { backgroundColor: 'rgba(66, 165, 245, 0.15)' } : {}),
                   '&:hover': {
-                    backgroundColor: 'rgba(0, 0, 0, 0.04)',
+                    backgroundColor: 'rgba(25, 118, 210, 0.08)',
+                    transform: 'translateY(-1px)',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
                   }
                 }}
               >
@@ -230,7 +230,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                     <Typography fontWeight="bold">{pair.player.name}</Typography> : 
                     <Typography>{pair.player.name}</Typography>
                   }
-                  {renderLeadingIndicator(isPlayerLeading, isTied)}
+                  {renderLeadingIndicator(isPlayerLeading)}
                 </Box>
               </TableCell>
               <TableCell align="right">{pair.player.hcp}</TableCell>
@@ -272,7 +272,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                     <Typography fontWeight="bold">{pair.opponent.name}</Typography> : 
                     <Typography>{pair.opponent.name}</Typography>
                   }
-                  {renderLeadingIndicator(isOpponentLeading, isTied)}
+                  {renderLeadingIndicator(isOpponentLeading)}
                 </Box>
               </TableCell>
               <TableCell align="center">
@@ -291,8 +291,11 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                   </Tooltip>
                 )}
                 {match.status === MatchStatus.InProgress && (
-                  <Typography variant="body2" color="primary.main">
-                    In Progress
+                  <Typography 
+                    variant="body2" 
+                    color={pair.player.status === MatchStatus.Completed ? "success.main" : "primary.main"}
+                  >
+                    {pair.player.status === MatchStatus.Completed ? "Completed" : "In Progress"}
                   </Typography>
                 )}
               </TableCell>
@@ -379,8 +382,7 @@ const MatchHeader: React.FC<{ match: MatchDetails }> = ({ match }) => {
   );
 }
 
-const MatchControls: React.FC<{ match: MatchDetails; onStartMatch: () => void }> = ({ match, onStartMatch }) => {
-  const navigate = useNavigate();
+const MatchControls: React.FC<{ match: MatchDetails; onStartMatch: () => Promise<void>; isStarting?: boolean }> = ({ match, onStartMatch, isStarting = false }) => {
   
   // Only show controls for scheduled or in-progress matches
   const showControls = match.status === MatchStatus.Scheduled || match.status === MatchStatus.InProgress;
@@ -394,24 +396,15 @@ const MatchControls: React.FC<{ match: MatchDetails; onStartMatch: () => void }>
           <Button 
             variant="contained" 
             color="primary" 
-            startIcon={<PlayArrow />} 
+            startIcon={isStarting ? <CircularProgress size={20} color="inherit" /> : <PlayArrow />} 
             onClick={onStartMatch}
             size="large"
+            disabled={isStarting}
           >
-            Start Match
+            {isStarting ? 'Starting...' : 'Start Match'}
           </Button>
         )}
-        {match.status === MatchStatus.InProgress && (
-          <Button
-            variant="contained"
-            color="secondary"
-            startIcon={<Scoreboard />}
-            onClick={() => navigate(`/matchDetails/${match.id}/scorecard`)}
-            size="large"
-          >
-            View Scorecard
-          </Button>
-        )}
+
       </CardContent>
     </Card>
   );
@@ -420,12 +413,49 @@ const MatchControls: React.FC<{ match: MatchDetails; onStartMatch: () => void }>
 const MatchDetailsPage: React.FC = () => {
   const { id: matchId = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { match, homePlayerMatches, awayPlayerMatches, loading, error, updateMatchStatus } = useMatchDetails(matchId);
+  const { match, homePlayerMatches, awayPlayerMatches, loading, error, updateMatchStatus, refreshMatchDetails } = useMatchDetails(matchId);
   const { player } = useAuth(); // Get the current logged-in player
+  const [isStarting, setIsStarting] = useState<boolean>(false);
+  const [currentUserId, setCurrentUserId] = useState<string | undefined>();
 
   const handleStartMatch = async () => {
-    await updateMatchStatus(MatchStatus.InProgress);
+    setIsStarting(true); // Set loading state
+    try {
+      await updateMatchStatus(MatchStatus.InProgress);
+    } finally {
+      setIsStarting(false);
+    }
   };
+
+  useEffect(() => {
+    setCurrentUserId(player?.id);
+  }, [player]);
+
+  // Set up periodic refresh for in-progress matches to show live score updates
+  useEffect(() => {
+    if (match?.status === MatchStatus.InProgress) {
+      // Refresh every 5 minutes for in-progress matches (golf holes take ~10 minutes to play)
+      const intervalId = setInterval(() => {
+        console.log('Refreshing match details for live score updates');
+        refreshMatchDetails();
+      }, 300000);
+      
+      return () => clearInterval(intervalId);
+    }
+  }, [match?.status, refreshMatchDetails]);
+
+  // Refresh match details when the page becomes visible (e.g., returning from scorecard)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        console.log('Page became visible, refreshing match details');
+        refreshMatchDetails();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [refreshMatchDetails]);
 
   if (loading) {
     return (
@@ -456,36 +486,54 @@ const MatchDetailsPage: React.FC = () => {
 
   return (
     <Box p={3}>
-      <Button startIcon={<ArrowBack />} onClick={() => navigate(-1)} sx={{ mb: 2 }}>
-        Back to Matches
-      </Button>
-
-      <MatchHeader match={match} />
-      
-      {/* Player Matchups Table moved directly below match header */}
-      <Box sx={{ mt: 2, mb: 4 }}>
-        <Card variant="outlined" sx={{ mb: 1, backgroundColor: 'primary.light', py: 0.5 }}>
-          <Typography 
-            variant="subtitle1" 
-            fontWeight="medium" 
-            align="center" 
-            color="primary.contrastText"
-          >
-            {tableTitle}
-          </Typography>
-        </Card>
-        <HeadToHeadTable
-          playerMatches={homePlayerMatches}
-          opponentMatches={awayPlayerMatches}
-          isCompleted={isCompleted}
-          highlightPlayerId={player?.id}
-          match={match}
-          currentUserId={player?.id}
-          onStartMatch={handleStartMatch}
-        />
+      <Box display="flex" alignItems="center" mb={2}>
+        <Button
+          startIcon={<ArrowBack />}
+          onClick={() => navigate('/matches')}
+          variant="outlined"
+          sx={{ mr: 2 }}
+        >
+          Back to Matches
+        </Button>
       </Box>
 
-      <MatchControls match={match} onStartMatch={handleStartMatch} />
+      <Grid container spacing={2}>
+        <Grid item xs={12}>
+          <MatchHeader match={match} />
+        </Grid>
+        
+        <Grid item xs={12}>
+          <Box sx={{ mt: 2, mb: 4 }}>
+            <Card variant="outlined" sx={{ mb: 1, backgroundColor: 'primary.light', py: 0.5 }}>
+              <Typography 
+                variant="subtitle1" 
+                fontWeight="medium" 
+                align="center" 
+                color="primary.contrastText"
+              >
+                {tableTitle}
+              </Typography>
+            </Card>
+            <HeadToHeadTable 
+              playerMatches={homePlayerMatches} 
+              opponentMatches={awayPlayerMatches} 
+              isCompleted={isCompleted} 
+              highlightPlayerId={currentUserId} 
+              match={match} 
+              currentUserId={currentUserId}
+              onStartMatch={handleStartMatch}
+            />
+          </Box>
+        </Grid>
+
+        <Grid item xs={12}>
+          <MatchControls 
+            match={match} 
+            onStartMatch={handleStartMatch} 
+            isStarting={isStarting} 
+          />
+        </Grid>
+      </Grid>
     </Box>
   );
 };

@@ -31,7 +31,7 @@ export const PlayerNextMatchComponent: React.FC = () => {
         const matchesService = serviceFactory.getMatchesService();
         const match = await matchesService.getPlayerNextMatch(user.id);
         setNextMatch(match);
-        
+        console.warn('Fetching opponent contact info for match:', match);
         // Fetch opponent contact information if opponent exists
         if (match?.opponent_id) {
           try {
@@ -96,8 +96,9 @@ export const PlayerNextMatchComponent: React.FC = () => {
     }
   };
 
-  const calculateStrokesGiven = (playerHcp: number | null, opponentHcp: number | null) => {
-    if (playerHcp === null || opponentHcp === null) return null;
+  const calculateStrokesGiven = (playerHcp: number, opponentHcp: number) => {
+    // Opponent receives strokes if their handicap is higher than player's
+    // Return the difference (positive means opponent receives strokes, negative means opponent gives strokes)
     return opponentHcp - playerHcp;
   };
 
