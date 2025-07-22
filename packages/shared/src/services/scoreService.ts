@@ -8,6 +8,12 @@ import {
   createEmptyMatchScores,
   setHoleScore
 } from '../types/scoreTypes';
+import { 
+  calculateHolePoints,
+  calculateNetScore,
+  getStrokeCountsPerHole,
+  calculateTotalPoints
+} from '../utils/scoreCalculations';
 
 /**
  * Simplified service for handling match scores
@@ -40,8 +46,24 @@ export class ScoreService {
 
         if (!error && data) {
           console.log('Successfully fetched scores using RPC');
+          console.log('Raw RPC response data:', data);
+          console.log('Data type:', typeof data, 'Is array:', Array.isArray(data));
+          
+          // Handle array response (RPC might return array with single item)
+          const recordData = Array.isArray(data) ? data[0] : data;
+          console.log('Record data for conversion:', recordData);
+          
+          if (!recordData) {
+            console.log('No score record found, returning empty scores');
+            return {
+              success: true,
+              data: createEmptyMatchScores(matchId)
+            };
+          }
+          
           // Convert legacy format to new format if needed
-          const scores = this.convertToMatchScores(data);
+          const scores = this.convertToMatchScores(recordData);
+          console.log('Converted scores:', scores);
           return { success: true, data: scores };
         } else if (error) {
           console.warn('RPC error:', error);
@@ -143,37 +165,36 @@ export class ScoreService {
     const { matchId, holeNumber, score, isPlayer } = params;
     
     try {
-      // Get existing scores or create new ones
-      const existingResponse = await this.getMatchScores(matchId);
-      if (!existingResponse.success || !existingResponse.data) {
-        throw new Error('Failed to fetch existing scores');
+      console.log('Updating score via RPC:', { matchId, holeNumber, score, isPlayer });
+      
+      // Use the RPC function to update the score
+      const { data, error } = await this.supabase
+        .rpc('update_player_score', {
+          p_player_match_id: matchId,
+          p_hole_number: holeNumber,
+          p_score: score,
+          p_is_player: isPlayer
+        });
+
+      if (error) {
+        console.error('RPC error updating score:', error);
+        throw error;
       }
 
-      // Update the score in memory
-      const updatedScores = setHoleScore(existingResponse.data, holeNumber, score, isPlayer);
+      console.log('Score updated successfully via RPC:', data);
       
-      // Convert to database format
-      const dbRecord = this.convertToDbRecord(updatedScores);
+      // Note: Points will be calculated and updated from the scorecard component
+      // using the updateMatchPoints method when both players have scores for a hole
       
-      // Update in database
-      const { data: updated, error } = await this.supabase
-        .from('match_scores')
-        .upsert({
-          ...dbRecord,
-          updated_at: new Date().toISOString()
-        }, { 
-          onConflict: 'id' 
-        })
-        .select()
-        .single();
+      // Fetch the updated scores to return the complete MatchScores object
+      const updatedResponse = await this.getMatchScores(matchId);
+      if (!updatedResponse.success || !updatedResponse.data) {
+        throw new Error('Failed to fetch updated scores');
+      }
 
-      if (error) throw error;
-
-      // Convert back to our format
-      const result = this.convertToMatchScores(updated);
       return {
         success: true,
-        data: result
+        data: updatedResponse.data
       };
     } catch (error) {
       console.error('Error updating score:', error);
@@ -386,6 +407,49 @@ export class ScoreService {
   }
 
   /**
+   * Update match points for both players using RPC
+   * This is called from the scorecard after points are calculated there
+   * @param playerMatchId The player match ID
+   * @param playerPoints Current points for the player
+   * @param opponentPoints Current points for the opponent
+   * @returns Success response
+   */
+  async updateMatchPoints(
+    playerMatchId: string, 
+    playerPoints: number, 
+    opponentPoints: number
+  ): Promise<ScoreResponse<boolean>> {
+    try {
+      console.log(`Updating match points - Player: ${playerPoints}, Opponent: ${opponentPoints}`);
+      
+      // Use RPC to update both players' points in one call
+      const { data, error } = await this.supabase
+        .rpc('update_match_points', {
+          p_player_match_id: playerMatchId,
+          p_player_points: playerPoints,
+          p_opponent_points: opponentPoints
+        });
+      
+      if (error) {
+        throw new Error(`Failed to update match points: ${error.message}`);
+      }
+      
+      console.log('Match points updated successfully');
+      return {
+        success: true,
+        data: true
+      };
+      
+    } catch (error) {
+      console.error('Error updating match points:', error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to update match points'
+      };
+    }
+  }
+
+  /**
    * Converts an array of individual hole scores to MatchScores format
    * @param scoresData Array of individual hole score records from the scores table
    * @param matchId The player match ID
@@ -407,5 +471,67 @@ export class ScoreService {
     }
     
     return scores;
+  }
+
+  /**
+   * Complete a match and update both player records in the database
+   * @param playerMatchId Player's match ID
+   * @param opponentMatchId Opponent's match ID
+   * @param playerGrossTotal Player's gross total score
+   * @param playerNetTotal Player's net total score
+   * @param opponentGrossTotal Opponent's gross total score
+   * @param opponentNetTotal Opponent's net total score
+   * @param playerPoints Player's total match points
+   * @param opponentPoints Opponent's total match points
+   * @returns Promise with success/error result
+   */
+  async completeMatch({
+    playerMatchId,
+    opponentMatchId,
+    playerGrossTotal,
+    playerNetTotal,
+    opponentGrossTotal,
+    opponentNetTotal,
+    playerPoints,
+    opponentPoints
+  }: {
+    playerMatchId: string;
+    opponentMatchId: string;
+    playerGrossTotal: number;
+    playerNetTotal: number;
+    opponentGrossTotal: number;
+    opponentNetTotal: number;
+    playerPoints: number;
+    opponentPoints: number;
+  }): Promise<{ success: boolean; error?: string; data?: any }> {
+    try {
+      const { data, error } = await this.supabase.rpc('complete_match', {
+        p_player_match_id: playerMatchId,
+        p_opponent_match_id: opponentMatchId,
+        p_player_gross_total: playerGrossTotal,
+        p_player_net_total: playerNetTotal,
+        p_opponent_gross_total: opponentGrossTotal,
+        p_opponent_net_total: opponentNetTotal,
+        p_player_points: playerPoints,
+        p_opponent_points: opponentPoints
+      });
+
+      if (error) {
+        console.error('Error completing match:', error);
+        return { success: false, error: error.message };
+      }
+
+      if (data && !data.success) {
+        return { success: false, error: data.error };
+      }
+
+      return { success: true, data };
+    } catch (error) {
+      console.error('Error completing match:', error);
+      return { 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Unknown error occurred' 
+      };
+    }
   }
 }

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useTheme } from '@mui/material/styles';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
@@ -23,10 +22,9 @@ import {
   HoleNumber,
   createEmptyScores
 } from '@saps-golf/shared/types/scoreTypes';
-import { getStrokeCountsPerHole } from '@saps-golf/shared/utils/scoreCalculations';
-import { formatHandicapForDisplay } from '@saps-golf/shared/utils/handicapUtils';
+import { getStrokeCountsPerHole, calculateHolePoints, calculateNetScore, calculateTotalPoints } from '@saps-golf/shared/utils/scoreCalculations';
 import { ScoreRow } from './ScoreRow';
-import debounce from 'lodash/debounce';
+import { PointsRow } from './PointsRow';
 
 interface MatchScorecardState {
   loading: boolean;
@@ -43,9 +41,12 @@ interface MatchScorecardState {
   showSaveError: boolean;
   editingScore: {
     holeNumber: HoleNumber;
-    score: number | null;
-    playerId: string;
+    score: string;
+    playerId?: string;
   } | null;
+  playerConfirmed: boolean;
+  opponentConfirmed: boolean;
+  confirming: boolean;
 }
 
 const MatchScorecard: React.FC = (): React.ReactElement | null => {
@@ -53,7 +54,6 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
   const { user } = useAuth();
   const serviceFactory = useServiceFactory();
   const navigate = useNavigate();
-  const theme = useTheme();
 
   const [state, setState] = useState<MatchScorecardState>({
     loading: true,
@@ -69,6 +69,9 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
     showSaveSuccess: false,
     showSaveError: false,
     editingScore: null,
+    playerConfirmed: false,
+    opponentConfirmed: false,
+    confirming: false,
   });
   
   const { playerMatch, playerScores, opponentScores, holes, loading, error, saveError } = state;
@@ -151,13 +154,21 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
       const isPlayerInMatch = playerMatchData.player_id === user.id || 
                             (playerMatchData.opponent_id === user.id);
       
+      // Transform CourseHole[] to Hole[] format
+      const transformedHoles: Hole[] = courseHoles.map(courseHole => ({
+        number: courseHole.hole_number,
+        par: courseHole.par,
+        strokeIndex: courseHole.stroke_index,
+        yards: courseHole.yardage,
+      }));
+      
       updateState({
         loading: false,
         playerMatch: playerMatchData,
         playerScores,
         opponentScores,
         canEditScores: isAdmin || isPlayerInMatch,
-        holes: courseHoles,
+        holes: transformedHoles,
         pendingSaves: {},
         showSaveSuccess: false,
         showSaveError: false,
@@ -191,7 +202,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
       // Create updated scores object
       const updatedScores = {
         ...(isPlayer ? prev.playerScores : prev.opponentScores),
-        [holeNumber]: score
+        [holeNumber]: scoreValue
       };
       
       return {
@@ -208,12 +219,76 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
     
     try {
       // Save to the server
-      await serviceFactory.getScoreService().setPlayerScore(
-        playerMatch.match_id,
-        playerId,
+      const updateResult = await serviceFactory.getScoreService().updateScore({
+        matchId: playerMatchId || '', // Use player_match_id, not match_id
         holeNumber,
-        score
-      );
+        score: scoreValue,
+        isPlayer: playerId === playerMatch.player_id,
+        userId: user?.id
+      });
+      
+      if (!updateResult.success) {
+        throw new Error(updateResult.error || 'Failed to save score');
+      }
+      
+      // Calculate and update match points after successful score save
+      try {
+        // Get current scores after the update
+        const currentPlayerScores = isPlayer 
+          ? { ...state.playerScores, [holeNumber]: scoreValue }
+          : state.playerScores;
+        const currentOpponentScores = isPlayer 
+          ? state.opponentScores
+          : { ...state.opponentScores, [holeNumber]: scoreValue };
+        
+        // Calculate hole-by-hole points and net totals
+        const holePointsArray: Array<{ player1Points: number, player2Points: number }> = [];
+        let playerNetTotal = 0;
+        let opponentNetTotal = 0;
+        
+        holes.forEach((hole, index) => {
+          const holeNum = hole.number || (index + 1);
+          const playerScore = currentPlayerScores[holeNum as HoleNumber] || 0;
+          const opponentScore = currentOpponentScores[holeNum as HoleNumber] || 0;
+          
+          if (playerScore > 0 && opponentScore > 0) {
+            // Calculate net scores
+            const playerStrokes = playerStrokeCounts.get(holeNum) || 0;
+            const opponentStrokes = opponentStrokeCounts.get(holeNum) || 0;
+            
+            const playerNetScore = calculateNetScore(playerScore, playerStrokes);
+            const opponentNetScore = calculateNetScore(opponentScore, opponentStrokes);
+            
+            // Add to net totals
+            playerNetTotal += playerNetScore;
+            opponentNetTotal += opponentNetScore;
+            
+            // Calculate hole points
+            const holePoints = calculateHolePoints(playerNetScore, opponentNetScore);
+            holePointsArray.push(holePoints);
+          } else {
+            // No points for incomplete holes
+            holePointsArray.push({ player1Points: 0, player2Points: 0 });
+          }
+        });
+        
+        // Calculate total match points using the proper function
+        const totalPoints = calculateTotalPoints(holePointsArray, playerNetTotal, opponentNetTotal);
+        
+        // Update match points in database
+        const pointsUpdateResult = await serviceFactory.getScoreService().updateMatchPoints(
+          playerMatchId || '',
+          totalPoints.player1Points,
+          totalPoints.player2Points
+        );
+        
+        if (!pointsUpdateResult.success) {
+          console.warn('Failed to update match points:', pointsUpdateResult.error);
+        }
+      } catch (pointsError) {
+        console.error('Error calculating/updating match points:', pointsError);
+        // Don't fail the score save if points update fails
+      }
       
       // Update state to show success
       updateState(prev => ({
@@ -226,14 +301,12 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
       }));
       
       // Hide success message after 3 seconds
-      const timer = setTimeout(() => {
+      setTimeout(() => {
         updateState(prev => ({
           ...prev,
           showSaveSuccess: false
         }));
       }, 3000);
-      
-      return () => clearTimeout(timer);
       
     } catch (error) {
       console.error('Error saving score:', error);
@@ -249,24 +322,257 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
     }
   }, [playerMatch, serviceFactory, updateState]);
 
+  // Handle scorecard confirmation
+  const handleConfirmScorecard = useCallback(async (playerType: 'player' | 'opponent'): Promise<void> => {
+    if (!playerMatch || !user) return;
+    
+    updateState(prev => ({ ...prev, confirming: true }));
+    
+    try {
+      // Update local state first
+      const newPlayerConfirmed = playerType === 'player' ? true : state.playerConfirmed;
+      const newOpponentConfirmed = playerType === 'opponent' ? true : state.opponentConfirmed;
+      
+      updateState(prev => ({
+        ...prev,
+        [playerType === 'player' ? 'playerConfirmed' : 'opponentConfirmed']: true
+      }));
+      
+      // Check if both players have now confirmed
+      const bothConfirmed = newPlayerConfirmed && newOpponentConfirmed;
+        
+      if (bothConfirmed) {
+        // Calculate totals for database update
+        let playerGrossTotal = 0;
+        let playerNetTotal = 0;
+        let opponentGrossTotal = 0;
+        let opponentNetTotal = 0;
+        
+        // Calculate stroke counts inline
+        const playerStrokeMap = playerMatch?.player_handicap != null && playerMatch?.opponent_handicap != null && holes.length
+          ? getStrokeCountsPerHole(
+              playerMatch.player_handicap,
+              playerMatch.opponent_handicap,
+              holes.map(h => (h as any).stroke_index || h.strokeIndex)
+            )
+          : new Map<number, number>();
+          
+        const opponentStrokeMap = playerMatch?.opponent_handicap != null && playerMatch?.player_handicap != null && holes.length
+          ? getStrokeCountsPerHole(
+              playerMatch.opponent_handicap,
+              playerMatch.player_handicap,
+              holes.map(h => (h as any).stroke_index || h.strokeIndex)
+            )
+          : new Map<number, number>();
+        
+        holes.forEach((hole, index) => {
+          const holeNum = hole.number || (index + 1);
+          const playerScore = playerScores[holeNum as HoleNumber] || 0;
+          const opponentScore = opponentScores[holeNum as HoleNumber] || 0;
+          
+          if (playerScore > 0) {
+            playerGrossTotal += playerScore;
+            const playerStrokes = playerStrokeMap.get(holeNum) || 0;
+            playerNetTotal += calculateNetScore(playerScore, playerStrokes);
+          }
+          
+          if (opponentScore > 0) {
+            opponentGrossTotal += opponentScore;
+            const opponentStrokes = opponentStrokeMap.get(holeNum) || 0;
+            opponentNetTotal += calculateNetScore(opponentScore, opponentStrokes);
+          }
+        });
+        
+        // Calculate final match points
+        const holePointsArray: Array<{ player1Points: number, player2Points: number }> = [];
+        holes.forEach((hole, index) => {
+          const holeNum = hole.number || (index + 1);
+          const playerScore = playerScores[holeNum as HoleNumber] || 0;
+          const opponentScore = opponentScores[holeNum as HoleNumber] || 0;
+          
+          if (playerScore > 0 && opponentScore > 0) {
+            const playerStrokes = playerStrokeMap.get(holeNum) || 0;
+            const opponentStrokes = opponentStrokeMap.get(holeNum) || 0;
+            
+            const playerNet = calculateNetScore(playerScore, playerStrokes);
+            const opponentNet = calculateNetScore(opponentScore, opponentStrokes);
+            
+            const holePoints = calculateHolePoints(playerNet, opponentNet);
+            holePointsArray.push(holePoints);
+          } else {
+            holePointsArray.push({ player1Points: 0, player2Points: 0 });
+          }
+        });
+        
+        const totalPoints = calculateTotalPoints(holePointsArray, playerNetTotal, opponentNetTotal);
+        
+        // Complete the match in the database
+        // Note: For now, we'll use the same match structure. In a full implementation,
+        // we'd need to query for the opponent's player_match record ID
+        const completeResult = await serviceFactory.getScoreService().completeMatch({
+          playerMatchId: playerMatchId || '',
+          opponentMatchId: playerMatch.opponent_id || '', // Using opponent_id as fallback
+          playerGrossTotal,
+          playerNetTotal,
+          opponentGrossTotal,
+          opponentNetTotal,
+          playerPoints: totalPoints.player1Points,
+          opponentPoints: totalPoints.player2Points
+        });
+        
+        if (!completeResult.success) {
+          throw new Error(completeResult.error || 'Failed to complete match');
+        }
+        
+        // Log detailed match completion data for verification
+        console.log('🏌️ MATCH COMPLETED - Both Players Confirmed:', {
+          playerMatchId: playerMatchId,
+          opponentMatchId: playerMatch.opponent_id,
+          playerData: {
+            name: playerMatch.player_name,
+            grossTotal: playerGrossTotal,
+            netTotal: playerNetTotal,
+            points: totalPoints.player1Points
+          },
+          opponentData: {
+            name: playerMatch.opponent_name,
+            grossTotal: opponentGrossTotal,
+            netTotal: opponentNetTotal,
+            points: totalPoints.player2Points
+          },
+          databaseResult: completeResult.data
+        });
+      }
+      
+      updateState(prev => ({ ...prev, confirming: false }));
+    } catch (error) {
+      console.error('Error confirming scorecard:', error);
+      updateState(prev => ({ ...prev, confirming: false }));
+    }
+  }, [playerMatch, user, state.playerConfirmed, state.opponentConfirmed, updateState, playerMatchId, holes, playerScores, opponentScores, calculateNetScore, calculateHolePoints, calculateTotalPoints, serviceFactory]);
+
+  // Handle admin confirmation of both scorecards
+  const handleAdminConfirmBoth = useCallback(async (): Promise<void> => {
+    if (!playerMatch || !user || user.role !== 'admin') return;
+    
+    updateState(prev => ({ ...prev, confirming: true }));
+    
+    try {
+      // Calculate totals for database update (same logic as individual confirmation)
+      let playerGrossTotal = 0;
+      let playerNetTotal = 0;
+      let opponentGrossTotal = 0;
+      let opponentNetTotal = 0;
+      
+      // Calculate stroke counts inline
+      const playerStrokeMap = playerMatch?.player_handicap != null && playerMatch?.opponent_handicap != null && holes.length
+        ? getStrokeCountsPerHole(
+            playerMatch.player_handicap,
+            playerMatch.opponent_handicap,
+            holes.map(h => (h as any).stroke_index || h.strokeIndex)
+          )
+        : new Map<number, number>();
+        
+      const opponentStrokeMap = playerMatch?.opponent_handicap != null && playerMatch?.player_handicap != null && holes.length
+        ? getStrokeCountsPerHole(
+            playerMatch.opponent_handicap,
+            playerMatch.player_handicap,
+            holes.map(h => (h as any).stroke_index || h.strokeIndex)
+          )
+        : new Map<number, number>();
+      
+      holes.forEach((hole, index) => {
+        const holeNum = hole.number || (index + 1);
+        const playerScore = playerScores[holeNum as HoleNumber] || 0;
+        const opponentScore = opponentScores[holeNum as HoleNumber] || 0;
+        
+        if (playerScore > 0) {
+          playerGrossTotal += playerScore;
+          const playerStrokes = playerStrokeMap.get(holeNum) || 0;
+          playerNetTotal += calculateNetScore(playerScore, playerStrokes);
+        }
+        
+        if (opponentScore > 0) {
+          opponentGrossTotal += opponentScore;
+          const opponentStrokes = opponentStrokeMap.get(holeNum) || 0;
+          opponentNetTotal += calculateNetScore(opponentScore, opponentStrokes);
+        }
+      });
+      
+      // Calculate final match points
+      const holePointsArray: Array<{ player1Points: number, player2Points: number }> = [];
+      holes.forEach((hole, index) => {
+        const holeNum = hole.number || (index + 1);
+        const playerScore = playerScores[holeNum as HoleNumber] || 0;
+        const opponentScore = opponentScores[holeNum as HoleNumber] || 0;
+        
+        if (playerScore > 0 && opponentScore > 0) {
+          const playerStrokes = playerStrokeMap.get(holeNum) || 0;
+          const opponentStrokes = opponentStrokeMap.get(holeNum) || 0;
+          
+          const playerNet = calculateNetScore(playerScore, playerStrokes);
+          const opponentNet = calculateNetScore(opponentScore, opponentStrokes);
+          
+          const holePoints = calculateHolePoints(playerNet, opponentNet);
+          holePointsArray.push(holePoints);
+        } else {
+          holePointsArray.push({ player1Points: 0, player2Points: 0 });
+        }
+      });
+      
+      const totalPoints = calculateTotalPoints(holePointsArray, playerNetTotal, opponentNetTotal);
+      
+      // Complete the match in the database
+      const completeResult = await serviceFactory.getScoreService().completeMatch({
+        playerMatchId: playerMatchId || '',
+        opponentMatchId: playerMatch.opponent_id || '', // Using opponent_id as fallback
+        playerGrossTotal,
+        playerNetTotal,
+        opponentGrossTotal,
+        opponentNetTotal,
+        playerPoints: totalPoints.player1Points,
+        opponentPoints: totalPoints.player2Points
+      });
+      
+      if (!completeResult.success) {
+        throw new Error(completeResult.error || 'Failed to complete match');
+      }
+      
+      // Update local state
+      updateState(prev => ({
+        ...prev,
+        playerConfirmed: true,
+        opponentConfirmed: true,
+        confirming: false
+      }));
+      
+      // Log detailed match completion data for verification
+      console.log('🏌️ MATCH COMPLETED - Admin Override:', {
+        playerMatchId: playerMatchId,
+        opponentMatchId: playerMatch.opponent_id,
+        playerData: {
+          name: playerMatch.player_name,
+          grossTotal: playerGrossTotal,
+          netTotal: playerNetTotal,
+          points: totalPoints.player1Points
+        },
+        opponentData: {
+          name: playerMatch.opponent_name,
+          grossTotal: opponentGrossTotal,
+          netTotal: opponentNetTotal,
+          points: totalPoints.player2Points
+        },
+        databaseResult: completeResult.data
+      });
+    } catch (error) {
+      console.error('Error confirming scorecards:', error);
+      updateState(prev => ({ ...prev, confirming: false }));
+    }
+  }, [playerMatch, user, updateState, playerMatchId, holes, playerScores, opponentScores, calculateNetScore, calculateHolePoints, calculateTotalPoints, serviceFactory]);
+
   // Get the player's stroke counts per hole based on their handicap
   const playerStrokeCounts = useMemo<Map<number, number>>(() => {
-    console.log('Player stroke calculation - playerMatch:', {
-      player_handicap: playerMatch?.player_handicap,
-      opponent_handicap: playerMatch?.opponent_handicap,
-      player_name: playerMatch?.player_name,
-      opponent_name: playerMatch?.opponent_name,
-      holes_length: holes.length
-    });
-    
     if (playerMatch?.player_handicap == null || playerMatch?.opponent_handicap == null || !holes.length) {
-      console.log('Skipping stroke calculation - missing data:', {
-        player_hcp: playerMatch?.player_handicap,
-        opponent_hcp: playerMatch?.opponent_handicap,
-        missing_player_hcp: playerMatch?.player_handicap == null,
-        missing_opponent_hcp: playerMatch?.opponent_handicap == null,
-        missing_holes: !holes.length
-      });
       return new Map();
     }
     
@@ -307,15 +613,6 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
     });
     return holes;
   }, [opponentStrokeCounts]);
-
-  // Helper function to check if a hole is a stroke hole
-  const isStrokeHole = useCallback((holeNumber: number, strokeHoles?: Set<number> | number[] | undefined): boolean => {
-    if (!strokeHoles) return false;
-    if (strokeHoles instanceof Set) {
-      return strokeHoles.has(holeNumber);
-    }
-    return strokeHoles.includes(holeNumber);
-  }, []);
 
   // Navigate back to matches
   const goBack = useCallback((): void => {
@@ -402,14 +699,14 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
             <TableRow>
               <TableCell>Hole</TableCell>
               {holes.map(hole => (
-                <TableCell key={hole.hole_number} align="center">{hole.hole_number}</TableCell>
+                <TableCell key={hole.number} align="center">{hole.number}</TableCell>
               ))}
               <TableCell align="center">{playerTotal}</TableCell>
             </TableRow>
             <TableRow>
               <TableCell>Par</TableCell>
               {holes.map(hole => (
-                <TableCell key={`par-${hole.hole_number}`} align="center">{hole.par}</TableCell>
+                <TableCell key={`par-${hole.number}`} align="center">{hole.par}</TableCell>
               ))}
               <TableCell align="center">
                 {holes.reduce((sum, hole) => sum + hole.par, 0)}
@@ -419,10 +716,10 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
               <TableCell>SI</TableCell>
               {holes.map(hole => (
                 <TableCell 
-                  key={`stroke-index-${hole.hole_number}`} 
+                  key={`stroke-index-${hole.number}`} 
                   align="center"
                 >
-                  {hole.stroke_index}
+                  {hole.strokeIndex}
                 </TableCell>
               ))}
               <TableCell align="center">
@@ -443,12 +740,17 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
               isEditing={state.editingScore?.playerId === playerMatch.player_id}
               editingScore={state.editingScore}
               strokeHoles={playerStrokeHoles}
+              holes={holes.map(hole => ({
+                hole_number: hole.number || 0,
+                par: hole.par || 4,
+                stroke_index: hole.strokeIndex || 1
+              }))}
               total={playerTotal}
               onScoreClick={(holeNumber, score, playerId) => {
                 updateState({
                   editingScore: { 
-                    holeNumber,
-                    score: scoreValue,
+                    holeNumber: holeNumber as HoleNumber,
+                    score: score,
                     playerId
                   }
                 });
@@ -458,62 +760,208 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                 updateState({
                   editingScore: {
                     ...state.editingScore,
-                    score: typeof value === 'number' ? value : parseInt(value, 10)
+                    score: value
                   }
                 });
               }}
-              onScoreSave={handleScoreSave}
+              onScoreSave={(holeNumber: number, score: string, playerId: string) => {
+                handleScoreSave(holeNumber as HoleNumber, score, playerId);
+              }}
               onEditCancel={() => updateState({ editingScore: null })}
+            />
+            
+            {/* Points row for player */}
+            <PointsRow
+              playerName={playerMatch.player_name || 'Player'}
+              playerScores={playerScores}
+              opponentScores={opponentScores}
+              playerStrokeHoles={playerStrokeHoles}
+              opponentStrokeHoles={opponentStrokeHoles}
+              holes={holes.map(hole => ({
+                hole_number: hole.number || 0,
+                par: hole.par || 4,
+                stroke_index: hole.strokeIndex || 1
+              }))}
+              isPlayerRow={true}
             />
 
             {playerMatch.opponent_id && (
-              <ScoreRow
-                player={{
-                  id: playerMatch.opponent_id,
-                  name: playerMatch.opponent_name || 'Opponent',
-                  handicap: playerMatch.opponent_handicap || 0
-                }}
-                scores={opponentScores}
-                isEditable={state.canEditScores && !state.saving}
-                isEditing={state.editingScore?.playerId === playerMatch.opponent_id}
-                editingScore={state.editingScore}
-                strokeHoles={opponentStrokeHoles}
-                total={opponentTotal}
-                onScoreClick={(holeNumber, score, playerId) => {
-                  updateState({
-                    editingScore: { 
-                      holeNumber,
-                      score: scoreValue,
-                      playerId
-                    }
-                  });
-                }}
-                onScoreChange={(value) => {
-                  if (!state.editingScore) return;
-                  updateState({
-                    editingScore: {
-                      ...state.editingScore,
-                      score: typeof value === 'number' ? value : parseInt(value, 10)
-                    }
-                  });
-                }}
-                onScoreSave={handleScoreSave}
-                onEditCancel={() => updateState({ editingScore: null })}
-              />
+              <>
+                <ScoreRow
+                  player={{
+                    id: playerMatch.opponent_id,
+                    name: playerMatch.opponent_name || 'Opponent',
+                    handicap: playerMatch.opponent_handicap || 0
+                  }}
+                  scores={opponentScores}
+                  isEditable={state.canEditScores && !state.saving}
+                  isEditing={state.editingScore?.playerId === playerMatch.opponent_id}
+                  editingScore={state.editingScore}
+                  strokeHoles={opponentStrokeHoles}
+                  holes={holes.map(hole => ({
+                    hole_number: hole.number || 0,
+                    par: hole.par || 4,
+                    stroke_index: hole.strokeIndex || 1
+                  }))}
+                  total={opponentTotal}
+                  onScoreClick={(holeNumber, score, playerId) => {
+                    updateState({
+                      editingScore: { 
+                        holeNumber: holeNumber as HoleNumber,
+                        score: score,
+                        playerId
+                      }
+                    });
+                  }}
+                  onScoreChange={(value) => {
+                    if (!state.editingScore) return;
+                    updateState({
+                      editingScore: {
+                        ...state.editingScore,
+                        score: value
+                      }
+                    });
+                  }}
+                  onScoreSave={(holeNumber: number, score: string, playerId: string) => {
+                   handleScoreSave(holeNumber as HoleNumber, score, playerId);
+                 }}
+                  onEditCancel={() => updateState({ editingScore: null })}
+                />
+                
+                {/* Points row for opponent */}
+                <PointsRow
+                  playerName={playerMatch.opponent_name || 'Opponent'}
+                  playerScores={playerScores}
+                  opponentScores={opponentScores}
+                  playerStrokeHoles={playerStrokeHoles}
+                  opponentStrokeHoles={opponentStrokeHoles}
+                  holes={holes.map(hole => ({
+                    hole_number: hole.number || 0,
+                    par: hole.par || 4,
+                    stroke_index: hole.strokeIndex || 1
+                  }))}
+                  isPlayerRow={false}
+                />
+              </>
             )}
 
             <TableRow>
               <TableCell>Result</TableCell>
               <TableCell colSpan={holes.length + 1} align="center">
-                {playerTotal === opponentTotal ? (
-                  'Match Tied'
-                ) : playerTotal < opponentTotal ? (
-                  `${playerMatch.player_name} leads by ${opponentTotal - playerTotal}`
-                ) : (
-                  playerMatch.opponent_name 
-                    ? `${playerMatch.opponent_name} leads by ${playerTotal - opponentTotal}`
-                    : 'Match in progress'
-                )}
+                {(() => {
+                  // Calculate net totals for proper result comparison
+                  let playerNetTotal = 0;
+                  let opponentNetTotal = 0;
+                  let completedHoles = 0;
+                  
+                  holes.forEach((hole, index) => {
+                    const holeNum = hole.number || (index + 1);
+                    const playerScore = playerScores[holeNum as HoleNumber];
+                    const opponentScore = opponentScores[holeNum as HoleNumber];
+                    
+                    if (playerScore && playerScore > 0 && opponentScore && opponentScore > 0) {
+                      const playerStrokes = playerStrokeCounts.get(holeNum) || 0;
+                      const opponentStrokes = opponentStrokeCounts.get(holeNum) || 0;
+                      
+                      playerNetTotal += calculateNetScore(playerScore, playerStrokes);
+                      opponentNetTotal += calculateNetScore(opponentScore, opponentStrokes);
+                      completedHoles++;
+                    }
+                  });
+                  
+                  if (completedHoles === 0) {
+                    return 'Match in progress';
+                  }
+                  
+                  if (playerNetTotal === opponentNetTotal) {
+                    return `Match Tied (Net: ${playerNetTotal})`;
+                  } else if (playerNetTotal < opponentNetTotal) {
+                    return `${playerMatch.player_name} leads by ${opponentNetTotal - playerNetTotal} (Net: ${playerNetTotal} vs ${opponentNetTotal})`;
+                  } else {
+                    return playerMatch.opponent_name 
+                      ? `${playerMatch.opponent_name} leads by ${playerNetTotal - opponentNetTotal} (Net: ${opponentNetTotal} vs ${playerNetTotal})`
+                      : 'Match in progress';
+                  }
+                })()
+                }
+              </TableCell>
+            </TableRow>
+            
+            {/* Confirmation Row */}
+            <TableRow sx={{ backgroundColor: 'rgba(25, 118, 210, 0.08)' }}>
+              <TableCell>
+                <Typography variant="caption" fontWeight="bold" color="primary">
+                  Confirm Scorecard
+                </Typography>
+              </TableCell>
+              <TableCell colSpan={holes.length + 1} align="center">
+                <Box display="flex" gap={2} justifyContent="center" alignItems="center">
+                  {/* Player Confirmation */}
+                  <Box display="flex" alignItems="center" gap={1}>
+                    <Typography variant="body2">
+                      {playerMatch.player_name}:
+                    </Typography>
+                    {state.playerConfirmed ? (
+                      <Typography variant="body2" color="success.main" fontWeight="bold">
+                        ✓ Confirmed
+                      </Typography>
+                    ) : (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="primary"
+                        disabled={state.confirming}
+                        onClick={() => handleConfirmScorecard('player')}
+                      >
+                        Confirm
+                      </Button>
+                    )}
+                  </Box>
+                  
+                  {/* Opponent Confirmation */}
+                  {playerMatch.opponent_id && (
+                    <Box display="flex" alignItems="center" gap={1}>
+                      <Typography variant="body2">
+                        {playerMatch.opponent_name}:
+                      </Typography>
+                      {state.opponentConfirmed ? (
+                        <Typography variant="body2" color="success.main" fontWeight="bold">
+                          ✓ Confirmed
+                        </Typography>
+                      ) : (
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          color="primary"
+                          disabled={state.confirming}
+                          onClick={() => handleConfirmScorecard('opponent')}
+                        >
+                          Confirm
+                        </Button>
+                      )}
+                    </Box>
+                  )}
+                  
+                  {/* Admin Override */}
+                  {user?.role === 'admin' && (!state.playerConfirmed || !state.opponentConfirmed) && (
+                    <Button
+                      size="small"
+                      variant="contained"
+                      color="warning"
+                      disabled={state.confirming}
+                      onClick={() => handleAdminConfirmBoth()}
+                    >
+                      Admin: Confirm Both
+                    </Button>
+                  )}
+                  
+                  {/* Match Complete Status */}
+                  {state.playerConfirmed && state.opponentConfirmed && (
+                    <Typography variant="body2" color="success.main" fontWeight="bold">
+                      🎉 Match Complete!
+                    </Typography>
+                  )}
+                </Box>
               </TableCell>
             </TableRow>
           </TableBody>

@@ -26,7 +26,7 @@ import {
   Tooltip,
   IconButton,
 } from '@mui/material';
-import { ArrowBack, PlayArrow, Scoreboard } from '@mui/icons-material';
+import { ArrowBack, PlayArrow, Scoreboard , TrendingUp } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { useMatchDetails } from '../hooks/MatchDetailsHook';
 
@@ -35,6 +35,7 @@ interface PlayerData {
   name: string;
   hcp: number;
   grossScore: number | string;
+  netScore: number | string;
   position: number;
   points: number;
 }
@@ -61,7 +62,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   const navigate = useNavigate();
 
   // Handle row click to navigate to scorecard
-  const handleRowClick = (playerData: PlayerData, opponentData: PlayerData, playerMatch: PlayerMatchView) => {
+  const handleRowClick = (opponentData: PlayerData, playerMatch: PlayerMatchView) => {
     if (!playerMatch?.id) return;
     
     // Determine which player match to use based on current user
@@ -89,15 +90,11 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   const playerPairs = playerMatches.map((playerMatch) => {
     console.log('Processing player match:', playerMatch);
     console.log('Available fields in playerMatch:', Object.keys(playerMatch));
-    console.log('playerMatch.handicap value:', playerMatch.handicap);
-    console.log('playerMatch.player_index value:', playerMatch.player_index);
     
     const opponentMatch = opponentMatches.find((opp) => opp.position === playerMatch.position);
     if (opponentMatch) {
       console.log('Matching opponent match:', opponentMatch);
       console.log('Available fields in opponentMatch:', Object.keys(opponentMatch));
-      console.log('opponentMatch.handicap value:', opponentMatch.handicap);
-      console.log('opponentMatch.player_index value:', opponentMatch.player_index);
     }
 
     // Use the calculated handicap directly from the player_matches_extended view
@@ -106,6 +103,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
       name: playerMatch.player_name || 'Unknown Player',
       hcp: playerMatch.player_handicap || 0,
       grossScore: playerMatch.gross_score?.toString() ?? '-',
+      netScore: playerMatch.net_score?.toString() ?? '-',
       position: playerMatch.position || 0,
       points: playerMatch.points ?? 0,
     };
@@ -117,10 +115,11 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
           name: opponentMatch.player_name || 'Unknown Player',
           hcp: opponentMatch.player_handicap || 0,
           grossScore: opponentMatch.gross_score?.toString() ?? '-',
+          netScore: opponentMatch.net_score?.toString() ?? '-',
           position: opponentMatch.position || 0,
           points: opponentMatch.points ?? 0,
         }
-      : { name: 'TBD', hcp: 0, grossScore: '-', position: playerMatch.position || 0, points: 0 };
+      : { name: 'TBD', hcp: 0, grossScore: '-', netScore: '-', position: playerMatch.position || 0, points: 0 };
 
     console.log('Created playerData:', playerData);
     console.log('Created opponentData:', opponentData);
@@ -131,6 +130,37 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   const sortedPairs = [...playerPairs].sort((a, b) => a.player.position - b.player.position);
   const totalHomePoints = playerMatches.reduce((sum, m) => sum + (isCompleted ? m.points ?? 0 : 0), 0);
   const totalAwayPoints = opponentMatches.reduce((sum, m) => sum + (isCompleted ? m.points ?? 0 : 0), 0);
+
+  // Helper function to determine match leader for in-progress matches
+  const getMatchLeader = (playerPoints: number, opponentPoints: number) => {
+    if (match.status !== MatchStatus.InProgress) return null;
+    if (playerPoints > opponentPoints) return 'player';
+    if (opponentPoints > playerPoints) return 'opponent';
+    return 'tied';
+  };
+
+  // Helper function to render leading indicator
+  const renderLeadingIndicator = (isLeading: boolean, isTied: boolean) => {
+    if (!isLeading && !isTied) return null;
+    return (
+      <Box component="span" sx={{ ml: 1, display: 'inline-flex', alignItems: 'center' }}>
+        {isTied ? (
+          <Typography variant="caption" color="warning.main" sx={{ fontWeight: 'bold' }}>
+            T
+          </Typography>
+        ) : (
+          <TrendingUp sx={{ fontSize: 16, color: 'success.main' }} />
+        )}
+      </Box>
+    );
+  };
+
+  // Helper function to format score display as gross/net
+  const formatScore = (grossScore: number | string, netScore: number | string) => {
+    if (grossScore === '-' || netScore === '-') return '-';
+    if (grossScore === netScore) return grossScore.toString();
+    return `${grossScore}/${netScore}`;
+  };
 
   return (
     <TableContainer component={Paper}>
@@ -174,12 +204,18 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
             // Check if this row contains the current player
             const isCurrentPlayerRow = highlightPlayerId && (pair.player.id === highlightPlayerId || pair.opponent.id === highlightPlayerId);
             
+            // Determine match leader for visual indicators
+            const matchLeader = getMatchLeader(pair.player.points, pair.opponent.points);
+            const isPlayerLeading = matchLeader === 'player';
+            const isOpponentLeading = matchLeader === 'opponent';
+            const isTied = matchLeader === 'tied';
+            
             return (
             <Tooltip title="Click to view scorecard" arrow>
               <TableRow 
                 key={index} 
                 hover
-                onClick={() => handleRowClick(pair.player, pair.opponent, pair.playerMatch)}
+                onClick={() => handleRowClick(pair.opponent, pair.playerMatch)}
                 sx={{
                   cursor: 'pointer',
                   ...(isCurrentPlayerRow ? { backgroundColor: 'rgba(66, 165, 245, 0.15)' } : {}),
@@ -189,15 +225,18 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                 }}
               >
               <TableCell>
-                {pair.player.id === highlightPlayerId ? 
-                  <Typography fontWeight="bold">{pair.player.name}</Typography> : 
-                  pair.player.name
-                }
+                <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                  {pair.player.id === highlightPlayerId ? 
+                    <Typography fontWeight="bold">{pair.player.name}</Typography> : 
+                    <Typography>{pair.player.name}</Typography>
+                  }
+                  {renderLeadingIndicator(isPlayerLeading, isTied)}
+                </Box>
               </TableCell>
               <TableCell align="right">{pair.player.hcp}</TableCell>
               <TableCell align="right">
                 <Typography variant="body2" color={pair.player.grossScore !== '-' ? "text.primary" : "text.secondary"}>
-                  {pair.player.grossScore}
+                  {formatScore(pair.player.grossScore, pair.player.netScore)}
                 </Typography>
               </TableCell>
               <TableCell align="right">
@@ -223,15 +262,18 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
               </TableCell>
               <TableCell align="right">
                 <Typography variant="body2" color={pair.opponent.grossScore !== '-' ? "text.primary" : "text.secondary"}>
-                  {pair.opponent.grossScore}
+                  {formatScore(pair.opponent.grossScore, pair.opponent.netScore)}
                 </Typography>
               </TableCell>
               <TableCell align="right">{pair.opponent.hcp}</TableCell>
               <TableCell>
-                {pair.opponent.id === highlightPlayerId ? 
-                  <Typography fontWeight="bold">{pair.opponent.name}</Typography> : 
-                  pair.opponent.name
-                }
+                <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                  {pair.opponent.id === highlightPlayerId ? 
+                    <Typography fontWeight="bold">{pair.opponent.name}</Typography> : 
+                    <Typography>{pair.opponent.name}</Typography>
+                  }
+                  {renderLeadingIndicator(isOpponentLeading, isTied)}
+                </Box>
               </TableCell>
               <TableCell align="center">
                 {!isCompleted && match.status !== MatchStatus.InProgress && (

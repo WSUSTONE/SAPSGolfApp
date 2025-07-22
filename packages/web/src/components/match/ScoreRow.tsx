@@ -2,6 +2,7 @@ import React from 'react';
 import { TableRow, TableCell, TextField, Typography, Tooltip } from '@mui/material';
 import { HoleNumber, PlayerScores } from '@saps-golf/shared/types/scoreTypes';
 import { formatHandicapForDisplay } from '@saps-golf/shared/utils/handicapUtils';
+import { calculateNetScore } from '@saps-golf/shared/utils/scoreCalculations';
 
 interface ScoreRowProps {
   player: {
@@ -13,11 +14,12 @@ interface ScoreRowProps {
   isEditable: boolean;
   isEditing: boolean;
   editingScore: {
-    holeNumber: number;
+    holeNumber: HoleNumber;
     score: string;
     playerId?: string;
   } | null;
   strokeHoles: number[] | Set<number>;
+  holes: Array<{ hole_number: number; par: number; stroke_index: number }>;
   total: number | string;
   onScoreClick: (holeNumber: number, score: string, playerId: string) => void;
   onScoreChange: (value: string) => void;
@@ -32,6 +34,7 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
   isEditing,
   editingScore,
   strokeHoles,
+  holes,
   total,
   onScoreClick,
   onScoreChange,
@@ -43,9 +46,31 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
   };
 
   const isStrokeHole = (holeNumber: number, strokeHoles: number[] | Set<number>): boolean => {
-    return strokeHoles instanceof Set 
-      ? strokeHoles.has(holeNumber as number) 
-      : strokeHoles.includes(holeNumber as number);
+    if (Array.isArray(strokeHoles)) {
+      return strokeHoles.includes(holeNumber);
+    }
+    return strokeHoles.has(holeNumber);
+  };
+
+  // Get the color for a score based on its relation to par
+  const getScoreColor = (score: number | null, holeNumber: number): string => {
+    if (score === null) return 'inherit';
+    
+    const hole = holes.find(h => h.hole_number === holeNumber);
+    
+    if (!hole) {
+      return 'inherit';
+    }
+    
+    const par = hole.par;
+    
+    if (score < par) {
+      return 'red'; // Under par (birdie, eagle, etc.)
+    } else if (score === par) {
+      return 'blue'; // Par
+    } else {
+      return 'black'; // Over par (bogey, double bogey, etc.)
+    }
   };
 
   const getStrokeCount = (holeNumber: number, strokeHoles: number[] | Set<number>): number => {
@@ -116,18 +141,66 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
                 }}
                 sx={{ width: '60px' }}
               />
-            ) : score !== null ? (
-              score
             ) : (
-              '0'
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                {strokeCount > 0 && (
+                  <Typography 
+                    variant="caption" 
+                    sx={{ 
+                      color: 'green',
+                      fontSize: '0.7rem',
+                      lineHeight: 0.8,
+                      height: '10px'
+                    }}
+                  >
+                    {'*'.repeat(strokeCount)}
+                  </Typography>
+                )}
+                <Typography 
+                  variant="body2" 
+                  sx={{ 
+                    color: score !== null ? getScoreColor(score, holeNumber) : 'inherit',
+                    fontWeight: score !== null ? 'bold' : 'normal',
+                    fontSize: strokeCount > 0 ? '0.75rem' : '0.875rem'
+                  }}
+                >
+                  {score !== null ? (
+                    strokeCount > 0 ? 
+                      `${score}/${calculateNetScore(score, strokeCount)}` : 
+                      score.toString()
+                  ) : '0'}
+                </Typography>
+              </div>
             )}
-            {strokeCount > 0 ? '*'.repeat(strokeCount) : ''}
           </TableCell>
         );
       })}
       <TableCell align="center">
         <Typography variant="body2" fontWeight="bold">
-          {total}
+          {(() => {
+            // Calculate net total from individual hole net scores
+            let netTotal = 0;
+            let completedHoles = 0;
+            
+            for (let holeNumber = 1; holeNumber <= 9; holeNumber++) {
+              const grossScore = scores[holeNumber as HoleNumber];
+              if (grossScore && grossScore > 0) {
+                const strokeCount = strokeHoles instanceof Set 
+                  ? (strokeHoles.has(holeNumber) ? 1 : 0)
+                  : strokeHoles.filter(hole => hole === holeNumber).length;
+                const netScore = calculateNetScore(grossScore, strokeCount);
+                netTotal += netScore;
+                completedHoles++;
+              }
+            }
+            
+            // Show gross/net format if there are completed holes and net is different from gross
+            if (completedHoles > 0 && netTotal !== total) {
+              return `${total}/${netTotal}`;
+            }
+            return total;
+          })()
+          }
         </Typography>
       </TableCell>
     </TableRow>
