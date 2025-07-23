@@ -1,5 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
-import { DashboardService, MatchesService, TeamService } from '@saps-golf/shared';
+import { DashboardService, MatchesService, TeamService, ServiceFactory } from '@saps-golf/shared';
 import { CacheService } from './cacheService';
 import NetInfo from '@react-native-community/netinfo';
 
@@ -21,6 +21,7 @@ export interface ServiceResponse<T> {
  */
 export class MobileService {
   private supabase: SupabaseClient;
+  private serviceFactory: ServiceFactory;
   private dashboardService: DashboardService;
   private matchesService: MatchesService;
   private teamService: TeamService;
@@ -37,10 +38,11 @@ export class MobileService {
   
   constructor(supabaseClient: SupabaseClient) {
     this.supabase = supabaseClient;
-    // Instantiate services directly
-    this.dashboardService = new DashboardService(supabaseClient);
-    this.matchesService = new MatchesService(supabaseClient);
-    this.teamService = new TeamService(supabaseClient);
+    // Use ServiceFactory for service management
+    this.serviceFactory = ServiceFactory.create(supabaseClient);
+    this.dashboardService = this.serviceFactory.getDashboardService();
+    this.matchesService = this.serviceFactory.getMatchesService();
+    this.teamService = this.serviceFactory.getTeamService();
   }
   
   /**

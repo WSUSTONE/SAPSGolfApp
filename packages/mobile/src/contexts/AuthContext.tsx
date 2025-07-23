@@ -144,9 +144,9 @@ const fetchPlayer = useCallback(async (email: string): Promise<{ player: Player 
       
       if (newSession?.user) {
         try {
-          console.log('Fetching player for user:', newSession.user.email);
-          // Fetch player with timeout
-          const playerPromise = fetchPlayer(newSession.user.email);
+          console.log('Fetching player for user:', newSession.user.email, 'with ID:', newSession.user.id);
+          // Fetch player with timeout using user ID (UUID)
+          const playerPromise = fetchPlayer(newSession.user.id);
           const { player } = await withTimeout(playerPromise, 5000, 'fetchPlayer');
           console.log('Player profile fetched:', player ? 'success' : 'not found');
           

@@ -1,13 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
 import { MobileService, ServiceResponse } from '../services/mobileServices';
 import { supabaseClient } from '../services/supabaseClient';
-import { Team, TeamMatch } from '@saps-golf/shared';
+import { Team, TeamMatch, ServiceFactory } from '@saps-golf/shared';
 
 /**
- * Hook for easy access to the MobileService in any component
- * Provides shared instance of MobileService across the app
+ * Hook for easy access to services in any component
+ * Provides shared instances using ServiceFactory pattern
  */
+let serviceFactoryInstance: ServiceFactory | null = null;
 let mobileServiceInstance: MobileService | null = null;
+
+/**
+ * Get or create a singleton instance of the ServiceFactory
+ * @returns ServiceFactory instance
+ */
+export function getServiceFactory(): ServiceFactory {
+  if (!serviceFactoryInstance) {
+    serviceFactoryInstance = ServiceFactory.create(supabaseClient);
+  }
+  return serviceFactoryInstance;
+}
 
 /**
  * Get or create a singleton instance of the MobileService
@@ -18,6 +30,14 @@ export function getMobileService(): MobileService {
     mobileServiceInstance = new MobileService(supabaseClient);
   }
   return mobileServiceInstance;
+}
+
+/**
+ * Hook to access ServiceFactory in components
+ * @returns ServiceFactory instance
+ */
+export function useServiceFactory() {
+  return getServiceFactory();
 }
 
 /**

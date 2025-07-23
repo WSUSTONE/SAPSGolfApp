@@ -161,50 +161,7 @@ export class DashboardService {
       return null;
     }
   }
-  /**
-   * Get player's leaderboard statistics using leaderboard_view
-   */
-  async getPlayerLeaderboardStats(playerId: string): Promise<LeaderboardStats | null> {
-    try {
-      if (!playerId) return null;
-
-      const { data, error } = await this.supabase
-        .rpc('get_player_leaderboard_stats', { p_player_id: playerId });
-
-      if (error) {
-        throw error;
-      }
-
-      // The RPC returns an array, we expect a single player's stats
-      const stats = data && data.length > 0 ? data[0] : null;
-
-      if (!stats) {
-        return null;
-      }
-
-      return {
-        player_id: stats.player_id,
-        rank: stats.rank || 0,
-        points: stats.points || 0,
-        total_players: stats.total_players || 0,
-        team_id: stats.team_id,
-        team_name: stats.team_name,
-        index: stats.handicap || 0,
-        position_in_team: stats.position_in_team,
-        team_rank: stats.team_rank
-      };
-    } catch (error) {
-      console.error('Error getting player leaderboard stats:', error);
-      return {
-        player_id: playerId,
-        rank: 0,
-        points: 0,
-        total_players: 0,
-        error_info: 'Failed to load stats'
-      };
-    }
-  }
-
+  // getPlayerLeaderboardStats method removed - leaderboard simplified in web app
   /**
    * Get next upcoming match for a player's team
    */
@@ -254,11 +211,12 @@ export class DashboardService {
       }
 
       // Then load all other data in parallel
-      const [teamInfo, leaderboardStats, allMatches] = await Promise.all([
+      const [teamInfo, allMatches] = await Promise.all([
         this.getPlayerTeamInfo(player.id),
-        this.getPlayerLeaderboardStats(player.id),
         this.factory.getMatchesService().getPlayerMatchesByPlayerId(player.id),
       ]);
+      
+      // Leaderboard stats removed - simplified leaderboard approach
 
       // Filter for completed matches from the result
       const completedMatches = allMatches.filter(m => m.status === MatchStatus.Completed);
@@ -266,7 +224,7 @@ export class DashboardService {
       // If team info exists, get upcoming match
       const upcomingMatch = await this.getNextUpcomingMatch(player.id);
 
-      return { player, teamInfo, leaderboardStats, completedMatches, upcomingMatch };
+      return { player, teamInfo, completedMatches, upcomingMatch };
     } catch (error) {
       console.error('Error getting player dashboard data:', error);
       throw error;

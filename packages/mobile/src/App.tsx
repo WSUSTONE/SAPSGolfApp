@@ -3,12 +3,12 @@ import React, { useState, useEffect, useContext } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Provider as PaperProvider, MD3LightTheme as DefaultTheme } from 'react-native-paper';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { View, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import AppNavigator from './navigation/AppNavigator';
 import { AuthProvider, AuthContext } from './contexts/AuthContext';
 import { NetInfoProvider } from './contexts/NetInfoContext';
 import { logComponentRender } from './utils/debugLogger';
-// AuthGate: Just renders AppNavigator, which handles login and main app navigation
+// AuthGate: Renders clean AppNavigator with simple screen switching
 const AuthGate = () => {
   logComponentRender('AuthGate');
   return <AppNavigator />;
@@ -51,7 +51,7 @@ export default function App() {
         <NetInfoProvider>
           <AuthProvider>
             <View style={{ flex: 1 }}>
-              {React.createElement(GestureHandlerRootView as any, { style: { flex: 1 } }, <AuthGate />)}
+              <AuthGate />
             </View>
           </AuthProvider>
         </NetInfoProvider>
