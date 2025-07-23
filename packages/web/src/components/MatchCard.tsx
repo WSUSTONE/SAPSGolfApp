@@ -72,27 +72,56 @@ const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
             </Box>
           </Box>
           
-          {/* Matchup */}
-          <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
-            <Typography variant="body1" fontWeight={500}>
-              {match.opponent_name}
-            </Typography>
-          </Box>
-          
           {/* Scores (only show if match is completed) */}
           {match.status === 'completed' && (
-            <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
-              <Typography variant="h6" color="primary">
-                {match.player_gross_score ?? '--'}
-                {match.player_points ?? '--'}
+            <Box mb={2}>
+              <Typography variant="body2" color="textSecondary" align="center" mb={1}>
+                Final Scores
               </Typography>
-              <Typography variant="body2" color="textSecondary">
-                Final Score
-              </Typography>
-              <Typography variant="h6" color="primary">
-                {match.opponent_gross_score ?? '--'}
-                {match.opponent_points ?? '--'}
-              </Typography>
+              <Box display="flex" justifyContent="space-between" alignItems="center">
+                {/* Player Scores */}
+                <Box textAlign="left" flex={1}>
+                  <Typography variant="body2" color="textSecondary" fontSize="0.75rem">
+                    {match.player_name}
+                  </Typography>
+                  <Box display="flex" flexDirection="column" gap={0.5}>
+                    <Typography variant="body2">
+                      Gross: <strong>{match.player_gross_score ?? '--'}</strong>
+                    </Typography>
+                    <Typography variant="body2">
+                      Net: <strong>{match.player_net_score ?? '--'}</strong>
+                    </Typography>
+                    <Typography variant="body2" color="primary">
+                      Points: <strong>{match.player_points?.toFixed(1) ?? '--'}</strong>
+                    </Typography>
+                  </Box>
+                </Box>
+                
+                {/* VS Divider */}
+                <Box mx={2}>
+                  <Typography variant="body2" color="textSecondary">
+                    vs
+                  </Typography>
+                </Box>
+                
+                {/* Opponent Scores */}
+                <Box textAlign="right" flex={1}>
+                  <Typography variant="body2" color="textSecondary" fontSize="0.75rem">
+                    {match.opponent_name}
+                  </Typography>
+                  <Box display="flex" flexDirection="column" gap={0.5}>
+                    <Typography variant="body2">
+                      Gross: <strong>{match.opponent_gross_score ?? '--'}</strong>
+                    </Typography>
+                    <Typography variant="body2">
+                      Net: <strong>{match.opponent_net_score ?? '--'}</strong>
+                    </Typography>
+                    <Typography variant="body2" color="primary">
+                      Points: <strong>{match.opponent_points?.toFixed(1) ?? '--'}</strong>
+                    </Typography>
+                  </Box>
+                </Box>
+              </Box>
             </Box>
           )}
           
