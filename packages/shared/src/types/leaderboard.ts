@@ -66,7 +66,7 @@ export interface LeaderboardPlayer {
   low_gross_score: number | null;
   low_net_score: number | null;
   win_percentage: number;
-  position_rank: number;
+  player_position: number;
   overall_rank: number;
 }
 
@@ -85,7 +85,7 @@ export interface PlayerLeaderboardEntry {
   average_net_score: number;
   low_gross_score: number | null;
   low_net_score: number | null;
-  position_rank: number;
+  player_position: number;
   overall_rank: number;
 }
 

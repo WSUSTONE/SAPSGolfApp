@@ -21,7 +21,7 @@ import {
   TableHead,
   TableRow,
   TableSortLabel,
-  Button,
+  IconButton,
   Tooltip,
 } from '@mui/material';
 import PersonIcon from '@mui/icons-material/Person';
@@ -46,7 +46,7 @@ function TabPanel(props: TabPanelProps) {
 
 // --- Type Definitions ---
 type SortDirection = 'asc' | 'desc';
-type PlayerSortField = keyof Pick<PlayerLeaderboardEntry, 'overall_rank' | 'player_name' | 'total_points' | 'player_index'>;
+type PlayerSortField = keyof Pick<PlayerLeaderboardEntry, 'overall_rank' | 'player_name' | 'total_points' | 'player_position'>;
 type TeamSortField = keyof Pick<TeamLeaderboardEntry, 'rank' | 'team_name' | 'total_points' | 'matches_won'>;
 
 // --- Main Component ---
@@ -68,6 +68,7 @@ const Leaderboard: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTeam, setSelectedTeam] = useState<string>('');
+  const [selectedPosition, setSelectedPosition] = useState<string>('');
   const [playerSortField, setPlayerSortField] = useState<PlayerSortField>('overall_rank');
   const [playerSortDirection, setPlayerSortDirection] = useState<SortDirection>('asc');
   const [teamSortField, setTeamSortField] = useState<TeamSortField>('rank');
@@ -117,6 +118,11 @@ const Leaderboard: React.FC = () => {
       players = players.filter(p => p.team_id === selectedTeam);
     }
 
+    if (selectedPosition) {
+      const positionNumber = parseInt(selectedPosition);
+      players = players.filter(p => p.player_position === positionNumber);
+    }
+
     return players.sort((a, b) => {
       const valA = a[playerSortField] ?? 0;
       const valB = b[playerSortField] ?? 0;
@@ -125,7 +131,7 @@ const Leaderboard: React.FC = () => {
       }
       return playerSortDirection === 'asc' ? (valA as number) - (valB as number) : (valB as number) - (valA as number);
     });
-  }, [playerLeaderboard, searchQuery, selectedTeam, playerSortField, playerSortDirection]);
+  }, [playerLeaderboard, searchQuery, selectedTeam, selectedPosition, playerSortField, playerSortDirection]);
 
   const sortedTeams = useMemo(() => {
     return [...teamLeaderboard].sort((a, b) => {
@@ -159,7 +165,7 @@ const Leaderboard: React.FC = () => {
     { id: 'overall_rank', label: 'Rank' },
     { id: 'player_name', label: 'Player' },
     { id: 'total_points', label: 'Total Points' },
-    { id: 'player_index', label: 'Index' },
+    { id: 'player_position', label: 'Position' },
   ];
 
   const teamSortableColumns: { id: TeamSortField; label: string }[] = [
@@ -182,9 +188,9 @@ const Leaderboard: React.FC = () => {
         <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: 2 }}>
           <TextField label="Search Players" variant="outlined" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} sx={{ flexGrow: 1, minWidth: '200px' }} />
           <FormControl variant="outlined" sx={{ minWidth: 200, flexGrow: 1 }}>
-            <InputLabel>Filter by Team</InputLabel>
-            <Select value={selectedTeam} onChange={e => setSelectedTeam(e.target.value)} label="Filter by Team">
-              <MenuItem value="">All Teams</MenuItem>
+            <InputLabel>Team</InputLabel>
+            <Select value={selectedTeam} onChange={e => setSelectedTeam(e.target.value)} label="Team">
+              <MenuItem value="">All</MenuItem>
               {teams.map(team => (
                 <MenuItem key={team.id} value={team.id}>
                   {team.name}
@@ -192,10 +198,22 @@ const Leaderboard: React.FC = () => {
               ))}
             </Select>
           </FormControl>
-          <Tooltip title="Refresh leaderboard stats from matches">
-            <Button onClick={handleRefreshLeaderboard} variant="outlined" disabled={refreshing} startIcon={<RefreshIcon />}>
-              {refreshing ? 'Refreshing...' : 'Refresh Stats'}
-            </Button>
+          <FormControl variant="outlined" sx={{ minWidth: 150, flexGrow: 1 }}>
+            <InputLabel>Position</InputLabel>
+            <Select value={selectedPosition} onChange={e => setSelectedPosition(e.target.value)} label="Position">
+              <MenuItem value="">All</MenuItem>
+              <MenuItem value="1">1</MenuItem>
+              <MenuItem value="2">2</MenuItem>
+              <MenuItem value="3">3</MenuItem>
+              <MenuItem value="4">4</MenuItem>
+              <MenuItem value="5">5</MenuItem>
+              <MenuItem value="6">6</MenuItem>
+            </Select>
+          </FormControl>
+          <Tooltip title={refreshing ? 'Refreshing leaderboard stats...' : 'Refresh leaderboard stats from matches'}>
+            <IconButton onClick={handleRefreshLeaderboard} disabled={refreshing} color="primary">
+              <RefreshIcon />
+            </IconButton>
           </Tooltip>
         </Box>
         <TableContainer component={Paper}>
@@ -221,7 +239,7 @@ const Leaderboard: React.FC = () => {
                   <TableCell>{player.overall_rank}</TableCell>
                   <TableCell>{player.player_name}</TableCell>
                   <TableCell>{player.total_points}</TableCell>
-                  <TableCell>{player.player_index.toFixed(1)}</TableCell>
+                  <TableCell>{player.player_position}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
