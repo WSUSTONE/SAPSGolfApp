@@ -3,6 +3,8 @@ import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator
 import { useAuth } from '../hooks/useAuth';
 import { ServiceFactory } from '@saps-golf/shared';
 import { supabase } from '../services/supabase';
+import theme from '../styles/theme';
+import { createCardStyle, createButtonStyle, spacing, flex, commonStyles } from '../styles/styleUtils';
 
 // Team screen using pure React Native components (React 19 compatible)
 
@@ -259,195 +261,184 @@ export default function TeamScreen({ onBack }: TeamScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f5f8f5',
-  },
+  // Layout styles using theme constants with reduced padding
+  container: theme.Layout.container,
   scrollContent: {
-    padding: 16,
+    padding: theme.Spacing.sm, // Reduced from 16 to 8 for more content
   },
+  loadingContainer: theme.Layout.loadingContainer,
+  
+  // Header styles with reduced spacing
   header: {
-    flexDirection: 'row',
+    ...flex.row,
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: theme.Spacing.sm, // Reduced from 20 to 8
   },
   backButton: {
-    marginRight: 16,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    backgroundColor: '#e8f5e8',
+    marginRight: theme.Spacing.sm,
+    paddingVertical: theme.Spacing.xs,
+    paddingHorizontal: theme.Spacing.sm,
+    borderRadius: theme.BorderRadius.sm,
+    backgroundColor: theme.Colors.background,
   },
   backButtonText: {
-    color: '#356935',
-    fontSize: 16,
-    fontWeight: '600',
+    color: theme.Colors.primary,
+    fontSize: theme.Typography.fontSize.base,
+    fontWeight: theme.Typography.fontWeight.semibold,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#356935',
+    fontSize: theme.Typography.fontSize['2xl'],
+    fontWeight: theme.Typography.fontWeight.bold,
+    color: theme.Colors.primary,
     flex: 1,
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#666',
-  },
+  
+  // Text styles
+  loadingText: theme.CommonStyles.loadingText,
+  
+  // Card styles with reduced padding
   card: {
-    backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
+    ...createCardStyle(),
+    padding: theme.Spacing.sm, // Reduced from 16 to 8
+    marginBottom: theme.Spacing.sm, // Reduced from 16 to 8
   },
   cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
+    ...theme.CommonStyles.cardHeader,
+    marginBottom: theme.Spacing.xs, // Reduced from 12 to 4
   },
-  cardIcon: {
-    fontSize: 20,
-    marginRight: 8,
-  },
-  cardTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-  },
+  cardIcon: theme.CommonStyles.cardIcon,
+  cardTitle: theme.CommonStyles.cardTitle,
+  
+  // Team info styles with reduced spacing
   teamName: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#356935',
-    marginBottom: 4,
+    fontSize: theme.Typography.fontSize.xl + 2, // 22px
+    fontWeight: theme.Typography.fontWeight.bold,
+    color: theme.Colors.primary,
+    marginBottom: theme.Spacing.xs / 2, // Reduced spacing
   },
   teamDivision: {
-    fontSize: 16,
-    color: '#666',
-    marginBottom: 4,
+    fontSize: theme.Typography.fontSize.base,
+    color: theme.Colors.textSecondary,
+    marginBottom: theme.Spacing.xs / 2, // Reduced spacing
   },
   teamPosition: {
-    fontSize: 16,
-    color: '#356935',
-    fontWeight: '600',
-    marginBottom: 4,
+    fontSize: theme.Typography.fontSize.base,
+    color: theme.Colors.primary,
+    fontWeight: theme.Typography.fontWeight.semibold,
+    marginBottom: theme.Spacing.xs / 2, // Reduced spacing
   },
   teamCaptain: {
-    fontSize: 16,
-    color: '#666',
+    fontSize: theme.Typography.fontSize.base,
+    color: theme.Colors.textSecondary,
     fontStyle: 'italic',
   },
+  
+  // Member list styles with reduced padding
   memberRow: {
-    flexDirection: 'row',
+    ...flex.row,
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: theme.Spacing.xs, // Reduced from 12 to 4
     borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
+    borderBottomColor: theme.Colors.borderLight,
   },
   memberInfo: {
     flex: 1,
   },
   memberName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 2,
+    fontSize: theme.Typography.fontSize.base,
+    fontWeight: theme.Typography.fontWeight.semibold,
+    color: theme.Colors.textPrimary,
+    marginBottom: 1, // Minimal spacing
   },
   memberHandicap: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 2,
+    fontSize: theme.Typography.fontSize.sm,
+    color: theme.Colors.textSecondary,
+    marginBottom: 1, // Minimal spacing
   },
   memberPosition: {
-    fontSize: 12,
-    color: '#888',
+    fontSize: theme.Typography.fontSize.xs,
+    color: theme.Colors.textLight,
   },
+  
+  // Badge styles
   youBadge: {
-    backgroundColor: '#356935',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
+    backgroundColor: theme.Colors.primary,
+    paddingHorizontal: theme.Spacing.xs,
+    paddingVertical: theme.Spacing.xs / 2,
+    borderRadius: theme.BorderRadius.sm,
   },
   youBadgeText: {
-    color: 'white',
-    fontSize: 12,
-    fontWeight: 'bold',
+    color: theme.Colors.textOnPrimary,
+    fontSize: theme.Typography.fontSize.xs,
+    fontWeight: theme.Typography.fontWeight.bold,
   },
+  
+  // Status text styles with reduced padding
   comingSoonText: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: theme.Typography.fontSize.sm,
+    color: theme.Colors.textSecondary,
     fontStyle: 'italic',
     textAlign: 'center',
-    paddingVertical: 20,
+    paddingVertical: theme.Spacing.sm, // Reduced from 20 to 8
   },
   noDataText: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: theme.Typography.fontSize.sm,
+    color: theme.Colors.textSecondary,
     textAlign: 'center',
-    paddingVertical: 20,
+    paddingVertical: theme.Spacing.sm, // Reduced from 20 to 8
   },
+  
+  // Button styles
   actionButton: {
-    borderColor: '#356935',
-    borderWidth: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 8,
-    marginTop: 8,
+    ...createButtonStyle('outline', 'base'),
+    ...spacing.mt('xs'), // Reduced margin
   },
   actionButtonText: {
-    color: '#356935',
+    color: theme.Colors.primary,
     textAlign: 'center',
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: theme.Typography.fontSize.base,
+    fontWeight: theme.Typography.fontWeight.semibold,
   },
+  
+  // Error styles
   errorCard: {
-    backgroundColor: '#ffebee',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
+    backgroundColor: theme.Colors.cardBackground,
+    borderRadius: theme.BorderRadius.base,
+    padding: theme.Spacing.sm, // Reduced padding
+    marginBottom: theme.Spacing.sm, // Reduced margin
     borderLeftWidth: 4,
-    borderLeftColor: '#f44336',
+    borderLeftColor: theme.Colors.error,
   },
   errorText: {
-    color: '#c62828',
-    marginBottom: 12,
-    fontSize: 14,
+    color: theme.Colors.error,
+    fontSize: theme.Typography.fontSize.sm,
+    ...spacing.mb('xs'), // Reduced margin
   },
   retryButton: {
-    borderColor: '#f44336',
+    borderColor: theme.Colors.error,
     borderWidth: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 6,
+    paddingVertical: theme.Spacing.xs,
+    paddingHorizontal: theme.Spacing.sm,
+    borderRadius: theme.BorderRadius.sm,
     alignSelf: 'flex-start',
   },
   retryButtonText: {
-    color: '#f44336',
-    fontSize: 14,
-    fontWeight: '600',
+    color: theme.Colors.error,
+    fontSize: theme.Typography.fontSize.sm,
+    fontWeight: theme.Typography.fontWeight.semibold,
   },
+  
+  // Empty state styles with reduced padding
   emptyRoster: {
-    paddingVertical: 20,
-    paddingHorizontal: 16,
+    paddingVertical: theme.Spacing.sm, // Reduced from 20 to 8
+    paddingHorizontal: theme.Spacing.sm, // Reduced from 16 to 8
     alignItems: 'center',
   },
   emptyRosterText: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: theme.Typography.fontSize.sm,
+    color: theme.Colors.textSecondary,
     textAlign: 'center',
-    lineHeight: 20,
+    lineHeight: theme.Typography.lineHeight.normal * theme.Typography.fontSize.sm,
   },
 });

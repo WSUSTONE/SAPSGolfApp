@@ -314,14 +314,16 @@ const useMatchData = ({ matchId, playerId: currentUserId, courseName: courseName
           player1.entitledSIsForDifferential = getDifferentialStrokeIndexesForNine(
             p1Handicap,
             p2Handicap,
-            sIsForCurrentNine
+            sIsForCurrentNine,
+            determinedNinePlayed === NinePlayed.Front ? 'front' : 'back'
           );
 
           // Calculate SIs on which Player 2 (opponent) gets strokes from Player 1 (currentUser)
           player2.entitledSIsForDifferential = getDifferentialStrokeIndexesForNine(
             p2Handicap,
             p1Handicap,
-            sIsForCurrentNine
+            sIsForCurrentNine,
+            determinedNinePlayed === NinePlayed.Front ? 'front' : 'back'
           );
         }
       }

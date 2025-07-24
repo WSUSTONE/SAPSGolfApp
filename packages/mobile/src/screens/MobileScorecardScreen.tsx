@@ -11,9 +11,12 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import { supabase } from '../services/supabase';
 import { ServiceFactory } from '@saps-golf/shared';
 import { useAuth } from '../hooks/useAuth';
+import theme from '../styles/theme';
+import { spacing } from '../styles/styleUtils';
 import {
   PlayerMatchExtended,
   PlayerScores,
@@ -53,78 +56,103 @@ interface MobileScorecardScreenProps {
   onBack?: () => void;
 }
 
-// Hook to detect orientation using multiple methods
+// Hook to detect orientation using Expo's ScreenOrientation API for accurate portrait 180 detection
 const useOrientation = () => {
-  const [orientation, setOrientation] = useState(() => {
-    const { width, height } = Dimensions.get('window');
-    const screen = Dimensions.get('screen');
-    const initialOrientation = width > height ? 'landscape' : 'portrait';
-    console.log('🔄 Initial orientation detection:');
-    console.log('  - Window dimensions:', { width, height });
-    console.log('  - Screen dimensions:', screen);
-    console.log('  - Calculated orientation:', initialOrientation);
-    console.log('  - Width > Height?', width > height);
-    return initialOrientation;
-  });
-
+  const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait');
+  
+  // Initialize orientation on mount
   useEffect(() => {
-    // Force an orientation check on mount
-    const checkOrientation = () => {
-      const window = Dimensions.get('window');
-      const screen = Dimensions.get('screen');
-      const newOrientation = window.width > window.height ? 'landscape' : 'portrait';
-      
-      console.log('🔄 Manual orientation check:');
-      console.log('  - Window:', window);
-      console.log('  - Screen:', screen);
-      console.log('  - Orientation:', newOrientation);
-      
-      setOrientation(prevOrientation => {
-        if (prevOrientation !== newOrientation) {
-          console.log('🔄 ORIENTATION UPDATED: from', prevOrientation, 'to', newOrientation);
-          return newOrientation;
-        }
-        return prevOrientation;
-      });
-    };
-
-    // Check orientation immediately on mount
-    setTimeout(checkOrientation, 100);
-    
-    const updateOrientation = ({ window, screen }: { 
-      window: { width: number; height: number };
-      screen: { width: number; height: number };
-    }) => {
-      const { width, height } = window;
-      const newOrientation = width > height ? 'landscape' : 'portrait';
-      
-      console.log('🔄 Dimension change event:');
-      console.log('  - Window:', { width, height });
-      console.log('  - Screen:', screen);
-      console.log('  - Detected orientation:', newOrientation);
-      console.log('  - Math check (width > height):', width > height);
-      
-      setOrientation(prevOrientation => {
-        if (prevOrientation !== newOrientation) {
-          console.log('🔄 ORIENTATION CHANGED: from', prevOrientation, 'to', newOrientation);
-          return newOrientation;
-        } else {
-          console.log('🔄 Orientation unchanged:', prevOrientation);
-        }
-        return prevOrientation;
-      });
-    };
-
-    // Listen to dimension changes
-    const subscription = Dimensions.addEventListener('change', updateOrientation);
-
-    
-    return () => {
-      if (subscription?.remove) {
-        subscription.remove();
+    const initializeOrientation = async () => {
+      try {
+        const currentOrientation = await ScreenOrientation.getOrientationAsync();
+        const logicalOrientation = getLogicalOrientation(currentOrientation);
+        setOrientation(logicalOrientation);
+      } catch (error) {
+        console.log(' Error getting initial orientation:', error);
+        // Fallback to Dimensions API
+        const window = Dimensions.get('window');
+        const fallbackOrientation = window.width > window.height ? 'landscape' : 'portrait';
+        setOrientation(fallbackOrientation);
       }
     };
-  }, [orientation]);
+    
+    initializeOrientation();
+  }, []);
+
+  // Helper function to convert Expo orientation to logical orientation
+  const getLogicalOrientation = (expoOrientation: ScreenOrientation.Orientation): 'portrait' | 'landscape' => {
+    switch (expoOrientation) {
+      case ScreenOrientation.Orientation.PORTRAIT_UP:
+      case ScreenOrientation.Orientation.PORTRAIT_DOWN: // This handles portrait 180!
+        return 'portrait';
+      case ScreenOrientation.Orientation.LANDSCAPE_LEFT:
+      case ScreenOrientation.Orientation.LANDSCAPE_RIGHT:
+        return 'landscape';
+      default:
+        // Fallback to Dimensions API for unknown orientations
+        const window = Dimensions.get('window');
+        return window.width > window.height ? 'landscape' : 'portrait';
+    }
+  };
+  
+  useEffect(() => {
+    let debounceTimer: NodeJS.Timeout | null = null;
+    
+    const updateOrientationState = (newOrientation: 'portrait' | 'landscape') => {
+      setOrientation(prevOrientation => {
+        if (prevOrientation !== newOrientation) {
+          console.log(' ORIENTATION STATE UPDATED: from', prevOrientation, 'to', newOrientation);
+          return newOrientation;
+        }
+        return prevOrientation;
+      });
+    };
+    
+    const checkOrientationWithExpo = async () => {
+      try {
+        const currentOrientation = await ScreenOrientation.getOrientationAsync();
+        const logicalOrientation = getLogicalOrientation(currentOrientation);
+        
+        updateOrientationState(logicalOrientation);
+      } catch (error) {
+        console.log(' Error checking Expo orientation:', error);
+        // Fallback to Dimensions API
+        const window = Dimensions.get('window');
+        const fallbackOrientation = window.width > window.height ? 'landscape' : 'portrait';
+        updateOrientationState(fallbackOrientation);
+      }
+    };
+
+    // Set up Expo orientation change listener
+    const orientationSubscription = ScreenOrientation.addOrientationChangeListener((event) => {
+      
+      // Clear any existing debounce timer
+      if (debounceTimer) {
+        clearTimeout(debounceTimer);
+      }
+      
+      // Debounce the orientation update to prevent rapid changes
+      debounceTimer = setTimeout(() => {
+        const logicalOrientation = getLogicalOrientation(event.orientationInfo.orientation);
+        updateOrientationState(logicalOrientation);
+      }, 150);
+    });
+    
+    // Also keep a backup debug interval that checks orientation periodically
+    const debugInterval = setInterval(() => {
+      checkOrientationWithExpo();
+    }, 5000); // Check every 5 seconds for debugging
+    
+    return () => {
+      if (orientationSubscription) {
+        ScreenOrientation.removeOrientationChangeListener(orientationSubscription);
+      }
+      if (debounceTimer) {
+        clearTimeout(debounceTimer);
+      }
+      clearInterval(debugInterval);
+    };
+  }, [orientation]); // Include orientation in dependency array
 
   return orientation;
 };
@@ -146,11 +174,6 @@ const MobileScorecardScreen: React.FC<MobileScorecardScreenProps> = ({ playerMat
     currentHole: 0,
     editingScore: null,
   });
-
-  // Log orientation changes
-  useEffect(() => {
-    console.log(' Current orientation in scorecard:', orientation);
-  }, [orientation]);
 
   // If no playerMatchId provided, show appropriate message
   if (!playerMatchId) {
@@ -194,13 +217,12 @@ const MobileScorecardScreen: React.FC<MobileScorecardScreenProps> = ({ playerMat
       const matchesService = serviceFactory.getMatchesService();
       const scoreService = serviceFactory.getScoreService();
 
-      // The playerMatchId is actually a matches.id, so we need to:
-      // 1. Find the player match for this user in this match
-      // 2. Get the match data and course information
+      // The playerMatchId is now the actual player_matches.id from TeamMatchesScreen
+      // We need to fetch this specific player match, regardless of who the current user is
       
-      console.log('Querying player_matches_extended for match_id:', playerMatchId, 'and player_id:', user.id);
+      console.log('Querying player_matches_extended for player_match_id:', playerMatchId);
       
-      // Use player_matches_extended view to get opponent data
+      // Use player_matches_extended view to get the specific player match
       const { data: playerMatchData, error: playerMatchError } = await supabase
         .from('player_matches_extended')
         .select(`
@@ -213,6 +235,7 @@ const MobileScorecardScreen: React.FC<MobileScorecardScreenProps> = ({ playerMat
           opponent_handicap,
           tee_id,
           nine_played,
+          match_id,
           matches (
             id,
             course_id,
@@ -220,8 +243,7 @@ const MobileScorecardScreen: React.FC<MobileScorecardScreenProps> = ({ playerMat
             status
           )
         `)
-        .eq('match_id', playerMatchId)
-        .eq('player_id', user.id)
+        .eq('id', playerMatchId)
         .single();
 
       console.log('Database query result:');
@@ -282,8 +304,8 @@ const MobileScorecardScreen: React.FC<MobileScorecardScreenProps> = ({ playerMat
       console.log('Processed player scores:', playerScores);
       console.log('Processed opponent scores:', opponentScores);
 
-      // Check if user can edit scores
-      const canEditScores = playerMatchData.player_id === user.id;
+      // Check if user can edit scores - user can edit if they are either the player or opponent in this match
+      const canEditScores = playerMatchData.player_id === user.id || playerMatchData.opponent_id === user.id;
 
       // Convert CourseHole[] to Hole[] format
       const holes: Hole[] = courseHoles.map(hole => ({
@@ -381,36 +403,85 @@ const MobileScorecardScreen: React.FC<MobileScorecardScreenProps> = ({ playerMat
   }, [state.playerMatch, state.playerScores, state.opponentScores]);
 
   // Calculate stroke holes for handicap
-  const playerStrokeHoles = useMemo(() => {
-    if (!state.playerMatch || !state.holes.length) return new Set<number>();
+  // Map of hole numbers to stroke counts (e.g., {10: 1, 15: 2} means hole 10 gets 1 stroke, hole 15 gets 2)
+  const playerStrokeCounts = useMemo(() => {
+    if (!state.playerMatch || !state.holes.length) return new Map<number, number>();
+    
+    console.log(`🏌️ Player (${state.playerMatch.player_name}) handicap: ${state.playerMatch.player_handicap}`);
+    console.log(`🎯 Opponent (${state.playerMatch.opponent_name}) handicap: ${state.playerMatch.opponent_handicap}`);
+    
+    // Determine who should actually get strokes based on handicaps
+    const playerHcp = state.playerMatch.player_handicap || 0;
+    const opponentHcp = state.playerMatch.opponent_handicap || 0;
+    const whoGetsStrokes = playerHcp > opponentHcp ? state.playerMatch.player_name : 
+                          opponentHcp > playerHcp ? state.playerMatch.opponent_name : 'Neither';
+    console.log(`🎯 Who should get strokes: ${whoGetsStrokes} (higher handicap gets strokes)`);
+    
     const strokeIndexes = state.holes.map(h => h.strokeIndex || 1);
+    
+    // Player gets strokes based on their handicap vs opponent
     const strokeCounts = getStrokeCountsPerHole(
       state.playerMatch.player_handicap || 0,
       state.playerMatch.opponent_handicap || 0,
-      strokeIndexes
+      strokeIndexes,
+      state.playerMatch.nine_played // Pass which nine is being played
     );
-    // Convert Map to Set of hole numbers that get strokes
-    const strokeHoles = new Set<number>();
+    
+    // Map hole numbers to actual course holes (1-9 for front, 10-18 for back)
+    // and preserve stroke counts
+    const strokeCountMap = new Map<number, number>();
     strokeCounts.forEach((count, holeNumber) => {
-      if (count > 0) strokeHoles.add(holeNumber);
+      if (count > 0) {
+        const actualHoleNumber = state.playerMatch.nine_played === 'back' ? holeNumber + 9 : holeNumber;
+        strokeCountMap.set(actualHoleNumber, count);
+      }
     });
-    return strokeHoles;
+    
+    console.log(`🏌️ Player stroke holes with counts:`, Object.fromEntries(strokeCountMap));
+    console.log(`🏌️ ${state.playerMatch.player_name} will see stroke indicators on these holes in the UI`);
+    
+    if (whoGetsStrokes !== state.playerMatch.player_name && strokeCountMap.size > 0) {
+      console.log(`⚠️ MISMATCH: ${whoGetsStrokes} should get strokes but UI will show them for ${state.playerMatch.player_name}`);
+    }
+    
+    return strokeCountMap;
   }, [state.playerMatch, state.holes]);
 
-  const opponentStrokeHoles = useMemo(() => {
-    if (!state.playerMatch || !state.holes.length) return new Set<number>();
+  const opponentStrokeCounts = useMemo(() => {
+    // Determine who gets strokes based on handicap differential
+    const whoGetsStrokes = state.playerMatch?.player_handicap > state.playerMatch?.opponent_handicap 
+      ? state.playerMatch?.player_name 
+      : state.playerMatch?.opponent_name;
+    if (!state.playerMatch || !state.holes.length) return new Map<number, number>();
+    
     const strokeIndexes = state.holes.map(h => h.strokeIndex || 1);
+    
+    // Opponent gets strokes based on their handicap vs player
     const strokeCounts = getStrokeCountsPerHole(
       state.playerMatch.opponent_handicap || 0,
       state.playerMatch.player_handicap || 0,
-      strokeIndexes
+      strokeIndexes,
+      state.playerMatch.nine_played // Pass which nine is being played
     );
-    // Convert Map to Set of hole numbers that get strokes
-    const strokeHoles = new Set<number>();
+    
+    // Map hole numbers to actual course holes (1-9 for front, 10-18 for back)
+    // and preserve stroke counts
+    const strokeCountMap = new Map<number, number>();
     strokeCounts.forEach((count, holeNumber) => {
-      if (count > 0) strokeHoles.add(holeNumber);
+      if (count > 0) {
+        const actualHoleNumber = state.playerMatch.nine_played === 'back' ? holeNumber + 9 : holeNumber;
+        strokeCountMap.set(actualHoleNumber, count);
+      }
     });
-    return strokeHoles;
+    
+    console.log(`🏌️ Opponent stroke holes with counts:`, Object.fromEntries(strokeCountMap));
+    console.log(`🏌️ ${state.playerMatch.opponent_name} will see stroke indicators on these holes in the UI`);
+    
+    if (whoGetsStrokes !== state.playerMatch.opponent_name && strokeCountMap.size > 0) {
+      console.log(`⚠️ MISMATCH: ${whoGetsStrokes} should get strokes but UI will show them for ${state.playerMatch.opponent_name}`);
+    }
+    
+    return strokeCountMap;
   }, [state.playerMatch, state.holes]);
 
   // Navigation functions for vertical view
@@ -438,11 +509,22 @@ const MobileScorecardScreen: React.FC<MobileScorecardScreenProps> = ({ playerMat
   if (state.error) {
     return (
       <SafeAreaView style={styles.container}>
+        {/* Header with back button */}
+        <View style={styles.header}>
+          <TouchableOpacity style={styles.backButton} onPress={onBack}>
+            <Text style={styles.backButtonText}>← Back</Text>
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Scorecard</Text>
+          <View style={styles.headerRight} />
+        </View>
+        
         <View style={styles.centerContent}>
           <Text style={styles.errorText}>{state.error}</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={fetchMatchData}>
-            <Text style={styles.retryButtonText}>Retry</Text>
-          </TouchableOpacity>
+          <View style={styles.errorButtonContainer}>
+            <TouchableOpacity style={styles.retryButton} onPress={fetchMatchData}>
+              <Text style={styles.retryButtonText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -451,8 +533,22 @@ const MobileScorecardScreen: React.FC<MobileScorecardScreenProps> = ({ playerMat
   if (!state.playerMatch) {
     return (
       <SafeAreaView style={styles.container}>
+        {/* Header with back button */}
+        <View style={styles.header}>
+          <TouchableOpacity style={styles.backButton} onPress={onBack}>
+            <Text style={styles.backButtonText}>← Back</Text>
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Scorecard</Text>
+          <View style={styles.headerRight} />
+        </View>
+        
         <View style={styles.centerContent}>
           <Text style={styles.errorText}>Match not found</Text>
+          <View style={styles.errorButtonContainer}>
+            <TouchableOpacity style={styles.retryButton} onPress={fetchMatchData}>
+              <Text style={styles.retryButtonText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -469,28 +565,28 @@ const MobileScorecardScreen: React.FC<MobileScorecardScreenProps> = ({ playerMat
         <View style={styles.headerRight} />
       </View>
 
-
-
-      {/* Scorecard Content */}
-      {console.log('=== RENDER DEBUG ===')}
-      {console.log('Current orientation:', orientation)}
-      {console.log('opponent_id =', state.playerMatch?.opponent_id)}
-      {console.log('opponent_name =', state.playerMatch?.opponent_name)}
-      {console.log('Will render:', orientation === 'landscape' ? 'HorizontalScorecardView' : 'VerticalScorecardView')}
-      {console.log('===================')}
       <ScrollView 
         style={styles.scorecardContainer}
         contentContainerStyle={styles.scorecardContent}
         showsVerticalScrollIndicator={false}
       >
+        {/* Debug stroke holes being passed to UI components */}
+        {console.log(`📺 UI RENDERING DEBUG:`)}
+        {console.log(`📺 Orientation: ${orientation}`)}
+        {console.log(`📺 Player: ${state.playerMatch?.player_name} - Stroke holes with counts:`, Object.fromEntries(playerStrokeCounts))}
+        {console.log(`📺 Opponent: ${state.playerMatch?.opponent_name} - Stroke holes with counts:`, Object.fromEntries(opponentStrokeCounts))}
+        {console.log(`📺 Current hole: ${state.currentHole + 1}`)}
+        {console.log(`📺 Player should see stroke on hole ${state.currentHole + 1}: ${playerStrokeCounts.get(state.currentHole + 1) || 0} strokes`)}
+        {console.log(`📺 Opponent should see stroke on hole ${state.currentHole + 1}: ${opponentStrokeCounts.get(state.currentHole + 1) || 0} strokes`)}
+        
         {orientation === 'landscape' ? (
         <HorizontalScorecardView
           playerMatch={state.playerMatch}
           playerScores={state.playerScores}
           opponentScores={state.opponentScores}
           holes={state.holes}
-          playerStrokeHoles={playerStrokeHoles}
-          opponentStrokeHoles={opponentStrokeHoles}
+          playerStrokeCounts={playerStrokeCounts}
+          opponentStrokeCounts={opponentStrokeCounts}
           canEditScores={state.canEditScores}
           editingScore={state.editingScore}
           saving={state.saving}
@@ -516,8 +612,8 @@ const MobileScorecardScreen: React.FC<MobileScorecardScreenProps> = ({ playerMat
           opponentScores={state.opponentScores}
           holes={state.holes}
           currentHole={state.currentHole}
-          playerStrokeHoles={playerStrokeHoles}
-          opponentStrokeHoles={opponentStrokeHoles}
+          playerStrokeCounts={playerStrokeCounts}
+          opponentStrokeCounts={opponentStrokeCounts}
           canEditScores={state.canEditScores}
           editingScore={state.editingScore}
           saving={state.saving}
@@ -549,87 +645,90 @@ const MobileScorecardScreen: React.FC<MobileScorecardScreenProps> = ({ playerMat
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: theme.Colors.background,
   },
   centerContent: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    padding: theme.Spacing.lg,
   },
   loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#666',
+    marginTop: theme.Spacing.base,
+    fontSize: theme.Typography.fontSize.base,
+    color: theme.Colors.textSecondary,
   },
   errorText: {
-    fontSize: 16,
-    color: '#d32f2f',
+    fontSize: theme.Typography.fontSize.base,
+    color: theme.Colors.error,
     textAlign: 'center',
-    marginBottom: 20,
+    marginBottom: theme.Spacing.lg,
+  },
+  errorButtonContainer: {
+    marginTop: theme.Spacing.base,
   },
   retryButton: {
-    backgroundColor: '#356935',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 6,
+    backgroundColor: theme.Colors.primary,
+    paddingHorizontal: theme.Spacing.lg,
+    paddingVertical: theme.Spacing.sm,
+    borderRadius: theme.BorderRadius.sm,
   },
   retryButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
+    color: theme.Colors.textOnPrimary,
+    fontSize: theme.Typography.fontSize.base,
+    fontWeight: theme.Typography.fontWeight.semibold,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#fff',
+    paddingHorizontal: theme.Spacing.sm,
+    paddingVertical: theme.Spacing.sm,
+    backgroundColor: theme.Colors.cardBackground,
     borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    borderBottomColor: theme.Colors.border,
   },
   backButton: {
     flex: 1,
   },
   backButtonText: {
-    fontSize: 14,
-    color: '#356935',
-    fontWeight: '600',
+    fontSize: theme.Typography.fontSize.sm,
+    color: theme.Colors.primary,
+    fontWeight: theme.Typography.fontWeight.semibold,
   },
   headerTitle: {
     flex: 2,
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#333',
+    fontSize: theme.Typography.fontSize.base,
+    fontWeight: theme.Typography.fontWeight.bold,
+    color: theme.Colors.textPrimary,
     textAlign: 'center',
   },
   headerRight: {
     flex: 1,
   },
   matchInfo: {
-    backgroundColor: '#fff',
-    padding: 16,
+    backgroundColor: theme.Colors.cardBackground,
+    padding: theme.Spacing.base,
     borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    borderBottomColor: theme.Colors.border,
   },
   matchTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 4,
+    fontSize: theme.Typography.fontSize.lg,
+    fontWeight: theme.Typography.fontWeight.bold,
+    color: theme.Colors.textPrimary,
+    marginBottom: theme.Spacing.xs,
   },
   matchSubtitle: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: theme.Typography.fontSize.sm,
+    color: theme.Colors.textSecondary,
   },
   scorecardContainer: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: theme.Colors.background,
   },
   scorecardContent: {
     flexGrow: 1,
-    paddingBottom: 20,
+    paddingBottom: theme.Spacing.lg,
   },
 
 });

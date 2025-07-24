@@ -3,6 +3,8 @@ import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator
 import { useAuth } from '../hooks/useAuth';
 import { ServiceFactory } from '@saps-golf/shared';
 import { supabase } from '../services/supabase';
+import theme from '../styles/theme';
+import { createButtonStyle, spacing, flex, commonStyles } from '../styles/styleUtils';
 
 // Production dashboard using pure React Native components (React 19 compatible)
 // No React Native Paper dependencies to avoid _useLatestCallback compatibility issues
@@ -190,21 +192,6 @@ export default function ProductionDashboard({ onNavigate }: DashboardProps) {
           </View>
         </View>
 
-        {/* System Status */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardIcon}>⚙️</Text>
-            <Text style={styles.cardTitle}>System Status</Text>
-          </View>
-          <Text style={styles.statusText}>✅ ServiceFactory: Active</Text>
-          <Text style={styles.statusText}>✅ Shared Services: Connected</Text>
-          <Text style={styles.statusText}>✅ Authentication: Success</Text>
-          <Text style={styles.statusText}>✅ React 19: Compatible</Text>
-          <Text style={styles.statusText}>
-            {error ? '⚠️ Data Loading: Error' : '✅ Data Loading: Success'}
-          </Text>
-        </View>
-
         {/* Logout Button */}
         <TouchableOpacity 
           style={styles.logoutButton}
@@ -218,184 +205,139 @@ export default function ProductionDashboard({ onNavigate }: DashboardProps) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f5f8f5',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#666',
-  },
-  scrollContent: {
-    padding: 16,
-  },
+  // Layout styles using theme constants
+  container: theme.Layout.container,
+  loadingContainer: theme.Layout.loadingContainer,
+  scrollContent: theme.Layout.scrollContent,
+  
+  // Header styles
   header: {
-    marginBottom: 20,
-    alignItems: 'center',
+    ...theme.CommonStyles.header,
+    marginBottom: theme.Spacing.lg,
   },
-  welcomeText: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 4,
-    color: '#356935',
-    textAlign: 'center',
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#666',
-    textAlign: 'center',
-  },
-  card: {
-    backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  cardIcon: {
-    fontSize: 20,
-    marginRight: 8,
-  },
-  cardTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-  },
+  
+  // Text styles using theme
+  welcomeText: theme.CommonStyles.welcomeText,
+  subtitle: theme.CommonStyles.subtitle,
+  loadingText: theme.CommonStyles.loadingText,
+  
+  // Card styles
+  card: commonStyles.card,
+  cardHeader: theme.CommonStyles.cardHeader,
+  cardIcon: theme.CommonStyles.cardIcon,
+  cardTitle: theme.CommonStyles.cardTitle,
+  
+  // Team-specific styles
   teamName: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#356935',
-    marginBottom: 4,
+    fontSize: theme.Typography.fontSize.xl,
+    fontWeight: theme.Typography.fontWeight.bold,
+    color: theme.Colors.primary,
+    ...spacing.mb('xs'),
   },
   teamDivision: {
-    fontSize: 16,
-    color: '#666',
-    marginBottom: 12,
+    fontSize: theme.Typography.fontSize.base,
+    color: theme.Colors.textSecondary,
+    ...spacing.mb('sm'),
   },
+  
+  // Match styles
   matchOpponent: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 4,
-    color: '#333',
+    fontSize: theme.Typography.fontSize.lg,
+    fontWeight: theme.Typography.fontWeight.bold,
+    color: theme.Colors.textPrimary,
+    ...spacing.mb('xs'),
   },
   matchDate: {
-    fontSize: 16,
-    color: '#666',
-    marginBottom: 4,
+    fontSize: theme.Typography.fontSize.base,
+    color: theme.Colors.textSecondary,
+    ...spacing.mb('xs'),
   },
   matchLocation: {
-    fontSize: 14,
-    color: '#888',
-    marginBottom: 12,
+    fontSize: theme.Typography.fontSize.sm,
+    color: theme.Colors.textLight,
+    fontStyle: 'italic',
+    ...spacing.mb('sm'),
   },
+  
+  // Button styles using utilities
   buttonRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
+    ...flex.row,
+    ...flex.between,
+    gap: theme.Spacing.sm,
   },
   primaryButton: {
-    backgroundColor: '#356935',
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 8,
-    marginTop: 8,
+    ...createButtonStyle('primary', 'base'),
+    ...spacing.mt('sm'),
   },
   primaryButtonText: {
-    color: 'white',
+    color: theme.Colors.textOnPrimary,
     textAlign: 'center',
-    fontSize: 16,
-    fontWeight: 'bold',
+    fontSize: theme.Typography.fontSize.base,
+    fontWeight: theme.Typography.fontWeight.bold,
   },
   actionButton: {
-    borderColor: '#356935',
-    borderWidth: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 8,
-    marginTop: 8,
+    ...createButtonStyle('outline', 'base'),
+    ...spacing.mt('sm'),
   },
   actionButtonText: {
-    color: '#356935',
+    color: theme.Colors.primary,
     textAlign: 'center',
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: theme.Typography.fontSize.sm,
+    fontWeight: theme.Typography.fontWeight.semibold,
   },
   quickActionButton: {
+    ...createButtonStyle('outline', 'base'),
     flex: 1,
-    borderColor: '#356935',
-    borderWidth: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 8,
   },
   quickActionButtonText: {
-    color: '#356935',
+    color: theme.Colors.primary,
     textAlign: 'center',
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: theme.Typography.fontSize.sm,
+    fontWeight: theme.Typography.fontWeight.semibold,
   },
-  statusText: {
-    fontSize: 14,
-    marginVertical: 2,
-    color: '#333',
-  },
+  
+  // Error styles
   errorCard: {
-    backgroundColor: '#ffebee',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
+    backgroundColor: theme.Colors.cardBackground,
+    borderRadius: theme.BorderRadius.base,
+    padding: theme.Spacing.base,
+    marginBottom: theme.Spacing.base,
     borderLeftWidth: 4,
-    borderLeftColor: '#f44336',
+    borderLeftColor: theme.Colors.error,
   },
   errorText: {
-    color: '#c62828',
-    marginBottom: 12,
-    fontSize: 14,
+    color: theme.Colors.error,
+    fontSize: theme.Typography.fontSize.sm,
+    ...spacing.mb('sm'),
   },
   retryButton: {
-    borderColor: '#f44336',
+    borderColor: theme.Colors.error,
     borderWidth: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 6,
+    paddingVertical: theme.Spacing.sm,
+    paddingHorizontal: theme.Spacing.base,
+    borderRadius: theme.BorderRadius.sm,
     alignSelf: 'flex-start',
   },
   retryButtonText: {
-    color: '#f44336',
-    fontSize: 14,
-    fontWeight: '600',
+    color: theme.Colors.error,
+    fontSize: theme.Typography.fontSize.sm,
+    fontWeight: theme.Typography.fontWeight.semibold,
   },
+  
+  // Logout button
   logoutButton: {
-    borderColor: '#666',
+    borderColor: theme.Colors.textSecondary,
     borderWidth: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 8,
-    marginTop: 16,
-    marginBottom: 32,
+    paddingVertical: theme.Spacing.sm,
+    paddingHorizontal: theme.Spacing.xl,
+    borderRadius: theme.BorderRadius.sm,
+    marginTop: theme.Spacing.base,
+    marginBottom: theme.Spacing['2xl'],
   },
   logoutButtonText: {
-    color: '#666',
+    color: theme.Colors.textSecondary,
     textAlign: 'center',
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: theme.Typography.fontSize.base,
+    fontWeight: theme.Typography.fontWeight.semibold,
   },
 });

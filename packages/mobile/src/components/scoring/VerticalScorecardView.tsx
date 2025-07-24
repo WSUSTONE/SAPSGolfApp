@@ -21,8 +21,8 @@ interface VerticalScorecardViewProps {
   opponentScores: PlayerScores;
   holes: Hole[];
   currentHole: number; // 0-based index
-  playerStrokeHoles: Set<number>;
-  opponentStrokeHoles: Set<number>;
+  playerStrokeCounts: Map<number, number>;
+  opponentStrokeCounts: Map<number, number>;
   canEditScores: boolean;
   editingScore: {
     holeNumber: HoleNumber;
@@ -44,8 +44,8 @@ const VerticalScorecardView: React.FC<VerticalScorecardViewProps> = ({
   opponentScores,
   holes,
   currentHole,
-  playerStrokeHoles,
-  opponentStrokeHoles,
+  playerStrokeCounts,
+  opponentStrokeCounts,
   canEditScores,
   editingScore,
   saving,
@@ -63,12 +63,21 @@ const VerticalScorecardView: React.FC<VerticalScorecardViewProps> = ({
   const playerScore = playerScores[holeNumber as HoleNumber];
   const opponentScore = opponentScores[holeNumber as HoleNumber];
   
-  const isPlayerStrokeHole = playerStrokeHoles.has(holeNumber);
-  const isOpponentStrokeHole = opponentStrokeHoles.has(holeNumber);
+  const playerStrokeCount = playerStrokeCounts.get(holeNumber) || 0;
+  const opponentStrokeCount = opponentStrokeCounts.get(holeNumber) || 0;
+  const isPlayerStrokeHole = playerStrokeCount > 0;
+  const isOpponentStrokeHole = opponentStrokeCount > 0;
+  
+  // Debug stroke hole detection in UI component
+  console.log(`🎯 VerticalScorecardView DEBUG - Hole ${holeNumber}:`);
+  console.log(`🎯 Player: ${playerMatch.player_name} - Stroke Count: ${playerStrokeCount}`);
+  console.log(`🎯 Opponent: ${playerMatch.opponent_name} - Stroke Count: ${opponentStrokeCount}`);
+  console.log(`🎯 playerStrokeCounts Map:`, Object.fromEntries(playerStrokeCounts));
+  console.log(`🎯 opponentStrokeCounts Map:`, Object.fromEntries(opponentStrokeCounts));
 
   // Calculate net scores and points for this hole
-  const playerNet = playerScore ? calculateNetScore(playerScore, isPlayerStrokeHole ? 1 : 0) : null;
-  const opponentNet = opponentScore ? calculateNetScore(opponentScore, isOpponentStrokeHole ? 1 : 0) : null;
+  const playerNet = playerScore ? calculateNetScore(playerScore, playerStrokeCount) : null;
+  const opponentNet = opponentScore ? calculateNetScore(opponentScore, opponentStrokeCount) : null;
   
   let holePoints = { playerPoints: 0, opponentPoints: 0 };
   if (playerNet !== null && opponentNet !== null) {
@@ -80,7 +89,7 @@ const VerticalScorecardView: React.FC<VerticalScorecardViewProps> = ({
   }
 
   // Calculate running totals up to current hole
-  const calculateRunningTotal = (scores: PlayerScores, strokeHoles: Set<number>) => {
+  const calculateRunningTotal = (scores: PlayerScores, strokeCounts: Map<number, number>) => {
     let grossTotal = 0;
     let netTotal = 0;
     let pointsTotal = 0;
@@ -92,7 +101,7 @@ const VerticalScorecardView: React.FC<VerticalScorecardViewProps> = ({
       const score = scores[h.number as HoleNumber];
       if (score) {
         grossTotal += score;
-        const strokeCount = strokeHoles.has(h.number) ? 1 : 0;
+        const strokeCount = strokeCounts.get(h.number) || 0;
         netTotal += calculateNetScore(score, strokeCount);
       }
     }
@@ -106,14 +115,14 @@ const VerticalScorecardView: React.FC<VerticalScorecardViewProps> = ({
       const oScore = opponentScores[h.number as HoleNumber];
       
       if (pScore && oScore) {
-        const pStrokeCount = playerStrokeHoles.has(h.number) ? 1 : 0;
-        const oStrokeCount = opponentStrokeHoles.has(h.number) ? 1 : 0;
+        const pStrokeCount = playerStrokeCounts.get(h.number) || 0;
+        const oStrokeCount = opponentStrokeCounts.get(h.number) || 0;
         
         const pNet = calculateNetScore(pScore, pStrokeCount);
         const oNet = calculateNetScore(oScore, oStrokeCount);
         
         const points = calculateHolePoints(pNet, oNet);
-        if (strokeHoles === playerStrokeHoles) {
+        if (strokeCounts === playerStrokeCounts) {
           pointsTotal += points.player1Points;
         } else {
           pointsTotal += points.player2Points;
@@ -124,18 +133,18 @@ const VerticalScorecardView: React.FC<VerticalScorecardViewProps> = ({
     return { gross: grossTotal, net: netTotal, points: pointsTotal };
   };
 
-  const playerRunningTotal = calculateRunningTotal(playerScores, playerStrokeHoles);
-  const opponentRunningTotal = calculateRunningTotal(opponentScores, opponentStrokeHoles);
+  const playerRunningTotal = calculateRunningTotal(playerScores, playerStrokeCounts);
+  const opponentRunningTotal = calculateRunningTotal(opponentScores, opponentStrokeCounts);
 
   // Render score input
   const renderScoreInput = (
     score: number | undefined,
     playerId: string,
-    playerName: string,
-    isStrokeHole: boolean
+    strokeCount: number,
+    holeNumber: number,
+    scoreText: string
   ) => {
     const isEditing = editingScore?.holeNumber === holeNumber && editingScore?.playerId === playerId;
-    const scoreText = score ? score.toString() : '';
 
     if (isEditing) {
       return (
@@ -177,7 +186,7 @@ const VerticalScorecardView: React.FC<VerticalScorecardViewProps> = ({
       <TouchableOpacity
         style={[
           styles.scoreButton,
-          isStrokeHole && styles.strokeHoleButton,
+          strokeCount > 0 && styles.strokeHoleButton,
           !canEditScores && styles.disabledButton,
         ]}
         onPress={() => {
@@ -189,10 +198,19 @@ const VerticalScorecardView: React.FC<VerticalScorecardViewProps> = ({
       >
         <Text style={[
           styles.scoreButtonText,
-          isStrokeHole && styles.strokeHoleButtonText,
+          strokeCount && styles.strokeHoleButtonText,
         ]}>
           {scoreText || 'Tap to score'}
         </Text>
+
+        {/* Stroke badge - only shown when stroke count > 1 */}
+        {strokeCount > 1 && (
+          <View style={styles.strokeBadge}>
+            <Text style={styles.strokeBadgeText}>
+              {strokeCount}
+            </Text>
+          </View>
+        )}
       </TouchableOpacity>
     );
   };
@@ -213,7 +231,7 @@ const VerticalScorecardView: React.FC<VerticalScorecardViewProps> = ({
         
         <View style={styles.holeIndicator}>
           <Text style={styles.holeIndicatorText}>
-            Hole {currentHole + 1} of {holes.length}
+            Hole {hole.number} of {playerMatch.nine_played === 'back' ? '18' : '9'}
           </Text>
         </View>
         
@@ -247,7 +265,13 @@ const VerticalScorecardView: React.FC<VerticalScorecardViewProps> = ({
             {isPlayerStrokeHole && <Text style={styles.strokeIndicator}>⭐</Text>}
           </View>
           <View style={styles.scoreInputContainer}>
-            {renderScoreInput(playerScore, playerMatch.player_id, playerMatch.player_name || 'Player', isPlayerStrokeHole)}
+            {renderScoreInput(
+              playerScore,
+              playerMatch.player_id,
+              playerStrokeCount,
+              holeNumber,
+              playerScore ? playerScore.toString() : ''
+            )}
           </View>
           <View style={styles.scoreResults}>
             {playerScore && (
@@ -268,7 +292,13 @@ const VerticalScorecardView: React.FC<VerticalScorecardViewProps> = ({
               {isOpponentStrokeHole && <Text style={styles.strokeIndicator}>⭐</Text>}
             </View>
             <View style={styles.scoreInputContainer}>
-              {renderScoreInput(opponentScore, playerMatch.opponent_id, playerMatch.opponent_name || 'Opponent', isOpponentStrokeHole)}
+              {renderScoreInput(
+                opponentScore,
+                playerMatch.opponent_id,
+                opponentStrokeCount,
+                holeNumber,
+                opponentScore ? opponentScore.toString() : ''
+              )}
             </View>
             <View style={styles.scoreResults}>
               {opponentScore && (
@@ -447,13 +477,14 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   scoreButton: {
-    backgroundColor: '#f5f5f5',
-    borderWidth: 2,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    paddingVertical: 16,
-    paddingHorizontal: 20,
+    flex: 1,
+    backgroundColor: '#f0f0f0',
+    borderRadius: 6,
+    padding: 16,
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 56,
+    position: 'relative',
   },
   strokeHoleButton: {
     backgroundColor: '#e8f5e8',
@@ -464,11 +495,28 @@ const styles = StyleSheet.create({
   },
   scoreButtonText: {
     fontSize: 18,
-    fontWeight: '600',
+    fontWeight: 'bold',
     color: '#333',
   },
   strokeHoleButtonText: {
     color: '#356935',
+  },
+  strokeBadge: {
+    position: 'absolute',
+    top: -5,
+    right: -5,
+    backgroundColor: '#e74c3c',
+    borderRadius: 8,
+    minWidth: 16,
+    height: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  strokeBadgeText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: 'bold',
   },
   editingInputContainer: {
     gap: 12,

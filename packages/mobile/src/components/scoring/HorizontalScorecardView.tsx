@@ -21,8 +21,8 @@ interface HorizontalScorecardViewProps {
   playerScores: PlayerScores;
   opponentScores: PlayerScores;
   holes: Hole[];
-  playerStrokeHoles: Set<number>;
-  opponentStrokeHoles: Set<number>;
+  playerStrokeCounts: Map<number, number>;
+  opponentStrokeCounts: Map<number, number>;
   canEditScores: boolean;
   editingScore: {
     holeNumber: HoleNumber;
@@ -41,8 +41,8 @@ const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
   playerScores,
   opponentScores,
   holes,
-  playerStrokeHoles,
-  opponentStrokeHoles,
+  playerStrokeCounts,
+  opponentStrokeCounts,
   canEditScores,
   editingScore,
   saving,
@@ -52,7 +52,7 @@ const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
   onEditCancel,
 }) => {
   // Calculate totals
-  const calculateTotal = (scores: PlayerScores, strokeHoles: Set<number>) => {
+  const calculateTotal = (scores: PlayerScores, strokeCounts: Map<number, number>) => {
     let grossTotal = 0;
     let netTotal = 0;
     
@@ -60,7 +60,7 @@ const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
       const score = scores[hole.number as HoleNumber];
       if (score) {
         grossTotal += score;
-        const strokeCount = strokeHoles.has(hole.number) ? 1 : 0;
+        const strokeCount = strokeCounts.get(hole.number) || 0;
         netTotal += calculateNetScore(score, strokeCount);
       }
     });
@@ -68,8 +68,8 @@ const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
     return { gross: grossTotal, net: netTotal };
   };
 
-  const playerTotal = calculateTotal(playerScores, playerStrokeHoles);
-  const opponentTotal = calculateTotal(opponentScores, opponentStrokeHoles);
+  const playerTotal = calculateTotal(playerScores, playerStrokeCounts);
+  const opponentTotal = calculateTotal(opponentScores, opponentStrokeCounts);
 
   // Calculate points for each hole
   const calculateHolePointsData = () => {
@@ -81,8 +81,8 @@ const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
         return { hole: hole.number, playerPoints: 0, opponentPoints: 0 };
       }
 
-      const playerStrokeCount = playerStrokeHoles.has(hole.number) ? 1 : 0;
-      const opponentStrokeCount = opponentStrokeHoles.has(hole.number) ? 1 : 0;
+      const playerStrokeCount = playerStrokeCounts.get(hole.number) || 0;
+      const opponentStrokeCount = opponentStrokeCounts.get(hole.number) || 0;
       
       const playerNet = calculateNetScore(playerScore, playerStrokeCount);
       const opponentNet = calculateNetScore(opponentScore, opponentStrokeCount);
@@ -106,7 +106,7 @@ const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
     holeNumber: number,
     score: number | undefined,
     playerId: string,
-    isStrokeHole: boolean
+    strokeCount: number
   ) => {
     const isEditing = editingScore?.holeNumber === holeNumber && editingScore?.playerId === playerId;
     const scoreText = score ? score.toString() : '';
@@ -136,7 +136,7 @@ const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
       <TouchableOpacity
         style={[
           styles.scoreCell,
-          isStrokeHole && styles.strokeHoleCell,
+          strokeCount > 0 && styles.strokeHoleCell,
           !canEditScores && styles.disabledCell,
         ]}
         onPress={() => {
@@ -148,10 +148,19 @@ const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
       >
         <Text style={[
           styles.scoreText,
-          isStrokeHole && styles.strokeHoleText,
+          strokeCount > 0 && styles.strokeHoleText,
         ]}>
           {scoreText || '-'}
         </Text>
+        
+        {/* Stroke count badge - only show when stroke count is greater than 1 */}
+        {strokeCount > 1 && (
+          <View style={styles.strokeBadge}>
+            <Text style={styles.strokeBadgeText}>
+              {strokeCount}
+            </Text>
+          </View>
+        )}
       </TouchableOpacity>
     );
   };
@@ -202,7 +211,7 @@ const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
                 hole.number,
                 playerScores[hole.number as HoleNumber],
                 playerMatch.player_id,
-                playerStrokeHoles.has(hole.number)
+                playerStrokeCounts.get(hole.number) || 0
               )}
             </View>
           ))}
@@ -241,7 +250,7 @@ const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
                     hole.number,
                     opponentScores[hole.number as HoleNumber],
                     playerMatch.opponent_id!,
-                    opponentStrokeHoles.has(hole.number)
+                    opponentStrokeCounts.get(hole.number) || 0
                   )}
                 </View>
               ))}
@@ -273,6 +282,23 @@ const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
 };
 
 const styles = StyleSheet.create({
+  strokeBadge: {
+    position: 'absolute',
+    top: -5,
+    right: -5,
+    backgroundColor: '#e74c3c',
+    borderRadius: 8,
+    minWidth: 16,
+    height: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  strokeBadgeText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: 'bold',
+  },
   container: {
     flex: 1,
     backgroundColor: '#fff',

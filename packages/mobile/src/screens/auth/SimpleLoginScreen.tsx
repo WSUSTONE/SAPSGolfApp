@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { View, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { TextInput, Button, Text, useTheme, ActivityIndicator } from 'react-native-paper';
 import { useAuth } from '../../hooks/useAuth';
+import theme from '../../styles/theme';
+import { spacing } from '../../styles/styleUtils';
 
 export default function SimpleLoginScreen() {
   const [email, setEmail] = useState('');
@@ -88,43 +90,43 @@ export default function SimpleLoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f8f5',
+    backgroundColor: theme.Colors.background,
   },
   content: {
     flex: 1,
     justifyContent: 'center',
-    padding: 20,
+    padding: theme.Spacing.lg,
   },
   title: {
-    fontSize: 32,
-    fontWeight: 'bold',
+    fontSize: theme.Typography.fontSize['2xl'],
+    fontWeight: theme.Typography.fontWeight.bold,
     textAlign: 'center',
-    marginBottom: 8,
-    color: '#356935',
+    marginBottom: theme.Spacing.sm,
+    color: theme.Colors.primary,
   },
   subtitle: {
-    fontSize: 16,
+    fontSize: theme.Typography.fontSize.base,
     textAlign: 'center',
-    marginBottom: 32,
-    color: '#666',
+    marginBottom: theme.Spacing.xl,
+    color: theme.Colors.textSecondary,
   },
   input: {
-    marginBottom: 16,
+    marginBottom: theme.Spacing.base,
   },
   loginButton: {
-    marginTop: 16,
-    paddingVertical: 8,
+    marginTop: theme.Spacing.base,
+    paddingVertical: theme.Spacing.sm,
   },
   errorText: {
-    color: '#d32f2f',
+    color: theme.Colors.error,
     textAlign: 'center',
-    marginBottom: 16,
-    fontSize: 14,
+    marginBottom: theme.Spacing.base,
+    fontSize: theme.Typography.fontSize.sm,
   },
   debugText: {
     textAlign: 'center',
-    marginTop: 20,
-    fontSize: 12,
-    color: '#888',
+    marginTop: theme.Spacing.lg,
+    fontSize: theme.Typography.fontSize.xs,
+    color: theme.Colors.textSecondary,
   },
 });

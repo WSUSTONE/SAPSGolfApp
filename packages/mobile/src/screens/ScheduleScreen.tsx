@@ -3,6 +3,9 @@ import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator
 import { useAuth } from '../hooks/useAuth';
 import { ServiceFactory } from '@saps-golf/shared';
 import { supabase } from '../services/supabase';
+import theme from '../styles/theme';
+import { createButtonStyle, spacing, flex, commonStyles } from '../styles/styleUtils';
+import TeamMatchesScreen from './TeamMatchesScreen';
 
 // Schedule screen using pure React Native components (React 19 compatible)
 
@@ -16,12 +19,18 @@ interface ScheduleData {
   completedMatches: any[];
 }
 
+interface SelectedTeam {
+  team_id: string;
+  team_name: string;
+}
+
 export default function ScheduleScreen({ onBack, onNavigateToScorecard }: ScheduleScreenProps) {
   const { user, player } = useAuth();
   const [scheduleData, setScheduleData] = useState<ScheduleData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'upcoming' | 'completed'>('upcoming');
+  const [selectedTeam, setSelectedTeam] = useState<SelectedTeam | null>(null);
 
   // Load schedule data function
   const loadScheduleData = async () => {
@@ -77,6 +86,25 @@ export default function ScheduleScreen({ onBack, onNavigateToScorecard }: Schedu
       minute: '2-digit',
       hour12: true
     });
+  };
+
+  // Handle team matches navigation
+  const handleViewTeamMatches = (match: any) => {
+    // Extract team information from match data
+    const teamId = match.team_id || match.home_team_id || match.away_team_id;
+    const teamName = match.team_name || match.opponent_team_name || 'Team';
+    
+    if (teamId && teamName) {
+      setSelectedTeam({
+        team_id: teamId,
+        team_name: teamName
+      });
+    }
+  };
+
+  // Handle back from team matches
+  const handleBackFromTeamMatches = () => {
+    setSelectedTeam(null);
   };
 
   // Render match card
@@ -160,19 +188,42 @@ export default function ScheduleScreen({ onBack, onNavigateToScorecard }: Schedu
         </View>
       )}
 
-      {/* Action Button */}
-      {onNavigateToScorecard && (
+      {/* Action Buttons */}
+      <View style={styles.actionButtonsContainer}>
+        {/* Team Matches Button */}
         <TouchableOpacity 
-          style={[styles.actionButton, isUpcoming ? styles.primaryButton : styles.secondaryButton]}
-          onPress={() => onNavigateToScorecard(match.match_id || match.id)}
+          style={[styles.actionButton, styles.teamMatchesButton]}
+          onPress={() => handleViewTeamMatches(match)}
         >
-          <Text style={[styles.actionButtonText, isUpcoming ? styles.primaryButtonText : styles.secondaryButtonText]}>
-            {isUpcoming ? 'Enter Scores' : 'View Scorecard'}
-          </Text>
+          <Text style={styles.teamMatchesButtonText}>📊 Team Matches</Text>
         </TouchableOpacity>
-      )}
+        
+        {/* Scorecard Button */}
+        {onNavigateToScorecard && (
+          <TouchableOpacity 
+            style={[styles.actionButton, isUpcoming ? styles.primaryButton : styles.secondaryButton]}
+            onPress={() => onNavigateToScorecard(match.match_id || match.id)}
+          >
+            <Text style={[styles.actionButtonText, isUpcoming ? styles.primaryButtonText : styles.secondaryButtonText]}>
+              {isUpcoming ? 'Enter Scores' : 'View Scorecard'}
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
     </View>
   );
+
+  // Show TeamMatchesScreen if a team is selected
+  if (selectedTeam) {
+    return (
+      <TeamMatchesScreen 
+        teamId={selectedTeam.team_id}
+        teamName={selectedTeam.team_name}
+        onBack={handleBackFromTeamMatches}
+        onNavigateToScorecard={onNavigateToScorecard}
+      />
+    );
+  }
 
   if (loading) {
     return (
@@ -186,7 +237,7 @@ export default function ScheduleScreen({ onBack, onNavigateToScorecard }: Schedu
           <Text style={styles.title}>Schedule</Text>
         </View>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#356935" />
+          <ActivityIndicator size="large" color={theme.Colors.primary} />
           <Text style={styles.loadingText}>Loading schedule...</Text>
         </View>
       </View>
@@ -288,32 +339,32 @@ export default function ScheduleScreen({ onBack, onNavigateToScorecard }: Schedu
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f8f5',
+    backgroundColor: theme.Colors.background,
   },
   scrollContent: {
-    padding: 16,
+    padding: theme.Spacing.base,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: theme.Spacing.lg,
   },
   backButton: {
-    marginRight: 16,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 6,
-    backgroundColor: '#e8f5e8',
+    marginRight: theme.Spacing.base,
+    paddingVertical: theme.Spacing.sm,
+    paddingHorizontal: theme.Spacing.base,
+    borderRadius: theme.BorderRadius.sm,
+    backgroundColor: theme.Colors.primaryLight,
   },
   backButtonText: {
-    color: '#356935',
-    fontSize: 16,
-    fontWeight: '600',
+    color: theme.Colors.primary,
+    fontSize: theme.Typography.fontSize.base,
+    fontWeight: theme.Typography.fontWeight.semibold,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#356935',
+    fontSize: theme.Typography.fontSize.xl,
+    fontWeight: theme.Typography.fontWeight.bold,
+    color: theme.Colors.primary,
     flex: 1,
   },
   loadingContainer: {
@@ -322,117 +373,109 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#666',
+    marginTop: theme.Spacing.base,
+    fontSize: theme.Typography.fontSize.base,
+    color: theme.Colors.textSecondary,
   },
   tabContainer: {
     flexDirection: 'row',
-    backgroundColor: 'white',
-    borderRadius: 12,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
+    backgroundColor: theme.Colors.cardBackground,
+    borderRadius: theme.BorderRadius.base,
+    marginBottom: theme.Spacing.base,
+    ...theme.Shadows.base,
   },
   tab: {
     flex: 1,
-    paddingVertical: 16,
-    paddingHorizontal: 20,
+    paddingVertical: theme.Spacing.base,
+    paddingHorizontal: theme.Spacing.lg,
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: theme.BorderRadius.base,
   },
   activeTab: {
-    backgroundColor: '#356935',
+    backgroundColor: theme.Colors.primary,
   },
   tabText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#666',
+    fontSize: theme.Typography.fontSize.base,
+    fontWeight: theme.Typography.fontWeight.semibold,
+    color: theme.Colors.textSecondary,
   },
   activeTabText: {
-    color: 'white',
+    color: theme.Colors.textOnPrimary,
   },
   matchCard: {
-    backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
+    backgroundColor: theme.Colors.cardBackground,
+    borderRadius: theme.BorderRadius.base,
+    padding: theme.Spacing.base,
+    marginBottom: theme.Spacing.sm,
+    ...theme.Shadows.base,
   },
   matchHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 12,
+    marginBottom: theme.Spacing.sm,
   },
   matchDateContainer: {
     flex: 1,
   },
   matchDate: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#333',
+    fontSize: theme.Typography.fontSize.base,
+    fontWeight: theme.Typography.fontWeight.bold,
+    color: theme.Colors.textPrimary,
   },
   matchTime: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: theme.Typography.fontSize.sm,
+    color: theme.Colors.textSecondary,
     marginTop: 2,
   },
   statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
+    paddingHorizontal: theme.Spacing.sm,
+    paddingVertical: theme.Spacing.xs,
+    borderRadius: theme.BorderRadius.xs,
   },
   upcomingBadge: {
-    backgroundColor: '#e3f2fd',
+    backgroundColor: theme.Colors.info,
   },
   completedBadge: {
-    backgroundColor: '#e8f5e8',
+    backgroundColor: theme.Colors.primaryLight,
   },
   statusBadgeText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#356935',
+    fontSize: theme.Typography.fontSize.xs,
+    fontWeight: theme.Typography.fontWeight.bold,
+    color: theme.Colors.primary,
   },
   matchDetails: {
-    marginBottom: 12,
+    marginBottom: theme.Spacing.sm,
   },
   opponentText: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 4,
+    fontSize: theme.Typography.fontSize.lg,
+    fontWeight: theme.Typography.fontWeight.bold,
+    color: theme.Colors.textPrimary,
+    marginBottom: theme.Spacing.xs,
   },
   locationText: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: theme.Typography.fontSize.sm,
+    color: theme.Colors.textSecondary,
     marginBottom: 2,
   },
   courseText: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: theme.Typography.fontSize.sm,
+    color: theme.Colors.textSecondary,
   },
   scoreContainer: {
-    marginBottom: 12,
-    paddingTop: 12,
+    marginBottom: theme.Spacing.sm,
+    paddingTop: theme.Spacing.sm,
     borderTopWidth: 1,
-    borderTopColor: '#f0f0f0',
+    borderTopColor: theme.Colors.border,
   },
   playerScoreSection: {
-    marginBottom: 12,
+    marginBottom: theme.Spacing.sm,
   },
   scoreHeaderText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 8,
+    fontSize: theme.Typography.fontSize.sm,
+    fontWeight: theme.Typography.fontWeight.semibold,
+    color: theme.Colors.textPrimary,
+    marginBottom: theme.Spacing.sm,
     textAlign: 'center',
   },
   scoreRow: {
@@ -443,171 +486,180 @@ const styles = StyleSheet.create({
   playerScoreBox: {
     flex: 1,
     alignItems: 'center',
-    backgroundColor: '#e8f5e8',
-    padding: 8,
-    borderRadius: 6,
+    backgroundColor: theme.Colors.primaryLight,
+    padding: theme.Spacing.sm,
+    borderRadius: theme.BorderRadius.sm,
   },
   opponentScoreBox: {
     flex: 1,
     alignItems: 'center',
-    backgroundColor: '#ffebee',
-    padding: 8,
-    borderRadius: 6,
+    backgroundColor: theme.Colors.error,
+    padding: theme.Spacing.sm,
+    borderRadius: theme.BorderRadius.sm,
   },
   playerLabel: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#356935',
-    marginBottom: 4,
+    fontSize: theme.Typography.fontSize.xs,
+    fontWeight: theme.Typography.fontWeight.bold,
+    color: theme.Colors.primary,
+    marginBottom: theme.Spacing.xs,
   },
   opponentLabel: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#c62828',
-    marginBottom: 4,
+    fontSize: theme.Typography.fontSize.xs,
+    fontWeight: theme.Typography.fontWeight.bold,
+    color: theme.Colors.error,
+    marginBottom: theme.Spacing.xs,
   },
   scoreValue: {
-    fontSize: 11,
-    color: '#333',
+    fontSize: theme.Typography.fontSize.xs,
+    color: theme.Colors.textPrimary,
   },
   vsText: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#666',
-    marginHorizontal: 12,
+    fontSize: theme.Typography.fontSize.sm,
+    fontWeight: theme.Typography.fontWeight.bold,
+    color: theme.Colors.textSecondary,
+    marginHorizontal: theme.Spacing.sm,
   },
   pointsSection: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 8,
+    paddingTop: theme.Spacing.sm,
     borderTopWidth: 1,
-    borderTopColor: '#f0f0f0',
+    borderTopColor: theme.Colors.border,
   },
   pointsText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
+    fontSize: theme.Typography.fontSize.base,
+    fontWeight: theme.Typography.fontWeight.semibold,
+    color: theme.Colors.textPrimary,
   },
   resultText: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
+    fontSize: theme.Typography.fontSize.sm,
+    fontWeight: theme.Typography.fontWeight.bold,
+    paddingHorizontal: theme.Spacing.sm,
+    paddingVertical: theme.Spacing.xs,
+    borderRadius: theme.BorderRadius.xs,
   },
   winText: {
-    backgroundColor: '#e8f5e8',
-    color: '#356935',
+    backgroundColor: theme.Colors.primaryLight,
+    color: theme.Colors.primary,
   },
   lossText: {
-    backgroundColor: '#ffebee',
-    color: '#c62828',
+    backgroundColor: theme.Colors.error,
+    color: theme.Colors.error,
   },
   tieText: {
-    backgroundColor: '#fff3e0',
-    color: '#f57c00',
+    backgroundColor: theme.Colors.warning,
+    color: theme.Colors.warning,
+  },
+  actionButtonsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: theme.Spacing.base,
+    gap: theme.Spacing.sm,
   },
   actionButton: {
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 8,
-    marginTop: 8,
+    flex: 1,
+    paddingVertical: theme.Spacing.sm,
+    paddingHorizontal: theme.Spacing.base,
+    borderRadius: theme.BorderRadius.base,
+    alignItems: 'center',
+  },
+  teamMatchesButton: {
+    backgroundColor: theme.Colors.info + '20',
+    borderWidth: 1,
+    borderColor: theme.Colors.info,
+  },
+  teamMatchesButtonText: {
+    color: theme.Colors.info,
+    fontSize: theme.Typography.fontSize.sm,
+    fontWeight: theme.Typography.fontWeight.semibold,
   },
   primaryButton: {
-    backgroundColor: '#356935',
+    backgroundColor: theme.Colors.primary,
   },
   secondaryButton: {
-    borderColor: '#356935',
+    borderColor: theme.Colors.primary,
     borderWidth: 1,
   },
   actionButtonText: {
     textAlign: 'center',
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: theme.Typography.fontSize.base,
+    fontWeight: theme.Typography.fontWeight.semibold,
   },
   primaryButtonText: {
-    color: 'white',
+    color: theme.Colors.textOnPrimary,
   },
   secondaryButtonText: {
-    color: '#356935',
+    color: theme.Colors.primary,
   },
   emptyCard: {
-    backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 32,
+    backgroundColor: theme.Colors.cardBackground,
+    borderRadius: theme.BorderRadius.base,
+    padding: theme.Spacing.xl,
     alignItems: 'center',
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
+    marginBottom: theme.Spacing.base,
+    ...theme.Shadows.base,
   },
   emptyIcon: {
     fontSize: 48,
-    marginBottom: 16,
+    marginBottom: theme.Spacing.base,
   },
   emptyTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 8,
+    fontSize: theme.Typography.fontSize.lg,
+    fontWeight: theme.Typography.fontWeight.bold,
+    color: theme.Colors.textPrimary,
+    marginBottom: theme.Spacing.sm,
   },
   emptyText: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: theme.Typography.fontSize.sm,
+    color: theme.Colors.textSecondary,
     textAlign: 'center',
     lineHeight: 20,
   },
   card: {
-    backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
+    backgroundColor: theme.Colors.cardBackground,
+    borderRadius: theme.BorderRadius.base,
+    padding: theme.Spacing.base,
+    marginBottom: theme.Spacing.base,
+    ...theme.Shadows.base,
   },
   refreshButton: {
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 8,
-    borderColor: '#356935',
+    paddingVertical: theme.Spacing.sm,
+    paddingHorizontal: theme.Spacing.lg,
+    borderRadius: theme.BorderRadius.sm,
+    borderColor: theme.Colors.primary,
     borderWidth: 1,
   },
   refreshButtonText: {
-    color: '#356935',
+    color: theme.Colors.primary,
     textAlign: 'center',
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: theme.Typography.fontSize.base,
+    fontWeight: theme.Typography.fontWeight.semibold,
   },
   errorCard: {
-    backgroundColor: '#ffebee',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
+    backgroundColor: theme.Colors.error,
+    borderRadius: theme.BorderRadius.base,
+    padding: theme.Spacing.base,
+    marginBottom: theme.Spacing.base,
     borderLeftWidth: 4,
-    borderLeftColor: '#f44336',
+    borderLeftColor: theme.Colors.error,
   },
   errorText: {
-    color: '#c62828',
-    marginBottom: 12,
-    fontSize: 14,
+    color: theme.Colors.error,
+      marginBottom: theme.Spacing.sm,
+    fontSize: theme.Typography.fontSize.sm,
   },
   retryButton: {
-    borderColor: '#f44336',
+    borderColor: theme.Colors.error,
     borderWidth: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 6,
+    paddingVertical: theme.Spacing.sm,
+    paddingHorizontal: theme.Spacing.base,
+    borderRadius: theme.BorderRadius.sm,
     alignSelf: 'flex-start',
   },
   retryButtonText: {
-    color: '#f44336',
-    fontSize: 14,
-    fontWeight: '600',
+    color: theme.Colors.error,
+    fontSize: theme.Typography.fontSize.sm,
+    fontWeight: theme.Typography.fontWeight.semibold,
   },
 });

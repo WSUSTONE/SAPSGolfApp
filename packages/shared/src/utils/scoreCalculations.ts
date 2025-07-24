@@ -133,18 +133,21 @@ export function getAllocatedDifferentialStrokes(
 /**
  * Determines which 18-hole stroke indexes on the current nine holes are entitled to a stroke
  * for a player in a differential handicap match.
- *
+ * 
  * @param playerNineHoleHandicap The player's 9-hole handicap.
  * @param opponentNineHoleHandicap The opponent's 9-hole handicap.
- * @param SIsForCurrentNineAn Array of the 18-hole stroke indexes for the 9 holes currently being played.
+ * @param SIsForCurrentNine An array of the 18-hole stroke indexes for the 9 holes currently being played.
  *                          These should be the actual SI values (e.g., 1 through 18).
+ * @param ninePlayed Optional parameter to specify which nine is being played ('front' or 'back'). 
+ *                   If not provided, will attempt to determine from stroke indexes.
  * @returns An array of the 18-hole stroke indexes (from SIsForCurrentNine) on which the player is entitled to a stroke.
  *          Returns an empty array if the player receives no strokes.
  */
 export const getDifferentialStrokeIndexesForNine = (
   playerNineHoleHandicap: number,
   opponentNineHoleHandicap: number,
-  SIsForCurrentNine: number[]
+  SIsForCurrentNine: number[],
+  ninePlayed?: 'front' | 'back'
 ): number[] => {
   if (typeof playerNineHoleHandicap !== 'number' || typeof opponentNineHoleHandicap !== 'number' || !Array.isArray(SIsForCurrentNine)) {
     console.warn('Invalid input to getDifferentialStrokeIndexesForNine. Defaulting to no strokes.');
@@ -166,11 +169,21 @@ export const getDifferentialStrokeIndexesForNine = (
     strokeIndexToHole.set(strokeIndex, index + 1); // hole numbers are 1-based
   });
 
-  // Determine if this is front 9 or back 9 based on stroke indexes
-  // Front 9 typically has odd SIs (1,3,5,7,9) prioritized
-  // Back 9 typically has even SIs (2,4,6,8) prioritized
-  const hasLowOddSIs = SIsForCurrentNine.some(si => si <= 9 && si % 2 === 1);
-  const isFrontNine = hasLowOddSIs;
+  // Determine if this is front 9 or back 9
+  let isFrontNine: boolean;
+  if (ninePlayed) {
+    // Use the explicit parameter if provided
+    isFrontNine = ninePlayed === 'front';
+    console.log(`Nine played explicitly specified: ${ninePlayed}`);
+  } else {
+    // Fallback: Try to determine from the pattern of stroke indexes
+    // This is less reliable but maintains backward compatibility
+    // Front 9 typically has more low odd SIs, back 9 has more low even SIs
+    const lowOddCount = SIsForCurrentNine.filter(si => si <= 9 && si % 2 === 1).length;
+    const lowEvenCount = SIsForCurrentNine.filter(si => si <= 9 && si % 2 === 0).length;
+    isFrontNine = lowOddCount > lowEvenCount;
+    console.log(`Auto-detecting nine: lowOddCount=${lowOddCount}, lowEvenCount=${lowEvenCount}, determined=${isFrontNine ? 'front' : 'back'}`);
+  }
   
   // Create stroke allocation order based on golf handicap rules
   let strokeOrder: number[];
@@ -228,7 +241,8 @@ export const getDifferentialStrokeIndexesForNine = (
 export const getStrokeCountsPerHole = (
   playerNineHoleHandicap: number,
   opponentNineHoleHandicap: number,
-  SIsForCurrentNine: number[]
+  SIsForCurrentNine: number[],
+  ninePlayed?: 'front' | 'back'
 ): Map<number, number> => {
   if (typeof playerNineHoleHandicap !== 'number' || typeof opponentNineHoleHandicap !== 'number' || !Array.isArray(SIsForCurrentNine)) {
     console.warn('Invalid input to getStrokeCountsPerHole. Defaulting to no strokes.');
@@ -256,9 +270,21 @@ export const getStrokeCountsPerHole = (
     strokeCounts.set(holeNum, 0);
   }
 
-  // Determine if this is front 9 or back 9 based on stroke indexes
-  const hasLowOddSIs = SIsForCurrentNine.some(si => si <= 9 && si % 2 === 1);
-  const isFrontNine = hasLowOddSIs;
+  // Determine if this is front 9 or back 9
+  let isFrontNine: boolean;
+  if (ninePlayed) {
+    // Use the explicit parameter if provided
+    isFrontNine = ninePlayed === 'front';
+    console.log(`Nine played explicitly specified: ${ninePlayed}`);
+  } else {
+    // Fallback: Try to determine from the pattern of stroke indexes
+    // This is less reliable but maintains backward compatibility
+    // Front 9 typically has more low odd SIs, back 9 has more low even SIs
+    const lowOddCount = SIsForCurrentNine.filter(si => si <= 9 && si % 2 === 1).length;
+    const lowEvenCount = SIsForCurrentNine.filter(si => si <= 9 && si % 2 === 0).length;
+    isFrontNine = lowOddCount > lowEvenCount;
+    console.log(`Auto-detecting nine: lowOddCount=${lowOddCount}, lowEvenCount=${lowEvenCount}, determined=${isFrontNine ? 'front' : 'back'}`);
+  }
   
   // Create stroke allocation order based on golf handicap rules
   let strokeOrder: number[];
