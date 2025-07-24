@@ -30,7 +30,7 @@ import { Tournament, ScoringTypeLabels } from '@saps-golf/shared';
 import { createSupabaseClient } from '../../../shared/src/services/supabase'; // Corrected path
 
 const Tournaments = () => {
-  const supabase = createSupabaseClient({ supabaseUrl: process.env.REACT_APP_SUPABASE_URL!, supabaseAnonKey: process.env.REACT_APP_SUPABASE_ANON_KEY! }); // Add Supabase client
+  const supabase = createSupabaseClient({ supabaseUrl: import.meta.env.VITE_SUPABASE_URL, supabaseAnonKey: import.meta.env.VITE_SUPABASE_ANON_KEY }); // Add Supabase client
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);

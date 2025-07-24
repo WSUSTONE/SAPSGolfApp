@@ -200,7 +200,7 @@ const VerticalScorecardView: React.FC<VerticalScorecardViewProps> = ({
           styles.scoreButtonText,
           strokeCount && styles.strokeHoleButtonText,
         ]}>
-          {scoreText || 'Tap to score'}
+          {scoreText || '0'}
         </Text>
 
         {/* Stroke badge - only shown when stroke count > 1 */}
