@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { View, ActivityIndicator } from 'react-native';
 import { useAuth } from '../hooks/useAuth';
-import { ActivityIndicator } from 'react-native-paper';
 
 // Auth Screens
-import LoginScreen from '../screens/auth/LoginScreen';
+import SimpleLoginScreen from '../screens/auth/SimpleLoginScreen';
 
 // Main Screens
-import DashboardScreen from '../screens/DashboardScreen';
+import ProductionDashboard from '../screens/ProductionDashboard';
+import TeamScreen from '../screens/TeamScreen';
+import ScheduleScreen from '../screens/ScheduleScreen';
+import LeaderboardScreen from '../screens/LeaderboardScreen';
+import MobileScorecardScreen from '../screens/MobileScorecardScreen';
 
 // Simple screen types
 export type AppScreen = 'dashboard' | 'team' | 'leaderboard' | 'schedule' | 'scorecard';
@@ -16,6 +19,7 @@ export type AppScreen = 'dashboard' | 'team' | 'leaderboard' | 'schedule' | 'sco
 export default function AppNavigator() {
   const { isAuthenticated, loading, initialized } = useAuth();
   const [currentScreen, setCurrentScreen] = useState<AppScreen>('dashboard');
+  const [scorecardMatchId, setScorecardMatchId] = useState<string | undefined>(undefined);
 
   // Show loading screen while initializing auth
   if (loading && !initialized) {
@@ -33,26 +37,34 @@ export default function AppNavigator() {
 
   // Show login screen if not authenticated
   if (!isAuthenticated) {
-    return <LoginScreen />;
+    return <SimpleLoginScreen />;
   }
 
   // Show main app screens
   switch (currentScreen) {
     case 'dashboard':
-      return <DashboardScreen onNavigate={setCurrentScreen} />;
+      return <ProductionDashboard onNavigate={setCurrentScreen} />;
     case 'team':
-      // TODO: Phase 2 - Add TeamScreen
-      return <DashboardScreen onNavigate={setCurrentScreen} />;
+      return <TeamScreen onBack={() => setCurrentScreen('dashboard')} />;
     case 'leaderboard':
-      // TODO: Phase 2 - Add LeaderboardScreen
-      return <DashboardScreen onNavigate={setCurrentScreen} />;
+      return <LeaderboardScreen onBack={() => setCurrentScreen('dashboard')} />;
     case 'schedule':
-      // TODO: Phase 2 - Add ScheduleScreen
-      return <DashboardScreen onNavigate={setCurrentScreen} />;
+      return <ScheduleScreen 
+        onBack={() => setCurrentScreen('dashboard')} 
+        onNavigateToScorecard={(matchId: string) => {
+          setScorecardMatchId(matchId);
+          setCurrentScreen('scorecard');
+        }}
+      />;
     case 'scorecard':
-      // TODO: Phase 3 - Add ScorecardScreen integration
-      return <DashboardScreen onNavigate={setCurrentScreen} />;
+      return <MobileScorecardScreen 
+        playerMatchId={scorecardMatchId}
+        onBack={() => {
+          setScorecardMatchId(undefined);
+          setCurrentScreen('schedule');
+        }} 
+      />;
     default:
-      return <DashboardScreen onNavigate={setCurrentScreen} />;
+      return <ProductionDashboard onNavigate={setCurrentScreen} />;
   }
 }

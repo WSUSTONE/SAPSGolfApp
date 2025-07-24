@@ -3,7 +3,7 @@
     "name": "SAPS Golf",
     "slug": "saps-golf-app",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/sapslogo.png",
     "splash": {
       "image": "./assets/sapslogo.png",
@@ -31,13 +31,25 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/sapslogo.png",
         "backgroundColor": "#ffffff"
-      }
+      },
+      "screenOrientation": "default"
     },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.wsustone.sapsgolfapp",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UISupportedInterfaceOrientations": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ],
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ]
       }
     }
   }

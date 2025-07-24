@@ -16,7 +16,8 @@ The database consists of the following main tables:
 - **seasons** - Season information
 - **teams** - Team information
 - **team_players** - Player assignments to teams
-- **player_statistics_base** - Player performance statistics
+- **player_statistics_base** - Player performance statistics (base table)
+- **player_statistics** - Player performance statistics (view)
 - **player_season_statistics** - Season-specific player statistics
 - **tees** - Tee information for courses
 - **tournaments** - Tournament information
@@ -787,6 +788,8 @@ Relationships:
 
 ### player_statistics_base
 
+Base table that stores player performance statistics. This table is populated from completed matches and serves as the source for the `player_statistics` view.
+
 | Column | Type | Nullable | Default | Description |
 |--------|------|----------|---------|-------------|
 | id | uuid | NO | gen_random_uuid() | Primary key |
@@ -797,9 +800,40 @@ Relationships:
 | average_points | numeric | YES | 0 | Average points per match |
 | average_gross_score | numeric | YES | 0 | Average gross score |
 | average_net_score | numeric | YES | 0 | Average net score |
-| Position  | integer | YES | 0 | Player position (1-6) |
+| position | integer | YES | 0 | Player position/ranking |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
+
+**Relationships:**
+- Belongs to `players` (via `player_id`)
+
+**Usage:**
+- Updated automatically from completed matches via backend pipeline
+- Source data for player leaderboards and statistics
+- Used by `player_statistics` view for read operations
+
+### player_statistics
+
+View that provides read access to player performance statistics from the `player_statistics_base` table.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | YES | | Primary key from base table |
+| player_id | uuid | YES | | Foreign key to players.id |
+| player_name | text | YES | | Player name |
+| matches_played | integer | YES | | Number of matches played |
+| total_points | numeric | YES | | Total points earned |
+| average_points | numeric | YES | | Average points per match |
+| average_gross_score | numeric | YES | | Average gross score |
+| average_net_score | numeric | YES | | Average net score |
+| position | integer | YES | | Player position/ranking |
+| created_at | timestamp with time zone | YES | | Record creation timestamp |
+| updated_at | timestamp with time zone | YES | | Record update timestamp |
+
+**Usage:**
+- Used by frontend applications for displaying player leaderboards
+- Ordered by `total_points` (descending) for rankings
+- Read-only view of player statistics data
 
 ### players
 
