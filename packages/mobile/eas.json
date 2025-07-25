@@ -28,6 +28,17 @@
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "appleId": "justonmorgan@gmail.com",
+        "appleTeamId": "P2QG4DQU2L"
+      }
+    },
+    "preview": {
+      "ios": {
+        "appleId": "justonmorgan@gmail.com",
+        "appleTeamId": "P2QG4DQU2L"
+      }
+    }
   }
 }
