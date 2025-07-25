@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
 import { useAuth } from '../hooks/useAuth';
 import { ServiceFactory } from '@saps-golf/shared';
-import { supabase } from '../services/supabase';
+import { supabaseClient } from '../services/supabaseClient';
 import theme from '../styles/theme';
 import { createCardStyle, createButtonStyle, spacing, flex, commonStyles } from '../styles/styleUtils';
 
@@ -36,7 +36,7 @@ export default function TeamScreen({ onBack }: TeamScreenProps) {
       console.log('Loading team data for user:', user.id);
       
       // Use ServiceFactory to get team data
-      const serviceFactory = ServiceFactory.create(supabase);
+      const serviceFactory = ServiceFactory.create(supabaseClient);
       const dashboardService = serviceFactory.getDashboardService();
       
       // Get team info from dashboard service
@@ -53,7 +53,7 @@ export default function TeamScreen({ onBack }: TeamScreenProps) {
           console.log('Attempting to fetch all team members for team:', dashboardData.teamInfo.team_id);
           
           // Direct query to get all team players from team_players table
-          const { data: teamPlayersData, error: teamPlayersError } = await supabase
+          const { data: teamPlayersData, error: teamPlayersError } = await supabaseClient
             .from('team_players')
             .select(`
               id,

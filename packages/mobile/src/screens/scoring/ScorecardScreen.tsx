@@ -2,13 +2,13 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { View, Text, StyleSheet, ScrollView, Dimensions, Platform, Alert, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Divider, Button, ActivityIndicator, IconButton } from 'react-native-paper';
-import { supabase } from '../../services/supabase';
+import { supabaseClient } from '../../services/supabaseClient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import ScoreHeader, { ScoreData } from '../../components/scoring/ScoreHeader';
 import ScorecardTableView from '../../components/scoring/ScorecardTableView';
 import ScorecardProfileView from '../../components/scoring/ScorecardProfileView';
 import { HoleInfo } from '../../components/scoring/HoleScoreInput';
-import { PlayerScoringData } from '../../../../shared/src/types/player';
+import { PlayerMatchExtended } from '@saps-golf/shared';
 
 export const DEFAULT_TEE_KEY = 'default_tee'; // Define a default tee key
 
@@ -212,7 +212,7 @@ function ScorecardScreen() {
   // State declarations
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [players, setPlayers] = useState<PlayerScoringData[]>([]);
+  const [players, setPlayers] = useState<PlayerMatchExtended[]>([]);
   const [holes, setHoles] = useState<Record<string, HoleInfo[]>>({});
   const [scores, setScores] = useState<ScoreData[]>([]);
   const [currentHole, setCurrentHole] = useState(1);
@@ -371,7 +371,7 @@ function ScorecardScreen() {
       
       // Submit scores for each match
       for (const [pendingMatchId, scoresForMatch] of Object.entries(scoresByMatch)) {
-        const { error } = await supabase
+        const { error } = await supabaseClient
           .from('scores')
           .upsert(scoresForMatch, { onConflict: 'match_id,player_id,hole_number' });
         if (error) throw error;
@@ -406,7 +406,7 @@ function ScorecardScreen() {
       
       if (isOnline) {
         // Save to Supabase when online
-        const { error: saveError } = await supabase
+        const { error: saveError } = await supabaseClient
           .from('scores')
           .upsert({
             match_id: matchId,
@@ -629,7 +629,7 @@ function ScorecardScreen() {
       setLoading(true);
       
       // Update the match status to 'completed'
-      const { error: matchError } = await supabase
+      const { error: matchError } = await supabaseClient
         .from('matches')
         .update({ status: 'completed' })
         .eq('id', matchId);
@@ -675,7 +675,7 @@ function ScorecardScreen() {
         }
         
         // Update player_matches record
-        const { error: playerMatchError } = await supabase
+        const { error: playerMatchError } = await supabaseClient
           .from('player_matches')
           .update({
             gross_score: grossTotal,

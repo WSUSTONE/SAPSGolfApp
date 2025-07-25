@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
 import { useAuth } from '../hooks/useAuth';
 import { ServiceFactory } from '@saps-golf/shared';
-import { supabase } from '../services/supabase';
+import { supabaseClient } from '../services/supabaseClient';
 import theme from '../styles/theme';
 import { createCardStyle, createButtonStyle, spacing, flex } from '../styles/styleUtils';
 import TeamMatchesScreen from './TeamMatchesScreen';
@@ -41,8 +41,8 @@ export default function LeaderboardScreen({ onBack, onNavigateToScorecard }: Lea
       setError(null);
       
       // Use ServiceFactory to get leaderboard data
-      const serviceFactory = ServiceFactory.create(supabase);
-      const leaderboardService = serviceFactory.getLeaderboardService();
+      const serviceFactory = ServiceFactory.create(supabaseClient);
+      const leaderboardService = await serviceFactory.getLeaderboardService();
       
       // Get both team and player standings
       // Note: Using available methods from LeaderboardService for teams, direct query for player stats
@@ -51,7 +51,7 @@ export default function LeaderboardScreen({ onBack, onNavigateToScorecard }: Lea
         // Fetch player statistics directly from player_statistics view
         (async () => {
           try {
-            const { data, error } = await supabase
+            const { data, error } = await supabaseClient
               .from('player_statistics')
               .select(`
                 id,

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
 import { useAuth } from '../hooks/useAuth';
 import { ServiceFactory } from '@saps-golf/shared';
-import { supabase } from '../services/supabase';
+import { supabaseClient } from '../services/supabaseClient';
 import theme from '../styles/theme';
 import { createButtonStyle, spacing, flex, commonStyles } from '../styles/styleUtils';
 
@@ -37,7 +37,7 @@ export default function ProductionDashboard({ onNavigate }: DashboardProps) {
       setError(null);
       
       // Use ServiceFactory to get dashboard service
-      const serviceFactory = ServiceFactory.create(supabase);
+      const serviceFactory = ServiceFactory.create(supabaseClient);
       const dashboardService = serviceFactory.getDashboardService();
       const data = await dashboardService.getPlayerDashboardData(user);
       

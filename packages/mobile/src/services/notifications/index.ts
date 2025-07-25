@@ -2,7 +2,7 @@
 // In a real app, you would use expo-notifications and expo-device packages
 
 import { Platform } from 'react-native';
-import { supabase } from '../supabase';
+import { supabaseClient } from '../supabaseClient';
 import { TeamMatch } from '@saps-golf/shared';
 // Mock function to register for push notifications
 export async function registerForPushNotifications() {
@@ -16,14 +16,14 @@ export async function registerForPushNotifications() {
   
   try {
     // Get the current user
-    const { data: { user } } = await supabase.auth.getUser();
+    const { data: { user } } = await supabaseClient.auth.getUser();
     
     if (user) {
       // Mock token
       const mockToken = `ExponentPushToken[${Math.random().toString(36).substring(2, 15)}]`;
       
       // Save token to user profile
-      await supabase
+      await supabaseClient
         .from('profiles')
         .update({ push_token: mockToken })
         .eq('id', user.id);
@@ -41,7 +41,7 @@ export async function registerForPushNotifications() {
 // Helper to fetch team info for a player (mimics getPlayerTeamInfo from shared)
 async function getPlayerTeamInfo(playerId: string) {
   try {
-    const { data: teamPlayer, error: teamPlayerError } = await supabase
+    const { data: teamPlayer, error: teamPlayerError } = await supabaseClient
       .from('team_players')
       .select('team_id, position')
       .eq('player_id', playerId)
@@ -49,7 +49,7 @@ async function getPlayerTeamInfo(playerId: string) {
     if (teamPlayerError || !teamPlayer?.team_id) {
       throw teamPlayerError || new Error('Player not on a team');
     }
-    const { data: team, error: teamError } = await supabase
+    const { data: team, error: teamError } = await supabaseClient
       .from('teams')
       .select('id, name')
       .eq('id', teamPlayer.team_id)
@@ -81,7 +81,7 @@ export async function scheduleMatchReminder(match: TeamMatch, minutesBefore = 60
   }
 
   // Fetch player matches for this team match
-  const { data: playerMatches, error } = await supabase
+  const { data: playerMatches, error } = await supabaseClient
     .from('player_matches')
     .select('player_id, opponent_id')
     .eq('match_id', match.id);
@@ -110,8 +110,8 @@ export async function scheduleMatchReminder(match: TeamMatch, minutesBefore = 60
   }
 
   const matchTime = new Date(match.date);
-  if (match.tee_time) {
-    const [hours, minutes] = match.tee_time.split(':').map(Number);
+  if (match.date) {
+    const [hours, minutes] = match.date.split(':').map(Number);
     matchTime.setHours(hours, minutes);
   }
   const notificationTime = new Date(matchTime.getTime() - minutesBefore * 60 * 1000);

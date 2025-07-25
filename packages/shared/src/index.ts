@@ -22,6 +22,8 @@ export * from './services/playerService';
 export * from './services/schedulerService';
 export * from './services/serviceFactory';
 export * from './services/supabase';
+export * from './services/supabaseConfig';
+export * from './services/supabaseFactory';
 export * from './services/teamRepository';
 export * from './services/tournamentRepository';
 export * from './services/tournamentScoreService';

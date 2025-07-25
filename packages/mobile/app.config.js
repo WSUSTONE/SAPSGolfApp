@@ -1,9 +1,5 @@
 import 'dotenv/config';
 
-// Ensure environment variables are properly exposed with EXPO_PUBLIC_ prefix
-process.env.EXPO_PUBLIC_SUPABASE_URL = process.env.SUPABASE_URL;
-process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
-
 export default {
   name: "SAPS Golf",
   slug: "saps-golf-app",
@@ -26,7 +22,10 @@ export default {
   extra: {
     eas: {
       projectId: "3ef19d9a-957f-4375-9f1c-11b2a646b0e9"
-    }
+    },
+    // Expose Supabase environment variables safely
+    EXPO_PUBLIC_SUPABASE_URL: process.env.SUPABASE_URL,
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY
   },
   updates: {
     url: "https://u.expo.dev/3ef19d9a-957f-4375-9f1c-11b2a646b0e9"

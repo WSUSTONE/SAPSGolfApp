@@ -12,7 +12,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import { supabase } from '../services/supabase';
+import { supabaseClient } from '../services/supabaseClient';
 import { ServiceFactory } from '@saps-golf/shared';
 import { useAuth } from '../hooks/useAuth';
 import theme from '../styles/theme';
@@ -213,7 +213,7 @@ const MobileScorecardScreen: React.FC<MobileScorecardScreenProps> = ({ playerMat
     updateState({ loading: true, error: null });
 
     try {
-      const serviceFactory = ServiceFactory.create(supabase);
+      const serviceFactory = ServiceFactory.create(supabaseClient);
       const matchesService = serviceFactory.getMatchesService();
       const scoreService = serviceFactory.getScoreService();
 
@@ -223,7 +223,7 @@ const MobileScorecardScreen: React.FC<MobileScorecardScreenProps> = ({ playerMat
       console.log('Querying player_matches_extended for player_match_id:', playerMatchId);
       
       // Use player_matches_extended view to get the specific player match
-      const { data: playerMatchData, error: playerMatchError } = await supabase
+      const { data: playerMatchData, error: playerMatchError } = await supabaseClient
         .from('player_matches_extended')
         .select(`
           id,
@@ -368,7 +368,7 @@ const MobileScorecardScreen: React.FC<MobileScorecardScreenProps> = ({ playerMat
     updateState({ saving: true });
 
     try {
-      const serviceFactory = ServiceFactory.create(supabase);
+      const serviceFactory = ServiceFactory.create(supabaseClient);
       const scoreService = serviceFactory.getScoreService();
 
       const result = await scoreService.updateScore({

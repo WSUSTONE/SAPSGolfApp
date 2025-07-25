@@ -1,4 +1,4 @@
-import { supabase } from '../services/supabase';
+import { supabaseClient } from '../services/supabaseClient';
 import { CourseHole, Score, NinePlayed } from '@saps-golf/shared/';
 import { useEffect, useState, useCallback } from 'react';
 import { calculateNetScore, getPlayerStrokeCountForHole, getDifferentialStrokeIndexesForNine } from '../../../shared/src/utils/scoreCalculations';
@@ -126,7 +126,7 @@ const useMatchData = ({ matchId, playerId: currentUserId, courseName: courseName
       setResolvedCourseName(finalCourseName);
 
       // 2. Fetch team names
-      const { data: teamsData, error: teamsError } = await supabase
+      const { data: teamsData, error: teamsError } = await supabaseClient
         .from('teams')
         .select('id, name')
         .in('id', [home_team_id, away_team_id]);
@@ -148,7 +148,7 @@ const useMatchData = ({ matchId, playerId: currentUserId, courseName: courseName
             tee_id?: string; // Add tee_id here
           } | null; // players can be null if join fails or player deleted
         };
-        const { data, error } = await supabase
+        const { data, error } = await supabaseClient
           .from('team_players')
           .select(`
             player_id,
@@ -441,13 +441,15 @@ const useMatchData = ({ matchId, playerId: currentUserId, courseName: courseName
     }
     console.log('[DEBUG] Records to upsert to scores_rounds:', recordsToUpsert);
 
-    const { error: upsertError } = await supabase
+    const { error: insertError } = await supabaseClient
       .from('scores_rounds') 
       .upsert(recordsToUpsert, {
         onConflict: 'match_id, player_id, hole_number, round_type', 
       });
 
-    if (upsertError) {
+    if (insertError) {
+      console.error('Error syncing scores with Supabase:', insertError);
+      throw insertError;
       console.error('Error syncing scores with Supabase:', upsertError);
       throw upsertError;
     } else {

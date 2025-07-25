@@ -1,7 +1,16 @@
 import React, { createContext, useState, useEffect, ReactNode, useCallback, useMemo } from 'react';
 import { Session, User, AuthChangeEvent } from '@supabase/supabase-js';
-import { supabaseClient } from '../services/supabaseClient';
 import { createAuthService, AuthService, AuthResult } from '@saps-golf/shared';
+
+// Lazy import of Supabase client to ensure polyfills load first
+let supabaseClient: any = null;
+const getSupabaseClient = () => {
+  if (!supabaseClient) {
+    const { supabaseClient: client } = require('../services/supabaseClient');
+    supabaseClient = client;
+  }
+  return supabaseClient;
+};
 import { signInWithEmailAndPassword } from '../../../shared/src/services/mobileAuthService';
 import { Player } from '@saps-golf/shared';
 import { savePlayerData } from '../services/offlineStorage';
@@ -74,10 +83,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [isAdmin, setIsAdmin] = useState(false);
   
   // Create the auth service instance using the shared package
-  const authService = useMemo<AuthService>(() => createAuthService(supabaseClient), []);
+  const authService = useMemo<AuthService>(() => createAuthService(getSupabaseClient()), []);
 
 // Create the service factory and player repository instance
-const serviceFactory = useMemo(() => ServiceFactory.create(supabaseClient), []);
+const serviceFactory = useMemo(() => ServiceFactory.create(getSupabaseClient()), []);
 const playerRepository = useMemo(() => serviceFactory.getPlayerRepository(), [serviceFactory]);
 
 // Fetch player data using PlayerRepository
@@ -103,7 +112,7 @@ const fetchPlayer = useCallback(async (email: string): Promise<{ player: Player 
     
     try {
       // First get player ID by email
-      const { data: playerData, error: playerError } = await supabaseClient
+      const { data: playerData, error: playerError } = await getSupabaseClient()
         .from('players')
         .select('id')
         .eq('email', email)
@@ -113,7 +122,7 @@ const fetchPlayer = useCallback(async (email: string): Promise<{ player: Player 
       
       // Try the RPC function first
       try {
-        const { data, error } = await supabaseClient
+        const { data, error } = await getSupabaseClient()
           .rpc('is_admin', { p_player_id: playerData.id });
           
         if (!error && data !== null) return !!data;
@@ -122,7 +131,7 @@ const fetchPlayer = useCallback(async (email: string): Promise<{ player: Player 
       }
       
       // Fallback to direct query
-      const { data: adminData } = await supabaseClient
+      const { data: adminData } = await getSupabaseClient()
         .from('admins')
         .select('id')
         .eq('player_id', playerData.id)
@@ -298,7 +307,7 @@ const fetchPlayer = useCallback(async (email: string): Promise<{ player: Player 
   const handleResetPassword = useCallback(async (email: string) => {
     try {
       setLoading(true);
-      const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+      const { error } = await getSupabaseClient().auth.resetPasswordForEmail(email, {
         redirectTo: undefined // Optional parameter to satisfy TS
       });
       return { error: error ? new Error(error.message) : null };

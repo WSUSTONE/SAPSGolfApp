@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
 import { useAuth } from '../hooks/useAuth';
 import { ServiceFactory } from '@saps-golf/shared';
-import { supabase } from '../services/supabase';
+import { supabaseClient } from '../services/supabaseClient';
 import theme from '../styles/theme';
 import { spacing, flex } from '../styles/styleUtils';
 
@@ -48,11 +48,11 @@ export default function TeamMatchesScreen({ teamId, teamName, onBack, onNavigate
       setError(null);
       
       // Use ServiceFactory to get team matches data
-      const serviceFactory = ServiceFactory.create(supabase);
+      const serviceFactory = ServiceFactory.create(supabaseClient);
       
       // Get all matches for the team (not just completed ones)
       // We'll query the matches table directly to get all statuses
-      const { data: allMatches, error: matchError } = await supabase
+      const { data: allMatches, error: matchError } = await supabaseClient
         .from('matches')
         .select(`
           id,
@@ -79,7 +79,7 @@ export default function TeamMatchesScreen({ teamId, teamName, onBack, onNavigate
         const opponentTeam = isHomeTeam ? match.away_team?.[0] : match.home_team?.[0];
         
         // Fetch player matches using the extended view which has all the data we need
-        const { data: playerMatches, error: playerError } = await supabase
+        const { data: playerMatches, error: playerError } = await supabaseClient
           .from('player_matches_extended')
           .select('*')
           .eq('match_id', match.id)
