@@ -204,6 +204,3 @@ web-build/
 *.orig.*
 web-build/
 
-# Expo Prebuild/CNG - Native directories
-/packages/mobile/android/
-/packages/mobile/ios/
