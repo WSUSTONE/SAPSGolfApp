@@ -1,6 +1,7 @@
 import { SupabaseClient, PostgrestError } from "@supabase/supabase-js";
 import { Database } from "../types/supabase";
-import { ServiceFactory } from "./serviceFactory";
+// Removed ServiceFactory import to break circular dependency
+// import { ServiceFactory } from "./serviceFactory";
 // Types for External Golf Course API Response
 export interface ExtApiHole {
   par: number;
@@ -89,15 +90,19 @@ export class AdminService {
   private tournamentService: TournamentService;
   private playerService: PlayerService;
 
-  constructor(supabaseClient: SupabaseClient<Database>) {
+  constructor(
+    supabaseClient: SupabaseClient<Database>,
+    tournamentService?: TournamentService
+  ) {
     this.supabase = supabaseClient;
-    const factory = new ServiceFactory(supabaseClient);
     this.scheduling = new SchedulingService(this.supabase);
     this.seasonService = new SeasonService(this.supabase);
     this.teamService = new TeamService(this.supabase);
     this.matchService = new MatchService(this.supabase);
-    this.tournamentService = new TournamentService(this.supabase, factory);
     this.playerService = new PlayerService(this.supabase);
+    
+    // Accept TournamentService as an optional parameter or create it without passing ServiceFactory
+    this.tournamentService = tournamentService || new TournamentService(this.supabase, undefined);
   }
 
   async isAdmin(player_id: string): Promise<boolean> {

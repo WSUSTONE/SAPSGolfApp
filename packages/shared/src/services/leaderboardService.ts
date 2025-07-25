@@ -6,7 +6,8 @@ import {
   LeaderboardPlayer
 } from '../types/leaderboard';
 import { TeamRepository } from './teamRepository';
-import { ServiceFactory } from './serviceFactory';
+// Removed ServiceFactory import to break circular dependency
+// import { ServiceFactory } from './serviceFactory';
 import { Season } from '../types';
 
 type Database = SupabaseDatabase;
@@ -40,10 +41,10 @@ export class LeaderboardService {
   private supabase: SupabaseClient<Database>;
   private teamRepository: TeamRepository;
 
-  constructor(supabaseClient: SupabaseClient<Database>) {
+  constructor(supabaseClient: SupabaseClient<Database>, teamRepository?: TeamRepository) {
     this.supabase = supabaseClient;
-    const factory = new ServiceFactory(supabaseClient);
-    this.teamRepository = new TeamRepository(supabaseClient, factory);
+    // Accept TeamRepository as an optional dependency instead of creating it
+    this.teamRepository = teamRepository || new TeamRepository(supabaseClient, null);
   }
 
   /**

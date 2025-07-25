@@ -1,11 +1,12 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { PlayerRepository } from './playerRepository';
 import { CourseRepository } from './courseRepository';
-import { AdminService } from './adminService';
+// Remove direct imports of AdminService and LeaderboardService to break circular dependencies
+// import { AdminService } from './adminService';
 import { AuthService, createAuthService } from './authService';
 import { DashboardService } from './dashboardService';
 import { MatchesService } from './matchesService';
-import { LeaderboardService } from './leaderboardService';
+// import { LeaderboardService } from './leaderboardService';
 import { TeamService } from './teamService';
 import { TeamRepository } from './teamRepository';
 import { ScoreService } from './scoreService';
@@ -22,8 +23,8 @@ export class ServiceFactory {
   private courseServiceInstance?: any; // Will be CourseService once implemented
   private dashboardServiceInstance?: DashboardService;
   private matchesServiceInstance?: MatchesService;
-  private leaderboardServiceInstance?: LeaderboardService;
-  private adminServiceInstance?: AdminService;
+  private leaderboardServiceInstance?: any; // Use any to avoid circular dependency
+  private adminServiceInstance?: any; // Use any to avoid circular dependency
   private authServiceInstance?: AuthService;
   private teamServiceInstance?: TeamService;
   private scoreServiceInstance?: ScoreService;
@@ -59,8 +60,9 @@ export class ServiceFactory {
   /**
    * Get the admin service instance
    */
-  getAdminService(): AdminService {
+  async getAdminService(): Promise<any> {
     if (!this.adminServiceInstance) {
+      const { AdminService } = await import('./adminService');
       this.adminServiceInstance = new AdminService(this.supabase);
     }
     return this.adminServiceInstance;
@@ -124,8 +126,9 @@ export class ServiceFactory {
   /**
    * Get the leaderboard service instance
    */
-  getLeaderboardService(): LeaderboardService {
+  async getLeaderboardService(): Promise<any> {
     if (!this.leaderboardServiceInstance) {
+      const { LeaderboardService } = await import('./leaderboardService');
       this.leaderboardServiceInstance = new LeaderboardService(this.supabase);
     }
     return this.leaderboardServiceInstance;
