@@ -15,6 +15,9 @@ export interface PlatformConfig {
  * Web uses VITE_* prefix, Mobile uses EXPO_PUBLIC_* prefix
  */
 export function getSupabaseEnvVars(platform: 'web' | 'mobile'): { url: string; anonKey: string } {
+  console.log(`🔍 [DEBUG] Getting Supabase env vars for platform: ${platform}`);
+  console.log(`🔍 [DEBUG] process.env available:`, typeof process !== 'undefined' && !!process.env);
+  
   let url: string | undefined;
   let anonKey: string | undefined;
 
@@ -24,33 +27,44 @@ export function getSupabaseEnvVars(platform: 'web' | 'mobile'): { url: string; a
     // or use process.env as fallback
     url = process.env.VITE_SUPABASE_URL;
     anonKey = process.env.VITE_SUPABASE_ANON_KEY;
+    console.log(`🔍 [DEBUG] Web env vars - URL: ${url ? '✅ Found' : '❌ Missing'}, AnonKey: ${anonKey ? '✅ Found' : '❌ Missing'}`);
   } else if (platform === 'mobile') {
-    // Mobile environment variables (Expo)
-    // Try multiple ways to access Expo env vars
+    // Mobile environment variables (Expo) - Simplified approach
+    // Only use process.env to avoid property descriptor conflicts
     if (typeof process !== 'undefined' && process.env) {
       url = process.env.EXPO_PUBLIC_SUPABASE_URL;
       anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+      console.log(`🔍 [DEBUG] Mobile process.env - URL: ${url ? '✅ Found' : '❌ Missing'}, AnonKey: ${anonKey ? '✅ Found' : '❌ Missing'}`);
+      
+      // Debug: Log all EXPO_PUBLIC_* environment variables
+      const expoEnvVars = Object.keys(process.env).filter(key => key.startsWith('EXPO_PUBLIC_'));
+      console.log(`🔍 [DEBUG] All EXPO_PUBLIC_* vars:`, expoEnvVars);
+    } else {
+      console.warn(`⚠️ [DEBUG] process.env not available in mobile environment`);
     }
     
-    // Fallback: Try accessing via Expo Constants (if available)
-    try {
-      // @ts-ignore - Expo Constants may not be available in all environments
-      const Constants = require('expo-constants').default;
-      if (Constants?.expoConfig?.extra) {
-        url = url || Constants.expoConfig.extra.EXPO_PUBLIC_SUPABASE_URL;
-        anonKey = anonKey || Constants.expoConfig.extra.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-      }
-    } catch (error) {
-      // Expo Constants not available, continue with process.env values
-    }
+    // Skip Expo Constants access to avoid property descriptor conflicts
+    console.log(`🔍 [DEBUG] Skipping Expo Constants to avoid conflicts`);
   }
 
+  // Final validation and fallback
+  console.log(`🔍 [DEBUG] Final values before fallback - URL: ${url ? '✅ Found' : '❌ Missing'}, AnonKey: ${anonKey ? '✅ Found' : '❌ Missing'}`);
+  
   // Fallback to hardcoded values if environment variables are not available
   // This ensures the app works even if env vars are not properly configured
   if (!url || !anonKey) {
-    console.warn(`Supabase environment variables not found for ${platform}, using fallback values`);
-    url = url || 'https://sqqpnlotyyootgdjzqkz.supabase.co';
-    anonKey = anonKey || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNxcXBubG90eXlvb3RnZGp6cWt6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDYyMTY3MzcsImV4cCI6MjA2MTc5MjczN30.4g4gbBqK_s4X5SwAMbhw4XAXsW5_eWFDQ7Gp7dgfshI';
+    console.warn(`⚠️ Supabase environment variables not found for ${platform}, using fallback values`);
+    console.warn(`⚠️ Missing: URL=${!url ? 'YES' : 'NO'}, AnonKey=${!anonKey ? 'YES' : 'NO'}`);
+    
+    const fallbackUrl = 'https://sqqpnlotyyootgdjzqkz.supabase.co';
+    const fallbackAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNxcXBubG90eXlvb3RnZGp6cWt6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDYyMTY3MzcsImV4cCI6MjA2MTc5MjczN30.4g4gbBqK_s4X5SwAMbhw4XAXsW5_eWFDQ7Gp7dgfshI';
+    
+    url = url || fallbackUrl;
+    anonKey = anonKey || fallbackAnonKey;
+    
+    console.log(`✅ [DEBUG] Using fallback values - URL: ${url === fallbackUrl ? 'FALLBACK' : 'ENV'}, AnonKey: ${anonKey === fallbackAnonKey ? 'FALLBACK' : 'ENV'}`);
+  } else {
+    console.log(`✅ [DEBUG] Using environment variables - both URL and AnonKey found`);
   }
 
   return { url, anonKey };

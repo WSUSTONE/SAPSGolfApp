@@ -31,18 +31,38 @@ const theme = {
 export default function App() {
   logComponentRender('App');
   
-  // Add a simple error boundary to catch rendering errors
+  // Add React 19 compatible error boundary
   React.useEffect(() => {
-    const errorHandler = (error: Error) => {
-      console.error('Global error caught:', error);
+    const errorHandler = (error: Error, isFatal?: boolean) => {
+      console.error('App-level error caught:', error);
+      console.error('Error stack:', error.stack);
+      if (isFatal) {
+        console.error('Fatal error in App component');
+      }
     };
 
-    const errorListener = ErrorUtils.getGlobalHandler();
-    ErrorUtils.setGlobalHandler(errorHandler);
+    // Set up error handling for React 19
+    if (typeof ErrorUtils !== 'undefined') {
+      const originalHandler = ErrorUtils.getGlobalHandler?.() || (() => {});
+      ErrorUtils.setGlobalHandler(errorHandler);
+      
+      return () => {
+        ErrorUtils.setGlobalHandler(originalHandler);
+      };
+    }
 
-    return () => {
-      ErrorUtils.setGlobalHandler(errorListener);
-    };
+    // React 19 error reporting
+    if (typeof global.reportError === 'function') {
+      const originalReportError = global.reportError;
+      global.reportError = (error) => {
+        errorHandler(error, false);
+        originalReportError(error);
+      };
+      
+      return () => {
+        global.reportError = originalReportError;
+      };
+    }
   }, []);
 
   return (

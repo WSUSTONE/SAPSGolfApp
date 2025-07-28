@@ -6,12 +6,28 @@ import { createAuthService, AuthService, AuthResult } from '@saps-golf/shared';
 let supabaseClient: any = null;
 const getSupabaseClient = () => {
   if (!supabaseClient) {
-    const { supabaseClient: client } = require('../services/supabaseClient');
-    supabaseClient = client;
+    console.log('🔄 [AUTH DEBUG] Lazy loading supabase client...');
+    try {
+      // Fix: Use default export from the module
+      const supabaseModule = require('../services/supabaseClient');
+      console.log('🔍 [AUTH DEBUG] Supabase module loaded:', !!supabaseModule);
+      console.log('🔍 [AUTH DEBUG] Module keys:', Object.keys(supabaseModule));
+      
+      // Try multiple ways to access the client
+      supabaseClient = supabaseModule.default || supabaseModule.supabaseClient || supabaseModule;
+      console.log('🔍 [AUTH DEBUG] Supabase client extracted:', !!supabaseClient);
+      
+      if (!supabaseClient) {
+        throw new Error('Could not extract supabase client from module');
+      }
+    } catch (error) {
+      console.error('❌ [AUTH DEBUG] Error loading supabase client:', error);
+      throw error;
+    }
   }
   return supabaseClient;
 };
-import { signInWithEmailAndPassword } from '../../../shared/src/services/mobileAuthService';
+// Removed problematic import - using authService instead
 import { Player } from '@saps-golf/shared';
 import { savePlayerData } from '../services/offlineStorage';
 import { registerForPushNotifications } from '../services/notifications';
@@ -239,7 +255,9 @@ const fetchPlayer = useCallback(async (email: string): Promise<{ player: Player 
   const handleSignIn = useCallback(async (email: string, password: string) => {
     try {
       setLoading(true);
-      const { user, session, error } = await signInWithEmailAndPassword(email, password);
+      const authService = createAuthService(getSupabaseClient());
+      const result = await authService.signIn(email, password);
+      const { user, session, error } = { user: result.data?.user || null, session: result.data?.session || null, error: result.error };
       if (error) {
         return { error };
       }

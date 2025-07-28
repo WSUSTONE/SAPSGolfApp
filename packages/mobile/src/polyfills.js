@@ -1,79 +1,124 @@
 /**
- * Essential polyfills for Supabase to work in React Native
- * 
- * This file needs to be imported before any Supabase-related code
+ * Minimal essential polyfills for React Native + Supabase
+ * Enhanced with property descriptor safety measures
  */
 
-// The most critical polyfill for Supabase auth
+// Safe property setter to avoid descriptor conflicts
+function safeSetProperty(obj, prop, value) {
+  try {
+    // Check if property already exists and is the same
+    if (obj[prop] === value) {
+      return true;
+    }
+    
+    // Try to set the property safely
+    if (!(prop in obj)) {
+      obj[prop] = value;
+      return true;
+    }
+    
+    // Property exists, check if it's writable
+    const descriptor = Object.getOwnPropertyDescriptor(obj, prop);
+    if (descriptor && descriptor.writable !== false) {
+      obj[prop] = value;
+      return true;
+    }
+    
+    return false;
+  } catch (error) {
+    return false;
+  }
+}
+
+// Hermes-compatible polyfills with safe property handling
+// Avoid property descriptor conflicts by checking writability first
+
+function safeDefineProperty(obj, prop, descriptor) {
+  try {
+    const existing = Object.getOwnPropertyDescriptor(obj, prop);
+    if (existing && !existing.configurable) {
+      console.warn(`[POLYFILLS] Skipping ${prop} - property not configurable`);
+      return false;
+    }
+    Object.defineProperty(obj, prop, descriptor);
+    return true;
+  } catch (e) {
+    console.warn(`[POLYFILLS] Failed to define ${prop}:`, e.message);
+    return false;
+  }
+}
+
+function safeAssign(obj, prop, value) {
+  try {
+    const existing = Object.getOwnPropertyDescriptor(obj, prop);
+    if (existing && !existing.writable && !existing.set) {
+      console.warn(`[POLYFILLS] Skipping ${prop} - property not writable`);
+      return false;
+    }
+    obj[prop] = value;
+    return true;
+  } catch (e) {
+    console.warn(`[POLYFILLS] Failed to assign ${prop}:`, e.message);
+    return false;
+  }
+}
+
+// Only the most critical polyfill for crypto
 import 'react-native-get-random-values';
 
-// We don't want to override fetch - that was causing an infinite loop
-// Just ensure global variables are correctly set up
-if (typeof global.fetch !== 'function') {
-  console.warn('fetch is not defined - this is unexpected');
-}
-
-// Make sure global is defined
+// Essential global setup with safety
 if (typeof global.self === 'undefined') {
-  global.self = global;
+  safeSetProperty(global, 'self', global);
 }
 
-// Base64 handling
-import { decode, encode } from 'base-64';
-if (!global.btoa) {
-  global.btoa = encode;
-}
-if (!global.atob) {
-  global.atob = decode;
-}
-
-// Text encoder polyfills (needed for encoding)
-if (typeof TextEncoder === 'undefined') {
-  global.TextEncoder = function TextEncoder() {};
-  global.TextEncoder.prototype.encode = function encode(str) {
-    const encoded = unescape(encodeURIComponent(str));
-    const length = encoded.length;
-    const bytes = new Uint8Array(length);
-    for (let i = 0; i < length; i++) {
-      bytes[i] = encoded.charCodeAt(i);
-    }
-    return bytes;
-  };
-}
-
-if (typeof TextDecoder === 'undefined') {
-  global.TextDecoder = function TextDecoder() {};
-  global.TextDecoder.prototype.decode = function decode(bytes) {
-    let str = '';
-    const length = bytes.length || bytes.byteLength;
-    const array = bytes.buffer ? new Uint8Array(bytes.buffer) : bytes;
-    for (let i = 0; i < length; i++) {
-      str += String.fromCharCode(array[i]);
-    }
-    return decodeURIComponent(escape(str));
-  };
-}
-
-// URL polyfill
-import 'react-native-url-polyfill/auto';
-
-// WebSocket polyfill if needed
-if (!global.WebSocket) {
-  try {
-    global.WebSocket = require('react-native-websocket').default;
-  } catch (e) {
-    console.warn('WebSocket polyfill not installed');
+// Global object polyfill - Hermes-safe approach
+if (typeof global === 'undefined') {
+  if (typeof globalThis !== 'undefined') {
+    safeDefineProperty(globalThis, 'global', {
+      value: globalThis,
+      writable: false,
+      enumerable: false,
+      configurable: true
+    });
   }
 }
 
-// XMLHttpRequest is used as fallback for fetch
-if (!global.XMLHttpRequest) {
+// Base64 - only if missing, with safety
+if (!global.btoa || !global.atob) {
   try {
-    global.XMLHttpRequest = require('xmlhttprequest').XMLHttpRequest;
+    const { decode, encode } = require('base-64');
+    if (!global.btoa) safeSetProperty(global, 'btoa', encode);
+    if (!global.atob) safeSetProperty(global, 'atob', decode);
   } catch (e) {
-    console.warn('XMLHttpRequest polyfill not installed');
+    console.warn('Base64 polyfill failed:', e.message);
   }
 }
 
-console.log('Supabase polyfills loaded successfully');
+// Buffer polyfill - essential for crypto operations
+if (typeof global !== 'undefined' && typeof global.Buffer === 'undefined') {
+  try {
+    const Buffer = require('buffer').Buffer;
+    safeAssign(global, 'Buffer', Buffer);
+  } catch (e) {
+    console.warn('[POLYFILLS] Buffer polyfill failed:', e.message);
+  }
+}
 
+// Process polyfill - essential for environment variables
+if (typeof global !== 'undefined' && typeof global.process === 'undefined') {
+  try {
+    const process = require('process');
+    safeAssign(global, 'process', process);
+  } catch (e) {
+    console.warn('[POLYFILLS] Process polyfill failed:', e.message);
+  }
+}
+
+// URL polyfill - essential for Supabase
+try {
+  require('react-native-url-polyfill/auto');
+} catch (e) {
+  console.warn('URL polyfill failed:', e.message);
+}
+
+console.log('✅ [POLYFILLS] Hermes-compatible polyfills loaded successfully');

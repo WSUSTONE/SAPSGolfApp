@@ -14,6 +14,7 @@ export * from './services/testDataManagementService';
 export * from './services/adminService';
 export type { TeamPlayerInput } from './services/admin/teams';
 export * from './services/authService';
+export * from './services/mobileAuthService';
 export * from './services/courseRepository';
 export * from './services/dashboardService';
 export * from './services/leaderboardService';

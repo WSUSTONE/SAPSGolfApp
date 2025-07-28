@@ -112,7 +112,7 @@ const useMatchData = ({ matchId, playerId: currentUserId, courseName: courseName
 
     try {
       // 1. Fetch core match details from 'matches' table
-      const { data: matchDetailsData, error: matchDetailsError } = await supabase
+      const { data: matchDetailsData, error: matchDetailsError } = await supabaseClient
         .from('matches')
         .select('id, home_team_id, away_team_id, course, week_number') 
         .eq('id', matchId)
