@@ -20,6 +20,14 @@ export default defineConfig({
         replacement: path.resolve(__dirname, 'src/mocks/async-storage.ts'),
       },
       {
+        find: 'react-native',
+        replacement: path.resolve(__dirname, 'src/mocks/react-native.ts'),
+      },
+      {
+        find: 'expo-random',
+        replacement: path.resolve(__dirname, 'src/mocks/expo-random.ts'),
+      },
+      {
         find: /^~(.+)/,
         replacement: path.join(process.cwd(), 'node_modules/$1'),
       },
@@ -67,7 +75,11 @@ export default defineConfig({
     commonjsOptions: {
       transformMixedEsModules: true,
       include: [/node_modules/],
-      exclude: []
+      exclude: [
+        /react-native/,
+        /expo-random/,
+        /@react-native-async-storage/
+      ]
     },
     rollupOptions: {
       onwarn(warning, warn) {
