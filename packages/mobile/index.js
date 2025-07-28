@@ -51,46 +51,56 @@ LogBox.ignoreLogs([
   'ViewPropTypes will be removed',
 ]);
 
-// Use MinimalApp to isolate crash from main App dependencies
+// Switch back to main App component to test the fix
 let App;
 try {
-  console.log('🧪 [ISOLATION DEBUG] Importing MinimalApp for crash isolation...');
+  console.log('🚀 [APP DEBUG] Importing main App component...');
   
-  const MinimalAppModule = require('./src/MinimalApp');
+  const AppModule = require('./src/App');
   
   // Handle different export patterns
-  if (MinimalAppModule && MinimalAppModule.default) {
-    App = MinimalAppModule.default;
-  } else if (MinimalAppModule && typeof MinimalAppModule === 'function') {
-    App = MinimalAppModule;
+  if (AppModule && AppModule.default) {
+    App = AppModule.default;
+  } else if (AppModule && typeof AppModule === 'function') {
+    App = AppModule;
   } else {
-    console.error('❌ [ISOLATION DEBUG] MinimalApp module structure:', Object.keys(MinimalAppModule || {}));
-    throw new Error('Could not find MinimalApp component in module exports');
+    console.error('❌ [APP DEBUG] App module structure:', Object.keys(AppModule || {}));
+    throw new Error('Could not find App component in module exports');
   }
   
-  console.log('✅ [ISOLATION DEBUG] MinimalApp component imported successfully:', !!App);
-  console.log('🔍 [ISOLATION DEBUG] MinimalApp component type:', typeof App);
+  console.log('✅ [APP DEBUG] Main App component imported successfully:', !!App);
+  console.log('🔍 [APP DEBUG] Main App component type:', typeof App);
 } catch (error) {
-  console.error('❌ [ISOLATION DEBUG] Error importing MinimalApp component:', error);
-  console.error('❌ [ISOLATION DEBUG] MinimalApp import error stack:', error.stack);
+  console.error('❌ [APP DEBUG] Error importing main App component:', error);
+  console.error('❌ [APP DEBUG] App import error stack:', error.stack);
   
-  // Create a basic fallback App component
-  const React = require('react');
-  const { View, Text } = require('react-native');
-  
-  App = () => React.createElement(View, 
-    { style: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 } },
-    React.createElement(Text, 
-      { style: { fontSize: 16, textAlign: 'center', color: 'red' } },
-      'MinimalApp failed to load. Check console for details.'
-    ),
-    React.createElement(Text, 
-      { style: { fontSize: 14, textAlign: 'center', marginTop: 10 } },
-      error.message
-    )
-  );
-  
-  console.log('🔄 [ISOLATION DEBUG] Using basic fallback App component');
+  // Fallback to MinimalApp if main App fails
+  try {
+    console.log('🔄 [APP DEBUG] Falling back to MinimalApp...');
+    const MinimalAppModule = require('./src/MinimalApp');
+    App = MinimalAppModule.default || MinimalAppModule;
+    console.log('✅ [APP DEBUG] MinimalApp fallback loaded successfully');
+  } catch (fallbackError) {
+    console.error('❌ [APP DEBUG] MinimalApp fallback also failed:', fallbackError);
+    
+    // Create a basic fallback App component
+    const React = require('react');
+    const { View, Text } = require('react-native');
+    
+    App = () => React.createElement(View, 
+      { style: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 } },
+      React.createElement(Text, 
+        { style: { fontSize: 16, textAlign: 'center', color: 'red' } },
+        'App failed to load. Check console for details.'
+      ),
+      React.createElement(Text, 
+        { style: { fontSize: 14, textAlign: 'center', marginTop: 10 } },
+        error.message
+      )
+    );
+    
+    console.log('🔄 [APP DEBUG] Using basic fallback App component');
+  }
 }
 
 // Register the app component
