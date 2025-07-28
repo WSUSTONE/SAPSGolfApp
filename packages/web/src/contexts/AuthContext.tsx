@@ -1,7 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
 import { Session, User, AuthChangeEvent } from '@supabase/supabase-js';
 import { Player, AuthResult } from '@saps-golf/shared';
-import { useServiceFactory } from '../hooks/useServiceFactory';
+import { useServiceFactory } from '../contexts/ServiceContext';
+import { useSupabase } from '../contexts/SupabaseContext';
+import { AdminService } from '@saps-golf/shared/services/adminService';
 
 interface AuthContextType {
   user: User | null;
@@ -22,7 +24,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const serviceFactory = useServiceFactory();
   const authService = useMemo(() => serviceFactory.getAuthService(), [serviceFactory]);
   const playerRepository = useMemo(() => serviceFactory.getPlayerRepository(), [serviceFactory]);
-  const adminService = useMemo(() => serviceFactory.getAdminService(), [serviceFactory]);
+  // Use direct AdminService instantiation (working pattern) - ServiceFactory circular dependency to be fixed separately
+  const supabase = useSupabase();
+  const adminService = useMemo(() => new AdminService(supabase), [supabase]);
 
   const [user, setUser] = useState<User | null>(null);
   const [player, setPlayer] = useState<Player | null>(null);
@@ -37,12 +41,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setSession(newSession);
 
       if (currentUser) {
-        const [currentPlayer, adminStatus] = await Promise.all([
-          playerRepository.getPlayerById(currentUser.id),
-          adminService.isAdmin(currentUser.id),
-        ]);
+        const currentPlayer = await playerRepository.getPlayerById(currentUser.id);
         setPlayer(currentPlayer);
-        setIsAdmin(adminStatus);
+        
+        // Check admin status using direct AdminService instance (working pattern)
+        try {
+          const adminStatus = await adminService.isAdmin(currentUser.id);
+          console.log('AuthContext admin check result:', { userId: currentUser.id, isAdmin: adminStatus });
+          setIsAdmin(adminStatus);
+        } catch (error) {
+          console.warn('Failed to check admin status in AuthContext:', error);
+          setIsAdmin(false);
+        }
       } else {
         setPlayer(null);
         setIsAdmin(false);

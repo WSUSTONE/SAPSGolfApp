@@ -108,180 +108,63 @@ export class LeaderboardService {
 
   /**
    * Get the complete player leaderboard with detailed statistics
-   * Uses player_matches_extended to calculate real match statistics
+   * Uses the new player_season_statistics table for optimized performance
    */
   async getPlayerLeaderboard(seasonId?: string): Promise<PlayerLeaderboardEntry[]> {
     try {
-      console.log('Fetching player leaderboard data from player_matches_extended...');
+      console.log('Fetching player leaderboard data from player_season_statistics...');
       
-      // Fetch all player match data from player_matches_extended
-      // Use * to get all columns and handle any type mismatches
-      const { data: playerMatches, error } = await this.supabase
-        .from('player_matches_extended')
-        .select('*');
+      // Build the query for player_season_statistics
+      let query = this.supabase
+        .from('player_season_statistics')
+        .select('*')
+        .order('final_rank', { ascending: true });
+      
+      // Filter by season if provided
+      if (seasonId) {
+        query = query.eq('season_id', seasonId);
+      }
+      
+      const { data: seasonStats, error } = await query;
 
       if (error) {
-        console.error('Error fetching player matches:', error);
+        console.error('Error fetching player season statistics:', error);
         throw error;
       }
       
-      if (!playerMatches || playerMatches.length === 0) {
-        console.log('No player match data found');
+      if (!seasonStats || seasonStats.length === 0) {
+        console.log('No player season statistics found');
         return [];
       }
 
-      console.log(`Found ${playerMatches.length} player match records`);
-
-      // Group data by player and calculate statistics
-      const playerStats = new Map<string, {
-        player_id: string;
-        player_name: string;
-        team_id: string | null;
-        team_name: string | null;
-        player_handicap: number;
-        team_position: number | null;
-        player_position: number;
-        matches_played: number;
-        matches_completed: number;
-        total_points: number;
-        gross_scores: number[];
-        net_scores: number[];
-      }>();
-
-      // Process each player match record - include both player and opponent
-      playerMatches.forEach((match: any) => {
-        // Process the main player
-        if (match.player_id) {
-          const playerId = match.player_id;
-          const playerName = match.player_name || match.name || 'Unknown Player';
-          
-          if (!playerStats.has(playerId)) {
-            playerStats.set(playerId, {
-              player_id: playerId,
-              player_name: playerName,
-              team_id: match.team_id || null,
-              team_name: match.team_name || null,
-              player_handicap: match.player_handicap || match.player_hcp || 0,
-              team_position: null, // not implemented yet
-              player_position: match.position || 0,  //player position 
-              matches_played: 0,
-              matches_completed: 0,
-              total_points: 0,
-              gross_scores: [],
-              net_scores: []
-            });
-          }
-          
-          const stats = playerStats.get(playerId)!;
-          stats.matches_played++;
-          
-          // Only include completed matches in statistics
-          const matchStatus = match.status || match.match_status || 'in_progress';
-          if (matchStatus === 'completed') {
-            stats.matches_completed++;
-            stats.total_points += match.points || 0;
-            
-            if (match.gross_score && match.gross_score > 0) {
-              stats.gross_scores.push(match.gross_score);
-            }
-            
-            if (match.net_score && match.net_score > 0) {
-              stats.net_scores.push(match.net_score);
-            }
-          }
-        }
-        
-        // Process the opponent as a separate player entry
-        if (match.opponent_id) {
-          const opponentId = match.opponent_id;
-          const opponentName = match.opponent_name || 'Unknown Opponent';
-          
-          if (!playerStats.has(opponentId)) {
-            playerStats.set(opponentId, {
-              player_id: opponentId,
-              player_name: opponentName,
-              team_id: match.opponent_team_id || null,
-              team_name: match.opponent_team_name || null,
-              player_handicap: match.opponent_handicap || match.opponent_hcp || 0,
-              team_position: 0, // Team ranking is not stored atm but will be
-              player_position: match.position || null, // Players have the same position
-              matches_played: 0,
-              matches_completed: 0,
-              total_points: 0,
-              gross_scores: [],
-              net_scores: []
-            });
-          }
-          
-          const opponentStats = playerStats.get(opponentId)!;
-          opponentStats.matches_played++;
-          
-          // Only include completed matches in statistics
-          const matchStatus = match.status || match.match_status || 'in_progress';
-          if (matchStatus === 'completed') {
-            opponentStats.matches_completed++;
-            opponentStats.total_points += match.opponent_points || 0;
-            
-            if (match.opponent_gross_score && match.opponent_gross_score > 0) {
-              opponentStats.gross_scores.push(match.opponent_gross_score);
-            }
-            
-            if (match.opponent_net_score && match.opponent_net_score > 0) {
-              opponentStats.net_scores.push(match.opponent_net_score);
-            }
-          }
-        }
-      });
-
-      // Convert to leaderboard entries and calculate derived statistics
-      const leaderboardEntries: PlayerLeaderboardEntry[] = Array.from(playerStats.values())
-        .map(stats => {
-          const averagePoints = stats.matches_completed > 0 ? stats.total_points / stats.matches_completed : 0;
-          const averageGross = stats.gross_scores.length > 0 ? 
-            stats.gross_scores.reduce((sum, score) => sum + score, 0) / stats.gross_scores.length : 0;
-          const averageNet = stats.net_scores.length > 0 ? 
-            stats.net_scores.reduce((sum, score) => sum + score, 0) / stats.net_scores.length : 0;
-          const lowGross = stats.gross_scores.length > 0 ? Math.min(...stats.gross_scores) : null;
-          const lowNet = stats.net_scores.length > 0 ? Math.min(...stats.net_scores) : null;
-          
-          return {
-            player_id: stats.player_id,
-            player_name: stats.player_name,
-            player_index: stats.team_position || 0, // Use team position instead of handicap index
-            team_id: stats.team_id,
-            team_name: stats.team_name,
-            team_position: stats.team_position, // Show team position (1-6)
-            matches_played: stats.matches_completed, // Only count completed matches
-            matches_won: 0, // Could be calculated by counting matches where points > opponent points
-            total_points: stats.total_points,
-            average_points: Math.round(averagePoints * 100) / 100, // Round to 2 decimal places
-            average_gross_score: Math.round(averageGross * 100) / 100,
-            average_net_score: Math.round(averageNet * 100) / 100,
-            low_gross_score: lowGross,
-            low_net_score: lowNet,
-            player_position: stats.player_position, // Show player position (1-6)
-            overall_rank: 0, // Will be set after sorting
-            rank: 0 // Will be set after sorting
-          };
-        })
-        // Sort by total points (descending), then by average points, then by matches played
-        .sort((a, b) => {
-          if (b.total_points !== a.total_points) {
-            return b.total_points - a.total_points;
-          }
-          if (b.average_points !== a.average_points) {
-            return b.average_points - a.average_points;
-          }
-          return b.matches_played - a.matches_played;
-        })
-        // Assign ranks
-        .map((entry, index) => ({
-          ...entry,
-          overall_rank: index + 1,
-          rank: index + 1
-        }));
-
+      console.log(`Found ${seasonStats.length} player season statistics records`);
+      
+      // Transform the data to match PlayerLeaderboardEntry interface
+      const leaderboardEntries: PlayerLeaderboardEntry[] = seasonStats.map((stat: any) => ({
+        player_id: stat.player_id,
+        player_name: stat.player_name,
+        player_index: 0, // Handicap index - can be populated from players table if needed
+        team_id: stat.team_id,
+        team_name: stat.team_name,
+        player_handicap: 0, // We'll need to get this from players table if needed
+        team_position: null, // Not implemented in current schema
+        player_position: stat.final_rank,
+        matches_played: stat.matches_played,
+        matches_won: stat.matches_won,
+        total_points: stat.total_points,
+        average_points: stat.average_points,
+        average_gross_score: stat.average_gross_score,
+        average_net_score: stat.average_net_score,
+        low_gross_score: stat.low_gross_score,
+        low_net_score: stat.low_net_score,
+        overall_rank: stat.final_rank,
+        rank: stat.final_rank // Adding rank property for compatibility
+      }));
+      
       console.log(`Generated leaderboard with ${leaderboardEntries.length} players`);
+      console.log('Top 3 players:', leaderboardEntries.slice(0, 3).map(p => `${p.player_name}: ${p.total_points} pts`));
+      
+      return leaderboardEntries;
       console.log('Top 3 players:', leaderboardEntries.slice(0, 3).map(p => `${p.player_name}: ${p.total_points} pts`));
       
       return leaderboardEntries;

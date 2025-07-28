@@ -12,7 +12,8 @@ const Dashboard = () => {
   const { user } = useAuth();
   const serviceFactory = useServiceFactory();
   const dashboardService = useMemo(() => serviceFactory.getDashboardService(), [serviceFactory]);
-  const leaderboardService = useMemo(() => serviceFactory.getLeaderboardService(), [serviceFactory]);
+  // LeaderboardService state to handle async initialization
+  const [leaderboardService, setLeaderboardService] = useState<{ getPlayerLeaderboard: () => Promise<any[]> } | null>(null);
   const [playerInfo, setPlayerInfo] = useState<PlayerInfo | null>(null);
   // const [upcomingMatches, setUpcomingMatches] = useState<DashboardUpcomingMatch[]>([]); // This state was unused, nextMatch is used instead
   const [playerTeamInfo, setPlayerTeamInfo] = useState<TeamInfo | null>(null);
@@ -21,12 +22,18 @@ const Dashboard = () => {
   const [leaderboardStats, setLeaderboardStats] = useState<LeaderboardStats | null>(null);
   const [playerLeaderboardEntry, setPlayerLeaderboardEntry] = useState<PlayerLeaderboardEntry | null>(null);
   const [lastCompletedMatch, setLastCompletedMatch] = useState<any>(null);
+  const [dataLoaded, setDataLoaded] = useState(false);
 
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
   useEffect(() => {
     const loadData = async () => {
+      // Prevent double execution only if data is already loaded
+      if (dataLoaded) {
+        return;
+      }
+      
       try {
         console.group('Dashboard Data Loading');
         setLoading(true);
@@ -55,14 +62,32 @@ const Dashboard = () => {
         setPlayerTeamInfo(teamInfo);
         setLeaderboardStats(leaderboardStats);
 
-        // Load enhanced leaderboard data from the leaderboard service
-        try {
-          const playerLeaderboard = await leaderboardService.getPlayerLeaderboard();
-          const currentPlayerEntry = playerLeaderboard.find((entry: any) => entry.player_id === user.id);
-          setPlayerLeaderboardEntry(currentPlayerEntry || null);
-        } catch (leaderboardError) {
-          console.warn('Failed to load enhanced leaderboard data:', leaderboardError);
-          // Keep the basic leaderboard stats as fallback
+        // Initialize leaderboard service if not already done
+        if (!leaderboardService) {
+          try {
+            const service = await serviceFactory.getLeaderboardService();
+            setLeaderboardService(service);
+            
+            // Load enhanced leaderboard data now that service is available
+            if (service && typeof service.getPlayerLeaderboard === 'function') {
+              const playerLeaderboard = await service.getPlayerLeaderboard();
+              const currentPlayerEntry = playerLeaderboard.find((entry: any) => entry.player_id === user.id);
+              setPlayerLeaderboardEntry(currentPlayerEntry || null);
+            }
+          } catch (leaderboardError) {
+            console.warn('Failed to initialize or use LeaderboardService:', leaderboardError);
+            // Keep the basic leaderboard stats as fallback
+          }
+        } else {
+          // Service already initialized, just load the data
+          try {
+            const playerLeaderboard = await leaderboardService.getPlayerLeaderboard();
+            const currentPlayerEntry = playerLeaderboard.find((entry: any) => entry.player_id === user.id);
+            setPlayerLeaderboardEntry(currentPlayerEntry || null);
+          } catch (leaderboardError) {
+            console.warn('Failed to load enhanced leaderboard data:', leaderboardError);
+            // Keep the basic leaderboard stats as fallback
+          }
         }
 
         // Load last completed match
@@ -87,14 +112,15 @@ const Dashboard = () => {
         setError(err.message || 'Failed to load dashboard data');
       } finally {
         setLoading(false);
+        setDataLoaded(true);
         console.groupEnd();
       }
     };
 
-    if (user?.id && user?.email) {
+    if (user?.id && user?.email && !dataLoaded) {
       loadData();
     }
-  }, [user, dashboardService]);
+  }, [user?.id, user?.email, dataLoaded]); // Remove dashboardService dependency to prevent re-runs
 
   if (loading) {
     return (

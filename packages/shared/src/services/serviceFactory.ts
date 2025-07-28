@@ -57,16 +57,7 @@ export class ServiceFactory {
     return this.authServiceInstance;
   }
 
-  /**
-   * Get the admin service instance
-   */
-  async getAdminService(): Promise<any> {
-    if (!this.adminServiceInstance) {
-      const { AdminService } = await import('./adminService');
-      this.adminServiceInstance = new AdminService(this.supabase);
-    }
-    return this.adminServiceInstance;
-  }
+
 
   /**
    * Get the team service instance
@@ -168,6 +159,34 @@ export class ServiceFactory {
       this.scoreServiceInstance = new ScoreService(this.supabase, this);
     }
     return this.scoreServiceInstance;
+  }
+
+  /**
+   * Get the admin service instance for handling admin operations
+   * Uses dependency injection to avoid circular dependencies
+   * @returns The admin service instance
+   */
+  async getAdminService(): Promise<any> {
+    if (!this.adminServiceInstance) {
+      // Use dynamic import to avoid circular dependency
+      const { AdminService } = await import('./adminService');
+      this.adminServiceInstance = new AdminService(this.supabase);
+    }
+    return this.adminServiceInstance;
+  }
+
+  /**
+   * Get the leaderboard service instance for handling leaderboard operations
+   * Uses dependency injection to avoid circular dependencies
+   * @returns The leaderboard service instance
+   */
+  async getLeaderboardService(): Promise<any> {
+    if (!this.leaderboardServiceInstance) {
+      // Use dynamic import to avoid circular dependency
+      const { LeaderboardService } = await import('./leaderboardService');
+      this.leaderboardServiceInstance = new LeaderboardService(this.supabase, this);
+    }
+    return this.leaderboardServiceInstance;
   }
 
 
