@@ -56,7 +56,7 @@ export default defineConfig({
   define: {
     // Prevent React Native globals from being processed
     __DEV__: false,
-    __REACT_DEVTOOLS_GLOBAL_HOOK__: 'undefined',
+    __REACT_DEVTOOLS_GLOBAL_HOOK__: undefined,
   },
   optimizeDeps: {
     esbuildOptions: {
