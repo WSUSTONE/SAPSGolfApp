@@ -1,3 +1,11 @@
+/**
+ * @deprecated This file is kept for backward compatibility.
+ * Please import from './authService' instead.
+ */
+
+// Re-export everything from the new platform-specific implementation
+export * from './authService';
+
 import { createClient, Session, User } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import 'react-native-url-polyfill/auto';
