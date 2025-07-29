@@ -161,7 +161,50 @@ export class DashboardService {
       return null;
     }
   }
-  // getPlayerLeaderboardStats method removed - leaderboard simplified in web app
+
+  /**
+   * Get leaderboard statistics for a player
+   */
+  async getPlayerLeaderboardStats(playerId: string): Promise<LeaderboardStats | null> {
+    try {
+      if (!playerId) {
+        console.warn('getPlayerLeaderboardStats called with no playerId');
+        return null;
+      }
+
+      // Get the leaderboard service to fetch player leaderboard data
+      const leaderboardService = await this.factory.getLeaderboardService();
+      const playerLeaderboard = await leaderboardService.getPlayerLeaderboard();
+      
+      if (!playerLeaderboard || playerLeaderboard.length === 0) {
+        console.warn('No leaderboard data available');
+        return null;
+      }
+
+      // Find the current player in the leaderboard
+      const playerEntry = playerLeaderboard.find(entry => entry.player_id === playerId);
+      
+      if (!playerEntry) {
+        console.warn(`Player ${playerId} not found in leaderboard`);
+        return null;
+      }
+
+      return {
+        player_id: playerId,
+        rank: playerEntry.overall_rank || 0,
+        points: playerEntry.total_points || 0,
+        total_players: playerLeaderboard.length,
+        team_rank: playerEntry.team_position || undefined,
+        position_in_team: playerEntry.team_position || undefined,
+        team_id: playerEntry.team_id || undefined,
+        team_name: playerEntry.team_name || undefined
+      };
+    } catch (error) {
+      console.error('Error getting player leaderboard stats:', error);
+      return null;
+    }
+  }
+
   /**
    * Get next upcoming match for a player's team
    */
@@ -211,20 +254,19 @@ export class DashboardService {
       }
 
       // Then load all other data in parallel
-      const [teamInfo, allMatches] = await Promise.all([
+      const [teamInfo, allMatches, leaderboardStats] = await Promise.all([
         this.getPlayerTeamInfo(player.id),
         this.factory.getMatchesService().getPlayerMatchesByPlayerId(player.id),
+        this.getPlayerLeaderboardStats(player.id)
       ]);
       
-      // Leaderboard stats removed - simplified leaderboard approach
-
       // Filter for completed matches from the result
       const completedMatches = allMatches.filter(m => m.status === MatchStatus.Completed);
 
       // If team info exists, get upcoming match
       const upcomingMatch = await this.getNextUpcomingMatch(player.id);
 
-      return { player, teamInfo, completedMatches, upcomingMatch };
+      return { player, teamInfo, completedMatches, upcomingMatch, leaderboardStats };
     } catch (error) {
       console.error('Error getting player dashboard data:', error);
       throw error;

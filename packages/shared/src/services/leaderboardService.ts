@@ -108,70 +108,60 @@ export class LeaderboardService {
 
   /**
    * Get the complete player leaderboard with detailed statistics
-   * Uses the new player_season_statistics table for optimized performance
+   * Uses RPC functions to bypass RLS restrictions
    */
   async getPlayerLeaderboard(seasonId?: string): Promise<PlayerLeaderboardEntry[]> {
     try {
-      console.log('Fetching player leaderboard data from player_season_statistics...');
+      console.log('Fetching player leaderboard data via RPC function...');
       
-      // Build the query for player_season_statistics
-      let query = this.supabase
-        .from('player_season_statistics')
-        .select('*')
-        .order('final_rank', { ascending: true });
-      
-      // Filter by season if provided
-      if (seasonId) {
-        query = query.eq('season_id', seasonId);
-      }
-      
-      const { data: seasonStats, error } = await query;
+      // Use RPC function to bypass RLS
+      const { data: seasonStats, error } = await this.supabase
+        .rpc('get_player_leaderboard', { 
+          season_id_param: seasonId || null 
+        });
 
       if (error) {
-        console.error('Error fetching player season statistics:', error);
+        console.error('Error fetching player leaderboard via RPC:', error);
         throw error;
       }
       
       if (!seasonStats || seasonStats.length === 0) {
-        console.log('No player season statistics found');
+        console.log('No player season statistics found via RPC');
         return [];
       }
 
-      console.log(`Found ${seasonStats.length} player season statistics records`);
-      
-      // Transform the data to match PlayerLeaderboardEntry interface
-      const leaderboardEntries: PlayerLeaderboardEntry[] = seasonStats.map((stat: any) => ({
-        player_id: stat.player_id,
-        player_name: stat.player_name,
-        player_index: 0, // Handicap index - can be populated from players table if needed
-        team_id: stat.team_id,
-        team_name: stat.team_name,
-        player_handicap: 0, // We'll need to get this from players table if needed
-        team_position: null, // Not implemented in current schema
-        player_position: stat.final_rank,
-        matches_played: stat.matches_played,
-        matches_won: stat.matches_won,
-        total_points: stat.total_points,
-        average_points: stat.average_points,
-        average_gross_score: stat.average_gross_score,
-        average_net_score: stat.average_net_score,
-        low_gross_score: stat.low_gross_score,
-        low_net_score: stat.low_net_score,
-        overall_rank: stat.final_rank,
-        rank: stat.final_rank // Adding rank property for compatibility
-      }));
-      
-      console.log(`Generated leaderboard with ${leaderboardEntries.length} players`);
-      console.log('Top 3 players:', leaderboardEntries.slice(0, 3).map(p => `${p.player_name}: ${p.total_points} pts`));
-      
-      return leaderboardEntries;
-      console.log('Top 3 players:', leaderboardEntries.slice(0, 3).map(p => `${p.player_name}: ${p.total_points} pts`));
-      
-      return leaderboardEntries;
+      console.log(`Found ${seasonStats.length} player records via RPC`);
+      return this.transformPlayerSeasonStats(seasonStats);
     } catch (error) {
       console.error('Error in getPlayerLeaderboard:', error);
-      return []; // Return empty array on error to prevent crashing the UI
+      return [];
     }
+  }
+
+  /**
+   * Transform player season statistics data to PlayerLeaderboardEntry format
+   */
+  private transformPlayerSeasonStats(seasonStats: any[]): PlayerLeaderboardEntry[] {
+    return seasonStats.map((stat: any, index: number) => ({
+      player_id: stat.player_id,
+      player_name: stat.player_name,
+      player_index: 0, // Handicap index - can be populated from players table if needed
+      team_id: stat.team_id,
+      team_name: stat.team_name,
+      player_handicap: 0, // We'll need to get this from players table if needed
+      team_position: stat.position || null, // Use position from player_statistics_base table
+      matches_played: stat.matches_played || 0,
+      matches_won: 0, // Not available in current schema
+      total_points: stat.total_points || 0,
+      average_points: stat.average_points || 0,
+      average_gross_score: stat.average_gross_score || 0,
+      average_net_score: stat.average_net_score || 0,
+      low_gross_score: null, // Not available in current schema
+      low_net_score: null, // Not available in current schema
+      win_percentage: 0, // Not available in current schema
+      player_position: index + 1, // Calculate position based on sort order (overall leaderboard rank)
+      overall_rank: index + 1 // Calculate rank based on sort order
+    }));
   }
 
   async searchPlayers(query: string, seasonId?: string): Promise<LeaderboardPlayer[]> {
@@ -356,9 +346,18 @@ export class LeaderboardService {
         b.total_points - a.total_points
       );
       
+      // Transform to TeamLeaderboardEntry format
       return sortedTeams.map((team, index) => ({
-        ...team,
-        rank: index + 1
+        team_id: team.team_id,
+        team_name: team.team_name,
+        total_points: team.total_points || 0,
+        average_points: 0, // Not calculated in current function
+        matches_played: Number(team.matches_played) || 0, // Convert BIGINT to number
+        matches_won: 0, // Not calculated in current function
+        player_count: Number(team.player_count) || 0, // Convert BIGINT to number
+        rank: index + 1,
+        season_id: team.season_id,
+        win_percentage: 0 // Not calculated in current function
       }));
     } catch (error) {
       console.error('Error in getTeamLeaderboard:', error);
@@ -387,5 +386,3 @@ export class LeaderboardService {
     }
   }
 }
-
-// ... (rest of the code remains the same)
