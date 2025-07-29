@@ -93,15 +93,43 @@ const Dashboard = () => {
         // Load last completed match
         try {
           const matchesService = serviceFactory.getMatchesService();
-          const allMatches = await matchesService.getPlayerMatches(user.id);
+          const allMatches = await matchesService.getPlayerMatchesByPlayerId(user.id);
+          
+          console.log('All player matches:', allMatches);
           
           // Filter for completed matches and get the most recent one
           const completedMatches = allMatches.filter((match: any) => match.status === 'completed');
           
+          console.log('Completed matches:', completedMatches);
+          
           if (completedMatches && completedMatches.length > 0) {
             // Get the most recent completed match (assuming they're sorted by date)
             const lastMatch = completedMatches[0];
-            setLastCompletedMatch(lastMatch);
+            
+            // Ensure all expected fields are present for MatchCard
+            console.log('Last completed match (pre-transform):', lastMatch);
+            
+            // Explicitly map all required fields to ensure nothing is missing
+            const transformedMatch = {
+              id: lastMatch.match_id || lastMatch.id,
+              match_id: lastMatch.match_id || lastMatch.id,
+              player_name: lastMatch.player_name,
+              opponent_name: lastMatch.opponent_name,
+              course_name: lastMatch.course_name,
+              date: lastMatch.date,
+              tee_time: lastMatch.tee_time || '',
+              status: lastMatch.status,
+              player_points: lastMatch.points,
+              opponent_points: lastMatch.opponent_points,
+              player_gross_score: lastMatch.gross_score,
+              opponent_gross_score: lastMatch.opponent_gross_score,
+              player_net_score: lastMatch.net_score,
+              opponent_net_score: lastMatch.opponent_net_score,
+              nine_played: lastMatch.nine_played
+            };
+            
+            console.log('Transformed match for MatchCard:', transformedMatch);
+            setLastCompletedMatch(transformedMatch);
           }
         } catch (matchError) {
           console.warn('Failed to load last completed match:', matchError);
