@@ -16,8 +16,12 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: '@react-native-async-storage/async-storage',
+        find: /^@react-native-async-storage\/async-storage$/,
         replacement: path.resolve(__dirname, 'src/mocks/async-storage.ts'),
+      },
+      {
+        find: /^react-native$/,
+        replacement: path.resolve(__dirname, 'src/mocks/react-native.ts'),
       },
       {
         find: /^react-native\//,
@@ -73,7 +77,9 @@ export default defineConfig({
       '@emotion/styled',
       '@mui/material',
       '@mui/icons-material',
-      'react-router-dom'
+      'react-router-dom',
+      '@react-native-async-storage/async-storage',
+      'react-native-url-polyfill'
     ],
     exclude: [
       'react-native',
