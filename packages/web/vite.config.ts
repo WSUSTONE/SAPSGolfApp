@@ -77,7 +77,6 @@ export default defineConfig({
     ],
     exclude: [
       'react-native',
-      '@react-native-async-storage/async-storage',
       'expo-random'
     ]
   },
@@ -95,7 +94,6 @@ export default defineConfig({
     rollupOptions: {
       external: [
         'react-native',
-        '@react-native-async-storage/async-storage',
         'expo-random'
       ],
       onwarn(warning, warn) {
