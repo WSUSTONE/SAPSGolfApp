@@ -20,7 +20,7 @@ export default defineConfig({
         replacement: path.resolve(__dirname, 'src/mocks/async-storage.ts'),
       },
       {
-        find: 'react-native',
+        find: /^react-native\//,
         replacement: path.resolve(__dirname, 'src/mocks/react-native.ts'),
       },
       {
@@ -53,6 +53,11 @@ export default defineConfig({
       }
     ]
   },
+  define: {
+    // Prevent React Native globals from being processed
+    __DEV__: false,
+    __REACT_DEVTOOLS_GLOBAL_HOOK__: '({ isDisabled: true })',
+  },
   optimizeDeps: {
     esbuildOptions: {
       // Enable esbuild polyfill
@@ -69,6 +74,11 @@ export default defineConfig({
       '@mui/material',
       '@mui/icons-material',
       'react-router-dom'
+    ],
+    exclude: [
+      'react-native',
+      '@react-native-async-storage/async-storage',
+      'expo-random'
     ]
   },
   build: {
@@ -78,7 +88,8 @@ export default defineConfig({
       exclude: [
         /react-native/,
         /expo-random/,
-        /@react-native-async-storage/
+        /@react-native-async-storage/,
+        /react-native\/index\.js/
       ]
     },
     rollupOptions: {
@@ -94,6 +105,10 @@ export default defineConfig({
         }
         // Suppress React Native related warnings
         if (warning.message && warning.message.includes('react-native')) {
+          return;
+        }
+        // Suppress Flow type warnings
+        if (warning.message && warning.message.includes('typeof')) {
           return;
         }
         warn(warning);
