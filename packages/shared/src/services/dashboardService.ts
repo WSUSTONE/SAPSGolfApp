@@ -2,6 +2,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../types/supabase';
 import { NinePlayed, MatchStatus } from '../types/enums';
 import { ServiceFactory } from './serviceFactory';
+import { PlayerLeaderboardEntry } from '../types';
 
 /**
  * Player information for the dashboard
@@ -182,7 +183,7 @@ export class DashboardService {
       }
 
       // Find the current player in the leaderboard
-      const playerEntry = playerLeaderboard.find(entry => entry.player_id === playerId);
+      const playerEntry = playerLeaderboard.find((entry: PlayerLeaderboardEntry) => entry.player_id === playerId);
       
       if (!playerEntry) {
         console.warn(`Player ${playerId} not found in leaderboard`);
