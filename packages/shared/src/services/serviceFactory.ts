@@ -114,18 +114,6 @@ export class ServiceFactory {
     return this.matchesServiceInstance;
   }
 
-  /**
-   * Get the leaderboard service instance
-   */
-  async getLeaderboardService(): Promise<any> {
-    if (!this.leaderboardServiceInstance) {
-      const { LeaderboardService } = await import('./leaderboardService');
-      this.leaderboardServiceInstance = new LeaderboardService(this.supabase);
-    }
-    return this.leaderboardServiceInstance;
-  }
-  
-
   // Public repository getters
   getPlayerRepository(): PlayerRepository {
     if (!this.playerRepo) {
@@ -184,7 +172,7 @@ export class ServiceFactory {
     if (!this.leaderboardServiceInstance) {
       // Use dynamic import to avoid circular dependency
       const { LeaderboardService } = await import('./leaderboardService');
-      this.leaderboardServiceInstance = new LeaderboardService(this.supabase, this);
+      this.leaderboardServiceInstance = new LeaderboardService(this.supabase, this.getTeamRepository());
     }
     return this.leaderboardServiceInstance;
   }

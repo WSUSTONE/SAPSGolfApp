@@ -82,9 +82,18 @@ export default defineConfig({
       ]
     },
     rollupOptions: {
+      external: [
+        'react-native',
+        '@react-native-async-storage/async-storage',
+        'expo-random'
+      ],
       onwarn(warning, warn) {
         // Suppress specific warnings if needed
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') {
+          return;
+        }
+        // Suppress React Native related warnings
+        if (warning.message && warning.message.includes('react-native')) {
           return;
         }
         warn(warning);
