@@ -1786,6 +1786,14 @@ export type Database = {
           updated_at: string | null
         }[]
       }
+      update_player_match_handicaps: {
+        Args: {
+          p_player_match_id: string
+          p_player_handicap: number
+          p_opponent_handicap: number
+        }
+        Returns: boolean
+      }
     }
     Enums: {
       nine_played: "front" | "back"
