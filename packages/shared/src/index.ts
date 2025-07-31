@@ -29,6 +29,7 @@ export * from './services/supabaseFactory';
 export * from './services/teamRepository';
 export * from './services/tournamentRepository';
 export * from './services/tournamentScoreService';
+export * from './services/admin/courseImport';
 
 // Export utilities
 export * from './utils/scoreCalculations';

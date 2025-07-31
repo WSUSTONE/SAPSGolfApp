@@ -151,16 +151,29 @@ export class ServiceFactory {
 
   /**
    * Get the admin service instance for handling admin operations
-   * Uses dependency injection to avoid circular dependencies
+   * Creates a new instance during development to avoid stale cached instances
+   * Uses dynamic imports to avoid circular dependencies
    * @returns The admin service instance
    */
   async getAdminService(): Promise<any> {
-    if (!this.adminServiceInstance) {
-      // Use dynamic import to avoid circular dependency
-      const { AdminService } = await import('./adminService');
-      this.adminServiceInstance = new AdminService(this.supabase);
+    try {
+      // For development, always create a fresh instance to pick up code changes
+      if (process.env.NODE_ENV !== 'production') {
+        const { AdminService } = await import('./adminService');
+        return new AdminService(this.supabase);
+      }
+      
+      // For production, cache the instance for better performance
+      if (!this.adminServiceInstance) {
+        const { AdminService } = await import('./adminService');
+        this.adminServiceInstance = new AdminService(this.supabase);
+      }
+      
+      return this.adminServiceInstance;
+    } catch (error) {
+      console.error('Error initializing AdminService:', error);
+      throw error;
     }
-    return this.adminServiceInstance;
   }
 
   /**
@@ -172,9 +185,25 @@ export class ServiceFactory {
     if (!this.leaderboardServiceInstance) {
       // Use dynamic import to avoid circular dependency
       const { LeaderboardService } = await import('./leaderboardService');
-      this.leaderboardServiceInstance = new LeaderboardService(this.supabase, this.getTeamRepository());
+      this.leaderboardServiceInstance = new LeaderboardService(this.supabase);
     }
     return this.leaderboardServiceInstance;
+  }
+
+
+  /**
+   * Clear cached service instances (useful for development/debugging)
+   */
+  clearCache(): void {
+    this.adminServiceInstance = undefined;
+    this.leaderboardServiceInstance = undefined;
+    this.playerServiceInstance = undefined;
+    this.courseServiceInstance = undefined;
+    this.dashboardServiceInstance = undefined;
+    this.matchesServiceInstance = undefined;
+    this.authServiceInstance = undefined;
+    this.teamServiceInstance = undefined;
+    this.scoreServiceInstance = undefined;
   }
 
 

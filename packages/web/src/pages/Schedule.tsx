@@ -358,7 +358,7 @@ const Schedule = () => {
                   {week.matches.map((match: any) => (
                     <TableRow 
                       key={match.id}
-                      onClick={() => navigate(`/matches/${match.id}`)}
+                      onClick={() => navigate(`/matchDetails/${match.id}`)}
                       sx={{ 
                         bgcolor: isPlayerTeamMatch(match) ? 'rgba(25, 118, 210, 0.08)' : 'inherit',
                         '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.04)' },

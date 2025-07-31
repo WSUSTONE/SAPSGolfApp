@@ -51,6 +51,34 @@ export class TeamService {
     return this.teamRepo.refreshLeaderboard();
   }
 
+  // Method expected by AdminService - returns teams in AdminOperationResult format
+  async getTeams(): Promise<{ success: boolean; data: Team[] | null; error: any }> {
+    try {
+      const teams = await this.teamRepo.getAllTeams();
+      // Convert TeamWithPlayers to basic Team objects for admin interface
+      const basicTeams: Team[] = teams.map(team => ({
+        id: team.id,
+        name: team.name,
+        season_id: team.season_id,
+        created_at: team.created_at,
+        updated_at: team.updated_at
+      }));
+      
+      return {
+        success: true,
+        data: basicTeams,
+        error: null
+      };
+    } catch (error) {
+      console.error('Error fetching teams for admin:', error);
+      return {
+        success: false,
+        data: null,
+        error: error
+      };
+    }
+  }
+
   async refreshAllStatistics(): Promise<boolean> {
     return this.teamRepo.refreshAllStatistics();
   }

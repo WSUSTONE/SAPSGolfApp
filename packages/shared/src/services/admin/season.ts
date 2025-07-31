@@ -18,28 +18,37 @@ export class SeasonService {
      */
     async getSeasons(): Promise<AdminOperationResult<Season[]>> {
         try {
+            // Define the database season type that includes nullable is_active
+            interface DbSeason {
+                id: string;
+                name: string;
+                start_date: string;
+                end_date: string;
+                is_active: boolean | null;
+                created_at: string | null;
+                updated_at: string | null;
+                created_by: string | null;
+                creator: string | null;
+            }
+            
+            // Get all seasons from the database
             const { data, error } = await this.supabase
               .from('seasons')
-              .select(`
-                *,
-                is_active:coalesce(is_active, false)
-              `)
+              .select('*')
               .order('start_date', { ascending: false });
-            
+              
             if (error) throw error;
             
-            return {
-              data: data || [],
-              error: null,
-              success: true
-            };
+            // Convert the raw database results to properly typed Season objects
+            const seasons: Season[] = (data as DbSeason[]).map(season => ({
+                ...season,
+                is_active: Boolean(season.is_active) // Ensure is_active is always a boolean
+            }));
+            
+            return { success: true, data: seasons, error: null };
         } catch (error) {
-            console.error('Error fetching seasons:', error);
-            return {
-              data: null,
-              error: error as PostgrestError | Error,
-              success: false
-            };
+            console.error('Error in getSeasons:', error);
+            return { success: false, error: error as Error, data: [] };
         }
     }
 

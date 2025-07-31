@@ -1,62 +1,61 @@
-import { SupabaseClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { initializeSupabaseForMobile, getSupabaseClient, isSupabaseInitialized } from '@saps-golf/shared';
+import { Platform } from 'react-native';
 
-// Mobile-specific Supabase client using the shared factory
-// This ensures consistent configuration across web and mobile platforms
+// Using the same Supabase configuration as the web app
+const supabaseUrl = 'https://sqqpnlotyyootgdjzqkz.supabase.co';
+const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNxcXBubG90eXlvb3RnZGp6cWt6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzM2NzM3MzcsImV4cCI6MjA0OTI0OTczN30.YQWgJXrJGfJhJNdJNXhzHKUGxNhpvHDgJZGMSVCLHdg';
+
+// Custom storage wrapper for better error handling
+const customStorage = {
+  async getItem(key: string): Promise<string | null> {
+    try {
+      return await AsyncStorage.getItem(key);
+    } catch (error) {
+      console.error('Error getting item from AsyncStorage:', error);
+      return null;
+    }
+  },
+  async setItem(key: string, value: string): Promise<void> {
+    try {
+      await AsyncStorage.setItem(key, value);
+    } catch (error) {
+      console.error('Error setting item in AsyncStorage:', error);
+    }
+  },
+  async removeItem(key: string): Promise<void> {
+    try {
+      await AsyncStorage.removeItem(key);
+    } catch (error) {
+      console.error('Error removing item from AsyncStorage:', error);
+    }
+  },
+};
 
 let supabaseClientInstance: SupabaseClient | null = null;
 
-// Initialize Supabase client with mobile-specific configuration
 function initializeSupabase(): SupabaseClient {
-  if (!supabaseClientInstance) {
-    console.log('🚀 [MOBILE DEBUG] Starting Supabase client initialization for mobile platform');
-    
-    try {
-      // Debug: Check AsyncStorage availability
-      console.log('🔍 [MOBILE DEBUG] AsyncStorage available:', !!AsyncStorage);
-      console.log('🔍 [MOBILE DEBUG] AsyncStorage methods:', Object.keys(AsyncStorage));
-      
-      // Debug: Check shared factory availability
-      console.log('🔍 [MOBILE DEBUG] initializeSupabaseForMobile available:', typeof initializeSupabaseForMobile === 'function');
-      
-      // Use the shared factory with AsyncStorage for mobile
-      console.log('🔄 [MOBILE DEBUG] Calling initializeSupabaseForMobile...');
-      supabaseClientInstance = initializeSupabaseForMobile(AsyncStorage);
-      
-      // Debug: Verify client was created
-      console.log('🔍 [MOBILE DEBUG] Supabase client created:', !!supabaseClientInstance);
-      console.log('🔍 [MOBILE DEBUG] Client auth available:', !!supabaseClientInstance?.auth);
-      console.log('🔍 [MOBILE DEBUG] Client from available:', !!supabaseClientInstance?.from);
-      
-      console.log('✅ [MOBILE DEBUG] Supabase client initialized successfully');
-    } catch (error) {
-      console.error('❌ [MOBILE DEBUG] Error initializing Supabase client:', error instanceof Error ? error.message : String(error));
-      console.error('❌ [MOBILE DEBUG] Error stack:', error instanceof Error ? error.stack : 'No stack available');
-      throw error;
+  try {
+    if (supabaseClientInstance) {
+      return supabaseClientInstance;
     }
-  } else {
-    console.log('♻️ [MOBILE DEBUG] Returning existing Supabase client instance');
+
+    supabaseClientInstance = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        storage: customStorage,
+        autoRefreshToken: true,
+        persistSession: true,
+        detectSessionInUrl: false
+      }
+    });
+    
+    console.log('Supabase client initialized successfully');
+    return supabaseClientInstance;
+  } catch (error) {
+    console.error('Error initializing Supabase client:', error);
+    throw error;
   }
-  return supabaseClientInstance;
 }
 
-// Get the initialized Supabase client
-export function getSupabaseClientInstance(): SupabaseClient {
-  console.log('🔍 [MOBILE DEBUG] getSupabaseClientInstance called, existing instance:', !!supabaseClientInstance);
-  
-  if (!supabaseClientInstance) {
-    console.log('🔄 [MOBILE DEBUG] No existing instance, initializing...');
-    return initializeSupabase();
-  }
-  
-  console.log('♻️ [MOBILE DEBUG] Returning existing instance');
-  return supabaseClientInstance;
-}
-
-// Export the client instance for backward compatibility
-console.log('📦 [MOBILE DEBUG] Creating default supabaseClient export...');
 export const supabaseClient = initializeSupabase();
-console.log('📦 [MOBILE DEBUG] Default supabaseClient export created:', !!supabaseClient);
-
 export default supabaseClient;

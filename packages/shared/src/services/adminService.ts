@@ -1,5 +1,6 @@
 import { SupabaseClient, PostgrestError } from "@supabase/supabase-js";
 import { Database } from "../types/supabase";
+
 // Removed ServiceFactory import to break circular dependency
 // import { ServiceFactory } from "./serviceFactory";
 // Types for External Golf Course API Response
@@ -97,12 +98,15 @@ export class AdminService {
     this.supabase = supabaseClient;
     this.scheduling = new SchedulingService(this.supabase);
     this.seasonService = new SeasonService(this.supabase);
+    
+    // Initialize TeamService (admin version only needs Supabase client)
     this.teamService = new TeamService(this.supabase);
+    
     this.matchService = new MatchService(this.supabase);
     this.playerService = new PlayerService(this.supabase);
     
     // Accept TournamentService as an optional parameter or create it without passing ServiceFactory
-    this.tournamentService = tournamentService || new TournamentService(this.supabase, undefined);
+    this.tournamentService = tournamentService || new TournamentService(this.supabase);
   }
 
   async isAdmin(player_id: string): Promise<boolean> {
@@ -204,16 +208,9 @@ export class AdminService {
         .from('courses')
         .insert([{
           name: course.name,
-          address: course.address,
-          city: course.city,
-          state: course.state,
-          zip: course.zip,
-          phone: course.phone,
-          website: course.website,
-          slope_rating: course.slope_rating,
-          course_rating: course.course_rating,
-          country: course.country || 'USA',
-          metadata: course.metadata || null
+          city: course.city || null,
+          state: course.state || null,
+          country: course.country || null
         }])
         .select()
         .single();
@@ -252,16 +249,9 @@ export class AdminService {
         .from('courses')
         .update({
           name: course.name,
-          address: course.address,
-          city: course.city,
-          state: course.state,
-          zip: course.zip,
-          phone: course.phone,
-          website: course.website,
-          slope_rating: course.slope_rating,
-          course_rating: course.course_rating,
-          country: course.country || 'USA',
-          metadata: course.metadata || null
+          city: course.city || null,
+          state: course.state || null,
+          country: course.country || null
         })
         .eq('id', course.id)
         .select()

@@ -21,7 +21,7 @@ export class MatchService {
                 .from('matches')
                 .select(`
                   id, season_id, home_team_id, away_team_id, course_id,
-                  date, week_number, home_team_score, away_team_score, status, created_at, updated_at, tee_time, nine_played,
+                  date, week_number, home_team_score, away_team_score, status, created_at, updated_at,
                   home_team:home_team_id(id, name, season_id),
                   away_team:away_team_id(id, name, season_id),
                   course:course_id(id, name)
@@ -48,9 +48,7 @@ export class MatchService {
                 home_team_score: match.home_team_score,
                 away_team_score: match.away_team_score,
                 status: match.status,
-                tee_time: match.tee_time || null, // Add missing tee_time
                 tee_id: match.tee_id || null, // Add missing tee_id
-                nine_played: match.nine_played || null, // Add missing nine_played
                 created_at: match.created_at,
                 updated_at: match.updated_at,
                 home_team: match.home_team,
@@ -86,7 +84,6 @@ export class MatchService {
                 date: match.date,
                 week_number: match.week_number,
                 status: match.status,
-                tee_time: match.tee_time || null,
                 created_at: new Date().toISOString(),
                 updated_at: new Date().toISOString()
             }));

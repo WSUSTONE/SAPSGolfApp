@@ -685,6 +685,60 @@ $$;
 - Debug function for directly querying the player_matches table
 - Bypasses views to help diagnose data retrieval issues
 
+### create_team_match
+
+Creates a new team match with proper RLS permissions.
+
+```sql
+CREATE OR REPLACE FUNCTION public.create_team_match(
+    p_home_team_id uuid,
+    p_away_team_id uuid,
+    p_date text,
+    p_course_id uuid,
+    p_course text,
+    p_week_number integer,
+    p_season_id uuid,
+    p_status text
+)
+RETURNS public.matches
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_new_match jsonb;
+BEGIN
+  INSERT INTO public.matches (
+    home_team_id, away_team_id, date, course_id, course,
+    week_number, season_id, status
+  )
+  VALUES (
+    p_home_team_id, p_away_team_id, p_date::date, p_course_id, p_course,
+    p_week_number, p_season_id, p_status
+  )
+  RETURNING to_jsonb(matches.*) INTO v_new_match;
+  
+  RETURN v_new_match;
+END;
+$$;
+```
+
+**Parameters:**
+- `p_home_team_id` (uuid): ID of the home team
+- `p_away_team_id` (uuid): ID of the away team
+- `p_date` (text): Match date in YYYY-MM-DD format (automatically cast to date type)
+- `p_course_id` (uuid): ID of the course where the match is played
+- `p_course` (text): Name of the course
+- `p_week_number` (integer): Week number in the season
+- `p_season_id` (uuid): ID of the season
+- `p_status` (text): Match status (e.g., 'scheduled')
+
+**Returns:** The newly created match record
+
+**Notes:**
+- This function uses SECURITY DEFINER to bypass RLS policies
+- Allows creating matches without RLS permission errors
+
+
 ### get_player_matches_by_status
 
 Returns player matches filtered by match status.

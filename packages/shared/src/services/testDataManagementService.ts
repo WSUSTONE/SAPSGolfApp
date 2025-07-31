@@ -146,7 +146,8 @@ export class TestDataManagementService {
   }
 
   /**
-   * Populates player matches for all matches in a specific week of a season
+   * Populates player matches for a specific week using the team matches that exist.
+   * This creates individual player vs player matches based on team rosters.
    * @param seasonId The ID of the season
    * @param weekNumber The week number to process (1-based)
    * @returns Operation result with counts of processed matches and any errors
@@ -155,7 +156,182 @@ export class TestDataManagementService {
     seasonId: string,
     weekNumber: number
   ): Promise<TestDataOperationResult<{ matchesProcessed: number; matchesWithErrors: number }>> {
-    return await this.playerMatchService.populatePlayerMatchesForWeek(seasonId, weekNumber);
+    try {
+      // Call the fixed populate_player_matches_for_week database function
+      const { data, error } = await this.supabase.rpc('populate_player_matches_for_week', {
+        p_week_number: weekNumber
+      });
+
+      if (error) {
+        console.error('Error calling populate_player_matches_for_week:', error);
+        return {
+          data: null,
+          error: error,
+          success: false,
+          message: `Failed to populate player matches for week ${weekNumber}: ${error.message}`
+        };
+      }
+
+      // After RPC call succeeds, calculate and populate handicaps using the original working logic
+      console.log('RPC call successful, now calculating handicaps for player matches...');
+      
+      // Get all matches for this week (same as original PlayerMatchService logic)
+      const { data: matches, error: matchError } = await this.supabase
+        .from('matches')
+        .select('*')
+        .eq('week_number', weekNumber);
+
+      if (matchError) {
+        console.error('Error fetching matches for handicap calculation:', matchError);
+        return {
+          data: null,
+          error: matchError,
+          success: false,
+          message: `Failed to fetch matches for week ${weekNumber}: ${matchError.message}`
+        };
+      }
+
+      if (!matches || matches.length === 0) {
+        return {
+          data: { matchesProcessed: 0, matchesWithErrors: 0 },
+          error: null,
+          success: true,
+          message: `No matches found for week ${weekNumber}`
+        };
+      }
+
+      console.log(`Found ${matches.length} matches for week ${weekNumber}`);
+      
+      let matchesWithErrors = 0;
+      
+      // Process each match for handicap calculations (original logic)
+      for (const match of matches) {
+        try {
+          console.log(`Processing match ${match.id} for HCP update`);
+          
+          // Get player matches for this match
+          const { data: playerMatches, error: pmError } = await this.supabase
+            .from('player_matches')
+            .select('*')
+            .eq('match_id', match.id);
+
+          if (pmError) {
+            console.error(`Error fetching player matches for match ${match.id}:`, pmError);
+            matchesWithErrors++;
+            continue;
+          }
+
+          if (!playerMatches || playerMatches.length === 0) {
+            console.log(`No player matches found for match ${match.id}`);
+            continue;
+          }
+
+          console.log(`Found ${playerMatches.length} player matches for match ${match.id}`);
+          
+          // Get course ID from the match
+          const courseId = match.course_id;
+          if (!courseId) {
+            console.log(`No course ID found for match ${match.id}`);
+            continue;
+          }
+
+          console.log(`Processing course ${courseId} for match ${match.id}`);
+          
+          // Get tee data for handicap calculations using RPC function (original approach)
+          const { data: teeData, error: teeError } = await this.supabase
+            .rpc('get_course_tees', { p_course_id: courseId });
+
+          if (teeError) {
+            console.error(`Error fetching tees for course ${courseId}:`, teeError);
+            matchesWithErrors++;
+            continue;
+          }
+
+          if (!teeData || teeData.length === 0) {
+            console.log(`No tee data found for course ${courseId}, skipping match ${match.id}`);
+            continue;
+          }
+          
+          console.log(`Found ${teeData.length} tees for course ${courseId}`);
+          
+          // Calculate handicaps for each player match (original logic)
+          for (const playerMatch of playerMatches) {
+            if (playerMatch.tee_id && playerMatch.player_id && playerMatch.opponent_id) {
+              console.log(`Calculating handicaps for player match ${playerMatch.id}`);
+              
+              // Find the tee data for this player match
+              const matchTee = teeData.find((tee: any) => tee.id === playerMatch.tee_id);
+              if (!matchTee) {
+                console.log(`Tee data not found for tee_id ${playerMatch.tee_id}`);
+                continue;
+              }
+              
+              // Get player data (original approach)
+              const { data: player, error: playerError } = await this.supabase
+                .from('players')
+                .select('*')
+                .eq('id', playerMatch.player_id)
+                .single();
+
+              const { data: opponent, error: opponentError } = await this.supabase
+                .from('players')
+                .select('*')
+                .eq('id', playerMatch.opponent_id)
+                .single();
+              
+              if (playerError || opponentError || !player || !opponent) {
+                console.log(`Player data not found for match ${playerMatch.id}`);
+                continue;
+              }
+              
+              // Calculate handicaps using original formula: (Handicap Index × Slope Rating) ÷ 113
+              const playerCourseHcp = Math.round((player.index || 0) * (matchTee.slope || 113) / 113);
+              const opponentCourseHcp = Math.round((opponent.index || 0) * (matchTee.slope || 113) / 113);
+              
+              console.log(`Player ${playerMatch.player_id} course handicap: ${playerCourseHcp} (index: ${player.index})`);
+              console.log(`Opponent ${playerMatch.opponent_id} course handicap: ${opponentCourseHcp} (index: ${opponent.index})`);
+              
+              // Update handicaps using RPC function (original approach that worked!)
+              const { data: updateResult, error: updateError } = await this.supabase
+                .rpc('update_player_match_handicaps', {
+                  p_player_match_id: playerMatch.id,
+                  p_player_handicap: playerCourseHcp,
+                  p_opponent_handicap: opponentCourseHcp
+                });
+              
+              if (updateError) {
+                console.error(`Error updating handicaps in database:`, updateError);
+              } else if (updateResult) {
+                console.log(`Successfully updated handicaps for players ${playerMatch.player_id} and ${playerMatch.opponent_id}`);
+              } else {
+                console.warn(`No player match found with ID ${playerMatch.id} to update`);
+              }
+            }
+          }
+        } catch (error) {
+          console.error(`Error processing match ${match.id} for HCP update:`, error);
+          matchesWithErrors++;
+        }
+      }
+
+      const processedCount = matches.length - matchesWithErrors;
+      const message = `Successfully processed ${processedCount} matches. ${matchesWithErrors} matches skipped due to errors.`;
+
+      return {
+        data: { matchesProcessed: processedCount, matchesWithErrors },
+        error: null,
+        success: true,
+        message
+      };
+    } catch (error: any) {
+      console.error('Unexpected error in populatePlayerMatchesForWeek:', error);
+      return {
+        data: null,
+        error: error,
+        success: false,
+        message: `Unexpected error populating player matches for week ${weekNumber}: ${error.message || 'Unknown error'}`
+      };
+    }
   }
 
   /**
