@@ -10,13 +10,13 @@ export const Colors = {
   primaryDark: '#2d5a2d',
   
   // Background Colors
-  background: '#f5f8f5',
-  cardBackground: 'white',
+  background: '#ffffff',
+  cardBackground: '#ffffff',
   
   // Text Colors
-  textPrimary: '#333',
-  textSecondary: '#666',
-  textLight: '#999',
+  textPrimary: '#1a1a1a',
+  textSecondary: '#4a4a4a',
+  textLight: '#757575',
   textOnPrimary: 'white',
   
   // Status Colors
@@ -34,19 +34,26 @@ export const Colors = {
 };
 
 export const Typography = {
-  // Font Sizes
-  fontSize: {
-    xs: 12,
-    sm: 14,
-    base: 16,
-    lg: 18,
-    xl: 20,
-    '2xl': 24,
-    '3xl': 28,
-    '4xl': 32,
+  // Font Family - Use system fonts for guaranteed compatibility
+  fontFamily: {
+    regular: 'System',
+    medium: 'System',
+    bold: 'System',
   },
   
-  // Font Weights
+  // Font Sizes - Increased for better mobile readability
+  fontSize: {
+    xs: 16,
+    sm: 18,
+    base: 20,
+    lg: 22,
+    xl: 24,
+    '2xl': 28,
+    '3xl': 34,
+    '4xl': 42,
+  },
+  
+  // Font Weights - Use proper React Native literal types
   fontWeight: {
     normal: '400' as const,
     medium: '500' as const,
@@ -63,21 +70,33 @@ export const Typography = {
 };
 
 export const Spacing = {
-  xs: 4,
-  sm: 8,
-  base: 16,
-  lg: 20,
-  xl: 24,
-  '2xl': 32,
-  '3xl': 48,
+  // Base spacing unit (4px)
+  unit: 4,
+  
+  // Common spacing values
+  xs: 6,
+  sm: 12,
+  md: 20,
+  lg: 28,
+  xl: 36,
+  '2xl': 52,
+  '3xl': 72,
+  
+  // Screen padding
+  screenPadding: 20,
+  cardPadding: 20,
+  
+  // Component spacing
+  buttonPadding: 16,
+  inputPadding: 16,
 };
 
 export const BorderRadius = {
-  xs: 4,
-  sm: 6,
-  base: 12,
-  lg: 16,
-  xl: 20,
+  none: 0,
+  sm: 4,
+  md: 8,
+  lg: 12,
+  xl: 16,
   full: 9999,
 };
 
@@ -85,211 +104,119 @@ export const Shadows = {
   sm: {
     shadowColor: Colors.shadow,
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.1,
     shadowRadius: 2,
     elevation: 2,
   },
-  base: {
+  md: {
     shadowColor: Colors.shadow,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3.84,
-    elevation: 5,
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 4,
   },
   lg: {
     shadowColor: Colors.shadow,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
     elevation: 8,
   },
 };
 
-export const Layout = {
-  // Container styles
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  
-  // Content padding
-  screenPadding: Spacing.base,
-  
-  // Loading container
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center' as const,
-    alignItems: 'center' as const,
-  },
-  
-  // Scroll content
-  scrollContent: {
-    padding: Spacing.base,
-  },
-};
-
 // Common component styles
-export const CommonStyles = {
+export const ComponentStyles = {
   // Card styles
   card: {
     backgroundColor: Colors.cardBackground,
-    borderRadius: BorderRadius.base,
-    padding: Spacing.base,
-    marginBottom: Spacing.base,
-    ...Shadows.base,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.cardPadding,
+    ...Shadows.sm,
   },
   
-  // Header styles
-  header: {
-    marginBottom: Spacing.lg,
-    alignItems: 'center' as const,
+  // Button styles
+  button: {
+    primary: {
+      backgroundColor: Colors.primary,
+      borderRadius: BorderRadius.md,
+      paddingVertical: Spacing.buttonPadding,
+      paddingHorizontal: Spacing.lg,
+    },
+    secondary: {
+      backgroundColor: 'transparent',
+      borderWidth: 1,
+      borderColor: Colors.primary,
+      borderRadius: BorderRadius.md,
+      paddingVertical: Spacing.buttonPadding,
+      paddingHorizontal: Spacing.lg,
+    },
   },
   
-  // Card header
-  cardHeader: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    marginBottom: Spacing.sm + 4, // 12px
-  },
-  
-  // Card icon
-  cardIcon: {
-    fontSize: Typography.fontSize.xl,
-    marginRight: Spacing.sm,
-  },
-  
-  // Card title
-  cardTitle: {
-    fontSize: Typography.fontSize.lg,
-    fontWeight: Typography.fontWeight.bold,
+  // Input styles
+  input: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: BorderRadius.md,
+    paddingVertical: Spacing.inputPadding,
+    paddingHorizontal: Spacing.md,
+    fontSize: Typography.fontSize.base,
     color: Colors.textPrimary,
   },
   
-  // Welcome/main title
-  welcomeText: {
-    fontSize: Typography.fontSize['2xl'],
-    fontWeight: Typography.fontWeight.bold,
-    marginBottom: Spacing.xs,
-    color: Colors.primary,
-    textAlign: 'center' as const,
-  },
-  
-  // Subtitle
-  subtitle: {
-    fontSize: Typography.fontSize.base,
-    color: Colors.textSecondary,
-    textAlign: 'center' as const,
-  },
-  
-  // Loading text
-  loadingText: {
-    marginTop: Spacing.base,
-    fontSize: Typography.fontSize.base,
-    color: Colors.textSecondary,
-  },
-  
-  // Button row
-  buttonRow: {
-    flexDirection: 'row' as const,
-    justifyContent: 'space-between' as const,
-    gap: Spacing.sm,
-  },
-  
-  // Action button
-  actionButton: {
-    marginTop: Spacing.sm,
-  },
-  
-  // Quick action button
-  quickActionButton: {
-    flex: 1,
-    marginHorizontal: Spacing.xs,
-  },
-  
-  // Back button
-  backButton: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    padding: Spacing.sm,
-    marginBottom: Spacing.base,
-  },
-  
-  // Back button text
-  backButtonText: {
-    fontSize: Typography.fontSize.base,
-    color: Colors.primary,
-    marginLeft: Spacing.xs,
-  },
-  
-  // Error card
-  errorCard: {
-    backgroundColor: Colors.cardBackground,
-    borderRadius: BorderRadius.base,
-    padding: Spacing.base,
-    marginBottom: Spacing.base,
-    borderLeftWidth: 4,
-    borderLeftColor: Colors.error,
-  },
-  
-  // Error text
-  errorText: {
-    color: Colors.error,
-    fontSize: Typography.fontSize.base,
-    marginBottom: Spacing.sm,
-  },
-};
-
-// Screen-specific style helpers
-export const ScreenStyles = {
-  // Team-specific styles
-  team: {
-    teamName: {
-      fontSize: Typography.fontSize.xl + 2, // 22px
+  // Text styles
+  text: {
+    h1: {
+      fontSize: Typography.fontSize['4xl'],
       fontWeight: Typography.fontWeight.bold,
-      color: Colors.primary,
-      marginBottom: Spacing.xs,
+      color: Colors.textPrimary,
+      lineHeight: Typography.lineHeight.tight,
     },
-    teamDivision: {
-      fontSize: Typography.fontSize.base,
-      color: Colors.textSecondary,
-      marginBottom: Spacing.xs,
+    h2: {
+      fontSize: Typography.fontSize['3xl'],
+      fontWeight: Typography.fontWeight.bold,
+      color: Colors.textPrimary,
+      lineHeight: Typography.lineHeight.tight,
     },
-    teamPosition: {
-      fontSize: Typography.fontSize.base,
-      color: Colors.primary,
-      fontWeight: Typography.fontWeight.semibold,
-      marginBottom: Spacing.xs,
-    },
-  },
-  
-  // Match/Schedule styles
-  match: {
-    matchOpponent: {
-      fontSize: Typography.fontSize.lg,
+    h3: {
+      fontSize: Typography.fontSize['2xl'],
       fontWeight: Typography.fontWeight.semibold,
       color: Colors.textPrimary,
-      marginBottom: Spacing.xs,
+      lineHeight: Typography.lineHeight.normal,
     },
-    matchDate: {
+    body: {
       fontSize: Typography.fontSize.base,
-      color: Colors.textSecondary,
-      marginBottom: Spacing.xs,
+      fontWeight: Typography.fontWeight.normal,
+      color: Colors.textPrimary,
+      lineHeight: Typography.lineHeight.normal,
     },
-    matchLocation: {
+    caption: {
       fontSize: Typography.fontSize.sm,
-      color: Colors.textLight,
-      fontStyle: 'italic' as const,
+      fontWeight: Typography.fontWeight.normal,
+      color: Colors.textSecondary,
+      lineHeight: Typography.lineHeight.normal,
     },
   },
 };
 
-export default {
-  Colors,
-  Typography,
-  Spacing,
-  BorderRadius,
-  Shadows,
-  Layout,
-  CommonStyles,
-  ScreenStyles,
+// Screen-specific styles
+export const ScreenStyles = {
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+    padding: Spacing.screenPadding,
+  },
+  
+  centered: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: Colors.background,
+    padding: Spacing.screenPadding,
+  },
+  
+  header: {
+    backgroundColor: Colors.primary,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.screenPadding,
+  },
 };

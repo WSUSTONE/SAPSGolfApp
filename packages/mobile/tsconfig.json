@@ -1,14 +1,4 @@
 {
-  "compilerOptions": {
-    "jsx": "react-native",
-    "esModuleInterop": true,
-    "allowSyntheticDefaultImports": true,
-    "baseUrl": "./src",
-    "paths": {
-      "@/*": ["./src/*"],
-      "@saps-golf/shared": ["../shared/src/index.ts"],
-      "@saps-golf/shared/*": ["../shared/src/*"]
-    }
-  },
+  "compilerOptions": {},
   "extends": "expo/tsconfig.base"
 }
