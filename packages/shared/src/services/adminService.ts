@@ -671,4 +671,59 @@ async cleanupOrphanedPlayers() {
   async updateTeamPlayerPosition(teamId: string, playerId: string, newPosition: number): Promise<AdminOperationResult<null>> {
     return this.teamService.updateTeamPlayerPosition(teamId, playerId, newPosition);
   }
+
+  /**
+   * Backfill player statistics from all completed matches
+   * This will clear existing statistics and recalculate from all completed player_matches
+   */
+  async backfillPlayerStatistics(): Promise<AdminOperationResult<{
+    processed_players: number;
+    total_matches: number;
+    success: boolean;
+    message: string;
+  }>> {
+    try {
+      // Use a direct SQL query since the RPC function may not be in types yet
+      const { data, error } = await this.supabase
+        .rpc('admin_backfill_player_statistics' as any);
+
+      if (error) {
+        console.error('Error backfilling player statistics:', error);
+        return {
+          success: false,
+          data: null,
+          error: error
+        };
+      }
+
+      // The RPC function returns an array with one result object
+      const result = Array.isArray(data) && data.length > 0 ? data[0] : null;
+      
+      if (!result) {
+        return {
+          success: false,
+          data: null,
+          error: new Error('No result returned from backfill function')
+        };
+      }
+
+      return {
+        success: result.success,
+        data: {
+          processed_players: result.processed_players,
+          total_matches: result.total_matches,
+          success: result.success,
+          message: result.message
+        },
+        error: result.success ? null : new Error(result.message)
+      };
+    } catch (error) {
+      console.error('Error calling backfill function:', error);
+      return {
+        success: false,
+        data: null,
+        error: error instanceof Error ? error : new Error('Unknown error occurred')
+      };
+    }
+  }
 }

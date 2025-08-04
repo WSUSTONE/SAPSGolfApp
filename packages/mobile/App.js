@@ -7,14 +7,94 @@ import {
   StyleSheet,
   Alert,
   ActivityIndicator,
+  Modal,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import LoginScreen from './src/components/LoginScreen';
+import { HorizontalScorecardView } from './src/components/golf/HorizontalScorecardView';
+import ScoringScreen from './src/screens/ScoringScreen';
 
 // Main authenticated app content
 function AuthenticatedApp() {
   const { user, player, playerData, signOut, isLoading } = useAuth();
+  const [showScorecardResults, setShowScorecardResults] = useState(false);
+  const [selectedMatch, setSelectedMatch] = useState(null);
+  const [isStartingMatch, setIsStartingMatch] = useState(false);
+  const [showScoringScreen, setShowScoringScreen] = useState(false);
+  const [selectedMatchForScoring, setSelectedMatchForScoring] = useState(null);
+
+  // Function to start a scheduled match
+  const startMatch = async (match) => {
+    try {
+      setIsStartingMatch(true);
+      console.log('Starting match - full object:', match);
+      console.log('Match name:', match.match_name);
+      console.log('Match ID:', match.match_id || match.id);
+      
+      // Import the matches service from the configured serviceFactory
+      const { serviceFactory } = await import('./src/config/supabase');
+      console.log('Service factory available:', !!serviceFactory);
+      const matchesService = serviceFactory.getMatchesService();
+      console.log('Matches service available:', !!matchesService);
+      
+      if (!matchesService) {
+        throw new Error('Matches service not available');
+      }
+      
+      // Use match.id if match_id is not available
+      const matchId = match.match_id || match.id;
+      if (!matchId) {
+        throw new Error('No match ID found in match object');
+      }
+      
+      // Update match status to 'in_progress'
+      const updatedMatch = await matchesService.updateMatchStatus(matchId, 'in_progress');
+      
+      if (updatedMatch) {
+        Alert.alert(
+          'Match Started!',
+          `${match.match_name || match.name || 'Match'} has been started. You can now enter scores.`,
+          [
+            {
+              text: 'Enter Scores',
+              onPress: () => {
+                openScoringScreen(match);
+              }
+            },
+            {
+              text: 'Later',
+              style: 'cancel'
+            }
+          ]
+        );
+        
+        // Refresh player data to reflect the status change
+        // The AuthContext should automatically refresh, but we can trigger it if needed
+      } else {
+        Alert.alert('Error', 'Failed to start the match. Please try again.');
+      }
+    } catch (error) {
+      console.error('Error starting match:', error);
+      Alert.alert('Error', 'Failed to start the match. Please check your connection and try again.');
+    } finally {
+      setIsStartingMatch(false);
+    }
+  };
+
+  // Function to open the scoring screen for a match
+  const openScoringScreen = (match) => {
+    console.log('Opening scoring screen for match:', match.match_name || 'Unnamed match');
+    setSelectedMatchForScoring(match);
+    setShowScoringScreen(true);
+  };
+
+  // Function to close the scoring screen
+  const closeScoringScreen = () => {
+    setShowScoringScreen(false);
+    setSelectedMatchForScoring(null);
+    // TODO: Refresh player data to reflect any score changes
+  };
 
   if (isLoading) {
     return (
@@ -71,110 +151,232 @@ function AuthenticatedApp() {
           </View>
         </View>
 
-        {/* Player Stats */}
-        {player && playerData?.currentSeasonStats && (
-          <View style={testStyles.playerStats}>
-            <Text style={testStyles.statsTitle}>📊 Season Statistics</Text>
-            <View style={testStyles.statsRow}>
-              <View style={testStyles.statItem}>
-                <Text style={testStyles.statNumber}>#{playerData.currentSeasonStats.position}</Text>
-                <Text style={testStyles.statLabel}>Position</Text>
+        {/* Next Match - Priority #1 */}
+        {playerData?.upcomingMatches && playerData.upcomingMatches.length > 0 ? (
+          <View style={[testStyles.card, testStyles.priorityCard]}>
+            <Text style={testStyles.priorityCardTitle}>🎯 Next Match</Text>
+            {playerData.upcomingMatches.slice(0, 1).map((match, index) => (
+              <View key={match.id || index} style={testStyles.nextMatchCard}>
+                <Text style={testStyles.nextMatchTitle}>{match.match_name || 'Golf Match'}</Text>
+                <Text style={testStyles.nextMatchDetail}>📍 {match.course_name || 'TBD'}</Text>
+                <Text style={testStyles.nextMatchDetail}>
+                  📅 {match.match_date ? new Date(match.match_date).toLocaleDateString() : 'Date TBD'}
+                  {match.tee_time && ` | ⏰ ${match.tee_time}`}
+                </Text>
+                {match.status === 'in_progress' && (
+                  <TouchableOpacity 
+                    style={[testStyles.startButton, testStyles.activeMatchButton]}
+                    onPress={() => openScoringScreen(match)}
+                  >
+                    <Text style={testStyles.buttonText}>🚀 Continue Match</Text>
+                  </TouchableOpacity>
+                )}
+                {match.status === 'scheduled' && (
+                  <TouchableOpacity 
+                    style={[testStyles.startButton, testStyles.scheduledMatchButton]}
+                    onPress={() => startMatch(match)}
+                    disabled={isStartingMatch}
+                  >
+                    <Text style={testStyles.buttonText}>
+                      {isStartingMatch ? '⏳ Starting...' : '🚀 Start Match'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
-              <View style={testStyles.statItem}>
-                <Text style={testStyles.statNumber}>{playerData.currentSeasonStats.matches_played}</Text>
-                <Text style={testStyles.statLabel}>Matches</Text>
-              </View>
-              <View style={testStyles.statItem}>
-                <Text style={testStyles.statNumber}>{playerData.currentSeasonStats.average_gross_score?.toFixed(1) || 'N/A'}</Text>
-                <Text style={testStyles.statLabel}>Avg Score</Text>
-              </View>
+            ))}
+          </View>
+        ) : (
+          <View style={[testStyles.card, testStyles.priorityCard]}>
+            <Text style={testStyles.priorityCardTitle}>🎯 Next Match</Text>
+            <View style={testStyles.nextMatchCard}>
+              <Text style={testStyles.nextMatchDetail}>No upcoming matches scheduled</Text>
+              <Text style={testStyles.nextMatchDetail}>🏌️ Check back later for new tournaments!</Text>
             </View>
-            {player.index && (
-              <Text style={testStyles.handicapText}>⛳ Handicap Index: {player.index}</Text>
-            )}
           </View>
         )}
         
-        {/* Quick Actions */}
-        <View style={testStyles.card}>
-          <Text style={testStyles.cardTitle}>⚡ Quick Actions</Text>
-          <View style={testStyles.buttonRow}>
+        {/* Last Completed Match - Priority #2 */}
+        {playerData?.lastCompletedMatch ? (
+          <View style={[testStyles.card, testStyles.priorityCard]}>
+            <Text style={testStyles.priorityCardTitle}>🏆 Last Match Result</Text>
+            <View style={testStyles.lastMatchCard}>
+              <Text style={testStyles.lastMatchTitle}>{playerData.lastCompletedMatch.match_name || 'Golf Match'}</Text>
+              <Text style={testStyles.lastMatchDetail}>📍 {playerData.lastCompletedMatch.course_name || 'Course'}</Text>
+              <Text style={testStyles.lastMatchDetail}>
+                📅 {playerData.lastCompletedMatch.match_date ? new Date(playerData.lastCompletedMatch.match_date).toLocaleDateString() : 'Recent'}
+              </Text>
+              {playerData.lastCompletedMatch.gross_score && (
+                <Text style={testStyles.lastMatchScore}>
+                  🏌️ Score: {playerData.lastCompletedMatch.gross_score}
+                  {playerData.lastCompletedMatch.points && ` (${playerData.lastCompletedMatch.points} pts)`}
+                </Text>
+              )}
+              <TouchableOpacity 
+                style={[testStyles.startButton, testStyles.viewResultsButton]}
+                onPress={() => {
+                  setSelectedMatch(playerData.lastCompletedMatch);
+                  setShowScorecardResults(true);
+                }}
+              >
+                <Text style={testStyles.buttonText}>📊 View Full Results</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <View style={[testStyles.card, testStyles.priorityCard]}>
+            <Text style={testStyles.priorityCardTitle}>🏆 Last Match Result</Text>
+            <View style={testStyles.lastMatchCard}>
+              <Text style={testStyles.lastMatchDetail}>No completed matches yet</Text>
+              <Text style={testStyles.lastMatchDetail}>🏌️ Play your first match to see results!</Text>
+            </View>
+          </View>
+        )}
+        
+        {/* Secondary Info - Leaderboard & Team */}
+        <View style={testStyles.secondarySection}>
+          <View style={testStyles.secondaryRow}>
+            {/* Leaderboard Quick Info */}
             <TouchableOpacity 
-              style={[testStyles.actionButton, { backgroundColor: '#34C759' }]}
-              onPress={() => Alert.alert('Leaderboard', 'Opening leaderboard...')}
+              style={testStyles.secondaryCard}
+              onPress={() => Alert.alert('Leaderboard', 'Opening full leaderboard...')}
             >
-              <Text style={testStyles.buttonText}>🏆 Leaderboard</Text>
+              <Text style={testStyles.secondaryTitle}>🏆 Leaderboard</Text>
+              {playerData?.playerLeaderboardEntry ? (
+                <>
+                  <Text style={testStyles.secondaryValue}>#{playerData.playerLeaderboardEntry.rank}</Text>
+                  <Text style={testStyles.secondaryDetail}>{playerData.playerLeaderboardEntry.total_points} pts</Text>
+                </>
+              ) : (
+                <Text style={testStyles.secondaryDetail}>Coming Soon</Text>
+              )}
             </TouchableOpacity>
+            
+            {/* Team Quick Info */}
             <TouchableOpacity 
-              style={[testStyles.actionButton, { backgroundColor: '#007AFF' }]}
-              onPress={() => Alert.alert('Teams', 'Opening teams...')}
+              style={testStyles.secondaryCard}
+              onPress={() => Alert.alert('Team', 'Opening team details...')}
             >
-              <Text style={testStyles.buttonText}>👥 Teams</Text>
+              <Text style={testStyles.secondaryTitle}>👥 Team</Text>
+              {playerData?.teamInfo ? (
+                <>
+                  <Text style={testStyles.secondaryValue}>{playerData.teamInfo.team_name}</Text>
+                  <Text style={testStyles.secondaryDetail}>Position #{playerData.teamInfo.player_position}</Text>
+                </>
+              ) : (
+                <Text style={testStyles.secondaryDetail}>No Team</Text>
+              )}
             </TouchableOpacity>
           </View>
-        </View>
-
-        {/* Active Matches */}
-        <View style={testStyles.card}>
-          <Text style={testStyles.cardTitle}>🎯 Active Matches</Text>
-          
-          <View style={testStyles.matchCard}>
-            <Text style={testStyles.matchTitle}>Weekly Tournament</Text>
-            <Text style={testStyles.matchDetail}>📍 Pine Valley Golf Club</Text>
-            <Text style={testStyles.matchDetail}>👥 4 Players | ⏰ Started 2:30 PM</Text>
-            <Text style={testStyles.matchDetail}>🏌️ Hole 6 of 18</Text>
-            <TouchableOpacity 
-              style={testStyles.startButton}
-              onPress={() => Alert.alert('Match Options', 'Choose view type:', [
-                { text: 'Scorecard View', onPress: () => Alert.alert('Scorecard', 'Opening full scorecard...') },
-                { text: 'Hole-by-Hole', onPress: () => Alert.alert('Hole View', 'Opening current hole...') },
-                { text: 'Cancel', style: 'cancel' }
-              ])}
-            >
-              <Text style={testStyles.buttonText}>▶️ Continue Match</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={testStyles.matchCard}>
-            <Text style={testStyles.matchTitle}>Team Championship</Text>
-            <Text style={testStyles.matchDetail}>📍 Oakwood Country Club</Text>
-            <Text style={testStyles.matchDetail}>👥 8 Players | ⏰ Starts 4:00 PM</Text>
-            <TouchableOpacity 
-              style={[testStyles.startButton, { backgroundColor: '#FF9500' }]}
-              onPress={() => Alert.alert('New Match', 'Starting new match...')}
-            >
-              <Text style={testStyles.buttonText}>🆕 Start New Match</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Recent Activity */}
-        <View style={testStyles.card}>
-          <Text style={testStyles.cardTitle}>📈 Recent Activity</Text>
-          <View style={testStyles.activityItem}>
-            <Text style={testStyles.activityText}>🏆 John Smith shot -2 at Pine Valley</Text>
-            <Text style={testStyles.activityTime}>2 hours ago</Text>
-          </View>
-          <View style={testStyles.activityItem}>
-            <Text style={testStyles.activityText}>🎯 Eagles team won weekly tournament</Text>
-            <Text style={testStyles.activityTime}>1 day ago</Text>
-          </View>
-          <View style={testStyles.activityItem}>
-            <Text style={testStyles.activityText}>⭐ New course record set: 64 strokes</Text>
-            <Text style={testStyles.activityTime}>3 days ago</Text>
-          </View>
-        </View>
-
-        {/* Navigation */}
-        <View style={testStyles.navSection}>
-          <TouchableOpacity 
-            style={testStyles.backButton} 
-            onPress={() => setCurrentScreen('test')}
-          >
-            <Text style={testStyles.buttonText}>🔧 Back to Text Test</Text>
-          </TouchableOpacity>
-        </View>
+        </View>    
+        
       </ScrollView>
+      
+      {/* Match Results Modal */}
+      <Modal
+        visible={showScorecardResults}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={() => setShowScorecardResults(false)}
+      >
+        {selectedMatch && (
+          <View style={testStyles.modalContainer}>
+            <View style={testStyles.modalHeader}>
+              <TouchableOpacity 
+                onPress={() => setShowScorecardResults(false)}
+                style={testStyles.closeButton}
+              >
+                <Text style={testStyles.closeButtonText}>✕ Close</Text>
+              </TouchableOpacity>
+              <Text style={testStyles.modalTitle}>Match Results</Text>
+              <View style={{ width: 60 }} />
+            </View>
+            
+            <ScrollView style={testStyles.modalContent}>
+              <View style={testStyles.matchResultsCard}>
+                <Text style={testStyles.matchResultsTitle}>
+                  {selectedMatch.match_name || 'Golf Match'}
+                </Text>
+                <Text style={testStyles.matchResultsDetail}>
+                  📍 {selectedMatch.course_name || 'Course'}
+                </Text>
+                <Text style={testStyles.matchResultsDetail}>
+                  📅 {selectedMatch.match_date ? new Date(selectedMatch.match_date).toLocaleDateString() : 'Recent'}
+                </Text>
+                
+                <View style={testStyles.scoresContainer}>
+                  <View style={testStyles.playerScore}>
+                    <Text style={testStyles.playerName}>🏌️ You</Text>
+                    <Text style={testStyles.scoreValue}>
+                      Gross: {selectedMatch.gross_score || 'N/A'}
+                    </Text>
+                    <Text style={testStyles.scoreValue}>
+                      Net: {selectedMatch.net_score || 'N/A'}
+                    </Text>
+                    <Text style={testStyles.pointsValue}>
+                      Points: {selectedMatch.points || 0}
+                    </Text>
+                  </View>
+                  
+                  <Text style={testStyles.vsText}>VS</Text>
+                  
+                  <View style={testStyles.playerScore}>
+                    <Text style={testStyles.playerName}>
+                      🏌️ {selectedMatch.opponent_name || 'Opponent'}
+                    </Text>
+                    <Text style={testStyles.scoreValue}>
+                      Gross: {selectedMatch.opponent_gross_score || 'N/A'}
+                    </Text>
+                    <Text style={testStyles.scoreValue}>
+                      Net: {selectedMatch.opponent_net_score || 'N/A'}
+                    </Text>
+                    <Text style={testStyles.pointsValue}>
+                      Points: {selectedMatch.opponent_points || 0}
+                    </Text>
+                  </View>
+                </View>
+                
+                <View style={testStyles.matchOutcome}>
+                  <Text style={testStyles.outcomeText}>
+                    {selectedMatch.points > selectedMatch.opponent_points 
+                      ? '🏆 You Won!' 
+                      : selectedMatch.points < selectedMatch.opponent_points 
+                      ? '😔 You Lost' 
+                      : '🤝 Tied Match'
+                    }
+                  </Text>
+                </View>
+                
+                <TouchableOpacity 
+                  style={testStyles.scorecardButton}
+                  onPress={() => {
+                    Alert.alert(
+                      'Detailed Scorecard',
+                      'Hole-by-hole scorecard view will be available when score data is loaded from the database.',
+                      [{ text: 'OK' }]
+                    );
+                  }}
+                >
+                  <Text style={testStyles.scorecardButtonText}>📊 View Detailed Scorecard</Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          </View>
+        )}
+      </Modal>
+
+      {/* Hole-by-Hole Scoring Screen Modal */}
+      <Modal
+        visible={showScoringScreen}
+        animationType="slide"
+        presentationStyle="fullScreen"
+      >
+        {selectedMatchForScoring && (
+          <ScoringScreen 
+            match={selectedMatchForScoring}
+            onClose={closeScoringScreen}
+          />
+        )}
+      </Modal>
     </View>
   );
 }
@@ -397,6 +599,277 @@ const testStyles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 10,
     fontWeight: '500',
+  },
+  teamInfo: {
+    alignItems: 'center',
+  },
+  teamName: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#007AFF',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  teamDetail: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  leaderboardInfo: {
+    alignItems: 'center',
+  },
+  leaderboardRank: {
+    fontSize: 32,
+    fontWeight: '700',
+    color: '#FF9500',
+    marginBottom: 8,
+  },
+  leaderboardDetail: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  modalContainer: {
+    flex: 1,
+    backgroundColor: '#f8f9fa',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    backgroundColor: 'white',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1a1a1a',
+  },
+  closeButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#e0e0e0',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  closeButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#666',
+  },
+  modalContent: {
+    flex: 1,
+    padding: 16,
+  },
+  matchInfoCard: {
+    backgroundColor: 'white',
+    padding: 16,
+    borderRadius: 8,
+    marginBottom: 16,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+  },
+  courseInfo: {
+    fontSize: 16,
+    color: '#333',
+    marginBottom: 8,
+  },
+  dateInfo: {
+    fontSize: 16,
+    color: '#333',
+    marginBottom: 8,
+  },
+  timeInfo: {
+    fontSize: 16,
+    color: '#333',
+  },
+  scoresCard: {
+    backgroundColor: 'white',
+    padding: 16,
+    borderRadius: 8,
+    marginBottom: 16,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+  },
+  scoresTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1a1a1a',
+    marginBottom: 16,
+  },
+  scoreRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  scoreLabel: {
+    fontSize: 16,
+    color: '#666',
+  },
+  scoreValue: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+  },
+  pointsValue: {
+    color: '#007AFF',
+    fontWeight: '700',
+  },
+  opponentSection: {
+    marginTop: 16,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  opponentTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#8b0000',
+    marginBottom: 12,
+  },
+  resultCard: {
+    backgroundColor: 'white',
+    padding: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+  },
+  resultTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1a1a1a',
+    marginBottom: 8,
+  },
+  resultText: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#333',
+  },
+  scorecardButton: {
+    backgroundColor: '#007AFF',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 8,
+    marginTop: 16,
+  },
+  scorecardButtonText: {
+    color: 'white',
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  priorityCard: {
+    borderLeftWidth: 4,
+    borderLeftColor: '#007AFF',
+    backgroundColor: '#f8f9ff',
+  },
+  priorityCardTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#007AFF',
+    marginBottom: 12,
+  },
+  nextMatchCard: {
+    backgroundColor: 'white',
+    padding: 12,
+    borderRadius: 6,
+    marginTop: 8,
+  },
+  nextMatchTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1a1a1a',
+    marginBottom: 6,
+  },
+  nextMatchDetail: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 4,
+  },
+  lastMatchCard: {
+    backgroundColor: 'white',
+    padding: 12,
+    borderRadius: 6,
+    marginTop: 8,
+  },
+  lastMatchTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1a1a1a',
+    marginBottom: 6,
+  },
+  lastMatchDetail: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 4,
+  },
+  lastMatchScore: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#34C759',
+    marginBottom: 8,
+  },
+  activeMatchButton: {
+    backgroundColor: '#FF3B30',
+  },
+  scheduledMatchButton: {
+    backgroundColor: '#FF9500',
+  },
+  viewResultsButton: {
+    backgroundColor: '#34C759',
+  },
+  secondarySection: {
+    marginTop: 8,
+  },
+  secondaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  secondaryCard: {
+    flex: 1,
+    backgroundColor: 'white',
+    padding: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+  },
+  secondaryTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#666',
+    marginBottom: 8,
+  },
+  secondaryValue: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1a1a1a',
+    marginBottom: 4,
+  },
+  secondaryDetail: {
+    fontSize: 12,
+    color: '#999',
+    textAlign: 'center',
   },
   buttonRow: {
     flexDirection: 'row',

@@ -154,8 +154,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   title: {
-    ...createTextStyle('h1', 'textOnPrimary'),
-    fontWeight: Typography.fontWeight.bold,
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   scorecard: {
     backgroundColor: Colors.cardBackground,
@@ -195,25 +196,31 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerText: {
-    ...createTextStyle('body', 'textOnPrimary'),
-    fontWeight: Typography.fontWeight.bold,
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
     textAlign: 'center',
   },
   holeNumber: {
-    ...createTextStyle('h3', 'textOnPrimary'),
-    fontWeight: Typography.fontWeight.bold,
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   holePar: {
-    ...createTextStyle('caption', 'textOnPrimary'),
+    fontSize: 14,
+    fontWeight: '400',
+    color: '#FFFFFF',
     marginTop: 2,
   },
   holeDistance: {
-    ...createTextStyle('caption', 'textOnPrimary'),
-    fontSize: 11,
+    fontSize: 12,
+    fontWeight: '400',
+    color: '#FFFFFF',
   },
   strokeIndex: {
-    ...createTextStyle('caption', 'textOnPrimary'),
-    fontSize: 10,
+    fontSize: 11,
+    fontWeight: '400',
+    color: '#FFFFFF',
   },
   playerRow: {
     flexDirection: 'row',
@@ -222,11 +229,14 @@ const styles = StyleSheet.create({
     minHeight: 60,
   },
   playerName: {
-    ...createTextStyle('body', 'textPrimary'),
-    fontWeight: Typography.fontWeight.semibold,
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#1a1a1a',
   },
   playerHandicap: {
-    ...createTextStyle('caption', 'textSecondary'),
+    fontSize: 14,
+    fontWeight: '400',
+    color: '#666666',
     marginTop: 2,
   },
   scoreCell: {
@@ -238,14 +248,18 @@ const styles = StyleSheet.create({
     minHeight: 60,
   },
   scoreText: {
-    ...createTextStyle('h3', 'textPrimary'),
-    fontWeight: Typography.fontWeight.bold,
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1a1a1a',
   },
   emptyScore: {
-    ...createTextStyle('h3', 'textLight'),
+    fontSize: 20,
+    fontWeight: '400',
+    color: '#999999',
   },
   totalText: {
-    ...createTextStyle('h2', 'textPrimary'),
-    fontWeight: Typography.fontWeight.bold,
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#1a1a1a',
   },
 });

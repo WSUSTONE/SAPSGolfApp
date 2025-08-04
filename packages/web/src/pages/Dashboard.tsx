@@ -68,7 +68,7 @@ const Dashboard = () => {
         // Load last completed match
         try {
           const matchesService = serviceFactory.getMatchesService();
-          const allMatches = await matchesService.getPlayerMatches(user.id);
+          const allMatches = await matchesService.getPlayerMatchesByPlayerId(user.id);
           
           // Filter for completed matches and get the most recent one
           const completedMatches = allMatches.filter((match: any) => match.status === 'completed');

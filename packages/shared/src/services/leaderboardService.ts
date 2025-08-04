@@ -107,11 +107,12 @@ export class LeaderboardService {
 
   /**
    * Get the complete player leaderboard with detailed statistics
-   * Uses player_matches_extended to calculate real match statistics
+   * TODO: Migrate to use player_statistics table with proper RPC functions once backend changes are complete
+   * Currently uses player_matches_extended to calculate statistics
    */
   async getPlayerLeaderboard(seasonId?: string): Promise<PlayerLeaderboardEntry[]> {
     try {
-      console.log('Fetching player leaderboard data from player_matches_extended...');
+      console.log('Fetching player leaderboard data from player_matches_extended (will migrate to player_statistics)...');
       
       // Fetch all player match data from player_matches_extended
       // Use * to get all columns and handle any type mismatches

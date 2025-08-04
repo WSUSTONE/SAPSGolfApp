@@ -1,82 +1,58 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Colors, Typography, Spacing } from '../styles/theme';
-import { createTextStyle, spacing } from '../styles/styleUtils';
+import { createTextStyle } from '../styles/styleUtils';
+import useTeams, { Team } from '../hooks/useTeams';
+import { ActivityIndicator } from 'react-native-paper';
 
-interface TeamMember {
-  id: string;
-  name: string;
-  handicap: number;
-  role: 'captain' | 'member';
-  totalPoints: number;
-  matchesPlayed: number;
-}
-
-interface Team {
-  id: string;
-  name: string;
-  color: string;
-  totalPoints: number;
-  members: TeamMember[];
-  wins: number;
-  losses: number;
-  ties: number;
-}
+type ButtonVariant = 'primary' | 'secondary' | 'text' | 'outlined';
 
 interface TeamsProps {
   onNavigate: (screen: string) => void;
 }
 
 export const Teams: React.FC<TeamsProps> = ({ onNavigate }) => {
-  // Sample team data
-  const teams: Team[] = [
-    {
-      id: '1',
-      name: 'Team Alpha',
-      color: Colors.success,
-      totalPoints: 158,
-      wins: 8,
-      losses: 2,
-      ties: 1,
-      members: [
-        { id: '1', name: 'John Smith', handicap: 12, role: 'captain', totalPoints: 85, matchesPlayed: 11 },
-        { id: '2', name: 'Sarah Wilson', handicap: 15, role: 'member', totalPoints: 73, matchesPlayed: 10 },
-      ]
-    },
-    {
-      id: '2',
-      name: 'Team Beta',
-      color: Colors.info,
-      totalPoints: 156,
-      wins: 7,
-      losses: 3,
-      ties: 1,
-      members: [
-        { id: '3', name: 'Mike Johnson', handicap: 8, role: 'captain', totalPoints: 88, matchesPlayed: 11 },
-        { id: '4', name: 'Tom Brown', handicap: 6, role: 'member', totalPoints: 68, matchesPlayed: 9 },
-      ]
-    },
-    {
-      id: '3',
-      name: 'Team Gamma',
-      color: Colors.warning,
-      totalPoints: 146,
-      wins: 6,
-      losses: 4,
-      ties: 1,
-      members: [
-        { id: '5', name: 'Alex Turner', handicap: 18, role: 'captain', totalPoints: 76, matchesPlayed: 11 },
-        { id: '6', name: 'Chris Davis', handicap: 10, role: 'member', totalPoints: 70, matchesPlayed: 10 },
-      ]
-    }
-  ];
+  const { teams, loading, error, refresh } = useTeams();
+  const [refreshing, setRefreshing] = React.useState(false);
 
-  const getWinPercentage = (team: Team) => {
-    const totalMatches = team.wins + team.losses + team.ties;
-    return totalMatches > 0 ? Math.round((team.wins / totalMatches) * 100) : 0;
+  const onRefresh = React.useCallback(() => {
+    setRefreshing(true);
+    refresh().finally(() => setRefreshing(false));
+  }, [refresh]);
+
+  // Generate a color for each team based on its ID
+  const getTeamColor = (teamId: string) => {
+    const colors = [
+      Colors.success || '#4CAF50',
+      Colors.info || '#2196F3',
+      Colors.warning || '#FFC107',
+      Colors.error || '#F44336',
+      Colors.primary || '#6200EE'
+    ];
+    const index = teamId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) % colors.length;
+    return colors[index];
   };
+
+  if (loading && !refreshing) {
+    return (
+      <View style={[styles.container, styles.loadingContainer]}>
+        <ActivityIndicator size="large" color={Colors.primary} />
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.errorText}>Error loading teams: {error.message}</Text>
+        <Button onPress={onRefresh} style={styles.retryButton}>
+          Retry
+        </Button>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -89,39 +65,56 @@ export const Teams: React.FC<TeamsProps> = ({ onNavigate }) => {
         <Text style={styles.subtitle}>Team standings and member details</Text>
       </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView 
+        style={styles.content} 
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[Colors.primary]}
+            tintColor={Colors.primary}
+          />
+        }
+      >
         {/* Team Overview */}
         <Card variant="elevated" style={styles.section}>
           <Text style={styles.sectionTitle}>Team Rankings</Text>
           
-          {teams.map((team, index) => (
-            <View key={team.id} style={[styles.teamOverview, { borderLeftColor: team.color }]}>
-              <View style={styles.teamHeader}>
-                <Text style={[styles.teamRank, { color: team.color }]}>#{index + 1}</Text>
-                <Text style={styles.teamName}>{team.name}</Text>
-                <Text style={styles.teamPoints}>{team.totalPoints} pts</Text>
+          {teams.length === 0 ? (
+            <Text style={styles.emptyState}>No teams found</Text>
+          ) : (
+            teams.map((team, index) => (
+              <View key={team.id} style={[styles.teamOverview, { borderLeftColor: getTeamColor(team.id) }]}>
+                <View style={styles.teamHeader}>
+                <Text style={[styles.teamRank, { color: getTeamColor(team.id) }]}>#{index + 1}</Text>
+                <View style={styles.teamInfo}>
+                  <Text style={styles.teamName}>{team.name}</Text>
+                  <Text style={styles.memberCount}>{team.team_players.length} members</Text>
+                </View>
+                </View>
+                
+                {/* Team Members */}
+                {team.team_players.length > 0 && (
+                  <View style={styles.teamMembersList}>
+                    {team.team_players.map(player => (
+                      <View key={player.id} style={styles.memberRow}>
+                        <View style={styles.memberPosition}>
+                          <Text style={[styles.positionText, { color: getTeamColor(team.id) }]}>
+                            {player.position}
+                          </Text>
+                        </View>
+                        <View style={styles.memberInfo}>
+                          <Text style={styles.memberName}>{player.player_name}</Text>
+                          <Text style={styles.memberIndex}>Index: {player.player_index}</Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                )}
               </View>
-              
-              <View style={styles.teamStats}>
-                <View style={styles.statItem}>
-                  <Text style={styles.statValue}>{team.wins}</Text>
-                  <Text style={styles.statLabel}>Wins</Text>
-                </View>
-                <View style={styles.statItem}>
-                  <Text style={styles.statValue}>{team.losses}</Text>
-                  <Text style={styles.statLabel}>Losses</Text>
-                </View>
-                <View style={styles.statItem}>
-                  <Text style={styles.statValue}>{team.ties}</Text>
-                  <Text style={styles.statLabel}>Ties</Text>
-                </View>
-                <View style={styles.statItem}>
-                  <Text style={[styles.statValue, { color: team.color }]}>{getWinPercentage(team)}%</Text>
-                  <Text style={styles.statLabel}>Win Rate</Text>
-                </View>
-              </View>
-            </View>
-          ))}
+            ))
+          )}
         </Card>
 
         {/* Detailed Team Info */}
@@ -166,20 +159,21 @@ export const Teams: React.FC<TeamsProps> = ({ onNavigate }) => {
         ))}
 
         {/* Quick Actions */}
-        <Card variant="flat" style={styles.section}>
+        <Card style={styles.section}>
           <Text style={styles.sectionTitle}>Team Management</Text>
           <View style={styles.actionButtons}>
             <Button
-              title="📊 View Leaderboard"
               onPress={() => onNavigate('leaderboard')}
-              style={styles.actionButton}
-            />
+              style={[styles.actionButton, { backgroundColor: Colors.primary }]}
+            >
+              <Text style={{ color: 'white' }}>📊 View Leaderboard</Text>
+            </Button>
             <Button
-              title="🏌️ Start New Match"
-              variant="secondary"
               onPress={() => onNavigate('scorecard')}
-              style={styles.actionButton}
-            />
+              style={[styles.actionButton, { backgroundColor: Colors.secondary }]}
+            >
+              <Text>🏌️ Start New Match</Text>
+            </Button>
           </View>
         </Card>
 
@@ -214,48 +208,65 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
+    padding: Spacing.md,
+  },
+  loadingContainer: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  errorText: {
+    ...createTextStyle('body', 'regular'),
+    color: Colors.error,
+    textAlign: 'center',
+    marginBottom: Spacing.md,
+  },
+  retryButton: {
+    marginTop: Spacing.md,
+    alignSelf: 'center',
+  },
+  emptyState: {
+    ...createTextStyle('body', 'regular'),
+    color: Colors.text.secondary,
+    textAlign: 'center',
+    paddingVertical: Spacing.xl,
   },
   header: {
-    backgroundColor: Colors.primary,
-    padding: Spacing.lg,
-    paddingTop: Spacing.xl,
+    marginBottom: Spacing.lg,
   },
   backButton: {
     marginBottom: Spacing.sm,
   },
   backText: {
-    ...createTextStyle('body', 'textOnPrimary'),
-    fontWeight: Typography.fontWeight.medium,
+    ...createTextStyle('body', 'medium'),
+    color: Colors.primary,
   },
   title: {
-    ...createTextStyle('h1', 'textOnPrimary'),
-    fontWeight: Typography.fontWeight.bold,
+    ...createTextStyle('title', 'bold'),
+    color: Colors.text.primary,
+    marginBottom: Spacing.xs,
   },
   subtitle: {
-    ...createTextStyle('body', 'textOnPrimary'),
-    marginTop: Spacing.xs,
-    opacity: 0.9,
+    ...createTextStyle('body', 'regular'),
+    color: Colors.text.secondary,
   },
   content: {
     flex: 1,
-    padding: Spacing.md,
   },
   section: {
-    marginBottom: Spacing.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.lg,
   },
   sectionTitle: {
-    ...createTextStyle('h2', 'textPrimary'),
-    fontWeight: Typography.fontWeight.bold,
+    ...createTextStyle('subtitle', 'semiBold'),
+    color: Colors.text.primary,
     marginBottom: Spacing.md,
   },
   teamOverview: {
     padding: Spacing.md,
-    marginBottom: Spacing.sm,
-    backgroundColor: Colors.cardBackground,
-    borderRadius: 12,
+    marginBottom: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderRadius: 8,
     borderLeftWidth: 4,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
   },
   teamHeader: {
     flexDirection: 'row',
@@ -263,56 +274,26 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   teamRank: {
-    ...createTextStyle('h2', 'textPrimary'),
-    fontWeight: Typography.fontWeight.bold,
-    width: 40,
+    ...createTextStyle('display1', 'bold'),
+    marginRight: Spacing.sm,
   },
-  teamName: {
-    ...createTextStyle('h3', 'textPrimary'),
-    fontWeight: Typography.fontWeight.bold,
+  teamInfo: {
     flex: 1,
   },
-  teamPoints: {
-    ...createTextStyle('h3', 'primary'),
-    fontWeight: Typography.fontWeight.bold,
+  teamName: {
+    ...createTextStyle('subtitle', 'semiBold'),
+    color: Colors.text.primary,
   },
-  teamStats: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
+  memberCount: {
+    ...createTextStyle('caption', 'regular'),
+    color: Colors.text.secondary,
+    marginTop: Spacing.xxs,
   },
-  statItem: {
-    alignItems: 'center',
-  },
-  statValue: {
-    ...createTextStyle('h3', 'textPrimary'),
-    fontWeight: Typography.fontWeight.bold,
-  },
-  statLabel: {
-    ...createTextStyle('caption', 'textSecondary'),
-    marginTop: 2,
-  },
-  teamDetailHeader: {
-    padding: Spacing.md,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-    alignItems: 'center',
-  },
-  teamDetailName: {
-    ...createTextStyle('h2', 'textOnPrimary'),
-    fontWeight: Typography.fontWeight.bold,
-  },
-  teamDetailPoints: {
-    ...createTextStyle('body', 'textOnPrimary'),
-    marginTop: Spacing.xs,
-    opacity: 0.9,
-  },
-  teamMembers: {
-    padding: Spacing.md,
-  },
-  membersTitle: {
-    ...createTextStyle('h3', 'textPrimary'),
-    fontWeight: Typography.fontWeight.bold,
-    marginBottom: Spacing.md,
+  teamMembersList: {
+    marginTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    paddingTop: Spacing.sm,
   },
   memberRow: {
     flexDirection: 'row',
@@ -321,8 +302,37 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderLight,
   },
+  memberPosition: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: Colors.backgroundLight,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: Spacing.sm,
+  },
+  positionText: {
+    ...createTextStyle('caption', 'semiBold'),
+  },
   memberInfo: {
     flex: 1,
+  },
+  memberName: {
+    ...createTextStyle('body', 'medium'),
+    color: Colors.text.primary,
+    marginBottom: Spacing.xxs,
+  },
+  memberIndex: {
+    ...createTextStyle('caption', 'regular'),
+    color: Colors.text.secondary,
+  },
+  teamMembers: {
+    padding: Spacing.md,
+  },
+  membersTitle: {
+    ...createTextStyle('subtitle', 'semiBold'),
+    color: Colors.text.primary,
+    marginBottom: Spacing.md,
   },
   memberHeader: {
     flexDirection: 'row',
@@ -330,8 +340,9 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   memberName: {
-    ...createTextStyle('body', 'textPrimary'),
-    fontWeight: Typography.fontWeight.semibold,
+    ...createTextStyle('body', 'regular'),
+    color: Colors.text.primary,
+    fontWeight: '600',
   },
   captainBadge: {
     backgroundColor: Colors.warning,
@@ -341,12 +352,14 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.sm,
   },
   captainText: {
-    ...createTextStyle('caption', 'textOnPrimary'),
-    fontWeight: Typography.fontWeight.bold,
+    ...createTextStyle('caption', 'regular'),
+    color: 'white',
+    fontWeight: 'bold',
     fontSize: 10,
   },
   memberHandicap: {
-    ...createTextStyle('caption', 'textSecondary'),
+    ...createTextStyle('caption', 'regular'),
+    color: Colors.text.secondary,
   },
   memberStats: {
     flexDirection: 'row',
@@ -357,11 +370,12 @@ const styles = StyleSheet.create({
     minWidth: 50,
   },
   memberStatValue: {
-    ...createTextStyle('h3', 'textPrimary'),
-    fontWeight: Typography.fontWeight.bold,
+    ...createTextStyle('subtitle', 'semiBold'),
+    color: Colors.text.primary,
   },
   memberStatLabel: {
-    ...createTextStyle('caption', 'textSecondary'),
+    ...createTextStyle('caption', 'regular'),
+    color: Colors.text.secondary,
     marginTop: 2,
   },
   actionButtons: {
@@ -382,11 +396,12 @@ const styles = StyleSheet.create({
     minWidth: '45%',
   },
   seasonStatValue: {
-    ...createTextStyle('h1', 'primary'),
-    fontWeight: Typography.fontWeight.bold,
+    ...createTextStyle('h3', 'semiBold'),
+    color: Colors.primary,
   },
   seasonStatLabel: {
-    ...createTextStyle('body', 'textSecondary'),
+    ...createTextStyle('caption', 'regular'),
+    color: Colors.text.secondary,
     marginTop: Spacing.xs,
     textAlign: 'center',
   },

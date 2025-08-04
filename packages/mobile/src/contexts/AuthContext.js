@@ -58,13 +58,52 @@ export const AuthProvider = ({ children }) => {
       const dashboardData = await dashboardService.getPlayerDashboardData(authUser);
       
       if (dashboardData.player) {
+        // Get additional data for enhanced dashboard
+        const matchesService = serviceFactory.getMatchesService();
+        const leaderboardService = serviceFactory.getLeaderboardService();
+        
+        // Load player matches
+        const playerMatches = await matchesService.getPlayerMatchesByPlayerId(userId);
+        console.log('All player matches loaded:', playerMatches.length, 'matches');
+        console.log('Player matches data:', playerMatches);
+        
+        const upcomingMatches = playerMatches.filter(match => match.status === 'scheduled' || match.status === 'active' || match.status === 'in_progress');
+        const completedMatches = playerMatches.filter(match => match.status === 'completed');
+        
+        console.log('Upcoming matches:', upcomingMatches.length);
+        console.log('Completed matches:', completedMatches.length);
+        console.log('Completed matches data:', completedMatches);
+        
+        // Get the most recent completed match (matching web dashboard logic)
+        let lastCompletedMatch = null;
+        if (completedMatches && completedMatches.length > 0) {
+          // Get the most recent completed match (assuming they're sorted by date)
+          lastCompletedMatch = completedMatches[0];
+          console.log('Last completed match found:', lastCompletedMatch.match_name || 'Unnamed match');
+        } else {
+          console.log('No completed matches found');
+        }
+        
+        // Load leaderboard data from player_statistics using proper RPC functions
+        let playerLeaderboardEntry = null;
+        try {
+          const playerLeaderboard = await leaderboardService.getPlayerLeaderboard();
+          playerLeaderboardEntry = playerLeaderboard.find(entry => entry.player_id === userId);
+          console.log('Player leaderboard data loaded:', playerLeaderboardEntry ? 'Found entry' : 'No entry found');
+        } catch (error) {
+          console.warn('Failed to load player leaderboard data:', error);
+          // This is expected if player_statistics table is empty
+        }
+        
         setPlayer(dashboardData.player);
         setPlayerData({
-          profile: dashboardData.player,
-          currentSeasonStats: dashboardData.leaderboardStats,
-          teamInfo: dashboardData.teamInfo
+          ...dashboardData,
+          upcomingMatches: upcomingMatches.slice(0, 5), // Limit to 5 most recent
+          recentMatches: completedMatches.slice(0, 5), // Limit to 5 most recent
+          lastCompletedMatch, // Most recent completed match (matching web dashboard)
+          playerLeaderboardEntry
         });
-        console.log('Player data loaded successfully:', dashboardData.player.name);
+        console.log('Comprehensive player data loaded successfully:', dashboardData.player.name);
       } else {
         console.log('No player found for user ID:', userId);
       }

@@ -1,0 +1,299 @@
+# Database Functions and Stored Procedures
+
+This document contains all stored procedures, functions, and RPC calls available in the SAPS Golf App database.
+
+## Player Statistics Functions
+
+### `update_player_statistics_from_match()`
+
+**Type:** Trigger Function  
+**Returns:** TRIGGER  
+**Usage:** Automatically called when player_matches table is updated
+
+**Description:**
+Trigger function that automatically updates player_statistics_base when player_matches are completed with scores.
+
+- Triggered on INSERT or UPDATE of player_matches table
+- Only processes matches with completed scores (gross_score and net_score not null)
+- Calculates aggregated statistics for the player from all completed matches
+- Updates or inserts record in player_statistics_base table
+- Recalculates positions/rankings for all players after update
+
+**SQL Definition:**
+```sql
+CREATE OR REPLACE FUNCTION update_player_statistics_from_match()
+RETURNS TRIGGER AS $$
+-- Function body handles automatic statistics updates
+$$;
+
+CREATE TRIGGER trigger_update_player_statistics
+    AFTER INSERT OR UPDATE ON player_matches
+    FOR EACH ROW
+    EXECUTE FUNCTION update_player_statistics_from_match();
+```
+
+### `admin_backfill_player_statistics()`
+
+**Parameters:** None  
+**Returns:** TABLE(processed_players INTEGER, total_matches INTEGER, success BOOLEAN, message TEXT)  
+**Usage:** `SELECT * FROM admin_backfill_player_statistics();`
+
+**Description:**
+Admin function to backfill player_statistics_base table from all completed player_matches.
+
+- Clears existing player_statistics_base data
+- Processes all completed player_matches to rebuild statistics
+- Calculates matches_played, total_points, averages for each player
+- Updates player positions based on total_points ranking
+- Returns summary of processing results
+
+## Match Management Functions
+
+### `batch_update_player_match_handicaps(p_updates jsonb)`
+
+**Parameters:**
+- `p_updates` (jsonb): Array of update objects with player_match_id, player_handicap, opponent_handicap
+
+**Returns:** TABLE(player_match_id uuid, success boolean, error_message text)  
+**Usage:** Batch update player match handicaps for multiple player matches
+
+### `complete_match(...)`
+
+**Parameters:**
+- `p_player_match_id` (uuid): Player's match ID
+- `p_opponent_match_id` (uuid): Opponent's match ID
+- `p_player_gross_total` (integer): Player's total gross score
+- `p_player_net_total` (integer): Player's total net score
+- `p_opponent_gross_total` (integer): Opponent's total gross score
+- `p_opponent_net_total` (integer): Opponent's total net score
+- `p_player_points` (numeric): Player's total points
+- `p_opponent_points` (numeric): Opponent's total points
+
+**Returns:** json  
+**Description:** Completes a match by updating both player match records with final scores and points.
+
+### `create_team_match(...)`
+
+**Parameters:**
+- `p_home_team_id` (uuid): Home team ID
+- `p_away_team_id` (uuid): Away team ID
+- `p_date` (text): Match date
+- `p_course_id` (uuid): Course ID
+- `p_course` (text): Course name
+- `p_week_number` (integer): Week number
+- `p_season_id` (uuid): Season ID
+- `p_status` (text): Match status
+
+**Returns:** jsonb  
+**Description:** Creates a new team match record.
+
+## Course Management Functions
+
+### `find_or_create_course(...)`
+
+**Parameters:**
+- `p_name` (text): Course name
+- `p_city` (text, optional): City
+- `p_state` (text, optional): State
+- `p_country` (text, optional): Country
+
+**Returns:** jsonb  
+**Description:** Finds existing course or creates new one if not found.
+
+### `upsert_course_tee(...)`
+
+**Parameters:**
+- `p_course_id` (uuid): Course ID
+- `p_tee_name` (text): Tee name
+- `p_color` (text): Tee color
+- `p_slope_rating` (integer): Slope rating
+- `p_course_rating` (numeric): Course rating
+
+**Returns:** jsonb  
+**Description:** Creates or updates a tee for a course.
+
+### `upsert_course_hole_data(...)`
+
+**Parameters:**
+- `p_course_id` (uuid): Course ID
+- `p_tee_id` (uuid): Tee ID
+- `p_hole_number` (integer): Hole number
+- `p_par` (integer): Par for the hole
+- `p_yardage` (integer): Yardage
+- `p_stroke_index` (integer): Stroke index
+
+**Returns:** jsonb  
+**Description:** Creates or updates hole data for a course and tee.
+
+### `delete_course_cascade(p_course_id uuid)`
+
+**Returns:** jsonb  
+**Description:** Deletes a course and all related data (tees, holes, matches, scores) in proper cascade order.
+
+### `delete_courses_cascade(p_course_ids uuid[])`
+
+**Returns:** jsonb  
+**Description:** Batch deletion of multiple courses with cascade.
+
+## Player Data Functions
+
+### `get_player_by_email(p_email text)`
+
+**Returns:** Player record or null  
+**Description:** Retrieves player information by email address.
+
+### `get_player_by_id(p_player_id uuid)`
+
+**Returns:** Player record or null  
+**Description:** Retrieves player information by player ID.
+
+### `get_player_details(p_player_id uuid)`
+
+**Returns:** Extended player information with team and statistics  
+**Description:** Comprehensive player data including team membership and performance stats.
+
+### `get_all_players()`
+
+**Returns:** TABLE of all players  
+**Description:** Returns all players in the system.
+
+### `get_active_players()`
+
+**Returns:** TABLE of active players  
+**Description:** Returns only active players (those assigned to teams in current season).
+
+## Match Data Functions
+
+### `get_player_matches_by_status(p_player_id uuid, p_statuses text[])`
+
+**Returns:** TABLE of player matches with extended information  
+**Description:** Returns player matches filtered by status array (e.g., ['Upcoming', 'InProgress']).
+
+### `get_player_matches_by_id(p_player_match_ids uuid[])`
+
+**Returns:** TABLE of player matches  
+**Description:** Returns specific player matches by their IDs.
+
+### `get_match_details(p_match_id uuid)`
+
+**Returns:** Complete match information with teams and players  
+**Description:** Comprehensive match data including all participants and scores.
+
+### `get_next_upcoming_match(p_player_id uuid)`
+
+**Returns:** Next match for a player  
+**Description:** Returns the next upcoming or in-progress match for a specific player.
+
+### `get_player_next_match(p_player_id uuid)`
+
+**Returns:** TABLE with next match details  
+**Description:** Detailed information about player's next match including opponent and course data.
+
+## Scoring Functions
+
+### `calc_point_value(...)`
+
+**Parameters:**
+- `p_hole_number` (integer): Hole number
+- `p_player_id` (uuid): Player ID
+- `p_player_gross_score` (integer): Player's gross score
+- `p_opponent_gross_score` (integer): Opponent's gross score
+- `p_player_handicap` (numeric): Player's handicap
+- `p_opponent_handicap` (numeric): Opponent's handicap
+
+**Returns:** numeric (point value)  
+**Description:** Calculates point value for a hole based on net scores and handicaps.
+
+### `get_player_match_scores(p_player_match_id uuid)`
+
+**Returns:** TABLE of hole-by-hole scores  
+**Description:** Returns all hole scores for a specific player match.
+
+### `update_player_score(...)`
+
+**Description:** Updates individual hole scores for a player in a match.
+
+## Season and Team Functions
+
+### `get_all_seasons()`
+
+**Returns:** TABLE of all seasons  
+**Description:** Returns all seasons in the system.
+
+### `get_teams_by_season(p_season_id uuid)`
+
+**Returns:** TABLE of teams for a specific season  
+**Description:** Returns all teams participating in a given season.
+
+### `populate_player_matches_for_week(p_week_number integer)`
+
+**Returns:** Success/failure status  
+**Description:** Populates player_matches table for all matches in a specific week, handling team rotations and tee assignments.
+
+## Leaderboard Functions
+
+### `get_player_leaderboard(p_season_id uuid)`
+
+**Returns:** TABLE with player rankings and statistics  
+**Description:** Returns player leaderboard data for a specific season (or current season if null).
+
+### `refresh_leaderboard()`
+
+**Returns:** Success status  
+**Description:** Refreshes materialized views used for leaderboard data.
+
+## Tournament Functions
+
+### `get_tournament_by_id(p_tournament_id uuid)`
+
+**Returns:** Tournament information  
+**Description:** Returns detailed tournament information.
+
+### `get_tournament_players(p_tournament_id uuid)`
+
+**Returns:** TABLE of tournament participants  
+**Description:** Returns all players participating in a tournament.
+
+### `get_tournament_rounds(p_tournament_id uuid)`
+
+**Returns:** TABLE of tournament rounds  
+**Description:** Returns all rounds for a tournament.
+
+### `update_tournament_round(...)`
+
+**Description:** Updates tournament round information and scores.
+
+## Course Data Functions
+
+### `get_course_holes(p_course_id uuid, p_tee_id uuid)`
+
+**Returns:** TABLE of hole information  
+**Description:** Returns hole-by-hole data for a specific course and tee combination.
+
+## Import/Export Functions
+
+### `debug_import_course_with_tees(...)`
+
+**Parameters:**
+- `p_course_name` (text): Course name
+- `p_city` (text, optional): City
+- `p_state` (text, optional): State
+- `p_country` (text, optional): Country
+- `p_tees` (jsonb): Tee and hole data
+
+**Returns:** jsonb with import results  
+**Description:** Debug function for importing course data with comprehensive logging.
+
+## Utility Functions
+
+### `is_player_admin(p_player_id uuid)`
+
+**Returns:** boolean  
+**Description:** Checks if a player has admin privileges.
+
+## Usage Notes
+
+1. **RPC Access**: Most functions are accessible via Supabase RPC calls due to Row Level Security
+2. **Error Handling**: Functions include comprehensive error handling and return structured results
+3. **Performance**: Functions are optimized for the specific use cases in the SAPS Golf App
+4. **Security**: All functions respect Row Level Security policies and user permissions

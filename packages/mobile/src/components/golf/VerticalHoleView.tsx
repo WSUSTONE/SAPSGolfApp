@@ -224,23 +224,29 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   holeNumber: {
-    ...createTextStyle('h1', 'textOnPrimary'),
-    fontWeight: Typography.fontWeight.bold,
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   holePar: {
-    ...createTextStyle('h2', 'textOnPrimary'),
-    marginTop: Spacing.xs,
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    marginTop: 4,
   },
   holeDetails: {
     alignItems: 'flex-end',
   },
   holeDistance: {
-    ...createTextStyle('h3', 'textOnPrimary'),
-    fontWeight: Typography.fontWeight.semibold,
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
   strokeIndex: {
-    ...createTextStyle('body', 'textOnPrimary'),
-    marginTop: Spacing.xs,
+    fontSize: 16,
+    fontWeight: '400',
+    color: '#FFFFFF',
+    marginTop: 4,
   },
   navigation: {
     flexDirection: 'row',
@@ -262,8 +268,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.borderLight,
   },
   navButtonText: {
-    ...createTextStyle('body', 'textOnPrimary'),
-    fontWeight: Typography.fontWeight.semibold,
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
   navButtonTextDisabled: {
     color: Colors.textLight,
@@ -291,12 +298,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   playerName: {
-    ...createTextStyle('h2', 'textPrimary'),
-    fontWeight: Typography.fontWeight.bold,
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#1a1a1a',
   },
   playerHandicap: {
-    ...createTextStyle('body', 'textSecondary'),
-    marginTop: Spacing.xs,
+    fontSize: 16,
+    fontWeight: '400',
+    color: '#666666',
+    marginTop: 4,
   },
   strokeBadge: {
     backgroundColor: Colors.warning,
@@ -307,25 +317,29 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   strokeText: {
-    ...createTextStyle('caption', 'textOnPrimary'),
-    fontWeight: Typography.fontWeight.bold,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   scoreContainer: {
     alignItems: 'center',
     minWidth: 80,
   },
   scoreDisplay: {
-    ...createTextStyle('h1', 'textPrimary'),
-    fontWeight: Typography.fontWeight.bold,
     fontSize: 48,
+    fontWeight: '700',
+    color: '#1a1a1a',
   },
   scoreDiff: {
-    ...createTextStyle('body', 'textPrimary'),
-    fontWeight: Typography.fontWeight.semibold,
-    marginTop: Spacing.xs,
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1a1a1a',
+    marginTop: 4,
   },
   noScore: {
-    ...createTextStyle('body', 'textLight'),
+    fontSize: 16,
+    fontWeight: '400',
+    color: '#999999',
     textAlign: 'center',
   },
   quickScoreContainer: {
@@ -335,9 +349,11 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.borderLight,
   },
   quickScoreTitle: {
-    ...createTextStyle('body', 'textSecondary'),
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#666666',
     textAlign: 'center',
-    marginBottom: Spacing.sm,
+    marginBottom: 8,
   },
   quickScoreButtons: {
     flexDirection: 'row',
@@ -355,8 +371,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   quickScoreButtonText: {
-    ...createTextStyle('h3', 'textPrimary'),
-    fontWeight: Typography.fontWeight.bold,
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1a1a1a',
   },
   quickScoreButtonTextPar: {
     color: Colors.textOnPrimary,
