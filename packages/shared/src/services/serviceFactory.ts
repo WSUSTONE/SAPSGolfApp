@@ -1,11 +1,12 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { PlayerRepository } from './playerRepository';
 import { CourseRepository } from './courseRepository';
-import { AdminService } from './adminService';
+// Remove direct imports of AdminService and LeaderboardService to break circular dependencies
+// import { AdminService } from './adminService';
 import { AuthService, createAuthService } from './authService';
 import { DashboardService } from './dashboardService';
 import { MatchesService } from './matchesService';
-import { LeaderboardService } from './leaderboardService';
+// import { LeaderboardService } from './leaderboardService';
 import { TeamService } from './teamService';
 import { TeamRepository } from './teamRepository';
 import { ScoreService } from './scoreService';
@@ -22,8 +23,8 @@ export class ServiceFactory {
   private courseServiceInstance?: any; // Will be CourseService once implemented
   private dashboardServiceInstance?: DashboardService;
   private matchesServiceInstance?: MatchesService;
-  private leaderboardServiceInstance?: LeaderboardService;
-  private adminServiceInstance?: AdminService;
+  private leaderboardServiceInstance?: any; // Use any to avoid circular dependency
+  private adminServiceInstance?: any; // Use any to avoid circular dependency
   private authServiceInstance?: AuthService;
   private teamServiceInstance?: TeamService;
   private scoreServiceInstance?: ScoreService;
@@ -56,15 +57,7 @@ export class ServiceFactory {
     return this.authServiceInstance;
   }
 
-  /**
-   * Get the admin service instance
-   */
-  getAdminService(): AdminService {
-    if (!this.adminServiceInstance) {
-      this.adminServiceInstance = new AdminService(this.supabase);
-    }
-    return this.adminServiceInstance;
-  }
+
 
   /**
    * Get the team service instance
@@ -121,17 +114,6 @@ export class ServiceFactory {
     return this.matchesServiceInstance;
   }
 
-  /**
-   * Get the leaderboard service instance
-   */
-  getLeaderboardService(): LeaderboardService {
-    if (!this.leaderboardServiceInstance) {
-      this.leaderboardServiceInstance = new LeaderboardService(this.supabase);
-    }
-    return this.leaderboardServiceInstance;
-  }
-  
-
   // Public repository getters
   getPlayerRepository(): PlayerRepository {
     if (!this.playerRepo) {
@@ -165,6 +147,63 @@ export class ServiceFactory {
       this.scoreServiceInstance = new ScoreService(this.supabase, this);
     }
     return this.scoreServiceInstance;
+  }
+
+  /**
+   * Get the admin service instance for handling admin operations
+   * Creates a new instance during development to avoid stale cached instances
+   * Uses dynamic imports to avoid circular dependencies
+   * @returns The admin service instance
+   */
+  async getAdminService(): Promise<any> {
+    try {
+      // For development, always create a fresh instance to pick up code changes
+      if (process.env.NODE_ENV !== 'production') {
+        const { AdminService } = await import('./adminService');
+        return new AdminService(this.supabase);
+      }
+      
+      // For production, cache the instance for better performance
+      if (!this.adminServiceInstance) {
+        const { AdminService } = await import('./adminService');
+        this.adminServiceInstance = new AdminService(this.supabase);
+      }
+      
+      return this.adminServiceInstance;
+    } catch (error) {
+      console.error('Error initializing AdminService:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get the leaderboard service instance for handling leaderboard operations
+   * Uses dependency injection to avoid circular dependencies
+   * @returns The leaderboard service instance
+   */
+  async getLeaderboardService(): Promise<any> {
+    if (!this.leaderboardServiceInstance) {
+      // Use dynamic import to avoid circular dependency
+      const { LeaderboardService } = await import('./leaderboardService');
+      this.leaderboardServiceInstance = new LeaderboardService(this.supabase);
+    }
+    return this.leaderboardServiceInstance;
+  }
+
+
+  /**
+   * Clear cached service instances (useful for development/debugging)
+   */
+  clearCache(): void {
+    this.adminServiceInstance = undefined;
+    this.leaderboardServiceInstance = undefined;
+    this.playerServiceInstance = undefined;
+    this.courseServiceInstance = undefined;
+    this.dashboardServiceInstance = undefined;
+    this.matchesServiceInstance = undefined;
+    this.authServiceInstance = undefined;
+    this.teamServiceInstance = undefined;
+    this.scoreServiceInstance = undefined;
   }
 
 

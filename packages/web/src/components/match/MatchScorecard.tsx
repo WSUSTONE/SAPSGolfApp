@@ -51,7 +51,7 @@ interface MatchScorecardState {
 
 const MatchScorecard: React.FC = (): React.ReactElement | null => {
   const { id: playerMatchId } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, isAdmin: userIsAdmin } = useAuth();
   const serviceFactory = useServiceFactory();
   const navigate = useNavigate();
 
@@ -90,7 +90,9 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
     updateState({ loading: true, error: null });
 
     try {
-      const isAdmin = await serviceFactory.getAdminService().isAdmin(user.id);
+      // Use admin status from AuthContext (which properly checks the admins table)
+      const isAdmin = userIsAdmin;
+      console.log('Admin status for scorecard:', { userId: user.id, role: user.role, isAdmin, userIsAdmin });
 
       // 1. Fetch the player match data by ID
       console.log('Fetching player match data for ID:', playerMatchId);
@@ -206,7 +208,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
   useEffect(() => {
     if (!playerMatch || !user) return;
     
-    const isAdmin = user.role === 'admin';
+    const isAdmin = userIsAdmin;
     const isPlayerInMatch = playerMatch.player_id === user.id || playerMatch.opponent_id === user.id;
     const bothConfirmed = state.playerConfirmed && state.opponentConfirmed;
     
@@ -385,71 +387,118 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         let opponentNetTotal = 0;
         
         // Calculate stroke counts for match play points (head-to-head)
-        const playerMatchPlayStrokeMap = playerMatch?.player_handicap != null && playerMatch?.opponent_handicap != null && holes.length
+        const strokeIndexes = holes.map(h => (h as any).stroke_index || h.strokeIndex);
+        
+        // Convert 18-hole handicaps to 9-hole handicaps for stroke calculations
+        // For 9-hole play, handicap is roughly half of 18-hole handicap, rounded to nearest integer
+        const playerNineHoleHandicap = playerMatch?.player_handicap != null 
+          ? Math.round(playerMatch.player_handicap / 2) 
+          : 0;
+        const opponentNineHoleHandicap = playerMatch?.opponent_handicap != null 
+          ? Math.round(playerMatch.opponent_handicap / 2) 
+          : 0;
+        
+        const playerMatchPlayStrokeMap = playerNineHoleHandicap > 0 && opponentNineHoleHandicap >= 0 && holes.length
           ? getStrokeCountsPerHole(
-              playerMatch.player_handicap,
-              playerMatch.opponent_handicap,
-              holes.map(h => (h as any).stroke_index || h.strokeIndex)
+              playerNineHoleHandicap,
+              opponentNineHoleHandicap,
+              strokeIndexes
             )
           : new Map<number, number>();
           
-        const opponentMatchPlayStrokeMap = playerMatch?.opponent_handicap != null && playerMatch?.player_handicap != null && holes.length
+        const opponentMatchPlayStrokeMap = opponentNineHoleHandicap > 0 && playerNineHoleHandicap >= 0 && holes.length
           ? getStrokeCountsPerHole(
-              playerMatch.opponent_handicap,
-              playerMatch.player_handicap,
-              holes.map(h => (h as any).stroke_index || h.strokeIndex)
+              opponentNineHoleHandicap,
+              playerNineHoleHandicap,
+              strokeIndexes
             )
           : new Map<number, number>();
         
         // Calculate stroke counts for net scores (full course handicap)
-        const playerFullHandicapStrokeMap = playerMatch?.player_handicap != null && holes.length
+        const playerFullHandicapStrokeMap = playerNineHoleHandicap > 0 && holes.length
           ? getFullHandicapStrokeCountsPerHole(
-              playerMatch.player_handicap,
-              holes.map(h => (h as any).stroke_index || h.strokeIndex)
+              playerNineHoleHandicap,
+              strokeIndexes
             )
           : new Map<number, number>();
           
-        const opponentFullHandicapStrokeMap = playerMatch?.opponent_handicap != null && holes.length
+        const opponentFullHandicapStrokeMap = opponentNineHoleHandicap > 0 && holes.length
           ? getFullHandicapStrokeCountsPerHole(
-              playerMatch.opponent_handicap,
-              holes.map(h => (h as any).stroke_index || h.strokeIndex)
+              opponentNineHoleHandicap,
+              strokeIndexes
             )
           : new Map<number, number>();
         
+        // For back nine players, we need to remap the stroke counts from 1-9 to actual hole numbers 10-18
+        const remapStrokeCountsForBackNine = (strokeMap: Map<number, number>): Map<number, number> => {
+          if (playerMatch.nine_played !== 'back') return strokeMap;
+          
+          const remappedMap = new Map<number, number>();
+          strokeMap.forEach((strokes, holeNum) => {
+            // Map hole numbers 1-9 to 10-18 for back nine
+            remappedMap.set(holeNum + 9, strokes);
+          });
+          return remappedMap;
+        };
+        
+        const playerFullHandicapStrokeMapFinal = remapStrokeCountsForBackNine(playerFullHandicapStrokeMap);
+        const opponentFullHandicapStrokeMapFinal = remapStrokeCountsForBackNine(opponentFullHandicapStrokeMap);
+        const playerMatchPlayStrokeMapFinal = remapStrokeCountsForBackNine(playerMatchPlayStrokeMap);
+        const opponentMatchPlayStrokeMapFinal = remapStrokeCountsForBackNine(opponentMatchPlayStrokeMap);
+        
         holes.forEach((hole, index) => {
           const holeNum = hole.number || (index + 1);
-          const playerScore = playerScores[holeNum as HoleNumber] || 0;
-          const opponentScore = opponentScores[holeNum as HoleNumber] || 0;
+          
+          // Fix for back nine players: Map actual hole numbers to UI hole numbers
+          const scoreKey = playerMatch.nine_played === 'back' 
+            ? ((holeNum - 9) as HoleNumber) // Map holes 10-18 to 1-9
+            : (holeNum as HoleNumber);      // Keep holes 1-9 as is
+          
+          const playerScore = playerScores[scoreKey] || 0;
+          const opponentScore = opponentScores[scoreKey] || 0;
           
           if (playerScore > 0) {
             playerGrossTotal += playerScore;
             // Use full handicap strokes for net score calculation
-            const playerStrokes = playerFullHandicapStrokeMap.get(holeNum) || 0;
+            const playerStrokes = playerFullHandicapStrokeMapFinal.get(holeNum) || 0;
             playerNetTotal += calculateNetScore(playerScore, playerStrokes);
           }
           
           if (opponentScore > 0) {
             opponentGrossTotal += opponentScore;
             // Use full handicap strokes for net score calculation
-            const opponentStrokes = opponentFullHandicapStrokeMap.get(holeNum) || 0;
+            const opponentStrokes = opponentFullHandicapStrokeMapFinal.get(holeNum) || 0;
             opponentNetTotal += calculateNetScore(opponentScore, opponentStrokes);
           }
         });
         
         // Calculate final match points
         const holePointsArray: Array<{ player1Points: number, player2Points: number }> = [];
+        let playerMatchPlayNetTotal = 0;
+        let opponentMatchPlayNetTotal = 0;
+        
         holes.forEach((hole, index) => {
           const holeNum = hole.number || (index + 1);
-          const playerScore = playerScores[holeNum as HoleNumber] || 0;
-          const opponentScore = opponentScores[holeNum as HoleNumber] || 0;
+          
+          // Fix for back nine players: Map actual hole numbers to UI hole numbers
+          const scoreKey = playerMatch.nine_played === 'back' 
+            ? ((holeNum - 9) as HoleNumber) // Map holes 10-18 to 1-9
+            : (holeNum as HoleNumber);      // Keep holes 1-9 as is
+          
+          const playerScore = playerScores[scoreKey] || 0;
+          const opponentScore = opponentScores[scoreKey] || 0;
           
           if (playerScore > 0 && opponentScore > 0) {
             // Use head-to-head strokes for match play points calculation
-            const playerStrokes = playerMatchPlayStrokeMap.get(holeNum) || 0;
-            const opponentStrokes = opponentMatchPlayStrokeMap.get(holeNum) || 0;
+            const playerStrokes = playerMatchPlayStrokeMapFinal.get(holeNum) || 0;
+            const opponentStrokes = opponentMatchPlayStrokeMapFinal.get(holeNum) || 0;
             
             const playerNet = calculateNetScore(playerScore, playerStrokes);
             const opponentNet = calculateNetScore(opponentScore, opponentStrokes);
+            
+            // Add to match play net totals for overall comparison
+            playerMatchPlayNetTotal += playerNet;
+            opponentMatchPlayNetTotal += opponentNet;
             
             const holePoints = calculateHolePoints(playerNet, opponentNet);
             holePointsArray.push(holePoints);
@@ -458,7 +507,8 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
           }
         });
         
-        const totalPoints = calculateTotalPoints(holePointsArray, playerNetTotal, opponentNetTotal);
+        // Use match play net totals for points calculation (not full handicap net totals)
+        const totalPoints = calculateTotalPoints(holePointsArray, playerMatchPlayNetTotal, opponentMatchPlayNetTotal);
         
         // Complete the match in the database
         // Note: For now, we'll use the same match structure. In a full implementation,
@@ -522,71 +572,118 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
       let opponentNetTotal = 0;
       
       // Calculate stroke counts for match play points (head-to-head)
-      const playerMatchPlayStrokeMap = playerMatch?.player_handicap != null && playerMatch?.opponent_handicap != null && holes.length
+      const strokeIndexes = holes.map(h => (h as any).stroke_index || h.strokeIndex);
+        
+      // Convert 18-hole handicaps to 9-hole handicaps for stroke calculations
+      // For 9-hole play, handicap is roughly half of 18-hole handicap, rounded to nearest integer
+      const playerNineHoleHandicap = playerMatch?.player_handicap != null 
+        ? Math.round(playerMatch.player_handicap / 2) 
+        : 0;
+      const opponentNineHoleHandicap = playerMatch?.opponent_handicap != null 
+        ? Math.round(playerMatch.opponent_handicap / 2) 
+        : 0;
+        
+      const playerMatchPlayStrokeMap = playerNineHoleHandicap > 0 && opponentNineHoleHandicap >= 0 && holes.length
         ? getStrokeCountsPerHole(
-            playerMatch.player_handicap,
-            playerMatch.opponent_handicap,
-            holes.map(h => (h as any).stroke_index || h.strokeIndex)
+            playerNineHoleHandicap,
+            opponentNineHoleHandicap,
+            strokeIndexes
           )
         : new Map<number, number>();
         
-      const opponentMatchPlayStrokeMap = playerMatch?.opponent_handicap != null && playerMatch?.player_handicap != null && holes.length
+      const opponentMatchPlayStrokeMap = opponentNineHoleHandicap > 0 && playerNineHoleHandicap >= 0 && holes.length
         ? getStrokeCountsPerHole(
-            playerMatch.opponent_handicap,
-            playerMatch.player_handicap,
-            holes.map(h => (h as any).stroke_index || h.strokeIndex)
+            opponentNineHoleHandicap,
+            playerNineHoleHandicap,
+            strokeIndexes
           )
         : new Map<number, number>();
       
       // Calculate stroke counts for net scores (full course handicap)
-      const playerFullHandicapStrokeMap = playerMatch?.player_handicap != null && holes.length
+      const playerFullHandicapStrokeMap = playerNineHoleHandicap > 0 && holes.length
         ? getFullHandicapStrokeCountsPerHole(
-            playerMatch.player_handicap,
-            holes.map(h => (h as any).stroke_index || h.strokeIndex)
+            playerNineHoleHandicap,
+            strokeIndexes
           )
         : new Map<number, number>();
         
-      const opponentFullHandicapStrokeMap = playerMatch?.opponent_handicap != null && holes.length
+      const opponentFullHandicapStrokeMap = opponentNineHoleHandicap > 0 && holes.length
         ? getFullHandicapStrokeCountsPerHole(
-            playerMatch.opponent_handicap,
-            holes.map(h => (h as any).stroke_index || h.strokeIndex)
+            opponentNineHoleHandicap,
+            strokeIndexes
           )
         : new Map<number, number>();
       
+      // For back nine players, we need to remap the stroke counts from 1-9 to actual hole numbers 10-18
+      const remapStrokeCountsForBackNine = (strokeMap: Map<number, number>): Map<number, number> => {
+        if (playerMatch.nine_played !== 'back') return strokeMap;
+        
+        const remappedMap = new Map<number, number>();
+        strokeMap.forEach((strokes, holeNum) => {
+          // Map hole numbers 1-9 to 10-18 for back nine
+          remappedMap.set(holeNum + 9, strokes);
+        });
+        return remappedMap;
+      };
+      
+      const playerFullHandicapStrokeMapFinal = remapStrokeCountsForBackNine(playerFullHandicapStrokeMap);
+      const opponentFullHandicapStrokeMapFinal = remapStrokeCountsForBackNine(opponentFullHandicapStrokeMap);
+      const playerMatchPlayStrokeMapFinal = remapStrokeCountsForBackNine(playerMatchPlayStrokeMap);
+      const opponentMatchPlayStrokeMapFinal = remapStrokeCountsForBackNine(opponentMatchPlayStrokeMap);
+      
       holes.forEach((hole, index) => {
         const holeNum = hole.number || (index + 1);
-        const playerScore = playerScores[holeNum as HoleNumber] || 0;
-        const opponentScore = opponentScores[holeNum as HoleNumber] || 0;
+        
+        // Fix for back nine players: Map actual hole numbers to UI hole numbers
+        const scoreKey = playerMatch.nine_played === 'back' 
+          ? ((holeNum - 9) as HoleNumber) // Map holes 10-18 to 1-9
+          : (holeNum as HoleNumber);      // Keep holes 1-9 as is
+        
+        const playerScore = playerScores[scoreKey] || 0;
+        const opponentScore = opponentScores[scoreKey] || 0;
         
         if (playerScore > 0) {
           playerGrossTotal += playerScore;
           // Use full handicap strokes for net score calculation
-          const playerStrokes = playerFullHandicapStrokeMap.get(holeNum) || 0;
+          const playerStrokes = playerFullHandicapStrokeMapFinal.get(holeNum) || 0;
           playerNetTotal += calculateNetScore(playerScore, playerStrokes);
         }
         
         if (opponentScore > 0) {
           opponentGrossTotal += opponentScore;
           // Use full handicap strokes for net score calculation
-          const opponentStrokes = opponentFullHandicapStrokeMap.get(holeNum) || 0;
+          const opponentStrokes = opponentFullHandicapStrokeMapFinal.get(holeNum) || 0;
           opponentNetTotal += calculateNetScore(opponentScore, opponentStrokes);
         }
       });
       
       // Calculate final match points
       const holePointsArray: Array<{ player1Points: number, player2Points: number }> = [];
+      let playerMatchPlayNetTotal = 0;
+      let opponentMatchPlayNetTotal = 0;
+      
       holes.forEach((hole, index) => {
         const holeNum = hole.number || (index + 1);
-        const playerScore = playerScores[holeNum as HoleNumber] || 0;
-        const opponentScore = opponentScores[holeNum as HoleNumber] || 0;
+        
+        // Fix for back nine players: Map actual hole numbers to UI hole numbers
+        const scoreKey = playerMatch.nine_played === 'back' 
+          ? ((holeNum - 9) as HoleNumber) // Map holes 10-18 to 1-9
+          : (holeNum as HoleNumber);      // Keep holes 1-9 as is
+        
+        const playerScore = playerScores[scoreKey] || 0;
+        const opponentScore = opponentScores[scoreKey] || 0;
         
         if (playerScore > 0 && opponentScore > 0) {
           // Use head-to-head strokes for match play points calculation
-          const playerStrokes = playerMatchPlayStrokeMap.get(holeNum) || 0;
-          const opponentStrokes = opponentMatchPlayStrokeMap.get(holeNum) || 0;
+          const playerStrokes = playerMatchPlayStrokeMapFinal.get(holeNum) || 0;
+          const opponentStrokes = opponentMatchPlayStrokeMapFinal.get(holeNum) || 0;
           
           const playerNet = calculateNetScore(playerScore, playerStrokes);
           const opponentNet = calculateNetScore(opponentScore, opponentStrokes);
+          
+          // Add to match play net totals for overall comparison
+          playerMatchPlayNetTotal += playerNet;
+          opponentMatchPlayNetTotal += opponentNet;
           
           const holePoints = calculateHolePoints(playerNet, opponentNet);
           holePointsArray.push(holePoints);
@@ -595,7 +692,8 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         }
       });
       
-      const totalPoints = calculateTotalPoints(holePointsArray, playerNetTotal, opponentNetTotal);
+      // Use match play net totals for points calculation (not full handicap net totals)
+      const totalPoints = calculateTotalPoints(holePointsArray, playerMatchPlayNetTotal, opponentMatchPlayNetTotal);
       
       // Complete the match in the database
       const completeResult = await serviceFactory.getScoreService().completeMatch({
@@ -654,19 +752,36 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
       return new Map();
     }
     
+    // Convert 18-hole handicaps to 9-hole handicaps for stroke calculations
+    // For 9-hole play, handicap is roughly half of 18-hole handicap, rounded to nearest integer
+    const playerNineHoleHandicap = playerMatch?.player_handicap != null 
+      ? Math.round(playerMatch.player_handicap / 2) 
+      : 0;
+    const opponentNineHoleHandicap = playerMatch?.opponent_handicap != null 
+      ? Math.round(playerMatch.opponent_handicap / 2) 
+      : 0;
+    
     return getStrokeCountsPerHole(
-      playerMatch.player_handicap,
-      playerMatch.opponent_handicap,
+      playerNineHoleHandicap,
+      opponentNineHoleHandicap,
       holes.map(h => (h as any).stroke_index || h.strokeIndex)
     );
   }, [playerMatch?.player_handicap, playerMatch?.opponent_handicap, holes]);
-  
+
   // Get the opponent's stroke counts per hole based on their handicap
   const opponentStrokeCounts = useMemo<Map<number, number>>(() => {
     if (playerMatch?.opponent_handicap == null || playerMatch?.player_handicap == null || !holes.length) return new Map();
+    // Convert 18-hole handicaps to 9-hole handicaps for stroke calculations
+    // For 9-hole play, handicap is roughly half of 18-hole handicap, rounded to nearest integer
+    const playerNineHoleHandicap = playerMatch?.player_handicap != null 
+      ? Math.round(playerMatch.player_handicap / 2) 
+      : 0;
+    const opponentNineHoleHandicap = playerMatch?.opponent_handicap != null 
+      ? Math.round(playerMatch.opponent_handicap / 2) 
+      : 0;
     return getStrokeCountsPerHole(
-      playerMatch.opponent_handicap,
-      playerMatch.player_handicap,
+      opponentNineHoleHandicap,
+      playerNineHoleHandicap,
       holes.map(h => (h as any).stroke_index || h.strokeIndex)
     );
   }, [playerMatch?.opponent_handicap, playerMatch?.player_handicap, holes]);
@@ -934,8 +1049,15 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                   
                   holes.forEach((hole, index) => {
                     const holeNum = hole.number || (index + 1);
-                    const playerScore = playerScores[holeNum as HoleNumber];
-                    const opponentScore = opponentScores[holeNum as HoleNumber];
+                    
+                    // Fix for back nine players: Map actual hole numbers to UI hole numbers
+                    // Use the same mapping logic as in the completion function
+                    const scoreKey = playerMatch.nine_played === 'back' 
+                      ? ((holeNum - 9) as HoleNumber) // Map holes 10-18 to 1-9
+                      : (holeNum as HoleNumber);      // Keep holes 1-9 as is
+                    
+                    const playerScore = playerScores[scoreKey];
+                    const opponentScore = opponentScores[scoreKey];
                     
                     if (playerScore && playerScore > 0 && opponentScore && opponentScore > 0) {
                       const playerStrokes = playerStrokeCounts.get(holeNum) || 0;

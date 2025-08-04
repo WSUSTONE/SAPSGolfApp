@@ -14,11 +14,11 @@ import { ServiceFactory } from './serviceFactory';
  */
 export class TournamentRepository {
   private supabase: SupabaseClient;
-  private factory: ServiceFactory;
+  private factory?: ServiceFactory;
 
-  constructor(supabaseClient: SupabaseClient, factory: ServiceFactory) {
+  constructor(supabaseClient: SupabaseClient, factory?: ServiceFactory | null) {
     this.supabase = supabaseClient;
-    this.factory = factory;
+    this.factory = factory || undefined;
   }
 
   /**

@@ -6,11 +6,11 @@ import { ServiceFactory } from './serviceFactory';
 
 export class TeamRepository {
   private supabase: SupabaseClient;
-  private factory: ServiceFactory;
+  private factory?: ServiceFactory;
   
-  constructor(supabaseClient: SupabaseClient, factory: ServiceFactory) {
+  constructor(supabaseClient: SupabaseClient, factory?: ServiceFactory | null) {
     this.supabase = supabaseClient;
-    this.factory = factory;
+    this.factory = factory || undefined;
   }
   
   /**
@@ -63,15 +63,20 @@ export class TeamRepository {
       if (teamResult.error) throw teamResult.error;
       
       // Get upcoming matches for this team
-      const playerRepo = this.factory.getPlayerRepository();
-      const matchesService = this.factory.getMatchesService();
-      const players = await playerRepo.getPlayersByTeamId(teamId);
-      const allPlayerMatches: PlayerMatchExtended[] = [];
-
-      if (players) {
-        for (const player of players) {
-          const matches = await matchesService.getPlayerMatchesByPlayerId(player.id);
-          allPlayerMatches.push(...matches);
+      let players: any[] = [];
+      let allPlayerMatches: PlayerMatchExtended[] = [];
+      
+      // Only attempt to get player matches if factory is available
+      if (this.factory) {
+        const playerRepo = this.factory.getPlayerRepository();
+        const matchesService = this.factory.getMatchesService();
+        players = await playerRepo.getPlayersByTeamId(teamId) || [];
+        
+        if (players.length > 0) {
+          for (const player of players) {
+            const matches = await matchesService.getPlayerMatchesByPlayerId(player.id);
+            allPlayerMatches.push(...matches);
+          }
         }
       }
 

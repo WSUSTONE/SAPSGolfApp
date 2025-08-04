@@ -14,6 +14,8 @@ export * from './services/testDataManagementService';
 export * from './services/adminService';
 export type { TeamPlayerInput } from './services/admin/teams';
 export * from './services/authService';
+// mobileAuthService replaced by platform-specific authService implementation
+export * from './services/authService'; 
 export * from './services/courseRepository';
 export * from './services/dashboardService';
 export * from './services/leaderboardService';
@@ -22,9 +24,12 @@ export * from './services/playerService';
 export * from './services/schedulerService';
 export * from './services/serviceFactory';
 export * from './services/supabase';
+export * from './services/supabaseConfig';
+export * from './services/supabaseFactory';
 export * from './services/teamRepository';
 export * from './services/tournamentRepository';
 export * from './services/tournamentScoreService';
+export * from './services/admin/courseImport';
 
 // Export utilities
 export * from './utils/scoreCalculations';

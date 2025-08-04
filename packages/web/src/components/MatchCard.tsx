@@ -27,11 +27,43 @@ interface MatchCardProps {
 }
 
 const StyledCard = styled(Card)(({ theme }) => ({
-  marginBottom: theme.spacing(2),
+  marginBottom: theme.spacing(1.5),
   borderRadius: theme.shape.borderRadius,
   boxShadow: theme.shadows[2],
   '&:hover': {
     boxShadow: theme.shadows[4],
+  },
+}));
+
+const StyledCardContent = styled(CardContent)(({ theme }) => ({
+  padding: theme.spacing(1.5),
+  '&:last-child': {
+    paddingBottom: theme.spacing(1.5),
+  },
+  [theme.breakpoints.down('sm')]: {
+    padding: theme.spacing(1),
+    '&:last-child': {
+      paddingBottom: theme.spacing(1),
+    },
+  },
+}));
+
+const CompactTypography = styled(Typography)(({ theme }) => ({
+  [theme.breakpoints.down('sm')]: {
+    fontSize: '0.875rem',
+  },
+}));
+
+const CompactCaptionTypography = styled(Typography)(({ theme }) => ({
+  [theme.breakpoints.down('sm')]: {
+    fontSize: '0.75rem',
+  },
+}));
+
+const ScoreTypography = styled(Typography)(({ theme }) => ({
+  [theme.breakpoints.down('sm')]: {
+    fontSize: '0.8rem',
+    marginBottom: 0,
   },
 }));
 
@@ -47,16 +79,16 @@ const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
   return (
     <StyledCard>
       <CardActionArea onClick={handleClick}>
-        <CardContent>
+        <StyledCardContent>
           {/* Match Header - Course and Date/Time */}
-          <Box display="flex" alignItems="center" gap={1} mb={2}>
-          <GolfCourse color="primary" fontSize="small" />
-              <Typography variant="subtitle2">
-                {match.course_name}
-              </Typography>
+          <Box display="flex" alignItems="center" gap={0.5} mb={1}>
+            <GolfCourse color="primary" fontSize="small" />
+            <CompactTypography variant="subtitle2">
+              {match.course_name}
+            </CompactTypography>
           </Box>
-          <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
-            <Box display="flex" alignItems="center" gap={1}>      
+          <Box display="flex" justifyContent="space-between" alignItems="center" mb={1}>
+            <Box display="flex" alignItems="center" gap={0.5}>      
               <Chip 
                 label={match.nine_played === NinePlayed.Front ? 'Front 9' : 'Back 9'}
                 size="small"
@@ -64,61 +96,61 @@ const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
                 variant="outlined"
               />
             </Box>
-            <Box display="flex" alignItems="center" gap={1}>
+            <Box display="flex" alignItems="center" gap={0.5}>
               <Schedule color="action" fontSize="small" />
-              <Typography variant="caption" color="textSecondary">
+              <CompactCaptionTypography variant="caption" color="textSecondary">
                 {match.tee_time}
-              </Typography>
+              </CompactCaptionTypography>
             </Box>
           </Box>
           
           {/* Scores (only show if match is completed) */}
           {match.status === 'completed' && (
-            <Box mb={2}>
-              <Typography variant="body2" color="textSecondary" align="center" mb={1}>
+            <Box mb={1}>
+              <CompactTypography variant="body2" color="textSecondary" align="center" mb={0.5}>
                 Final Scores
-              </Typography>
+              </CompactTypography>
               <Box display="flex" justifyContent="space-between" alignItems="center">
                 {/* Player Scores */}
                 <Box textAlign="left" flex={1}>
-                  <Typography variant="body2" color="textSecondary" fontSize="0.75rem">
+                  <CompactCaptionTypography variant="body2" color="textSecondary" fontSize="0.75rem">
                     {match.player_name}
-                  </Typography>
-                  <Box display="flex" flexDirection="column" gap={0.5}>
-                    <Typography variant="body2">
+                  </CompactCaptionTypography>
+                  <Box display="flex" flexDirection="column" gap={0.25}>
+                    <ScoreTypography variant="body2">
                       Gross: <strong>{match.player_gross_score ?? '--'}</strong>
-                    </Typography>
-                    <Typography variant="body2">
+                    </ScoreTypography>
+                    <ScoreTypography variant="body2">
                       Net: <strong>{match.player_net_score ?? '--'}</strong>
-                    </Typography>
-                    <Typography variant="body2" color="primary">
+                    </ScoreTypography>
+                    <ScoreTypography variant="body2" color="primary">
                       Points: <strong>{match.player_points?.toFixed(1) ?? '--'}</strong>
-                    </Typography>
+                    </ScoreTypography>
                   </Box>
                 </Box>
                 
                 {/* VS Divider */}
-                <Box mx={2}>
-                  <Typography variant="body2" color="textSecondary">
+                <Box mx={1}>
+                  <CompactTypography variant="body2" color="textSecondary">
                     vs
-                  </Typography>
+                  </CompactTypography>
                 </Box>
                 
                 {/* Opponent Scores */}
                 <Box textAlign="right" flex={1}>
-                  <Typography variant="body2" color="textSecondary" fontSize="0.75rem">
+                  <CompactCaptionTypography variant="body2" color="textSecondary" fontSize="0.75rem">
                     {match.opponent_name}
-                  </Typography>
-                  <Box display="flex" flexDirection="column" gap={0.5}>
-                    <Typography variant="body2">
+                  </CompactCaptionTypography>
+                  <Box display="flex" flexDirection="column" gap={0.25}>
+                    <ScoreTypography variant="body2">
                       Gross: <strong>{match.opponent_gross_score ?? '--'}</strong>
-                    </Typography>
-                    <Typography variant="body2">
+                    </ScoreTypography>
+                    <ScoreTypography variant="body2">
                       Net: <strong>{match.opponent_net_score ?? '--'}</strong>
-                    </Typography>
-                    <Typography variant="body2" color="primary">
+                    </ScoreTypography>
+                    <ScoreTypography variant="body2" color="primary">
                       Points: <strong>{match.opponent_points?.toFixed(1) ?? '--'}</strong>
-                    </Typography>
+                    </ScoreTypography>
                   </Box>
                 </Box>
               </Box>
@@ -126,7 +158,7 @@ const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
           )}
           
           {/* Status Indicator */}
-          <Box display="flex" justifyContent="flex-end" mt={2}>
+          <Box display="flex" justifyContent="flex-end" mt={1}>
             <Chip 
               label={
                 match.status === 'completed' ? 'Completed' : 
@@ -146,7 +178,7 @@ const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
               variant="outlined"
             />
           </Box>
-        </CardContent>
+        </StyledCardContent>
       </CardActionArea>
     </StyledCard>
   );

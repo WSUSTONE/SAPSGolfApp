@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useServiceFactory } from '../hooks/useServiceFactory';
+import { useSupabase } from '../contexts/SupabaseContext';
+import { LeaderboardService } from '@saps-golf/shared';
 import { Season, PlayerLeaderboardEntry, TeamLeaderboardEntry } from '@saps-golf/shared';
 import {
   Box,
@@ -46,14 +47,14 @@ function TabPanel(props: TabPanelProps) {
 
 // --- Type Definitions ---
 type SortDirection = 'asc' | 'desc';
-type PlayerSortField = keyof Pick<PlayerLeaderboardEntry, 'overall_rank' | 'player_name' | 'total_points' | 'player_position'>;
+type PlayerSortField = keyof Pick<PlayerLeaderboardEntry, 'overall_rank' | 'player_name' | 'total_points' | 'team_position'>;
 type TeamSortField = keyof Pick<TeamLeaderboardEntry, 'rank' | 'team_name' | 'total_points' | 'matches_won'>;
 
 // --- Main Component ---
 const Leaderboard: React.FC = () => {
   const navigate = useNavigate();
-  const serviceFactory = useServiceFactory();
-  const leaderboardService = useMemo(() => serviceFactory.getLeaderboardService(), [serviceFactory]);
+  const supabase = useSupabase();
+  const leaderboardService = useMemo(() => new LeaderboardService(supabase), [supabase]);
 
   // --- State Management ---
   const [tabValue, setTabValue] = useState(0);
@@ -120,7 +121,7 @@ const Leaderboard: React.FC = () => {
 
     if (selectedPosition) {
       const positionNumber = parseInt(selectedPosition);
-      players = players.filter(p => p.player_position === positionNumber);
+      players = players.filter(p => p.team_position === positionNumber);
     }
 
     return players.sort((a, b) => {
@@ -165,7 +166,7 @@ const Leaderboard: React.FC = () => {
     { id: 'overall_rank', label: 'Rank' },
     { id: 'player_name', label: 'Player' },
     { id: 'total_points', label: 'Total Points' },
-    { id: 'player_position', label: 'Position' },
+    { id: 'team_position', label: 'Position' },
   ];
 
   const teamSortableColumns: { id: TeamSortField; label: string }[] = [
@@ -239,7 +240,7 @@ const Leaderboard: React.FC = () => {
                   <TableCell>{player.overall_rank}</TableCell>
                   <TableCell>{player.player_name}</TableCell>
                   <TableCell>{player.total_points}</TableCell>
-                  <TableCell>{player.player_position}</TableCell>
+                  <TableCell>{player.team_position}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

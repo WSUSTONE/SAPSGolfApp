@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, ReactNode, useMemo } from 'react';
+import React, { createContext, useContext, useState, useCallback, ReactNode, useEffect } from 'react';
 import { AdminService, Season, Course, Player, Team } from '@saps-golf/shared';
 import { useServiceFactory } from './ServiceContext';
 import { AlertColor } from '@mui/material';
@@ -20,7 +20,7 @@ interface ConfirmDialogState {
 
 // Define the context interface
 interface AdminContextState {
-  adminService: AdminService;
+  adminService: AdminService | null; // Allow null during initialization
   loading: boolean;
   setLoading: (loading: boolean) => void;
   notification: NotificationState;
@@ -51,8 +51,27 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const [loading, setLoading] = useState(false);
   
   // Initialize AdminService
-  const adminService = useMemo(() => {
-    return serviceFactory.getAdminService();
+  const [adminService, setAdminService] = useState<AdminService | null>(null);
+  
+  // Load AdminService asynchronously
+  useEffect(() => {
+    let isMounted = true;
+    const initializeAdminService = async () => {
+      try {
+        const service = await serviceFactory.getAdminService();
+        if (isMounted) {
+          setAdminService(service);
+        }
+      } catch (error) {
+        console.error('Error initializing AdminService:', error);
+      }
+    };
+    
+    initializeAdminService();
+    
+    return () => {
+      isMounted = false;
+    };
   }, [serviceFactory]);
 
   // Data state
@@ -113,6 +132,12 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   // Data fetching
   const fetchData = useCallback(async () => {
+    if (!adminService) {
+      console.error('AdminService not initialized');
+      showNotification('Error: Service not ready', 'error');
+      return;
+    }
+    
     setLoading(true);
     try {
       const seasonsResult = await adminService.getSeasons();
@@ -136,6 +161,12 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   // Delete item handler
   const handleDeleteItem = useCallback(async (id: string, type: string) => {
+    if (!adminService) {
+      console.error('AdminService not initialized');
+      showNotification('Error: Service not ready', 'error');
+      return;
+    }
+    
     setLoading(true);
     
     try {

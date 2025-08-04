@@ -16,9 +16,9 @@ The database consists of the following main tables:
 - **seasons** - Season information
 - **teams** - Team information
 - **team_players** - Player assignments to teams
-- **player_statistics_base** - Player performance statistics (base table)
-- **player_statistics** - Player performance statistics (view)
-- **player_season_statistics** - Season-specific player statistics
+- **player_statistics_base** - Player performance statistics aggregated from completed matches
+- **player_statistics** - Player performance statistics view (season-by-season data)
+- **player_season_statistics** - Season-specific player statistics and rankings
 - **tees** - Tee information for courses
 - **tournaments** - Tournament information
 - **tournament_teams** - Teams participating in tournaments
@@ -685,6 +685,60 @@ $$;
 - Debug function for directly querying the player_matches table
 - Bypasses views to help diagnose data retrieval issues
 
+### create_team_match
+
+Creates a new team match with proper RLS permissions.
+
+```sql
+CREATE OR REPLACE FUNCTION public.create_team_match(
+    p_home_team_id uuid,
+    p_away_team_id uuid,
+    p_date text,
+    p_course_id uuid,
+    p_course text,
+    p_week_number integer,
+    p_season_id uuid,
+    p_status text
+)
+RETURNS public.matches
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_new_match jsonb;
+BEGIN
+  INSERT INTO public.matches (
+    home_team_id, away_team_id, date, course_id, course,
+    week_number, season_id, status
+  )
+  VALUES (
+    p_home_team_id, p_away_team_id, p_date::date, p_course_id, p_course,
+    p_week_number, p_season_id, p_status
+  )
+  RETURNING to_jsonb(matches.*) INTO v_new_match;
+  
+  RETURN v_new_match;
+END;
+$$;
+```
+
+**Parameters:**
+- `p_home_team_id` (uuid): ID of the home team
+- `p_away_team_id` (uuid): ID of the away team
+- `p_date` (text): Match date in YYYY-MM-DD format (automatically cast to date type)
+- `p_course_id` (uuid): ID of the course where the match is played
+- `p_course` (text): Name of the course
+- `p_week_number` (integer): Week number in the season
+- `p_season_id` (uuid): ID of the season
+- `p_status` (text): Match status (e.g., 'scheduled')
+
+**Returns:** The newly created match record
+
+**Notes:**
+- This function uses SECURITY DEFINER to bypass RLS policies
+- Allows creating matches without RLS permission errors
+
+
 ### get_player_matches_by_status
 
 Returns player matches filtered by match status.
@@ -788,7 +842,7 @@ Relationships:
 
 ### player_statistics_base
 
-Base table that stores player performance statistics. This table is populated from completed matches and serves as the source for the `player_statistics` view.
+Base table that stores aggregated player performance statistics. This table is populated from completed matches in the `player_matches` table using data from the `player_matches_extended` view.
 
 | Column | Type | Nullable | Default | Description |
 |--------|------|----------|---------|-------------|
@@ -798,6 +852,52 @@ Base table that stores player performance statistics. This table is populated fr
 | matches_played | integer | YES | 0 | Number of matches played |
 | total_points | numeric | YES | 0 | Total points earned |
 | average_points | numeric | YES | 0 | Average points per match |
+| average_gross_score | numeric | YES | 0 | Average gross score |
+| average_net_score | numeric | YES | 0 | Average net score |
+| position | integer | YES | 0 | Current leaderboard position |
+| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
+| updated_at | timestamp with time zone | YES | now() | Record update timestamp |
+
+### player_statistics
+
+View that provides season-by-season player statistics data. This view aggregates data from `player_statistics_base` to show historical performance across multiple seasons.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | YES | | Primary key from base table |
+| player_id | uuid | YES | | Foreign key to players.id |
+| player_name | text | YES | | Player name |
+| matches_played | integer | YES | | Number of matches played |
+| total_points | numeric | YES | | Total points earned |
+| average_points | numeric | YES | | Average points per match |
+| average_gross_score | numeric | YES | | Average gross score |
+| average_net_score | numeric | YES | | Average net score |
+| position | integer | YES | | Leaderboard position |
+| created_at | timestamp with time zone | YES | | Record creation timestamp |
+| updated_at | timestamp with time zone | YES | | Record update timestamp |
+
+### player_season_statistics
+
+Table that stores comprehensive season-specific player statistics and rankings. This is the primary table used for leaderboard functionality.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| player_id | uuid | NO | | Foreign key to players.id |
+| season_id | uuid | NO | | Foreign key to seasons.id |
+| team_id | uuid | NO | | Foreign key to teams.id |
+| player_name | text | NO | | Player name |
+| team_name | text | NO | | Team name |
+| matches_played | integer | YES | 0 | Number of matches played |
+| matches_won | integer | YES | 0 | Number of matches won |
+| total_points | numeric | YES | 0 | Total points earned |
+| average_points | numeric | YES | 0 | Average points per match |
+| average_gross_score | numeric | YES | 0 | Average gross score |
+| average_net_score | numeric | YES | 0 | Average net score |
+| low_gross_score | numeric | YES | 0 | Lowest gross score |
+| low_net_score | numeric | YES | 0 | Lowest net score |
+| final_rank | integer | YES | 0 | Final season ranking position |
+| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | average_gross_score | numeric | YES | 0 | Average gross score |
 | average_net_score | numeric | YES | 0 | Average net score |
 | position | integer | YES | 0 | Player position/ranking |
@@ -1621,4 +1721,265 @@ $$;
 **Usage:**
 ```sql
 SELECT * FROM get_player_next_match('some-player-uuid-here');
+```
+
+## Player Statistics Functions
+
+The following functions manage the new player statistics and leaderboard system. These functions automatically calculate and maintain player performance data from completed matches.
+
+### update_player_statistics_on_match_completion
+
+Trigger function that automatically updates player statistics when a match is completed. This function is called by database triggers when the status of a match changes to 'completed'.
+
+**Parameters:**
+- Trigger function (no direct parameters)
+
+**Returns:** TRIGGER
+
+**SQL Definition:**
+```sql
+CREATE OR REPLACE FUNCTION update_player_statistics_on_match_completion()
+RETURNS TRIGGER AS $$
+BEGIN
+    -- Update player_statistics_base when player_matches status changes to 'completed'
+    PERFORM refresh_player_statistics_base(NEW.player_id);
+    PERFORM refresh_player_season_statistics(NEW.player_id, NEW.season_id);
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+```
+
+### refresh_player_statistics_base
+
+Refreshes the aggregated statistics for a specific player in the `player_statistics_base` table. This function calculates overall performance metrics from all completed matches.
+
+**Parameters:**
+- `p_player_id` (uuid): The ID of the player to refresh statistics for
+
+**Returns:** VOID
+
+**SQL Definition:**
+```sql
+CREATE OR REPLACE FUNCTION refresh_player_statistics_base(p_player_id UUID)
+RETURNS VOID AS $$
+DECLARE
+    v_stats RECORD;
+BEGIN
+    -- Calculate aggregated statistics from player_matches_extended for completed matches
+    SELECT 
+        COUNT(*) as matches_played,
+        COALESCE(SUM(total_points_earned), 0) as total_points,
+        COALESCE(AVG(total_points_earned), 0) as average_points,
+        COALESCE(AVG(total_gross_score), 0) as average_gross_score,
+        COALESCE(AVG(total_net_score), 0) as average_net_score
+    INTO v_stats
+    FROM player_matches_extended pme
+    JOIN matches m ON pme.match_id = m.id
+    WHERE pme.player_id = p_player_id 
+    AND m.status = 'completed'
+    AND pme.total_gross_score IS NOT NULL;
+
+    -- Upsert into player_statistics_base
+    INSERT INTO player_statistics_base (
+        player_id,
+        player_name,
+        matches_played,
+        total_points,
+        average_points,
+        average_gross_score,
+        average_net_score,
+        position,
+        updated_at
+    )
+    SELECT 
+        p_player_id,
+        p.name,
+        v_stats.matches_played,
+        v_stats.total_points,
+        v_stats.average_points,
+        v_stats.average_gross_score,
+        v_stats.average_net_score,
+        0, -- Position will be calculated separately
+        NOW()
+    FROM players p
+    WHERE p.id = p_player_id
+    ON CONFLICT (player_id) 
+    DO UPDATE SET
+        player_name = EXCLUDED.player_name,
+        matches_played = EXCLUDED.matches_played,
+        total_points = EXCLUDED.total_points,
+        average_points = EXCLUDED.average_points,
+        average_gross_score = EXCLUDED.average_gross_score,
+        average_net_score = EXCLUDED.average_net_score,
+        updated_at = NOW();
+
+    -- Update positions for all players (simple ranking by total points)
+    WITH ranked_players AS (
+        SELECT 
+            player_id,
+            ROW_NUMBER() OVER (ORDER BY total_points DESC, average_points DESC) as new_position
+        FROM player_statistics_base
+    )
+    UPDATE player_statistics_base psb
+    SET position = rp.new_position
+    FROM ranked_players rp
+    WHERE psb.player_id = rp.player_id;
+
+END;
+$$ LANGUAGE plpgsql;
+```
+
+### refresh_player_season_statistics
+
+Refreshes the season-specific statistics for a player in the `player_season_statistics` table. This function calculates performance metrics for a specific season and updates rankings.
+
+**Parameters:**
+- `p_player_id` (uuid): The ID of the player to refresh statistics for
+- `p_season_id` (uuid): The ID of the season to calculate statistics for
+
+**Returns:** VOID
+
+**SQL Definition:**
+```sql
+CREATE OR REPLACE FUNCTION refresh_player_season_statistics(p_player_id UUID, p_season_id UUID)
+RETURNS VOID AS $$
+DECLARE
+    v_stats RECORD;
+    v_team_id UUID;
+BEGIN
+    -- Get player's team for this season
+    SELECT tp.team_id INTO v_team_id
+    FROM team_players tp
+    WHERE tp.player_id = p_player_id
+    AND tp.season_id = p_season_id
+    LIMIT 1;
+
+    -- Calculate season-specific statistics
+    SELECT 
+        COUNT(*) as matches_played,
+        COUNT(CASE WHEN pme.total_points_earned > pme.opponent_points_earned THEN 1 END) as matches_won,
+        COALESCE(SUM(pme.total_points_earned), 0) as total_points,
+        COALESCE(AVG(pme.total_points_earned), 0) as average_points,
+        COALESCE(AVG(pme.total_gross_score), 0) as average_gross_score,
+        COALESCE(AVG(pme.total_net_score), 0) as average_net_score,
+        COALESCE(MIN(pme.total_gross_score), 0) as low_gross_score,
+        COALESCE(MIN(pme.total_net_score), 0) as low_net_score
+    INTO v_stats
+    FROM player_matches_extended pme
+    JOIN matches m ON pme.match_id = m.id
+    WHERE pme.player_id = p_player_id 
+    AND m.season_id = p_season_id
+    AND m.status = 'completed'
+    AND pme.total_gross_score IS NOT NULL;
+
+    -- Upsert into player_season_statistics
+    INSERT INTO player_season_statistics (
+        player_id,
+        season_id,
+        team_id,
+        player_name,
+        team_name,
+        matches_played,
+        matches_won,
+        total_points,
+        average_points,
+        average_gross_score,
+        average_net_score,
+        low_gross_score,
+        low_net_score,
+        final_rank
+    )
+    SELECT 
+        p_player_id,
+        p_season_id,
+        COALESCE(v_team_id, '00000000-0000-0000-0000-000000000000'::uuid),
+        p.name,
+        COALESCE(t.name, 'No Team'),
+        v_stats.matches_played,
+        v_stats.matches_won,
+        v_stats.total_points,
+        v_stats.average_points,
+        v_stats.average_gross_score,
+        v_stats.average_net_score,
+        v_stats.low_gross_score,
+        v_stats.low_net_score,
+        0 -- Rank will be calculated separately
+    FROM players p
+    LEFT JOIN teams t ON t.id = v_team_id
+    WHERE p.id = p_player_id
+    ON CONFLICT (player_id, season_id) 
+    DO UPDATE SET
+        team_id = EXCLUDED.team_id,
+        player_name = EXCLUDED.player_name,
+        team_name = EXCLUDED.team_name,
+        matches_played = EXCLUDED.matches_played,
+        matches_won = EXCLUDED.matches_won,
+        total_points = EXCLUDED.total_points,
+        average_points = EXCLUDED.average_points,
+        average_gross_score = EXCLUDED.average_gross_score,
+        average_net_score = EXCLUDED.average_net_score,
+        low_gross_score = EXCLUDED.low_gross_score,
+        low_net_score = EXCLUDED.low_net_score;
+
+    -- Update rankings for this season
+    PERFORM recalculate_season_rankings(p_season_id);
+
+END;
+$$ LANGUAGE plpgsql;
+```
+
+### recalculate_season_rankings
+
+Recalculates the final rankings for all players in a specific season. This function updates the `final_rank` field in the `player_season_statistics` table based on performance metrics.
+
+**Parameters:**
+- `p_season_id` (uuid): The ID of the season to recalculate rankings for
+
+**Returns:** VOID
+
+**SQL Definition:**
+```sql
+CREATE OR REPLACE FUNCTION recalculate_season_rankings(p_season_id UUID)
+RETURNS VOID AS $$
+BEGIN
+    -- Update final_rank for all players in the season
+    WITH ranked_players AS (
+        SELECT 
+            player_id,
+            ROW_NUMBER() OVER (
+                ORDER BY total_points DESC, 
+                         average_points DESC, 
+                         matches_won DESC,
+                         low_net_score ASC
+            ) as new_rank
+        FROM player_season_statistics
+        WHERE season_id = p_season_id
+    )
+    UPDATE player_season_statistics pss
+    SET final_rank = rp.new_rank
+    FROM ranked_players rp
+    WHERE pss.player_id = rp.player_id
+    AND pss.season_id = p_season_id;
+
+END;
+$$ LANGUAGE plpgsql;
+```
+
+**Usage Examples:**
+```sql
+-- Manually refresh statistics for a specific player
+SELECT refresh_player_statistics_base('player-uuid-here');
+
+-- Refresh season statistics for a player
+SELECT refresh_player_season_statistics('player-uuid-here', 'season-uuid-here');
+
+-- Recalculate rankings for a season
+SELECT recalculate_season_rankings('season-uuid-here');
+
+-- Set up trigger to automatically update statistics on match completion
+CREATE TRIGGER trigger_update_player_statistics
+    AFTER UPDATE OF status ON matches
+    FOR EACH ROW
+    WHEN (NEW.status = 'completed' AND OLD.status != 'completed')
+    EXECUTE FUNCTION update_player_statistics_on_match_completion();
 ```

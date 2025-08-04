@@ -14,12 +14,13 @@ import {
 export class TournamentService {
     private supabase: SupabaseClient<Database>;
     private tournamentRepo: TournamentRepository;
-    private factory: ServiceFactory;
+    private factory?: ServiceFactory;
 
-    constructor(supabaseClient: SupabaseClient<Database>, factory: ServiceFactory) {
+    constructor(supabaseClient: SupabaseClient<Database>, factory?: ServiceFactory) {
         this.supabase = supabaseClient;
         this.factory = factory;
-        this.tournamentRepo = new TournamentRepository(supabaseClient, factory);
+        // Pass the factory directly as it's already optional in TournamentRepository
+        this.tournamentRepo = new TournamentRepository(supabaseClient, factory || null);
     }
 
      /**

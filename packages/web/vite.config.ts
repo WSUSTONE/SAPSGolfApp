@@ -16,8 +16,20 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: '@react-native-async-storage/async-storage',
+        find: /^@react-native-async-storage\/async-storage$/,
         replacement: path.resolve(__dirname, 'src/mocks/async-storage.ts'),
+      },
+      {
+        find: /^react-native$/,
+        replacement: path.resolve(__dirname, 'src/mocks/react-native.ts'),
+      },
+      {
+        find: /^react-native\//,
+        replacement: path.resolve(__dirname, 'src/mocks/react-native.ts'),
+      },
+      {
+        find: 'expo-random',
+        replacement: path.resolve(__dirname, 'src/mocks/expo-random.ts'),
       },
       {
         find: /^~(.+)/,
@@ -45,6 +57,11 @@ export default defineConfig({
       }
     ]
   },
+  define: {
+    // Prevent React Native globals from being processed
+    __DEV__: false,
+    __REACT_DEVTOOLS_GLOBAL_HOOK__: undefined,
+  },
   optimizeDeps: {
     esbuildOptions: {
       // Enable esbuild polyfill
@@ -60,19 +77,42 @@ export default defineConfig({
       '@emotion/styled',
       '@mui/material',
       '@mui/icons-material',
-      'react-router-dom'
+      'react-router-dom',
+      '@react-native-async-storage/async-storage',
+      'react-native-url-polyfill'
+    ],
+    exclude: [
+      'react-native',
+      'expo-random'
     ]
   },
   build: {
     commonjsOptions: {
       transformMixedEsModules: true,
       include: [/node_modules/],
-      exclude: []
+      exclude: [
+        /react-native/,
+        /expo-random/,
+        /@react-native-async-storage/,
+        /react-native\/index\.js/
+      ]
     },
     rollupOptions: {
+      external: [
+        'react-native',
+        'expo-random'
+      ],
       onwarn(warning, warn) {
         // Suppress specific warnings if needed
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') {
+          return;
+        }
+        // Suppress React Native related warnings
+        if (warning.message && warning.message.includes('react-native')) {
+          return;
+        }
+        // Suppress Flow type warnings
+        if (warning.message && warning.message.includes('typeof')) {
           return;
         }
         warn(warning);
