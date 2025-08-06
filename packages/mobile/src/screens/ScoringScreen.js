@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Dimensions,
 } from 'react-native';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import { VerticalHoleView } from '../components/golf/VerticalHoleView';
 import { HorizontalScorecardView } from '../components/golf/HorizontalScorecardView';
 
@@ -19,23 +20,50 @@ const ScoringScreen = ({ match, onClose }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isLandscape, setIsLandscape] = useState(false);
+  const [currentOrientation, setCurrentOrientation] = useState('portrait');
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
 
-  // Orientation detection
+  // Orientation detection using Dimensions with proper change detection
   useEffect(() => {
-    const onChange = (result) => {
-      setScreenData(result.screen);
-      setIsLandscape(result.screen.width > result.screen.height);
+    const updateOrientation = ({ window }) => {
+      const newIsLandscape = window.width > window.height;
+      const currentIsLandscape = isLandscape;
+      
+      console.log('=== DIMENSIONS CHANGE ===');
+      console.log('Window dimensions:', window.width, 'x', window.height);
+      console.log('Previous landscape:', currentIsLandscape);
+      console.log('New landscape:', newIsLandscape);
+      
+      // Only update if there's actually a change
+      if (newIsLandscape !== currentIsLandscape) {
+        console.log('Orientation changed! Updating UI...');
+        setIsLandscape(newIsLandscape);
+        setCurrentOrientation(newIsLandscape ? 'landscape' : 'portrait');
+        console.log(newIsLandscape ? '📱 LANDSCAPE: Showing full scorecard' : '📱 PORTRAIT: Showing hole-by-hole view');
+      } else {
+        console.log('No orientation change detected');
+      }
+      console.log('========================');
     };
-
-    const subscription = Dimensions.addEventListener('change', onChange);
     
     // Set initial orientation
-    const screen = Dimensions.get('window');
-    setIsLandscape(screen.width > screen.height);
-
-    return () => subscription?.remove();
-  }, []);
+    const initialWindow = Dimensions.get('window');
+    const initialIsLandscape = initialWindow.width > initialWindow.height;
+    console.log('=== INITIAL ORIENTATION ===');
+    console.log('Initial dimensions:', initialWindow.width, 'x', initialWindow.height);
+    console.log('Initial landscape:', initialIsLandscape);
+    setIsLandscape(initialIsLandscape);
+    setCurrentOrientation(initialIsLandscape ? 'landscape' : 'portrait');
+    console.log('===========================');
+    
+    // Listen for dimension changes
+    const subscription = Dimensions.addEventListener('change', updateOrientation);
+    
+    // Cleanup
+    return () => {
+      subscription?.remove();
+    };
+  }, [isLandscape]); // Add isLandscape as dependency
 
   // Load match data
   useEffect(() => {
@@ -45,21 +73,51 @@ const ScoringScreen = ({ match, onClose }) => {
   const loadMatchData = async () => {
     try {
       setIsLoading(true);
+      console.log(' Starting loadMatchData...');
+      console.log(' Step 1: Importing supabase config...');
+      const { supabase } = await import('../config/supabase');
+      console.log(' Step 1: Supabase config imported');
       
-      // Mock data - replace with real API calls
-      const mockHoles = [
-        { number: 1, par: 4, strokeIndex: 10, distance: 350 },
-        { number: 2, par: 3, strokeIndex: 18, distance: 150 },
-        { number: 3, par: 5, strokeIndex: 2, distance: 480 },
-        { number: 4, par: 4, strokeIndex: 12, distance: 380 },
-        { number: 5, par: 3, strokeIndex: 16, distance: 140 },
-        { number: 6, par: 4, strokeIndex: 6, distance: 400 },
-        { number: 7, par: 5, strokeIndex: 4, distance: 520 },
-        { number: 8, par: 4, strokeIndex: 14, distance: 360 },
-        { number: 9, par: 4, strokeIndex: 8, distance: 390 },
-      ];
-
-      const mockPlayers = [
+      console.log(' Step 2: Loading match data for:', match);
+      console.log('Course ID:', match.course_id);
+      console.log('Tee ID:', match.tee_id);
+      console.log('Nine played:', match.nine_played);
+      
+      // Get course holes data using the RPC function
+      const { data: courseHoles, error: holesError } = await supabase
+        .rpc('get_course_holes', {
+          p_course_id: match.course_id,
+          p_tee_id: match.tee_id
+        });
+      
+      if (holesError) {
+        console.error('Error loading course holes:', holesError);
+        throw holesError;
+      }
+      
+      console.log('All course holes loaded:', courseHoles?.length);
+      
+      // Filter to only the 9 holes for this match based on nine_played field
+      // Match the web app logic: front 9 (holes 1-9) or back 9 (holes 10-18)
+      let filteredHoles = courseHoles || [];
+      if (match.nine_played === 'front') {
+        filteredHoles = filteredHoles.slice(0, 9); // Holes 1-9
+      } else if (match.nine_played === 'back') {
+        filteredHoles = filteredHoles.slice(9, 18); // Holes 10-18
+      }
+      
+      console.log(`Filtered to ${match.nine_played} 9 holes:`, filteredHoles?.length);
+      
+      // Format holes data for the scorecard components
+      const holes = filteredHoles.map(hole => ({
+        number: hole.hole_number,
+        par: hole.par,
+        strokeIndex: hole.stroke_index || hole.handicap || 1,
+        distance: hole.distance || 0
+      }));
+      
+      // Set up players from match data
+      const players = [
         { 
           id: match.player_id, 
           name: match.player_name || 'You', 
@@ -71,22 +129,82 @@ const ScoringScreen = ({ match, onClose }) => {
           handicap: match.opponent_handicap || 0 
         }
       ];
-
-      setHoles(mockHoles);
-      setPlayers(mockPlayers);
       
-      // Initialize empty scores
+      // Get existing scores using the same RPC function as web version
+      const existingScores = [];
+      
+      // Use get_player_match_scores with the player_matches.id (match.id)
+      try {
+        console.log(`Loading scores using player_match_id: ${match.id}`);
+        const { data: matchScores, error: scoresError } = await supabase.rpc('get_player_match_scores', {
+          p_player_match_id: match.id // Use player_matches.id (676831fa...)
+        });
+        
+        if (scoresError) {
+          console.log('Error loading match scores:', scoresError);
+        } else if (matchScores) {
+          console.log('Raw match scores data:', matchScores);
+          
+          // Handle array response (RPC might return array with single item)
+          const recordData = Array.isArray(matchScores) ? matchScores[0] : matchScores;
+          console.log('Score record data:', recordData);
+          
+          if (recordData) {
+            // Convert match_scores format to individual hole scores
+            // The recordData should contain p_hole1-9 and o_hole1-9 fields
+            for (let holeNum = 1; holeNum <= 9; holeNum++) {
+              const playerScore = recordData[`p_hole${holeNum}`];
+              const opponentScore = recordData[`o_hole${holeNum}`];
+              
+              if (playerScore && playerScore > 0) {
+                existingScores.push({
+                  hole_number: holeNum,
+                  player_id: players[0]?.id, // Main player
+                  gross_score: playerScore
+                });
+              }
+              
+              if (opponentScore && opponentScore > 0) {
+                existingScores.push({
+                  hole_number: holeNum,
+                  player_id: players[1]?.id, // Opponent
+                  gross_score: opponentScore
+                });
+              }
+            }
+          }
+        }
+      } catch (error) {
+        console.log('Error loading match scores:', error);
+      }
+      
+      console.log('Existing scores loaded via RPC:', existingScores);
+      
+      // Initialize scores array with existing data or zeros
       const initialScores = [];
-      mockHoles.forEach(hole => {
-        mockPlayers.forEach(player => {
+      holes.forEach(hole => {
+        players.forEach(player => {
+          const existingScore = existingScores?.find(s => 
+            s.hole_number === hole.number && s.player_id === player.id
+          );
+          
           initialScores.push({
             holeNumber: hole.number,
             playerId: player.id,
-            strokes: 0
+            strokes: existingScore?.gross_score || 0
           });
         });
       });
+      
+      setHoles(holes);
+      setPlayers(players);
       setScores(initialScores);
+      
+      console.log('Match data loaded successfully:', {
+        holes: holes.length,
+        players: players.length,
+        scores: initialScores.length
+      });
       
     } catch (error) {
       console.error('Error loading match data:', error);
@@ -115,8 +233,7 @@ const ScoringScreen = ({ match, onClose }) => {
       });
 
       // Save to database
-      const { serviceFactory } = await import('../config/supabase');
-      const supabase = serviceFactory.supabase;
+      const { supabase } = await import('../config/supabase');
       
       // Find opponent ID for this player
       const currentPlayer = players.find(p => p.id === playerId);
@@ -127,17 +244,13 @@ const ScoringScreen = ({ match, onClose }) => {
         return;
       }
 
-      // Use the set_player_score RPC function
-      const { data, error } = await supabase.rpc('set_player_score', {
-        p_match_id: match.match_id || match.id,
-        p_player_id: playerId,
-        p_opponent_id: opponent.id,
-        p_course_id: match.course_id,
-        p_tee_id: match.tee_id,
+      // Use the update_player_score RPC function (same as web)
+      const isPlayer = playerId === players[0]?.id; // Determine if this is the main player or opponent
+      const { data, error } = await supabase.rpc('update_player_score', {
+        p_player_match_id: match.id, // Use the player_matches.id, not match_id
         p_hole_number: holeNumber,
         p_score: strokes,
-        p_round_type: 'nine_hole',
-        p_nine_played: 'front'
+        p_is_player: isPlayer
       });
 
       if (error) {
@@ -221,29 +334,17 @@ const ScoringScreen = ({ match, onClose }) => {
 
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-          <Text style={styles.closeButtonText}>✕ Close</Text>
-        </TouchableOpacity>
-        <Text style={styles.matchTitle}>
-          {match.match_name || `${match.player_name} vs ${match.opponent_name}`}
-        </Text>
-        <TouchableOpacity onPress={handleSaveAndExit} style={styles.saveButton} disabled={isSaving}>
-          <Text style={styles.saveButtonText}>
-            {isSaving ? 'Saving...' : '💾 Save'}
-          </Text>
-        </TouchableOpacity>
-      </View>
-
       {/* Conditional scoring view based on orientation */}
       {isLandscape ? (
         <HorizontalScorecardView
           holes={holes}
           players={players}
           scores={scores}
-          onScoreChange={handleScoreChange}
+          onScorePress={handleScoreChange}
           match={match}
+          onClose={onClose}
+          onSave={handleSaveAndExit}
+          isSaving={isSaving}
         />
       ) : (
         <VerticalHoleView
@@ -253,6 +354,9 @@ const ScoringScreen = ({ match, onClose }) => {
           onScoreChange={handleScoreChange}
           onNextHole={handleNextHole}
           onPreviousHole={handlePreviousHole}
+          onClose={onClose}
+          onSave={handleSaveAndExit}
+          isSaving={isSaving}
         />
       )}
 
@@ -296,7 +400,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'white',
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
-    paddingTop: 50, // Account for status bar
+    paddingTop: 10, // Further reduced to maximize scorecard space
   },
   closeButton: {
     padding: 8,

@@ -16,7 +16,14 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.sapsgolf.app"
+      "bundleIdentifier": "com.sapsgolf.app",
+      "requireFullScreen": false,
+      "orientation": [
+        "portrait",
+        "portrait-upside-down",
+        "landscape-left",
+        "landscape-right"
+      ]
     },
     "android": {
       "adaptiveIcon": {
@@ -28,14 +35,21 @@
         "CAMERA",
         "READ_EXTERNAL_STORAGE",
         "WRITE_EXTERNAL_STORAGE"
-      ]
+      ],
+      "screenOrientation": "fullSensor"
     },
     "web": {
       "favicon": "./assets/favicon.png",
       "bundler": "metro"
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      [
+        "expo-screen-orientation",
+        {
+          "initialOrientation": "ALL"
+        }
+      ]
     ],
     "extra": {
       "eas": {

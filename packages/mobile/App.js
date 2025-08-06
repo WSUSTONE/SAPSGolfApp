@@ -10,6 +10,7 @@ import {
   Modal,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import LoginScreen from './src/components/LoginScreen';
 import { HorizontalScorecardView } from './src/components/golf/HorizontalScorecardView';
@@ -1341,11 +1342,13 @@ function AppContent() {
   return <AuthenticatedApp />;
 }
 
-// Root App component with AuthProvider
+// Root App component with SafeAreaProvider and AuthProvider
 export default function App() {
   return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
+    <SafeAreaProvider>
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
+    </SafeAreaProvider>
   );
 }

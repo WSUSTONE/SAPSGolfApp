@@ -6,7 +6,9 @@ import {
   TouchableOpacity,
   Dimensions,
   Alert,
+  SafeAreaView,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Typography, Spacing } from '../../styles/theme';
 import { createTextStyle } from '../../styles/styleUtils';
 
@@ -36,6 +38,9 @@ interface VerticalHoleViewProps {
   onScoreChange?: (holeNumber: number, playerId: string, strokes: number) => void;
   onNextHole?: () => void;
   onPreviousHole?: () => void;
+  onClose?: () => void;
+  onSave?: () => void;
+  isSaving?: boolean;
 }
 
 export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
@@ -45,8 +50,43 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   onScoreChange,
   onNextHole,
   onPreviousHole,
+  onClose,
+  onSave,
+  isSaving,
 }) => {
   const screenHeight = Dimensions.get('window').height;
+  const insets = useSafeAreaInsets();
+  
+  // Calculate stroke allocation using handicap differential (SAPS system)
+  const calculateStrokeAllocation = () => {
+    if (players.length !== 2) return new Map<string, number>();
+    
+    const player1 = players[0];
+    const player2 = players[1];
+    const handicapDiff = Math.abs(player1.handicap - player2.handicap);
+    const higherHandicapPlayer = player1.handicap > player2.handicap ? player1 : player2;
+    
+    const strokeAllocation = new Map<string, number>();
+    
+    // Only the higher handicap player gets strokes based on differential
+    if (handicapDiff > 0) {
+      // Create array of holes sorted by stroke index (hardest first)
+      const strokeIndexes = Array.from({ length: 9 }, (_, i) => i + 1)
+        .map(holeNum => ({ holeNum, strokeIndex: currentHole.strokeIndex })) // Simplified for current hole
+        .sort((a, b) => a.strokeIndex - b.strokeIndex);
+      
+      // Give strokes to hardest holes first, up to handicap differential
+      const currentHoleGetsStroke = currentHole.strokeIndex <= handicapDiff;
+      
+      if (currentHoleGetsStroke) {
+        strokeAllocation.set(higherHandicapPlayer.id, 1);
+      }
+    }
+    
+    return strokeAllocation;
+  };
+  
+  const strokeAllocation = calculateStrokeAllocation();
   
   const getScore = (playerId: string): number | null => {
     const score = scores.find(s => s.holeNumber === currentHole.number && s.playerId === playerId);
@@ -95,6 +135,21 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
 
   return (
     <View style={styles.container}>
+      {/* Exit/Close Header with Safe Area */}
+      <View style={[styles.exitHeader, { paddingTop: insets.top + 12 }]}>
+        <TouchableOpacity onPress={onClose} style={styles.exitButton}>
+          <Text style={styles.exitButtonText}>✕ Close</Text>
+        </TouchableOpacity>
+        
+        <Text style={styles.exitTitle}>Hole-by-Hole Scoring</Text>
+        
+        <TouchableOpacity onPress={onSave} style={styles.exitButton} disabled={isSaving}>
+          <Text style={styles.exitButtonText}>
+            {isSaving ? 'Saving...' : '💾 Save'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
       {/* Hole Header */}
       <View style={[styles.holeHeader, { backgroundColor: getParColor(currentHole.par) }]}>
         <View style={styles.holeInfo}>
@@ -134,7 +189,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
       <View style={styles.playersContainer}>
         {players.map(player => {
           const score = getScore(player.id);
-          const getsStroke = player.handicap >= currentHole.strokeIndex;
+          const getsStroke = strokeAllocation.get(player.id) > 0;
           
           return (
             <TouchableOpacity
@@ -377,5 +432,33 @@ const styles = StyleSheet.create({
   },
   quickScoreButtonTextPar: {
     color: Colors.textOnPrimary,
+  },
+  // Exit header styles
+  exitHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: Colors.primary,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  exitButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exitButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: Colors.textOnPrimary,
+  },
+  exitTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: Colors.textOnPrimary,
+    textAlign: 'center',
   },
 });

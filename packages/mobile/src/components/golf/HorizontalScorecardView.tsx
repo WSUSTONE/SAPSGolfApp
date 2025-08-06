@@ -10,6 +10,94 @@ import {
 import { Colors, Typography, Spacing } from '../../styles/theme';
 import { createTextStyle } from '../../styles/styleUtils';
 
+// SAPS Scoring Utility Functions (mobile-only implementation)
+const getStrokeCountsPerHole = (
+  playerHandicap: number,
+  opponentHandicap: number,
+  strokeIndexes: number[]
+): Map<number, number> => {
+  const strokeCounts = new Map<number, number>();
+  const handicapDiff = Math.abs(playerHandicap - opponentHandicap);
+  const playerGetsStrokes = playerHandicap > opponentHandicap;
+  
+  if (handicapDiff === 0) return strokeCounts;
+  
+  // Sort holes by stroke index (hardest first)
+  const sortedHoles = strokeIndexes
+    .map((si, index) => ({ holeNumber: index + 1, strokeIndex: si }))
+    .sort((a, b) => a.strokeIndex - b.strokeIndex);
+  
+  // Distribute strokes to hardest holes first
+  for (let i = 0; i < Math.min(handicapDiff, 9); i++) {
+    const hole = sortedHoles[i];
+    if (playerGetsStrokes) {
+      strokeCounts.set(hole.holeNumber, 1);
+    }
+  }
+  
+  return strokeCounts;
+};
+
+const calculateNetScore = (grossScore: number, strokeCount: number): number => {
+  if (grossScore <= 0) return 0;
+  return Math.max(1, grossScore - strokeCount);
+};
+
+const calculateHolePoints = (player1NetScore: number, player2NetScore: number): { player1Points: number, player2Points: number } => {
+  if (player1NetScore === 0 || player2NetScore === 0) {
+    return { player1Points: 0, player2Points: 0 };
+  }
+  
+  if (player1NetScore === player2NetScore) {
+    return { player1Points: 0.5, player2Points: 0.5 };
+  }
+  
+  if (player1NetScore < player2NetScore) {
+    return { player1Points: 1, player2Points: 0 };
+  }
+  
+  return { player1Points: 0, player2Points: 1 };
+};
+
+const calculateTotalPoints = (
+  holePoints: Array<{ player1Points: number, player2Points: number }>,
+  player1TotalNet: number,
+  player2TotalNet: number
+): { player1Points: number, player2Points: number } => {
+  // Sum hole points
+  const holePointsSum = holePoints.reduce(
+    (sum, current) => ({
+      player1Points: sum.player1Points + (current.player1Points || 0),
+      player2Points: sum.player2Points + (current.player2Points || 0)
+    }),
+    { player1Points: 0, player2Points: 0 }
+  );
+  
+  // Add 3 points for overall low net
+  if (player1TotalNet === 0 || player2TotalNet === 0) {
+    return holePointsSum;
+  }
+  
+  if (player1TotalNet === player2TotalNet) {
+    return {
+      player1Points: holePointsSum.player1Points + 1.5,
+      player2Points: holePointsSum.player2Points + 1.5
+    };
+  }
+  
+  if (player1TotalNet < player2TotalNet) {
+    return {
+      player1Points: holePointsSum.player1Points + 3,
+      player2Points: holePointsSum.player2Points
+    };
+  }
+  
+  return {
+    player1Points: holePointsSum.player1Points,
+    player2Points: holePointsSum.player2Points + 3
+  };
+};
+
 interface Player {
   id: string;
   name: string;
@@ -34,6 +122,10 @@ interface HorizontalScorecardViewProps {
   holes: Hole[];
   scores: Score[];
   onScorePress?: (holeNumber: number, playerId: string) => void;
+  match?: any; // Match info for title
+  onClose?: () => void; // Close button handler
+  onSave?: () => void; // Save button handler
+  isSaving?: boolean; // Save button state
 }
 
 export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
@@ -41,9 +133,30 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   holes,
   scores,
   onScorePress,
+  match,
+  onClose,
+  onSave,
+  isSaving,
 }) => {
   const screenWidth = Dimensions.get('window').width;
-  const holeColumnWidth = Math.max(50, (screenWidth - 120) / holes.length);
+  // Calculate optimal column widths to utilize FULL screen width
+  // Minimize margins and maximize content area
+  const marginsAndBorders = 8;   // Minimal margins for maximum space utilization
+  const playerColumnWidth = Math.max(100, screenWidth * 0.12); // 12% of screen or minimum 100px
+  const totalColumnWidth = Math.max(65, screenWidth * 0.08);   // 8% of screen or minimum 65px
+  const availableWidth = screenWidth - playerColumnWidth - totalColumnWidth - marginsAndBorders;
+  const holeColumnWidth = Math.max(50, availableWidth / holes.length); // Remove max cap, let it grow!
+  
+  // Debug logging to troubleshoot width issues
+  console.log('🏌️ Scorecard Width Debug:', {
+    screenWidth,
+    playerColumnWidth,
+    totalColumnWidth,
+    marginsAndBorders,
+    availableWidth,
+    holesCount: holes.length,
+    calculatedHoleWidth: holeColumnWidth
+  });
 
   const getScore = (holeNumber: number, playerId: string): number | null => {
     const score = scores.find(s => s.holeNumber === holeNumber && s.playerId === playerId);
@@ -59,6 +172,16 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
     return Colors.error; // Double bogey or worse
   };
 
+  // Calculate stroke allocation for handicap differential
+  const strokeIndexes = holes.map(hole => hole.strokeIndex);
+  const player1 = players[0];
+  const player2 = players[1];
+  const strokeCounts = getStrokeCountsPerHole(
+    player1?.handicap || 0,
+    player2?.handicap || 0,
+    strokeIndexes
+  );
+
   const calculateTotal = (playerId: string, type: 'gross' | 'net') => {
     let total = 0;
     holes.forEach(hole => {
@@ -67,75 +190,199 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
         if (type === 'gross') {
           total += score;
         } else {
-          // Net calculation would need handicap logic
-          total += score;
+          // Calculate net score using handicap strokes
+          const strokes = strokeCounts.get(hole.number) || 0;
+          const netScore = calculateNetScore(score, strokes);
+          total += netScore;
         }
       }
     });
     return total;
   };
 
+  // Calculate SAPS points for each hole and total
+  const calculateSAPSPoints = () => {
+    const holePointsArray: Array<{ player1Points: number, player2Points: number }> = [];
+    let player1NetTotal = 0;
+    let player2NetTotal = 0;
+
+    holes.forEach(hole => {
+      const player1Score = getScore(hole.number, player1?.id || '');
+      const player2Score = getScore(hole.number, player2?.id || '');
+      
+      if (player1Score && player2Score) {
+        const strokes = strokeCounts.get(hole.number) || 0;
+        const player1Net = calculateNetScore(player1Score, strokes);
+        const player2Net = calculateNetScore(player2Score, 0); // Opponent gets no strokes in this differential
+        
+        player1NetTotal += player1Net;
+        player2NetTotal += player2Net;
+        
+        const holePoints = calculateHolePoints(player1Net, player2Net);
+        holePointsArray.push(holePoints);
+      } else {
+        holePointsArray.push({ player1Points: 0, player2Points: 0 });
+      }
+    });
+
+    return calculateTotalPoints(holePointsArray, player1NetTotal, player2NetTotal);
+  };
+
+  const sapsPoints = calculateSAPSPoints();
+
+  const calculatePoints = (playerId: string) => {
+    // Return SAPS points for the player
+    if (playerId === player1?.id) {
+      return sapsPoints.player1Points;
+    } else if (playerId === player2?.id) {
+      return sapsPoints.player2Points;
+    }
+    return 0;
+  };
+
+  const getHolePoints = (holeNumber: number, playerId: string) => {
+    // Get SAPS points for this specific hole
+    const player1Score = getScore(holeNumber, player1?.id || '');
+    const player2Score = getScore(holeNumber, player2?.id || '');
+    
+    if (!player1Score || !player2Score) return 0;
+    
+    const strokes = strokeCounts.get(holeNumber) || 0;
+    const player1Net = calculateNetScore(player1Score, strokes);
+    const player2Net = calculateNetScore(player2Score, 0);
+    
+    const holePoints = calculateHolePoints(player1Net, player2Net);
+    
+    if (playerId === player1?.id) {
+      return holePoints.player1Points;
+    } else if (playerId === player2?.id) {
+      return holePoints.player2Points;
+    }
+    
+    return 0;
+  };
+
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.title}>Scorecard</Text>
+      {/* Top Control Row - Match Title and Buttons */}
+      <View style={styles.controlRow}>
+        <TouchableOpacity onPress={onClose} style={styles.controlButton}>
+          <Text style={styles.controlButtonText}>✕ Close</Text>
+        </TouchableOpacity>
+        
+        <View style={styles.matchTitleContainer}>
+          <Text style={styles.matchTitle} numberOfLines={1}>
+            {match?.match_name || `${match?.player_name || 'Player'} vs ${match?.opponent_name || 'Opponent'}`}
+          </Text>
+        </View>
+        
+        <TouchableOpacity onPress={onSave} style={styles.controlButton} disabled={isSaving}>
+          <Text style={styles.controlButtonText}>
+            {isSaving ? 'Saving...' : '💾 Save'}
+          </Text>
+        </TouchableOpacity>
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <View style={styles.scorecard}>
-          {/* Hole Headers */}
+          {/* Hole Headers Row */}
           <View style={styles.headerRow}>
             <View style={styles.playerColumn}>
               <Text style={styles.headerText}>Player</Text>
             </View>
-            {holes.map(hole => (
-              <View key={hole.number} style={[styles.holeColumn, { width: holeColumnWidth }]}>
-                <Text style={styles.holeNumber}>{hole.number}</Text>
-                <Text style={styles.holePar}>Par {hole.par}</Text>
-                <Text style={styles.holeDistance}>{hole.distance}y</Text>
-                <Text style={styles.strokeIndex}>SI {hole.strokeIndex}</Text>
-              </View>
-            ))}
+            {holes.map(hole => {
+              const player1Strokes = strokeCounts.get(hole.number) || 0;
+              const player2Strokes = 0; // In differential handicap, only higher handicap player gets strokes
+              
+              return (
+                <View key={hole.number} style={[styles.holeColumn, { width: holeColumnWidth }]}>
+                  <View style={styles.holeNumberContainer}>
+                    <Text style={styles.holeNumber}>{hole.number}</Text>
+                    {/* Visual stroke indicators */}
+                    <View style={styles.strokeIndicators}>
+                      {player1Strokes > 0 && (
+                        <View style={[styles.strokeDot, styles.player1StrokeDot]} />
+                      )}
+                      {player2Strokes > 0 && (
+                        <View style={[styles.strokeDot, styles.player2StrokeDot]} />
+                      )}
+                    </View>
+                  </View>
+                  <Text style={styles.holePar}>Par {hole.par}</Text>
+                  <Text style={styles.holeDistance}>{hole.distance}y</Text>
+                  <Text style={styles.strokeIndex}>SI {hole.strokeIndex}</Text>
+                </View>
+              );
+            })}
             <View style={styles.totalColumn}>
               <Text style={styles.headerText}>Total</Text>
             </View>
           </View>
 
-          {/* Player Rows */}
+          {/* Player Rows with Points */}
           {players.map(player => (
-            <View key={player.id} style={styles.playerRow}>
-              <View style={styles.playerColumn}>
-                <Text style={styles.playerName}>{player.name}</Text>
-                <Text style={styles.playerHandicap}>HCP: {player.handicap}</Text>
+            <React.Fragment key={player.id}>
+              {/* Score Row */}
+              <View style={styles.playerRow}>
+                <View style={styles.playerColumn}>
+                  <Text style={styles.playerName}>{player.name}</Text>
+                  <Text style={styles.playerHandicap}>HCP: {player.handicap}</Text>
+                </View>
+                
+                {holes.map(hole => {
+                  const score = getScore(hole.number, player.id);
+                  return (
+                    <TouchableOpacity
+                      key={hole.number}
+                      style={[styles.scoreCell, { width: holeColumnWidth }]}
+                      onPress={() => onScorePress?.(hole.number, player.id)}
+                    >
+                      {score ? (
+                        <Text style={[
+                          styles.scoreText,
+                          { color: getScoreColor(score, hole.par) }
+                        ]}>
+                          {score}
+                        </Text>
+                      ) : (
+                        <Text style={styles.emptyScore}>-</Text>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+                
+                <View style={styles.totalColumn}>
+                  <Text style={styles.totalText}>{calculateTotal(player.id, 'gross')}</Text>
+                </View>
               </View>
               
-              {holes.map(hole => {
-                const score = getScore(hole.number, player.id);
-                return (
-                  <TouchableOpacity
-                    key={hole.number}
-                    style={[styles.scoreCell, { width: holeColumnWidth }]}
-                    onPress={() => onScorePress?.(hole.number, player.id)}
-                  >
-                    {score ? (
-                      <Text style={[
-                        styles.scoreText,
-                        { color: getScoreColor(score, hole.par) }
-                      ]}>
-                        {score}
-                      </Text>
-                    ) : (
-                      <Text style={styles.emptyScore}>-</Text>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
-              
-              <View style={styles.totalColumn}>
-                <Text style={styles.totalText}>{calculateTotal(player.id, 'gross')}</Text>
+              {/* Points Row */}
+              <View style={styles.pointsRow}>
+                <View style={styles.playerColumn}>
+                  <Text style={styles.pointsLabel}>Points</Text>
+                </View>
+                
+                {holes.map(hole => {
+                  const points = getHolePoints(hole.number, player.id);
+                  return (
+                    <View
+                      key={`points-${hole.number}`}
+                      style={[styles.pointsCell, { width: holeColumnWidth }]}
+                    >
+                      {points !== null ? (
+                        <Text style={styles.pointsText}>{points}</Text>
+                      ) : (
+                        <Text style={styles.emptyPoints}>-</Text>
+                      )}
+                    </View>
+                  );
+                })}
+                
+                <View style={styles.totalColumn}>
+                  <Text style={styles.pointsTotalText}>{calculatePoints(player.id)}</Text>
+                </View>
               </View>
-            </View>
+            </React.Fragment>
           ))}
         </View>
       </ScrollView>
@@ -147,119 +394,257 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
+    paddingTop: 0, // Remove any top padding
+  },
+  controlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: 'white',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
+  },
+  controlButton: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  controlButtonText: {
+    fontSize: 14,
+    color: '#007AFF',
+    fontWeight: '600',
+  },
+  matchTitleContainer: {
+    flex: 1,
+    paddingHorizontal: 16,
+  },
+  matchTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1a1a1a',
+    textAlign: 'center',
   },
   header: {
-    padding: Spacing.md,
+    paddingVertical: 5, // 5px top and bottom padding as requested
+    paddingHorizontal: Spacing.sm,
     backgroundColor: Colors.primary,
     alignItems: 'center',
+    marginTop: 0, // Ensure no top margin
   },
   title: {
-    fontSize: 24,
+    fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
   },
   scorecard: {
     backgroundColor: Colors.cardBackground,
-    margin: Spacing.sm,
-    borderRadius: 8,
+    marginHorizontal: Spacing.xs,
+    marginVertical: 4,
+    borderRadius: 6,
     elevation: 2,
     shadowColor: Colors.shadow,
-    shadowOffset: { width: 0, height: 2 },
+    shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
-    shadowRadius: 4,
+    shadowRadius: 2,
   },
   headerRow: {
     flexDirection: 'row',
     backgroundColor: Colors.primaryLight,
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
+    borderTopLeftRadius: 6,
+    borderTopRightRadius: 6,
+  },
+  integratedHeaderRow: {
+    flexDirection: 'row',
+    backgroundColor: Colors.primaryLight,
+    borderTopLeftRadius: 6,
+    borderTopRightRadius: 6,
+    alignItems: 'center',
+    minHeight: 60,
+  },
+  headerCloseButton: {
+    width: 40,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerSaveButton: {
+    width: 40,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerButtonText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  headerTitleSection: {
+    width: 120,
+    paddingHorizontal: 8,
+    justifyContent: 'center',
+  },
+  headerMatchTitle: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    textAlign: 'center',
   },
   playerColumn: {
-    width: 120,
-    padding: Spacing.sm,
+    width: 100,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
     borderRightWidth: 1,
     borderRightColor: Colors.border,
     justifyContent: 'center',
   },
   holeColumn: {
-    padding: Spacing.xs,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
     borderRightWidth: 1,
     borderRightColor: Colors.border,
     alignItems: 'center',
-    minHeight: 80,
+    minHeight: 50,
     justifyContent: 'center',
   },
   totalColumn: {
-    width: 80,
-    padding: Spacing.sm,
+    width: 65,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerText: {
-    fontSize: 16,
+    fontSize: 12,
     fontWeight: '700',
     color: '#FFFFFF',
     textAlign: 'center',
   },
   holeNumber: {
-    fontSize: 18,
+    fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
   },
   holePar: {
-    fontSize: 14,
+    fontSize: 10,
     fontWeight: '400',
     color: '#FFFFFF',
-    marginTop: 2,
+    marginTop: 1,
   },
   holeDistance: {
-    fontSize: 12,
+    fontSize: 9,
     fontWeight: '400',
     color: '#FFFFFF',
+    opacity: 0.9,
   },
   strokeIndex: {
-    fontSize: 11,
+    fontSize: 8,
     fontWeight: '400',
     color: '#FFFFFF',
+    opacity: 0.8,
   },
   playerRow: {
     flexDirection: 'row',
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
-    minHeight: 60,
+    borderBottomWidth: 2, // Increased from 1 to 2 for more prominence
+    borderBottomColor: '#d1d5db', // More visible border color
+    minHeight: 40,
   },
   playerName: {
-    fontSize: 18,
+    fontSize: 13,
     fontWeight: '600',
     color: '#1a1a1a',
   },
   playerHandicap: {
-    fontSize: 14,
+    fontSize: 10,
     fontWeight: '400',
     color: '#666666',
-    marginTop: 2,
+    marginTop: 1,
   },
   scoreCell: {
-    padding: Spacing.sm,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
     borderRightWidth: 1,
     borderRightColor: Colors.borderLight,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 60,
+    minHeight: 40,
   },
   scoreText: {
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '700',
     color: '#1a1a1a',
   },
   emptyScore: {
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '400',
     color: '#999999',
   },
   totalText: {
-    fontSize: 22,
+    fontSize: 16,
     fontWeight: '700',
     color: '#1a1a1a',
+  },
+  pointsRow: {
+    flexDirection: 'row',
+    borderBottomWidth: 2, // Increased from 1 to 2 for more prominence
+    borderBottomColor: '#d1d5db', // More visible border color
+    minHeight: 30,
+    backgroundColor: '#f8f9fa',
+  },
+  pointsLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#666666',
+    fontStyle: 'italic',
+  },
+  pointsCell: {
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    borderRightWidth: 1,
+    borderRightColor: Colors.borderLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 30,
+  },
+  pointsText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#2563eb',
+  },
+  emptyPoints: {
+    fontSize: 12,
+    fontWeight: '400',
+    color: '#cccccc',
+  },
+  pointsTotalText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#2563eb',
+  },
+  // Stroke indicator styles
+  holeNumberContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  strokeIndicators: {
+    flexDirection: 'row',
+    marginLeft: 4,
+    alignItems: 'center',
+  },
+  strokeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginHorizontal: 1,
+  },
+  player1StrokeDot: {
+    backgroundColor: Colors.primary,
+  },
+  player2StrokeDot: {
+    backgroundColor: Colors.warning,
   },
 });
