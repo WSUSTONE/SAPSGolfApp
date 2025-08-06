@@ -1,0 +1,208 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { authService, playerService, supabase, serviceFactory } from '../config/supabase';
+
+const AuthContext = createContext({});
+
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+};
+
+export const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(null);
+  const [session, setSession] = useState(null);
+  const [player, setPlayer] = useState(null);
+  const [playerData, setPlayerData] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    // Get initial session
+    getInitialSession();
+
+    // Listen for auth changes
+    const { data: { subscription } } = authService.onAuthStateChange(
+      async (event, session) => {
+        console.log('Auth state changed:', event, session?.user?.email);
+        setSession(session);
+        setUser(session?.user ?? null);
+        
+        if (session?.user) {
+          // Load player data when user signs in
+          await loadPlayerData(session.user.id);
+        } else {
+          // Clear player data when user signs out
+          setPlayer(null);
+          setPlayerData(null);
+        }
+        
+        setIsLoading(false);
+      }
+    );
+
+    return () => {
+      subscription?.unsubscribe();
+    };
+  }, []);
+
+  const loadPlayerData = async (userId) => {
+    try {
+      console.log('Loading player data for user ID:', userId);
+      
+      // Use shared dashboard service to get comprehensive player data
+      const dashboardService = serviceFactory.getDashboardService();
+      const authUser = { id: userId };
+      
+      const dashboardData = await dashboardService.getPlayerDashboardData(authUser);
+      
+      if (dashboardData.player) {
+        // Get additional data for enhanced dashboard
+        const matchesService = serviceFactory.getMatchesService();
+        const leaderboardService = serviceFactory.getLeaderboardService();
+        
+        // Load player matches
+        const playerMatches = await matchesService.getPlayerMatchesByPlayerId(userId);
+        console.log('All player matches loaded:', playerMatches.length, 'matches');
+        console.log('Player matches data:', playerMatches);
+        
+        const upcomingMatches = playerMatches.filter(match => match.status === 'scheduled' || match.status === 'active' || match.status === 'in_progress');
+        const completedMatches = playerMatches.filter(match => match.status === 'completed');
+        
+        console.log('Upcoming matches:', upcomingMatches.length);
+        console.log('Completed matches:', completedMatches.length);
+        console.log('Completed matches data:', completedMatches);
+        
+        // Get the most recent completed match (matching web dashboard logic)
+        let lastCompletedMatch = null;
+        if (completedMatches && completedMatches.length > 0) {
+          // Get the most recent completed match (assuming they're sorted by date)
+          lastCompletedMatch = completedMatches[0];
+          console.log('Last completed match found:', lastCompletedMatch.match_name || 'Unnamed match');
+        } else {
+          console.log('No completed matches found');
+        }
+        
+        // Load leaderboard data from player_statistics using proper RPC functions
+        let playerLeaderboardEntry = null;
+        try {
+          const playerLeaderboard = await leaderboardService.getPlayerLeaderboard();
+          playerLeaderboardEntry = playerLeaderboard.find(entry => entry.player_id === userId);
+          console.log('Player leaderboard data loaded:', playerLeaderboardEntry ? 'Found entry' : 'No entry found');
+        } catch (error) {
+          console.warn('Failed to load player leaderboard data:', error);
+          // This is expected if player_statistics table is empty
+        }
+        
+        setPlayer(dashboardData.player);
+        setPlayerData({
+          ...dashboardData,
+          upcomingMatches: upcomingMatches.slice(0, 5), // Limit to 5 most recent
+          recentMatches: completedMatches.slice(0, 5), // Limit to 5 most recent
+          lastCompletedMatch, // Most recent completed match (matching web dashboard)
+          playerLeaderboardEntry
+        });
+        console.log('Comprehensive player data loaded successfully:', dashboardData.player.name);
+      } else {
+        console.log('No player found for user ID:', userId);
+      }
+    } catch (error) {
+      console.error('Error loading player data:', error);
+    }
+  };
+
+  const getInitialSession = async () => {
+    try {
+      console.log('🔍 Checking for existing session...');
+      
+      const { session } = await authService.getSession();
+      console.log('📱 Initial session check:', session ? 'Found session' : 'No session');
+      
+      setSession(session);
+      setUser(session?.user ?? null);
+      
+      if (session?.user?.id) {
+        console.log('👤 Loading player data for user ID:', session.user.id);
+        await loadPlayerData(session.user.id);
+      } else {
+        console.log('🚪 No user found - should show login screen');
+      }
+    } catch (error) {
+      console.error('Error getting initial session:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const signIn = async (email, password) => {
+    setIsLoading(true);
+    try {
+      const result = await authService.signIn(email, password);
+      if (result.error) {
+        throw result.error;
+      }
+      return { data: result.data, error: null };
+    } catch (error) {
+      console.error('Sign in error:', error);
+      return { data: null, error };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const signUp = async (email, password, playerData = {}) => {
+    setIsLoading(true);
+    try {
+      const result = await authService.signUp(email, password, playerData);
+      if (result.error) {
+        throw result.error;
+      }
+      return { data: result.data, error: null };
+    } catch (error) {
+      console.error('Sign up error:', error);
+      return { data: null, error };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const signOut = async () => {
+    setIsLoading(true);
+    try {
+      const result = await authService.signOut();
+      if (result.error) {
+        throw result.error;
+      }
+      // Clear local state
+      setUser(null);
+      setSession(null);
+      setPlayer(null);
+      setPlayerData(null);
+      return { error: null };
+    } catch (error) {
+      console.error('Sign out error:', error);
+      return { error };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const value = {
+    user,
+    session,
+    player,
+    playerData,
+    isLoading,
+    signIn,
+    signUp,
+    signOut,
+    isAuthenticated: !!user,
+  };
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
+};
