@@ -23,6 +23,10 @@ function AuthenticatedApp() {
   const [isStartingMatch, setIsStartingMatch] = useState(false);
   const [showScoringScreen, setShowScoringScreen] = useState(false);
   const [selectedMatchForScoring, setSelectedMatchForScoring] = useState(null);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [leaderboardData, setLeaderboardData] = useState([]);
+  const [isLoadingLeaderboard, setIsLoadingLeaderboard] = useState(false);
+  const [selectedPosition, setSelectedPosition] = useState(''); // Position filter (1-6 or 'All')
 
   // Function to start a scheduled match
   const startMatch = async (match) => {
@@ -94,6 +98,35 @@ function AuthenticatedApp() {
     setShowScoringScreen(false);
     setSelectedMatchForScoring(null);
     // TODO: Refresh player data to reflect any score changes
+  };
+
+  // Function to load and show the full leaderboard
+  const showFullLeaderboard = async () => {
+    try {
+      setIsLoadingLeaderboard(true);
+      setShowLeaderboard(true);
+      
+      // Import the leaderboard service
+      const { serviceFactory } = await import('./src/config/supabase');
+      const leaderboardService = serviceFactory.getLeaderboardService();
+      
+      // Load the full leaderboard with ranks
+      const fullLeaderboard = await leaderboardService.getLeaderboard();
+      setLeaderboardData(fullLeaderboard);
+      
+      console.log('Full leaderboard loaded:', fullLeaderboard.length, 'players');
+    } catch (error) {
+      console.error('Error loading full leaderboard:', error);
+      Alert.alert('Error', 'Failed to load leaderboard. Please try again.');
+    } finally {
+      setIsLoadingLeaderboard(false);
+    }
+  };
+
+  // Function to close the leaderboard
+  const closeLeaderboard = () => {
+    setShowLeaderboard(false);
+    setLeaderboardData([]);
   };
 
   if (isLoading) {
@@ -238,7 +271,7 @@ function AuthenticatedApp() {
             {/* Leaderboard Quick Info */}
             <TouchableOpacity 
               style={testStyles.secondaryCard}
-              onPress={() => Alert.alert('Leaderboard', 'Opening full leaderboard...')}
+              onPress={showFullLeaderboard}
             >
               <Text style={testStyles.secondaryTitle}>🏆 Leaderboard</Text>
               {playerData?.playerLeaderboardEntry ? (
@@ -247,7 +280,7 @@ function AuthenticatedApp() {
                   <Text style={testStyles.secondaryDetail}>{playerData.playerLeaderboardEntry.total_points} pts</Text>
                 </>
               ) : (
-                <Text style={testStyles.secondaryDetail}>Coming Soon</Text>
+                <Text style={testStyles.secondaryDetail}>Tap to View</Text>
               )}
             </TouchableOpacity>
             
@@ -362,6 +395,117 @@ function AuthenticatedApp() {
             </ScrollView>
           </View>
         )}
+      </Modal>
+
+      {/* Full Leaderboard Modal */}
+      <Modal
+        visible={showLeaderboard}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={closeLeaderboard}
+      >
+        <View style={testStyles.modalContainer}>
+          <View style={testStyles.modalHeader}>
+            <TouchableOpacity 
+              onPress={closeLeaderboard}
+              style={testStyles.closeButton}
+            >
+              <Text style={testStyles.closeButtonText}>✕ Close</Text>
+            </TouchableOpacity>
+            <Text style={testStyles.modalTitle}>🏆 Leaderboard</Text>
+            <View style={{ width: 60 }} />
+          </View>
+          
+          <ScrollView style={testStyles.modalContent}>
+            {isLoadingLeaderboard ? (
+              <View style={testStyles.loadingContainer}>
+                <ActivityIndicator size="large" color="#2e7d32" />
+                <Text style={testStyles.loadingText}>Loading leaderboard...</Text>
+              </View>
+            ) : leaderboardData.length > 0 ? (
+              <>
+                <Text style={testStyles.leaderboardSubtitle}>
+                  Season standings based on total points earned
+                </Text>
+                
+                {/* Position Filter */}
+                <View style={testStyles.filterContainer}>
+                  <Text style={testStyles.filterLabel}>Filter by Team Position:</Text>
+                  <View style={testStyles.filterButtons}>
+                    <TouchableOpacity 
+                      style={[testStyles.filterButton, selectedPosition === '' && testStyles.filterButtonActive]}
+                      onPress={() => setSelectedPosition('')}
+                    >
+                      <Text style={[testStyles.filterButtonText, selectedPosition === '' && testStyles.filterButtonTextActive]}>All</Text>
+                    </TouchableOpacity>
+                    {[1, 2, 3, 4, 5, 6].map((position) => (
+                      <TouchableOpacity 
+                        key={position}
+                        style={[testStyles.filterButton, selectedPosition === position.toString() && testStyles.filterButtonActive]}
+                        onPress={() => setSelectedPosition(position.toString())}
+                      >
+                        <Text style={[testStyles.filterButtonText, selectedPosition === position.toString() && testStyles.filterButtonTextActive]}>{position}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+                
+                {/* Filtered Leaderboard */}
+                {leaderboardData
+                  .filter(player => {
+                    if (!selectedPosition) return true; // Show all if no filter
+                    return player.team_position === parseInt(selectedPosition);
+                  })
+                  .map((player, index) => (
+                  <View key={player.player_id || index} style={[
+                    testStyles.leaderboardItem,
+                    player.player_id === user?.id && testStyles.currentPlayerItem
+                  ]}>
+                    <View style={testStyles.leaderboardRank}>
+                      <Text style={[
+                        testStyles.rankText,
+                        player.player_id === user?.id && testStyles.currentPlayerText
+                      ]}>#{player.rank}</Text>
+                    </View>
+                    
+                    <View style={testStyles.leaderboardInfo}>
+                      <Text style={[
+                        testStyles.leaderboardName,
+                        player.player_id === user?.id && testStyles.currentPlayerText
+                      ]}>
+                        {player.player_name}
+                        {player.player_id === user?.id && ' (You)'}
+                      </Text>
+                      <Text style={testStyles.leaderboardStats}>
+                        {player.matches_played || 0} matches • {player.total_points || 0} pts
+                      </Text>
+                      {player.average_score && (
+                        <Text style={testStyles.leaderboardStats}>
+                          Avg Score: {parseFloat(player.average_score).toFixed(1)}
+                        </Text>
+                      )}
+                    </View>
+                    
+                    <View style={testStyles.leaderboardPoints}>
+                      <Text style={[
+                        testStyles.pointsText,
+                        player.player_id === user?.id && testStyles.currentPlayerText
+                      ]}>{player.total_points || 0}</Text>
+                      <Text style={testStyles.pointsLabel}>points</Text>
+                    </View>
+                  </View>
+                ))}
+              </>
+            ) : (
+              <View style={testStyles.emptyLeaderboard}>
+                <Text style={testStyles.emptyTitle}>🏌️ No Data Yet</Text>
+                <Text style={testStyles.emptyText}>
+                  The leaderboard will populate as players complete matches and earn points.
+                </Text>
+              </View>
+            )}
+          </ScrollView>
+        </View>
       </Modal>
 
       {/* Hole-by-Hole Scoring Screen Modal */}
@@ -968,6 +1112,209 @@ const testStyles = StyleSheet.create({
     borderRadius: 8,
     marginTop: 10,
     alignItems: 'center',
+  },
+  // Modal styles for match results
+  modalContainer: {
+    flex: 1,
+    backgroundColor: '#f5f8f5',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    backgroundColor: '#2e7d32',
+    paddingTop: 50, // Account for status bar
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#fff',
+    flex: 1,
+    textAlign: 'center',
+  },
+  closeButton: {
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 6,
+    minWidth: 60,
+  },
+  closeButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  modalContent: {
+    flex: 1,
+    padding: 16,
+  },
+  matchResultsCard: {
+    backgroundColor: '#fff',
+    padding: 20,
+    borderRadius: 12,
+    marginBottom: 16,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+  },
+  matchResultsTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#1a1a1a',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  matchResultsDetail: {
+    fontSize: 16,
+    color: '#666',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  // Leaderboard modal styles
+  leaderboardSubtitle: {
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'center',
+    marginBottom: 20,
+    paddingHorizontal: 16,
+  },
+  leaderboardItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    padding: 16,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    borderRadius: 12,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+  },
+  currentPlayerItem: {
+    backgroundColor: '#e8f5e8',
+    borderWidth: 2,
+    borderColor: '#2e7d32',
+  },
+  leaderboardRank: {
+    width: 50,
+    alignItems: 'center',
+  },
+  rankText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#2e7d32',
+  },
+  currentPlayerText: {
+    color: '#1b5e20',
+  },
+  leaderboardInfo: {
+    flex: 1,
+    marginLeft: 16,
+  },
+  leaderboardName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1a1a1a',
+    marginBottom: 4,
+  },
+  leaderboardStats: {
+    fontSize: 12,
+    color: '#666',
+    marginBottom: 2,
+  },
+  leaderboardPoints: {
+    alignItems: 'center',
+    minWidth: 60,
+  },
+  pointsText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#2e7d32',
+  },
+  pointsLabel: {
+    fontSize: 10,
+    color: '#666',
+    textTransform: 'uppercase',
+  },
+  emptyLeaderboard: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 40,
+    marginTop: 60,
+  },
+  emptyTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#2e7d32',
+    marginBottom: 16,
+  },
+  emptyText: {
+    fontSize: 16,
+    color: '#666',
+    textAlign: 'center',
+    lineHeight: 24,
+  },
+  loadingContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 40,
+    marginTop: 60,
+  },
+  loadingText: {
+    fontSize: 16,
+    color: '#666',
+    marginTop: 16,
+  },
+  // Position filter styles
+  filterContainer: {
+    backgroundColor: '#f8f9fa',
+    padding: 16,
+    marginHorizontal: 16,
+    marginBottom: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  filterLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  filterButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  filterButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#ddd',
+    minWidth: 45,
+    alignItems: 'center',
+  },
+  filterButtonActive: {
+    backgroundColor: '#2e7d32',
+    borderColor: '#2e7d32',
+  },
+  filterButtonText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#666',
+  },
+  filterButtonTextActive: {
+    color: '#fff',
   },
 });
 
