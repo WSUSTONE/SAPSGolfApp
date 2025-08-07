@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,27 +7,165 @@ import {
   StyleSheet,
   Alert,
   ActivityIndicator,
-  Modal,
+  Dimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import LoginScreen from './src/components/LoginScreen';
 import { HorizontalScorecardView } from './src/components/golf/HorizontalScorecardView';
 import ScoringScreen from './src/screens/ScoringScreen';
 
-// Main authenticated app content
-function AuthenticatedApp() {
+const Stack = createNativeStackNavigator();
+
+// ScoringScreen wrapper for stack navigation
+function ScoringScreenWrapper({ route, navigation }) {
+  const { match } = route.params;
+  
+  const handleClose = () => {
+    navigation.goBack();
+  };
+  
+  return (
+    <ScoringScreen 
+      match={match}
+      onClose={handleClose}
+    />
+  );
+}
+
+// Leaderboard Screen Component
+function LeaderboardScreen({ navigation }) {
+  const [leaderboardData, setLeaderboardData] = useState([]);
+  const [isLoadingLeaderboard, setIsLoadingLeaderboard] = useState(true);
+  const [selectedPosition, setSelectedPosition] = useState(''); // Position filter (1-6 or 'All')
+
+  // Load leaderboard data on component mount
+  useEffect(() => {
+    const loadLeaderboard = async () => {
+      try {
+        setIsLoadingLeaderboard(true);
+        
+        // Import the leaderboard service
+        const { serviceFactory } = await import('./src/config/supabase');
+        const leaderboardService = serviceFactory.getLeaderboardService();
+        
+        // Load the full leaderboard with ranks
+        const fullLeaderboard = await leaderboardService.getLeaderboard();
+        setLeaderboardData(fullLeaderboard);
+        
+        console.log('Full leaderboard loaded:', fullLeaderboard.length, 'players');
+      } catch (error) {
+        console.error('Error loading full leaderboard:', error);
+        Alert.alert('Error', 'Failed to load leaderboard. Please try again.');
+      } finally {
+        setIsLoadingLeaderboard(false);
+      }
+    };
+    
+    loadLeaderboard();
+  }, []);
+
+  const handleClose = () => {
+    navigation.goBack();
+  };
+
+  // Filter leaderboard by position if selected
+  const filteredLeaderboard = selectedPosition && selectedPosition !== 'All' 
+    ? leaderboardData.filter(player => player.team_position?.toString() === selectedPosition)
+    : leaderboardData;
+
+  return (
+    <View style={testStyles.container}>
+      <StatusBar style="auto" />
+      
+      {/* Header */}
+      <View style={testStyles.leaderboardHeader}>
+        <TouchableOpacity 
+          style={testStyles.closeButton}
+          onPress={handleClose}
+        >
+          <Text style={testStyles.closeButtonText}>✕</Text>
+        </TouchableOpacity>
+        <Text style={testStyles.leaderboardTitle}>🏆 Leaderboard</Text>
+        <View style={testStyles.headerSpacer} />
+      </View>
+
+      {/* Loading or Content */}
+      {isLoadingLeaderboard ? (
+        <View style={testStyles.loadingContainer}>
+          <ActivityIndicator size="large" color="#34C759" />
+          <Text style={testStyles.loadingText}>Loading leaderboard...</Text>
+        </View>
+      ) : (
+        <ScrollView style={testStyles.leaderboardContent}>
+          {filteredLeaderboard && filteredLeaderboard.length > 0 ? (
+            <>
+              {/* Position Filter */}
+              <View style={testStyles.filterContainer}>
+                <Text style={testStyles.filterLabel}>Filter by Position:</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={testStyles.filterScroll}>
+                  {['All', '1', '2', '3', '4', '5', '6'].map((pos) => (
+                    <TouchableOpacity
+                      key={pos}
+                      style={[
+                        testStyles.filterButton,
+                        selectedPosition === pos && testStyles.filterButtonActive
+                      ]}
+                      onPress={() => setSelectedPosition(pos)}
+                    >
+                      <Text style={[
+                        testStyles.filterButtonText,
+                        selectedPosition === pos && testStyles.filterButtonTextActive
+                      ]}>
+                        {pos === 'All' ? 'All Players' : `Position ${pos}`}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+
+              {/* Leaderboard List */}
+              {filteredLeaderboard.map((player, index) => (
+                <View key={player.player_id || index} style={testStyles.leaderboardItem}>
+                  <View style={testStyles.leaderboardRank}>
+                    <Text style={testStyles.leaderboardRankText}>#{player.rank || index + 1}</Text>
+                  </View>
+                  <View style={testStyles.leaderboardInfo}>
+                    <Text style={testStyles.leaderboardName}>{player.player_name || 'Unknown Player'}</Text>
+                    <Text style={testStyles.leaderboardDetails}>
+                      Position: {player.team_position || 'N/A'} | Points: {player.total_points || 0}
+                    </Text>
+                  </View>
+                  <View style={testStyles.leaderboardPoints}>
+                    <Text style={testStyles.leaderboardPointsText}>{player.total_points || 0}</Text>
+                  </View>
+                </View>
+              ))}
+            </>
+          ) : (
+            <View style={testStyles.emptyLeaderboard}>
+              <Text style={testStyles.emptyTitle}>🏌️ No Data Yet</Text>
+              <Text style={testStyles.emptyText}>
+                The leaderboard will populate as players complete matches and earn points.
+              </Text>
+            </View>
+          )}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+// Dashboard Screen Component
+function DashboardScreen({ navigation }) {
   const { user, player, playerData, signOut, isLoading } = useAuth();
   const [showScorecardResults, setShowScorecardResults] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState(null);
   const [isStartingMatch, setIsStartingMatch] = useState(false);
-  const [showScoringScreen, setShowScoringScreen] = useState(false);
-  const [selectedMatchForScoring, setSelectedMatchForScoring] = useState(null);
-  const [showLeaderboard, setShowLeaderboard] = useState(false);
-  const [leaderboardData, setLeaderboardData] = useState([]);
-  const [isLoadingLeaderboard, setIsLoadingLeaderboard] = useState(false);
-  const [selectedPosition, setSelectedPosition] = useState(''); // Position filter (1-6 or 'All')
 
   // Function to start a scheduled match
   const startMatch = async (match) => {
@@ -90,44 +228,12 @@ function AuthenticatedApp() {
   // Function to open the scoring screen for a match
   const openScoringScreen = (match) => {
     console.log('Opening scoring screen for match:', match.match_name || 'Unnamed match');
-    setSelectedMatchForScoring(match);
-    setShowScoringScreen(true);
-  };
-
-  // Function to close the scoring screen
-  const closeScoringScreen = () => {
-    setShowScoringScreen(false);
-    setSelectedMatchForScoring(null);
-    // TODO: Refresh player data to reflect any score changes
+    navigation.navigate('ScoringScreen', { match });
   };
 
   // Function to load and show the full leaderboard
-  const showFullLeaderboard = async () => {
-    try {
-      setIsLoadingLeaderboard(true);
-      setShowLeaderboard(true);
-      
-      // Import the leaderboard service
-      const { serviceFactory } = await import('./src/config/supabase');
-      const leaderboardService = serviceFactory.getLeaderboardService();
-      
-      // Load the full leaderboard with ranks
-      const fullLeaderboard = await leaderboardService.getLeaderboard();
-      setLeaderboardData(fullLeaderboard);
-      
-      console.log('Full leaderboard loaded:', fullLeaderboard.length, 'players');
-    } catch (error) {
-      console.error('Error loading full leaderboard:', error);
-      Alert.alert('Error', 'Failed to load leaderboard. Please try again.');
-    } finally {
-      setIsLoadingLeaderboard(false);
-    }
-  };
-
-  // Function to close the leaderboard
-  const closeLeaderboard = () => {
-    setShowLeaderboard(false);
-    setLeaderboardData([]);
+  const showFullLeaderboard = () => {
+    navigation.navigate('Leaderboard');
   };
 
   if (isLoading) {
@@ -301,227 +407,9 @@ function AuthenticatedApp() {
               )}
             </TouchableOpacity>
           </View>
-        </View>    
+        </View>
         
       </ScrollView>
-      
-      {/* Match Results Modal */}
-      <Modal
-        visible={showScorecardResults}
-        animationType="slide"
-        presentationStyle="fullScreen"
-        onRequestClose={() => setShowScorecardResults(false)}
-      >
-        {selectedMatch && (
-          <View style={testStyles.modalContainer}>
-            <View style={testStyles.modalHeader}>
-              <TouchableOpacity 
-                onPress={() => setShowScorecardResults(false)}
-                style={testStyles.closeButton}
-              >
-                <Text style={testStyles.closeButtonText}>✕ Close</Text>
-              </TouchableOpacity>
-              <Text style={testStyles.modalTitle}>Match Results</Text>
-              <View style={{ width: 60 }} />
-            </View>
-            
-            <ScrollView style={testStyles.modalContent}>
-              <View style={testStyles.matchResultsCard}>
-                <Text style={testStyles.matchResultsTitle}>
-                  {selectedMatch.match_name || 'Golf Match'}
-                </Text>
-                <Text style={testStyles.matchResultsDetail}>
-                  📍 {selectedMatch.course_name || 'Course'}
-                </Text>
-                <Text style={testStyles.matchResultsDetail}>
-                  📅 {selectedMatch.match_date ? new Date(selectedMatch.match_date).toLocaleDateString() : 'Recent'}
-                </Text>
-                
-                <View style={testStyles.scoresContainer}>
-                  <View style={testStyles.playerScore}>
-                    <Text style={testStyles.playerName}>🏌️ You</Text>
-                    <Text style={testStyles.scoreValue}>
-                      Gross: {selectedMatch.gross_score || 'N/A'}
-                    </Text>
-                    <Text style={testStyles.scoreValue}>
-                      Net: {selectedMatch.net_score || 'N/A'}
-                    </Text>
-                    <Text style={testStyles.pointsValue}>
-                      Points: {selectedMatch.points || 0}
-                    </Text>
-                  </View>
-                  
-                  <Text style={testStyles.vsText}>VS</Text>
-                  
-                  <View style={testStyles.playerScore}>
-                    <Text style={testStyles.playerName}>
-                      🏌️ {selectedMatch.opponent_name || 'Opponent'}
-                    </Text>
-                    <Text style={testStyles.scoreValue}>
-                      Gross: {selectedMatch.opponent_gross_score || 'N/A'}
-                    </Text>
-                    <Text style={testStyles.scoreValue}>
-                      Net: {selectedMatch.opponent_net_score || 'N/A'}
-                    </Text>
-                    <Text style={testStyles.pointsValue}>
-                      Points: {selectedMatch.opponent_points || 0}
-                    </Text>
-                  </View>
-                </View>
-                
-                <View style={testStyles.matchOutcome}>
-                  <Text style={testStyles.outcomeText}>
-                    {selectedMatch.points > selectedMatch.opponent_points 
-                      ? '🏆 You Won!' 
-                      : selectedMatch.points < selectedMatch.opponent_points 
-                      ? '😔 You Lost' 
-                      : '🤝 Tied Match'
-                    }
-                  </Text>
-                </View>
-                
-                <TouchableOpacity 
-                  style={testStyles.scorecardButton}
-                  onPress={() => {
-                    Alert.alert(
-                      'Detailed Scorecard',
-                      'Hole-by-hole scorecard view will be available when score data is loaded from the database.',
-                      [{ text: 'OK' }]
-                    );
-                  }}
-                >
-                  <Text style={testStyles.scorecardButtonText}>📊 View Detailed Scorecard</Text>
-                </TouchableOpacity>
-              </View>
-            </ScrollView>
-          </View>
-        )}
-      </Modal>
-
-      {/* Full Leaderboard Modal */}
-      <Modal
-        visible={showLeaderboard}
-        animationType="slide"
-        presentationStyle="fullScreen"
-        onRequestClose={closeLeaderboard}
-      >
-        <View style={testStyles.modalContainer}>
-          <View style={testStyles.modalHeader}>
-            <TouchableOpacity 
-              onPress={closeLeaderboard}
-              style={testStyles.closeButton}
-            >
-              <Text style={testStyles.closeButtonText}>✕ Close</Text>
-            </TouchableOpacity>
-            <Text style={testStyles.modalTitle}>🏆 Leaderboard</Text>
-            <View style={{ width: 60 }} />
-          </View>
-          
-          <ScrollView style={testStyles.modalContent}>
-            {isLoadingLeaderboard ? (
-              <View style={testStyles.loadingContainer}>
-                <ActivityIndicator size="large" color="#2e7d32" />
-                <Text style={testStyles.loadingText}>Loading leaderboard...</Text>
-              </View>
-            ) : leaderboardData.length > 0 ? (
-              <>
-                <Text style={testStyles.leaderboardSubtitle}>
-                  Season standings based on total points earned
-                </Text>
-                
-                {/* Position Filter */}
-                <View style={testStyles.filterContainer}>
-                  <Text style={testStyles.filterLabel}>Filter by Team Position:</Text>
-                  <View style={testStyles.filterButtons}>
-                    <TouchableOpacity 
-                      style={[testStyles.filterButton, selectedPosition === '' && testStyles.filterButtonActive]}
-                      onPress={() => setSelectedPosition('')}
-                    >
-                      <Text style={[testStyles.filterButtonText, selectedPosition === '' && testStyles.filterButtonTextActive]}>All</Text>
-                    </TouchableOpacity>
-                    {[1, 2, 3, 4, 5, 6].map((position) => (
-                      <TouchableOpacity 
-                        key={position}
-                        style={[testStyles.filterButton, selectedPosition === position.toString() && testStyles.filterButtonActive]}
-                        onPress={() => setSelectedPosition(position.toString())}
-                      >
-                        <Text style={[testStyles.filterButtonText, selectedPosition === position.toString() && testStyles.filterButtonTextActive]}>{position}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-                
-                {/* Filtered Leaderboard */}
-                {leaderboardData
-                  .filter(player => {
-                    if (!selectedPosition) return true; // Show all if no filter
-                    return player.team_position === parseInt(selectedPosition);
-                  })
-                  .map((player, index) => (
-                  <View key={player.player_id || index} style={[
-                    testStyles.leaderboardItem,
-                    player.player_id === user?.id && testStyles.currentPlayerItem
-                  ]}>
-                    <View style={testStyles.leaderboardRank}>
-                      <Text style={[
-                        testStyles.rankText,
-                        player.player_id === user?.id && testStyles.currentPlayerText
-                      ]}>#{player.rank}</Text>
-                    </View>
-                    
-                    <View style={testStyles.leaderboardInfo}>
-                      <Text style={[
-                        testStyles.leaderboardName,
-                        player.player_id === user?.id && testStyles.currentPlayerText
-                      ]}>
-                        {player.player_name}
-                        {player.player_id === user?.id && ' (You)'}
-                      </Text>
-                      <Text style={testStyles.leaderboardStats}>
-                        {player.matches_played || 0} matches • {player.total_points || 0} pts
-                      </Text>
-                      {player.average_score && (
-                        <Text style={testStyles.leaderboardStats}>
-                          Avg Score: {parseFloat(player.average_score).toFixed(1)}
-                        </Text>
-                      )}
-                    </View>
-                    
-                    <View style={testStyles.leaderboardPoints}>
-                      <Text style={[
-                        testStyles.pointsText,
-                        player.player_id === user?.id && testStyles.currentPlayerText
-                      ]}>{player.total_points || 0}</Text>
-                      <Text style={testStyles.pointsLabel}>points</Text>
-                    </View>
-                  </View>
-                ))}
-              </>
-            ) : (
-              <View style={testStyles.emptyLeaderboard}>
-                <Text style={testStyles.emptyTitle}>🏌️ No Data Yet</Text>
-                <Text style={testStyles.emptyText}>
-                  The leaderboard will populate as players complete matches and earn points.
-                </Text>
-              </View>
-            )}
-          </ScrollView>
-        </View>
-      </Modal>
-
-      {/* Hole-by-Hole Scoring Screen Modal */}
-      <Modal
-        visible={showScoringScreen}
-        animationType="slide"
-        presentationStyle="fullScreen"
-      >
-        {selectedMatchForScoring && (
-          <ScoringScreen 
-            match={selectedMatchForScoring}
-            onClose={closeScoringScreen}
-          />
-        )}
-      </Modal>
     </View>
   );
 }
@@ -1317,12 +1205,59 @@ const testStyles = StyleSheet.create({
   filterButtonTextActive: {
     color: '#fff',
   },
+  // New leaderboard styles for stack navigation
+  leaderboardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 20,
+    paddingTop: 60, // Account for status bar
+    backgroundColor: '#f8f9fa',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e9ecef',
+  },
+  leaderboardTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#000000',
+  },
+  headerSpacer: {
+    width: 40, // Same as close button to center title
+  },
+  leaderboardContent: {
+    flex: 1,
+    padding: 20,
+  },
+  filterScroll: {
+    flexDirection: 'row',
+  },
+  leaderboardRankText: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#34C759',
+  },
+  leaderboardPointsText: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#000000',
+  },
 });
 
 // Main App component that handles authentication state
 function AppContent() {
-  const { user, isLoading } = useAuth();
+const { user, isLoading } = useAuth();
 
+if (isLoading) {
+return (
+<View style={testStyles.container}>
+<StatusBar style="auto" />
+<View style={testStyles.loadingContainer}>
+<ActivityIndicator size="large" color="#34C759" />
+<Text style={testStyles.loadingText}>Connecting to SAPS Golf...</Text>
+</View>
+</View>
+);
+}
   if (isLoading) {
     return (
       <View style={testStyles.container}>
@@ -1339,11 +1274,131 @@ function AppContent() {
     return <LoginScreen onLoginSuccess={() => {}} />;
   }
 
-  return <AuthenticatedApp />;
+  return (
+    <NavigationContainer>
+      <Stack.Navigator 
+        initialRouteName="Dashboard"
+        screenOptions={{
+          headerShown: false, // Hide default header for custom styling
+          animation: 'slide_from_right',
+        }}
+      >
+        <Stack.Screen 
+          name="Dashboard" 
+          component={DashboardScreen} 
+          options={{ title: 'SAPS Golf' }}
+        />
+        <Stack.Screen 
+          name="ScoringScreen" 
+          component={ScoringScreenWrapper} 
+          options={{ 
+            title: 'Scorecard',
+            presentation: 'fullScreenModal',
+            animation: 'slide_from_bottom'
+          }}
+        />
+        <Stack.Screen 
+          name="Leaderboard" 
+          component={LeaderboardScreen} 
+          options={{ 
+            title: 'Leaderboard',
+            presentation: 'modal',
+            animation: 'slide_from_bottom'
+          }}
+        />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
 }
 
 // Root App component with SafeAreaProvider and AuthProvider
 export default function App() {
+  const [globalOrientation, setGlobalOrientation] = useState({
+    isLandscape: false,
+    orientation: 'portrait',
+    dimensions: { width: 390, height: 844 }
+  });
+  
+  useEffect(() => {
+    console.log('🔍 ENHANCED GLOBAL ORIENTATION MONITOR STARTED');
+    
+    // Get initial orientation and dimensions
+    const logInitialState = async () => {
+      try {
+        const initialOrientation = await ScreenOrientation.getOrientationAsync();
+        const initialWindow = Dimensions.get('window');
+        const initialScreen = Dimensions.get('screen');
+        const isLandscape = initialWindow.width > initialWindow.height;
+        
+        console.log('📱 === INITIAL DEVICE STATE ===');
+        console.log('Expo Orientation:', initialOrientation);
+        console.log('Window dimensions:', initialWindow.width, 'x', initialWindow.height);
+        console.log('Screen dimensions:', initialScreen.width, 'x', initialScreen.height);
+        console.log('Window landscape:', isLandscape);
+        console.log('================================');
+        
+        // Set initial global orientation state
+        setGlobalOrientation({
+          isLandscape,
+          orientation: isLandscape ? 'landscape' : 'portrait',
+          dimensions: initialWindow
+        });
+      } catch (error) {
+        console.log('❌ Error getting initial orientation:', error);
+      }
+    };
+    
+    logInitialState();
+    
+    // Monitor expo-screen-orientation changes
+    const orientationSubscription = ScreenOrientation.addOrientationChangeListener((event) => {
+      console.log('🔄 === EXPO ORIENTATION CHANGE (GLOBAL) ===');
+      console.log('Event:', event);
+      console.log('New orientation:', event.orientationInfo.orientation);
+      console.log('Orientation lock:', event.orientationLock);
+      
+      // Update global orientation state
+      const isLandscape = event.orientationInfo.orientation === 3 || event.orientationInfo.orientation === 4;
+      const currentWindow = Dimensions.get('window');
+      
+      setGlobalOrientation({
+        isLandscape,
+        orientation: isLandscape ? 'landscape' : 'portrait',
+        dimensions: currentWindow
+      });
+      
+      console.log('Global orientation state updated:', isLandscape ? 'LANDSCAPE' : 'PORTRAIT');
+      console.log('==========================================');
+    });
+    
+    // Monitor Dimensions changes as backup
+    const dimensionsSubscription = Dimensions.addEventListener('change', ({ window, screen }) => {
+      console.log('📐 === DIMENSIONS CHANGE (GLOBAL) ===');
+      console.log('Window:', window.width, 'x', window.height);
+      console.log('Screen:', screen.width, 'x', screen.height);
+      const isLandscape = window.width > window.height;
+      console.log('Window landscape:', isLandscape);
+      console.log('Screen landscape:', screen.width > screen.height);
+      
+      // Update global orientation state as backup
+      setGlobalOrientation(prev => ({
+        ...prev,
+        isLandscape,
+        orientation: isLandscape ? 'landscape' : 'portrait',
+        dimensions: window
+      }));
+      
+      console.log('====================================');
+    });
+    
+    // Cleanup
+    return () => {
+      console.log('🛑 GLOBAL ORIENTATION MONITOR STOPPED');
+      orientationSubscription?.remove();
+      dimensionsSubscription?.remove();
+    };
+  }, []);
+  
   return (
     <SafeAreaProvider>
       <AuthProvider>

@@ -395,6 +395,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
     paddingTop: 0, // Remove any top padding
+    width: '100%', // Ensure full width usage
+    minWidth: '100%', // Force full width in landscape
   },
   controlRow: {
     flexDirection: 'row',
@@ -439,7 +441,7 @@ const styles = StyleSheet.create({
   },
   scorecard: {
     backgroundColor: Colors.cardBackground,
-    marginHorizontal: Spacing.xs,
+    marginHorizontal: 4, // Smaller horizontal margins in landscape
     marginVertical: 4,
     borderRadius: 6,
     elevation: 2,
@@ -447,6 +449,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
+    flex: 1, // Allow scorecard to expand to full width
   },
   headerRow: {
     flexDirection: 'row',

@@ -21,49 +21,34 @@ const ScoringScreen = ({ match, onClose }) => {
   const [isSaving, setIsSaving] = useState(false);
   const [isLandscape, setIsLandscape] = useState(false);
   const [currentOrientation, setCurrentOrientation] = useState('portrait');
-  const [screenData, setScreenData] = useState(Dimensions.get('window'));
 
-  // Orientation detection using Dimensions with proper change detection
+  // Stack navigation orientation detection (no Modal blocking)
   useEffect(() => {
-    const updateOrientation = ({ window }) => {
+    const updateOrientation = () => {
+      const window = Dimensions.get('window');
       const newIsLandscape = window.width > window.height;
-      const currentIsLandscape = isLandscape;
       
-      console.log('=== DIMENSIONS CHANGE ===');
-      console.log('Window dimensions:', window.width, 'x', window.height);
-      console.log('Previous landscape:', currentIsLandscape);
-      console.log('New landscape:', newIsLandscape);
-      
-      // Only update if there's actually a change
-      if (newIsLandscape !== currentIsLandscape) {
-        console.log('Orientation changed! Updating UI...');
+      if (newIsLandscape !== isLandscape) {
+        console.log('=== SCORING SCREEN ORIENTATION CHANGE (STACK NAV) ===');
+        console.log('Dimensions:', window.width, 'x', window.height);
+        console.log('New landscape:', newIsLandscape);
+        
         setIsLandscape(newIsLandscape);
         setCurrentOrientation(newIsLandscape ? 'landscape' : 'portrait');
+        
         console.log(newIsLandscape ? '📱 LANDSCAPE: Showing full scorecard' : '📱 PORTRAIT: Showing hole-by-hole view');
-      } else {
-        console.log('No orientation change detected');
+        console.log('====================================================');
       }
-      console.log('========================');
     };
     
     // Set initial orientation
-    const initialWindow = Dimensions.get('window');
-    const initialIsLandscape = initialWindow.width > initialWindow.height;
-    console.log('=== INITIAL ORIENTATION ===');
-    console.log('Initial dimensions:', initialWindow.width, 'x', initialWindow.height);
-    console.log('Initial landscape:', initialIsLandscape);
-    setIsLandscape(initialIsLandscape);
-    setCurrentOrientation(initialIsLandscape ? 'landscape' : 'portrait');
-    console.log('===========================');
+    updateOrientation();
     
-    // Listen for dimension changes
+    // Listen for orientation changes
     const subscription = Dimensions.addEventListener('change', updateOrientation);
     
-    // Cleanup
-    return () => {
-      subscription?.remove();
-    };
-  }, [isLandscape]); // Add isLandscape as dependency
+    return () => subscription?.remove();
+  }, [isLandscape]);
 
   // Load match data
   useEffect(() => {
