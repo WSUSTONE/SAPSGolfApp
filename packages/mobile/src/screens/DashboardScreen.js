@@ -205,8 +205,21 @@ export default function DashboardScreen({ navigation }) {
               <TouchableOpacity 
                 style={CommonStyles.viewButton}
                 onPress={() => {
-                  setSelectedMatch(playerData.lastCompletedMatch);
-                  setShowScorecardResults(true);
+                  // Navigate to read-only ScoringScreen for completed match
+                  console.log('🔍 Navigating to read-only scorecard for completed match:', playerData.lastCompletedMatch);
+                  
+                  // Create match object with required data for ScoringScreen
+                  const matchForScoring = {
+                    ...playerData.lastCompletedMatch,
+                    player_match_id: playerData.lastCompletedMatch.id,
+                    match_name: playerData.lastCompletedMatch.match_name || 'Completed Match',
+                    completed_date: playerData.lastCompletedMatch.match_date
+                  };
+                  
+                  navigation.navigate('ScoringScreen', {
+                    match: matchForScoring,
+                    readOnly: true // Enable read-only mode
+                  });
                 }}
               >
                 <Text style={CommonStyles.buttonText}>📊 View Full Results</Text>

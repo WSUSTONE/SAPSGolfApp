@@ -21,34 +21,49 @@ const ScoringScreen = ({ match, onClose }) => {
   const [isSaving, setIsSaving] = useState(false);
   const [isLandscape, setIsLandscape] = useState(false);
   const [currentOrientation, setCurrentOrientation] = useState('portrait');
+  const [screenData, setScreenData] = useState(Dimensions.get('window'));
 
-  // Stack navigation orientation detection (no Modal blocking)
+  // Orientation detection using Dimensions with proper change detection
   useEffect(() => {
-    const updateOrientation = () => {
-      const window = Dimensions.get('window');
+    const updateOrientation = ({ window }) => {
       const newIsLandscape = window.width > window.height;
+      const currentIsLandscape = isLandscape;
       
-      if (newIsLandscape !== isLandscape) {
-        console.log('=== SCORING SCREEN ORIENTATION CHANGE (STACK NAV) ===');
-        console.log('Dimensions:', window.width, 'x', window.height);
-        console.log('New landscape:', newIsLandscape);
-        
+      console.log('=== DIMENSIONS CHANGE ===');
+      console.log('Window dimensions:', window.width, 'x', window.height);
+      console.log('Previous landscape:', currentIsLandscape);
+      console.log('New landscape:', newIsLandscape);
+      
+      // Only update if there's actually a change
+      if (newIsLandscape !== currentIsLandscape) {
+        console.log('Orientation changed! Updating UI...');
         setIsLandscape(newIsLandscape);
         setCurrentOrientation(newIsLandscape ? 'landscape' : 'portrait');
-        
         console.log(newIsLandscape ? '📱 LANDSCAPE: Showing full scorecard' : '📱 PORTRAIT: Showing hole-by-hole view');
-        console.log('====================================================');
+      } else {
+        console.log('No orientation change detected');
       }
+      console.log('========================');
     };
     
     // Set initial orientation
-    updateOrientation();
+    const initialWindow = Dimensions.get('window');
+    const initialIsLandscape = initialWindow.width > initialWindow.height;
+    console.log('=== INITIAL ORIENTATION ===');
+    console.log('Initial dimensions:', initialWindow.width, 'x', initialWindow.height);
+    console.log('Initial landscape:', initialIsLandscape);
+    setIsLandscape(initialIsLandscape);
+    setCurrentOrientation(initialIsLandscape ? 'landscape' : 'portrait');
+    console.log('===========================');
     
-    // Listen for orientation changes
+    // Listen for dimension changes
     const subscription = Dimensions.addEventListener('change', updateOrientation);
     
-    return () => subscription?.remove();
-  }, [isLandscape]);
+    // Cleanup
+    return () => {
+      subscription?.remove();
+    };
+  }, [isLandscape]); // Add isLandscape as dependency
 
   // Load match data
   useEffect(() => {
@@ -115,14 +130,14 @@ const ScoringScreen = ({ match, onClose }) => {
         }
       ];
       
-      // Get existing scores using the same RPC function as web version
+      // Get existing scores using get_player_match_scores RPC function (same table as saving)
       const existingScores = [];
       
-      // Use get_player_match_scores with the specific player_match_id from navigation
+      // Use get_player_match_scores to get scores from scores table
       try {
-        console.log(`Loading scores using player_match_id: ${match.player_match_id}`);
+        console.log(`Loading scores using player_match_id: ${match.id}`);
         const { data: matchScores, error: scoresError } = await supabase.rpc('get_player_match_scores', {
-          p_player_match_id: match.player_match_id // Use specific player_matches.id from tile click
+          p_player_match_id: match.id // Use match.id as the player_match_id
         });
         
         if (scoresError) {
@@ -130,16 +145,17 @@ const ScoringScreen = ({ match, onClose }) => {
         } else if (matchScores) {
           console.log('Raw match scores data:', matchScores);
           
-          // Handle array response (RPC might return array with single item)
-          const recordData = Array.isArray(matchScores) ? matchScores[0] : matchScores;
-          console.log('Score record data:', recordData);
+          // get_player_match_scores returns a single record with p_hole1-9 and o_hole1-9 columns
+          // Handle both array response (with single item) or direct object response
+          const scoreRecord = Array.isArray(matchScores) ? matchScores[0] : matchScores;
           
-          if (recordData) {
-            // Convert match_scores format to individual hole scores
-            // The recordData should contain p_hole1-9 and o_hole1-9 fields
+          if (scoreRecord) {
+            console.log('Processing score record:', scoreRecord);
+            
+            // Extract player scores (p_hole1 to p_hole9)
             for (let holeNum = 1; holeNum <= 9; holeNum++) {
-              const playerScore = recordData[`p_hole${holeNum}`];
-              const opponentScore = recordData[`o_hole${holeNum}`];
+              const playerScore = scoreRecord[`p_hole${holeNum}`];
+              const opponentScore = scoreRecord[`o_hole${holeNum}`];
               
               if (playerScore && playerScore > 0) {
                 existingScores.push({
@@ -159,12 +175,11 @@ const ScoringScreen = ({ match, onClose }) => {
             }
           }
         }
+        
+        console.log('Existing scores loaded via get_player_match_scores RPC:', existingScores);
       } catch (error) {
-        console.log('Error loading match scores:', error);
+        console.log('Error loading scores via get_player_match_scores RPC:', error);
       }
-      
-      console.log('Existing scores loaded via RPC:', existingScores);
-      
       // Initialize scores array with existing data or zeros
       const initialScores = [];
       holes.forEach(hole => {
@@ -229,10 +244,10 @@ const ScoringScreen = ({ match, onClose }) => {
         return;
       }
 
-      // Use the update_player_score RPC function (same as web)
+      // Use the update_player_score RPC function (correct function that exists in database)
       const isPlayer = playerId === players[0]?.id; // Determine if this is the main player or opponent
       const { data, error } = await supabase.rpc('update_player_score', {
-        p_player_match_id: match.id, // Use the player_matches.id, not match_id
+        p_player_match_id: match.id, // Use match.id as the player_match_id
         p_hole_number: holeNumber,
         p_score: strokes,
         p_is_player: isPlayer

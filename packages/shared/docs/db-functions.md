@@ -209,9 +209,46 @@ Admin function to backfill player_statistics_base table from all completed playe
 **Returns:** TABLE of hole-by-hole scores  
 **Description:** Returns all hole scores for a specific player match.
 
-### `update_player_score(...)`
+### `update_player_score(p_player_match_id uuid, p_hole_number integer, p_score integer, p_is_player boolean)`
 
-**Description:** Updates individual hole scores for a player in a match.
+**Parameters:**
+- `p_player_match_id` (uuid): The player match ID from player_matches table
+- `p_hole_number` (integer): Hole number (1-9 for nine-hole matches)
+- `p_score` (integer): The score for this hole
+- `p_is_player` (boolean): true for main player, false for opponent
+
+**Returns:** TABLE with columns:
+- `id` (uuid): The player match ID
+- `hole_number` (integer): The hole number
+- `score` (integer): The updated score
+- `updated_at` (timestamptz): When the score was updated
+
+**Description:** Updates individual hole scores for a player in a match. Uses the scores table with columns p_hole1-p_hole9 for player scores and o_hole1-o_hole9 for opponent scores. Creates the score record if it doesn't exist (UPSERT operation).
+
+**Implementation Details:**
+- Validates hole number is between 1-9
+- Dynamically determines column name based on p_is_player flag
+- Uses INSERT...ON CONFLICT to handle both new records and updates
+- Updates the updated_at timestamp on every change
+
+**Usage Example:**
+```sql
+-- Update player's score for hole 3
+SELECT * FROM update_player_score(
+  'player-match-uuid',
+  3,
+  4,
+  true
+);
+
+-- Update opponent's score for hole 5
+SELECT * FROM update_player_score(
+  'player-match-uuid',
+  5,
+  5,
+  false
+);
+```
 
 ## Season and Team Functions
 

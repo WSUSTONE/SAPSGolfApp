@@ -28,7 +28,7 @@ const Stack = createNativeStackNavigator();
 
 // ScoringScreen wrapper for stack navigation
 function ScoringScreenWrapper({ route, navigation }) {
-  const { match } = route.params;
+  const { match, readOnly = false } = route.params;
   
   const handleClose = () => {
     navigation.goBack();
@@ -38,6 +38,7 @@ function ScoringScreenWrapper({ route, navigation }) {
     <ScoringScreen 
       match={match}
       onClose={handleClose}
+      readOnly={readOnly} // Pass read-only flag to ScoringScreen
     />
   );
 }
