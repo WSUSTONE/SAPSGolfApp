@@ -243,9 +243,18 @@ export default function DashboardScreen({ navigation }) {
             </TouchableOpacity>
             
             {/* Team Quick Info */}
-            <TouchableOpacity 
+            <TouchableOpacity
               style={CommonStyles.card}
-              onPress={() => Alert.alert('Team', 'Opening team details...')}
+              onPress={() => {
+                if (playerData?.teamInfo?.team_id) {
+                  navigation.navigate('TeamResults', {
+                    teamId: playerData.teamInfo.team_id,
+                    teamName: playerData.teamInfo.team_name
+                  });
+                } else {
+                  Alert.alert('Team', 'No team information available');
+                }
+              }}
             >
               <Text style={CommonStyles.cardTitle}>👥 Team</Text>
               {playerData?.teamInfo ? (

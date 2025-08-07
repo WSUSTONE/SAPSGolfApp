@@ -86,13 +86,56 @@ export const AuthProvider = ({ children }) => {
         
         // Load leaderboard data from player_statistics using proper RPC functions
         let playerLeaderboardEntry = null;
+        let teamInfo = null;
         try {
           const playerLeaderboard = await leaderboardService.getPlayerLeaderboard();
           playerLeaderboardEntry = playerLeaderboard.find(entry => entry.player_id === userId);
           console.log('Player leaderboard data loaded:', playerLeaderboardEntry ? 'Found entry' : 'No entry found');
+          
+          // Extract team information from leaderboard data
+          if (playerLeaderboardEntry) {
+            teamInfo = {
+              team_id: playerLeaderboardEntry.team_id,
+              team_name: playerLeaderboardEntry.team_name,
+              player_position: playerLeaderboardEntry.team_position
+            };
+            console.log('Team info extracted:', teamInfo);
+          }
         } catch (error) {
           console.warn('Failed to load player leaderboard data:', error);
           // This is expected if player_statistics table is empty
+        }
+        
+        // If no team info from leaderboard, try to get it from team_players table
+        if (!teamInfo) {
+          try {
+            console.log('Attempting to load team info from team_players table...');
+            const { data: teamPlayerData, error: teamError } = await supabase
+              .from('team_players')
+              .select(`
+                team_id,
+                position,
+                teams!inner (
+                  id,
+                  name
+                )
+              `)
+              .eq('player_id', userId)
+              .single();
+              
+            if (!teamError && teamPlayerData) {
+              teamInfo = {
+                team_id: teamPlayerData.team_id,
+                team_name: teamPlayerData.teams.name,
+                player_position: teamPlayerData.position
+              };
+              console.log('Team info loaded from team_players:', teamInfo);
+            } else {
+              console.log('No team info found in team_players table');
+            }
+          } catch (teamError) {
+            console.warn('Failed to load team info from team_players:', teamError);
+          }
         }
         
         setPlayer(dashboardData.player);
@@ -101,7 +144,8 @@ export const AuthProvider = ({ children }) => {
           upcomingMatches: upcomingMatches.slice(0, 5), // Limit to 5 most recent
           recentMatches: completedMatches.slice(0, 5), // Limit to 5 most recent
           lastCompletedMatch, // Most recent completed match (matching web dashboard)
-          playerLeaderboardEntry
+          playerLeaderboardEntry,
+          teamInfo // Add team information for navigation
         });
         console.log('Comprehensive player data loaded successfully:', dashboardData.player.name);
       } else {

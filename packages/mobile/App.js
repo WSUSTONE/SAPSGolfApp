@@ -16,9 +16,10 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import LoginScreen from './src/components/LoginScreen';
 import { HorizontalScorecardView } from './src/components/golf/HorizontalScorecardView';
-import ScoringScreen from './src/screens/ScoringScreen';
-import LeaderboardScreen from './src/screens/LeaderboardScreen';
 import DashboardScreen from './src/screens/DashboardScreen';
+import LeaderboardScreen from './src/screens/LeaderboardScreen';
+import TeamResultsScreen from './src/screens/TeamResultsScreen';
+import ScoringScreen from './src/screens/ScoringScreen';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
 
 const Stack = createNativeStackNavigator();
@@ -102,6 +103,15 @@ return (
             title: 'Leaderboard',
             presentation: 'modal',
             animation: 'slide_from_bottom'
+          }}
+        />
+        <Stack.Screen 
+          name="TeamResults" 
+          component={TeamResultsScreen} 
+          options={{ 
+            title: 'Team Results',
+            presentation: 'modal',
+            animation: 'slide_from_right'
           }}
         />
       </Stack.Navigator>
