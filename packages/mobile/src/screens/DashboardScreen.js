@@ -1,0 +1,268 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  Alert,
+  ActivityIndicator,
+} from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useAuth } from '../contexts/AuthContext';
+import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+
+// Dashboard Screen Component
+export default function DashboardScreen({ navigation }) {
+  const { user, player, playerData, signOut, isLoading } = useAuth();
+  const [showScorecardResults, setShowScorecardResults] = useState(false);
+  const [selectedMatch, setSelectedMatch] = useState(null);
+  const [isStartingMatch, setIsStartingMatch] = useState(false);
+
+  // Function to start a scheduled match
+  const startMatch = async (match) => {
+    try {
+      setIsStartingMatch(true);
+      console.log('Starting match - full object:', match);
+      console.log('Match name:', match.match_name);
+      console.log('Match ID:', match.match_id || match.id);
+      
+      // Import the matches service from the configured serviceFactory
+      const { serviceFactory } = await import('../config/supabase');
+      console.log('Service factory available:', !!serviceFactory);
+      const matchesService = serviceFactory.getMatchesService();
+      console.log('Matches service available:', !!matchesService);
+      
+      if (!matchesService) {
+        throw new Error('Matches service not available');
+      }
+      
+      // Use match.id if match_id is not available
+      const matchId = match.match_id || match.id;
+      if (!matchId) {
+        throw new Error('No match ID found in match object');
+      }
+      
+      // Update match status to 'in_progress'
+      const updatedMatch = await matchesService.updateMatchStatus(matchId, 'in_progress');
+      
+      if (updatedMatch) {
+        Alert.alert(
+          'Match Started!',
+          `${match.match_name || match.name || 'Match'} has been started. You can now enter scores.`,
+          [
+            {
+              text: 'Enter Scores',
+              onPress: () => {
+                openScoringScreen(match);
+              }
+            },
+            {
+              text: 'Later',
+              style: 'cancel'
+            }
+          ]
+        );
+        
+        // Refresh player data to reflect the status change
+        // The AuthContext should automatically refresh, but we can trigger it if needed
+      } else {
+        Alert.alert('Error', 'Failed to start the match. Please try again.');
+      }
+    } catch (error) {
+      console.error('Error starting match:', error);
+      Alert.alert('Error', 'Failed to start the match. Please check your connection and try again.');
+    } finally {
+      setIsStartingMatch(false);
+    }
+  };
+
+  // Function to open the scoring screen for a match
+  const openScoringScreen = (match) => {
+    console.log('Opening scoring screen for match:', match.match_name || 'Unnamed match');
+    navigation.navigate('ScoringScreen', { match });
+  };
+
+  // Function to load and show the full leaderboard
+  const showFullLeaderboard = () => {
+    navigation.navigate('Leaderboard');
+  };
+
+  if (isLoading) {
+    return (
+      <View style={CommonStyles.container}>
+        <StatusBar style="auto" />
+        <View style={CommonStyles.loadingContainer}>
+          <ActivityIndicator size="large" color="#34C759" />
+          <Text style={CommonStyles.loadingText}>Loading SAPS Golf...</Text>
+        </View>
+      </View>
+    );
+  }
+
+  // Production dashboard with golf features
+  return (
+    <View style={CommonStyles.container}>
+      <StatusBar style="auto" />
+      <ScrollView contentContainerStyle={CommonStyles.scrollContent}>
+        {/* Header with Player Name */}
+        <View style={CommonStyles.header}>
+          <View style={CommonStyles.headerContent}>
+            <View style={CommonStyles.headerText}>
+              <Text style={CommonStyles.headerTitle}>🏌️ SAPS Golf</Text>
+              {player ? (
+                <Text style={CommonStyles.headerSubtitle}>Welcome back, {player.name}!</Text>
+              ) : (
+                <Text style={CommonStyles.headerSubtitle}>Welcome back! Ready to play?</Text>
+              )}
+            </View>
+            <TouchableOpacity 
+              style={CommonStyles.closeButton}
+              onPress={async () => {
+                Alert.alert(
+                  'Sign Out',
+                  'Are you sure you want to sign out?',
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    { 
+                      text: 'Sign Out', 
+                      style: 'destructive',
+                      onPress: async () => {
+                        const result = await signOut();
+                        if (result.error) {
+                          Alert.alert('Error', 'Failed to sign out');
+                        }
+                      }
+                    }
+                  ]
+                );
+              }}
+            >
+              <Text style={CommonStyles.closeButtonText}>🚺</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Next Match - Priority #1 */}
+        {playerData?.upcomingMatches && playerData.upcomingMatches.length > 0 ? (
+          <View style={CommonStyles.card}>
+            <Text style={CommonStyles.cardTitle}>🎯 Next Match</Text>
+            {playerData.upcomingMatches.slice(0, 1).map((match, index) => (
+              <View key={match.id || index} style={CommonStyles.cardContent}>
+                <Text style={CommonStyles.cardSubtitle}>{match.match_name || 'Golf Match'}</Text>
+                <Text style={CommonStyles.cardDetail}>📍 {match.course_name || 'TBD'}</Text>
+                <Text style={CommonStyles.cardDetail}>
+                  📅 {match.match_date ? new Date(match.match_date).toLocaleDateString() : 'Date TBD'}
+                  {match.tee_time && ` | ⏰ ${match.tee_time}`}
+                </Text>
+                {match.status === 'in_progress' && (
+                  <TouchableOpacity 
+                    style={CommonStyles.continueButton}
+                    onPress={() => openScoringScreen(match)}
+                  >
+                    <Text style={CommonStyles.buttonText}>🚀 Continue Match</Text>
+                  </TouchableOpacity>
+                )}
+                {match.status === 'scheduled' && (
+                  <TouchableOpacity 
+                    style={CommonStyles.startButton}
+                    onPress={() => startMatch(match)}
+                    disabled={isStartingMatch}
+                  >
+                    <Text style={CommonStyles.buttonText}>
+                      {isStartingMatch ? '⏳ Starting...' : '🚀 Start Match'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ))}
+          </View>
+        ) : (
+          <View style={CommonStyles.card}>
+            <Text style={CommonStyles.cardTitle}>🎯 Next Match</Text>
+            <View style={CommonStyles.cardContent}>
+              <Text style={CommonStyles.cardDetail}>No upcoming matches scheduled</Text>
+              <Text style={CommonStyles.cardDetail}>🏌️ Check back later for new tournaments!</Text>
+            </View>
+          </View>
+        )}
+        
+        {/* Last Completed Match - Priority #2 */}
+        {playerData?.lastCompletedMatch ? (
+          <View style={CommonStyles.card}>
+            <Text style={CommonStyles.cardTitle}>🏆 Last Match Result</Text>
+            <View style={CommonStyles.cardContent}>
+              <Text style={CommonStyles.cardSubtitle}>{playerData.lastCompletedMatch.match_name || 'Golf Match'}</Text>
+              <Text style={CommonStyles.cardDetail}>📍 {playerData.lastCompletedMatch.course_name || 'Course'}</Text>
+              <Text style={CommonStyles.cardDetail}>
+                📅 {playerData.lastCompletedMatch.match_date ? new Date(playerData.lastCompletedMatch.match_date).toLocaleDateString() : 'Recent'}
+              </Text>
+              {playerData.lastCompletedMatch.gross_score && (
+                <Text style={CommonStyles.cardValue}>
+                  🏌️ Score: {playerData.lastCompletedMatch.gross_score}
+                  {playerData.lastCompletedMatch.points && ` (${playerData.lastCompletedMatch.points} pts)`}
+                </Text>
+              )}
+              <TouchableOpacity 
+                style={CommonStyles.viewButton}
+                onPress={() => {
+                  setSelectedMatch(playerData.lastCompletedMatch);
+                  setShowScorecardResults(true);
+                }}
+              >
+                <Text style={CommonStyles.buttonText}>📊 View Full Results</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <View style={CommonStyles.card}>
+            <Text style={CommonStyles.cardTitle}>🏆 Last Match Result</Text>
+            <View style={CommonStyles.cardContent}>
+              <Text style={CommonStyles.cardDetail}>No completed matches yet</Text>
+              <Text style={CommonStyles.cardDetail}>🏌️ Play your first match to see results!</Text>
+            </View>
+          </View>
+        )}
+        
+        {/* Secondary Info - Leaderboard & Team */}
+        <View style={CommonStyles.section}>
+          <View style={CommonStyles.buttonRow}>
+            {/* Leaderboard Quick Info */}
+            <TouchableOpacity 
+              style={CommonStyles.card}
+              onPress={showFullLeaderboard}
+            >
+              <Text style={CommonStyles.cardTitle}>🏆 Leaderboard</Text>
+              {playerData?.playerLeaderboardEntry ? (
+                <>
+                  <Text style={CommonStyles.cardValue}>#{playerData.playerLeaderboardEntry.rank}</Text>
+                  <Text style={CommonStyles.cardDetail}>{playerData.playerLeaderboardEntry.total_points} pts</Text>
+                </>
+              ) : (
+                <Text style={CommonStyles.cardDetail}>Tap to View</Text>
+              )}
+            </TouchableOpacity>
+            
+            {/* Team Quick Info */}
+            <TouchableOpacity 
+              style={CommonStyles.card}
+              onPress={() => Alert.alert('Team', 'Opening team details...')}
+            >
+              <Text style={CommonStyles.cardTitle}>👥 Team</Text>
+              {playerData?.teamInfo ? (
+                <>
+                  <Text style={CommonStyles.cardValue}>{playerData.teamInfo.team_name}</Text>
+                  <Text style={CommonStyles.cardDetail}>Position #{playerData.teamInfo.player_position}</Text>
+                </>
+              ) : (
+                <Text style={CommonStyles.cardDetail}>No Team</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+        
+      </ScrollView>
+    </View>
+  );
+}
+
+// All styles have been moved to CommonStyles.js for better maintainability
