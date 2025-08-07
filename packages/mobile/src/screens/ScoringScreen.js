@@ -118,11 +118,11 @@ const ScoringScreen = ({ match, onClose }) => {
       // Get existing scores using the same RPC function as web version
       const existingScores = [];
       
-      // Use get_player_match_scores with the player_matches.id (match.id)
+      // Use get_player_match_scores with the specific player_match_id from navigation
       try {
-        console.log(`Loading scores using player_match_id: ${match.id}`);
+        console.log(`Loading scores using player_match_id: ${match.player_match_id}`);
         const { data: matchScores, error: scoresError } = await supabase.rpc('get_player_match_scores', {
-          p_player_match_id: match.id // Use player_matches.id (676831fa...)
+          p_player_match_id: match.player_match_id // Use specific player_matches.id from tile click
         });
         
         if (scoresError) {

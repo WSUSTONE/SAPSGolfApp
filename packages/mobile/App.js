@@ -18,6 +18,8 @@ import LoginScreen from './src/components/LoginScreen';
 import { HorizontalScorecardView } from './src/components/golf/HorizontalScorecardView';
 import DashboardScreen from './src/screens/DashboardScreen';
 import LeaderboardScreen from './src/screens/LeaderboardScreen';
+import TeamScreen from './src/screens/TeamScreen';
+import TeamsBrowserScreen from './src/screens/TeamsBrowserScreen';
 import TeamResultsScreen from './src/screens/TeamResultsScreen';
 import ScoringScreen from './src/screens/ScoringScreen';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
@@ -106,11 +108,26 @@ return (
           }}
         />
         <Stack.Screen 
+          name="Team" 
+          component={TeamScreen} 
+          options={{ 
+            title: 'Team Roster',
+            animation: 'slide_from_right'
+          }}
+        />
+        <Stack.Screen 
+          name="TeamsBrowser" 
+          component={TeamsBrowserScreen} 
+          options={{ 
+            title: 'Browse Teams',
+            animation: 'slide_from_right'
+          }}
+        />
+        <Stack.Screen 
           name="TeamResults" 
           component={TeamResultsScreen} 
           options={{ 
             title: 'Team Results',
-            presentation: 'modal',
             animation: 'slide_from_right'
           }}
         />

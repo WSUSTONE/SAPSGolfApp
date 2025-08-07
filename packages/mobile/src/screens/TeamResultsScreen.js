@@ -26,6 +26,17 @@ export default function TeamResultsScreen({ navigation, route }) {
   // Get team ID from route params or player data
   const teamId = route?.params?.teamId || playerData?.teamInfo?.team_id;
   const teamName = route?.params?.teamName || playerData?.teamInfo?.team_name;
+  
+  // ENHANCED Debug logging for navigation state and team context issues
+  console.log('🔍 TeamResultsScreen Navigation Debug:');
+  console.log('  Route params teamId:', route?.params?.teamId);
+  console.log('  Route params teamName:', route?.params?.teamName);
+  console.log('  PlayerData teamId:', playerData?.teamInfo?.team_id);
+  console.log('  PlayerData teamName:', playerData?.teamInfo?.team_name);
+  console.log('  Final teamId being used:', teamId);
+  console.log('  Final teamName being used:', teamName);
+  console.log('  🚨 TEAM CONTEXT CHECK: Using route params?', !!route?.params?.teamId);
+  console.log('  🚨 TEAM CONTEXT CHECK: Falling back to playerData?', !route?.params?.teamId && !!playerData?.teamInfo?.team_id);
 
   // Load team matches and details
   const loadTeamMatches = async (refresh = false) => {
@@ -103,7 +114,13 @@ export default function TeamResultsScreen({ navigation, route }) {
   // Load detailed match information
   const loadMatchDetails = async (matchId) => {
     try {
-      console.log('Loading match details for match ID:', matchId);
+      console.log('🔍 Loading match details for match ID:', matchId);
+      console.log('🔍 Current selectedMatch state:', selectedMatch);
+      
+      // CRITICAL FIX: Update selectedMatch state to reflect which match was clicked
+      setSelectedMatch(matchId);
+      
+      setError(null);
 
       // Import the supabase client directly
       const { default: supabase } = await import('../config/supabase');
@@ -170,7 +187,8 @@ export default function TeamResultsScreen({ navigation, route }) {
           opponent_gross_score,
           opponent_net_score,
           status,
-          match_id
+          match_id,
+          tee_id
         `)
         .eq('match_id', matchId)
         .order('position');
@@ -204,24 +222,26 @@ export default function TeamResultsScreen({ navigation, route }) {
             gross_score: pm.gross_score,
             net_score: pm.net_score,
             status: pm.status,
-            match_id: pm.match_id
+            match_id: pm.match_id,
+            tee_id: pm.tee_id
           });
           
           // Add the opponent as a separate player if they exist
           if (pm.opponent_id && pm.opponent_name) {
             processedPlayerMatches.push({
-              id: pm.id + '_opponent', // Create unique ID for opponent
+              id: `${pm.id}_opponent`,
               player_id: pm.opponent_id,
               player_name: pm.opponent_name,
               player_handicap: pm.opponent_handicap,
-              position: pm.position, // Same position, different team
+              position: pm.position, // Same position matchup
               team_id: pm.opponent_team_id,
               team_name: pm.opponent_team_name,
               points: pm.opponent_points || 0,
               gross_score: pm.opponent_gross_score,
               net_score: pm.opponent_net_score,
               status: pm.status,
-              match_id: pm.match_id
+              match_id: pm.match_id,
+              tee_id: pm.tee_id
             });
           }
         });
@@ -272,7 +292,10 @@ export default function TeamResultsScreen({ navigation, route }) {
                 selectedMatch === match.id ? CommonStyles.buttonPrimary : CommonStyles.buttonSecondary,
                 { marginRight: Spacing.md, minWidth: 120 }
               ]}
-              onPress={() => loadMatchDetails(match.id)}
+              onPress={() => {
+                console.log('🔍 Match clicked:', match.id, 'Week', match.week_number);
+                loadMatchDetails(match.id);
+              }}
             >
               <Text style={[
                 CommonStyles.buttonText,
@@ -361,76 +384,140 @@ export default function TeamResultsScreen({ navigation, route }) {
 
     return (
       <View style={CommonStyles.section}>
-        {/* Player Matchup Tiles */}
+        {/* Player vs Opponent Matchup Tiles */}
         {playerPairs.map((pair, index) => (
-          <TouchableOpacity
-            key={pair.position}
-            style={[CommonStyles.card, { marginBottom: Spacing.sm, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md }]}
+          <TouchableOpacity 
+            key={pair.position} 
+            style={[CommonStyles.card, { marginBottom: Spacing.md }]}
             onPress={() => {
-              // Navigate to scorecard if match is in progress or completed
-              if (pair.homePlayer?.id || pair.awayPlayer?.id) {
-                const playerMatchId = pair.homePlayer?.id || pair.awayPlayer?.id;
-                navigation.navigate('ScoringScreen', { 
-                  playerMatchId,
-                  readOnly: isCompleted 
-                });
+              // Use the first available player from this position matchup
+              const selectedPlayer = pair.homePlayer || pair.awayPlayer;
+              const opponent = pair.homePlayer === selectedPlayer ? pair.awayPlayer : pair.homePlayer;
+              
+              if (selectedPlayer?.id) {
+                console.log('🔍 Clicked on Position', pair.position, 'matchup - Player:', selectedPlayer.player_name);
+                console.log('🔍 Using player_match_id:', selectedPlayer.id);
+                console.log('🔍 Match ID:', selectedPlayer.match_id);
+                console.log('🔍 Opponent:', opponent?.player_name);
+                
+                // CRITICAL FIX: Include complete player and opponent data for ScoringScreen
+                const matchForScoring = {
+                  id: selectedPlayer.match_id,
+                  player_match_id: selectedPlayer.id,
+                  status: selectedPlayer.status,
+                  tee_id: selectedPlayer.tee_id,
+                  readOnly: isCompleted,
+                  // Essential match details
+                  course_id: matchDetails?.course_id,
+                  nine_played: matchDetails?.nine_played,
+                  date: matchDetails?.date,
+                  season_id: matchDetails?.season_id,
+                  // PLAYER DATA - Required by ScoringScreen
+                  player_id: selectedPlayer.player_id,
+                  player_name: selectedPlayer.player_name,
+                  player_handicap: selectedPlayer.player_handicap,
+                  // OPPONENT DATA - Required by ScoringScreen
+                  opponent_id: opponent?.player_id,
+                  opponent_name: opponent?.player_name,
+                  opponent_handicap: opponent?.player_handicap
+                };
+                
+                console.log('🔍 Navigating to ScoringScreen with complete match data:', matchForScoring);
+                navigation.navigate('ScoringScreen', { match: matchForScoring });
               }
             }}
           >
-            {/* Compact Player Row */}
-            <View style={styles.compactPlayerRow}>
-              {/* Position Number */}
-              <View style={styles.positionBadge}>
-                <Text style={styles.positionNumber}>{pair.position}</Text>
+            {/* Position Header */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm }}>
+              {/* Position Badge */}
+              <View style={{
+                backgroundColor: Colors.primary,
+                borderRadius: 16,
+                width: 32,
+                height: 32,
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginRight: Spacing.sm
+              }}>
+                <Text style={{
+                  color: Colors.white,
+                  fontSize: Typography.sm,
+                  fontWeight: 'bold'
+                }}>
+                  {pair.position}
+                </Text>
               </View>
-              
+              <Text style={[CommonStyles.cardTitle, { fontSize: Typography.md }]}>
+                Position {pair.position} Matchup
+              </Text>
+            </View>
+
+            {/* Player vs Opponent - NO LONGER INDIVIDUALLY CLICKABLE */}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               {/* Home Player */}
-              <View style={styles.compactPlayerSection}>
-                <Text style={[
-                  styles.compactPlayerName, 
-                  pair.homePlayer?.player_id === player?.id && styles.currentPlayer
-                ]}>
-                  {pair.homePlayer?.player_name || 'TBD'}
-                </Text>
-                <Text style={styles.compactPlayerDetails}>
-                  HCP: {pair.homePlayer?.player_handicap || '-'}
-                  {isCompleted && pair.homePlayer?.gross_score && (
-                    ` • ${formatScore(pair.homePlayer.gross_score, pair.homePlayer.net_score)}`
+              <View style={{ flex: 1, marginRight: Spacing.sm }}>
+                <View style={{
+                  backgroundColor: Colors.primary + '10',
+                  padding: Spacing.sm,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: Colors.primary + '20'
+                }}>
+                  <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: Colors.primary }]}>
+                    {pair.homePlayer?.player_name || 'TBD'}
+                  </Text>
+                  <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
+                    {pair.homePlayer?.team_name || 'Home Team'}
+                  </Text>
+                  {pair.homePlayer && (
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.xs }}>
+                      <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
+                        HCP: {pair.homePlayer.player_handicap}
+                      </Text>
+                      <Text style={[CommonStyles.cardValue, { fontSize: Typography.xs, fontWeight: 'bold' }]}>
+                        {pair.homePlayer.points || 0} pts
+                      </Text>
+                    </View>
                   )}
-                </Text>
+                </View>
               </View>
-              
-              {/* Points */}
-              <View style={styles.compactPointsSection}>
-                <Text style={[
-                  styles.compactPointsValue,
-                  (pair.homePlayer?.points || 0) > (pair.awayPlayer?.points || 0) && styles.winningPoints
-                ]}>
-                  {pair.homePlayer?.points || 0}
-                </Text>
-                <Text style={styles.compactPointsDivider}>-</Text>
-                <Text style={[
-                  styles.compactPointsValue,
-                  (pair.awayPlayer?.points || 0) > (pair.homePlayer?.points || 0) && styles.winningPoints
-                ]}>
-                  {pair.awayPlayer?.points || 0}
-                </Text>
-              </View>
-              
+
+              {/* VS Divider */}
+              <Text style={{
+                fontSize: Typography.lg,
+                fontWeight: 'bold',
+                color: Colors.textSecondary,
+                marginHorizontal: Spacing.xs
+              }}>
+                VS
+              </Text>
+
               {/* Away Player */}
-              <View style={styles.compactPlayerSection}>
-                <Text style={[
-                  styles.compactPlayerName, 
-                  pair.awayPlayer?.player_id === player?.id && styles.currentPlayer
-                ]}>
-                  {pair.awayPlayer?.player_name || 'TBD'}
-                </Text>
-                <Text style={styles.compactPlayerDetails}>
-                  HCP: {pair.awayPlayer?.player_handicap || '-'}
-                  {isCompleted && pair.awayPlayer?.gross_score && (
-                    ` • ${formatScore(pair.awayPlayer.gross_score, pair.awayPlayer.net_score)}`
+              <View style={{ flex: 1, marginLeft: Spacing.sm }}>
+                <View style={{
+                  backgroundColor: Colors.secondary + '10',
+                  padding: Spacing.sm,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: Colors.secondary + '20'
+                }}>
+                  <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: Colors.secondary }]}>
+                    {pair.awayPlayer?.player_name || 'TBD'}
+                  </Text>
+                  <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
+                    {pair.awayPlayer?.team_name || 'Away Team'}
+                  </Text>
+                  {pair.awayPlayer && (
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.xs }}>
+                      <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
+                        HCP: {pair.awayPlayer.player_handicap}
+                      </Text>
+                      <Text style={[CommonStyles.cardValue, { fontSize: Typography.xs, fontWeight: 'bold' }]}>
+                        {pair.awayPlayer.points || 0} pts
+                      </Text>
+                    </View>
                   )}
-                </Text>
+                </View>
               </View>
             </View>
           </TouchableOpacity>

@@ -247,7 +247,7 @@ export default function DashboardScreen({ navigation }) {
               style={CommonStyles.card}
               onPress={() => {
                 if (playerData?.teamInfo?.team_id) {
-                  navigation.navigate('TeamResults', {
+                  navigation.navigate('Team', {
                     teamId: playerData.teamInfo.team_id,
                     teamName: playerData.teamInfo.team_name
                   });
