@@ -81,7 +81,8 @@ export default defineConfig({
       '@react-native-async-storage/async-storage',
       'react-native-url-polyfill',
       '@supabase/supabase-js',
-      '@saps-golf/shared'
+      '@saps-golf/shared',
+      'uuid'
     ],
     exclude: [
       'react-native',
@@ -119,6 +120,10 @@ export default defineConfig({
         }
         // Suppress supabase import warnings during build
         if (warning.message && warning.message.includes('@supabase/supabase-js')) {
+          return;
+        }
+        // Suppress uuid import warnings during build
+        if (warning.message && warning.message.includes('uuid')) {
           return;
         }
         warn(warning);
