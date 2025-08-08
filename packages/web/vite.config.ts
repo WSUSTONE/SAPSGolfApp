@@ -20,6 +20,8 @@ export default defineConfig({
       // React Native polyfills for web
       'react-native': 'react-native-web',
       '@react-native-async-storage/async-storage': path.resolve(__dirname, 'src/mocks/async-storage.ts'),
+      // Fix uuid module resolution for browser
+      'uuid': path.resolve(__dirname, 'node_modules/uuid/dist/esm-browser/index.js'),
     },
   },
   define: {
