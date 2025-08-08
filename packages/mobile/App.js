@@ -22,6 +22,7 @@ import TeamScreen from './src/screens/TeamScreen';
 import TeamsBrowserScreen from './src/screens/TeamsBrowserScreen';
 import TeamResultsScreen from './src/screens/TeamResultsScreen';
 import ScoringScreen from './src/screens/ScoringScreen';
+import PlayerDetailsScreen from './src/screens/PlayerDetailsScreen';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
 
 const Stack = createNativeStackNavigator();
@@ -129,6 +130,14 @@ return (
           component={TeamResultsScreen} 
           options={{ 
             title: 'Team Results',
+            animation: 'slide_from_right'
+          }}
+        />
+        <Stack.Screen 
+          name="PlayerDetails" 
+          component={PlayerDetailsScreen} 
+          options={{ 
+            title: 'Player Details',
             animation: 'slide_from_right'
           }}
         />

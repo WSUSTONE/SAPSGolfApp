@@ -14,6 +14,7 @@ import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
 import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
+import { PlayerLink } from '../components/PlayerLink';
 
 // Leaderboard Screen Component
 export default function LeaderboardScreen({ navigation }) {
@@ -141,7 +142,11 @@ export default function LeaderboardScreen({ navigation }) {
                       </View>
                       
                       <View style={{ flex: 1 }}>
-                        <Text style={CommonStyles.listItemName}>{player.player_name || 'Unknown Player'}</Text>
+                        <PlayerLink 
+                          playerId={player.player_id}
+                          playerName={player.player_name || 'Unknown Player'}
+                          navigation={navigation}
+                        />
                         <Text style={CommonStyles.listItemDetails}>
                           Position: {player.team_position || 'N/A'}
                         </Text>

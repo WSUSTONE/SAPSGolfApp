@@ -18,6 +18,7 @@ import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
 import EnhancedListItem from '../components/ui/EnhancedListItem';
 import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
+import { PlayerLink } from '../components/PlayerLink';
 
 // Team Screen Component - Shows team roster and navigation options
 export default function TeamScreen({ navigation, route }) {
@@ -167,10 +168,35 @@ export default function TeamScreen({ navigation, route }) {
     if (player.email) contactInfo.push(player.email);
     const subtitle = contactInfo.length > 0 ? contactInfo.join(' • ') : null;
     
+    // Create custom title component with clickable player name
+    const titleComponent = (
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <PlayerLink 
+          playerId={player.id}
+          playerName={player.name}
+          navigation={navigation}
+          textStyle={{ 
+            fontSize: Typography.md,
+            fontWeight: player.isCurrentPlayer ? '600' : '500'
+          }}
+        />
+        {player.isCurrentPlayer && (
+          <Text style={{ 
+            fontSize: Typography.md, 
+            fontWeight: '600',
+            color: Colors.text,
+            marginLeft: 4
+          }}>
+            {' (You)'}
+          </Text>
+        )}
+      </View>
+    );
+    
     return (
       <EnhancedListItem
         key={player.id}
-        title={`${player.name}${player.isCurrentPlayer ? ' (You)' : ''}`}
+        title={titleComponent}
         subtitle={subtitle}
         description={player.index ? `Index: ${player.index}` : 'No handicap index'}
         highlighted={player.isCurrentPlayer}
