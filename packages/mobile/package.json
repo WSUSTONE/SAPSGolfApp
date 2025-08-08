@@ -8,26 +8,43 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "clear": "expo start --clear",
+    "build:dev": "eas build --profile development",
+    "build:preview": "eas build --profile preview",
+    "build:test": "eas build --profile testing",
+    "build:test:android": "eas build --profile testing --platform android",
+    "build:test:ios": "eas build --profile testing --platform ios",
+    "build:prod": "eas build --profile production",
+    "build:prod:android": "eas build --profile production --platform android",
+    "build:prod:ios": "eas build --profile production --platform ios",
+    "submit:test": "eas submit --profile testing",
+    "submit:test:android": "eas submit --profile testing --platform android",
+    "submit:test:ios": "eas submit --profile testing --platform ios",
+    "submit:prod": "eas submit --profile production",
+    "submit:prod:android": "eas submit --profile production --platform android",
+    "submit:prod:ios": "eas submit --profile production --platform ios",
+    "update:test": "eas update --branch testing",
+    "update:prod": "eas update --branch production",
     "build:android": "eas build --platform android",
     "build:ios": "eas build --platform ios"
   },
   "dependencies": {
-    "@react-native-async-storage/async-storage": "^2.2.0",
+    "@expo/config-plugins": "~10.1.1",
+    "@react-native-async-storage/async-storage": "2.1.2",
     "@react-navigation/bottom-tabs": "^7.4.4",
     "@react-navigation/native": "^7.1.16",
     "@react-navigation/native-stack": "^7.3.23",
     "@supabase/supabase-js": "^2.53.0",
     "dotenv": "^16.4.5",
     "expo": "~53.0.20",
-    "expo-constants": "~17.0.3",
+    "expo-constants": "~17.1.7",
+    "expo-screen-orientation": "~8.1.7",
     "expo-status-bar": "~2.2.3",
     "react": "19.0.0",
     "react-native": "0.79.5",
     "react-native-safe-area-context": "5.4.0",
     "react-native-screens": "~4.11.1",
     "react-native-url-polyfill": "^2.0.0",
-    "uuid": "^11.1.0",
-    "expo-screen-orientation": "~8.1.7"
+    "uuid": "^11.1.0"
   },
   "devDependencies": {
     "@babel/core": "^7.20.0",
@@ -36,5 +53,12 @@
     "jest": "^29.5.0",
     "typescript": "~5.8.3"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "doctor": {
+      "reactNativeDirectoryCheck": {
+        "listUnknownPackages": false
+      }
+    }
+  }
 }

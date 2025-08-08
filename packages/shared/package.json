@@ -18,16 +18,13 @@
     "test": "jest"
   },
   "dependencies": {
-    "@react-native-async-storage/async-storage": "^1.24.0",
     "@supabase/supabase-js": "^2.39.0",
-    "expo-random": "^14.0.1",
     "react": "19.0.0"
   },
   "devDependencies": {
     "@types/jest": "^29.5.14",
     "@types/node": "^20.11.19",
     "@types/react": "^19.0.0",
-    "@types/react-native": "0.71.6",
     "@types/sinon": "^17.0.4",
     "@types/uuid": "^10.0.0",
     "jest": "^30.0.0",
@@ -37,8 +34,7 @@
     "typescript": "^5.3.3"
   },
   "peerDependencies": {
-    "react": "19.0.0",
-    "react-native": ">=0.63.0"
+    "react": "19.0.0"
   },
   "exports": {
     ".": {

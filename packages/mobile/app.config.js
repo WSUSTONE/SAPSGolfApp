@@ -63,7 +63,7 @@ export default {
       supabaseKey: process.env.SUPABASE_ANON_KEY,
       appVariant: process.env.APP_VARIANT || 'development',
       eas: {
-        projectId: "saps-golf-expo"
+        projectId: "3ef19d9a-957f-4375-9f1c-11b2a646b0e9"
       }
     }
   }

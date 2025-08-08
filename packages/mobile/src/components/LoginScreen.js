@@ -13,15 +13,16 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
+import CreateAccountScreen from './CreateAccountScreen';
 
 export default function LoginScreen({ onLoginSuccess }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [isSignUp, setIsSignUp] = useState(false);
-  const { signIn, signUp } = useAuth();
+  const [showCreateAccount, setShowCreateAccount] = useState(false);
+  const { signIn } = useAuth();
 
-  const handleAuth = async () => {
+  const handleSignIn = async () => {
     if (!email || !password) {
       Alert.alert('Error', 'Please enter both email and password');
       return;
@@ -30,28 +31,48 @@ export default function LoginScreen({ onLoginSuccess }) {
     setIsLoading(true);
 
     try {
-      let result;
-      if (isSignUp) {
-        result = await signUp(email, password);
-      } else {
-        result = await signIn(email, password);
-      }
+      const result = await signIn(email, password);
 
       if (result.error) {
-        Alert.alert('Authentication Error', result.error.message);
+        Alert.alert('Sign In Error', result.error.message);
       } else if (result.data?.user) {
         // Success! The AuthContext will handle the state update automatically
-        // No need to call onLoginSuccess since the auth state change will trigger the UI update
-        console.log('Authentication successful!');
+        console.log('Sign in successful!');
       }
     } catch (error) {
       Alert.alert('Error', 'An unexpected error occurred');
-      console.error('Auth error:', error);
+      console.error('Sign in error:', error);
     } finally {
       setIsLoading(false);
     }
   };
 
+  const handleShowCreateAccount = () => {
+    setShowCreateAccount(true);
+  };
+
+  const handleBackToLogin = () => {
+    setShowCreateAccount(false);
+  };
+
+  const handleAccountCreated = () => {
+    setShowCreateAccount(false);
+    // Optionally clear the form
+    setEmail('');
+    setPassword('');
+  };
+
+  // Show CreateAccountScreen if requested
+  if (showCreateAccount) {
+    return (
+      <CreateAccountScreen 
+        onBackToLogin={handleBackToLogin}
+        onAccountCreated={handleAccountCreated}
+      />
+    );
+  }
+
+  // Show LoginScreen by default
   return (
     <KeyboardAvoidingView 
       style={styles.container} 
@@ -62,9 +83,7 @@ export default function LoginScreen({ onLoginSuccess }) {
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.title}>🏌️ SAPS Golf</Text>
-          <Text style={styles.subtitle}>
-            {isSignUp ? 'Create your account' : 'Welcome back!'}
-          </Text>
+          <Text style={styles.subtitle}>Welcome back!</Text>
         </View>
 
         {/* Login Form */}
@@ -97,46 +116,27 @@ export default function LoginScreen({ onLoginSuccess }) {
 
           <TouchableOpacity 
             style={[styles.authButton, isLoading && styles.disabledButton]}
-            onPress={handleAuth}
+            onPress={handleSignIn}
             disabled={isLoading}
           >
             {isLoading ? (
               <ActivityIndicator color="#ffffff" />
             ) : (
               <Text style={styles.authButtonText}>
-                {isSignUp ? '🆕 Create Account' : '🔐 Sign In'}
+                🔐 Sign In
               </Text>
             )}
           </TouchableOpacity>
 
           <TouchableOpacity 
             style={styles.switchButton}
-            onPress={() => setIsSignUp(!isSignUp)}
+            onPress={handleShowCreateAccount}
             disabled={isLoading}
           >
             <Text style={styles.switchButtonText}>
-              {isSignUp 
-                ? 'Already have an account? Sign In' 
-                : "Don't have an account? Sign Up"}
+              Don't have an account? Create Account
             </Text>
           </TouchableOpacity>
-        </View>
-
-        {/* Demo Info */}
-        <View style={styles.demoInfo}>
-          <Text style={styles.demoTitle}>🎯 Demo Information</Text>
-          <Text style={styles.demoText}>
-            This connects to your existing Supabase database with player authentication.
-          </Text>
-          <Text style={styles.demoText}>
-            • Sign up to create a new player account
-          </Text>
-          <Text style={styles.demoText}>
-            • Sign in with existing credentials
-          </Text>
-          <Text style={styles.demoText}>
-            • Access golf features after authentication
-          </Text>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -219,24 +219,5 @@ const styles = StyleSheet.create({
     color: '#007AFF',
     fontSize: 16,
     fontWeight: '500',
-  },
-  demoInfo: {
-    backgroundColor: '#e3f2fd',
-    borderRadius: 12,
-    padding: 20,
-    borderLeftWidth: 4,
-    borderLeftColor: '#2196F3',
-  },
-  demoTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#1976D2',
-    marginBottom: 12,
-  },
-  demoText: {
-    fontSize: 14,
-    color: '#1565C0',
-    marginBottom: 6,
-    lineHeight: 20,
   },
 });

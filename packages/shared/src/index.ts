@@ -13,8 +13,6 @@ export * from './services/teamService';
 export * from './services/testDataManagementService';
 export * from './services/adminService';
 export type { TeamPlayerInput } from './services/admin/teams';
-export * from './services/authService';
-// mobileAuthService replaced by platform-specific authService implementation
 export * from './services/authService'; 
 export * from './services/courseRepository';
 export * from './services/dashboardService';
