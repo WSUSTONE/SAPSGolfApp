@@ -1,0 +1,109 @@
+name: EAS Build Automation
+
+on:
+  push:
+    branches: [main, staging, develop]
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Platform to build'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+        - all
+        - ios
+        - android
+      profile:
+        description: 'Build profile'
+        required: true
+        default: 'preview'
+        type: choice
+        options:
+        - development
+        - preview
+        - testing
+        - production
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 🏗 Setup repo
+        uses: actions/checkout@v3
+
+      - name: 🏗 Setup Node
+        uses: actions/setup-node@v3
+        with:
+          node-version: 18
+          cache: npm
+          cache-dependency-path: packages/mobile/package-lock.json
+
+      - name: 🏗 Setup EAS
+        uses: expo/expo-github-action@v8
+        with:
+          expo-version: latest
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: 📦 Install dependencies
+        run: |
+          cd packages/mobile
+          npm ci
+
+      # Develop branch - preview builds
+      - name: 🚀 Build Preview (develop)
+        if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
+        run: |
+          cd packages/mobile
+          eas build --platform all --profile preview --non-interactive --no-wait
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+
+      # Staging branch - testing builds + TestFlight
+      - name: 🧪 Build Testing (staging)
+        if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
+        run: |
+          cd packages/mobile
+          eas build --platform all --profile testing --non-interactive --no-wait
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+
+      - name: 📱 Submit to TestFlight (staging)
+        if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
+        run: |
+          cd packages/mobile
+          # Wait a bit for build to complete, then submit
+          sleep 300
+          eas submit --platform ios --latest --non-interactive
+        continue-on-error: true
+
+      # Main branch - production builds (manual submission)
+      - name: 🚀 Build Production (main)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          cd packages/mobile
+          eas build --platform all --profile production --non-interactive --no-wait
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+
+      # Manual workflow dispatch
+      - name: 🔧 Manual Build
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          cd packages/mobile
+          eas build --platform ${{ github.event.inputs.platform }} --profile ${{ github.event.inputs.profile }} --non-interactive --no-wait
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+
+      - name: 📝 Comment PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v6
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: '🚀 EAS build triggered! Check the [EAS dashboard](https://expo.dev/accounts/wsustone/projects/saps-golf-app/builds) for progress.'
+            })

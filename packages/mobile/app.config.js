@@ -2,28 +2,42 @@ import 'dotenv/config';
 
 const IS_TESTING = process.env.APP_VARIANT === 'testing';
 const IS_PRODUCTION = process.env.APP_VARIANT === 'production';
+const IS_PREVIEW = process.env.APP_VARIANT === 'preview';
 
 const getAppName = () => {
   if (IS_TESTING) return "SAPS Golf (Testing)";
   if (IS_PRODUCTION) return "SAPS Golf";
+  if (IS_PREVIEW) return "SAPS Golf (Preview)";
   return "SAPS Golf (Dev)";
 };
 
+const getVersion = () => {
+  const baseVersion = "1.0.0";
+  if (IS_TESTING) return `${baseVersion}-testing`;
+  if (IS_PREVIEW) return `${baseVersion}-preview`;
+  return baseVersion;
+};
+
+const getBuildNumber = () => {
+  // Use environment variable or default to 1
+  return process.env.BUILD_NUMBER || "1";
+};
+
 const getBundleId = () => {
-  if (IS_TESTING) return "com.wsuston.sapsgolf.app.testing";
-  return "com.wsuston.sapsgolf.app";
+  if (IS_TESTING) return "com.wsustone.saptsgolf.app.testing";
+  return "com.wsustone.saptsgolf.app";
 };
 
 const getPackageName = () => {
-  if (IS_TESTING) return "com.wsuston.sapsgolf.app.testing";
-  return "com.wsuston.sapsgolf.app";
+  if (IS_TESTING) return "com.wsustone.saptsgolf.app.testing";
+  return "com.wsustone.saptsgolf.app";
 };
 
 export default {
   expo: {
     name: getAppName(),
     slug: "saps-golf-app",
-    version: "1.0.0",
+    version: getVersion(),
     orientation: "default",
     icon: "./assets/icon.png",
     userInterfaceStyle: "light",
