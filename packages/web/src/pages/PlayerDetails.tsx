@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { Season, PlayerProfile, PlayerSeasonStats, CompletedMatch } from '@saps-golf/shared';
 import { ServiceFactory } from '@saps-golf/shared';
+import { ContactInfo } from '../components/ContactInfo';
 import {
   Box,
   Typography,
@@ -93,15 +94,19 @@ const PlayerDetails: React.FC = () => {
         setLoading(true);
         setError(null);
 
-        // Fetch all player data in a single optimized call
-        const playerData = await playerService.getPlayerDetailsData(playerId);
+        // Fetch player data using available PlayerRepository methods
+        // Note: PlayerRepository is returned by getPlayerService() until PlayerService is implemented
+        const [playerProfile, playerSeasons] = await Promise.all([
+          playerService.getPlayerById(playerId),
+          [] // TODO: Add seasons fetching when method is available
+        ]);
         
-        setProfile(playerData.profile);
-        setSeasons(playerData.seasons);
-        setSelectedSeason(playerData.selectedSeason);
-        setSeasonStats(playerData.seasonStats);
-        setCurrentSeasonStats(playerData.currentSeasonStats);
-        setMatchHistory(playerData.matchHistory);
+        setProfile(playerProfile);
+        setSeasons(playerSeasons);
+        setSelectedSeason(null);
+        setSeasonStats(null);
+        setCurrentSeasonStats(null);
+        setMatchHistory([]);
       } catch (error: any) {
         console.error('Error loading player data:', error);
         setError(error.message || 'Failed to load player data');
@@ -202,10 +207,16 @@ const PlayerDetails: React.FC = () => {
           </Avatar>
           <Box>
             <Typography variant="h5">{profile.name}</Typography>
-            <Typography variant="body2" color="text.secondary">
-              {profile.email}
-              {profile.phone && ` • ${profile.phone}`}
-            </Typography>
+            <Box sx={{ mt: 1 }}>
+              <ContactInfo 
+                email={profile.email}
+                phone={profile.phone}
+                variant="body1"
+                showIcons={true}
+                direction="column"
+                spacing={0.5}
+              />
+            </Box>
           </Box>
           <Box sx={{ ml: 'auto' }}>
             <Chip 

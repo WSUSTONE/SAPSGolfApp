@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Card, CardContent, Typography, Box, Chip, CircularProgress, Grid, Divider, Button } from '@mui/material';
-import { CalendarToday, SportsGolf, Phone, Email, GolfCourse, Group, Face } from '@mui/icons-material';
+import { CalendarToday, SportsGolf, GolfCourse, Group, Face } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
 import { PlayerNextMatch } from '@saps-golf/shared/types/matchInterfaces';
 import { format } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
+import { ContactInfo } from './ContactInfo';
 
 interface OpponentContact {
   phone?: string;
@@ -224,17 +225,17 @@ export const PlayerNextMatchComponent: React.FC = () => {
               )}
               
               {/* Contact Information */}
-              {opponentContact?.phone && (
-                <Typography variant="body2" color="textSecondary" sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
-                  <Phone fontSize="small" sx={{ mr: 1 }} />
-                  {opponentContact.phone}
-                </Typography>
-              )}
-              {opponentContact?.email && (
-                <Typography variant="body2" color="textSecondary" sx={{ display: 'flex', alignItems: 'center' }}>
-                  <Email fontSize="small" sx={{ mr: 1 }} />
-                  {opponentContact.email}
-                </Typography>
+              {(opponentContact?.phone || opponentContact?.email) && (
+                <Box sx={{ mt: 1 }}>
+                  <ContactInfo 
+                    email={opponentContact.email}
+                    phone={opponentContact.phone}
+                    variant="body2"
+                    showIcons={true}
+                    direction="column"
+                    spacing={0.5}
+                  />
+                </Box>
               )}
             </Box>
           </Grid>

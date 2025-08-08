@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSupabase } from '../contexts/SupabaseContext';
+import { PlayerLink } from '../components/PlayerLink';
 import { LeaderboardService } from '@saps-golf/shared';
 import { Season, PlayerLeaderboardEntry, TeamLeaderboardEntry } from '@saps-golf/shared';
 import {
@@ -236,9 +237,16 @@ const Leaderboard: React.FC = () => {
             </TableHead>
             <TableBody>
               {filteredAndSortedPlayers.map(player => (
-                <TableRow key={player.player_id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/players/${player.player_id}`)}>
+                <TableRow key={player.player_id} hover>
                   <TableCell>{player.overall_rank}</TableCell>
-                  <TableCell>{player.player_name}</TableCell>
+                  <TableCell>
+                    <PlayerLink 
+                      playerId={player.player_id} 
+                      playerName={player.player_name}
+                      variant="body2"
+                      color="primary"
+                    />
+                  </TableCell>
                   <TableCell>{player.total_points}</TableCell>
                   <TableCell>{player.team_position}</TableCell>
                 </TableRow>

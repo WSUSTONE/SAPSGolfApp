@@ -162,7 +162,7 @@ export class LeaderboardService {
               team_id: match.team_id || null,
               team_name: match.team_name || null,
               player_handicap: match.player_handicap || match.player_hcp || 0,
-              team_position: null, // not implemented yet
+              team_position: match.position || 0, // Player position on team (1-6)
               player_position: match.position || 0,  //player position 
               matches_played: 0,
               matches_completed: 0,
@@ -203,8 +203,8 @@ export class LeaderboardService {
               team_id: match.opponent_team_id || null,
               team_name: match.opponent_team_name || null,
               player_handicap: match.opponent_handicap || match.opponent_hcp || 0,
-              team_position: 0, // Team ranking is not stored atm but will be
-              player_position: match.position || null, // Players have the same position
+              team_position: match.position || 0, // Player position on team (1-6)
+              player_position: match.position || 0, // Player position on team
               matches_played: 0,
               matches_completed: 0,
               total_points: 0,

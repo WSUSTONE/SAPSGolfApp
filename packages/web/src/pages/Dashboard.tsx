@@ -75,8 +75,23 @@ const Dashboard = () => {
           
           if (completedMatches && completedMatches.length > 0) {
             // Get the most recent completed match (assuming they're sorted by date)
-            const lastMatch = completedMatches[0];
-            setLastCompletedMatch(lastMatch);
+            const rawMatch = completedMatches[0];
+            
+            // Transform PlayerMatchExtended data to MatchCard expected format
+            const transformedMatch = {
+              ...rawMatch,
+              // Map PlayerMatchExtended fields to MatchCard expected fields
+              player_gross_score: rawMatch.gross_score,
+              player_net_score: rawMatch.net_score,
+              player_points: rawMatch.points,
+              // opponent fields are already correctly named
+              course_name: rawMatch.course_name,
+              player_name: rawMatch.player_name,
+              opponent_name: rawMatch.opponent_name,
+              tee_time: rawMatch.tee_time || 'TBD'
+            };
+            
+            setLastCompletedMatch(transformedMatch);
           }
         } catch (matchError) {
           console.warn('Failed to load last completed match:', matchError);
