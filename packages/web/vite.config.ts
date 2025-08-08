@@ -14,48 +14,13 @@ export default defineConfig({
     }),
   ],
   resolve: {
-    alias: [
-      {
-        find: /^@react-native-async-storage\/async-storage$/,
-        replacement: path.resolve(__dirname, 'src/mocks/async-storage.ts'),
-      },
-      {
-        find: /^react-native$/,
-        replacement: path.resolve(__dirname, 'src/mocks/react-native.ts'),
-      },
-      {
-        find: /^react-native\//,
-        replacement: path.resolve(__dirname, 'src/mocks/react-native.ts'),
-      },
-      {
-        find: 'expo-random',
-        replacement: path.resolve(__dirname, 'src/mocks/expo-random.ts'),
-      },
-      {
-        find: /^~(.+)/,
-        replacement: path.join(process.cwd(), 'node_modules/$1'),
-      },
-      {
-        find: /^src(.+)/,
-        replacement: path.join(process.cwd(), 'src/$1'),
-      },
-      {
-        find: 'date-fns',
-        replacement: 'date-fns/esm'
-      },
-      {
-        find: '@mui/icons-material',
-        replacement: '@mui/icons-material/esm'
-      },
-      {
-        find: '@saps-golf/shared',
-        replacement: path.resolve(__dirname, '../shared/src')
-      },
-      {
-        find: '@saps-golf/shared/(.*)',
-        replacement: path.resolve(__dirname, '../shared/src/$1')
-      }
-    ]
+    alias: {
+      // Alias shared package to source during development for better debugging
+      '@saps-golf/shared': path.resolve(__dirname, '../shared/src'),
+      // React Native polyfills for web
+      'react-native': 'react-native-web',
+      '@react-native-async-storage/async-storage': path.resolve(__dirname, 'src/mocks/async-storage.ts'),
+    },
   },
   define: {
     // Prevent React Native globals from being processed
@@ -78,8 +43,6 @@ export default defineConfig({
       '@mui/material',
       '@mui/icons-material',
       'react-router-dom',
-      '@react-native-async-storage/async-storage',
-      'react-native-url-polyfill',
       '@supabase/supabase-js',
       '@saps-golf/shared',
       'uuid'
