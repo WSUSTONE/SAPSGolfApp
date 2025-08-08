@@ -11,6 +11,9 @@ import {
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { VerticalHoleView } from '../components/golf/VerticalHoleView';
 import { HorizontalScorecardView } from '../components/golf/HorizontalScorecardView';
+import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import LoadingSpinner from '../components/ui/LoadingSpinner';
+import EnhancedButton from '../components/ui/EnhancedButton';
 
 const ScoringScreen = ({ match, onClose }) => {
   const [currentHoleIndex, setCurrentHoleIndex] = useState(0);
@@ -322,9 +325,11 @@ const ScoringScreen = ({ match, onClose }) => {
 
   if (isLoading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#007AFF" />
-        <Text style={styles.loadingText}>Loading match data...</Text>
+      <View style={CommonStyles.container}>
+        <LoadingSpinner 
+          text="Loading match data..."
+          color={Colors.primary}
+        />
       </View>
     );
   }

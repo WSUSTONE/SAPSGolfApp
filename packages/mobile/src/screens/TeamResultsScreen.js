@@ -12,6 +12,11 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import EnhancedCard from '../components/ui/EnhancedCard';
+import EnhancedButton from '../components/ui/EnhancedButton';
+import LoadingSpinner from '../components/ui/LoadingSpinner';
+import StatusBadge from '../components/ui/StatusBadge';
+import { SkeletonCard } from '../components/ui/SkeletonLoader';
 
 // Team Results Screen Component - Shows team vs team match details
 export default function TeamResultsScreen({ navigation, route }) {
@@ -285,32 +290,18 @@ export default function TeamResultsScreen({ navigation, route }) {
         <Text style={CommonStyles.sectionTitle}>Select Match</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           {teamMatches.map((match) => (
-            <TouchableOpacity
+            <EnhancedButton
               key={match.id}
-              style={[
-                CommonStyles.button,
-                selectedMatch === match.id ? CommonStyles.buttonPrimary : CommonStyles.buttonSecondary,
-                { marginRight: Spacing.md, minWidth: 120 }
-              ]}
+              title={`Week ${match.week_number}`}
+              subtitle={`vs ${match.opponent}`}
+              variant={selectedMatch === match.id ? 'primary' : 'secondary'}
+              size="small"
               onPress={() => {
                 console.log('🔍 Match clicked:', match.id, 'Week', match.week_number);
                 loadMatchDetails(match.id);
               }}
-            >
-              <Text style={[
-                CommonStyles.buttonText,
-                selectedMatch === match.id ? CommonStyles.buttonTextPrimary : CommonStyles.buttonTextSecondary
-              ]}>
-                Week {match.week_number}
-              </Text>
-              <Text style={[
-                CommonStyles.buttonText,
-                { fontSize: Typography.xs },
-                selectedMatch === match.id ? CommonStyles.buttonTextPrimary : CommonStyles.buttonTextSecondary
-              ]}>
-                vs {match.opponent}
-              </Text>
-            </TouchableOpacity>
+              style={{ marginRight: Spacing.md, minWidth: 120 }}
+            />
           ))}
         </ScrollView>
       </View>
@@ -327,7 +318,7 @@ export default function TeamResultsScreen({ navigation, route }) {
 
     return (
       <View style={CommonStyles.section}>
-        <View style={[CommonStyles.card, { backgroundColor: Colors.primary + '10' }]}>
+        <EnhancedCard priority={true}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <View style={{ flex: 1, alignItems: 'center' }}>
               <Text style={[CommonStyles.cardTitle, { color: Colors.primary }]}>
@@ -356,7 +347,7 @@ export default function TeamResultsScreen({ navigation, route }) {
               </Text>
             </View>
           </View>
-        </View>
+        </EnhancedCard>
       </View>
     );
   };
@@ -386,10 +377,10 @@ export default function TeamResultsScreen({ navigation, route }) {
       <View style={CommonStyles.section}>
         {/* Player vs Opponent Matchup Tiles */}
         {playerPairs.map((pair, index) => (
-          <TouchableOpacity 
+          <EnhancedCard 
             key={pair.position} 
-            style={[CommonStyles.card, { marginBottom: Spacing.md }]}
             onPress={() => {
+              // Use the first available player from this position matchup
               // Use the first available player from this position matchup
               const selectedPlayer = pair.homePlayer || pair.awayPlayer;
               const opponent = pair.homePlayer === selectedPlayer ? pair.awayPlayer : pair.homePlayer;
@@ -520,12 +511,12 @@ export default function TeamResultsScreen({ navigation, route }) {
                 </View>
               </View>
             </View>
-          </TouchableOpacity>
+          </EnhancedCard>
         ))}
 
         {/* Team Totals */}
         {isCompleted && (
-          <View style={[CommonStyles.card, { backgroundColor: Colors.primary + '10' }]}>
+          <EnhancedCard priority={true}>
             <View style={styles.totalsHeader}>
               <Text style={styles.totalsTitle}>Final Team Score</Text>
             </View>
@@ -540,7 +531,7 @@ export default function TeamResultsScreen({ navigation, route }) {
                 <Text style={styles.totalScore}>{matchDetails.away_team_score || 0}</Text>
               </View>
             </View>
-          </View>
+          </EnhancedCard>
         )}
       </View>
     );
@@ -584,10 +575,10 @@ export default function TeamResultsScreen({ navigation, route }) {
       {/* Header */}
       <View style={CommonStyles.header}>
         <TouchableOpacity
-          style={CommonStyles.backButton}
+          style={CommonStyles.headerButton}
           onPress={() => navigation.goBack()}
         >
-          <Text style={CommonStyles.backButtonText}>← Back</Text>
+          <Text style={CommonStyles.headerButtonText}>←</Text>
         </TouchableOpacity>
         <Text style={CommonStyles.headerTitle}>
           {teamName || 'Team'} Results

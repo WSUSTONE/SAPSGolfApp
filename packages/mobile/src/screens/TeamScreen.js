@@ -12,6 +12,12 @@ import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import { supabase } from '../config/supabase';
+import EnhancedCard from '../components/ui/EnhancedCard';
+import EnhancedButton from '../components/ui/EnhancedButton';
+import LoadingSpinner from '../components/ui/LoadingSpinner';
+import StatusBadge from '../components/ui/StatusBadge';
+import EnhancedListItem from '../components/ui/EnhancedListItem';
+import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 
 // Team Screen Component - Shows team roster and navigation options
 export default function TeamScreen({ navigation, route }) {
@@ -51,7 +57,7 @@ export default function TeamScreen({ navigation, route }) {
 
       console.log('Loading team players for team:', teamId);
 
-      // Query team players with their positions and handicap indices
+      // Query team players with their positions and full player details
       const { data: players, error: playersError } = await supabase
         .from('team_players')
         .select(`
@@ -59,7 +65,9 @@ export default function TeamScreen({ navigation, route }) {
           players!inner (
             id,
             name,
-            index
+            index,
+            phone,
+            email
           )
         `)
         .eq('team_id', teamId)
@@ -76,7 +84,9 @@ export default function TeamScreen({ navigation, route }) {
         id: tp.players.id,
         name: tp.players.name,
         position: tp.position,
-        handicap_index: tp.players.index,
+        index: tp.players.index,
+        phone: tp.players.phone,
+        email: tp.players.email,
         isCurrentPlayer: tp.players.id === player?.id
       })) || [];
 
@@ -150,73 +160,71 @@ export default function TeamScreen({ navigation, route }) {
   };
 
   // Render team player row
-  const renderPlayerRow = (player) => (
-    <View 
-      key={player.id} 
-      style={[
-        CommonStyles.card, 
-        { 
-          marginBottom: Spacing.sm, 
-          paddingVertical: Spacing.md,
-          backgroundColor: player.isCurrentPlayer ? Colors.primary + '10' : Colors.cardBackground
-        }
-      ]}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        {/* Position Badge */}
+  const renderPlayerRow = (player) => {
+    // Create contact info subtitle
+    const contactInfo = [];
+    if (player.phone) contactInfo.push(player.phone);
+    if (player.email) contactInfo.push(player.email);
+    const subtitle = contactInfo.length > 0 ? contactInfo.join(' • ') : null;
+    
+    return (
+      <EnhancedListItem
+        key={player.id}
+        title={`${player.name}${player.isCurrentPlayer ? ' (You)' : ''}`}
+        subtitle={subtitle}
+        description={player.index ? `Index: ${player.index}` : 'No handicap index'}
+        highlighted={player.isCurrentPlayer}
+      style={{
+        padding: Spacing.sm, // Reduced from default cardPadding
+        marginBottom: Spacing.xs, // Reduced from default sm
+      }}
+      titleStyle={{
+        fontSize: Typography.md, // Increased back to md for better readability
+        marginBottom: Spacing.xs / 2,
+      }}
+      subtitleStyle={{
+        fontSize: Typography.sm, // Increased back to sm for better readability
+        marginBottom: Spacing.xs / 2,
+      }}
+      descriptionStyle={{
+        fontSize: Typography.sm, // Increased back to sm for better readability
+        lineHeight: 18, // Increased line height for better readability
+      }}
+      leftIcon={
         <View style={{
-          width: 32,
-          height: 32,
-          borderRadius: 16,
-          backgroundColor: Colors.primary,
+          width: 28, // Reduced from 32
+          height: 28, // Reduced from 32
+          borderRadius: 14, // Reduced from 16
+          backgroundColor: player.isCurrentPlayer ? Colors.primary : Colors.secondary,
           alignItems: 'center',
-          justifyContent: 'center',
-          marginRight: Spacing.md
+          justifyContent: 'center'
         }}>
           <Text style={{
             color: Colors.white,
-            fontSize: Typography.sm,
+            fontSize: Typography.xs, // Reduced from sm
             fontWeight: 'bold'
           }}>
             {player.position}
           </Text>
         </View>
-
-        {/* Player Info */}
-        <View style={{ flex: 1 }}>
-          <Text style={[
-            CommonStyles.cardTitle,
-            player.isCurrentPlayer && { color: Colors.primary, fontWeight: 'bold' }
-          ]}>
-            {player.name}
-            {player.isCurrentPlayer && ' (You)'}
-          </Text>
-          <Text style={CommonStyles.cardSubtitle}>
-            Position {player.position}
-          </Text>
-        </View>
-
-        {/* Handicap Index */}
-        <View style={{ alignItems: 'flex-end' }}>
-          <Text style={CommonStyles.cardValue}>
-            {player.handicap_index?.toFixed(1) || 'N/A'}
-          </Text>
-          <Text style={CommonStyles.cardSubtitle}>
-            Index
-          </Text>
-        </View>
-      </View>
-    </View>
-  );
+      }
+        rightContent={
+          player.isCurrentPlayer ? (
+            <StatusBadge status="active" text="You" size="small" />
+          ) : null
+        }
+      />
+    );
+  };
 
   if (isLoading) {
     return (
-      <View style={[CommonStyles.container, CommonStyles.centered]}>
+      <View style={CommonStyles.container}>
         <StatusBar style="dark" />
-        <ActivityIndicator size="large" color={Colors.primary} />
-        <Text style={[CommonStyles.text, { marginTop: Spacing.md }]}>
-          Loading team roster...
-        </Text>
+        <LoadingSpinner 
+          text="Loading team roster..."
+          color={Colors.primary}
+        />
       </View>
     );
   }
@@ -225,45 +233,50 @@ export default function TeamScreen({ navigation, route }) {
     <View style={CommonStyles.container}>
       <StatusBar style="dark" />
       
+      {/* Header */}
+      <View style={CommonStyles.header}>
+        <TouchableOpacity
+          style={CommonStyles.headerButton}
+          onPress={() => navigation.goBack()}
+        >
+          <Text style={CommonStyles.headerButtonText}>←</Text>
+        </TouchableOpacity>
+        <Text style={CommonStyles.headerTitle}>{teamName || 'Your Team'}</Text>
+        <View style={CommonStyles.headerSpacer} />
+      </View>
+
       <ScrollView
         style={CommonStyles.scrollContainer}
         refreshControl={
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />
         }
       >
-        {/* Team Header */}
-        <View style={CommonStyles.section}>
-          <Text style={CommonStyles.title}>{teamName || 'Your Team'}</Text>
-          <Text style={CommonStyles.subtitle}>
-            {teamPlayers.length} Players
-          </Text>
-        </View>
 
-        {/* Team Roster */}
+
+        {/* Team Players */}
         <View style={CommonStyles.section}>
-          <Text style={CommonStyles.sectionTitle}>Team Roster</Text>
           {teamPlayers.map(renderPlayerRow)}
         </View>
 
-        {/* Navigation Buttons */}
+        {/* Action Buttons */}
         <View style={CommonStyles.section}>
-          <TouchableOpacity
-            style={[CommonStyles.button, CommonStyles.buttonPrimary, { marginBottom: Spacing.md }]}
+          <EnhancedButton
+            title="📊 View Match Details"
             onPress={handleViewMatchDetails}
-          >
-            <Text style={[CommonStyles.buttonText, CommonStyles.buttonTextPrimary]}>
-              View Match Details
-            </Text>
-          </TouchableOpacity>
+            variant="primary"
+            fullWidth={true}
+            style={{ marginBottom: Spacing.md }}
+          />
 
-          <TouchableOpacity
-            style={[CommonStyles.button, CommonStyles.buttonSecondary]}
+          <EnhancedButton
+            title="🏌️ Browse Other Teams"
             onPress={handleBrowseOtherTeams}
-          >
-            <Text style={[CommonStyles.buttonText, CommonStyles.buttonTextSecondary]}>
-              Browse Other Teams
-            </Text>
-          </TouchableOpacity>
+            variant="secondary"
+            fullWidth={true}
+            style={{ marginBottom: Spacing.md }}
+          />
+
+
         </View>
 
         {/* Error Display */}

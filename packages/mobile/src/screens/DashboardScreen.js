@@ -6,10 +6,16 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  Linking,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import EnhancedCard from '../components/ui/EnhancedCard';
+import EnhancedButton from '../components/ui/EnhancedButton';
+import LoadingSpinner from '../components/ui/LoadingSpinner';
+import StatusBadge from '../components/ui/StatusBadge';
+import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 
 // Dashboard Screen Component
 export default function DashboardScreen({ navigation }) {
@@ -17,6 +23,28 @@ export default function DashboardScreen({ navigation }) {
   const [showScorecardResults, setShowScorecardResults] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState(null);
   const [isStartingMatch, setIsStartingMatch] = useState(false);
+
+
+  // Component to display opponent information
+  const OpponentInfo = ({ match }) => {
+    // Use opponent data directly from match object (from player_matches_extended view)
+    if (!match.opponent_name) {
+      return null;
+    }
+
+    return (
+      <View style={{ marginTop: Spacing.sm, marginBottom: Spacing.sm }}>
+        <Text style={[CommonStyles.cardDetail, { fontWeight: '600', marginBottom: Spacing.xs }]}>
+          🏌️ Opponent: {match.opponent_name}
+          {match.opponent_handicap && ` (Index: ${match.opponent_handicap})`}
+        </Text>
+        
+        <Text style={[CommonStyles.cardDetail, { fontStyle: 'italic', fontSize: Typography.xs }]}>
+          Contact info available on Teams page
+        </Text>
+      </View>
+    );
+  };
 
   // Function to start a scheduled match
   const startMatch = async (match) => {
@@ -91,10 +119,10 @@ export default function DashboardScreen({ navigation }) {
     return (
       <View style={CommonStyles.container}>
         <StatusBar style="auto" />
-        <View style={CommonStyles.loadingContainer}>
-          <ActivityIndicator size="large" color="#34C759" />
-          <Text style={CommonStyles.loadingText}>Loading SAPS Golf...</Text>
-        </View>
+        <LoadingSpinner 
+          text="Loading SAPS Golf..."
+          color={Colors.primary}
+        />
       </View>
     );
   }
@@ -144,66 +172,80 @@ export default function DashboardScreen({ navigation }) {
 
         {/* Next Match - Priority #1 */}
         {playerData?.upcomingMatches && playerData.upcomingMatches.length > 0 ? (
-          <View style={CommonStyles.card}>
-            <Text style={CommonStyles.cardTitle}>🎯 Next Match</Text>
+          <EnhancedCard 
+            title="🎯 Next Match"
+            priority={true}
+          >
             {playerData.upcomingMatches.slice(0, 1).map((match, index) => (
-              <View key={match.id || index} style={CommonStyles.cardContent}>
-                <Text style={CommonStyles.cardSubtitle}>{match.match_name || 'Golf Match'}</Text>
+              <View key={match.id || index}>
+                <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.sm }]}>
+                  <Text style={CommonStyles.cardSubtitle}>{match.match_name || 'Golf Match'}</Text>
+                  <StatusBadge status={match.status} size="small" />
+                </View>
+                
                 <Text style={CommonStyles.cardDetail}>📍 {match.course_name || 'TBD'}</Text>
                 <Text style={CommonStyles.cardDetail}>
                   📅 {match.match_date ? new Date(match.match_date).toLocaleDateString() : 'Date TBD'}
                   {match.tee_time && ` | ⏰ ${match.tee_time}`}
                 </Text>
-                {match.status === 'in_progress' && (
-                  <TouchableOpacity 
-                    style={CommonStyles.continueButton}
-                    onPress={() => openScoringScreen(match)}
-                  >
-                    <Text style={CommonStyles.buttonText}>🚀 Continue Match</Text>
-                  </TouchableOpacity>
-                )}
-                {match.status === 'scheduled' && (
-                  <TouchableOpacity 
-                    style={CommonStyles.startButton}
-                    onPress={() => startMatch(match)}
-                    disabled={isStartingMatch}
-                  >
-                    <Text style={CommonStyles.buttonText}>
-                      {isStartingMatch ? '⏳ Starting...' : '🚀 Start Match'}
-                    </Text>
-                  </TouchableOpacity>
-                )}
+                
+                {/* Opponent Information */}
+                <OpponentInfo match={match} />
+                
+                <View style={{ marginTop: Spacing.md }}>
+                  {match.status === 'in_progress' && (
+                    <EnhancedButton
+                      title="🚀 Continue Match"
+                      onPress={() => openScoringScreen(match)}
+                      variant="primary"
+                      fullWidth={true}
+                    />
+                  )}
+                  {match.status === 'scheduled' && (
+                    <EnhancedButton
+                      title="🚀 Start Match"
+                      onPress={() => startMatch(match)}
+                      loading={isStartingMatch}
+                      disabled={isStartingMatch}
+                      variant="primary"
+                      fullWidth={true}
+                    />
+                  )}
+                </View>
               </View>
             ))}
-          </View>
+          </EnhancedCard>
         ) : (
-          <View style={CommonStyles.card}>
-            <Text style={CommonStyles.cardTitle}>🎯 Next Match</Text>
-            <View style={CommonStyles.cardContent}>
-              <Text style={CommonStyles.cardDetail}>No upcoming matches scheduled</Text>
-              <Text style={CommonStyles.cardDetail}>🏌️ Check back later for new tournaments!</Text>
-            </View>
-          </View>
+          <EnhancedCard 
+            title="🎯 Next Match"
+            priority={true}
+          >
+            <Text style={CommonStyles.cardDetail}>No upcoming matches scheduled</Text>
+            <Text style={CommonStyles.cardDetail}>🏌️ Check back later for new tournaments!</Text>
+          </EnhancedCard>
         )}
         
         {/* Last Completed Match - Priority #2 */}
         {playerData?.lastCompletedMatch ? (
-          <View style={CommonStyles.card}>
-            <Text style={CommonStyles.cardTitle}>🏆 Last Match Result</Text>
-            <View style={CommonStyles.cardContent}>
-              <Text style={CommonStyles.cardSubtitle}>{playerData.lastCompletedMatch.match_name || 'Golf Match'}</Text>
-              <Text style={CommonStyles.cardDetail}>📍 {playerData.lastCompletedMatch.course_name || 'Course'}</Text>
-              <Text style={CommonStyles.cardDetail}>
-                📅 {playerData.lastCompletedMatch.match_date ? new Date(playerData.lastCompletedMatch.match_date).toLocaleDateString() : 'Recent'}
+          <EnhancedCard 
+            title="🏆 Last Match Result"
+            priority={true}
+          >
+            <Text style={CommonStyles.cardSubtitle}>{playerData.lastCompletedMatch.match_name || 'Golf Match'}</Text>
+            <Text style={CommonStyles.cardDetail}>📍 {playerData.lastCompletedMatch.course_name || 'Course'}</Text>
+            <Text style={CommonStyles.cardDetail}>
+              📅 {playerData.lastCompletedMatch.match_date ? new Date(playerData.lastCompletedMatch.match_date).toLocaleDateString() : 'Recent'}
+            </Text>
+            {playerData.lastCompletedMatch.gross_score && (
+              <Text style={CommonStyles.cardValue}>
+                🏌️ Score: {playerData.lastCompletedMatch.gross_score}
+                {playerData.lastCompletedMatch.points && ` (${playerData.lastCompletedMatch.points} pts)`}
               </Text>
-              {playerData.lastCompletedMatch.gross_score && (
-                <Text style={CommonStyles.cardValue}>
-                  🏌️ Score: {playerData.lastCompletedMatch.gross_score}
-                  {playerData.lastCompletedMatch.points && ` (${playerData.lastCompletedMatch.points} pts)`}
-                </Text>
-              )}
-              <TouchableOpacity 
-                style={CommonStyles.viewButton}
+            )}
+            
+            <View style={{ marginTop: Spacing.md }}>
+              <EnhancedButton
+                title="📊 View Full Results"
                 onPress={() => {
                   // Navigate to read-only ScoringScreen for completed match
                   console.log('🔍 Navigating to read-only scorecard for completed match:', playerData.lastCompletedMatch);
@@ -221,43 +263,43 @@ export default function DashboardScreen({ navigation }) {
                     readOnly: true // Enable read-only mode
                   });
                 }}
-              >
-                <Text style={CommonStyles.buttonText}>📊 View Full Results</Text>
-              </TouchableOpacity>
+                variant="secondary"
+                fullWidth={true}
+              />
             </View>
-          </View>
+          </EnhancedCard>
         ) : (
-          <View style={CommonStyles.card}>
-            <Text style={CommonStyles.cardTitle}>🏆 Last Match Result</Text>
-            <View style={CommonStyles.cardContent}>
-              <Text style={CommonStyles.cardDetail}>No completed matches yet</Text>
-              <Text style={CommonStyles.cardDetail}>🏌️ Play your first match to see results!</Text>
-            </View>
-          </View>
+          <EnhancedCard 
+            title="🏆 Last Match Result"
+            priority={true}
+          >
+            <Text style={CommonStyles.cardDetail}>No completed matches yet</Text>
+            <Text style={CommonStyles.cardDetail}>🏌️ Play your first match to see results!</Text>
+          </EnhancedCard>
         )}
         
         {/* Secondary Info - Leaderboard & Team */}
         <View style={CommonStyles.section}>
           <View style={CommonStyles.buttonRow}>
             {/* Leaderboard Quick Info */}
-            <TouchableOpacity 
-              style={CommonStyles.card}
+            <EnhancedCard
+              title="🏆 Leaderboard"
               onPress={showFullLeaderboard}
+              style={{ flex: 1, marginRight: Spacing.sm }}
             >
-              <Text style={CommonStyles.cardTitle}>🏆 Leaderboard</Text>
               {playerData?.playerLeaderboardEntry ? (
-                <>
+                <View style={CommonStyles.centerContent}>
                   <Text style={CommonStyles.cardValue}>#{playerData.playerLeaderboardEntry.rank}</Text>
                   <Text style={CommonStyles.cardDetail}>{playerData.playerLeaderboardEntry.total_points} pts</Text>
-                </>
+                </View>
               ) : (
-                <Text style={CommonStyles.cardDetail}>Tap to View</Text>
+                <Text style={[CommonStyles.cardDetail, { textAlign: 'center' }]}>Tap to View</Text>
               )}
-            </TouchableOpacity>
+            </EnhancedCard>
             
             {/* Team Quick Info */}
-            <TouchableOpacity
-              style={CommonStyles.card}
+            <EnhancedCard
+              title="👥 Team"
               onPress={() => {
                 if (playerData?.teamInfo?.team_id) {
                   navigation.navigate('Team', {
@@ -268,17 +310,17 @@ export default function DashboardScreen({ navigation }) {
                   Alert.alert('Team', 'No team information available');
                 }
               }}
+              style={{ flex: 1, marginLeft: Spacing.sm }}
             >
-              <Text style={CommonStyles.cardTitle}>👥 Team</Text>
               {playerData?.teamInfo ? (
-                <>
+                <View style={CommonStyles.centerContent}>
                   <Text style={CommonStyles.cardValue}>{playerData.teamInfo.team_name}</Text>
                   <Text style={CommonStyles.cardDetail}>Position #{playerData.teamInfo.player_position}</Text>
-                </>
+                </View>
               ) : (
-                <Text style={CommonStyles.cardDetail}>No Team</Text>
+                <Text style={[CommonStyles.cardDetail, { textAlign: 'center' }]}>No Team</Text>
               )}
-            </TouchableOpacity>
+            </EnhancedCard>
           </View>
         </View>
         

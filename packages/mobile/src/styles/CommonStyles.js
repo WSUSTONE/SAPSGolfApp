@@ -1,103 +1,204 @@
 import { StyleSheet } from 'react-native';
 
-// Common Colors
+// Enhanced Color Palette - Modern Golf App Theme
 export const Colors = {
-  // Primary Colors
-  primary: '#34C759',        // Green - main app color
-  secondary: '#007AFF',      // Blue - secondary actions
-  accent: '#FF9500',         // Orange - highlights/warnings
+  // Primary Golf Theme Colors
+  primary: '#2E7D32',        // Deep Golf Green - main app color
+  primaryLight: '#4CAF50',   // Lighter green for highlights
+  primaryDark: '#1B5E20',    // Darker green for depth
+  secondary: '#1976D2',      // Professional Blue - secondary actions
+  secondaryLight: '#42A5F5', // Light blue for accents
+  accent: '#FF8F00',         // Golf Orange - highlights/warnings
+  accentLight: '#FFB74D',    // Light orange for subtle accents
   
-  // Status Colors
-  success: '#34C759',
-  warning: '#FF9500',
-  error: '#FF3B30',
-  info: '#007AFF',
+  // Status Colors (Enhanced)
+  success: '#2E7D32',        // Consistent with primary
+  successLight: '#C8E6C9',   // Light success background
+  warning: '#F57C00',        // Refined warning orange
+  warningLight: '#FFE0B2',   // Light warning background
+  error: '#D32F2F',          // Professional red
+  errorLight: '#FFCDD2',     // Light error background
+  info: '#1976D2',           // Consistent with secondary
+  infoLight: '#E3F2FD',      // Light info background
   
-  // Neutral Colors
-  white: '#ffffff',
+  // Neutral Colors (Enhanced)
+  white: '#FFFFFF',
   black: '#000000',
-  gray100: '#f8f9fa',
-  gray200: '#e9ecef',
-  gray300: '#dee2e6',
-  gray400: '#ced4da',
-  gray500: '#adb5bd',
-  gray600: '#6c757d',
-  gray700: '#495057',
-  gray800: '#343a40',
-  gray900: '#212529',
+  gray50: '#FAFAFA',         // Ultra light
+  gray100: '#F5F5F5',        // Very light
+  gray200: '#EEEEEE',        // Light
+  gray300: '#E0E0E0',        // Medium light
+  gray400: '#BDBDBD',        // Medium
+  gray500: '#9E9E9E',        // Medium dark
+  gray600: '#757575',        // Dark
+  gray700: '#616161',        // Very dark
+  gray800: '#424242',        // Ultra dark
+  gray900: '#212121',        // Almost black
   
-  // Background Colors
-  background: '#ffffff',
-  backgroundSecondary: '#f8f9fa',
-  backgroundCard: '#f9f9f9',
-  backgroundInput: '#f5f5f5',
+  // Background Colors (Enhanced)
+  background: '#FFFFFF',
+  backgroundSecondary: '#FAFAFA',
+  backgroundTertiary: '#F5F5F5',
+  backgroundCard: '#FFFFFF',
+  backgroundCardElevated: '#FFFFFF',
+  backgroundInput: '#F5F5F5',
+  backgroundOverlay: 'rgba(0, 0, 0, 0.5)',
   
-  // Border Colors
-  border: '#e0e0e0',
-  borderLight: '#f0f0f0',
-  borderDark: '#d0d0d0',
+  // Border Colors (Enhanced)
+  border: '#E0E0E0',
+  borderLight: '#EEEEEE',
+  borderMedium: '#BDBDBD',
+  borderDark: '#9E9E9E',
+  borderFocus: '#1976D2',
   
-  // Text Colors
-  textPrimary: '#000000',
-  textSecondary: '#333333',
-  textMuted: '#666666',
-  textLight: '#999999',
-  textWhite: '#ffffff',
+  // Text Colors (Enhanced)
+  textPrimary: '#212121',
+  textSecondary: '#424242',
+  textTertiary: '#757575',
+  textMuted: '#9E9E9E',
+  textLight: '#BDBDBD',
+  textWhite: '#FFFFFF',
+  textOnPrimary: '#FFFFFF',
+  textOnSecondary: '#FFFFFF',
+  textSuccess: '#2E7D32',
+  textWarning: '#F57C00',
+  textError: '#D32F2F',
+  textInfo: '#1976D2',
+  
+  // Golf Course Theme Colors
+  courseGreen: '#4CAF50',
+  fairwayGreen: '#66BB6A',
+  roughGreen: '#388E3C',
+  sandTrap: '#D7CCC8',
+  water: '#2196F3',
+  teeBox: '#8BC34A',
 };
 
-// Common Spacing
+// Enhanced Spacing System - 8pt Grid
 export const Spacing = {
-  xs: 4,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
-  xxl: 24,
-  xxxl: 32,
+  xs: 4,    // 0.25rem
+  sm: 8,    // 0.5rem
+  md: 12,   // 0.75rem
+  lg: 16,   // 1rem
+  xl: 20,   // 1.25rem
+  xxl: 24,  // 1.5rem
+  xxxl: 32, // 2rem
+  huge: 40, // 2.5rem
+  massive: 48, // 3rem
+  
+  // Semantic spacing
+  cardPadding: 16,
+  sectionSpacing: 24,
+  screenPadding: 20,
+  buttonPadding: 12,
+  inputPadding: 16,
 };
 
-// Common Border Radius
+// Enhanced Border Radius System
 export const BorderRadius = {
+  none: 0,
+  xs: 2,
   sm: 4,
   md: 8,
   lg: 12,
   xl: 16,
-  round: 20,
-  circle: 50,
+  xxl: 20,
+  round: 50, // For circular elements
+  full: 9999, // For pill-shaped elements
+  
+  // Semantic border radius
+  button: 8,
+  card: 12,
+  input: 8,
+  modal: 16,
 };
 
-// Common Typography
+// Enhanced Typography System
 export const Typography = {
-  // Font Sizes
-  xs: 12,
-  sm: 14,
-  md: 16,
-  lg: 18,
-  xl: 20,
-  xxl: 24,
-  xxxl: 28,
-  huge: 32,
+  // Font Sizes (Enhanced)
+  xs: 11,     // Caption text
+  sm: 13,     // Small text
+  base: 15,   // Body text
+  md: 16,     // Default body
+  lg: 18,     // Large body
+  xl: 20,     // Small heading
+  xxl: 24,    // Medium heading
+  xxxl: 28,   // Large heading
+  huge: 32,   // Extra large heading
+  massive: 36, // Hero text
   
   // Font Weights
+  thin: '100',
   light: '300',
   normal: '400',
   medium: '500',
   semibold: '600',
   bold: '700',
+  extrabold: '800',
   black: '900',
+  
+  // Line Heights
+  lineHeightTight: 1.2,
+  lineHeightNormal: 1.4,
+  lineHeightRelaxed: 1.6,
+  lineHeightLoose: 1.8,
+  
+  // Letter Spacing
+  letterSpacingTight: -0.5,
+  letterSpacingNormal: 0,
+  letterSpacingWide: 0.5,
+};
+
+// Shadow System
+export const Shadows = {
+  none: {
+    shadowColor: 'transparent',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
+  },
+  sm: {
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  md: {
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  lg: {
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  xl: {
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.2,
+    shadowRadius: 16,
+    elevation: 8,
+  },
 };
 
 // Common Styles
 export const CommonStyles = StyleSheet.create({
-  // Layout Styles
+  // Layout Styles (Enhanced)
   container: {
     flex: 1,
     backgroundColor: Colors.background,
   },
   
   scrollContent: {
-    padding: Spacing.xl,
-    paddingBottom: Spacing.xxxl,
+    padding: Spacing.screenPadding,
+    paddingBottom: Spacing.huge,
   },
   
   centerContent: {
@@ -116,125 +217,156 @@ export const CommonStyles = StyleSheet.create({
     alignItems: 'center',
   },
   
-  // Card Styles
+  section: {
+    marginBottom: Spacing.sectionSpacing,
+  },
+  
+  // Enhanced Card Styles
   card: {
     backgroundColor: Colors.backgroundCard,
-    padding: Spacing.xl,
-    borderRadius: BorderRadius.lg,
-    marginBottom: Spacing.xl,
+    padding: Spacing.cardPadding,
+    borderRadius: BorderRadius.card,
+    marginBottom: Spacing.lg,
+    ...Shadows.md,
     borderWidth: 1,
-    borderColor: Colors.border,
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    borderColor: Colors.borderLight,
+  },
+  
+  cardElevated: {
+    backgroundColor: Colors.backgroundCardElevated,
+    padding: Spacing.cardPadding,
+    borderRadius: BorderRadius.card,
+    marginBottom: Spacing.lg,
+    ...Shadows.lg,
+    borderWidth: 0,
   },
   
   priorityCard: {
+    backgroundColor: Colors.backgroundCard,
+    padding: Spacing.cardPadding,
+    borderRadius: BorderRadius.card,
+    marginBottom: Spacing.lg,
+    ...Shadows.md,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
     borderLeftWidth: 4,
     borderLeftColor: Colors.primary,
   },
   
-  // Button Styles - Primary Actions
+  // Enhanced Button Styles
   button: {
-    backgroundColor: Colors.secondary,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.xl,
-    borderRadius: BorderRadius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: Spacing.sm,
-  },
-  
-  buttonPrimary: {
     backgroundColor: Colors.primary,
-    paddingVertical: Spacing.md,
+    paddingVertical: Spacing.buttonPadding,
     paddingHorizontal: Spacing.xl,
-    borderRadius: BorderRadius.md,
+    borderRadius: BorderRadius.button,
     alignItems: 'center',
     justifyContent: 'center',
     marginVertical: Spacing.sm,
+    ...Shadows.sm,
+    minHeight: 44, // Better touch target
   },
   
   buttonSecondary: {
     backgroundColor: Colors.secondary,
-    paddingVertical: Spacing.md,
+    paddingVertical: Spacing.buttonPadding,
     paddingHorizontal: Spacing.xl,
-    borderRadius: BorderRadius.md,
+    borderRadius: BorderRadius.button,
     alignItems: 'center',
     justifyContent: 'center',
     marginVertical: Spacing.sm,
+    ...Shadows.sm,
+    minHeight: 44,
   },
   
-  buttonWarning: {
-    backgroundColor: Colors.warning,
-    paddingVertical: Spacing.md,
+  buttonOutline: {
+    backgroundColor: 'transparent',
+    paddingVertical: Spacing.buttonPadding,
     paddingHorizontal: Spacing.xl,
-    borderRadius: BorderRadius.md,
+    borderRadius: BorderRadius.button,
     alignItems: 'center',
     justifyContent: 'center',
     marginVertical: Spacing.sm,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    minHeight: 44,
   },
   
-  buttonError: {
-    backgroundColor: Colors.error,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.xl,
-    borderRadius: BorderRadius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: Spacing.sm,
-  },
-  
-  // Specialized Button Styles
-  startButton: {
+  buttonSmall: {
     backgroundColor: Colors.primary,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.xl,
-    borderRadius: BorderRadius.md,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.button,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: Spacing.sm,
+    marginVertical: Spacing.xs,
+    ...Shadows.sm,
+    minHeight: 32,
   },
   
-  continueButton: {
-    backgroundColor: Colors.warning,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.xl,
-    borderRadius: BorderRadius.md,
+  // Button Text Styles
+  buttonText: {
+    fontSize: Typography.md,
+    fontWeight: Typography.semibold,
+    color: Colors.textOnPrimary,
+  },
+  
+  buttonTextSmall: {
+    fontSize: Typography.sm,
+    fontWeight: Typography.semibold,
+    color: Colors.textOnPrimary,
+  },
+  
+  // Header Styles
+  header: {
+    paddingTop: Spacing.huge,
+    paddingBottom: Spacing.xl,
+    paddingHorizontal: Spacing.screenPadding,
+    backgroundColor: Colors.background,
+  },
+  
+  headerContent: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: Spacing.sm,
+    justifyContent: 'space-between',
   },
   
-  saveButton: {
-    backgroundColor: Colors.primary,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.xl,
-    borderRadius: BorderRadius.md,
+  headerText: {
+    flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: Spacing.sm,
   },
   
-  // Close Button Styles
-  closeButton: {
+  headerTitle: {
+    fontSize: Typography.xl,
+    fontWeight: Typography.bold,
+    color: Colors.textPrimary,
+    textAlign: 'center',
+  },
+  
+  headerSubtitle: {
+    fontSize: Typography.md,
+    fontWeight: Typography.normal,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginTop: Spacing.xs,
+  },
+  
+  headerButton: {
     width: 40,
     height: 40,
     borderRadius: BorderRadius.round,
-    backgroundColor: Colors.gray600,
+    backgroundColor: Colors.gray200,
     alignItems: 'center',
     justifyContent: 'center',
   },
   
-  closeButtonLarge: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.gray600,
-    alignItems: 'center',
-    justifyContent: 'center',
+  headerSpacer: {
+    width: 40,
+    height: 40,
+  },
+  
+  headerButtonText: {
+    fontSize: Typography.lg,
+    color: Colors.textPrimary,
   },
   
   headerCloseButton: {
@@ -246,23 +378,19 @@ export const CommonStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   
-  // Button Text Styles
-  buttonText: {
-    fontSize: Typography.md,
-    fontWeight: Typography.semibold,
-    color: Colors.textWhite,
-  },
-  
-  buttonTextLarge: {
-    fontSize: Typography.lg,
-    fontWeight: Typography.semibold,
-    color: Colors.textWhite,
+  closeButton: {
+    width: 32,
+    height: 32,
+    borderRadius: BorderRadius.round,
+    backgroundColor: Colors.error,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   
   closeButtonText: {
-    fontSize: Typography.lg,
-    fontWeight: Typography.bold,
+    fontSize: Typography.md,
     color: Colors.textWhite,
+    fontWeight: Typography.bold,
   },
   
   // Text Styles
@@ -282,89 +410,61 @@ export const CommonStyles = StyleSheet.create({
     marginBottom: Spacing.xxxl,
   },
   
-  sectionTitle: {
-    fontSize: Typography.xl,
+  // Card Text
+  cardTitle: {
+    fontSize: Typography.lg,
     fontWeight: Typography.semibold,
     color: Colors.textPrimary,
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.sm,
   },
   
-  cardTitle: {
-    fontSize: Typography.xl,
-    fontWeight: Typography.bold,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.md,
-  },
-  
-  priorityCardTitle: {
-    fontSize: Typography.lg,
-    fontWeight: Typography.bold,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.md,
-  },
-  
-  bodyText: {
-    fontSize: Typography.md,
-    fontWeight: Typography.normal,
-    color: Colors.textSecondary,
-    lineHeight: 24,
-  },
-  
-  smallText: {
-    fontSize: Typography.sm,
-    fontWeight: Typography.normal,
-    color: Colors.textMuted,
-  },
-  
-  // Header Styles
-  header: {
-    backgroundColor: Colors.backgroundSecondary,
-    paddingTop: 60, // Account for status bar
-    paddingBottom: Spacing.xl,
-    paddingHorizontal: Spacing.xl,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  
-  headerContent: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  
-  headerText: {
-    flex: 1,
-  },
-  
-  headerTitle: {
-    fontSize: Typography.xxl,
-    fontWeight: Typography.bold,
-    color: Colors.textPrimary,
-  },
-  
-  headerSubtitle: {
+  cardSubtitle: {
     fontSize: Typography.md,
     fontWeight: Typography.medium,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.xs,
+  },
+  
+  cardDetail: {
+    fontSize: Typography.sm,
+    color: Colors.textMuted,
+    marginBottom: Spacing.xs,
+  },
+  
+  cardValue: {
+    fontSize: Typography.xl,
+    fontWeight: Typography.bold,
     color: Colors.primary,
+  },
+  
+  // List Styles
+  listItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    backgroundColor: Colors.backgroundCard,
+    borderRadius: BorderRadius.card,
+    marginBottom: Spacing.sm,
+    ...Shadows.sm,
+  },
+  
+  listItemName: {
+    fontSize: Typography.md,
+    fontWeight: Typography.semibold,
+    color: Colors.textPrimary,
+  },
+  
+  listItemDetails: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
     marginTop: Spacing.xs,
   },
   
-  headerSpacer: {
-    width: 40, // Same as close button to center title
-  },
-  
-  // Loading Styles
-  loadingContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 40,
-    marginTop: 60,
-  },
-  
-  loadingText: {
-    fontSize: Typography.md,
-    color: Colors.textMuted,
-    marginTop: Spacing.md,
+  listItemPointsText: {
+    fontSize: Typography.lg,
+    fontWeight: Typography.bold,
+    color: Colors.primary,
   },
   
   // Filter Styles
@@ -376,105 +476,45 @@ export const CommonStyles = StyleSheet.create({
     fontSize: Typography.md,
     fontWeight: Typography.semibold,
     color: Colors.textPrimary,
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.sm,
   },
   
   filterScroll: {
     flexDirection: 'row',
   },
   
-  filterButton: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    marginRight: Spacing.md,
-    backgroundColor: Colors.backgroundSecondary,
-    borderRadius: BorderRadius.round,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  
-  filterButtonActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  
-  filterButtonText: {
-    fontSize: Typography.sm,
-    color: Colors.textMuted,
-    fontWeight: Typography.medium,
-  },
-  
-  filterButtonTextActive: {
-    color: Colors.textWhite,
-    fontWeight: Typography.semibold,
-  },
-  
-  // List Item Styles
-  listItem: {
+  // Button Row
+  buttonRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-    backgroundColor: Colors.background,
-    borderRadius: BorderRadius.md,
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    justifyContent: 'space-between',
   },
   
-  listItemRank: {
-    width: 50,
-    alignItems: 'center',
-  },
-  
-  listItemRankText: {
-    fontSize: Typography.lg,
-    fontWeight: Typography.bold,
-    color: Colors.primary,
-  },
-  
-  listItemInfo: {
-    flex: 1,
-    marginLeft: Spacing.md,
-  },
-  
-  listItemName: {
-    fontSize: Typography.md,
-    fontWeight: Typography.semibold,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.xs,
-  },
-  
-  listItemDetails: {
-    fontSize: Typography.sm,
-    color: Colors.textMuted,
-  },
-  
-  listItemPoints: {
-    alignItems: 'center',
-    minWidth: 60,
-  },
-  
-  listItemPointsText: {
-    fontSize: Typography.xl,
-    fontWeight: Typography.bold,
-    color: Colors.textPrimary,
-  },
-  
-  // Empty State Styles
-  emptyContainer: {
+  // Loading Styles
+  loadingContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 60,
+    padding: Spacing.huge,
+  },
+  
+  loadingText: {
+    fontSize: Typography.md,
+    color: Colors.textMuted,
+    marginTop: Spacing.md,
+  },
+  
+  // Empty State
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.huge,
   },
   
   emptyTitle: {
-    fontSize: Typography.xxl,
+    fontSize: Typography.xl,
     fontWeight: Typography.bold,
-    color: Colors.textMuted,
+    color: Colors.textPrimary,
+    textAlign: 'center',
     marginBottom: Spacing.md,
   },
   

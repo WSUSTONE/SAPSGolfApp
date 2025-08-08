@@ -273,15 +273,26 @@ export default function TeamsBrowserScreen({ navigation, route }) {
     <View style={CommonStyles.container}>
       <StatusBar style="dark" />
       
+      {/* Header */}
+      <View style={CommonStyles.header}>
+        <TouchableOpacity
+          style={CommonStyles.headerButton}
+          onPress={() => navigation.goBack()}
+        >
+          <Text style={CommonStyles.headerButtonText}>←</Text>
+        </TouchableOpacity>
+        <Text style={CommonStyles.headerTitle}>Browse Teams</Text>
+        <View style={CommonStyles.headerSpacer} />
+      </View>
+
       <ScrollView
         style={CommonStyles.scrollContainer}
         refreshControl={
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />
         }
       >
-        {/* Header */}
+        {/* Teams Count */}
         <View style={CommonStyles.section}>
-          <Text style={CommonStyles.title}>Browse Teams</Text>
           <Text style={CommonStyles.subtitle}>
             {allTeams.length} teams in this season
           </Text>
@@ -292,17 +303,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
           {allTeams.map(renderTeamRow)}
         </View>
 
-        {/* Back Button */}
-        <View style={CommonStyles.section}>
-          <TouchableOpacity
-            style={[CommonStyles.button, CommonStyles.buttonSecondary]}
-            onPress={() => navigation.goBack()}
-          >
-            <Text style={[CommonStyles.buttonText, CommonStyles.buttonTextSecondary]}>
-              ← Back to Team
-            </Text>
-          </TouchableOpacity>
-        </View>
+
 
         {/* Error Display */}
         {error && (

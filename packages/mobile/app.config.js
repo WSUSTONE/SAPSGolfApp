@@ -1,8 +1,27 @@
 import 'dotenv/config';
 
+const IS_TESTING = process.env.APP_VARIANT === 'testing';
+const IS_PRODUCTION = process.env.APP_VARIANT === 'production';
+
+const getAppName = () => {
+  if (IS_TESTING) return "SAPS Golf (Testing)";
+  if (IS_PRODUCTION) return "SAPS Golf";
+  return "SAPS Golf (Dev)";
+};
+
+const getBundleId = () => {
+  if (IS_TESTING) return "com.wsuston.sapsgolf.app.testing";
+  return "com.wsuston.sapsgolf.app";
+};
+
+const getPackageName = () => {
+  if (IS_TESTING) return "com.wsuston.sapsgolf.app.testing";
+  return "com.wsuston.sapsgolf.app";
+};
+
 export default {
   expo: {
-    name: "SAPS Golf",
+    name: getAppName(),
     slug: "saps-golf-app",
     version: "1.0.0",
     orientation: "default",
@@ -18,14 +37,14 @@ export default {
     ],
     ios: {
       supportsTablet: true,
-      bundleIdentifier: "com.sapsgolf.app"
+      bundleIdentifier: getBundleId()
     },
     android: {
       adaptiveIcon: {
         foregroundImage: "./assets/adaptive-icon.png",
         backgroundColor: "#34C759"
       },
-      package: "com.sapsgolf.app",
+      package: getPackageName(),
       permissions: [
         "CAMERA",
         "READ_EXTERNAL_STORAGE",
@@ -42,6 +61,7 @@ export default {
     extra: {
       supabaseUrl: process.env.SUPABASE_URL,
       supabaseKey: process.env.SUPABASE_ANON_KEY,
+      appVariant: process.env.APP_VARIANT || 'development',
       eas: {
         projectId: "saps-golf-expo"
       }

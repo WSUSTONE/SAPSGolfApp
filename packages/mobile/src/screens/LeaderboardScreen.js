@@ -9,6 +9,11 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import EnhancedCard from '../components/ui/EnhancedCard';
+import EnhancedButton from '../components/ui/EnhancedButton';
+import LoadingSpinner from '../components/ui/LoadingSpinner';
+import StatusBadge from '../components/ui/StatusBadge';
+import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 
 // Leaderboard Screen Component
 export default function LeaderboardScreen({ navigation }) {
@@ -75,10 +80,10 @@ export default function LeaderboardScreen({ navigation }) {
       {/* Header */}
       <View style={CommonStyles.header}>
         <TouchableOpacity 
-          style={CommonStyles.closeButton}
+          style={CommonStyles.headerButton}
           onPress={handleClose}
         >
-          <Text style={CommonStyles.closeButtonText}>✕</Text>
+          <Text style={CommonStyles.headerButtonText}>←</Text>
         </TouchableOpacity>
         <Text style={CommonStyles.headerTitle}>🏆 Leaderboard</Text>
         <View style={CommonStyles.headerSpacer} />
@@ -86,10 +91,10 @@ export default function LeaderboardScreen({ navigation }) {
 
       {/* Loading or Content */}
       {isLoadingLeaderboard ? (
-        <View style={CommonStyles.loadingContainer}>
-          <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={CommonStyles.loadingText}>Loading leaderboard...</Text>
-        </View>
+        <LoadingSpinner 
+          text="Loading leaderboard..."
+          color={Colors.primary}
+        />
       ) : (
         <ScrollView style={CommonStyles.scrollContent}>
           {filteredLeaderboard && filteredLeaderboard.length > 0 ? (
@@ -99,41 +104,58 @@ export default function LeaderboardScreen({ navigation }) {
                 <Text style={CommonStyles.filterLabel}>Filter by Position:</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={CommonStyles.filterScroll}>
                   {['All', '1', '2', '3', '4', '5', '6'].map((pos) => (
-                    <TouchableOpacity
+                    <EnhancedButton
                       key={pos}
-                      style={[
-                        CommonStyles.filterButton,
-                        selectedPosition === pos && CommonStyles.filterButtonActive
-                      ]}
+                      title={pos === 'All' ? 'All Players' : `Position ${pos}`}
+                      variant={selectedPosition === pos ? 'primary' : 'outline'}
+                      size="small"
                       onPress={() => setSelectedPosition(pos)}
-                    >
-                      <Text style={[
-                        CommonStyles.filterButtonText,
-                        selectedPosition === pos && CommonStyles.filterButtonTextActive
-                      ]}>
-                        {pos === 'All' ? 'All Players' : `Position ${pos}`}
-                      </Text>
-                    </TouchableOpacity>
+                      style={{ marginRight: Spacing.sm, minWidth: 80 }}
+                    />
                   ))}
                 </ScrollView>
               </View>
 
               {/* Leaderboard List */}
               {filteredLeaderboard.map((player, index) => (
-                <View key={player.player_id || index} style={CommonStyles.listItem}>
-                  <View style={CommonStyles.listItemRank}>
-                    <Text style={CommonStyles.listItemRankText}>#{player.rank || index + 1}</Text>
+                <EnhancedCard
+                  key={player.player_id || index}
+                  style={{ marginBottom: Spacing.sm }}
+                >
+                  <View style={[CommonStyles.row, CommonStyles.spaceBetween]}>
+                    <View style={[CommonStyles.row, { flex: 1 }]}>
+                      <View style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 20,
+                        backgroundColor: Colors.primary,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginRight: Spacing.md
+                      }}>
+                        <Text style={{
+                          color: Colors.white,
+                          fontSize: Typography.md,
+                          fontWeight: '600'
+                        }}>#{player.rank || index + 1}</Text>
+                      </View>
+                      
+                      <View style={{ flex: 1 }}>
+                        <Text style={CommonStyles.listItemName}>{player.player_name || 'Unknown Player'}</Text>
+                        <Text style={CommonStyles.listItemDetails}>
+                          Position: {player.team_position || 'N/A'}
+                        </Text>
+                      </View>
+                    </View>
+                    
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Text style={[CommonStyles.listItemPointsText, { fontSize: Typography.lg, fontWeight: '700' }]}>
+                        {player.total_points || 0}
+                      </Text>
+                      <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>points</Text>
+                    </View>
                   </View>
-                  <View style={CommonStyles.listItemInfo}>
-                    <Text style={CommonStyles.listItemName}>{player.player_name || 'Unknown Player'}</Text>
-                    <Text style={CommonStyles.listItemDetails}>
-                      Position: {player.team_position || 'N/A'} | Points: {player.total_points || 0}
-                    </Text>
-                  </View>
-                  <View style={CommonStyles.listItemPoints}>
-                    <Text style={CommonStyles.listItemPointsText}>{player.total_points || 0}</Text>
-                  </View>
-                </View>
+                </EnhancedCard>
               ))}
             </>
           ) : (
