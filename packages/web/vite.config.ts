@@ -79,7 +79,9 @@ export default defineConfig({
       '@mui/icons-material',
       'react-router-dom',
       '@react-native-async-storage/async-storage',
-      'react-native-url-polyfill'
+      'react-native-url-polyfill',
+      '@supabase/supabase-js',
+      '@saps-golf/shared'
     ],
     exclude: [
       'react-native',
@@ -113,6 +115,10 @@ export default defineConfig({
         }
         // Suppress Flow type warnings
         if (warning.message && warning.message.includes('typeof')) {
+          return;
+        }
+        // Suppress supabase import warnings during build
+        if (warning.message && warning.message.includes('@supabase/supabase-js')) {
           return;
         }
         warn(warning);
