@@ -24,13 +24,13 @@ const getBuildNumber = () => {
 };
 
 const getBundleId = () => {
-  if (IS_TESTING) return "com.wsustone.saptsgolf.app.testing";
-  return "com.wsustone.saptsgolf.app";
+  if (IS_TESTING) return "com.wsustone.sapsgolfapp.testing";
+  return "com.wsustone.sapsgolfapp";
 };
 
 const getPackageName = () => {
-  if (IS_TESTING) return "com.wsustone.saptsgolf.app.testing";
-  return "com.wsustone.saptsgolf.app";
+  if (IS_TESTING) return "com.wsustone.sapsgolfapp.testing";
+  return "com.wsustone.sapsgolfapp";
 };
 
 export default {
