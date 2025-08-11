@@ -2,7 +2,7 @@ name: EAS Build Automation
 
 on:
   push:
-    branches: [main, staging, develop]
+    branches: [main, master, staging, develop]
   workflow_dispatch:
     inputs:
       platform:
@@ -27,6 +27,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Use environment for potential future environment-scoped secrets
+    # (EXPO_TOKEN remains a repository secret)
+    environment: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && 'production' || github.ref == 'refs/heads/staging' && 'staging' || github.ref == 'refs/heads/develop' && 'development' || '' }}
     steps:
       - name: 🏗 Setup repo
         uses: actions/checkout@v3
@@ -41,17 +44,15 @@ jobs:
       - name: 🏗 Setup EAS
         uses: expo/expo-github-action@v8
         with:
-          expo-version: latest
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
-      - name: 📦 Install dependencies
+      - name: Install dependencies
         run: |
           cd packages/mobile
           npm ci
 
-      # Develop branch - preview builds
-      - name: 🚀 Build Development (develop)
+      - name: Build Development (develop)
         if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
         run: |
           cd packages/mobile
@@ -59,38 +60,47 @@ jobs:
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
-      # Staging branch - testing builds + TestFlight
-      - name: 🧪 Build Staging (staging)
+      - name: Build Staging (staging)
         if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
         run: |
           cd packages/mobile
-          # Start staging build and capture build ID
           eas build --platform ios --profile staging --non-interactive --json > build.json
           echo '--- build.json ---'
           cat build.json || true
           node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('build.json','utf8'));if(!d?.id){console.error('No build id');process.exit(1)};console.log('BUILD_ID='+d.id)" >> $GITHUB_ENV
-          # Wait for completion
           eas build:wait --non-interactive --build-id $BUILD_ID
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
-      - name: 📱 Submit to TestFlight (staging)
+      - name: Submit to TestFlight (staging)
         if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
         run: |
           cd packages/mobile
-          # Submit the specific build ID captured earlier
           if [ -z "$BUILD_ID" ]; then echo "BUILD_ID not set"; exit 1; fi
           eas submit -p ios --non-interactive --id $BUILD_ID
         continue-on-error: true
 
-      # Main branch - production builds (manual submission)
-      - name: 🚀 Build Production (main)
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+      - name: Build iOS Production (main/master)
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push'
         run: |
           cd packages/mobile
           eas build --platform ios --profile production --non-interactive --no-wait
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+
+      - name: Resolve build ID (main/master)
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push'
+        run: |
+          cd packages/mobile
+          eas build:list --status finished --platform ios --limit 1 --json --non-interactive > build.json
+          node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('build.json','utf8'));if(!Array.isArray(d)||!d[0]?.id){process.exit(1)};console.log('BUILD_ID='+d[0].id)" >> $GITHUB_ENV
+
+      - name: Submit to TestFlight (main/master)
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push'
+        run: |
+          cd packages/mobile
+          eas submit --platform ios --id $BUILD_ID --non-interactive
+        continue-on-error: true
 
       # Manual workflow dispatch
       - name: 🔧 Manual Build
@@ -135,3 +145,87 @@ jobs:
               repo: context.repo.repo,
               body: '🚀 EAS build triggered! Check the [EAS dashboard](https://expo.dev/accounts/wsustone/projects/saps-golf-app/builds) for progress.'
             })
+
+  web-build-develop:
+    if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: development
+    steps:
+      - name: 🏗 Setup repo
+        uses: actions/checkout@v3
+
+      - name: 🏗 Setup Node
+        uses: actions/setup-node@v3
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: packages/web/package-lock.json
+
+      - name: 📦 Install deps (web)
+        run: |
+          cd packages/web
+          npm ci
+
+      - name: 🏗 Build (web)
+        run: |
+          cd packages/web
+          npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+
+  web-build-staging:
+    if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: 🏗 Setup repo
+        uses: actions/checkout@v3
+
+      - name: 🏗 Setup Node
+        uses: actions/setup-node@v3
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: packages/web/package-lock.json
+
+      - name: 📦 Install deps (web)
+        run: |
+          cd packages/web
+          npm ci
+
+      - name: 🏗 Build (web)
+        run: |
+          cd packages/web
+          npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+
+  web-build-production:
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: 🏗 Setup repo
+        uses: actions/checkout@v3
+
+      - name: 🏗 Setup Node
+        uses: actions/setup-node@v3
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: packages/web/package-lock.json
+
+      - name: 📦 Install deps (web)
+        run: |
+          cd packages/web
+          npm ci
+
+      - name: 🏗 Build (web)
+        run: |
+          cd packages/web
+          npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
