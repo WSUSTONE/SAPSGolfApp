@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -32,16 +32,64 @@ export default function DashboardScreen({ navigation }) {
       return null;
     }
 
+    const [contact, setContact] = useState({ email: match.opponent_email || null, phone: match.opponent_phone || null });
+    const [loadingContact, setLoadingContact] = useState(false);
+
+    useEffect(() => {
+      let isMounted = true;
+      const loadContact = async () => {
+        try {
+          // If we already have both, skip fetch
+          if ((match.opponent_email || match.opponent_phone)) return;
+          if (!match.opponent_id) return;
+          setLoadingContact(true);
+          console.log('Loading opponent contact for:', match.opponent_name);
+          const { serviceFactory } = await import('../config/supabase');
+          const playerService = serviceFactory.getPlayerService();
+          if (!playerService) return;
+          const { data, error } = await playerService.getPlayerByUserId(match.opponent_id);
+          if (error) {
+            console.log('Opponent contact fetch error:', error);
+            return;
+          }
+          if (isMounted && data) {
+            setContact({ email: data.email || null, phone: data.phone || null });
+          }
+        } catch (e) {
+          console.log('Failed to load opponent contact:', e);
+        } finally {
+          if (isMounted) setLoadingContact(false);
+        }
+      };
+      loadContact();
+      return () => { isMounted = false; };
+    }, [match.opponent_id]);
+
     return (
       <View style={{ marginTop: Spacing.sm, marginBottom: Spacing.sm }}>
         <Text style={[CommonStyles.cardDetail, { fontWeight: '600', marginBottom: Spacing.xs }]}>
           🏌️ Opponent: {match.opponent_name}
-          {match.opponent_handicap && ` (Index: ${match.opponent_handicap})`}
+          {match.opponent_handicap && ` (HCP: ${match.opponent_handicap})`}
         </Text>
-        
-        <Text style={[CommonStyles.cardDetail, { fontStyle: 'italic', fontSize: Typography.xs }]}>
-          Contact info available on Teams page
-        </Text>
+
+        {/* Opponent contact info if available */}
+        {contact.email ? (
+          <Text
+            style={[CommonStyles.cardDetail, { color: Colors.link, textDecorationLine: 'underline' }]}
+            onPress={() => Linking.openURL(`mailto:${contact.email}`)}
+          >
+            📧 {contact.email}
+          </Text>
+        ) : null}
+
+        {contact.phone ? (
+          <Text
+            style={[CommonStyles.cardDetail, { color: Colors.link, textDecorationLine: 'underline', marginTop: Spacing.xs }]}
+            onPress={() => Linking.openURL(`tel:${contact.phone}`)}
+          >
+            📞 {contact.phone}
+          </Text>
+        ) : null}
       </View>
     );
   };
@@ -184,10 +232,7 @@ export default function DashboardScreen({ navigation }) {
                 </View>
                 
                 <Text style={CommonStyles.cardDetail}>📍 {match.course_name || 'TBD'}</Text>
-                <Text style={CommonStyles.cardDetail}>
-                  📅 {match.match_date ? new Date(match.match_date).toLocaleDateString() : 'Date TBD'}
-                  {match.tee_time && ` | ⏰ ${match.tee_time}`}
-                </Text>
+                <Text style={CommonStyles.cardDetail}>⏰ {match.tee_time || 'Tee time TBD'}</Text>
                 
                 {/* Opponent Information */}
                 <OpponentInfo match={match} />
@@ -221,7 +266,6 @@ export default function DashboardScreen({ navigation }) {
             priority={true}
           >
             <Text style={CommonStyles.cardDetail}>No upcoming matches scheduled</Text>
-            <Text style={CommonStyles.cardDetail}>🏌️ Check back later for new tournaments!</Text>
           </EnhancedCard>
         )}
         
@@ -274,7 +318,6 @@ export default function DashboardScreen({ navigation }) {
             priority={true}
           >
             <Text style={CommonStyles.cardDetail}>No completed matches yet</Text>
-            <Text style={CommonStyles.cardDetail}>🏌️ Play your first match to see results!</Text>
           </EnhancedCard>
         )}
         
