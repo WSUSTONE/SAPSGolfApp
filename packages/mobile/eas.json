@@ -15,6 +15,19 @@
         "gradleCommand": ":app:assembleDebug"
       }
     },
+    "staging": {
+      "extends": "preview",
+      "env": {
+        "APP_VARIANT": "staging"
+      },
+      "ios": {
+        "resourceClass": "m-medium"
+      },
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleDebug"
+      }
+    },
     "preview": {
       "distribution": "internal",
       "env": {
@@ -55,9 +68,20 @@
     }
   },
   "submit": {
+    "staging": {
+      "ios": {
+        "appleId": "justonmorgan@gmail.com",
+        "ascAppId": "6747824510",
+        "appleTeamId": "P2QG4DQU2L"
+      },
+      "android": {
+        "serviceAccountKeyPath": "./google-service-account.json",
+        "track": "internal"
+      }
+    },
     "testing": {
       "ios": {
-        "appleId": "juston@wsuston.com",
+        "appleId": "justonmorgan@gmail.com",
         "ascAppId": "6747824510",
         "appleTeamId": "P2QG4DQU2L"
       },
@@ -68,7 +92,7 @@
     },
     "production": {
       "ios": {
-        "appleId": "juston@wsuston.com",
+        "appleId": "justonmorgan@gmail.com",
         "ascAppId": "6747824510",
         "appleTeamId": "P2QG4DQU2L"
       },

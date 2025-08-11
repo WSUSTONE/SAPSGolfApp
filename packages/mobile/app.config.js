@@ -36,7 +36,7 @@ const getPackageName = () => {
 export default {
   expo: {
     name: getAppName(),
-    slug: "saps-golf-app",
+    slug: "sapsgolfapp",
     version: getVersion(),
     orientation: "default",
     icon: "./assets/icon.png",
