@@ -58,7 +58,7 @@ jobs:
         if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
         run: |
           cd packages/mobile
-          eas build --platform ios --profile preview --non-interactive --wait
+          eas build --platform ios --profile preview --non-interactive --no-wait
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
@@ -67,7 +67,7 @@ jobs:
         if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
         run: |
           cd packages/mobile
-          eas build --platform ios --profile testing --non-interactive --wait
+          eas build --platform ios --profile testing --non-interactive --no-wait
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
@@ -90,7 +90,7 @@ jobs:
         if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push'
         run: |
           cd packages/mobile
-          eas build --platform ios --profile production --non-interactive --wait
+          eas build --platform ios --profile production --non-interactive --no-wait
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
@@ -113,9 +113,32 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: |
           cd packages/mobile
-          eas build --platform ${{ github.event.inputs.platform }} --profile ${{ github.event.inputs.profile }} --non-interactive --no-wait
+          # Temporarily force iOS-only builds to avoid Android signing until creds are ready
+          eas build --platform ios --profile ${{ github.event.inputs.profile }} --non-interactive --no-wait
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+
+      # Resolve latest finished iOS build ID (safe, optional)
+      - name: 🔎 Resolve latest iOS Build ID
+        if: |
+          github.ref == 'refs/heads/staging' ||
+          github.ref == 'refs/heads/main' ||
+          github.event_name == 'workflow_dispatch'
+        run: |
+          cd packages/mobile
+          npx eas-cli@latest build:list \
+            --platform ios \
+            --status finished \
+            --limit 1 \
+            --json \
+            --non-interactive > build.json
+
+          echo '--- build.json ---'
+          cat build.json || true
+
+          node -e "const fs=require('fs');try{const d=JSON.parse(fs.readFileSync('build.json','utf8'));if(Array.isArray(d)&&d.length&&d[0]?.id){console.log('BUILD_ID='+d[0].id)}else{console.log('No finished iOS builds found')}}catch(e){console.error('parse error',e?.message);process.exit(0)}" >> $GITHUB_ENV
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
       - name: 📝 Comment PR
         if: github.event_name == 'pull_request'

@@ -8,7 +8,11 @@ import {
   ActivityIndicator,
   Dimensions,
 } from 'react-native';
+import { Platform, ToastAndroid } from 'react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import { Vibration } from 'react-native';
+import * as Network from 'expo-network';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { VerticalHoleView } from '../components/golf/VerticalHoleView';
 import { HorizontalScorecardView } from '../components/golf/HorizontalScorecardView';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
@@ -25,6 +29,24 @@ const ScoringScreen = ({ match, onClose }) => {
   const [isLandscape, setIsLandscape] = useState(false);
   const [currentOrientation, setCurrentOrientation] = useState('portrait');
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
+  // Debounce state
+  const saveTimerRef = React.useRef(null);
+  const lastSaveArgsRef = React.useRef(null);
+  // Offline queue state
+  const [isOnline, setIsOnline] = useState(true);
+  const queueRef = React.useRef([]); // in-memory queue
+  const queueKey = React.useRef(null);
+  const connectivityIntervalRef = React.useRef(null);
+  // UI indicator state
+  const [queuedKeys, setQueuedKeys] = useState([]); // ["hole-player"]
+  const [savedKeys, setSavedKeys] = useState([]);   // transient ["hole-player"]
+  const savedTimeoutsRef = React.useRef(new Map());
+
+  const keyFor = (holeNumber, playerId) => `${holeNumber}-${playerId}`;
+  const updateQueuedKeysState = () => {
+    const unique = Array.from(new Set(queueRef.current.map(q => keyFor(q.holeNumber, q.playerId))));
+    setQueuedKeys(unique);
+  };
 
   // Orientation detection using Dimensions with proper change detection
   useEffect(() => {
@@ -73,6 +95,95 @@ const ScoringScreen = ({ match, onClose }) => {
     loadMatchData();
   }, [match]);
 
+  // Initialize queue key for this match and load any persisted queue
+  useEffect(() => {
+    queueKey.current = `scoreQueue:${match?.id || 'unknown'}`;
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(queueKey.current);
+        queueRef.current = raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        console.log('Queue load failed (fallback to memory only):', e?.message);
+        queueRef.current = queueRef.current || [];
+      }
+      updateQueuedKeysState();
+    })();
+  }, [match?.id]);
+
+  // Connectivity polling and auto-flush
+  useEffect(() => {
+    let mounted = true;
+    const startPolling = async () => {
+      const poll = async () => {
+        try {
+          const state = await Network.getNetworkStateAsync();
+          const online = !!(state?.isConnected && state?.isInternetReachable !== false);
+          if (mounted) setIsOnline(online);
+          if (online && queueRef.current.length > 0) {
+            await flushQueue();
+          }
+        } catch {}
+      };
+      // immediate check and then interval
+      poll();
+      connectivityIntervalRef.current = setInterval(poll, 5000);
+    };
+    startPolling();
+    return () => {
+      mounted = false;
+      if (connectivityIntervalRef.current) clearInterval(connectivityIntervalRef.current);
+    };
+  }, []);
+
+  const persistQueue = async () => {
+    try {
+      await AsyncStorage.setItem(queueKey.current, JSON.stringify(queueRef.current));
+    } catch {}
+  };
+
+  const enqueueSave = async (entry) => {
+    queueRef.current.push({ ...entry, ts: Date.now() });
+    await persistQueue();
+    updateQueuedKeysState();
+  };
+
+  const flushQueue = async () => {
+    if (!queueRef.current.length) return;
+    try {
+      const { supabase } = await import('../config/supabase');
+      const pending = [...queueRef.current];
+      const remaining = [];
+      for (const item of pending) {
+        try {
+          const { p_hole_number, p_score, p_is_player } = {
+            p_hole_number: item.holeNumber,
+            p_score: item.strokes,
+            p_is_player: item.isPlayer,
+          };
+          const { error } = await supabase.rpc('update_player_score', {
+            p_player_match_id: match.id,
+            p_hole_number,
+            p_score,
+            p_is_player,
+          });
+          if (error) throw error;
+        } catch (e) {
+          // keep in queue if still failing
+          remaining.push(item);
+        }
+      }
+      queueRef.current = remaining;
+      await persistQueue();
+      updateQueuedKeysState();
+      if (remaining.length === 0 && Platform.OS === 'android') {
+        ToastAndroid.show('Queued scores synced', ToastAndroid.SHORT);
+      }
+    } catch (e) {
+      // leave queue as-is
+      console.log('Flush queue error:', e?.message);
+    }
+  };
+
   const loadMatchData = async () => {
     try {
       setIsLoading(true);
@@ -111,12 +222,27 @@ const ScoringScreen = ({ match, onClose }) => {
       
       console.log(`Filtered to ${match.nine_played} 9 holes:`, filteredHoles?.length);
       
+      // Helper to resolve yardage across possible field names
+      const resolveDistanceYards = (h) => {
+        const prefer = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+        const d = prefer(h.distance)
+          ?? prefer(h.yards)
+          ?? prefer(h.yardage)
+          ?? prefer(h.tee_distance)
+          ?? prefer(h.tee_yards)
+          ?? null;
+        if (d !== null) return d;
+        const meters = prefer(h.meters) ?? prefer(h.meterage) ?? null;
+        if (meters !== null) return Math.round(meters * 1.09361);
+        return 0;
+      };
+
       // Format holes data for the scorecard components
       const holes = filteredHoles.map(hole => ({
         number: hole.hole_number,
         par: hole.par,
         strokeIndex: hole.stroke_index || hole.handicap || 1,
-        distance: hole.distance || 0
+        distance: resolveDistanceYards(hole)
       }));
       
       // Set up players from match data
@@ -235,34 +361,54 @@ const ScoringScreen = ({ match, onClose }) => {
         return newScores;
       });
 
-      // Save to database
-      const { supabase } = await import('../config/supabase');
-      
-      // Find opponent ID for this player
-      const currentPlayer = players.find(p => p.id === playerId);
-      const opponent = players.find(p => p.id !== playerId);
-      
-      if (!currentPlayer || !opponent) {
-        console.warn('Could not find player or opponent for score saving');
-        return;
-      }
+      // Debounced save scheduling (auto-save). If offline or save fails, enqueue.
+      lastSaveArgsRef.current = { holeNumber, playerId, strokes };
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(async () => {
+        try {
+          const { holeNumber, playerId, strokes } = lastSaveArgsRef.current || {};
+          if (!holeNumber || !playerId) return;
 
-      // Use the update_player_score RPC function (correct function that exists in database)
-      const isPlayer = playerId === players[0]?.id; // Determine if this is the main player or opponent
-      const { data, error } = await supabase.rpc('update_player_score', {
-        p_player_match_id: match.id, // Use match.id as the player_match_id
-        p_hole_number: holeNumber,
-        p_score: strokes,
-        p_is_player: isPlayer
-      });
+          const { supabase } = await import('../config/supabase');
+          const isPlayer = playerId === players[0]?.id;
+          if (!isOnline) {
+            await enqueueSave({ holeNumber, playerId, strokes, isPlayer });
+            if (Platform.OS === 'android') { ToastAndroid.show('Queued (offline)', ToastAndroid.SHORT); }
+            return;
+          }
+          const { data, error } = await supabase.rpc('update_player_score', { p_player_match_id: match.id, p_hole_number: holeNumber, p_score: strokes, p_is_player: isPlayer });
 
-      if (error) {
-        console.error('Error saving score to database:', error);
-        // Could show a toast or indicator that the score wasn't saved
-      } else {
-        console.log('Score saved successfully:', data);
-      }
-      
+          if (error) {
+            console.error('Error saving score to database:', error);
+            // Enqueue on failure
+            await enqueueSave({ holeNumber, playerId, strokes, isPlayer });
+            if (Platform.OS === 'android') { ToastAndroid.show('Queued (will retry)', ToastAndroid.SHORT); }
+          } else {
+            console.log('Score saved successfully:', data);
+            // Haptic-like feedback (fallback)
+            try { Vibration.vibrate(10); } catch {}
+            if (Platform.OS === 'android') {
+              ToastAndroid.show('Score saved', ToastAndroid.SHORT);
+            }
+            // Mark as saved (transient)
+            const k = keyFor(holeNumber, playerId);
+            setSavedKeys(prev => (prev.includes(k) ? prev : [...prev, k]));
+            // clear after 2s
+            if (savedTimeoutsRef.current.has(k)) { clearTimeout(savedTimeoutsRef.current.get(k)); }
+            const to = setTimeout(() => {
+              setSavedKeys(prev => prev.filter(x => x !== k));
+              savedTimeoutsRef.current.delete(k);
+            }, 2000);
+            savedTimeoutsRef.current.set(k, to);
+          }
+        } catch (e) {
+          console.error('Debounced save error:', e);
+          // Best-effort enqueue in unexpected errors
+          const { holeNumber, playerId, strokes } = lastSaveArgsRef.current || {};
+          const isPlayer = playerId === players[0]?.id;
+          await enqueueSave({ holeNumber, playerId, strokes, isPlayer });
+        }
+      }, 400);
     } catch (error) {
       console.error('Error in handleScoreChange:', error);
     }
@@ -297,6 +443,8 @@ const ScoringScreen = ({ match, onClose }) => {
           }
         ]
       );
+      try { Vibration.vibrate(20); } catch {}
+      if (Platform.OS === 'android') { ToastAndroid.show('Scores saved', ToastAndroid.SHORT); }
       
     } catch (error) {
       console.error('Error saving scores:', error);
@@ -307,20 +455,30 @@ const ScoringScreen = ({ match, onClose }) => {
   };
 
   const handleFinishRound = () => {
+    const hasPending = (queueRef.current?.length || 0) > 0;
     Alert.alert(
       'Finish Round',
-      'Are you sure you want to finish this round? All scores will be saved and the match will be marked as completed.',
+      hasPending
+        ? 'You have queued scores that haven\'t synced yet. Finish anyway? They will sync when you\'re back online.'
+        : 'Are you sure you want to finish this round? All scores will be saved and the match will be marked as completed.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Finish',
           onPress: async () => {
-            await handleSaveAndExit();
+            if (!hasPending) {
+              await handleSaveAndExit();
+            } else {
+              // Try a final flush before exiting
+              await flushQueue();
+              await handleSaveAndExit();
+            }
             // TODO: Update match status to 'completed'
           }
         }
       ]
     );
+    try { Vibration.vibrate(15); } catch {}
   };
 
   if (isLoading) {
@@ -350,10 +508,13 @@ const ScoringScreen = ({ match, onClose }) => {
           onClose={onClose}
           onSave={handleSaveAndExit}
           isSaving={isSaving}
+          queuedKeys={queuedKeys}
+          savedKeys={savedKeys}
         />
       ) : (
         <VerticalHoleView
           currentHole={currentHole}
+          holes={holes}
           players={players}
           scores={scores}
           onScoreChange={handleScoreChange}
@@ -362,6 +523,7 @@ const ScoringScreen = ({ match, onClose }) => {
           onClose={onClose}
           onSave={handleSaveAndExit}
           isSaving={isSaving}
+          match={match}
         />
       )}
 

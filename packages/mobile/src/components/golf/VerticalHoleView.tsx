@@ -11,6 +11,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Typography, Spacing } from '../../styles/theme';
 import { createTextStyle } from '../../styles/styleUtils';
+import ScorePad from './ScorePad';
+import { CommonStyles } from '../../styles/CommonStyles';
 
 interface Player {
   id: string;
@@ -33,6 +35,7 @@ interface Score {
 
 interface VerticalHoleViewProps {
   currentHole: Hole;
+  holes?: Hole[];
   players: Player[];
   scores: Score[];
   onScoreChange?: (holeNumber: number, playerId: string, strokes: number) => void;
@@ -41,10 +44,13 @@ interface VerticalHoleViewProps {
   onClose?: () => void;
   onSave?: () => void;
   isSaving?: boolean;
+  match?: any;
+  showQuickEntry?: boolean;
 }
 
 export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   currentHole,
+  holes = [],
   players,
   scores,
   onScoreChange,
@@ -53,44 +59,58 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   onClose,
   onSave,
   isSaving,
+  match,
+  showQuickEntry = false,
 }) => {
   const screenHeight = Dimensions.get('window').height;
   const insets = useSafeAreaInsets();
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(players?.[0]?.id || null);
+  const [scorePadVisible, setScorePadVisible] = useState(false);
+  const [pendingPlayerId, setPendingPlayerId] = useState<string | null>(null);
   
-  // Calculate stroke allocation using handicap differential (SAPS system)
-  const calculateStrokeAllocation = () => {
-    if (players.length !== 2) return new Map<string, number>();
-    
-    const player1 = players[0];
-    const player2 = players[1];
-    const handicapDiff = Math.abs(player1.handicap - player2.handicap);
-    const higherHandicapPlayer = player1.handicap > player2.handicap ? player1 : player2;
-    
-    const strokeAllocation = new Map<string, number>();
-    
-    // Only the higher handicap player gets strokes based on differential
-    if (handicapDiff > 0) {
-      // Create array of holes sorted by stroke index (hardest first)
-      const strokeIndexes = Array.from({ length: 9 }, (_, i) => i + 1)
-        .map(holeNum => ({ holeNum, strokeIndex: currentHole.strokeIndex })) // Simplified for current hole
-        .sort((a, b) => a.strokeIndex - b.strokeIndex);
-      
-      // Give strokes to hardest holes first, up to handicap differential
-      const currentHoleGetsStroke = currentHole.strokeIndex <= handicapDiff;
-      
-      if (currentHoleGetsStroke) {
-        strokeAllocation.set(higherHandicapPlayer.id, 1);
+  // Unified stroke allocation (same logic as HorizontalScorecardView)
+  const getStrokeCountsPerHole = (
+    playerHandicap: number,
+    opponentHandicap: number,
+    strokeIndexes: number[]
+  ): Map<number, number> => {
+    const strokeCounts = new Map<number, number>();
+    const handicapDiff = Math.abs(playerHandicap - opponentHandicap);
+    const playerGetsStrokes = playerHandicap > opponentHandicap;
+    if (handicapDiff === 0) return strokeCounts;
+    const sortedHoles = strokeIndexes
+      .map((si, index) => ({ holeNumber: index + 1, strokeIndex: si }))
+      .sort((a, b) => a.strokeIndex - b.strokeIndex);
+    for (let i = 0; i < Math.min(handicapDiff, 9); i++) {
+      const hole = sortedHoles[i];
+      if (playerGetsStrokes) {
+        strokeCounts.set(hole.holeNumber, 1);
       }
     }
-    
-    return strokeAllocation;
+    return strokeCounts;
   };
-  
-  const strokeAllocation = calculateStrokeAllocation();
+
+  const player1 = players[0];
+  const player2 = players[1];
+  const strokeIndexes = holes && holes.length > 0 ? holes.map(h => h.strokeIndex) : [currentHole.strokeIndex];
+  // Compute strokes: award to the higher-handicap player regardless of order
+  const p1hcp = player1?.handicap || 0;
+  const p2hcp = player2?.handicap || 0;
+  const higherId = p1hcp > p2hcp ? (player1?.id || '') : (p2hcp > p1hcp ? (player2?.id || '') : '');
+  const strokeCounts = getStrokeCountsPerHole(
+    p1hcp >= p2hcp ? p1hcp : p2hcp,
+    p1hcp >= p2hcp ? p2hcp : p1hcp,
+    strokeIndexes
+  );
   
   const getScore = (playerId: string): number | null => {
     const score = scores.find(s => s.holeNumber === currentHole.number && s.playerId === playerId);
     return score ? score.strokes : null;
+  };
+
+  const calculateNetScore = (grossScore: number, strokeCount: number): number => {
+    if (!grossScore || grossScore <= 0) return 0;
+    return Math.max(1, grossScore - strokeCount);
   };
 
   const getScoreColor = (strokes: number, par: number) => {
@@ -112,25 +132,18 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   };
 
   const handleScorePress = (playerId: string) => {
-    const currentScore = getScore(playerId);
-    Alert.prompt(
-      'Enter Score',
-      `Enter strokes for ${players.find(p => p.id === playerId)?.name}`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Save',
-          onPress: (value) => {
-            const strokes = parseInt(value || '0');
-            if (strokes > 0 && strokes <= 15) {
-              onScoreChange?.(currentHole.number, playerId, strokes);
-            }
-          }
-        }
-      ],
-      'plain-text',
-      currentScore?.toString() || ''
-    );
+    setSelectedPlayerId(playerId);
+    setPendingPlayerId(playerId);
+    setScorePadVisible(true);
+  };
+
+  const confirmScore = (strokes: number) => {
+    const pid = pendingPlayerId || selectedPlayerId || players?.[0]?.id;
+    if (pid) {
+      onScoreChange?.(currentHole.number, pid, strokes);
+    }
+    setScorePadVisible(false);
+    setPendingPlayerId(null);
   };
 
   return (
@@ -162,6 +175,24 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         </View>
       </View>
 
+      {/* Match context header (standardized) */}
+      {match && (
+        <View style={{ paddingHorizontal: Spacing.md, paddingVertical: 8, backgroundColor: Colors.cardBackground, borderBottomColor: Colors.borderLight, borderBottomWidth: 1 }}>
+          <View style={CommonStyles.infoRow}>
+            <Text style={CommonStyles.infoText} numberOfLines={1} ellipsizeMode="tail">
+              📍{(match.nine_played === 'back' ? 'Back 9' : 'Front 9')} {match.course_name || match.course || 'Course'}
+            </Text>
+          </View>
+          <View style={CommonStyles.infoRow}>
+            <Text style={CommonStyles.infoText}>
+              📅 {match.tee_time ? new Date(match.tee_time).toLocaleDateString() : (match.match_date ? new Date(match.match_date).toLocaleDateString() : 'Unknown date')}
+              {' '}at{' '}
+              {match.tee_time ? new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : (match.match_time ? match.match_time : '')}
+            </Text>
+          </View>
+        </View>
+      )}
+
       {/* Navigation */}
       <View style={styles.navigation}>
         <TouchableOpacity 
@@ -189,12 +220,19 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
       <View style={styles.playersContainer}>
         {players.map(player => {
           const score = getScore(player.id);
-          const getsStroke = strokeAllocation.get(player.id) > 0;
+          const strokeCount = higherId && player.id === higherId
+            ? (strokeCounts.get(currentHole.number) || 0)
+            : 0;
+          const net = score ? calculateNetScore(score, strokeCount) : null;
+          const getsStroke = strokeCount > 0;
           
           return (
             <TouchableOpacity
               key={player.id}
-              style={styles.playerCard}
+              style={[
+                styles.playerCard,
+                selectedPlayerId === player.id && { borderWidth: 2, borderColor: Colors.primary }
+              ]}
               onPress={() => handleScorePress(player.id)}
             >
               <View style={styles.playerInfo}>
@@ -214,7 +252,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
                       styles.scoreDisplay,
                       { color: getScoreColor(score, currentHole.par) }
                     ]}>
-                      {score}
+                      {net !== null && net < score ? `${score}/${net}` : `${score}`}
                     </Text>
                     <Text style={[
                       styles.scoreDiff,
@@ -234,32 +272,44 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         })}
       </View>
 
-      {/* Quick Score Buttons */}
-      <View style={styles.quickScoreContainer}>
-        <Text style={styles.quickScoreTitle}>Quick Entry</Text>
-        <View style={styles.quickScoreButtons}>
-          {[currentHole.par - 2, currentHole.par - 1, currentHole.par, currentHole.par + 1, currentHole.par + 2].map(strokes => (
-            <TouchableOpacity
-              key={strokes}
-              style={[
-                styles.quickScoreButton,
-                strokes === currentHole.par && styles.quickScoreButtonPar
-              ]}
-              onPress={() => {
-                // For demo, just alert - in real app would set score for current player
-                Alert.alert('Quick Score', `Would set score to ${strokes} for current player`);
-              }}
-            >
-              <Text style={[
-                styles.quickScoreButtonText,
-                strokes === currentHole.par && styles.quickScoreButtonTextPar
-              ]}>
-                {strokes}
-              </Text>
-            </TouchableOpacity>
-          ))}
+      {/* Quick Score Buttons (optional) */}
+      {showQuickEntry && (
+        <View style={styles.quickScoreContainer}>
+          <Text style={styles.quickScoreTitle}>Quick Entry</Text>
+          <View style={styles.quickScoreButtons}>
+            {[currentHole.par - 2, currentHole.par - 1, currentHole.par, currentHole.par + 1, currentHole.par + 2].map(strokes => (
+              <TouchableOpacity
+                key={strokes}
+                style={[
+                  styles.quickScoreButton,
+                  strokes === currentHole.par && styles.quickScoreButtonPar
+                ]}
+                onPress={() => {
+                  const pid = selectedPlayerId || players?.[0]?.id;
+                  if (pid) {
+                    onScoreChange?.(currentHole.number, pid, strokes);
+                  }
+                }}
+              >
+                <Text style={[
+                  styles.quickScoreButtonText,
+                  strokes === currentHole.par && styles.quickScoreButtonTextPar
+                ]}>
+                  {strokes}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
-      </View>
+      )}
+
+      {/* ScorePad Modal */}
+      <ScorePad
+        visible={scorePadVisible}
+        initialValue={selectedPlayerId ? getScore(selectedPlayerId) : null}
+        onConfirm={confirmScore}
+        onCancel={() => { setScorePadVisible(false); setPendingPlayerId(null); }}
+      />
     </View>
   );
 };
