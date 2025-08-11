@@ -19,21 +19,21 @@ main (production)           # 🚀 App Store releases
 - **Protection**: Requires 1 PR review, no direct pushes
 - **EAS Profile**: `production`
 - **App Name**: "SAPS Golf"
-- **Bundle ID**: `com.wsustone.saptsgolf.app`
+- **Bundle ID**: `com.wsustone.sapsgolf.app`
 - **Automation**: Builds production version (manual App Store submission)
 
 ### 🧪 `staging` Branch (Pre-Production)
 - **Purpose**: Final testing before production release
 - **EAS Profile**: `testing`
 - **App Name**: "SAPS Golf (Testing)"
-- **Bundle ID**: `com.wsustone.saptsgolf.app.testing`
+- **Bundle ID**: `com.wsustone.sapsgolf.app.testing`
 - **Automation**: Auto-builds and submits to TestFlight
 
 ### 🔧 `develop` Branch (Integration)
 - **Purpose**: Integration of completed features
 - **EAS Profile**: `preview`
 - **App Name**: "SAPS Golf (Preview)"
-- **Bundle ID**: `com.wsustone.saptsgolf.app` (internal distribution)
+- **Bundle ID**: `com.wsustone.sapsgolf.app` (internal distribution)
 - **Automation**: Auto-builds preview versions for internal testing
 
 ### ⚡ `feature/*` Branches

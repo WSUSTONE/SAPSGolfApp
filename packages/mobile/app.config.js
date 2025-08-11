@@ -19,18 +19,18 @@ const getVersion = () => {
 };
 
 const getBuildNumber = () => {
-  // Use environment variable or default to 1
-  return process.env.BUILD_NUMBER || "1";
+  // Use environment variable or default to 2 (incremented for TestFlight)
+  return process.env.BUILD_NUMBER || "2";
 };
 
 const getBundleId = () => {
-  if (IS_TESTING) return "com.wsustone.saptsgolf.app.testing";
-  return "com.wsustone.saptsgolf.app";
+  if (IS_TESTING) return "com.wsustone.sapsgolfapp.testing";
+  return "com.wsustone.sapsgolfapp";
 };
 
 const getPackageName = () => {
-  if (IS_TESTING) return "com.wsustone.saptsgolf.app.testing";
-  return "com.wsustone.saptsgolf.app";
+  if (IS_TESTING) return "com.wsustone.sapsgolfapp.testing";
+  return "com.wsustone.sapsgolfapp";
 };
 
 export default {

@@ -4,18 +4,17 @@ import { visualizer } from 'rollup-plugin-visualizer';
 import path from 'path';
 
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ command, mode }) => ({
   plugins: [
     react(),
     visualizer({
-      open: true,
-      gzipSize: true,
-      brotliSize: true,
+      filename: 'dist/stats.html',
+      open: false,
     }),
   ],
   resolve: {
     alias: {
-      // Alias shared package to source during development for better debugging
+      // Alias shared package to source for both dev and production
       '@saps-golf/shared': path.resolve(__dirname, '../shared/src'),
       // React Native polyfills for web
       'react-native': 'react-native-web',
@@ -23,6 +22,8 @@ export default defineConfig({
       // Fix uuid module resolution for browser
       'uuid': path.resolve(__dirname, 'node_modules/uuid/dist/esm-browser/index.js'),
     },
+    // Ensure a single instance and that it is bundled by Rollup
+    dedupe: ['@supabase/supabase-js'],
   },
   define: {
     // Prevent React Native globals from being processed
@@ -95,4 +96,4 @@ export default defineConfig({
       }
     }
   }
-});
+}));
