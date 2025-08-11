@@ -56,7 +56,7 @@ jobs:
         if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
         run: |
           cd packages/mobile
-          eas build --platform all --profile preview --non-interactive --no-wait
+          eas build --platform ios --profile preview --non-interactive --no-wait
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
@@ -65,7 +65,7 @@ jobs:
         if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
         run: |
           cd packages/mobile
-          eas build --platform all --profile testing --non-interactive --no-wait
+          eas build --platform ios --profile testing --non-interactive --no-wait
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
@@ -83,7 +83,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: |
           cd packages/mobile
-          eas build --platform all --profile production --non-interactive --no-wait
+          eas build --platform ios --profile production --non-interactive --no-wait
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
@@ -92,7 +92,8 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: |
           cd packages/mobile
-          eas build --platform ${{ github.event.inputs.platform }} --profile ${{ github.event.inputs.profile }} --non-interactive --no-wait
+          # Temporarily force iOS-only builds to avoid Android signing until creds are ready
+          eas build --platform ios --profile ${{ github.event.inputs.profile }} --non-interactive --no-wait
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
