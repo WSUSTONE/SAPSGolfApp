@@ -19,8 +19,8 @@ const getVersion = () => {
 };
 
 const getBuildNumber = () => {
-  // Use environment variable or default to 1
-  return process.env.BUILD_NUMBER || "1";
+  // Use environment variable or default to 2 (incremented for TestFlight)
+  return process.env.BUILD_NUMBER || "2";
 };
 
 const getBundleId = () => {

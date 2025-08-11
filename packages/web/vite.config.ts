@@ -22,6 +22,8 @@ export default defineConfig(({ command, mode }) => ({
       // Fix uuid module resolution for browser
       'uuid': path.resolve(__dirname, 'node_modules/uuid/dist/esm-browser/index.js'),
     },
+    // Ensure a single instance and that it is bundled by Rollup
+    dedupe: ['@supabase/supabase-js'],
   },
   define: {
     // Prevent React Native globals from being processed
