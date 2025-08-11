@@ -87,7 +87,7 @@ export const Spacing = {
   massive: 48, // 3rem
   
   // Semantic spacing
-  cardPadding: 16,
+  cardPadding: 18,
   sectionSpacing: 24,
   screenPadding: 20,
   buttonPadding: 12,
@@ -116,10 +116,10 @@ export const BorderRadius = {
 // Enhanced Typography System
 export const Typography = {
   // Font Sizes (Enhanced)
-  xs: 11,     // Caption text
-  sm: 13,     // Small text
-  base: 15,   // Body text
-  md: 16,     // Default body
+  xs: 12,     // Caption text
+  sm: 14,     // Small text
+  base: 15,   // Body text (base)
+  md: 15,     // Default body
   lg: 18,     // Large body
   xl: 20,     // Small heading
   xxl: 24,    // Medium heading
@@ -232,6 +232,10 @@ export const CommonStyles = StyleSheet.create({
     borderColor: Colors.borderLight,
   },
   
+  cardHeader: {
+    marginBottom: Spacing.md,
+  },
+  
   cardElevated: {
     backgroundColor: Colors.backgroundCardElevated,
     padding: Spacing.cardPadding,
@@ -336,14 +340,14 @@ export const CommonStyles = StyleSheet.create({
   },
   
   headerTitle: {
-    fontSize: Typography.xl,
+    fontSize: Typography.xxl,
     fontWeight: Typography.bold,
     color: Colors.textPrimary,
     textAlign: 'center',
   },
   
   headerSubtitle: {
-    fontSize: Typography.md,
+    fontSize: Typography.lg,
     fontWeight: Typography.normal,
     color: Colors.textSecondary,
     textAlign: 'center',
@@ -412,23 +416,38 @@ export const CommonStyles = StyleSheet.create({
   
   // Card Text
   cardTitle: {
-    fontSize: Typography.lg,
+    fontSize: Typography.xl,
     fontWeight: Typography.semibold,
     color: Colors.textPrimary,
     marginBottom: Spacing.sm,
   },
   
   cardSubtitle: {
-    fontSize: Typography.md,
+    fontSize: Typography.lg,
     fontWeight: Typography.medium,
     color: Colors.textSecondary,
     marginBottom: Spacing.xs,
+    lineHeight: 24,
   },
   
   cardDetail: {
-    fontSize: Typography.sm,
-    color: Colors.textMuted,
+    fontSize: Typography.md,
+    color: Colors.textSecondary,
     marginBottom: Spacing.xs,
+    lineHeight: 22,
+  },
+
+  // Standardized Info Row for icon + text
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    marginBottom: Spacing.xs,
+  },
+  infoText: {
+    fontSize: Typography.md,
+    color: Colors.textSecondary,
+    lineHeight: 22,
   },
   
   cardValue: {

@@ -68,7 +68,7 @@ export default function DashboardScreen({ navigation }) {
     return (
       <View style={{ marginTop: Spacing.sm, marginBottom: Spacing.sm }}>
         <Text style={[CommonStyles.cardDetail, { fontWeight: '600', marginBottom: Spacing.xs }]}>
-          🏌️ Opponent: {match.opponent_name}
+          🏌️{match.opponent_name}
           {match.opponent_handicap && ` (HCP: ${match.opponent_handicap})`}
         </Text>
 
@@ -78,7 +78,7 @@ export default function DashboardScreen({ navigation }) {
             style={[CommonStyles.cardDetail, { color: Colors.link, textDecorationLine: 'underline' }]}
             onPress={() => Linking.openURL(`mailto:${contact.email}`)}
           >
-            📧 {contact.email}
+            📧 {"Send Email"}
           </Text>
         ) : null}
 
@@ -223,20 +223,23 @@ export default function DashboardScreen({ navigation }) {
           <EnhancedCard 
             title="🎯 Next Match"
             priority={true}
+            size="md"
+            dense={false}
           >
             {playerData.upcomingMatches.slice(0, 1).map((match, index) => (
               <View key={match.id || index}>
-                <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.sm }]}>
-                  <Text style={CommonStyles.cardSubtitle}>{match.match_name || 'Golf Match'}</Text>
-                  <StatusBadge status={match.status} size="small" />
+                <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.sm }]}> 
+                  <Text style={CommonStyles.cardSubtitle} numberOfLines={1} ellipsizeMode="tail">{match.match_name || 'Golf Match'}</Text>
+                  <StatusBadge status={match.status} size="sm" />
                 </View>
-                
-                <Text style={CommonStyles.cardDetail}>📍 {match.course_name || 'TBD'}</Text>
-                <Text style={CommonStyles.cardDetail}>⏰ {match.tee_time || 'Tee time TBD'}</Text>
-                
+                <View style={CommonStyles.infoRow}>
+                  <Text style={CommonStyles.infoText} numberOfLines={1} ellipsizeMode="tail">📍 {match.course_name || 'TBD'}</Text>
+                </View>
+                <View style={CommonStyles.infoRow}>
+                  <Text style={CommonStyles.infoText}>⏰ {match.tee_time || 'Tee time TBD'}</Text>
+                </View>
                 {/* Opponent Information */}
                 <OpponentInfo match={match} />
-                
                 <View style={{ marginTop: Spacing.md }}>
                   {match.status === 'in_progress' && (
                     <EnhancedButton
