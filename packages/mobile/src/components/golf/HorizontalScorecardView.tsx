@@ -9,6 +9,8 @@ import {
 } from 'react-native';
 import { Colors, Typography, Spacing } from '../../styles/theme';
 import { createTextStyle } from '../../styles/styleUtils';
+import ScorePad from './ScorePad';
+import { CommonStyles } from '../../styles/CommonStyles';
 
 // SAPS Scoring Utility Functions (mobile-only implementation)
 const getStrokeCountsPerHole = (
@@ -121,7 +123,7 @@ interface HorizontalScorecardViewProps {
   players: Player[];
   holes: Hole[];
   scores: Score[];
-  onScorePress?: (holeNumber: number, playerId: string) => void;
+  onScorePress?: (holeNumber: number, playerId: string, strokes: number) => void;
   match?: any; // Match info for title
   onClose?: () => void; // Close button handler
   onSave?: () => void; // Save button handler
@@ -138,6 +140,20 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   onSave,
   isSaving,
 }) => {
+  // ScorePad state for landscape editing
+  const [padVisible, setPadVisible] = useState(false);
+  const [padCell, setPadCell] = useState<{holeNumber: number; playerId: string} | null>(null);
+  const openPad = (holeNumber: number, playerId: string) => {
+    setPadCell({ holeNumber, playerId });
+    setPadVisible(true);
+  };
+  const confirmPad = (strokes: number) => {
+    if (padCell) {
+      onScorePress?.(padCell.holeNumber, padCell.playerId, strokes);
+    }
+    setPadVisible(false);
+    setPadCell(null);
+  };
   const screenWidth = Dimensions.get('window').width;
   // Calculate optimal column widths to utilize FULL screen width
   // Minimize margins and maximize content area
@@ -264,6 +280,23 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
 
   return (
     <View style={styles.container}>
+      {/* Match context header (standardized) */}
+      {match && (
+        <View style={{ paddingHorizontal: Spacing.md, paddingVertical: 8, backgroundColor: Colors.cardBackground, borderBottomColor: Colors.borderLight, borderBottomWidth: 1 }}>
+          <View style={CommonStyles.infoRow}>
+            <Text style={CommonStyles.infoText} numberOfLines={1} ellipsizeMode="tail">
+              📍{(match.nine_played === 'back' ? 'Back 9' : 'Front 9')} {match.course_name || match.course || 'Course'}
+            </Text>
+          </View>
+          <View style={CommonStyles.infoRow}>
+            <Text style={CommonStyles.infoText}>
+              📅 {match.tee_time ? new Date(match.tee_time).toLocaleDateString() : (match.match_date ? new Date(match.match_date).toLocaleDateString() : 'Unknown date')}
+              {' '}at{' '}
+              {match.tee_time ? new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : (match.match_time ? match.match_time : '')}
+            </Text>
+          </View>
+        </View>
+      )}
       {/* Top Control Row - Match Title and Buttons */}
       <View style={styles.controlRow}>
         <TouchableOpacity onPress={onClose} style={styles.controlButton}>
@@ -276,116 +309,106 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
           </Text>
         </View>
         
-        <TouchableOpacity onPress={onSave} style={styles.controlButton} disabled={isSaving}>
-          <Text style={styles.controlButtonText}>
-            {isSaving ? 'Saving...' : '💾 Save'}
-          </Text>
-        </TouchableOpacity>
+        {/* Save button removed: auto-save is active; use Finish Round in parent */}
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        <View style={styles.scorecard}>
-          {/* Hole Headers Row */}
-          <View style={styles.headerRow}>
-            <View style={styles.playerColumn}>
-              <Text style={styles.headerText}>Player</Text>
-            </View>
-            {holes.map(hole => {
-              const player1Strokes = strokeCounts.get(hole.number) || 0;
-              const player2Strokes = 0; // In differential handicap, only higher handicap player gets strokes
-              
-              return (
-                <View key={hole.number} style={[styles.holeColumn, { width: holeColumnWidth }]}>
-                  <View style={styles.holeNumberContainer}>
-                    <Text style={styles.holeNumber}>{hole.number}</Text>
-                    {/* Visual stroke indicators */}
-                    <View style={styles.strokeIndicators}>
-                      {player1Strokes > 0 && (
-                        <View style={[styles.strokeDot, styles.player1StrokeDot]} />
-                      )}
-                      {player2Strokes > 0 && (
-                        <View style={[styles.strokeDot, styles.player2StrokeDot]} />
-                      )}
+      <View style={styles.scorecard}>
+        {/* Header with sticky Player/Total and scrollable holes */}
+        <View style={styles.stickyRow}>
+          <View style={[styles.playerColumn, styles.headerCell]}><Text style={styles.headerText}>Player</Text></View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.holesScroll}>
+            <View style={styles.holesRow}>
+              {holes.map(hole => {
+                const player1Strokes = strokeCounts.get(hole.number) || 0;
+                const player2Strokes = 0;
+                return (
+                  <View key={hole.number} style={[styles.holeColumn, styles.holeHeaderColumn, { width: holeColumnWidth }]}>
+                    <View style={styles.holeNumberContainer}>
+                      <Text style={styles.holeNumber}>{hole.number}</Text>
+                      <View style={styles.strokeIndicators}>
+                        {player1Strokes > 0 && (<View style={[styles.strokeDot, styles.player1StrokeDot]} />)}
+                        {player2Strokes > 0 && (<View style={[styles.strokeDot, styles.player2StrokeDot]} />)}
+                      </View>
                     </View>
+                    <Text style={styles.holePar}>Par {hole.par}</Text>
+                    <Text style={styles.holeDistance}>{hole.distance}y</Text>
+                    <Text style={styles.strokeIndex}>SI {hole.strokeIndex}</Text>
                   </View>
-                  <Text style={styles.holePar}>Par {hole.par}</Text>
-                  <Text style={styles.holeDistance}>{hole.distance}y</Text>
-                  <Text style={styles.strokeIndex}>SI {hole.strokeIndex}</Text>
-                </View>
-              );
-            })}
-            <View style={styles.totalColumn}>
-              <Text style={styles.headerText}>Total</Text>
+                );
+              })}
             </View>
-          </View>
-
-          {/* Player Rows with Points */}
-          {players.map(player => (
-            <React.Fragment key={player.id}>
-              {/* Score Row */}
-              <View style={styles.playerRow}>
-                <View style={styles.playerColumn}>
-                  <Text style={styles.playerName}>{player.name}</Text>
-                  <Text style={styles.playerHandicap}>HCP: {player.handicap}</Text>
-                </View>
-                
-                {holes.map(hole => {
-                  const score = getScore(hole.number, player.id);
-                  return (
-                    <TouchableOpacity
-                      key={hole.number}
-                      style={[styles.scoreCell, { width: holeColumnWidth }]}
-                      onPress={() => onScorePress?.(hole.number, player.id)}
-                    >
-                      {score ? (
-                        <Text style={[
-                          styles.scoreText,
-                          { color: getScoreColor(score, hole.par) }
-                        ]}>
-                          {score}
-                        </Text>
-                      ) : (
-                        <Text style={styles.emptyScore}>-</Text>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-                
-                <View style={styles.totalColumn}>
-                  <Text style={styles.totalText}>{calculateTotal(player.id, 'gross')}</Text>
-                </View>
-              </View>
-              
-              {/* Points Row */}
-              <View style={styles.pointsRow}>
-                <View style={styles.playerColumn}>
-                  <Text style={styles.pointsLabel}>Points</Text>
-                </View>
-                
-                {holes.map(hole => {
-                  const points = getHolePoints(hole.number, player.id);
-                  return (
-                    <View
-                      key={`points-${hole.number}`}
-                      style={[styles.pointsCell, { width: holeColumnWidth }]}
-                    >
-                      {points !== null ? (
-                        <Text style={styles.pointsText}>{points}</Text>
-                      ) : (
-                        <Text style={styles.emptyPoints}>-</Text>
-                      )}
-                    </View>
-                  );
-                })}
-                
-                <View style={styles.totalColumn}>
-                  <Text style={styles.pointsTotalText}>{calculatePoints(player.id)}</Text>
-                </View>
-              </View>
-            </React.Fragment>
-          ))}
+          </ScrollView>
+          <View style={[styles.totalColumn, styles.headerCell]}><Text style={styles.headerText}>Total</Text></View>
         </View>
-      </ScrollView>
+
+        {/* Player rows */}
+        {players.map(player => (
+          <React.Fragment key={player.id}>
+            {/* Scores row */}
+            <View style={styles.stickyRow}>
+              <View style={styles.playerColumn}>
+                <Text style={styles.playerName}>{player.name}</Text>
+                <Text style={styles.playerHandicap}>HCP: {player.handicap}</Text>
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.holesScroll}>
+                <View style={styles.holesRow}>
+                  {holes.map(hole => {
+                    const score = getScore(hole.number, player.id);
+                    return (
+                      <TouchableOpacity
+                        key={hole.number}
+                        style={[styles.scoreCell, { width: holeColumnWidth }]}
+                        onPress={() => openPad(hole.number, player.id)}
+                      >
+                        {score ? (
+                          <Text style={[styles.scoreText, { color: getScoreColor(score, hole.par) }]}>{score}</Text>
+                        ) : (
+                          <Text style={styles.emptyScore}>-</Text>
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+              <View style={styles.totalColumn}>
+                <Text style={styles.totalText}>{calculateTotal(player.id, 'gross')}</Text>
+              </View>
+            </View>
+
+            {/* Points row */}
+            <View style={[styles.stickyRow, styles.pointsRow]}>
+              <View style={styles.playerColumn}><Text style={styles.pointsLabel}>Points</Text></View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.holesScroll}>
+                <View style={styles.holesRow}>
+                  {holes.map(hole => {
+                    const points = getHolePoints(hole.number, player.id);
+                    return (
+                      <View key={`points-${hole.number}`} style={[styles.pointsCell, { width: holeColumnWidth }]}>
+                        {points !== null ? (
+                          <Text style={styles.pointsText}>{points}</Text>
+                        ) : (
+                          <Text style={styles.emptyPoints}>-</Text>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+              <View style={styles.totalColumn}>
+                <Text style={styles.pointsTotalText}>{calculatePoints(player.id)}</Text>
+              </View>
+            </View>
+          </React.Fragment>
+        ))}
+      </View>
+
+      {/* ScorePad Modal */}
+      <ScorePad
+        visible={padVisible}
+        initialValue={padCell ? (getScore(padCell.holeNumber, padCell.playerId) || null) : null}
+        onConfirm={confirmPad}
+        onCancel={() => { setPadVisible(false); setPadCell(null); }}
+      />
     </View>
   );
 };
@@ -397,6 +420,18 @@ const styles = StyleSheet.create({
     paddingTop: 0, // Remove any top padding
     width: '100%', // Ensure full width usage
     minWidth: '100%', // Force full width in landscape
+  },
+  stickyRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  holesScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  holesRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
   },
   controlRow: {
     flexDirection: 'row',
@@ -512,12 +547,20 @@ const styles = StyleSheet.create({
     minHeight: 50,
     justifyContent: 'center',
   },
+  holeHeaderColumn: {
+    backgroundColor: Colors.primaryLight,
+  },
   totalColumn: {
     width: 65,
     paddingVertical: 6,
     paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  headerCell: {
+    backgroundColor: Colors.primaryLight,
+    borderRightWidth: 1,
+    borderRightColor: Colors.border,
   },
   headerText: {
     fontSize: 12,

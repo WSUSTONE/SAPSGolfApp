@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Dimensions,
 } from 'react-native';
+import { Platform, ToastAndroid } from 'react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { VerticalHoleView } from '../components/golf/VerticalHoleView';
 import { HorizontalScorecardView } from '../components/golf/HorizontalScorecardView';
@@ -25,6 +26,9 @@ const ScoringScreen = ({ match, onClose }) => {
   const [isLandscape, setIsLandscape] = useState(false);
   const [currentOrientation, setCurrentOrientation] = useState('portrait');
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
+  // Debounce state
+  const saveTimerRef = React.useRef(null);
+  const lastSaveArgsRef = React.useRef(null);
 
   // Orientation detection using Dimensions with proper change detection
   useEffect(() => {
@@ -111,12 +115,27 @@ const ScoringScreen = ({ match, onClose }) => {
       
       console.log(`Filtered to ${match.nine_played} 9 holes:`, filteredHoles?.length);
       
+      // Helper to resolve yardage across possible field names
+      const resolveDistanceYards = (h) => {
+        const prefer = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+        const d = prefer(h.distance)
+          ?? prefer(h.yards)
+          ?? prefer(h.yardage)
+          ?? prefer(h.tee_distance)
+          ?? prefer(h.tee_yards)
+          ?? null;
+        if (d !== null) return d;
+        const meters = prefer(h.meters) ?? prefer(h.meterage) ?? null;
+        if (meters !== null) return Math.round(meters * 1.09361);
+        return 0;
+      };
+
       // Format holes data for the scorecard components
       const holes = filteredHoles.map(hole => ({
         number: hole.hole_number,
         par: hole.par,
         strokeIndex: hole.stroke_index || hole.handicap || 1,
-        distance: hole.distance || 0
+        distance: resolveDistanceYards(hole)
       }));
       
       // Set up players from match data
@@ -235,34 +254,37 @@ const ScoringScreen = ({ match, onClose }) => {
         return newScores;
       });
 
-      // Save to database
-      const { supabase } = await import('../config/supabase');
-      
-      // Find opponent ID for this player
-      const currentPlayer = players.find(p => p.id === playerId);
-      const opponent = players.find(p => p.id !== playerId);
-      
-      if (!currentPlayer || !opponent) {
-        console.warn('Could not find player or opponent for score saving');
-        return;
-      }
+      // Debounced save scheduling
+      lastSaveArgsRef.current = { holeNumber, playerId, strokes };
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(async () => {
+        try {
+          const { holeNumber, playerId, strokes } = lastSaveArgsRef.current || {};
+          if (!holeNumber || !playerId) return;
 
-      // Use the update_player_score RPC function (correct function that exists in database)
-      const isPlayer = playerId === players[0]?.id; // Determine if this is the main player or opponent
-      const { data, error } = await supabase.rpc('update_player_score', {
-        p_player_match_id: match.id, // Use match.id as the player_match_id
-        p_hole_number: holeNumber,
-        p_score: strokes,
-        p_is_player: isPlayer
-      });
+          const { supabase } = await import('../config/supabase');
+          const isPlayer = playerId === players[0]?.id;
+          const { data, error } = await supabase.rpc('update_player_score', {
+            p_player_match_id: match.id,
+            p_hole_number: holeNumber,
+            p_score: strokes,
+            p_is_player: isPlayer
+          });
 
-      if (error) {
-        console.error('Error saving score to database:', error);
-        // Could show a toast or indicator that the score wasn't saved
-      } else {
-        console.log('Score saved successfully:', data);
-      }
-      
+          if (error) {
+            console.error('Error saving score to database:', error);
+          } else {
+            console.log('Score saved successfully:', data);
+            // Haptics + Toast feedback on save
+            try { const Haptics = await import('expo-haptics'); Haptics?.ImpactFeedbackStyle && (await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)); } catch {}
+            if (Platform.OS === 'android') {
+              ToastAndroid.show('Score saved', ToastAndroid.SHORT);
+            }
+          }
+        } catch (e) {
+          console.error('Debounced save error:', e);
+        }
+      }, 400);
     } catch (error) {
       console.error('Error in handleScoreChange:', error);
     }
@@ -297,6 +319,8 @@ const ScoringScreen = ({ match, onClose }) => {
           }
         ]
       );
+      try { const Haptics = await import('expo-haptics'); Haptics?.NotificationFeedbackType && (await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)); } catch {}
+      if (Platform.OS === 'android') { ToastAndroid.show('Scores saved', ToastAndroid.SHORT); }
       
     } catch (error) {
       console.error('Error saving scores:', error);
@@ -321,6 +345,7 @@ const ScoringScreen = ({ match, onClose }) => {
         }
       ]
     );
+    try { import('expo-haptics').then(Haptics => { Haptics?.ImpactFeedbackStyle && Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); }); } catch {}
   };
 
   if (isLoading) {
@@ -354,6 +379,7 @@ const ScoringScreen = ({ match, onClose }) => {
       ) : (
         <VerticalHoleView
           currentHole={currentHole}
+          holes={holes}
           players={players}
           scores={scores}
           onScoreChange={handleScoreChange}
@@ -362,6 +388,7 @@ const ScoringScreen = ({ match, onClose }) => {
           onClose={onClose}
           onSave={handleSaveAndExit}
           isSaving={isSaving}
+          match={match}
         />
       )}
 
