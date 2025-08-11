@@ -128,6 +128,8 @@ interface HorizontalScorecardViewProps {
   onClose?: () => void; // Close button handler
   onSave?: () => void; // Save button handler
   isSaving?: boolean; // Save button state
+  queuedKeys?: string[]; // ["hole-player"] keys queued for sync
+  savedKeys?: string[];  // transient ["hole-player"] keys recently saved
 }
 
 export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
@@ -139,6 +141,8 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   onClose,
   onSave,
   isSaving,
+  queuedKeys = [],
+  savedKeys = [],
 }) => {
   // ScorePad state for landscape editing
   const [padVisible, setPadVisible] = useState(false);
@@ -354,6 +358,9 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                 <View style={styles.holesRow}>
                   {holes.map(hole => {
                     const score = getScore(hole.number, player.id);
+                    const key = `${hole.number}-${player.id}`;
+                    const isQueued = queuedKeys.includes(key);
+                    const isSaved = savedKeys.includes(key);
                     return (
                       <TouchableOpacity
                         key={hole.number}
@@ -364,6 +371,9 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                           <Text style={[styles.scoreText, { color: getScoreColor(score, hole.par) }]}>{score}</Text>
                         ) : (
                           <Text style={styles.emptyScore}>-</Text>
+                        )}
+                        {(isQueued || isSaved) && (
+                          <View style={[styles.statusDot, isQueued ? styles.statusQueued : styles.statusSaved]} />
                         )}
                       </TouchableOpacity>
                     );
@@ -382,12 +392,18 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                 <View style={styles.holesRow}>
                   {holes.map(hole => {
                     const points = getHolePoints(hole.number, player.id);
+                    const key = `${hole.number}-${player.id}`;
+                    const isQueued = queuedKeys.includes(key);
+                    const isSaved = savedKeys.includes(key);
                     return (
                       <View key={`points-${hole.number}`} style={[styles.pointsCell, { width: holeColumnWidth }]}>
                         {points !== null ? (
                           <Text style={styles.pointsText}>{points}</Text>
                         ) : (
                           <Text style={styles.emptyPoints}>-</Text>
+                        )}
+                        {(isQueued || isSaved) && (
+                          <View style={[styles.statusDot, isQueued ? styles.statusQueued : styles.statusSaved]} />
                         )}
                       </View>
                     );
@@ -668,6 +684,21 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#2563eb',
+  },
+  // Per-cell sync status indicators
+  statusDot: {
+    position: 'absolute',
+    right: 4,
+    bottom: 4,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  statusQueued: {
+    backgroundColor: '#f59e0b', // amber (queued)
+  },
+  statusSaved: {
+    backgroundColor: '#10b981', // emerald (recently saved)
   },
   // Stroke indicator styles
   holeNumberContainer: {
