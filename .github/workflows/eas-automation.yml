@@ -17,12 +17,11 @@ on:
       profile:
         description: 'Build profile'
         required: true
-        default: 'preview'
+        default: 'development'
         type: choice
         options:
         - development
-        - preview
-        - testing
+        - staging
         - production
 
 jobs:
@@ -52,20 +51,26 @@ jobs:
           npm ci
 
       # Develop branch - preview builds
-      - name: 🚀 Build Preview (develop)
+      - name: 🚀 Build Development (develop)
         if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
         run: |
           cd packages/mobile
-          eas build --platform ios --profile preview --non-interactive --no-wait
+          eas build --platform ios --profile development --non-interactive --no-wait
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
       # Staging branch - testing builds + TestFlight
-      - name: 🧪 Build Testing (staging)
+      - name: 🧪 Build Staging (staging)
         if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
         run: |
           cd packages/mobile
-          eas build --platform ios --profile testing --non-interactive --no-wait
+          # Start staging build and capture build ID
+          eas build --platform ios --profile staging --non-interactive --json > build.json
+          echo '--- build.json ---'
+          cat build.json || true
+          node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('build.json','utf8'));if(!d?.id){console.error('No build id');process.exit(1)};console.log('BUILD_ID='+d.id)" >> $GITHUB_ENV
+          # Wait for completion
+          eas build:wait --non-interactive --build-id $BUILD_ID
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
@@ -73,9 +78,9 @@ jobs:
         if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
         run: |
           cd packages/mobile
-          # Wait a bit for build to complete, then submit
-          sleep 300
-          eas submit --platform ios --latest --non-interactive
+          # Submit the specific build ID captured earlier
+          if [ -z "$BUILD_ID" ]; then echo "BUILD_ID not set"; exit 1; fi
+          eas submit -p ios --non-interactive --id $BUILD_ID
         continue-on-error: true
 
       # Main branch - production builds (manual submission)
