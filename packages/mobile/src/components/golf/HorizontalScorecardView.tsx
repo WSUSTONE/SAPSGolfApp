@@ -196,9 +196,13 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   const strokeIndexes = holes.map(hole => hole.strokeIndex);
   const player1 = players[0];
   const player2 = players[1];
+  const p1hcp = player1?.handicap || 0;
+  const p2hcp = player2?.handicap || 0;
+  const higherId = p1hcp > p2hcp ? (player1?.id || '') : (p2hcp > p1hcp ? (player2?.id || '') : '');
   const strokeCounts = getStrokeCountsPerHole(
-    player1?.handicap || 0,
-    player2?.handicap || 0,
+    // Always pass higher handicap first so map contains the awarded strokes
+    p1hcp >= p2hcp ? p1hcp : p2hcp,
+    p1hcp >= p2hcp ? p2hcp : p1hcp,
     strokeIndexes
   );
 
@@ -231,9 +235,11 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
       const player2Score = getScore(hole.number, player2?.id || '');
       
       if (player1Score && player2Score) {
-        const strokes = strokeCounts.get(hole.number) || 0;
-        const player1Net = calculateNetScore(player1Score, strokes);
-        const player2Net = calculateNetScore(player2Score, 0); // Opponent gets no strokes in this differential
+        const holeStrokes = strokeCounts.get(hole.number) || 0;
+        const p1Strokes = higherId && higherId === (player1?.id || '') ? holeStrokes : 0;
+        const p2Strokes = higherId && higherId === (player2?.id || '') ? holeStrokes : 0;
+        const player1Net = calculateNetScore(player1Score, p1Strokes);
+        const player2Net = calculateNetScore(player2Score, p2Strokes);
         
         player1NetTotal += player1Net;
         player2NetTotal += player2Net;
@@ -267,9 +273,11 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
     
     if (!player1Score || !player2Score) return 0;
     
-    const strokes = strokeCounts.get(holeNumber) || 0;
-    const player1Net = calculateNetScore(player1Score, strokes);
-    const player2Net = calculateNetScore(player2Score, 0);
+    const holeStrokes = strokeCounts.get(holeNumber) || 0;
+    const p1Strokes = higherId && higherId === (player1?.id || '') ? holeStrokes : 0;
+    const p2Strokes = higherId && higherId === (player2?.id || '') ? holeStrokes : 0;
+    const player1Net = calculateNetScore(player1Score, p1Strokes);
+    const player2Net = calculateNetScore(player2Score, p2Strokes);
     
     const holePoints = calculateHolePoints(player1Net, player2Net);
     
@@ -323,16 +331,12 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.holesScroll}>
             <View style={styles.holesRow}>
               {holes.map(hole => {
-                const player1Strokes = strokeCounts.get(hole.number) || 0;
-                const player2Strokes = 0;
+                const player1Strokes = higherId && higherId === (player1?.id || '') ? (strokeCounts.get(hole.number) || 0) : 0;
+                const player2Strokes = higherId && higherId === (player2?.id || '') ? (strokeCounts.get(hole.number) || 0) : 0;
                 return (
                   <View key={hole.number} style={[styles.holeColumn, styles.holeHeaderColumn, { width: holeColumnWidth }]}>
                     <View style={styles.holeNumberContainer}>
                       <Text style={styles.holeNumber}>{hole.number}</Text>
-                      <View style={styles.strokeIndicators}>
-                        {player1Strokes > 0 && (<View style={[styles.strokeDot, styles.player1StrokeDot]} />)}
-                        {player2Strokes > 0 && (<View style={[styles.strokeDot, styles.player2StrokeDot]} />)}
-                      </View>
                     </View>
                     <Text style={styles.holePar}>Par {hole.par}</Text>
                     <Text style={styles.holeDistance}>{hole.distance}y</Text>
@@ -358,6 +362,9 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                 <View style={styles.holesRow}>
                   {holes.map(hole => {
                     const score = getScore(hole.number, player.id);
+                    const strokeCount = higherId && player.id === higherId ? (strokeCounts.get(hole.number) || 0) : 0;
+                    const getsStroke = strokeCount > 0;
+                    const net = score ? calculateNetScore(score, strokeCount) : null;
                     const key = `${hole.number}-${player.id}`;
                     const isQueued = queuedKeys.includes(key);
                     const isSaved = savedKeys.includes(key);
@@ -368,9 +375,12 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                         onPress={() => openPad(hole.number, player.id)}
                       >
                         {score ? (
-                          <Text style={[styles.scoreText, { color: getScoreColor(score, hole.par) }]}>{score}</Text>
+                          <Text style={[styles.scoreText, { color: getScoreColor(score, hole.par) }]}>{net !== null && net < score ? `${score}/${net}` : `${score}`}</Text>
                         ) : (
                           <Text style={styles.emptyScore}>-</Text>
+                        )}
+                        {getsStroke && (
+                          <View style={styles.cellStrokeDot} />
                         )}
                         {(isQueued || isSaved) && (
                           <View style={[styles.statusDot, isQueued ? styles.statusQueued : styles.statusSaved]} />
@@ -723,5 +733,14 @@ const styles = StyleSheet.create({
   },
   player2StrokeDot: {
     backgroundColor: Colors.warning,
+  },
+  cellStrokeDot: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Colors.primary,
   },
 });

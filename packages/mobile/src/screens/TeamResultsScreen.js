@@ -274,11 +274,14 @@ export default function TeamResultsScreen({ navigation, route }) {
     loadTeamMatches();
   }, [teamId]);
 
-  // Format score display as gross/net
+  // Format score display as gross/net without labels (e.g., 44/38)
   const formatScore = (grossScore, netScore) => {
-    if (!grossScore && !netScore) return '-';
-    if (grossScore === netScore) return grossScore?.toString() || '-';
-    return `${grossScore || '-'}/${netScore || '-'}`;
+    const hasGross = typeof grossScore === 'number' && isFinite(grossScore) && grossScore > 0;
+    const hasNet = typeof netScore === 'number' && isFinite(netScore) && netScore > 0;
+    if (!hasGross && !hasNet) return '-';
+    const g = hasGross ? grossScore : '-';
+    const n = hasNet ? netScore : '-';
+    return `${g}/${n}`;
   };
 
   // Render match selection buttons
@@ -286,8 +289,7 @@ export default function TeamResultsScreen({ navigation, route }) {
     if (!teamMatches || teamMatches.length === 0) return null;
 
     return (
-      <View style={CommonStyles.section}>
-        <Text style={CommonStyles.sectionTitle}>Select Match</Text>
+      <View style={[CommonStyles.section, styles.sectionCompact, styles.sectionTight]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           {teamMatches.map((match) => (
             <EnhancedButton
@@ -300,7 +302,7 @@ export default function TeamResultsScreen({ navigation, route }) {
                 console.log('🔍 Match clicked:', match.id, 'Week', match.week_number);
                 loadMatchDetails(match.id);
               }}
-              style={{ marginRight: Spacing.md, minWidth: 120 }}
+              style={{ marginRight: Spacing.sm, minWidth: 100 }}
             />
           ))}
         </ScrollView>
@@ -317,32 +319,32 @@ export default function TeamResultsScreen({ navigation, route }) {
     const isCompleted = matchDetails.status === 'completed';
 
     return (
-      <View style={CommonStyles.section}>
-        <EnhancedCard priority={true}>
+      <View style={[CommonStyles.section, styles.sectionCompact, styles.sectionTight]}>
+        <EnhancedCard priority={true} size="sm" dense={true} style={{ marginVertical: Spacing.xs }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <View style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={[CommonStyles.cardTitle, { color: Colors.primary }]}>
+              <Text style={[CommonStyles.cardTitle, { color: Colors.primary }]} numberOfLines={1} ellipsizeMode="tail">
                 {matchDetails.home_team_name}
               </Text>
-              <Text style={[CommonStyles.cardValue, { fontSize: Typography.xl, fontWeight: 'bold' }]}>
+              <Text style={[CommonStyles.cardValue, { fontSize: Typography.lg, fontWeight: 'bold' }]}>
                 {homeTeamScore}
               </Text>
             </View>
-            
-            <View style={{ paddingHorizontal: Spacing.lg }}>
-              <Text style={[CommonStyles.cardTitle, { textAlign: 'center' }]}>
-                {isCompleted ? 'FINAL' : 'IN PROGRESS'}
-              </Text>
-              <Text style={[CommonStyles.cardDetail, { textAlign: 'center' }]}>
+            <View style={{ paddingHorizontal: Spacing.sm, alignItems: 'center' }}>
+              <StatusBadge
+                label={isCompleted ? 'FINAL' : 'IN PROGRESS'}
+                status={isCompleted ? 'success' : 'info'}
+                size="sm"
+              />
+              <Text style={[CommonStyles.cardDetail, { textAlign: 'center', marginTop: Spacing.xs }]}>
                 {matchDetails.date ? new Date(matchDetails.date).toLocaleDateString() : 'TBD'}
               </Text>
             </View>
-            
             <View style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={[CommonStyles.cardTitle, { color: Colors.secondary }]}>
+              <Text style={[CommonStyles.cardTitle, { color: Colors.secondary }]} numberOfLines={1} ellipsizeMode="tail">
                 {matchDetails.away_team_name}
               </Text>
-              <Text style={[CommonStyles.cardValue, { fontSize: Typography.xl, fontWeight: 'bold' }]}>
+              <Text style={[CommonStyles.cardValue, { fontSize: Typography.lg, fontWeight: 'bold' }]}>
                 {awayTeamScore}
               </Text>
             </View>
@@ -374,11 +376,14 @@ export default function TeamResultsScreen({ navigation, route }) {
     const hasPlayerData = matchDetails.player_matches && matchDetails.player_matches.length > 0;
 
     return (
-      <View style={CommonStyles.section}>
+      <View style={[CommonStyles.section, styles.sectionCompact, styles.sectionTight]}>
         {/* Player vs Opponent Matchup Tiles */}
         {playerPairs.map((pair, index) => (
           <EnhancedCard 
             key={pair.position} 
+            size="sm"
+            dense={true}
+            style={{ marginVertical: Spacing.xs }}
             onPress={() => {
               // Use the first available player from this position matchup
               // Use the first available player from this position matchup
@@ -393,13 +398,17 @@ export default function TeamResultsScreen({ navigation, route }) {
                 
                 // CRITICAL FIX: Include complete player and opponent data for ScoringScreen
                 const matchForScoring = {
-                  id: selectedPlayer.match_id,
+                  // ScoringScreen expects match.id to be PLAYER_MATCH_ID
+                  id: selectedPlayer.id,
+                  // Preserve actual league match id separately if needed
+                  match_id: selectedPlayer.match_id,
                   player_match_id: selectedPlayer.id,
                   status: selectedPlayer.status,
-                  tee_id: selectedPlayer.tee_id,
+                  tee_id: selectedPlayer.tee_id || matchDetails?.tee_id,
                   readOnly: isCompleted,
                   // Essential match details
                   course_id: matchDetails?.course_id,
+                  course_name: matchDetails?.course_name,
                   nine_played: matchDetails?.nine_played,
                   date: matchDetails?.date,
                   season_id: matchDetails?.season_id,
@@ -412,127 +421,63 @@ export default function TeamResultsScreen({ navigation, route }) {
                   opponent_name: opponent?.player_name,
                   opponent_handicap: opponent?.player_handicap
                 };
-                
+
                 console.log('🔍 Navigating to ScoringScreen with complete match data:', matchForScoring);
                 navigation.navigate('ScoringScreen', { match: matchForScoring });
               }
             }}
           >
-            {/* Position Header */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm }}>
-              {/* Position Badge */}
+            {/* Compact single-row layout */}
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              {/* Position Badge small */}
               <View style={{
                 backgroundColor: Colors.primary,
-                borderRadius: 16,
-                width: 32,
-                height: 32,
+                borderRadius: 12,
+                width: 24,
+                height: 24,
                 alignItems: 'center',
                 justifyContent: 'center',
                 marginRight: Spacing.sm
               }}>
-                <Text style={{
-                  color: Colors.white,
-                  fontSize: Typography.sm,
-                  fontWeight: 'bold'
-                }}>
+                <Text style={{ color: Colors.white, fontSize: Typography.xs, fontWeight: 'bold' }}>
                   {pair.position}
                 </Text>
               </View>
-              <Text style={[CommonStyles.cardTitle, { fontSize: Typography.md }]}>
-                Position {pair.position} Matchup
-              </Text>
-            </View>
-
-            {/* Player vs Opponent - NO LONGER INDIVIDUALLY CLICKABLE */}
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               {/* Home Player */}
               <View style={{ flex: 1, marginRight: Spacing.sm }}>
-                <View style={{
-                  backgroundColor: Colors.primary + '10',
-                  padding: Spacing.sm,
-                  borderRadius: 8,
-                  borderWidth: 1,
-                  borderColor: Colors.primary + '20'
-                }}>
-                  <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: Colors.primary }]}>
-                    {pair.homePlayer?.player_name || 'TBD'}
+                <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: Colors.primary }]} numberOfLines={1} ellipsizeMode="tail">
+                  {pair.homePlayer?.player_name || 'TBD'}
+                </Text>
+                {pair.homePlayer && (
+                  <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]} numberOfLines={1}>
+                    ⛳ HCP {pair.homePlayer.player_handicap} • ⭐ {pair.homePlayer.points || 0}
                   </Text>
-                  <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
-                    {pair.homePlayer?.team_name || 'Home Team'}
-                  </Text>
-                  {pair.homePlayer && (
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.xs }}>
-                      <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
-                        HCP: {pair.homePlayer.player_handicap}
-                      </Text>
-                      <Text style={[CommonStyles.cardValue, { fontSize: Typography.xs, fontWeight: 'bold' }]}>
-                        {pair.homePlayer.points || 0} pts
-                      </Text>
-                    </View>
-                  )}
-                </View>
+                )}
               </View>
-
-              {/* VS Divider */}
-              <Text style={{
-                fontSize: Typography.lg,
-                fontWeight: 'bold',
-                color: Colors.textSecondary,
-                marginHorizontal: Spacing.xs
-              }}>
-                VS
-              </Text>
-
+              {/* Center score pill */}
+              <View style={{ paddingHorizontal: Spacing.sm }}>
+                <Text style={[CommonStyles.cardDetail, { fontSize: Typography.sm }]}>
+                  {formatScore(pair.homePlayer?.gross_score, pair.homePlayer?.net_score)}
+                  {' '}
+                  vs
+                  {' '}
+                  {formatScore(pair.awayPlayer?.gross_score, pair.awayPlayer?.net_score)}
+                </Text>
+              </View>
               {/* Away Player */}
-              <View style={{ flex: 1, marginLeft: Spacing.sm }}>
-                <View style={{
-                  backgroundColor: Colors.secondary + '10',
-                  padding: Spacing.sm,
-                  borderRadius: 8,
-                  borderWidth: 1,
-                  borderColor: Colors.secondary + '20'
-                }}>
-                  <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: Colors.secondary }]}>
-                    {pair.awayPlayer?.player_name || 'TBD'}
+              <View style={{ flex: 1, marginLeft: Spacing.sm, alignItems: 'flex-end' }}>
+                <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: Colors.secondary, textAlign: 'right' }]} numberOfLines={1} ellipsizeMode="tail">
+                  {pair.awayPlayer?.player_name || 'TBD'}
+                </Text>
+                {pair.awayPlayer && (
+                  <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs, textAlign: 'right' }]} numberOfLines={1}>
+                    ⭐ {pair.awayPlayer.points || 0} • ⛳ HCP {pair.awayPlayer.player_handicap}
                   </Text>
-                  <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
-                    {pair.awayPlayer?.team_name || 'Away Team'}
-                  </Text>
-                  {pair.awayPlayer && (
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.xs }}>
-                      <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
-                        HCP: {pair.awayPlayer.player_handicap}
-                      </Text>
-                      <Text style={[CommonStyles.cardValue, { fontSize: Typography.xs, fontWeight: 'bold' }]}>
-                        {pair.awayPlayer.points || 0} pts
-                      </Text>
-                    </View>
-                  )}
-                </View>
+                )}
               </View>
             </View>
           </EnhancedCard>
         ))}
-
-        {/* Team Totals */}
-        {isCompleted && (
-          <EnhancedCard priority={true}>
-            <View style={styles.totalsHeader}>
-              <Text style={styles.totalsTitle}>Final Team Score</Text>
-            </View>
-            <View style={styles.totalsRow}>
-              <View style={styles.totalSection}>
-                <Text style={styles.totalTeamName}>{matchDetails.home_team_name}</Text>
-                <Text style={styles.totalScore}>{matchDetails.home_team_score || 0}</Text>
-              </View>
-              <Text style={styles.totalDivider}>-</Text>
-              <View style={styles.totalSection}>
-                <Text style={styles.totalTeamName}>{matchDetails.away_team_name}</Text>
-                <Text style={styles.totalScore}>{matchDetails.away_team_score || 0}</Text>
-              </View>
-            </View>
-          </EnhancedCard>
-        )}
       </View>
     );
   };
@@ -605,6 +550,16 @@ export default function TeamResultsScreen({ navigation, route }) {
 
 // Component-specific styles
 const styles = StyleSheet.create({
+  // Compact section spacing used across header, selector, and matchups
+  sectionCompact: {
+    paddingVertical: Spacing.xs,
+    marginVertical: 0,
+  },
+  // Extra tight margins to collapse space between consecutive sections
+  sectionTight: {
+    marginTop: 0,
+    marginBottom: Spacing.xs,
+  },
   // Compact player row styles
   compactPlayerRow: {
     flexDirection: 'row',

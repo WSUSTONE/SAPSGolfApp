@@ -93,15 +93,24 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   const player1 = players[0];
   const player2 = players[1];
   const strokeIndexes = holes && holes.length > 0 ? holes.map(h => h.strokeIndex) : [currentHole.strokeIndex];
+  // Compute strokes: award to the higher-handicap player regardless of order
+  const p1hcp = player1?.handicap || 0;
+  const p2hcp = player2?.handicap || 0;
+  const higherId = p1hcp > p2hcp ? (player1?.id || '') : (p2hcp > p1hcp ? (player2?.id || '') : '');
   const strokeCounts = getStrokeCountsPerHole(
-    player1?.handicap || 0,
-    player2?.handicap || 0,
+    p1hcp >= p2hcp ? p1hcp : p2hcp,
+    p1hcp >= p2hcp ? p2hcp : p1hcp,
     strokeIndexes
   );
   
   const getScore = (playerId: string): number | null => {
     const score = scores.find(s => s.holeNumber === currentHole.number && s.playerId === playerId);
     return score ? score.strokes : null;
+  };
+
+  const calculateNetScore = (grossScore: number, strokeCount: number): number => {
+    if (!grossScore || grossScore <= 0) return 0;
+    return Math.max(1, grossScore - strokeCount);
   };
 
   const getScoreColor = (strokes: number, par: number) => {
@@ -211,7 +220,11 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
       <View style={styles.playersContainer}>
         {players.map(player => {
           const score = getScore(player.id);
-          const getsStroke = player.id === player1?.id && (strokeCounts.get(currentHole.number) || 0) > 0;
+          const strokeCount = higherId && player.id === higherId
+            ? (strokeCounts.get(currentHole.number) || 0)
+            : 0;
+          const net = score ? calculateNetScore(score, strokeCount) : null;
+          const getsStroke = strokeCount > 0;
           
           return (
             <TouchableOpacity
@@ -239,7 +252,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
                       styles.scoreDisplay,
                       { color: getScoreColor(score, currentHole.par) }
                     ]}>
-                      {score}
+                      {net !== null && net < score ? `${score}/${net}` : `${score}`}
                     </Text>
                     <Text style={[
                       styles.scoreDiff,
