@@ -16,12 +16,14 @@
       }
     },
     "staging": {
+      "developmentClient": true,
       "distribution": "internal",
       "env": {
         "APP_VARIANT": "testing"
       },
       "ios": {
-        "resourceClass": "m-medium"
+        "resourceClass": "m-medium",
+        "simulator": true
       },
       "android": {
         "buildType": "apk",

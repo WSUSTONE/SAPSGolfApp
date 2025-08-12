@@ -11,16 +11,34 @@ const getAppName = () => {
   return "SAPS Golf (Dev)";
 };
 
+// Get version from environment or use git tags for automated versioning
 const getVersion = () => {
-  const baseVersion = "1.0.0";
-  if (IS_TESTING) return `${baseVersion}-testing`;
-  if (IS_PREVIEW) return `${baseVersion}-preview`;
+  // Use VERSION environment variable if set (useful for CI/CD)
+  if (process.env.VERSION) return process.env.VERSION;
+  
+  // For local development, use a default version
+  // In CI/CD, this will be overridden by the environment variable
+  const baseVersion = "0.0.1";
+  
+  // Append environment suffix if needed (App Store doesn't allow these in version numbers)
+  if (IS_TESTING || IS_PREVIEW) return baseVersion;
   return baseVersion;
 };
 
+// Generate build number from CI or git commit count
 const getBuildNumber = () => {
-  // Use environment variable or default to 2 (incremented for TestFlight)
-  return process.env.BUILD_NUMBER || "2";
+  // 1. Use BUILD_NUMBER from CI (already set in GitHub Actions)
+  if (process.env.BUILD_NUMBER) return process.env.BUILD_NUMBER;
+  
+  // 2. For local development, use timestamp (format: YYMMDD.HHmm)
+  const now = new Date();
+  const localBuildNumber = now.getFullYear().toString().slice(-2) + 
+    String(now.getMonth() + 1).padStart(2, '0') +
+    String(now.getDate()).padStart(2, '0') + '.' +
+    String(now.getHours()).padStart(2, '0') +
+    String(now.getMinutes()).padStart(2, '0');
+    
+  return localBuildNumber;
 };
 
 const getBundleId = () => {
