@@ -17,6 +17,7 @@ import { CommonStyles } from '../../styles/CommonStyles';
 interface Player {
   id: string;
   name: string;
+  firstName?: string;
   handicap: number;
 }
 
@@ -115,11 +116,9 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
 
   const getScoreColor = (strokes: number, par: number) => {
     const diff = strokes - par;
-    if (diff <= -2) return Colors.success; // Eagle or better
-    if (diff === -1) return Colors.info;   // Birdie
-    if (diff === 0) return Colors.textPrimary; // Par
-    if (diff === 1) return Colors.warning; // Bogey
-    return Colors.error; // Double bogey or worse
+    if (diff < 0) return Colors.error;     // Under par = red
+    if (diff === 0) return Colors.info;    // Par = blue
+    return Colors.textPrimary;             // Over par = black
   };
 
   const getParColor = (par: number) => {
@@ -131,6 +130,42 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
     }
   };
 
+  // SAPS points helpers (match play per hole)
+  const getNetFor = (holeNumber: number, playerId: string): number => {
+    const s = scores.find(sc => sc.holeNumber === holeNumber && sc.playerId === playerId)?.strokes || 0;
+    if (!s) return 0;
+    const strokeCount = higherId && playerId === higherId ? (strokeCounts.get(holeNumber) || 0) : 0;
+    return calculateNetScore(s, strokeCount);
+  };
+
+  const calcHolePoints = (h: number): { p1: number; p2: number } => {
+    const p1 = getNetFor(h, player1?.id || '');
+    const p2 = getNetFor(h, player2?.id || '');
+    if (!p1 || !p2) return { p1: 0, p2: 0 };
+    if (p1 === p2) return { p1: 0.5, p2: 0.5 };
+    return p1 < p2 ? { p1: 1, p2: 0 } : { p1: 0, p2: 1 };
+  };
+
+  // Format points for display (0, 1/2, 1)
+  const formatPoints = (points: number): string => {
+    return points === 0.5 ? '½' : points.toString();
+  };
+
+  // Current hole points (if both have scores)
+  const currentHolePoints = calcHolePoints(currentHole.number);
+  
+  // Calculate running total of points for all holes
+  const runningTotal = holes.reduce(
+    (acc, h) => {
+      const points = calcHolePoints(h.number);
+      return {
+        p1: acc.p1 + points.p1,
+        p2: acc.p2 + points.p2,
+      };
+    },
+    { p1: 0, p2: 0 }
+  );
+  
   const handleScorePress = (playerId: string) => {
     setSelectedPlayerId(playerId);
     setPendingPlayerId(playerId);
@@ -165,9 +200,13 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
 
       {/* Hole Header */}
       <View style={[styles.holeHeader, { backgroundColor: getParColor(currentHole.par) }]}>
-        <View style={styles.holeInfo}>
-          <Text style={styles.holeNumber}>Hole {currentHole.number}</Text>
-          <Text style={styles.holePar}>Par {currentHole.par}</Text>
+        <View style={styles.headerInfo}>
+          <View>
+            <Text style={styles.holeNumber}>Hole {currentHole.number}</Text>
+            <Text style={[styles.parText, { color: getParColor(currentHole.par) }]}>
+              Par {currentHole.par}
+            </Text>
+          </View>
         </View>
         <View style={styles.holeDetails}>
           <Text style={styles.holeDistance}>{currentHole.distance} yards</Text>
@@ -193,7 +232,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         </View>
       )}
 
-      {/* Navigation */}
+      {/* Navigation with Points */}
       <View style={styles.navigation}>
         <TouchableOpacity 
           style={[styles.navButton, currentHole.number === 1 && styles.navButtonDisabled]}
@@ -201,9 +240,15 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
           disabled={currentHole.number === 1}
         >
           <Text style={[styles.navButtonText, currentHole.number === 1 && styles.navButtonTextDisabled]}>
-            ← Previous
+            ← Prev
           </Text>
         </TouchableOpacity>
+        
+        <View style={styles.navPointsContainer}>
+          <Text style={styles.navPointsText}>
+            {formatPoints(runningTotal.p1)}{' - '}{formatPoints(runningTotal.p2)}
+          </Text>
+        </View>
         
         <TouchableOpacity 
           style={[styles.navButton, currentHole.number === 18 && styles.navButtonDisabled]}
@@ -244,23 +289,19 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
                   </View>
                 )}
               </View>
-              
               <View style={styles.scoreContainer}>
                 {score ? (
                   <>
-                    <Text style={[
-                      styles.scoreDisplay,
-                      { color: getScoreColor(score, currentHole.par) }
-                    ]}>
-                      {net !== null && net < score ? `${score}/${net}` : `${score}`}
+                    <Text
+                      style={[
+                        styles.scoreDisplay,
+                        { color: getScoreColor(score, currentHole.par) },
+                      ]}
+                    >
+                      {net !== null && net < score ? `${score}/${net}` : score}
                     </Text>
-                    <Text style={[
-                      styles.scoreDiff,
-                      { color: getScoreColor(score, currentHole.par) }
-                    ]}>
-                      {score === currentHole.par ? 'Par' : 
-                       score < currentHole.par ? `${score - currentHole.par}` :
-                       `+${score - currentHole.par}`}
+                    <Text style={styles.pointsText}>
+                      {formatPoints(currentHolePoints[player.id === player1?.id ? 'p1' : 'p2'])} pt
                     </Text>
                   </>
                 ) : (
@@ -271,6 +312,8 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
           );
         })}
       </View>
+
+
 
       {/* Quick Score Buttons (optional) */}
       {showQuickEntry && (
@@ -325,6 +368,32 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  headerInfo: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flex: 1,
+  },
+  parText: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    marginTop: 4,
+  },
+  pointsTotalContainer: {
+    alignItems: 'flex-end',
+    marginLeft: Spacing.md,
+  },
+  pointsTotal: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    textAlign: 'center',
+  },
+  pointsText: {
+    fontSize: 20,
+    marginTop: 8,
+    textAlign: 'center',
+  },
   holeInfo: {
     alignItems: 'flex-start',
   },
@@ -355,11 +424,28 @@ const styles = StyleSheet.create({
   },
   navigation: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
     padding: Spacing.md,
     backgroundColor: Colors.cardBackground,
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderLight,
+  },
+  navPointsContainer: {
+    alignItems: 'center',
+    flex: 1,
+    marginHorizontal: Spacing.md,
+  },
+  navPointsText: {
+    fontSize: 20,
+    textAlign: 'center',
+    color: Colors.textPrimary,
+  },
+  navPointsLabel: {
+    ...createTextStyle('caption', 'textSecondary'),
+    fontSize: 12,
+    marginTop: 2,
+    textAlign: 'center',
   },
   navButton: {
     paddingHorizontal: Spacing.lg,
@@ -384,6 +470,7 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: Spacing.md,
   },
+  
   playerCard: {
     backgroundColor: Colors.cardBackground,
     borderRadius: 12,
@@ -434,6 +521,12 @@ const styles = StyleSheet.create({
     fontSize: 48,
     fontWeight: '700',
     color: '#1a1a1a',
+  },
+  parDiffText: {
+    fontSize: 12,
+    marginTop: 2,
+    textAlign: 'center',
+    color: Colors.textSecondary,
   },
   scoreDiff: {
     fontSize: 16,

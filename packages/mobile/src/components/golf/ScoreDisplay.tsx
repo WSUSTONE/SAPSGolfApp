@@ -18,11 +18,9 @@ export const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
 }) => {
   const getScoreColor = (score: number, par: number) => {
     const diff = score - par;
-    if (diff <= -2) return Colors.success; // Eagle or better
-    if (diff === -1) return Colors.info;   // Birdie
-    if (diff === 0) return Colors.textPrimary; // Par
-    if (diff === 1) return Colors.warning; // Bogey
-    return Colors.error; // Double bogey or worse
+    if (diff < 0) return Colors.error;     // Under par = red
+    if (diff === 0) return Colors.info;    // Par = blue
+    return Colors.textPrimary;             // Over par = black
   };
 
   const getScoreText = (score: number, par: number) => {

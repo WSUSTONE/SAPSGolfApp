@@ -185,11 +185,9 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
 
   const getScoreColor = (strokes: number, par: number) => {
     const diff = strokes - par;
-    if (diff <= -2) return Colors.success; // Eagle or better
-    if (diff === -1) return Colors.info;   // Birdie
-    if (diff === 0) return Colors.textPrimary; // Par
-    if (diff === 1) return Colors.warning; // Bogey
-    return Colors.error; // Double bogey or worse
+    if (diff < 0) return Colors.error;     // Under par = red
+    if (diff === 0) return Colors.info;    // Par = blue
+    return Colors.textPrimary;             // Over par = black
   };
 
   // Calculate stroke allocation for handicap differential
@@ -255,6 +253,15 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   };
 
   const sapsPoints = calculateSAPSPoints();
+
+  // Total-to-par helpers
+  const totalPar = holes.reduce((sum, h) => sum + (h.par || 0), 0);
+  const getTotalColor = (grossTotal: number) => {
+    const diff = grossTotal - totalPar;
+    if (diff < 0) return Colors.error;   // Under par = red
+    if (diff === 0) return Colors.info;  // Par = blue
+    return Colors.textPrimary;           // Over par = black
+  };
 
   const calculatePoints = (playerId: string) => {
     // Return SAPS points for the player
@@ -391,7 +398,14 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                 </View>
               </ScrollView>
               <View style={styles.totalColumn}>
-                <Text style={styles.totalText}>{calculateTotal(player.id, 'gross')}</Text>
+                {(() => {
+                  const gross = calculateTotal(player.id, 'gross');
+                  return (
+                    <Text style={[styles.totalText, { color: getTotalColor(gross) }]}>
+                      {gross}
+                    </Text>
+                  );
+                })()}
               </View>
             </View>
 
