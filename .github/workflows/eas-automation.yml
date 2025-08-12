@@ -60,17 +60,46 @@ jobs:
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
+      - name: Get Next Version
+        id: version
+        run: |
+          cd packages/mobile
+          # Get next version from git tags
+          NEXT_VERSION=$(node -e "const { getNextVersion } = require('./scripts/version'); console.log(getNextVersion());")
+          echo "Next version: $NEXT_VERSION"
+          echo "VERSION=$NEXT_VERSION" >> $GITHUB_ENV
+          echo "::set-output name=version::$NEXT_VERSION"
+
       - name: Build Staging (staging)
         if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
         run: |
           cd packages/mobile
-          eas build --platform ios --profile staging --non-interactive --json > build.json
+          # Build with the version from git tags
+          eas build --platform ios --profile staging --non-interactive --json > build.json \
+            --env VERSION=${{ env.VERSION }} \
+            --env BUILD_NUMBER=${{ github.run_number }}
+          
           echo '--- build.json ---'
           cat build.json || true
-          node -e "const fs=require('fs');const raw=fs.readFileSync('build.json','utf8');const t=JSON.parse(raw);const d=Array.isArray(t)?t[0]:t; if(!d||!d.id){console.error('No build id');process.exit(1)};console.log('BUILD_ID='+d.id)" >> $GITHUB_ENV
+          
+          # Extract build ID
+          node -e "
+            const fs = require('fs');
+            const raw = fs.readFileSync('build.json', 'utf8');
+            const t = JSON.parse(raw);
+            const d = Array.isArray(t) ? t[0] : t; 
+            if (!d || !d.id) {
+              console.error('No build id');
+              process.exit(1);
+            }
+            console.log('BUILD_ID=' + d.id);
+          " >> $GITHUB_ENV
+          
+          # Wait for build to complete
           eas build:wait --non-interactive --build-id $BUILD_ID
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+          VERSION: ${{ env.VERSION }}
 
       - name: Submit to TestFlight (staging)
         if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
