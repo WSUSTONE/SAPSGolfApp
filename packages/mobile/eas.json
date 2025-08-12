@@ -23,12 +23,14 @@
       },
       "ios": {
         "resourceClass": "m-medium",
-        "simulator": true
+        "simulator": true,
+        "buildConfiguration": "Debug"
       },
       "android": {
         "buildType": "apk",
         "gradleCommand": ":app:assembleDebug"
-      }
+      },
+      "autoIncrement": true
     },
     "preview": {
       "distribution": "internal",
