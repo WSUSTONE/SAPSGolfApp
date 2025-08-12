@@ -16,7 +16,7 @@
       }
     },
     "staging": {
-      "distribution": "app-store",
+      "distribution": "internal",
       "env": {
         "APP_VARIANT": "testing"
       },
