@@ -67,7 +67,7 @@ jobs:
           eas build --platform ios --profile staging --non-interactive --json > build.json
           echo '--- build.json ---'
           cat build.json || true
-          node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('build.json','utf8'));if(!d?.id){console.error('No build id');process.exit(1)};console.log('BUILD_ID='+d.id)" >> $GITHUB_ENV
+          node -e "const fs=require('fs');const raw=fs.readFileSync('build.json','utf8');const t=JSON.parse(raw);const d=Array.isArray(t)?t[0]:t; if(!d||!d.id){console.error('No build id');process.exit(1)};console.log('BUILD_ID='+d.id)" >> $GITHUB_ENV
           eas build:wait --non-interactive --build-id $BUILD_ID
         env:
           BUILD_NUMBER: ${{ github.run_number }}

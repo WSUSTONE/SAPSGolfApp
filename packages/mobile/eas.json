@@ -16,9 +16,9 @@
       }
     },
     "staging": {
-      "extends": "preview",
+      "distribution": "app-store",
       "env": {
-        "APP_VARIANT": "staging"
+        "APP_VARIANT": "testing"
       },
       "ios": {
         "resourceClass": "m-medium"
