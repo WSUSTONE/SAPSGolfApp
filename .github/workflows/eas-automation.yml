@@ -74,32 +74,58 @@ jobs:
         if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
         run: |
           cd packages/mobile
-          # Build with the version from git tags
-          eas build --platform ios --profile staging --non-interactive --json > build.json \
-            --env VERSION=${{ env.VERSION }} \
-            --env BUILD_NUMBER=${{ github.run_number }}
+          
+          # Set environment variables for the build
+          export BUILD_NUMBER=${{ github.run_number }}
+          export VERSION=${VERSION:-0.0.1}
+          
+          echo "Building version: $VERSION (build: $BUILD_NUMBER)"
+          
+          # Run the build with environment variables
+          eas build \
+            --platform ios \
+            --profile staging \
+            --non-interactive \
+            --json > build.json
           
           echo '--- build.json ---'
           cat build.json || true
           
           # Extract build ID
-          node -e "
+          BUILD_ID=$(node -e "
             const fs = require('fs');
-            const raw = fs.readFileSync('build.json', 'utf8');
-            const t = JSON.parse(raw);
-            const d = Array.isArray(t) ? t[0] : t; 
-            if (!d || !d.id) {
-              console.error('No build id');
+            try {
+              const raw = fs.readFileSync('build.json', 'utf8');
+              const t = JSON.parse(raw);
+              const d = Array.isArray(t) ? t[0] : t; 
+              if (!d || !d.id) {
+                console.error('No build id found in build.json');
+                process.exit(1);
+              }
+              console.log(d.id);
+            } catch (error) {
+              console.error('Error parsing build.json:', error.message);
               process.exit(1);
             }
-            console.log('BUILD_ID=' + d.id);
-          " >> $GITHUB_ENV
+          ")
+          
+          if [ -z "$BUILD_ID" ]; then
+            echo "Error: Failed to get build ID"
+            exit 1
+          fi
+          
+          echo "Build ID: $BUILD_ID"
+          echo "BUILD_ID=$BUILD_ID" >> $GITHUB_ENV
           
           # Wait for build to complete
-          eas build:wait --non-interactive --build-id $BUILD_ID
+          eas build:wait --non-interactive --build-id $BUILD_ID || {
+            echo "Build failed or timed out"
+            exit 1
+          }
         env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           BUILD_NUMBER: ${{ github.run_number }}
-          VERSION: ${{ env.VERSION }}
+          VERSION: ${{ env.VERSION || '0.0.1' }}
 
       - name: Submit to TestFlight (staging)
         if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
