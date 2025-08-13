@@ -208,7 +208,7 @@ export default function TeamResultsScreen({ navigation, route }) {
 
       // Process the player matches data to extract both players from each row
       // Each row in player_matches_extended contains both player and opponent data
-      let processedPlayerMatches = [];
+      const processedPlayerMatches = [];
       
       if (playerMatches && playerMatches.length > 0) {
         console.log('🔄 Processing player matches data...');

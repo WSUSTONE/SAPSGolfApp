@@ -25,11 +25,39 @@ on:
         - production
 
 jobs:
-  build:
+  # Separate job for develop branch that only runs checks
+  develop-checks:
+    if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
     runs-on: ubuntu-latest
-    # Use environment for potential future environment-scoped secrets
-    # (EXPO_TOKEN remains a repository secret)
-    environment: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && 'production' || github.ref == 'refs/heads/staging' && 'staging' || github.ref == 'refs/heads/develop' && 'development' || '' }}
+    environment: development
+    steps:
+      - name: 🏗 Setup repo
+        uses: actions/checkout@v3
+
+      - name: 🏗 Setup Node
+        uses: actions/setup-node@v3
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: packages/mobile/package-lock.json
+
+      - name: Install dependencies
+        working-directory: packages/mobile
+        run: npm ci
+
+      - name: Run TypeScript check
+        working-directory: packages/mobile
+        run: npx tsc --noEmit
+
+      - name: Run ESLint
+        working-directory: packages/mobile
+        run: npx eslint .
+
+  # Build job for main/master and staging branches
+  build:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    environment: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && 'production' || 'staging' }}
     steps:
       - name: 🏗 Setup repo
         uses: actions/checkout@v3
@@ -95,12 +123,18 @@ jobs:
           
           echo "Building version: $VERSION (build: $BUILD_NUMBER)"
           
+          # Log build info
+          echo "Building with version: $VERSION"
+          echo "Build number: $BUILD_NUMBER"
+          
           # Run the build with environment variables
           eas build \
             --platform ios \
             --profile staging \
             --non-interactive \
-            --json > build.json
+            --json > build.json \
+            --env BUILD_NUMBER=$BUILD_NUMBER \
+            --env VERSION=$VERSION
           
           echo '--- build.json ---'
           cat build.json || true
@@ -134,13 +168,43 @@ jobs:
           # Wait for build to complete
           echo "Waiting for build to complete..."
           
-          # Use EAS CLI to wait for build completion
-          npx eas-cli@latest build:wait --id $BUILD_ID --non-interactive || {
-            echo "Build failed or timed out"
-            exit 1
-          }
+          # Check build status with longer timeout for EAS build queue
+          MAX_RETRIES=60  # 60 attempts * 3 minutes = 180 minutes (3 hours)
+          RETRY_DELAY=180  # 3 minutes between checks
           
-          echo "Build completed successfully!"
+          echo "Starting build status check..."
+          echo "Will check every $((RETRY_DELAY / 60)) minutes for up to $((MAX_RETRIES * RETRY_DELAY / 60)) minutes"
+          
+          for ((i=1; i<=$MAX_RETRIES; i++)); do
+            # Get build status with timestamp
+            echo -n "[$(date -u +'%Y-%m-%d %H:%M:%S UTC')] "
+            BUILD_STATUS=$(npx eas-cli@latest build:status --id $BUILD_ID --non-interactive --json | jq -r '.status')
+            
+            echo "Build status: $BUILD_STATUS (Check $i/$MAX_RETRIES)"
+            
+            # Check for completion states
+            if [[ "$BUILD_STATUS" == "FINISHED" ]]; then
+              echo "✅ Build completed successfully!"
+              exit 0
+            elif [[ "$BUILD_STATUS" == "ERROR" || "$BUILD_STATUS" == "FAILED" || "$BUILD_STATUS" == "CANCELED" ]]; then
+              echo "❌ Build failed with status: $BUILD_STATUS"
+              exit 1
+            elif [[ "$BUILD_STATUS" == "IN_QUEUE" ]]; then
+              echo "⏳ Build is in queue..."
+            elif [[ "$BUILD_STATUS" == "IN_PROGRESS" ]]; then
+              echo "🔨 Build in progress..."
+            fi
+            
+            # Only sleep if not the last attempt
+            if [ $i -lt $MAX_RETRIES ]; then
+              echo -n "⏳ Next check in $((RETRY_DELAY / 60)) minutes at "
+              date -u -d "now + $RETRY_DELAY seconds" '+%Y-%m-%d %H:%M:%S UTC'
+              sleep $RETRY_DELAY
+            fi
+          done
+          
+          echo "❌ Build did not complete within the expected 3-hour window"
+          exit 1
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           BUILD_NUMBER: ${{ github.run_number }}
