@@ -25,11 +25,39 @@ on:
         - production
 
 jobs:
-  build:
+  # Separate job for develop branch that only runs checks
+  develop-checks:
+    if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
     runs-on: ubuntu-latest
-    # Use environment for potential future environment-scoped secrets
-    # (EXPO_TOKEN remains a repository secret)
-    environment: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && 'production' || github.ref == 'refs/heads/staging' && 'staging' || github.ref == 'refs/heads/develop' && 'development' || '' }}
+    environment: development
+    steps:
+      - name: 🏗 Setup repo
+        uses: actions/checkout@v3
+
+      - name: 🏗 Setup Node
+        uses: actions/setup-node@v3
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: packages/mobile/package-lock.json
+
+      - name: Install dependencies
+        working-directory: packages/mobile
+        run: npm ci
+
+      - name: Run TypeScript check
+        working-directory: packages/mobile
+        run: npx tsc --noEmit
+
+      - name: Run ESLint
+        working-directory: packages/mobile
+        run: npx eslint . --ext .js,.jsx,.ts,.tsx
+
+  # Build job for main/master and staging branches
+  build:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    environment: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && 'production' || 'staging' }}
     steps:
       - name: 🏗 Setup repo
         uses: actions/checkout@v3
