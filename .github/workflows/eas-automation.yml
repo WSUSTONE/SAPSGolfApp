@@ -51,7 +51,7 @@ jobs:
 
       - name: Run ESLint
         working-directory: packages/mobile
-        run: npx eslint . --ext .js,.jsx,.ts,.tsx
+        run: npx eslint .
 
   # Build job for main/master and staging branches
   build:
