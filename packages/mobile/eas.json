@@ -32,6 +32,21 @@
       },
       "autoIncrement": true
     },
+    "staging-store": {
+      "distribution": "store",
+      "env": {
+        "APP_VARIANT": "testing"
+      },
+      "ios": {
+        "resourceClass": "m-medium",
+        "simulator": false,
+        "buildConfiguration": "Release"
+      },
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "autoIncrement": true
+    },
     "preview": {
       "distribution": "internal",
       "env": {
