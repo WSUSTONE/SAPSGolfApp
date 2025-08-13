@@ -1,27 +1,31 @@
 const fs = require('fs');
 const { execSync } = require('child_process');
+const path = require('path');
 
 // Get the next version based on the latest git tag
 function getNextVersion() {
   try {
-    // Get the latest version tag (e.g., v1.0.0)
-    const latestTag = execSync('git describe --tags --abbrev=0')
-      .toString()
-      .trim()
-      .replace(/^v/, ''); // Remove 'v' prefix if present
-
-    if (!latestTag) {
-      console.warn('No git tags found. Using default version 0.0.1');
-      return '0.0.1';
-    }
-
-    // Parse version components
-    const [major, minor, patch] = latestTag.split('.').map(Number);
+    // Get the latest tag
+    const latestTag = execSync('git describe --tags --abbrev=0 2>/dev/null || echo ""').toString().trim();
     
-    // Increment patch version by default
-    return `${major}.${minor}.${patch + 1}`;
+    if (latestTag) {
+      // Remove 'v' prefix if present
+      const version = latestTag.startsWith('v') ? latestTag.slice(1) : latestTag;
+      
+      // Increment patch version
+      const [major, minor, patch] = version.split('.').map(Number);
+      return `${major}.${minor}.${patch + 1}`;
+    }
+    
+    // Fallback to package.json version if no tags found
+    const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
+    if (packageJson.version) {
+      return packageJson.version;
+    }
+    
+    return '0.0.1';
   } catch (error) {
-    console.warn('Error getting git tags, using default version:', error.message);
+    console.error('Error getting version, using default:', error.message);
     return '0.0.1';
   }
 }
