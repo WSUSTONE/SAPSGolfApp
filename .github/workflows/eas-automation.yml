@@ -70,6 +70,11 @@ jobs:
           echo "VERSION=$NEXT_VERSION" >> $GITHUB_ENV
           echo "::set-output name=version::$NEXT_VERSION"
 
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y jq
+
       - name: Build Staging (staging)
         if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
         run: |
@@ -77,7 +82,10 @@ jobs:
           
           # Set environment variables for the build
           export BUILD_NUMBER=${{ github.run_number }}
-          export VERSION=${VERSION:-0.0.1}
+          
+          # Get the next version from git tags
+          export VERSION=$(node -e "const { getNextVersion } = require('./scripts/version'); console.log(getNextVersion());")
+          echo "Using version: $VERSION (build: $BUILD_NUMBER)"
           
           echo "Building version: $VERSION (build: $BUILD_NUMBER)"
           
@@ -118,10 +126,15 @@ jobs:
           echo "BUILD_ID=$BUILD_ID" >> $GITHUB_ENV
           
           # Wait for build to complete
-          eas build:wait --non-interactive --build-id $BUILD_ID || {
-            echo "Build failed or timed out"
+          npx eas-cli@latest build:status --non-interactive --build-id $BUILD_ID
+          
+          # Check build status
+          BUILD_STATUS=$(npx eas-cli@latest build:status --json --non-interactive --build-id $BUILD_ID | jq -r '.status')
+          
+          if [ "$BUILD_STATUS" != "FINISHED" ]; then
+            echo "Build did not complete successfully. Status: $BUILD_STATUS"
             exit 1
-          }
+          fi
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           BUILD_NUMBER: ${{ github.run_number }}
