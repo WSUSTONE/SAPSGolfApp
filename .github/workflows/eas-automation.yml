@@ -140,13 +140,43 @@ jobs:
           # Wait for build to complete
           echo "Waiting for build to complete..."
           
-          # Use EAS CLI to wait for build completion
-          npx eas-cli@latest build:wait --id $BUILD_ID --non-interactive || {
-            echo "Build failed or timed out"
-            exit 1
-          }
+          # Check build status with longer timeout for EAS build queue
+          MAX_RETRIES=60  # 60 attempts * 3 minutes = 180 minutes (3 hours)
+          RETRY_DELAY=180  # 3 minutes between checks
           
-          echo "Build completed successfully!"
+          echo "Starting build status check..."
+          echo "Will check every $((RETRY_DELAY / 60)) minutes for up to $((MAX_RETRIES * RETRY_DELAY / 60)) minutes"
+          
+          for ((i=1; i<=$MAX_RETRIES; i++)); do
+            # Get build status with timestamp
+            echo -n "[$(date -u +'%Y-%m-%d %H:%M:%S UTC')] "
+            BUILD_STATUS=$(npx eas-cli@latest build:status --id $BUILD_ID --non-interactive --json | jq -r '.status')
+            
+            echo "Build status: $BUILD_STATUS (Check $i/$MAX_RETRIES)"
+            
+            # Check for completion states
+            if [[ "$BUILD_STATUS" == "FINISHED" ]]; then
+              echo "✅ Build completed successfully!"
+              exit 0
+            elif [[ "$BUILD_STATUS" == "ERROR" || "$BUILD_STATUS" == "FAILED" || "$BUILD_STATUS" == "CANCELED" ]]; then
+              echo "❌ Build failed with status: $BUILD_STATUS"
+              exit 1
+            elif [[ "$BUILD_STATUS" == "IN_QUEUE" ]]; then
+              echo "⏳ Build is in queue..."
+            elif [[ "$BUILD_STATUS" == "IN_PROGRESS" ]]; then
+              echo "🔨 Build in progress..."
+            fi
+            
+            # Only sleep if not the last attempt
+            if [ $i -lt $MAX_RETRIES ]; then
+              echo -n "⏳ Next check in $((RETRY_DELAY / 60)) minutes at "
+              date -u -d "now + $RETRY_DELAY seconds" '+%Y-%m-%d %H:%M:%S UTC'
+              sleep $RETRY_DELAY
+            fi
+          done
+          
+          echo "❌ Build did not complete within the expected 3-hour window"
+          exit 1
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           BUILD_NUMBER: ${{ github.run_number }}
