@@ -147,9 +147,7 @@ jobs:
             --profile staging-store \
             --non-interactive \
             --no-wait \
-            --json \
-            --env BUILD_NUMBER=$BUILD_NUMBER \
-            --env VERSION=$VERSION | tee build.json
+            --json | tee build.json
           
           echo '--- build.json ---'
           cat build.json || true
