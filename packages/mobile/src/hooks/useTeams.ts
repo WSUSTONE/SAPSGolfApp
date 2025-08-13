@@ -71,8 +71,14 @@ const useTeams = () => {
 
       setTeams(sortedTeams);
     } catch (err) {
-      console.error('Error fetching teams:', err);
-      setError(err instanceof Error ? err : new Error('Failed to fetch teams'));
+      const error = err instanceof Error ? err : new Error('Failed to fetch teams');
+      setError(error);
+      // In a production app, you might want to log this to an error tracking service
+      if (__DEV__) {
+        // Only log in development
+        // eslint-disable-next-line no-console
+        console.warn('Error fetching teams:', error);
+      }
     } finally {
       setLoading(false);
     }

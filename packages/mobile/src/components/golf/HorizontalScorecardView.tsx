@@ -166,17 +166,6 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   const totalColumnWidth = Math.max(65, screenWidth * 0.08);   // 8% of screen or minimum 65px
   const availableWidth = screenWidth - playerColumnWidth - totalColumnWidth - marginsAndBorders;
   const holeColumnWidth = Math.max(50, availableWidth / holes.length); // Remove max cap, let it grow!
-  
-  // Debug logging to troubleshoot width issues
-  console.log('🏌️ Scorecard Width Debug:', {
-    screenWidth,
-    playerColumnWidth,
-    totalColumnWidth,
-    marginsAndBorders,
-    availableWidth,
-    holesCount: holes.length,
-    calculatedHoleWidth: holeColumnWidth
-  });
 
   const getScore = (holeNumber: number, playerId: string): number | null => {
     const score = scores.find(s => s.holeNumber === holeNumber && s.playerId === playerId);
