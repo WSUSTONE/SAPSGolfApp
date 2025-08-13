@@ -13,16 +13,15 @@ const getAppName = () => {
 
 // Get version from environment or use git tags for automated versioning
 const getVersion = () => {
-  // Use VERSION environment variable if set (useful for CI/CD)
-  if (process.env.VERSION) return process.env.VERSION;
+  // Use VERSION from environment if set
+  if (process.env.VERSION) {
+    console.log('Using version from environment:', process.env.VERSION);
+    return process.env.VERSION;
+  }
   
-  // For local development, use a default version
-  // In CI/CD, this will be overridden by the environment variable
-  const baseVersion = "0.0.1";
-  
-  // Append environment suffix if needed (App Store doesn't allow these in version numbers)
-  if (IS_TESTING || IS_PREVIEW) return baseVersion;
-  return baseVersion;
+  // Fallback to default version
+  console.log('No version found in environment, using default');
+  return '0.0.1';
 };
 
 // Generate build number from CI or git commit count

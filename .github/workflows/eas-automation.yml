@@ -95,12 +95,18 @@ jobs:
           
           echo "Building version: $VERSION (build: $BUILD_NUMBER)"
           
+          # Log build info
+          echo "Building with version: $VERSION"
+          echo "Build number: $BUILD_NUMBER"
+          
           # Run the build with environment variables
           eas build \
             --platform ios \
             --profile staging \
             --non-interactive \
-            --json > build.json
+            --json > build.json \
+            --env BUILD_NUMBER=$BUILD_NUMBER \
+            --env VERSION=$VERSION
           
           echo '--- build.json ---'
           cat build.json || true
