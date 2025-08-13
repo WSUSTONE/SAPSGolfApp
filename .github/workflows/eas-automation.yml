@@ -140,13 +140,16 @@ jobs:
           echo "Build number: $BUILD_NUMBER"
           
           # Run the build with environment variables
+          set -o pipefail
+          # Request the build without waiting, capture JSON to both console and file
           eas build \
             --platform ios \
-            --profile staging \
+            --profile staging-store \
             --non-interactive \
-            --json > build.json \
+            --no-wait \
+            --json \
             --env BUILD_NUMBER=$BUILD_NUMBER \
-            --env VERSION=$VERSION
+            --env VERSION=$VERSION | tee build.json
           
           echo '--- build.json ---'
           cat build.json || true
@@ -227,7 +230,7 @@ jobs:
         run: |
           cd packages/mobile
           if [ -z "$BUILD_ID" ]; then echo "BUILD_ID not set"; exit 1; fi
-          eas submit -p ios --non-interactive --id $BUILD_ID
+          eas submit -p ios --profile staging --non-interactive --id $BUILD_ID
         continue-on-error: true
 
       - name: Build iOS Production (main/master)
