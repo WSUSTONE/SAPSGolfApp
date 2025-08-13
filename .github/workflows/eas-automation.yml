@@ -83,13 +83,13 @@ jobs:
       - name: Build Staging (staging)
         if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
         run: |
+          # Navigate to the mobile package directory once
           cd packages/mobile
           
           # Set environment variables for the build
           export BUILD_NUMBER=${{ github.run_number }}
           
           # Get the next version from git tags
-          cd packages/mobile
           export VERSION=$(node -e "const { getNextVersion } = require('./scripts/version'); console.log(getNextVersion());")
           echo "Using version: $VERSION (build: $BUILD_NUMBER)"
           
