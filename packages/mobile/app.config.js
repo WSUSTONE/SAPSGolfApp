@@ -3,6 +3,10 @@ import 'dotenv/config';
 const IS_TESTING = process.env.APP_VARIANT === 'testing';
 const IS_PRODUCTION = process.env.APP_VARIANT === 'production';
 const IS_PREVIEW = process.env.APP_VARIANT === 'preview';
+// EAS sets EAS_BUILD_PROFILE during builds (e.g., "staging-store", "production")
+const IS_STORE_BUILD =
+  process.env.EAS_BUILD_PROFILE === 'staging-store' ||
+  process.env.EAS_BUILD_PROFILE === 'production';
 
 const getAppName = () => {
   if (IS_TESTING) return "SAPS Golf (Testing)";
@@ -41,11 +45,15 @@ const getBuildNumber = () => {
 };
 
 const getBundleId = () => {
+  // Use production bundle for store/TestFlight builds
+  if (IS_STORE_BUILD) return "com.wsustone.sapsgolfapp";
   if (IS_TESTING) return "com.wsustone.sapsgolfapp.testing";
   return "com.wsustone.sapsgolfapp";
 };
 
 const getPackageName = () => {
+  // Align Android package with the same approach (though not used for TestFlight)
+  if (IS_STORE_BUILD) return "com.wsustone.sapsgolfapp";
   if (IS_TESTING) return "com.wsustone.sapsgolfapp.testing";
   return "com.wsustone.sapsgolfapp";
 };
@@ -68,7 +76,11 @@ export default {
     ],
     ios: {
       supportsTablet: true,
-      bundleIdentifier: getBundleId()
+      bundleIdentifier: getBundleId(),
+      infoPlist: {
+        // Required by App Store Connect to declare export compliance
+        ITSAppUsesNonExemptEncryption: false
+      }
     },
     android: {
       adaptiveIcon: {
