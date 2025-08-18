@@ -156,7 +156,6 @@ jobs:
             --profile staging-store \
             --non-interactive \
             --no-wait \
-            --log-level debug \
             --json | tee build.json
           
           echo '--- build.json ---'
@@ -233,6 +232,7 @@ jobs:
           BUILD_NUMBER: ${{ github.run_number }}
           VERSION: ${{ env.VERSION || '0.0.1' }}
           EAS_ENVIRONMENT: staging
+          EXPO_DEBUG: '1'
 
       - name: Submit to TestFlight (staging)
         if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
