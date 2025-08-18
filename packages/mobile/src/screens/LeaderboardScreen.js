@@ -2,16 +2,19 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
   ScrollView,
   Alert,
   ActivityIndicator,
+  Platform,
+  StyleSheet,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
+import HamburgerButton from '../components/ui/HamburgerButton';
+import GlobalMenu from '../components/ui/GlobalMenu';
 import StatusBadge from '../components/ui/StatusBadge';
 import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 import { PlayerLink } from '../components/PlayerLink';
@@ -53,10 +56,6 @@ export default function LeaderboardScreen({ navigation }) {
     loadLeaderboard();
   }, []);
 
-  const handleClose = () => {
-    navigation.goBack();
-  };
-
   // Filter leaderboard by position if selected (matching web logic)
   const filteredLeaderboard = selectedPosition && selectedPosition !== 'All' 
     ? leaderboardData.filter(player => {
@@ -76,16 +75,18 @@ export default function LeaderboardScreen({ navigation }) {
 
   return (
     <View style={CommonStyles.container}>
+      {/* Local overlays to ensure visibility above native-stack modal on iOS */}
+      {Platform.OS === 'ios' && (
+        <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+          <HamburgerButton />
+          <GlobalMenu />
+        </View>
+      )}
       <StatusBar style="auto" />
       
       {/* Header */}
       <View style={CommonStyles.header}>
-        <TouchableOpacity 
-          style={CommonStyles.headerButton}
-          onPress={handleClose}
-        >
-          <Text style={CommonStyles.headerButtonText}>←</Text>
-        </TouchableOpacity>
+        <View style={CommonStyles.headerSpacer} />
         <Text style={CommonStyles.headerTitle}>🏆 Leaderboard</Text>
         <View style={CommonStyles.headerSpacer} />
       </View>

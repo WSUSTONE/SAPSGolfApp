@@ -18,6 +18,8 @@ import { HorizontalScorecardView } from '../components/golf/HorizontalScorecardV
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import EnhancedButton from '../components/ui/EnhancedButton';
+import HamburgerButton from '../components/ui/HamburgerButton';
+import GlobalMenu from '../components/ui/GlobalMenu';
 
 const ScoringScreen = ({ match, onClose }) => {
   const [currentHoleIndex, setCurrentHoleIndex] = useState(0);
@@ -497,6 +499,13 @@ const ScoringScreen = ({ match, onClose }) => {
 
   return (
     <View style={styles.container}>
+      {/* Local overlays to ensure visibility above native-stack fullScreenModal on iOS */}
+      {Platform.OS === 'ios' && (
+        <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+          <HamburgerButton />
+          <GlobalMenu />
+        </View>
+      )}
       {/* Conditional scoring view based on orientation */}
       {isLandscape ? (
         <HorizontalScorecardView
@@ -521,8 +530,6 @@ const ScoringScreen = ({ match, onClose }) => {
           onNextHole={handleNextHole}
           onPreviousHole={handlePreviousHole}
           onClose={onClose}
-          onSave={handleSaveAndExit}
-          isSaving={isSaving}
           match={match}
         />
       )}

@@ -4,12 +4,9 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Dimensions,
-  Alert,
-  SafeAreaView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors, Typography, Spacing } from '../../styles/theme';
+import { Colors, Spacing } from '../../styles/theme';
 import { createTextStyle } from '../../styles/styleUtils';
 import ScorePad from './ScorePad';
 import { CommonStyles } from '../../styles/CommonStyles';
@@ -43,8 +40,6 @@ interface VerticalHoleViewProps {
   onNextHole?: () => void;
   onPreviousHole?: () => void;
   onClose?: () => void;
-  onSave?: () => void;
-  isSaving?: boolean;
   match?: any;
   showQuickEntry?: boolean;
 }
@@ -58,12 +53,9 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   onNextHole,
   onPreviousHole,
   onClose,
-  onSave,
-  isSaving,
   match,
   showQuickEntry = false,
 }) => {
-  const screenHeight = Dimensions.get('window').height;
   const insets = useSafeAreaInsets();
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(players?.[0]?.id || null);
   const [scorePadVisible, setScorePadVisible] = useState(false);
@@ -121,13 +113,9 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
     return Colors.textPrimary;             // Over par = black
   };
 
-  const getParColor = (par: number) => {
-    switch (par) {
-      case 3: return Colors.info;
-      case 4: return Colors.success;
-      case 5: return Colors.warning;
-      default: return Colors.textPrimary;
-    }
+  const getParColor = (_par: number) => {
+    // Standardize all hole headers to the same green used in horizontal view
+    return Colors.primaryLight;
   };
 
   // SAPS points helpers (match play per hole)
@@ -185,16 +173,12 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
     <View style={styles.container}>
       {/* Exit/Close Header with Safe Area */}
       <View style={[styles.exitHeader, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity onPress={onClose} style={styles.exitButton}>
-          <Text style={styles.exitButtonText}>✕ Close</Text>
-        </TouchableOpacity>
+        <View style={styles.exitButtonPlaceholder} />
         
         <Text style={styles.exitTitle}>Hole-by-Hole Scoring</Text>
         
-        <TouchableOpacity onPress={onSave} style={styles.exitButton} disabled={isSaving}>
-          <Text style={styles.exitButtonText}>
-            {isSaving ? 'Saving...' : '💾 Save'}
-          </Text>
+        <TouchableOpacity onPress={onClose} style={styles.exitButton}>
+          <Text style={styles.exitButtonText}>Close</Text>
         </TouchableOpacity>
       </View>
 
@@ -203,7 +187,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         <View style={styles.headerInfo}>
           <View>
             <Text style={styles.holeNumber}>Hole {currentHole.number}</Text>
-            <Text style={[styles.parText, { color: getParColor(currentHole.par) }]}>
+            <Text style={styles.parText}>
               Par {currentHole.par}
             </Text>
           </View>
@@ -603,5 +587,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.textOnPrimary,
     textAlign: 'center',
+  },
+  exitButtonPlaceholder: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    minWidth: 70,
+    alignItems: 'center',
+    justifyContent: 'center',
+    opacity: 0,
   },
 });

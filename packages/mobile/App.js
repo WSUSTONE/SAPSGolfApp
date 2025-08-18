@@ -24,6 +24,10 @@ import TeamResultsScreen from './src/screens/TeamResultsScreen';
 import ScoringScreen from './src/screens/ScoringScreen';
 import PlayerDetailsScreen from './src/screens/PlayerDetailsScreen';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
+import { MenuProvider } from './src/contexts/MenuContext';
+import GlobalMenu from './src/components/ui/GlobalMenu';
+import HamburgerButton from './src/components/ui/HamburgerButton';
+import { navigationRef } from './src/navigation/navigationRef';
 
 const Stack = createNativeStackNavigator();
 
@@ -78,8 +82,9 @@ return (
   }
 
   return (
-    <NavigationContainer>
-      <Stack.Navigator 
+    <View style={{ flex: 1 }}>
+      <NavigationContainer ref={navigationRef}>
+        <Stack.Navigator 
         initialRouteName="Dashboard"
         screenOptions={{
           headerShown: false, // Hide default header for custom styling
@@ -141,8 +146,12 @@ return (
             animation: 'slide_from_right'
           }}
         />
-      </Stack.Navigator>
-    </NavigationContainer>
+        </Stack.Navigator>
+      </NavigationContainer>
+      {/* Global overlays */}
+      <HamburgerButton />
+      <GlobalMenu />
+    </View>
   );
 }
 
@@ -237,7 +246,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <AppContent />
+        <MenuProvider>
+          <AppContent />
+        </MenuProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

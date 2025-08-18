@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
   ScrollView,
   Alert,
   ActivityIndicator,
@@ -261,12 +260,7 @@ export default function TeamScreen({ navigation, route }) {
       
       {/* Header */}
       <View style={CommonStyles.header}>
-        <TouchableOpacity
-          style={CommonStyles.headerButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={CommonStyles.headerButtonText}>←</Text>
-        </TouchableOpacity>
+        <View style={CommonStyles.headerSpacer} />
         <Text style={CommonStyles.headerTitle}>{teamName || 'Your Team'}</Text>
         <View style={CommonStyles.headerSpacer} />
       </View>
