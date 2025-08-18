@@ -90,9 +90,7 @@
   "submit": {
     "staging": {
       "ios": {
-        "appleId": "justonmorgan@gmail.com",
-        "ascAppId": "6747824510",
-        "appleTeamId": "P2QG4DQU2L"
+        "ascAppId": "6747824510"
       },
       "android": {
         "serviceAccountKeyPath": "./google-service-account.json",
@@ -101,9 +99,7 @@
     },
     "testing": {
       "ios": {
-        "appleId": "justonmorgan@gmail.com",
-        "ascAppId": "6747824510",
-        "appleTeamId": "P2QG4DQU2L"
+        "ascAppId": "6747824510"
       },
       "android": {
         "serviceAccountKeyPath": "./google-service-account.json",
@@ -112,9 +108,7 @@
     },
     "production": {
       "ios": {
-        "appleId": "justonmorgan@gmail.com",
-        "ascAppId": "6747824510",
-        "appleTeamId": "P2QG4DQU2L"
+        "ascAppId": "6747824510"
       },
       "android": {
         "serviceAccountKeyPath": "./google-service-account.json",

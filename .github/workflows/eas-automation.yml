@@ -92,6 +92,15 @@ jobs:
           cd packages/mobile
           npm ci
 
+      - name: "🔎 Debug: Show EAS account and iOS credentials (non-interactive)"
+        run: |
+          cd packages/mobile
+          npx eas-cli@latest whoami || true
+          # Show current iOS credentials state to verify if Distribution Certificate/Profiles exist for the target bundle id
+          npx eas-cli@latest credentials --platform ios --non-interactive --json | tee ios-credentials.json || true
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
       - name: Build Development (develop)
         if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
         run: |
@@ -142,11 +151,12 @@ jobs:
           # Run the build with environment variables
           set -o pipefail
           # Request the build without waiting, capture JSON to both console and file
-          eas build \
+          npx eas-cli@latest build \
             --platform ios \
             --profile staging-store \
             --non-interactive \
             --no-wait \
+            --log-level debug \
             --json | tee build.json
           
           echo '--- build.json ---'
@@ -222,6 +232,7 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           BUILD_NUMBER: ${{ github.run_number }}
           VERSION: ${{ env.VERSION || '0.0.1' }}
+          EAS_ENVIRONMENT: staging
 
       - name: Submit to TestFlight (staging)
         if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
@@ -230,6 +241,8 @@ jobs:
           if [ -z "$BUILD_ID" ]; then echo "BUILD_ID not set"; exit 1; fi
           eas submit -p ios --profile staging --non-interactive --id $BUILD_ID
         continue-on-error: true
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
       - name: Build iOS Production (main/master)
         if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push'
@@ -250,8 +263,10 @@ jobs:
         if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push'
         run: |
           cd packages/mobile
-          eas submit --platform ios --id $BUILD_ID --non-interactive
+          eas submit --platform ios --profile production --id $BUILD_ID --non-interactive
         continue-on-error: true
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
       # Manual workflow dispatch
       - name: 🔧 Manual Build
