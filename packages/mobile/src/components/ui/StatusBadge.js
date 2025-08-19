@@ -6,7 +6,7 @@ const StatusBadge = ({
   status, 
   text, 
   variant = 'default', // 'success', 'warning', 'error', 'info', 'default'
-  size = 'medium', // 'small', 'medium', 'large'
+  size = 'medium', // accepts: 'small'|'medium'|'large' or aliases 'sm'|'md'|'lg'
   style = {} 
 }) => {
   const getStatusColors = () => {
@@ -53,7 +53,9 @@ const StatusBadge = ({
   };
 
   const getSizeStyles = () => {
-    switch (size) {
+    // Backward compatible aliasing
+    const normalized = (size === 'sm') ? 'small' : (size === 'md') ? 'medium' : (size === 'lg') ? 'large' : size;
+    switch (normalized) {
       case 'small':
         return {
           paddingHorizontal: Spacing.xs,

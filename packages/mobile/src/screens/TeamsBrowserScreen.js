@@ -275,12 +275,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
       
       {/* Header */}
       <View style={CommonStyles.header}>
-        <TouchableOpacity
-          style={CommonStyles.headerButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={CommonStyles.headerButtonText}>←</Text>
-        </TouchableOpacity>
+        <View style={CommonStyles.headerSpacer} />
         <Text style={CommonStyles.headerTitle}>Browse Teams</Text>
         <View style={CommonStyles.headerSpacer} />
       </View>

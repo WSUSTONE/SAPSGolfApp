@@ -1,6 +1,7 @@
 {
   "cli": {
-    "version": ">= 12.4.0"
+    "version": ">= 12.4.0",
+    "appVersionSource": "remote"
   },
   "build": {
     "development": {
@@ -14,6 +15,39 @@
         "gradleCommand": ":app:assembleDebug"
       }
     },
+    "staging": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": {
+        "APP_VARIANT": "testing"
+      },
+      "ios": {
+        "resourceClass": "m-medium",
+        "simulator": true,
+        "buildConfiguration": "Debug"
+      },
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleDebug"
+      },
+      "autoIncrement": true
+    },
+    "staging-store": {
+      "distribution": "store",
+      "env": {
+        "APP_VARIANT": "testing"
+      },
+      "ios": {
+        "resourceClass": "m-medium",
+        "simulator": false,
+        "buildConfiguration": "Release",
+        "credentialsSource": "remote"
+      },
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "autoIncrement": true
+    },
     "preview": {
       "distribution": "internal",
       "env": {
@@ -24,7 +58,8 @@
         "simulator": true
       },
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleDebug"
       }
     },
     "testing": {
@@ -36,7 +71,8 @@
         "resourceClass": "m-medium"
       },
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleDebug"
       }
     },
     "production": {
@@ -52,11 +88,18 @@
     }
   },
   "submit": {
+    "staging": {
+      "ios": {
+        "ascAppId": "6747824510"
+      },
+      "android": {
+        "serviceAccountKeyPath": "./google-service-account.json",
+        "track": "internal"
+      }
+    },
     "testing": {
       "ios": {
-        "appleId": "juston@wsuston.com",
-        "ascAppId": "6747824510",
-        "appleTeamId": "P2QG4DQU2L"
+        "ascAppId": "6747824510"
       },
       "android": {
         "serviceAccountKeyPath": "./google-service-account.json",
@@ -65,9 +108,7 @@
     },
     "production": {
       "ios": {
-        "appleId": "juston@wsuston.com",
-        "ascAppId": "6747824510",
-        "appleTeamId": "P2QG4DQU2L"
+        "ascAppId": "6747824510"
       },
       "android": {
         "serviceAccountKeyPath": "./google-service-account.json",

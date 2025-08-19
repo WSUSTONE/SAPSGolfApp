@@ -3,6 +3,10 @@ import 'dotenv/config';
 const IS_TESTING = process.env.APP_VARIANT === 'testing';
 const IS_PRODUCTION = process.env.APP_VARIANT === 'production';
 const IS_PREVIEW = process.env.APP_VARIANT === 'preview';
+// EAS sets EAS_BUILD_PROFILE during builds (e.g., "staging-store", "production")
+const IS_STORE_BUILD =
+  process.env.EAS_BUILD_PROFILE === 'staging-store' ||
+  process.env.EAS_BUILD_PROFILE === 'production';
 
 const getAppName = () => {
   if (IS_TESTING) return "SAPS Golf (Testing)";
@@ -11,24 +15,45 @@ const getAppName = () => {
   return "SAPS Golf (Dev)";
 };
 
+// Get version from environment or use git tags for automated versioning
 const getVersion = () => {
-  const baseVersion = "1.0.0";
-  if (IS_TESTING) return `${baseVersion}-testing`;
-  if (IS_PREVIEW) return `${baseVersion}-preview`;
-  return baseVersion;
+  // Use VERSION from environment if set
+  if (process.env.VERSION) {
+    console.log('Using version from environment:', process.env.VERSION);
+    return process.env.VERSION;
+  }
+  
+  // Fallback to default version
+  console.log('No version found in environment, using default');
+  return '0.0.1';
 };
 
+// Generate build number from CI or git commit count
 const getBuildNumber = () => {
-  // Use environment variable or default to 2 (incremented for TestFlight)
-  return process.env.BUILD_NUMBER || "2";
+  // 1. Use BUILD_NUMBER from CI (already set in GitHub Actions)
+  if (process.env.BUILD_NUMBER) return process.env.BUILD_NUMBER;
+  
+  // 2. For local development, use timestamp (format: YYMMDD.HHmm)
+  const now = new Date();
+  const localBuildNumber = now.getFullYear().toString().slice(-2) + 
+    String(now.getMonth() + 1).padStart(2, '0') +
+    String(now.getDate()).padStart(2, '0') + '.' +
+    String(now.getHours()).padStart(2, '0') +
+    String(now.getMinutes()).padStart(2, '0');
+    
+  return localBuildNumber;
 };
 
 const getBundleId = () => {
+  // Use production bundle for store/TestFlight builds
+  if (IS_STORE_BUILD) return "com.wsustone.sapsgolfapp";
   if (IS_TESTING) return "com.wsustone.sapsgolfapp.testing";
   return "com.wsustone.sapsgolfapp";
 };
 
 const getPackageName = () => {
+  // Align Android package with the same approach (though not used for TestFlight)
+  if (IS_STORE_BUILD) return "com.wsustone.sapsgolfapp";
   if (IS_TESTING) return "com.wsustone.sapsgolfapp.testing";
   return "com.wsustone.sapsgolfapp";
 };
@@ -51,7 +76,11 @@ export default {
     ],
     ios: {
       supportsTablet: true,
-      bundleIdentifier: getBundleId()
+      bundleIdentifier: getBundleId(),
+      infoPlist: {
+        // Required by App Store Connect to declare export compliance
+        ITSAppUsesNonExemptEncryption: false
+      }
     },
     android: {
       adaptiveIcon: {

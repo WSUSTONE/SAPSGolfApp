@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -19,7 +19,7 @@ import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 
 // Dashboard Screen Component
 export default function DashboardScreen({ navigation }) {
-  const { user, player, playerData, signOut, isLoading } = useAuth();
+  const { user, player, playerData, isLoading } = useAuth();
   const [showScorecardResults, setShowScorecardResults] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState(null);
   const [isStartingMatch, setIsStartingMatch] = useState(false);
@@ -27,21 +27,74 @@ export default function DashboardScreen({ navigation }) {
 
   // Component to display opponent information
   const OpponentInfo = ({ match }) => {
-    // Use opponent data directly from match object (from player_matches_extended view)
-    if (!match.opponent_name) {
-      return null;
-    }
+    // Prefer data from player_matches_extended; fetch fallback if missing
+    const [contact, setContact] = useState({ email: match.opponent_email || null, phone: match.opponent_phone || null });
+    const [loadingContact, setLoadingContact] = useState(false);
+
+    useEffect(() => {
+      let isMounted = true;
+      const loadContact = async () => {
+        try {
+          // If we already have either, skip fetch
+          if (match.opponent_email || match.opponent_phone) return;
+          if (!match.opponent_id) return;
+          setLoadingContact(true);
+          console.log('Loading opponent contact for:', match.opponent_name);
+          const { serviceFactory } = await import('../config/supabase');
+          const playerService = serviceFactory.getPlayerService();
+          if (!playerService) return;
+          const { data, error } = await playerService.getPlayerByUserId(match.opponent_id);
+          if (error) {
+            console.log('Opponent contact fetch error:', error);
+            return;
+          }
+          if (isMounted && data) {
+            setContact({ email: data.email || null, phone: data.phone || null });
+          }
+        } catch (e) {
+          console.log('Failed to load opponent contact:', e);
+        } finally {
+          if (isMounted) setLoadingContact(false);
+        }
+      };
+      loadContact();
+      return () => { isMounted = false; };
+    }, [match.opponent_id]);
+
+    // If we have neither a name nor contact, don't render
+    const hasAny = !!(match.opponent_name || contact.email || contact.phone);
+    if (!hasAny) return null;
 
     return (
-      <View style={{ marginTop: Spacing.sm, marginBottom: Spacing.sm }}>
-        <Text style={[CommonStyles.cardDetail, { fontWeight: '600', marginBottom: Spacing.xs }]}>
-          🏌️ Opponent: {match.opponent_name}
-          {match.opponent_handicap && ` (Index: ${match.opponent_handicap})`}
-        </Text>
-        
-        <Text style={[CommonStyles.cardDetail, { fontStyle: 'italic', fontSize: Typography.xs }]}>
-          Contact info available on Teams page
-        </Text>
+      <View style={{ marginTop: Spacing.xs, marginBottom: Spacing.xs }}>
+        {match.opponent_name ? (
+          <Text style={[CommonStyles.cardDetail, { fontWeight: '600', marginBottom: Spacing.xs }]}> 
+            🏌️ {match.opponent_name}
+            {match.opponent_handicap && ` (HCP: ${match.opponent_handicap})`}
+          </Text>
+        ) : null}
+
+        {contact.email ? (
+          <View style={CommonStyles.infoRow}>
+            <Text
+              style={[CommonStyles.infoText, { color: Colors.link, textDecorationLine: 'underline' }]}
+              onPress={() => Linking.openURL(`mailto:${contact.email}`)}
+            >
+              📧 Send Email
+            </Text>
+          </View>
+        ) : null}
+
+        {contact.phone ? (
+          <View style={CommonStyles.infoRow}>
+            <Text
+              style={[CommonStyles.infoText, { color: Colors.link, textDecorationLine: 'underline' }]}
+              onPress={() => Linking.openURL(`tel:${contact.phone}`)}
+            >
+              📞 {contact.phone}
+            </Text>
+          </View>
+        ) : null}
       </View>
     );
   };
@@ -143,30 +196,8 @@ export default function DashboardScreen({ navigation }) {
                 <Text style={CommonStyles.headerSubtitle}>Welcome back! Ready to play?</Text>
               )}
             </View>
-            <TouchableOpacity 
-              style={CommonStyles.closeButton}
-              onPress={async () => {
-                Alert.alert(
-                  'Sign Out',
-                  'Are you sure you want to sign out?',
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    { 
-                      text: 'Sign Out', 
-                      style: 'destructive',
-                      onPress: async () => {
-                        const result = await signOut();
-                        if (result.error) {
-                          Alert.alert('Error', 'Failed to sign out');
-                        }
-                      }
-                    }
-                  ]
-                );
-              }}
-            >
-              <Text style={CommonStyles.closeButtonText}>🚺</Text>
-            </TouchableOpacity>
+            {/* Right placeholder to preserve centered title; sign out now in GlobalMenu */}
+            <View style={{ width: 40 }} />
           </View>
         </View>
 
@@ -175,23 +206,30 @@ export default function DashboardScreen({ navigation }) {
           <EnhancedCard 
             title="🎯 Next Match"
             priority={true}
+            size="md"
+            dense={false}
           >
             {playerData.upcomingMatches.slice(0, 1).map((match, index) => (
               <View key={match.id || index}>
-                <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.sm }]}>
-                  <Text style={CommonStyles.cardSubtitle}>{match.match_name || 'Golf Match'}</Text>
-                  <StatusBadge status={match.status} size="small" />
+                <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.sm }]}>                   
+                  <StatusBadge status={match.status} size="sm" />
                 </View>
-                
-                <Text style={CommonStyles.cardDetail}>📍 {match.course_name || 'TBD'}</Text>
-                <Text style={CommonStyles.cardDetail}>
-                  📅 {match.match_date ? new Date(match.match_date).toLocaleDateString() : 'Date TBD'}
-                  {match.tee_time && ` | ⏰ ${match.tee_time}`}
-                </Text>
-                
+                <View style={CommonStyles.infoRow}>
+                  <Text style={CommonStyles.infoText} numberOfLines={1} ellipsizeMode="tail">📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} {match.course_name || 'TBD'}</Text>
+                </View>
+                <View style={CommonStyles.infoRow}>
+                  <Text style={CommonStyles.infoText}>
+                    📅 {match.tee_time
+                      ? new Date(match.tee_time).toLocaleDateString()
+                      : (match.match_date ? new Date(match.match_date).toLocaleDateString() : '-')}
+                    {" "}at{" "}
+                    {match.tee_time
+                      ? new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+                      : (match.tee_time_string || 'TBD')}
+                  </Text>
+                </View>
                 {/* Opponent Information */}
                 <OpponentInfo match={match} />
-                
                 <View style={{ marginTop: Spacing.md }}>
                   {match.status === 'in_progress' && (
                     <EnhancedButton
@@ -221,7 +259,6 @@ export default function DashboardScreen({ navigation }) {
             priority={true}
           >
             <Text style={CommonStyles.cardDetail}>No upcoming matches scheduled</Text>
-            <Text style={CommonStyles.cardDetail}>🏌️ Check back later for new tournaments!</Text>
           </EnhancedCard>
         )}
         
@@ -230,12 +267,25 @@ export default function DashboardScreen({ navigation }) {
           <EnhancedCard 
             title="🏆 Last Match Result"
             priority={true}
+            size="md"
+            dense={true}
           >
-            <Text style={CommonStyles.cardSubtitle}>{playerData.lastCompletedMatch.match_name || 'Golf Match'}</Text>
-            <Text style={CommonStyles.cardDetail}>📍 {playerData.lastCompletedMatch.course_name || 'Course'}</Text>
-            <Text style={CommonStyles.cardDetail}>
-              📅 {playerData.lastCompletedMatch.match_date ? new Date(playerData.lastCompletedMatch.match_date).toLocaleDateString() : 'Recent'}
-            </Text>
+            <View style={CommonStyles.infoRow}>
+              <Text style={CommonStyles.infoText} numberOfLines={1} ellipsizeMode="tail">📍{playerData.lastCompletedMatch.nine_played === 'back' ? 'Back 9' : 'Front 9'} {playerData.lastCompletedMatch.course_name || 'Course'}</Text>
+            </View>
+            <View style={CommonStyles.infoRow}>
+              <Text style={CommonStyles.infoText}>
+                📅 {playerData.lastCompletedMatch.tee_time
+                  ? new Date(playerData.lastCompletedMatch.tee_time).toLocaleDateString()
+                  : (playerData.lastCompletedMatch.match_date
+                      ? new Date(playerData.lastCompletedMatch.match_date).toLocaleDateString()
+                      : '-')}
+                {" "}at{" "}
+                {playerData.lastCompletedMatch.tee_time
+                  ? new Date(playerData.lastCompletedMatch.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+                  : (playerData.lastCompletedMatch.tee_time_string || 'TBD')}
+              </Text>
+            </View>
             {playerData.lastCompletedMatch.gross_score && (
               <Text style={CommonStyles.cardValue}>
                 🏌️ Score: {playerData.lastCompletedMatch.gross_score}
@@ -272,9 +322,9 @@ export default function DashboardScreen({ navigation }) {
           <EnhancedCard 
             title="🏆 Last Match Result"
             priority={true}
+            dense={true}
           >
             <Text style={CommonStyles.cardDetail}>No completed matches yet</Text>
-            <Text style={CommonStyles.cardDetail}>🏌️ Play your first match to see results!</Text>
           </EnhancedCard>
         )}
         

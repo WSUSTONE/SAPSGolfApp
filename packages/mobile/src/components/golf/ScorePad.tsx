@@ -1,0 +1,155 @@
+import React from 'react';
+import { Modal, View, Text, Pressable, StyleSheet } from 'react-native';
+import { Colors, Spacing } from '../../styles/theme';
+
+interface ScorePadProps {
+  visible: boolean;
+  initialValue?: number | null;
+  onConfirm: (strokes: number) => void;
+  onCancel: () => void;
+}
+
+const digitKeys = ['1','2','3','4','5','6','7','8','9','0'];
+
+const ScorePad: React.FC<ScorePadProps> = ({ visible, initialValue, onConfirm, onCancel }) => {
+  const [value, setValue] = React.useState<string>(initialValue ? String(initialValue) : '');
+  React.useEffect(() => {
+    setValue(initialValue ? String(initialValue) : '');
+  }, [initialValue, visible]);
+
+  const handleDigit = (d: string) => {
+    // Append digit, limit to 2 chars, clamp to 15
+    const next = (value + d).slice(0, 2);
+    const n = parseInt(next || '0', 10);
+    if (!Number.isFinite(n)) {
+      setValue('');
+      return;
+    }
+    const clamped = Math.min(15, Math.max(0, n));
+    setValue(String(clamped));
+  };
+
+  const handleBackspace = () => {
+    if (!value) return;
+    const next = value.slice(0, -1);
+    setValue(next);
+  };
+
+  const handleSave = () => {
+    const n = parseInt(value || '0', 10);
+    if (Number.isFinite(n) && n > 0 && n <= 15) {
+      onConfirm(n);
+    } else {
+      // Clamp silently
+      onConfirm(Math.max(1, Math.min(15, isNaN(n) ? 0 : n)));
+    }
+  };
+
+  return (
+    <Modal
+      transparent
+      visible={visible}
+      animationType="fade"
+      onRequestClose={onCancel}
+      statusBarTranslucent
+      presentationStyle="overFullScreen"
+      supportedOrientations={["portrait", "landscape"]}
+    >
+      <View style={styles.backdrop}>
+        {/* An invisible full-screen Pressable to dismiss when tapping outside the sheet */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} accessibilityRole="button" accessibilityLabel="Dismiss score pad" />
+        <View style={styles.sheet}>
+          <Text style={styles.title}>Enter Strokes</Text>
+
+          <View style={styles.display}><Text style={styles.displayText}>{value || '-'}</Text></View>
+
+          {/* Keypad: 1-9, last row 0, backspace, Save */}
+          <View style={styles.grid}>
+            {digitKeys.slice(0, 9).map(k => (
+              <Pressable key={k} style={styles.key} onPress={() => handleDigit(k)} accessibilityRole="button" accessibilityLabel={`Digit ${k}`}>
+                <Text style={styles.keyText}>{k}</Text>
+              </Pressable>
+            ))}
+
+            {/* Last row: 0, backspace, Save */}
+            <Pressable key={'0'} style={styles.key} onPress={() => handleDigit('0')} accessibilityRole="button" accessibilityLabel={`Digit 0`}>
+              <Text style={styles.keyText}>0</Text>
+            </Pressable>
+            <Pressable key={'bksp'} style={[styles.key, styles.keyAlt]} onPress={handleBackspace} accessibilityRole="button" accessibilityLabel={`Backspace`}>
+              <Text style={styles.keyText}>⌫</Text>
+            </Pressable>
+            <Pressable key={'save'} style={[styles.key, styles.keyPrimary]} onPress={handleSave} accessibilityRole="button" accessibilityLabel={`Save`}>
+              <Text style={[styles.keyText, styles.keyPrimaryText]}>Save</Text>
+            </Pressable>
+          </View>
+
+          {/* Bottom row actions (optional): keep Cancel for clarity */}
+          <View style={styles.actions}>
+            <Pressable style={[styles.btn, styles.cancel]} onPress={onCancel} accessibilityRole="button" accessibilityLabel="Cancel">
+              <Text style={styles.btnText}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.lg,
+  },
+  sheet: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: Spacing.lg,
+  },
+  title: { fontSize: 18, fontWeight: '700', marginBottom: Spacing.md, color: '#111' },
+  display: {
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  displayText: { fontSize: 36, fontWeight: '800', color: '#111' },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  key: {
+    width: '31%',
+    marginBottom: Spacing.sm,
+    backgroundColor: Colors.cardBackground,
+    borderRadius: 8,
+    paddingVertical: Spacing.md,
+    alignItems: 'center',
+  },
+  keyAlt: {
+    backgroundColor: '#e8ecf1',
+  },
+  keyPrimary: {
+    backgroundColor: Colors.primary,
+  },
+  keyPrimaryText: {
+    color: '#fff',
+  },
+  keyText: { fontSize: 18, fontWeight: '700', color: '#111' },
+  actions: {
+    marginTop: Spacing.md,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 12,
+  },
+  btn: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8 },
+  cancel: { backgroundColor: Colors.borderLight },
+  save: { backgroundColor: Colors.primary },
+  btnText: { fontSize: 16, fontWeight: '700', color: '#222' },
+  saveText: { color: '#fff' },
+});
+
+export default ScorePad;

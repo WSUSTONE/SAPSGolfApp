@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
-import { CommonStyles, Colors, Spacing, BorderRadius, Shadows } from '../../styles/CommonStyles';
+import { CommonStyles, Colors, Spacing, Typography } from '../../styles/CommonStyles';
 
 const EnhancedCard = ({ 
   children,
@@ -9,35 +9,81 @@ const EnhancedCard = ({
   onPress,
   priority = false,
   elevated = false,
+  size = 'md', // 'sm' | 'md' | 'lg'
+  dense = false,
   style = {},
   titleStyle = {},
   subtitleStyle = {},
   contentStyle = {}
 }) => {
+  // Size mappings for typography and padding overrides
+  const sizeMap = {
+    sm: {
+      titleFontSize: Typography.lg,
+      subtitleFontSize: Typography.md,
+      padding: Spacing.cardPadding - 2,
+      headerMarginBottom: Spacing.sm,
+      contentGap: Spacing.sm,
+    },
+    md: {
+      titleFontSize: Typography.xl,
+      subtitleFontSize: Typography.lg,
+      padding: Spacing.cardPadding,
+      headerMarginBottom: Spacing.md,
+      contentGap: Spacing.md,
+    },
+    lg: {
+      titleFontSize: Typography.xxl,
+      subtitleFontSize: Typography.xl,
+      padding: Spacing.cardPadding + 2,
+      headerMarginBottom: Spacing.lg,
+      contentGap: Spacing.lg,
+    },
+  };
+
+  const sz = sizeMap[size] || sizeMap.md;
+
+  const baseCardStyle = priority
+    ? CommonStyles.priorityCard
+    : elevated
+    ? CommonStyles.cardElevated
+    : CommonStyles.card;
+
   const cardStyle = [
-    priority ? CommonStyles.priorityCard : 
-    elevated ? CommonStyles.cardElevated : 
-    CommonStyles.card,
-    style
+    baseCardStyle,
+    { padding: dense ? Math.max(12, sz.padding - 4) : sz.padding },
+    style,
+  ];
+
+  const computedTitleStyle = [
+    CommonStyles.cardTitle,
+    { fontSize: sz.titleFontSize },
+    titleStyle,
+  ];
+
+  const computedSubtitleStyle = [
+    CommonStyles.cardSubtitle,
+    { fontSize: sz.subtitleFontSize },
+    subtitleStyle,
   ];
 
   const CardContent = () => (
     <View style={cardStyle}>
       {(title || subtitle) && (
-        <View style={[CommonStyles.cardHeader, { marginBottom: title || subtitle ? Spacing.md : 0 }]}>
+        <View style={[CommonStyles.cardHeader, { marginBottom: title || subtitle ? sz.headerMarginBottom : 0 }]}>
           {title && (
-            <Text style={[CommonStyles.cardTitle, titleStyle]}>
+            <Text style={computedTitleStyle}>
               {title}
             </Text>
           )}
           {subtitle && (
-            <Text style={[CommonStyles.cardSubtitle, subtitleStyle]}>
+            <Text style={computedSubtitleStyle}>
               {subtitle}
             </Text>
           )}
         </View>
       )}
-      <View style={contentStyle}>
+      <View style={[{ gap: dense ? Spacing.xs : sz.contentGap }, contentStyle]}>
         {children}
       </View>
     </View>
