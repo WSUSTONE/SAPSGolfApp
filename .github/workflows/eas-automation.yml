@@ -107,8 +107,7 @@ jobs:
         run: |
           cd packages/mobile
           npx eas-cli@latest whoami || true
-          # Show current iOS credentials state to verify if Distribution Certificate/Profiles exist for the target bundle id
-          npx eas-cli@latest credentials --platform ios --non-interactive --json | tee ios-credentials.json || true
+          echo "Skipping 'eas credentials' dump due to CLI flag changes; use the manual EAS dashboard or run locally if needed."
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
@@ -117,6 +116,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'submit' && (github.event.inputs.platform == 'ios' || github.event.inputs.platform == 'all')
         run: |
           cd packages/mobile
+          if [[ -z "$EXPO_TOKEN" ]]; then echo "ERROR: EXPO_TOKEN is required for iOS submit but is not set."; exit 1; fi
           npx eas-cli@latest submit --platform ios --profile ${{ github.event.inputs.profile }} --latest --non-interactive
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -125,12 +125,15 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'submit' && (github.event.inputs.platform == 'android' || github.event.inputs.platform == 'all')
         run: |
           cd packages/mobile
-          # Write Google service account from secret if provided (required for Android submit)
-          if [[ -n "$GOOGLE_SERVICE_ACCOUNT_JSON" ]]; then
-            printf '%s' "$GOOGLE_SERVICE_ACCOUNT_JSON" > google-service-account.json
-            echo "Wrote google-service-account.json from secret"
-          else
-            echo "Warning: GOOGLE_SERVICE_ACCOUNT_JSON secret is not set. Android submit may fail."
+          if [[ -z "$EXPO_TOKEN" ]]; then echo "ERROR: EXPO_TOKEN is required for Android submit but is not set."; exit 1; fi
+          # Ensure google-service-account.json exists (validation step should have created it)
+          if [[ ! -f google-service-account.json ]]; then
+            if [[ -n "$GOOGLE_SERVICE_ACCOUNT_JSON" ]]; then
+              printf '%s' "$GOOGLE_SERVICE_ACCOUNT_JSON" > google-service-account.json
+              echo "Wrote google-service-account.json from secret"
+            else
+              echo "ERROR: GOOGLE_SERVICE_ACCOUNT_JSON is required for Android submit but is not set."; exit 1
+            fi
           fi
           npx eas-cli@latest submit --platform android --profile ${{ github.event.inputs.profile }} --latest --non-interactive
         env:
@@ -162,6 +165,79 @@ jobs:
       # Removed automatic EAS builds on push (staging and main/master). Builds should be triggered manually via workflow_dispatch.
 
       # Manual workflow dispatch
+      - name: 🔐 Validate Android Play Service Account (manual)
+        if: |
+          github.event_name == 'workflow_dispatch' &&
+          (
+            github.event.inputs.platform == 'android' ||
+            github.event.inputs.platform == 'all'
+          ) && (
+            github.event.inputs.action == 'build' ||
+            github.event.inputs.action == 'submit'
+          )
+        run: |
+          cd packages/mobile
+          if [[ -z "$GOOGLE_SERVICE_ACCOUNT_JSON" ]]; then
+            echo "GOOGLE_SERVICE_ACCOUNT_JSON is NOT set."
+            if [[ "${{ github.event.inputs.action }}" == "submit" ]]; then
+              echo "Android submit requires this secret. Failing."; exit 1
+            else
+              echo "Proceeding with build, but submit will fail without the secret."; exit 0
+            fi
+          fi
+
+          # Validate JSON format
+          echo "$GOOGLE_SERVICE_ACCOUNT_JSON" | jq -e '.' >/dev/null || { echo "Invalid JSON in GOOGLE_SERVICE_ACCOUNT_JSON"; exit 1; }
+
+          # Validate required fields and print sanitized info
+          TYPE=$(echo "$GOOGLE_SERVICE_ACCOUNT_JSON" | jq -r '.type // empty')
+          EMAIL=$(echo "$GOOGLE_SERVICE_ACCOUNT_JSON" | jq -r '.client_email // empty')
+          PROJ=$(echo "$GOOGLE_SERVICE_ACCOUNT_JSON" | jq -r '.project_id // empty')
+          if [[ "$TYPE" != "service_account" || -z "$EMAIL" || -z "$PROJ" ]]; then
+            echo "Service account JSON missing required fields (type/client_email/project_id)"; exit 1
+          fi
+          echo "Service account OK: project_id=$PROJ, client_email=${EMAIL:0:3}***@$(echo $EMAIL | cut -d'@' -f2)"
+
+          # Make file available for later submit step
+          printf '%s' "$GOOGLE_SERVICE_ACCOUNT_JSON" > google-service-account.json
+          echo "Wrote google-service-account.json"
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+
+      - name: 🔐 Validate iOS App Store Connect Access (manual)
+        if: |
+          github.event_name == 'workflow_dispatch' &&
+          (
+            github.event.inputs.platform == 'ios' ||
+            github.event.inputs.platform == 'all'
+          ) && (
+            github.event.inputs.action == 'build' ||
+            github.event.inputs.action == 'submit'
+          )
+        run: |
+          cd packages/mobile
+          if [[ -z "$EXPO_TOKEN" ]]; then
+            echo "EXPO_TOKEN is NOT set."
+            if [[ "${{ github.event.inputs.action }}" == "submit" ]]; then
+              echo "iOS submit requires EXPO_TOKEN. Failing."; exit 1
+            else
+              echo "Proceeding with build, but submit will fail without EXPO_TOKEN."; exit 0
+            fi
+          fi
+
+          # Verify auth works
+          if npx eas-cli@latest whoami >/dev/null 2>&1; then
+            echo "Expo auth OK (whoami succeeded)"
+          else
+            if [[ "${{ github.event.inputs.action }}" == "submit" ]]; then
+              echo "Expo auth failed; cannot submit to iOS."; exit 1
+            else
+              echo "Expo auth failed; builds may still run but submit will fail."; exit 0
+            fi
+          fi
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
       - name: 🔧 Manual Build
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'build'
         run: |
@@ -179,6 +255,7 @@ jobs:
           fi
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
       # Resolve latest finished iOS build ID (safe, optional)
       - name: 🔎 Resolve latest iOS Build ID
