@@ -2,6 +2,13 @@
   base = "."
   command = "cd packages/web && npm install && npm run build"
   publish = "packages/web/dist"
+  # Skip Netlify builds unless the web app changed. This reduces redundant deploys
+  # when promoting identical code across dev/stage/master.
+  #
+  # Behavior:
+  # - If commit message contains [force-deploy-web], always build (do not ignore).
+  # - Otherwise, skip build when no changes under packages/web since last successful build.
+  ignore = "bash -lc 'if [ -z \"$CACHED_COMMIT_REF\" ]; then exit 1; fi; git log -1 --pretty=%B $COMMIT_REF | grep -qi \"\\[force-deploy-web\\]\" && exit 1 || git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- packages/web'"
 
 [dev]
   command = "npm run web"
