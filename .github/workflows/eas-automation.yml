@@ -22,6 +22,7 @@ on:
         options:
         - development
         - staging
+        - staging-store
         - production
 
 jobs:
@@ -101,6 +102,30 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
+      # Manual submission steps (trigger via workflow_dispatch)
+      - name: 🟦 Manual Submit to TestFlight
+        if: github.event_name == 'workflow_dispatch' && (github.event.inputs.platform == 'ios' || github.event.inputs.platform == 'all')
+        run: |
+          cd packages/mobile
+          npx eas-cli@latest submit --platform ios --profile ${{ github.event.inputs.profile }} --latest --non-interactive
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+      - name: 🟩 Manual Submit to Google Play (Internal/Prod based on profile)
+        if: github.event_name == 'workflow_dispatch' && (github.event.inputs.platform == 'android' || github.event.inputs.platform == 'all')
+        run: |
+          cd packages/mobile
+          # Write Google service account from secret if provided (required for Android submit)
+          if [ -n "${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}" ]; then
+            echo "${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}" > google-service-account.json
+            echo "Wrote google-service-account.json from secret"
+          else
+            echo "Warning: GOOGLE_SERVICE_ACCOUNT_JSON secret is not set. Android submit may fail."
+          fi
+          npx eas-cli@latest submit --platform android --profile ${{ github.event.inputs.profile }} --latest --non-interactive
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
       - name: Build Development (develop)
         if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
         run: |
@@ -150,83 +175,79 @@ jobs:
           
           # Run the build with environment variables
           set -o pipefail
-          # Request the build without waiting, capture JSON to both console and file
+          # Request the builds without waiting, capture JSON to both console and files
+          echo 'Triggering iOS build (staging-store)...'
           npx eas-cli@latest build \
             --platform ios \
             --profile staging-store \
             --non-interactive \
             --no-wait \
-            --json | tee build.json
-          
-          echo '--- build.json ---'
-          cat build.json || true
-          
-          # Extract build ID
-          BUILD_ID=$(node -e "
+            --json | tee ios-build.json
+
+          echo 'Triggering Android build (staging-store)...'
+          npx eas-cli@latest build \
+            --platform android \
+            --profile staging-store \
+            --non-interactive \
+            --no-wait \
+            --json | tee android-build.json
+
+          echo '--- ios-build.json ---'
+          cat ios-build.json || true
+          echo '--- android-build.json ---'
+          cat android-build.json || true
+
+          # Extract build IDs
+          IOS_BUILD_ID=$(node -e "
             const fs = require('fs');
             try {
-              const raw = fs.readFileSync('build.json', 'utf8');
+              const raw = fs.readFileSync('ios-build.json', 'utf8');
               const t = JSON.parse(raw);
-              const d = Array.isArray(t) ? t[0] : t; 
-              if (!d || !d.id) {
-                console.error('No build id found in build.json');
-                process.exit(1);
-              }
+              const d = Array.isArray(t) ? t[0] : t;
+              if (!d || !d.id) { console.error('No iOS build id found'); process.exit(1); }
               console.log(d.id);
-            } catch (error) {
-              console.error('Error parsing build.json:', error.message);
-              process.exit(1);
-            }
+            } catch (error) { console.error('Error parsing ios-build.json:', error.message); process.exit(1); }
           ")
-          
-          if [ -z "$BUILD_ID" ]; then
-            echo "Error: Failed to get build ID"
-            exit 1
-          fi
-          
-          echo "Build ID: $BUILD_ID"
-          echo "BUILD_ID=$BUILD_ID" >> $GITHUB_ENV
-          
-          # Wait for build to complete
-          echo "Waiting for build to complete..."
-          
-          # Check build status with longer timeout for EAS build queue
+
+          ANDROID_BUILD_ID=$(node -e "
+            const fs = require('fs');
+            try {
+              const raw = fs.readFileSync('android-build.json', 'utf8');
+              const t = JSON.parse(raw);
+              const d = Array.isArray(t) ? t[0] : t;
+              if (!d || !d.id) { console.error('No Android build id found'); process.exit(1); }
+              console.log(d.id);
+            } catch (error) { console.error('Error parsing android-build.json:', error.message); process.exit(1); }
+          ")
+
+          echo "IOS_BUILD_ID=$IOS_BUILD_ID" >> $GITHUB_ENV
+          echo "ANDROID_BUILD_ID=$ANDROID_BUILD_ID" >> $GITHUB_ENV
+
+          # Wait for iOS build to complete
+          echo "Waiting for iOS build ($IOS_BUILD_ID) to complete..."
           MAX_RETRIES=60  # 60 attempts * 3 minutes = 180 minutes (3 hours)
           RETRY_DELAY=180  # 3 minutes between checks
-          
-          echo "Starting build status check..."
-          echo "Will check every $((RETRY_DELAY / 60)) minutes for up to $((MAX_RETRIES * RETRY_DELAY / 60)) minutes"
-          
           for ((i=1; i<=$MAX_RETRIES; i++)); do
-            # Get build status with timestamp
             echo -n "[$(date -u +'%Y-%m-%d %H:%M:%S UTC')] "
-            BUILD_STATUS=$(npx eas-cli@latest build:status --id $BUILD_ID --non-interactive --json | jq -r '.status')
-            
-            echo "Build status: $BUILD_STATUS (Check $i/$MAX_RETRIES)"
-            
-            # Check for completion states
-            if [[ "$BUILD_STATUS" == "FINISHED" ]]; then
-              echo "✅ Build completed successfully!"
-              exit 0
-            elif [[ "$BUILD_STATUS" == "ERROR" || "$BUILD_STATUS" == "FAILED" || "$BUILD_STATUS" == "CANCELED" ]]; then
-              echo "❌ Build failed with status: $BUILD_STATUS"
-              exit 1
-            elif [[ "$BUILD_STATUS" == "IN_QUEUE" ]]; then
-              echo "⏳ Build is in queue..."
-            elif [[ "$BUILD_STATUS" == "IN_PROGRESS" ]]; then
-              echo "🔨 Build in progress..."
-            fi
-            
-            # Only sleep if not the last attempt
-            if [ $i -lt $MAX_RETRIES ]; then
-              echo -n "⏳ Next check in $((RETRY_DELAY / 60)) minutes at "
-              date -u -d "now + $RETRY_DELAY seconds" '+%Y-%m-%d %H:%M:%S UTC'
-              sleep $RETRY_DELAY
-            fi
+            S=$(npx eas-cli@latest build:status --id $IOS_BUILD_ID --non-interactive --json | jq -r '.status')
+            echo "iOS Build status: $S (Check $i/$MAX_RETRIES)"
+            if [[ "$S" == "FINISHED" ]]; then echo "✅ iOS build completed"; break; fi
+            if [[ "$S" == "ERROR" || "$S" == "FAILED" || "$S" == "CANCELED" ]]; then echo "❌ iOS build failed: $S"; exit 1; fi
+            if [ $i -lt $MAX_RETRIES ]; then sleep $RETRY_DELAY; fi
           done
-          
-          echo "❌ Build did not complete within the expected 3-hour window"
-          exit 1
+
+          # Wait for Android build to complete
+          echo "Waiting for Android build ($ANDROID_BUILD_ID) to complete..."
+          for ((i=1; i<=$MAX_RETRIES; i++)); do
+            echo -n "[$(date -u +'%Y-%m-%d %H:%M:%S UTC')] "
+            S=$(npx eas-cli@latest build:status --id $ANDROID_BUILD_ID --non-interactive --json | jq -r '.status')
+            echo "Android Build status: $S (Check $i/$MAX_RETRIES)"
+            if [[ "$S" == "FINISHED" ]]; then echo "✅ Android build completed"; break; fi
+            if [[ "$S" == "ERROR" || "$S" == "FAILED" || "$S" == "CANCELED" ]]; then echo "❌ Android build failed: $S"; exit 1; fi
+            if [ $i -lt $MAX_RETRIES ]; then sleep $RETRY_DELAY; fi
+          done
+
+          echo "✅ Both staging-store builds completed"
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           BUILD_NUMBER: ${{ github.run_number }}
@@ -234,15 +255,7 @@ jobs:
           EAS_ENVIRONMENT: staging
           EXPO_DEBUG: '1'
 
-      - name: Submit to TestFlight (staging)
-        if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
-        run: |
-          cd packages/mobile
-          if [ -z "$BUILD_ID" ]; then echo "BUILD_ID not set"; exit 1; fi
-          eas submit -p ios --profile staging --non-interactive --id $BUILD_ID
-        continue-on-error: true
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      # Removed automatic submission on staging; manual submit steps are available via workflow_dispatch below
 
       - name: Build iOS Production (main/master)
         if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push'
@@ -252,29 +265,24 @@ jobs:
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
-      - name: Resolve build ID (main/master)
-        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push'
-        run: |
-          cd packages/mobile
-          eas build:list --status finished --platform ios --limit 1 --json --non-interactive > build.json
-          node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('build.json','utf8'));if(!Array.isArray(d)||!d[0]?.id){process.exit(1)};console.log('BUILD_ID='+d[0].id)" >> $GITHUB_ENV
-
-      - name: Submit to TestFlight (main/master)
-        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push'
-        run: |
-          cd packages/mobile
-          eas submit --platform ios --profile production --id $BUILD_ID --non-interactive
-        continue-on-error: true
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      # Removed automatic TestFlight submission on main/master; use manual submit via workflow_dispatch below
 
       # Manual workflow dispatch
       - name: 🔧 Manual Build
         if: github.event_name == 'workflow_dispatch'
         run: |
           cd packages/mobile
-          # Temporarily force iOS-only builds to avoid Android signing until creds are ready
-          eas build --platform ios --profile ${{ github.event.inputs.profile }} --non-interactive --no-wait
+          PLAT="${{ github.event.inputs.platform }}"
+          PROF="${{ github.event.inputs.profile }}"
+          echo "Manual build requested for platform=$PLAT profile=$PROF"
+          if [ "$PLAT" = "all" ] || [ "$PLAT" = "ios" ]; then
+            echo "Starting iOS build..."
+            npx eas-cli@latest build --platform ios --profile "$PROF" --non-interactive --no-wait --json | tee ios-build.json
+          fi
+          if [ "$PLAT" = "all" ] || [ "$PLAT" = "android" ]; then
+            echo "Starting Android build..."
+            npx eas-cli@latest build --platform android --profile "$PROF" --non-interactive --no-wait --json | tee android-build.json
+          fi
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
