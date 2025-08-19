@@ -24,6 +24,14 @@ on:
         - staging
         - staging-store
         - production
+      action:
+        description: 'What to run'
+        required: true
+        default: 'build'
+        type: choice
+        options:
+        - build
+        - submit
 
 jobs:
   # Separate job for develop branch that only runs checks
@@ -104,7 +112,7 @@ jobs:
 
       # Manual submission steps (trigger via workflow_dispatch)
       - name: 🟦 Manual Submit to TestFlight
-        if: github.event_name == 'workflow_dispatch' && (github.event.inputs.platform == 'ios' || github.event.inputs.platform == 'all')
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'submit' && (github.event.inputs.platform == 'ios' || github.event.inputs.platform == 'all')
         run: |
           cd packages/mobile
           npx eas-cli@latest submit --platform ios --profile ${{ github.event.inputs.profile }} --latest --non-interactive
@@ -112,12 +120,12 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
       - name: 🟩 Manual Submit to Google Play (Internal/Prod based on profile)
-        if: github.event_name == 'workflow_dispatch' && (github.event.inputs.platform == 'android' || github.event.inputs.platform == 'all')
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'submit' && (github.event.inputs.platform == 'android' || github.event.inputs.platform == 'all')
         run: |
           cd packages/mobile
           # Write Google service account from secret if provided (required for Android submit)
-          if [ -n "${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}" ]; then
-            echo "${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}" > google-service-account.json
+          if [[ -n "$GOOGLE_SERVICE_ACCOUNT_JSON" ]]; then
+            printf '%s' "$GOOGLE_SERVICE_ACCOUNT_JSON" > google-service-account.json
             echo "Wrote google-service-account.json from secret"
           else
             echo "Warning: GOOGLE_SERVICE_ACCOUNT_JSON secret is not set. Android submit may fail."
@@ -125,6 +133,7 @@ jobs:
           npx eas-cli@latest submit --platform android --profile ${{ github.event.inputs.profile }} --latest --non-interactive
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
 
       - name: Build Development (develop)
         if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
@@ -269,7 +278,7 @@ jobs:
 
       # Manual workflow dispatch
       - name: 🔧 Manual Build
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'build'
         run: |
           cd packages/mobile
           PLAT="${{ github.event.inputs.platform }}"
@@ -305,6 +314,27 @@ jobs:
           cat build.json || true
 
           node -e "const fs=require('fs');try{const d=JSON.parse(fs.readFileSync('build.json','utf8'));if(Array.isArray(d)&&d.length&&d[0]?.id){console.log('BUILD_ID='+d[0].id)}else{console.log('No finished iOS builds found')}}catch(e){console.error('parse error',e?.message);process.exit(0)}" >> $GITHUB_ENV
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+      - name: 🔎 Resolve latest Android Build ID
+        if: |
+          github.ref == 'refs/heads/staging' ||
+          github.ref == 'refs/heads/main' ||
+          github.event_name == 'workflow_dispatch'
+        run: |
+          cd packages/mobile
+          npx eas-cli@latest build:list \
+            --platform android \
+            --status finished \
+            --limit 1 \
+            --json \
+            --non-interactive > android-build.json
+
+          echo '--- android-build.json ---'
+          cat android-build.json || true
+
+          node -e "const fs=require('fs');try{const d=JSON.parse(fs.readFileSync('android-build.json','utf8'));if(Array.isArray(d)&&d.length&&d[0]?.id){console.log('ANDROID_BUILD_ID='+d[0].id)}else{console.log('No finished Android builds found')}}catch(e){console.error('parse error',e?.message);process.exit(0)}" >> $GITHUB_ENV
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
