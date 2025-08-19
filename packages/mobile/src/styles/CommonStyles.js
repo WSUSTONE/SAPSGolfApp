@@ -1,76 +1,73 @@
 import { StyleSheet } from 'react-native';
+import { Colors as ThemeColors } from './theme';
 
 // Enhanced Color Palette - Modern Golf App Theme
 export const Colors = {
-  // Primary Golf Theme Colors
-  primary: '#2E7D32',        // Deep Golf Green - main app color
-  primaryLight: '#4CAF50',   // Lighter green for highlights
-  primaryDark: '#1B5E20',    // Darker green for depth
-  secondary: '#1976D2',      // Professional Blue - secondary actions
-  secondaryLight: '#42A5F5', // Light blue for accents
-  accent: '#FF8F00',         // Golf Orange - highlights/warnings
-  accentLight: '#FFB74D',    // Light orange for subtle accents
-  
-  // Status Colors (Enhanced)
-  success: '#2E7D32',        // Consistent with primary
-  successLight: '#C8E6C9',   // Light success background
-  warning: '#F57C00',        // Refined warning orange
-  warningLight: '#FFE0B2',   // Light warning background
-  error: '#D32F2F',          // Professional red
-  errorLight: '#FFCDD2',     // Light error background
-  info: '#1976D2',           // Consistent with secondary
-  infoLight: '#E3F2FD',      // Light info background
-  
-  // Neutral Colors (Enhanced)
+  // Inherit primary palette and core tokens from theme.ts
+  ...ThemeColors,
+
+  // Extended/alias tokens expected by Enhanced UI components
+  secondary: ThemeColors.info,
+  secondaryLight: '#42A5F5',
+  accent: ThemeColors.warning,
+  accentLight: '#FFB74D',
+
+  // Status variants (light tints for backgrounds)
+  successLight: '#C8E6C9',
+  warningLight: '#FFE0B2',
+  errorLight: '#FFCDD2',
+  infoLight: '#E3F2FD',
+
+  // Neutral scale
   white: '#FFFFFF',
   black: '#000000',
-  gray50: '#FAFAFA',         // Ultra light
-  gray100: '#F5F5F5',        // Very light
-  gray200: '#EEEEEE',        // Light
-  gray300: '#E0E0E0',        // Medium light
-  gray400: '#BDBDBD',        // Medium
-  gray500: '#9E9E9E',        // Medium dark
-  gray600: '#757575',        // Dark
-  gray700: '#616161',        // Very dark
-  gray800: '#424242',        // Ultra dark
-  gray900: '#212121',        // Almost black
-  
-  // Background Colors (Enhanced)
-  background: '#FFFFFF',
+  gray50: '#FAFAFA',
+  gray100: '#F5F5F5',
+  gray200: '#EEEEEE',
+  gray300: '#E0E0E0',
+  gray400: '#BDBDBD',
+  gray500: '#9E9E9E',
+  gray600: '#757575',
+  gray700: '#616161',
+  gray800: '#424242',
+  gray900: '#212121',
+
+  // Backgrounds
+  background: ThemeColors.background,
   backgroundSecondary: '#FAFAFA',
   backgroundTertiary: '#F5F5F5',
-  backgroundCard: '#FFFFFF',
-  backgroundCardElevated: '#FFFFFF',
+  backgroundCard: ThemeColors.cardBackground,
+  backgroundCardElevated: ThemeColors.cardBackground,
   backgroundInput: '#F5F5F5',
   backgroundOverlay: 'rgba(0, 0, 0, 0.5)',
-  
-  // Border Colors (Enhanced)
-  border: '#E0E0E0',
-  borderLight: '#EEEEEE',
+
+  // Borders
+  border: ThemeColors.border,
+  borderLight: ThemeColors.borderLight,
   borderMedium: '#BDBDBD',
   borderDark: '#9E9E9E',
-  borderFocus: '#1976D2',
-  
-  // Text Colors (Enhanced)
-  textPrimary: '#212121',
-  textSecondary: '#424242',
-  textTertiary: '#757575',
+  borderFocus: ThemeColors.info,
+
+  // Text
+  textPrimary: ThemeColors.textPrimary,
+  textSecondary: ThemeColors.textSecondary,
+  textTertiary: ThemeColors.textLight,
   textMuted: '#9E9E9E',
   textLight: '#BDBDBD',
   textWhite: '#FFFFFF',
-  textOnPrimary: '#FFFFFF',
+  textOnPrimary: ThemeColors.textOnPrimary,
   textOnSecondary: '#FFFFFF',
-  textSuccess: '#2E7D32',
-  textWarning: '#F57C00',
-  textError: '#D32F2F',
-  textInfo: '#1976D2',
-  
-  // Golf Course Theme Colors
-  courseGreen: '#4CAF50',
+  textSuccess: ThemeColors.success,
+  textWarning: ThemeColors.warning,
+  textError: ThemeColors.error,
+  textInfo: ThemeColors.info,
+
+  // Golf course theme aliases
+  courseGreen: ThemeColors.primaryLight,
   fairwayGreen: '#66BB6A',
-  roughGreen: '#388E3C',
+  roughGreen: ThemeColors.primaryDark,
   sandTrap: '#D7CCC8',
-  water: '#2196F3',
+  water: ThemeColors.info,
   teeBox: '#8BC34A',
 };
 

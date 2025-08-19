@@ -1,0 +1,135 @@
+import React from 'react';
+import { View, Text, TouchableOpacity, Animated, Easing, StyleSheet, Dimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMenu } from '../../contexts/MenuContext';
+import { useAuth } from '../../contexts/AuthContext';
+import { CommonStyles, Colors, Spacing, Typography } from '../../styles/CommonStyles';
+import { navigate, resetTo } from '../../navigation/navigationRef';
+
+const SCREEN_WIDTH = Dimensions.get('window').width;
+
+export default function GlobalMenu() {
+  const { isOpen, closeMenu } = useMenu();
+  const { signOut, playerData } = useAuth();
+  const insets = useSafeAreaInsets();
+
+  const [anim] = React.useState(new Animated.Value(0));
+
+  React.useEffect(() => {
+    Animated.timing(anim, {
+      toValue: isOpen ? 1 : 0,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [isOpen]);
+
+  const translateX = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-SCREEN_WIDTH * 0.75, 0],
+  });
+  const overlayOpacity = anim.interpolate({ inputRange: [0, 1], outputRange: [0, 0.4] });
+
+  const go = (name, params) => {
+    closeMenu();
+    setTimeout(() => navigate(name, params), 10);
+  };
+
+  const onSignOut = async () => {
+    closeMenu();
+    await new Promise(r => setTimeout(r, 10));
+    const result = await signOut();
+    if (result?.error) {
+      // Optionally, show a toast/alert; keeping silent here to avoid modal stacking
+      console.log('Sign out error from GlobalMenu:', result.error);
+    }
+  };
+
+  return (
+    <View pointerEvents={isOpen ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, { zIndex: 3000 }]}>
+      {/* Overlay */}
+      <Animated.View
+        style={[StyleSheet.absoluteFill, { backgroundColor: Colors.black, opacity: overlayOpacity }]}
+      >
+        <TouchableOpacity style={{ flex: 1 }} onPress={closeMenu} />
+      </Animated.View>
+
+      {/* Drawer */}
+      <Animated.View
+        style={[
+          styles.drawer,
+          { paddingTop: insets.top + 12, transform: [{ translateX }] },
+        ]}
+      >
+        <Text style={styles.menuTitle}>☰ Menu</Text>
+
+        <TouchableOpacity
+          style={styles.item}
+          onPress={() => {
+            closeMenu();
+            setTimeout(() => resetTo('Dashboard'), 10);
+          }}
+        >
+          <Text style={styles.itemText}>🏠 Dashboard</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.item} onPress={() => go('Leaderboard')}>
+          <Text style={styles.itemText}>🏆 Leaderboard</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.item} onPress={() => go('TeamsBrowser')}>
+          <Text style={styles.itemText}>👥 Teams</Text>
+        </TouchableOpacity>
+
+        {playerData?.teamInfo?.team_id ? (
+          <TouchableOpacity
+            style={styles.item}
+            onPress={() => go('Team', { teamId: playerData.teamInfo.team_id, teamName: playerData.teamInfo.team_name })}
+          >
+            <Text style={styles.itemText}>🛡️ My Team</Text>
+          </TouchableOpacity>
+        ) : null}
+
+        <View style={styles.divider} />
+
+        <TouchableOpacity style={styles.item} onPress={onSignOut}>
+          <Text style={[styles.itemText, { color: Colors.error }]}>🚪 Sign Out</Text>
+        </TouchableOpacity>
+      </Animated.View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  drawer: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: SCREEN_WIDTH * 0.75,
+    backgroundColor: Colors.cardBackground,
+    borderRightColor: Colors.borderLight,
+    borderRightWidth: 1,
+    paddingHorizontal: Spacing.md,
+  },
+  menuTitle: {
+    fontSize: Typography.lg,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    marginBottom: Spacing.md,
+  },
+  item: {
+    paddingVertical: Spacing.md,
+    borderBottomColor: Colors.borderLight,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  itemText: {
+    fontSize: Typography.md,
+    color: Colors.textPrimary,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginVertical: Spacing.md,
+  },
+});

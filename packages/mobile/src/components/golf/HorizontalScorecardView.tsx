@@ -7,8 +7,7 @@ import {
   TouchableOpacity,
   Dimensions,
 } from 'react-native';
-import { Colors, Typography, Spacing } from '../../styles/theme';
-import { createTextStyle } from '../../styles/styleUtils';
+import { Colors, Spacing } from '../../styles/theme';
 import ScorePad from './ScorePad';
 import { CommonStyles } from '../../styles/CommonStyles';
 
@@ -294,10 +293,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
           <View style={CommonStyles.infoRow}>
             <Text style={CommonStyles.infoText} numberOfLines={1} ellipsizeMode="tail">
               📍{(match.nine_played === 'back' ? 'Back 9' : 'Front 9')} {match.course_name || match.course || 'Course'}
-            </Text>
-          </View>
-          <View style={CommonStyles.infoRow}>
-            <Text style={CommonStyles.infoText}>
+              {' '}
               📅 {match.tee_time ? new Date(match.tee_time).toLocaleDateString() : (match.match_date ? new Date(match.match_date).toLocaleDateString() : 'Unknown date')}
               {' '}at{' '}
               {match.tee_time ? new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : (match.match_time ? match.match_time : '')}
@@ -305,12 +301,8 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
           </View>
         </View>
       )}
-      {/* Top Control Row - Match Title and Buttons */}
+      {/* Top Control Row - Match Title */}
       <View style={styles.controlRow}>
-        <TouchableOpacity onPress={onClose} style={styles.controlButton}>
-          <Text style={styles.controlButtonText}>✕ Close</Text>
-        </TouchableOpacity>
-        
         <View style={styles.matchTitleContainer}>
           <Text style={styles.matchTitle} numberOfLines={1}>
             {match?.match_name || `${match?.player_name || 'Player'} vs ${match?.opponent_name || 'Opponent'}`}
@@ -465,7 +457,7 @@ const styles = StyleSheet.create({
   controlRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 8,
     backgroundColor: 'white',

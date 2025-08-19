@@ -19,7 +19,7 @@ import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 
 // Dashboard Screen Component
 export default function DashboardScreen({ navigation }) {
-  const { user, player, playerData, signOut, isLoading } = useAuth();
+  const { user, player, playerData, isLoading } = useAuth();
   const [showScorecardResults, setShowScorecardResults] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState(null);
   const [isStartingMatch, setIsStartingMatch] = useState(false);
@@ -196,30 +196,8 @@ export default function DashboardScreen({ navigation }) {
                 <Text style={CommonStyles.headerSubtitle}>Welcome back! Ready to play?</Text>
               )}
             </View>
-            <TouchableOpacity 
-              style={CommonStyles.closeButton}
-              onPress={async () => {
-                Alert.alert(
-                  'Sign Out',
-                  'Are you sure you want to sign out?',
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    { 
-                      text: 'Sign Out', 
-                      style: 'destructive',
-                      onPress: async () => {
-                        const result = await signOut();
-                        if (result.error) {
-                          Alert.alert('Error', 'Failed to sign out');
-                        }
-                      }
-                    }
-                  ]
-                );
-              }}
-            >
-              <Text style={CommonStyles.closeButtonText}>🚺</Text>
-            </TouchableOpacity>
+            {/* Right placeholder to preserve centered title; sign out now in GlobalMenu */}
+            <View style={{ width: 40 }} />
           </View>
         </View>
 
