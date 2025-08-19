@@ -135,13 +135,7 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
 
-      - name: Build Development (develop)
-        if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
-        run: |
-          cd packages/mobile
-          eas build --platform ios --profile development --non-interactive --no-wait
-        env:
-          BUILD_NUMBER: ${{ github.run_number }}
+      # Removed automatic EAS build on develop branch push
 
       - name: Get Next Version
         id: version
@@ -163,118 +157,7 @@ jobs:
           git fetch --tags
           git tag -l
 
-      - name: Build Staging (staging)
-        if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
-        run: |
-          # Navigate to the mobile package directory once
-          cd packages/mobile
-          
-          # Set environment variables for the build
-          export BUILD_NUMBER=${{ github.run_number }}
-          
-          # Get the next version from git tags
-          export VERSION=$(node -e "const { getNextVersion } = require('./scripts/version'); console.log(getNextVersion());")
-          echo "Using version: $VERSION (build: $BUILD_NUMBER)"
-          
-          echo "Building version: $VERSION (build: $BUILD_NUMBER)"
-          
-          # Log build info
-          echo "Building with version: $VERSION"
-          echo "Build number: $BUILD_NUMBER"
-          
-          # Run the build with environment variables
-          set -o pipefail
-          # Request the builds without waiting, capture JSON to both console and files
-          echo 'Triggering iOS build (staging-store)...'
-          npx eas-cli@latest build \
-            --platform ios \
-            --profile staging-store \
-            --non-interactive \
-            --no-wait \
-            --json | tee ios-build.json
-
-          echo 'Triggering Android build (staging-store)...'
-          npx eas-cli@latest build \
-            --platform android \
-            --profile staging-store \
-            --non-interactive \
-            --no-wait \
-            --json | tee android-build.json
-
-          echo '--- ios-build.json ---'
-          cat ios-build.json || true
-          echo '--- android-build.json ---'
-          cat android-build.json || true
-
-          # Extract build IDs
-          IOS_BUILD_ID=$(node -e "
-            const fs = require('fs');
-            try {
-              const raw = fs.readFileSync('ios-build.json', 'utf8');
-              const t = JSON.parse(raw);
-              const d = Array.isArray(t) ? t[0] : t;
-              if (!d || !d.id) { console.error('No iOS build id found'); process.exit(1); }
-              console.log(d.id);
-            } catch (error) { console.error('Error parsing ios-build.json:', error.message); process.exit(1); }
-          ")
-
-          ANDROID_BUILD_ID=$(node -e "
-            const fs = require('fs');
-            try {
-              const raw = fs.readFileSync('android-build.json', 'utf8');
-              const t = JSON.parse(raw);
-              const d = Array.isArray(t) ? t[0] : t;
-              if (!d || !d.id) { console.error('No Android build id found'); process.exit(1); }
-              console.log(d.id);
-            } catch (error) { console.error('Error parsing android-build.json:', error.message); process.exit(1); }
-          ")
-
-          echo "IOS_BUILD_ID=$IOS_BUILD_ID" >> $GITHUB_ENV
-          echo "ANDROID_BUILD_ID=$ANDROID_BUILD_ID" >> $GITHUB_ENV
-
-          # Wait for iOS build to complete
-          echo "Waiting for iOS build ($IOS_BUILD_ID) to complete..."
-          MAX_RETRIES=60  # 60 attempts * 3 minutes = 180 minutes (3 hours)
-          RETRY_DELAY=180  # 3 minutes between checks
-          for ((i=1; i<=$MAX_RETRIES; i++)); do
-            echo -n "[$(date -u +'%Y-%m-%d %H:%M:%S UTC')] "
-            S=$(npx eas-cli@latest build:status --id $IOS_BUILD_ID --non-interactive --json | jq -r '.status')
-            echo "iOS Build status: $S (Check $i/$MAX_RETRIES)"
-            if [[ "$S" == "FINISHED" ]]; then echo "✅ iOS build completed"; break; fi
-            if [[ "$S" == "ERROR" || "$S" == "FAILED" || "$S" == "CANCELED" ]]; then echo "❌ iOS build failed: $S"; exit 1; fi
-            if [ $i -lt $MAX_RETRIES ]; then sleep $RETRY_DELAY; fi
-          done
-
-          # Wait for Android build to complete
-          echo "Waiting for Android build ($ANDROID_BUILD_ID) to complete..."
-          for ((i=1; i<=$MAX_RETRIES; i++)); do
-            echo -n "[$(date -u +'%Y-%m-%d %H:%M:%S UTC')] "
-            S=$(npx eas-cli@latest build:status --id $ANDROID_BUILD_ID --non-interactive --json | jq -r '.status')
-            echo "Android Build status: $S (Check $i/$MAX_RETRIES)"
-            if [[ "$S" == "FINISHED" ]]; then echo "✅ Android build completed"; break; fi
-            if [[ "$S" == "ERROR" || "$S" == "FAILED" || "$S" == "CANCELED" ]]; then echo "❌ Android build failed: $S"; exit 1; fi
-            if [ $i -lt $MAX_RETRIES ]; then sleep $RETRY_DELAY; fi
-          done
-
-          echo "✅ Both staging-store builds completed"
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          BUILD_NUMBER: ${{ github.run_number }}
-          VERSION: ${{ env.VERSION || '0.0.1' }}
-          EAS_ENVIRONMENT: staging
-          EXPO_DEBUG: '1'
-
-      # Removed automatic submission on staging; manual submit steps are available via workflow_dispatch below
-
-      - name: Build iOS Production (main/master)
-        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push'
-        run: |
-          cd packages/mobile
-          eas build --platform ios --profile production --non-interactive --no-wait
-        env:
-          BUILD_NUMBER: ${{ github.run_number }}
-
-      # Removed automatic TestFlight submission on main/master; use manual submit via workflow_dispatch below
+      # Removed automatic EAS builds on push (staging and main/master). Builds should be triggered manually via workflow_dispatch.
 
       # Manual workflow dispatch
       - name: 🔧 Manual Build
