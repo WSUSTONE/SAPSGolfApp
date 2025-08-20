@@ -12,6 +12,15 @@ export default defineConfig(({ command, mode }) => ({
       open: false,
     }),
   ],
+  server: {
+    fs: {
+      allow: [
+        // Allow reading files from monorepo root and mobile/docs
+        path.resolve(__dirname, '..'),
+        path.resolve(__dirname, '../mobile/docs'),
+      ],
+    },
+  },
   resolve: {
     alias: {
       // Alias shared package to source for both dev and production

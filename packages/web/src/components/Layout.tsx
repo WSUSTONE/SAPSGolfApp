@@ -159,6 +159,14 @@ const Layout = () => {
       </List>
       <Divider />
       <List>
+        <ListItem disablePadding component={Link} to="/privacy">
+          <ListItemButton>
+            <ListItemIcon>
+              <SettingsIcon />
+            </ListItemIcon>
+            <ListItemText primary="Privacy Policy" />
+          </ListItemButton>
+        </ListItem>
         <ListItem disablePadding>
           <ListItemButton onClick={handleSignOut}>
             <ListItemIcon>
