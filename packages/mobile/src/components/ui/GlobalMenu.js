@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, Animated, Easing, StyleSheet, Dimensions } from 'react-native';
+import { View, Text, TouchableOpacity, Animated, Easing, StyleSheet, Dimensions, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMenu } from '../../contexts/MenuContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -91,6 +91,19 @@ export default function GlobalMenu() {
         ) : null}
 
         <View style={styles.divider} />
+
+        <TouchableOpacity
+          style={styles.item}
+          onPress={async () => {
+            try {
+              await Linking.openURL('https://saps.wsustone.com/privacy');
+            } catch (e) {
+              console.log('Failed to open privacy URL', e);
+            }
+          }}
+        >
+          <Text style={styles.itemText}>🔒 Privacy Policy</Text>
+        </TouchableOpacity>
 
         <TouchableOpacity style={styles.item} onPress={onSignOut}>
           <Text style={[styles.itemText, { color: Colors.error }]}>🚪 Sign Out</Text>
