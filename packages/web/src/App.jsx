@@ -39,6 +39,7 @@ const CourseForm = React.lazy(() => import('./pages/admin/CourseForm'));
 
 const Layout = React.lazy(() => import('./components/Layout'));
 const UnprotectedLayout = React.lazy(() => import('./components/UnprotectedLayout'));
+const Privacy = React.lazy(() => import('./pages/Privacy'));
 
 // Protected route component
 const ProtectedRoute = ({ children }) => {
@@ -95,6 +96,11 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/privacy" element={
+          <UnprotectedLayout>
+            <Privacy />
+          </UnprotectedLayout>
+        } />
         
         {/* Player setup route - accessible after registration */}
         <Route path="/player-setup" element={
