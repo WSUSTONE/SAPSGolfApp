@@ -44,6 +44,22 @@ const getBuildNumber = () => {
   return localBuildNumber;
 };
 
+// iOS requires a monotonically increasing buildNumber (string). We'll use CI run number if present,
+// otherwise minutes-since-epoch for local builds.
+const getIosBuildNumber = () => {
+  if (process.env.BUILD_NUMBER) return String(process.env.BUILD_NUMBER);
+  return String(Math.floor(Date.now() / 60000));
+};
+
+// Android versionCode must be a monotonically increasing 32-bit integer.
+// Prefer CI run number; otherwise use minutes-since-epoch which is ~28M today and increases over time.
+const getAndroidVersionCode = () => {
+  if (process.env.BUILD_NUMBER && /^\d+$/.test(process.env.BUILD_NUMBER)) {
+    return parseInt(process.env.BUILD_NUMBER, 10);
+  }
+  return Math.floor(Date.now() / 60000);
+};
+
 const getBundleId = () => {
   // Use production bundle for store/TestFlight builds
   if (IS_STORE_BUILD) return "com.wsustone.sapsgolfapp";
@@ -77,6 +93,7 @@ export default {
     ios: {
       supportsTablet: true,
       bundleIdentifier: getBundleId(),
+      buildNumber: getIosBuildNumber(),
       infoPlist: {
         // Required by App Store Connect to declare export compliance
         ITSAppUsesNonExemptEncryption: false
@@ -88,6 +105,7 @@ export default {
         backgroundColor: "#34C759"
       },
       package: getPackageName(),
+      versionCode: getAndroidVersionCode(),
       permissions: [
         "CAMERA",
         "READ_EXTERNAL_STORAGE",
