@@ -31,6 +31,7 @@ import {
   Delete as DeleteIcon,
   PersonAdd as PersonAddIcon,
   PersonRemove as PersonRemoveIcon,
+  SwapHoriz as SwapHorizIcon,
 } from '@mui/icons-material';
 import { Team, Player, TeamPlayerInput } from '@saps-golf/shared';
 import { useAdmin } from '../../../../contexts/AdminContext';
@@ -48,7 +49,8 @@ const TeamManagement: React.FC = () => {
     fetchData,
     showNotification,
     showConfirmDialog,
-    handleDeleteItem
+    handleDeleteItem,
+    setLoading,
   } = useAdmin();
   
   // State variables
@@ -58,6 +60,26 @@ const TeamManagement: React.FC = () => {
   const [selectedPlayers, setSelectedPlayers] = useState<TeamPlayerInput[]>([]);
   const [teamPlayers, setTeamPlayers] = useState<Record<string, Player[]>>({});
   const [selectedSeason, setSelectedSeason] = useState<string>('');
+
+  // Replace dialog state
+  const [replaceDialogOpen, setReplaceDialogOpen] = useState(false);
+  const [replaceTeam, setReplaceTeam] = useState<Team | null>(null);
+  const [replaceOldPlayer, setReplaceOldPlayer] = useState<PlayerWithPosition | null>(null);
+  const [replacementPlayerId, setReplacementPlayerId] = useState<string>('');
+
+  const openReplaceDialog = (team: Team, player: PlayerWithPosition) => {
+    setReplaceTeam(team);
+    setReplaceOldPlayer(player);
+    setReplacementPlayerId('');
+    setReplaceDialogOpen(true);
+  };
+
+  const closeReplaceDialog = () => {
+    setReplaceDialogOpen(false);
+    setReplaceTeam(null);
+    setReplaceOldPlayer(null);
+    setReplacementPlayerId('');
+  };
 
   // Effect to load team players when teams change
   useEffect(() => {
@@ -291,8 +313,8 @@ const TeamManagement: React.FC = () => {
                   />
                   <Divider />
                   <CardContent>
-                    <Typography variant="subtitle2">
-                      Players ({teamPlayerList.length})
+                    <Typography variant="subtitle2" gutterBottom>
+                      Players
                     </Typography>
                     {teamPlayerList.length > 0 ? (
                       <List dense>
@@ -302,11 +324,16 @@ const TeamManagement: React.FC = () => {
                               primary={player.name}
                               secondary={`Position: ${player.position}`}
                             />
+                            <ListItemSecondaryAction>
+                              <IconButton edge="end" title="Replace Player" onClick={() => openReplaceDialog(team, player)}>
+                                <SwapHorizIcon />
+                              </IconButton>
+                            </ListItemSecondaryAction>
                           </ListItem>
                         ))}
                       </List>
                     ) : (
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                      <Typography variant="body2" color="text.secondary">
                         No players assigned
                       </Typography>
                     )}
@@ -453,6 +480,95 @@ const TeamManagement: React.FC = () => {
           <Button onClick={handleCloseTeamDialog}>Cancel</Button>
           <Button onClick={handleSaveTeam} variant="contained" color="primary">
             Save
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Replace Player Dialog */}
+      <Dialog open={replaceDialogOpen} onClose={closeReplaceDialog} maxWidth="sm" fullWidth>
+        <DialogTitle>Replace Player{replaceTeam ? ` — ${replaceTeam.name}` : ''}</DialogTitle>
+        <DialogContent>
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="body1">
+              {replaceOldPlayer ? `Replacing: ${replaceOldPlayer.name || ''}` : ''}
+            </Typography>
+          </Box>
+          <FormControl fullWidth margin="normal">
+            <InputLabel id="replacement-player-label">Select Replacement</InputLabel>
+            <Select
+              labelId="replacement-player-label"
+              value={replacementPlayerId}
+              label="Select Replacement"
+              onChange={(e) => setReplacementPlayerId(e.target.value)}
+            >
+              {(() => {
+                // Compute candidate players: exclude current team's roster; best-effort exclude players on any team in same season
+                const candidatesSource = players || [];
+                const teamId = replaceTeam?.id || '';
+                const seasonId = replaceTeam?.season_id || '';
+                const currentRosterIds = new Set((teamPlayers[teamId] || []).map(p => p.id));
+                const usedInSeasonIds = new Set<string>();
+                if (seasonId) {
+                  teams.filter(t => t.season_id === seasonId).forEach(t => {
+                    (teamPlayers[t.id] || []).forEach(p => usedInSeasonIds.add(p.id));
+                  });
+                }
+                return candidatesSource
+                  .filter(p => !currentRosterIds.has(p.id))
+                  .map(p => (
+                    <MenuItem key={p.id} value={p.id} disabled={seasonId ? usedInSeasonIds.has(p.id) : false}>
+                      {p.name}
+                      {seasonId && usedInSeasonIds.has(p.id) ? ' — on another team this season' : ''}
+                    </MenuItem>
+                  ));
+              })()}
+            </Select>
+          </FormControl>
+          <Typography variant="caption" color="text.secondary">
+            Replacement is permanent. Upcoming matches will be updated; completed/in-progress remain unchanged.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={closeReplaceDialog}>Cancel</Button>
+          <Button
+            variant="contained"
+            color="primary"
+            disabled={!replacementPlayerId || !replaceTeam || !replaceOldPlayer}
+            onClick={() => {
+              if (!adminService || !replaceTeam || !replaceOldPlayer || !replacementPlayerId) return;
+              const oldName = replaceOldPlayer.name || 'player';
+              const newName = (players.find(p => p.id === replacementPlayerId)?.name) || 'selected player';
+              showConfirmDialog(
+                'Confirm Replacement',
+                `Replace ${oldName} with ${newName}? This action is permanent for season rosters.`,
+                async () => {
+                  try {
+                    setLoading(true);
+                    console.log('Replacment player id: ', replacementPlayerId);
+                    console.log('Replacment team id: ', replaceTeam.id);
+                    console.log('Replacment season id: ', replaceTeam.season_id);
+                    console.log('Replacment old player id: ', replaceOldPlayer.id);
+                    const res = await adminService.replaceTeamPlayer(
+                      replaceTeam.id,
+                      replaceTeam.season_id,
+                      replaceOldPlayer.id,
+                      replacementPlayerId
+                    );
+                    if (!res.success) throw new Error(res.error?.message || 'Failed to replace player');
+                    await fetchData();
+                    showNotification('Player replaced successfully', 'success');
+                    closeReplaceDialog();
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : 'Failed to replace player';
+                    showNotification(msg, 'error');
+                  } finally {
+                    setLoading(false);
+                  }
+                }
+              );
+            }}
+          >
+            Replace
           </Button>
         </DialogActions>
       </Dialog>
