@@ -8,6 +8,15 @@
       "developmentClient": true,
       "distribution": "internal"
     },
+    "staging": {
+      "developmentClient": false,
+      "distribution": "internal"
+    },
+    "staging-store": {
+      "developmentClient": false,
+      "distribution": "store",
+      "autoIncrement": true
+    },
     "preview": {
       "distribution": "internal"
     },
