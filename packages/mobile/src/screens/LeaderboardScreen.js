@@ -7,6 +7,8 @@ import {
   ActivityIndicator,
   Platform,
   StyleSheet,
+  Image,
+  Dimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
@@ -73,15 +75,12 @@ export default function LeaderboardScreen({ navigation }) {
   console.log('Original data count:', leaderboardData.length);
   console.log('Filtered data count:', filteredLeaderboard.length);
 
+  // Tablet detection (approximate)
+  const isTablet = Math.min(Dimensions.get('window').width, Dimensions.get('window').height) >= 600;
+  const overlayWidth = isTablet ? '45%' : '37.5%';
+
   return (
     <View style={CommonStyles.container}>
-      {/* Local overlays to ensure visibility above native-stack modal on iOS */}
-      {Platform.OS === 'ios' && (
-        <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-          <HamburgerButton />
-          <GlobalMenu />
-        </View>
-      )}
       <StatusBar style="auto" />
       
       {/* Header */}
@@ -98,7 +97,7 @@ export default function LeaderboardScreen({ navigation }) {
           color={Colors.primary}
         />
       ) : (
-        <ScrollView style={CommonStyles.scrollContent}>
+        <ScrollView style={[CommonStyles.scrollContent, { backgroundColor: 'transparent' }]}>
           {filteredLeaderboard && filteredLeaderboard.length > 0 ? (
             <>
               {/* Position Filter */}
@@ -122,7 +121,10 @@ export default function LeaderboardScreen({ navigation }) {
               {filteredLeaderboard.map((player, index) => (
                 <EnhancedCard
                   key={player.player_id || index}
-                  style={{ marginBottom: Spacing.sm }}
+                  style={[
+                    { marginBottom: Spacing.sm },
+                    Platform.OS === 'ios' ? { backgroundColor: 'rgba(255,255,255,0.62)' } : null,
+                  ]}
                 >
                   <View style={[CommonStyles.row, CommonStyles.spaceBetween]}>
                     <View style={[CommonStyles.row, { flex: 1 }]}>
@@ -173,6 +175,25 @@ export default function LeaderboardScreen({ navigation }) {
             </View>
           )}
         </ScrollView>
+      )}
+
+      {/* Local overlays to ensure visibility above native-stack modal on iOS */}
+      {Platform.OS === 'ios' && (
+        <>
+          {/* Subtle centered watermark overlay */}
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { justifyContent: 'center', alignItems: 'center', zIndex: 1 }]}> 
+            <Image
+              source={require('../../assets/saps_512.png')}
+              resizeMode="contain"
+              style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.103 }}
+            />
+          </View>
+          {/* Keep menu overlays above */}
+          <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 2 }]}>
+            <HamburgerButton />
+            <GlobalMenu />
+          </View>
+        </>
       )}
     </View>
   );

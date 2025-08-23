@@ -4,6 +4,7 @@ import { TestDataOperationResult } from './types';
 import { TeamMember } from '../../types';
 import { createSuccessResult, createErrorResult } from './utils';
 import { PlayerGenerator } from './playerGenerator';
+import { TeamService, TeamPlayerInput as AdminTeamPlayerInput } from '../admin/teams';
 
 export class PlayerAssignmentService {
   private supabase: SupabaseClient<Database>;
@@ -216,26 +217,39 @@ export class PlayerAssignmentService {
   
         // Take only the number of players we need
         const playersToAssign = availablePlayers.slice(0, playerCount);
-  
-        // 5. Create team_players records
-        const teamPlayerRecords = playersToAssign.map((player, idx) => ({
-          team_id: teamId,
-          player_id: player.id,
-          position: idx + 1, // Position 1-6 based on sorted index
+
+        // 5. Save via SECURITY DEFINER RPC to bypass RLS and ensure atomic roster sync
+        const teamService = new TeamService(this.supabase);
+        const inputs: AdminTeamPlayerInput[] = playersToAssign.map((p) => ({
+          player_id: p.id,
+          // Let saveTeam sort by index and assign contiguous positions
+          position: 0,
         }));
-  
-        const { data: createdTeamPlayers, error: insertError } = await this.supabase
-          .from('team_players')
-          .insert(teamPlayerRecords)
-          .select();
-  
-        if (insertError) {
-          throw new Error(`Failed to assign players to team ${teamId}: ${insertError.message}`);
+
+        const saveRes = await teamService.saveTeam(
+          { id: teamId, name: team.name, season_id: team.season_id } as any,
+          inputs
+        );
+
+        if (!saveRes.success) {
+          const errMsg = (saveRes.error as any)?.message || `${saveRes.error}`;
+          throw new Error(`Failed to assign players to team ${teamId}: ${errMsg}`);
         }
-  
-        const message = `Successfully assigned ${createdTeamPlayers.length} players to team ${team.name} (${teamId}).`;
+
+        // Fetch the created roster to return to caller
+        const { data: createdTeamPlayers, error: fetchError } = await this.supabase
+          .from('team_players')
+          .select('*')
+          .eq('team_id', teamId)
+          .order('position');
+
+        if (fetchError) {
+          throw new Error(`Assigned via RPC, but failed to fetch team players: ${fetchError.message}`);
+        }
+
+        const message = `Successfully assigned ${createdTeamPlayers?.length || 0} players to team ${team.name} (${teamId}).`;
         console.log(message);
-  
+
         return createSuccessResult(
           createdTeamPlayers as TeamMember[],
           message

@@ -7,6 +7,7 @@ import {
   Alert,
   ActivityIndicator,
   Dimensions,
+  Image,
 } from 'react-native';
 import { Platform, ToastAndroid } from 'react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -43,6 +44,10 @@ const ScoringScreen = ({ match, onClose }) => {
   const [queuedKeys, setQueuedKeys] = useState([]); // ["hole-player"]
   const [savedKeys, setSavedKeys] = useState([]);   // transient ["hole-player"]
   const savedTimeoutsRef = React.useRef(new Map());
+
+  // Tablet detection for watermark scaling
+  const isTablet = Math.min(Dimensions.get('window').width, Dimensions.get('window').height) >= 600;
+  const overlayWidth = isTablet ? '45%' : '37.5%';
 
   const keyFor = (holeNumber, playerId) => `${holeNumber}-${playerId}`;
   const updateQueuedKeysState = () => {
@@ -499,13 +504,6 @@ const ScoringScreen = ({ match, onClose }) => {
 
   return (
     <View style={styles.container}>
-      {/* Local overlays to ensure visibility above native-stack fullScreenModal on iOS */}
-      {Platform.OS === 'ios' && (
-        <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-          <HamburgerButton />
-          <GlobalMenu />
-        </View>
-      )}
       {/* Conditional scoring view based on orientation */}
       {isLandscape ? (
         <HorizontalScorecardView
@@ -545,6 +543,28 @@ const ScoringScreen = ({ match, onClose }) => {
           </TouchableOpacity>
         )}
       </View>
+
+      {/* Local overlays to ensure visibility above native-stack fullScreenModal on iOS */}
+      {Platform.OS === 'ios' && (
+        <>
+          {/* Subtle watermark overlay to match Android/global behavior */}
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { justifyContent: 'center', alignItems: 'center', zIndex: 1 }]}
+          >
+            <Image
+              source={require('../../assets/saps_512.png')}
+              resizeMode="contain"
+              style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.103 }}
+            />
+          </View>
+          {/* Keep UI overlays above */}
+          <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 2 }]}>
+            <HamburgerButton />
+            <GlobalMenu />
+          </View>
+        </>
+      )}
     </View>
   );
 };

@@ -87,6 +87,37 @@ Admin function to backfill player_statistics_base table from all completed playe
 **Returns:** jsonb  
 **Description:** Creates a new team match record.
 
+### `update_player_matches_for_team(team_id_param uuid)`
+
+**Parameters:**
+- `team_id_param` (uuid): Team whose reordered positions should be propagated
+
+**Returns:** VOID  
+**Usage:** Ensures player_matches pairings reflect current team_players by position for non-in-progress matches
+
+**Description:**
+Updates existing player_matches rows for all matches involving the given team where status is 'scheduled' or 'upcoming'. It keeps tee_time, tee_id, nine_played, and other scheduling details intact, and only adjusts player/opponent IDs based on the players currently assigned to each position for both teams.
+
+- Processes each affected match and each position present in player_matches
+- Fetches the player at that position for home and away teams from `team_players`
+- If both sides have a player at the position, reassigns the pair such that the lower UUID is stored in `player_id` and the higher in `opponent_id` (stable orientation)
+- Skips positions where either team lacks a player
+- Does not modify matches with status 'in_progress' or 'completed'
+
+**SQL Definition (summary):**
+```sql
+CREATE OR REPLACE FUNCTION public.update_player_matches_for_team(team_id_param uuid)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER AS $$
+-- Iterates scheduled/upcoming matches for the team and updates player/opponent by position
+$$;
+```
+
+**Notes:**
+- Intended to be called after reordering team positions (e.g., via the "Reorder Selected Team" UI), or from admin flows that modify `team_players`
+- Respects RLS via SECURITY DEFINER
+
 ## Course Management Functions
 
 ### `find_or_create_course(...)`
@@ -99,6 +130,131 @@ Admin function to backfill player_statistics_base table from all completed playe
 
 **Returns:** jsonb  
 **Description:** Finds existing course or creates new one if not found.
+
+
+### save_team
+
+Creates or updates a team and synchronizes its player assignments atomically. SECURITY DEFINER to safely bypass RLS on `teams` and `team_players` for admin use.
+
+```sql
+CREATE OR REPLACE FUNCTION public.save_team(
+  p_team_id uuid,
+  p_season_id uuid,
+  p_name text,
+  p_players jsonb
+)
+RETURNS public.teams
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_team_id uuid;
+  v_team public.teams;
+  v_rows_updated integer;
+BEGIN
+  IF p_team_id IS NULL THEN
+    v_team_id := gen_random_uuid();
+    INSERT INTO public.teams (id, name, season_id)
+    VALUES (v_team_id, p_name, p_season_id);
+  ELSE
+    v_team_id := p_team_id;
+    UPDATE public.teams
+    SET name = p_name,
+        season_id = p_season_id,
+        updated_at = now()
+    WHERE id = v_team_id;
+
+    GET DIAGNOSTICS v_rows_updated = ROW_COUNT;
+
+    IF v_rows_updated = 0 THEN
+      -- Team ID not found; create a new team to avoid zero-row return
+      v_team_id := gen_random_uuid();
+      INSERT INTO public.teams (id, name, season_id)
+      VALUES (v_team_id, p_name, p_season_id);
+    END IF;
+  END IF;
+
+  -- Differentially synchronize roster only if players payload is provided
+  IF p_players IS NOT NULL THEN
+    WITH desired AS (
+      SELECT DISTINCT ON ((elem->>'player_id')::uuid)
+             (elem->>'player_id')::uuid AS player_id,
+             COALESCE((elem->>'position')::int, 0) AS position
+      FROM jsonb_array_elements(p_players) AS elem
+      WHERE (elem->>'player_id') IS NOT NULL
+    ),
+    updated AS (
+      UPDATE public.team_players tp
+      SET position = d.position,
+          updated_at = now()
+      FROM desired d
+      WHERE tp.team_id = v_team_id
+        AND tp.player_id = d.player_id
+        AND COALESCE(tp.position, -1) <> COALESCE(d.position, -1)
+      RETURNING tp.id
+    ),
+    deleted AS (
+      DELETE FROM public.team_players tp
+      WHERE tp.team_id = v_team_id
+        AND NOT EXISTS (
+          SELECT 1 FROM desired d WHERE d.player_id = tp.player_id
+        )
+      RETURNING tp.id
+    )
+    INSERT INTO public.team_players (id, team_id, player_id, position, created_at, updated_at)
+    SELECT gen_random_uuid(), v_team_id, d.player_id, d.position, now(), now()
+    FROM desired d
+    WHERE NOT EXISTS (
+      SELECT 1 FROM public.team_players tp
+      WHERE tp.team_id = v_team_id AND tp.player_id = d.player_id
+    );
+  END IF;
+
+  -- Propagate roster/position changes to player_matches for non-in-progress matches
+  PERFORM public.update_player_matches_for_team(v_team_id);
+
+  SELECT * INTO v_team FROM public.teams WHERE id = v_team_id;
+  RETURN v_team;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.save_team(uuid, uuid, text, jsonb) TO authenticated;
+
+**Parameters:**
+- `p_team_id` (uuid, nullable): Existing team ID to update; if null, a new team is created
+- `p_season_id` (uuid): Season ID
+- `p_name` (text): Team name
+- `p_players` (jsonb): Array of `{ player_id: uuid, position: int }`
+
+**Returns:** The saved `teams` row
+
+**Notes:**
+- Differentially synchronizes `team_players`:
+  - Updates positions for existing players when changed
+  - Inserts new players not already on the team
+  - Deletes players no longer present in the payload
+- Uses `gen_random_uuid()` (pgcrypto) for UUID generation
+- Intended for admin operations to avoid RLS 406 errors
+- Client should not append `.select()` after calling this RPC
+- If `p_team_id` is provided but does not exist (no rows updated), the function creates a new team with a generated ID (UPSERT-like) to ensure exactly one row is always returned.
+- After updating `team_players`, this function calls `update_player_matches_for_team(v_team_id)` to synchronize `player_matches` pairings for matches with status `scheduled` or `upcoming` without altering tee times or other scheduling details.
+- If `p_players` is NULL, the roster is left unchanged (only the `teams` row is updated).
+ - Roster sorting/positions: The client/service should sort the payload by player handicap index (`players.index`) ascending, nulls last, breaking ties by player name then ID, and assign positions 1..n before calling this RPC.
+ - Season-wide uniqueness: Insertion/update of `team_players` is protected by the `trg_enforce_player_unique_per_season` constraint trigger, which prevents a player from being on more than one team within the same season. Conflicts raise SQLSTATE 23505 (unique_violation).
+ - Permanent replacement semantics: Using this RPC to update a roster will propagate changes only to upcoming/scheduled matches via `update_player_matches_for_team`; completed or in-progress matches remain unchanged, and new players naturally start with 0 points.
+
+#### Update (2025-08-21): Conflict-safe two-phase position update
+
+To avoid transient unique constraint violations on `(team_id, position)` during swaps (e.g., player A moves to B's position while B still holds it), `save_team` now performs a two-phase update when `p_players` is provided:
+
+1. Delete removed players.
+2. Temporarily shift positions for remaining players on the team by a large offset (e.g., `position = position + 1000`) to free final target positions.
+3. Set final positions for existing players from the desired payload.
+4. Insert new players into their final positions.
+
+This sequence guarantees no transient duplicates on `(team_id, position)` while preserving atomic behavior. No schema changes were required.
+
+**Deployment:** Function deployed to Supabase cloud on 2025-08-20.
 
 ### `upsert_course_tee(...)`
 
