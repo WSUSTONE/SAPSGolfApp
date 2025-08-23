@@ -46,7 +46,7 @@
       "android": {
         "buildType": "app-bundle"
       },
-      "autoIncrement": true
+      "autoIncrement": "version"
     },
     "preview": {
       "distribution": "internal",
@@ -84,7 +84,8 @@
       },
       "android": {
         "buildType": "app-bundle"
-      }
+      },
+      "autoIncrement": "version"
     }
   },
   "submit": {
