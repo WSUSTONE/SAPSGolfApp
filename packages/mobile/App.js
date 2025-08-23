@@ -7,9 +7,11 @@ import {
   Alert,
   ActivityIndicator,
   Dimensions,
+  ImageBackground,
+  Image,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -53,104 +55,130 @@ function ScoringScreenWrapper({ route, navigation }) {
 // Main App component that handles authentication state
 function AppContent() {
 const { user, isLoading } = useAuth();
+  const insets = useSafeAreaInsets();
+  console.log('WATERMARK status', { isLoading, isAuthenticated: !!user });
 
-if (isLoading) {
-return (
-<View style={CommonStyles.container}>
-<StatusBar style="auto" />
-<View style={CommonStyles.loadingContainer}>
-<ActivityIndicator size="large" color="#34C759" />
-<Text style={CommonStyles.loadingText}>Connecting to SAPS Golf...</Text>
-</View>
-</View>
-);
-}
+  // Tablet detection for watermark scaling (approximate threshold)
+  const isTablet = Math.min(Dimensions.get('window').width, Dimensions.get('window').height) >= 600;
+  const overlayWidth = isTablet ? '45%' : '37.5%';
+
   if (isLoading) {
+    console.log(`WATERMARK: Loading FINAL (overlay ${overlayWidth}, opacity 0.103)`);
     return (
-      <View style={CommonStyles.container}>
+      <View style={{ flex: 1 }}>
         <StatusBar style="auto" />
         <View style={CommonStyles.loadingContainer}>
           <ActivityIndicator size="large" color="#34C759" />
           <Text style={CommonStyles.loadingText}>Connecting to SAPS Golf...</Text>
+        </View>
+        {/* Subtle centered watermark overlay */}
+        <View pointerEvents="none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, bottom: insets.bottom, justifyContent: 'center', alignItems: 'center' }}>
+          <Image
+            source={require('./assets/saps_512.png')}
+            resizeMode="contain"
+            style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.103 }}
+          />
         </View>
       </View>
     );
   }
 
   if (!user) {
-    return <LoginScreen onLoginSuccess={() => {}} />;
+    console.log(`WATERMARK: Login FINAL (overlay ${overlayWidth}, opacity 0.103)`);
+    return (
+      <View style={{ flex: 1 }}>
+        <LoginScreen onLoginSuccess={() => {}} />
+        {/* Subtle centered watermark overlay */}
+        <View pointerEvents="none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, bottom: insets.bottom, justifyContent: 'center', alignItems: 'center' }}>
+          <Image
+            source={require('./assets/saps_512.png')}
+            resizeMode="contain"
+            style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.103 }}
+          />
+        </View>
+      </View>
+    );
   }
 
+  console.log(`WATERMARK: Auth FINAL (overlay ${overlayWidth}, opacity 0.103; no background)`);
   return (
     <View style={{ flex: 1 }}>
       <NavigationContainer ref={navigationRef}>
         <Stack.Navigator 
-        initialRouteName="Dashboard"
-        screenOptions={{
-          headerShown: false, // Hide default header for custom styling
-          animation: 'slide_from_right',
-        }}
-      >
-        <Stack.Screen 
-          name="Dashboard" 
-          component={DashboardScreen} 
-          options={{ title: 'SAPS Golf' }}
-        />
-        <Stack.Screen 
-          name="ScoringScreen" 
-          component={ScoringScreenWrapper} 
-          options={{ 
-            title: 'Scorecard',
-            presentation: 'fullScreenModal',
-            animation: 'slide_from_bottom'
+          initialRouteName="Dashboard"
+          screenOptions={{
+            headerShown: false, // Hide default header for custom styling
+            animation: 'slide_from_right',
           }}
-        />
-        <Stack.Screen 
-          name="Leaderboard" 
-          component={LeaderboardScreen} 
-          options={{ 
-            title: 'Leaderboard',
-            presentation: 'modal',
-            animation: 'slide_from_bottom'
-          }}
-        />
-        <Stack.Screen 
-          name="Team" 
-          component={TeamScreen} 
-          options={{ 
-            title: 'Team Roster',
-            animation: 'slide_from_right'
-          }}
-        />
-        <Stack.Screen 
-          name="TeamsBrowser" 
-          component={TeamsBrowserScreen} 
-          options={{ 
-            title: 'Browse Teams',
-            animation: 'slide_from_right'
-          }}
-        />
-        <Stack.Screen 
-          name="TeamResults" 
-          component={TeamResultsScreen} 
-          options={{ 
-            title: 'Team Results',
-            animation: 'slide_from_right'
-          }}
-        />
-        <Stack.Screen 
-          name="PlayerDetails" 
-          component={PlayerDetailsScreen} 
-          options={{ 
-            title: 'Player Details',
-            animation: 'slide_from_right'
-          }}
-        />
+        >
+          <Stack.Screen 
+            name="Dashboard" 
+            component={DashboardScreen} 
+            options={{ title: 'SAPS Golf' }}
+          />
+          <Stack.Screen 
+            name="ScoringScreen" 
+            component={ScoringScreenWrapper} 
+            options={{ 
+              title: 'Scorecard',
+              presentation: 'fullScreenModal',
+              animation: 'slide_from_bottom'
+            }}
+          />
+          <Stack.Screen 
+            name="Leaderboard" 
+            component={LeaderboardScreen} 
+            options={{ 
+              title: 'Leaderboard',
+              presentation: 'modal',
+              animation: 'slide_from_bottom'
+            }}
+          />
+          <Stack.Screen 
+            name="Team" 
+            component={TeamScreen} 
+            options={{ 
+              title: 'Team Roster',
+              animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen 
+            name="TeamsBrowser" 
+            component={TeamsBrowserScreen} 
+            options={{ 
+              title: 'Browse Teams',
+              animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen 
+            name="TeamResults" 
+            component={TeamResultsScreen} 
+            options={{ 
+              title: 'Team Results',
+              animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen 
+            name="PlayerDetails" 
+            component={PlayerDetailsScreen} 
+            options={{ 
+              title: 'Player Details',
+              animation: 'slide_from_right'
+            }}
+          />
         </Stack.Navigator>
       </NavigationContainer>
       {/* Global overlays */}
       <HamburgerButton />
       <GlobalMenu />
+      {/* Subtle centered watermark overlay */}
+      <View pointerEvents="none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, bottom: insets.bottom, justifyContent: 'center', alignItems: 'center' }}>
+        <Image
+          source={require('./assets/saps_512.png')}
+          resizeMode="contain"
+          style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.103 }}
+        />
+      </View>
     </View>
   );
 }
