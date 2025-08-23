@@ -80,10 +80,10 @@ export default {
     slug: "saps-golf-app",
     version: getVersion(),
     orientation: "default",
-    icon: "./assets/sapslogo_square.png",
+    icon: "./assets/saps_512.png",
     userInterfaceStyle: "light",
     splash: {
-      image: "./assets/splash-icon.png",
+      image: "./assets/saps_1024.png",
       resizeMode: "contain",
       backgroundColor: "#34C759"
     },
@@ -101,7 +101,7 @@ export default {
     },
     android: {
       adaptiveIcon: {
-        foregroundImage: "./assets/sapslogo_square.png",
+        foregroundImage: "./assets/saps_512.png",
         backgroundColor: "#34C759"
       },
       package: getPackageName(),

@@ -668,6 +668,18 @@ async cleanupOrphanedPlayers() {
   }
 
   /**
+   * Permanently replace a player on a team (per-season). Wraps TeamService.replaceTeamPlayer.
+   */
+  async replaceTeamPlayer(
+    teamId: string,
+    seasonId: string,
+    oldPlayerId: string,
+    newPlayerId: string
+  ): Promise<AdminOperationResult<Team>> {
+    return this.teamService.replaceTeamPlayer(teamId, seasonId, oldPlayerId, newPlayerId);
+  }
+
+  /**
    * Backfill player statistics from all completed matches
    * This will clear existing statistics and recalculate from all completed player_matches
    */

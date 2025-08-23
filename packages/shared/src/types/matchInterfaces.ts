@@ -276,7 +276,7 @@ export { MatchStatus } from './enums';
 
 // Legacy type definitions for backward compatibility
 export type BaseMatch = Omit<Match, 'home_team_score' | 'away_team_score' | 'course_id'>;
-export type TeamMatch = Match; // Alias for Match
+export type TeamMatch = Match; // Match is team vs team not any details about the player to player match that we probably want here
 export type MatchWithDetails = MatchDetails; // Alias for MatchDetails
 export type TeamMatchDetails = MatchDetails; // Alias for MatchDetails
 export type DisplayMatch = Match; // Alias for Match

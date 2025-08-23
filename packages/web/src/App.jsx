@@ -101,6 +101,11 @@ function App() {
             <Privacy />
           </UnprotectedLayout>
         } />
+        <Route path="/policy" element={
+          <UnprotectedLayout>
+            <Privacy />
+          </UnprotectedLayout>
+        } />
         
         {/* Player setup route - accessible after registration */}
         <Route path="/player-setup" element={

@@ -3,6 +3,8 @@
 Effective Date: August 19, 2025
 Last Updated: August 19, 2025
 
+Public URL: https://saps.wsustone.com/policy
+
 ## 1) Overview
 - SAPS Golf ("we", "us", "our") provides a head-to-head golf scoring and league management app.
 - This policy explains what we collect, how we use it, and your choices.
@@ -70,3 +72,22 @@ Last Updated: August 19, 2025
 - **Purpose**: Authentication, scoring, team/season management, and league statistics.
 - **Data deletion**: Email [wsustone@gmail.com] to request deletion.
 - **Security**: Industry-standard safeguards; encryption in transit.
+
+### Jurisdiction-Specific Notices
+- **EU/EEA/UK (GDPR)**: You have rights to access, rectify, erase, port, and restrict/object to processing of your personal data. You may lodge a complaint with your local supervisory authority. Our legal bases are listed in section `4) Legal Bases`.
+- **California and similar US state laws**: You may request to know, delete, and correct personal information. We do not sell or share personal information for cross‑context behavioral advertising. We will not discriminate against you for exercising your rights.
+
+### Processors and Hosting
+- We use **Supabase** as our primary cloud platform for authentication, database, and storage, acting as our processor. See their security overview: https://supabase.com/security and sub‑processors: https://supabase.com/subprocessors.
+
+### Cookies and Tracking
+- The mobile app does not use cookies.
+- We do not track you across apps or websites and do not use third‑party advertising SDKs.
+
+### App Store/Play Store Privacy Summary
+- **Data collected**: name, email, optional phone and DOB, league and match data you create, and basic device info (model/OS version) for support.
+- **Sensitive categories not collected**: precise location, contacts, financial, health, or biometric data.
+- **Data sharing**: not sold; processed by Supabase to operate the service.
+- **Security**: encryption in transit; access controls.
+- **Deletion**: request via email at [wsustone@gmail.com].
+- **Tracking**: none for advertising purposes.

@@ -973,34 +973,6 @@ View that provides read access to player performance statistics from the `player
 | is_active | boolean | YES | false | Whether season is active |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 
-
-### tournament_teams
-
-| Column        | Type                      | Nullable | Default           | Description                               |
-|---------------|---------------------------|----------|-------------------|-------------------------------------------|
-| id            | uuid                      | NO       | gen_random_uuid() | Primary key                               |
-| tournament_id | uuid                      | NO       |                   | Foreign key to tournaments.id             |
-| team_id       | uuid                      | NO       |                   | Foreign key to teams.id                   |
-| name          | text                      | NO       |                   | Team name for the tournament              |
-| position      | integer                   | YES      |                   | Seed or rank in the tournament            |
-| total_score   | numeric                   | YES      | 0                 | Total score for the team in the tournament|
-| created_at    | timestamp with time zone  | YES      | now()             | Record creation timestamp                 |
-| updated_at    | timestamp with time zone  | YES      | now()             | Record update timestamp                   |
-
-### tournament_players
-
-| Column        | Type                      | Nullable | Default           | Description                               |
-|---------------|---------------------------|----------|-------------------|-------------------------------------------|
-| id            | uuid                      | NO       | gen_random_uuid() | Primary key                               |
-| tournament_id | uuid                      | NO       |                   | Foreign key to tournaments.id             |
-| team_id       | uuid                      | NO       |                   | Foreign key to teams.id                   |
-| player_id     | uuid                      | NO       |                   | Foreign key to players.id                 |
-| handicap      | integer                   | YES      |                   | Player's handicap for the tournament      |
-| position      | integer                   | YES      |                   | Player's position on the team             |
-| total_score   | numeric                   | YES      | 0                 | Player's total score in the tournament    |
-| created_at    | timestamp with time zone  | YES      | now()             | Record creation timestamp                 |
-| updated_at    | timestamp with time zone  | YES      | now()             | Record update timestamp                   |
-
 ### team_players
 
 | Column | Type | Nullable | Default | Description |
@@ -1011,6 +983,73 @@ View that provides read access to player performance statistics from the `player
 | position | integer | NO |  | Player's position within team |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
+
+#### Indexes
+
+To improve update and delete performance and reduce locking during `save_team` operations, the following non-unique indexes are added:
+
+- team_id, player_id composite index – speeds lookups/updates that match both keys and also supports deletes by team_id
+- team_id, position composite index – supports ordering and positional updates per team
+- player_id index – supports lookups by player across teams
+
+SQL:
+
+```sql
+CREATE INDEX IF NOT EXISTS idx_team_players_team_id_player_id ON public.team_players (team_id, player_id);
+CREATE INDEX IF NOT EXISTS idx_team_players_team_id_position ON public.team_players (team_id, position);
+CREATE INDEX IF NOT EXISTS idx_team_players_player_id ON public.team_players (player_id);
+```
+
+#### Roster Ordering Semantics
+
+- Players within a team must be ordered by handicap index (`players.index`) ascending, with null indexes sorted last. Ties are broken by player name (ascending) then player ID.
+- Positions are contiguous starting at 1. The client/service assigns positions before saving so downstream pairing logic is deterministic.
+
+#### Season-wide Uniqueness Constraint
+
+To enforce that a player can belong to at most one team per season, a constraint trigger validates the season of the target team against any existing assignment for the same player.
+
+SQL:
+
+```sql
+CREATE OR REPLACE FUNCTION public.trg_enforce_player_unique_per_season()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_season_id uuid;
+BEGIN
+  SELECT season_id INTO v_season_id FROM public.teams WHERE id = NEW.team_id;
+  IF v_season_id IS NULL THEN
+    RAISE EXCEPTION 'Cannot determine season for team %', NEW.team_id;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.team_players tp
+    JOIN public.teams t ON t.id = tp.team_id
+    WHERE tp.player_id = NEW.player_id
+      AND t.season_id = v_season_id
+      AND tp.team_id <> NEW.team_id
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE = '23505',
+      MESSAGE = format('Player %s is already assigned to another team in season %s', NEW.player_id, v_season_id);
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_enforce_player_unique_per_season ON public.team_players;
+CREATE CONSTRAINT TRIGGER trg_enforce_player_unique_per_season
+AFTER INSERT OR UPDATE OF team_id, player_id ON public.team_players
+DEFERRABLE INITIALLY IMMEDIATE
+FOR EACH ROW
+EXECUTE PROCEDURE public.trg_enforce_player_unique_per_season();
+```
+
+Deployment: Constraint trigger deployed to Supabase cloud on 2025-08-20.
 
 ## Database Views
 
