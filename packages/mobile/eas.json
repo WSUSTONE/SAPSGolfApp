@@ -1,7 +1,7 @@
 {
   "cli": {
     "version": ">= 12.4.0",
-    "appVersionSource": "remote"
+    "appVersionSource": "local"
   },
   "build": {
     "development": {
@@ -46,7 +46,7 @@
       "android": {
         "buildType": "app-bundle"
       },
-      "autoIncrement": "version"
+      "autoIncrement": true
     },
     "preview": {
       "distribution": "internal",
@@ -85,7 +85,7 @@
       "android": {
         "buildType": "app-bundle"
       },
-      "autoIncrement": "version"
+      "autoIncrement": true
     }
   },
   "submit": {

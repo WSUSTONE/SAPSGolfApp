@@ -44,20 +44,16 @@ const getBuildNumber = () => {
   return localBuildNumber;
 };
 
-// iOS requires a monotonically increasing buildNumber (string). We'll use CI run number if present,
-// otherwise minutes-since-epoch for local builds.
+// iOS requires a monotonically increasing buildNumber (string).
+// Use Unix time in seconds to guarantee monotonic growth across all environments.
 const getIosBuildNumber = () => {
-  if (process.env.BUILD_NUMBER) return String(process.env.BUILD_NUMBER);
-  return String(Math.floor(Date.now() / 60000));
+  return String(Math.floor(Date.now() / 1000));
 };
 
 // Android versionCode must be a monotonically increasing 32-bit integer.
-// Prefer CI run number; otherwise use minutes-since-epoch which is ~28M today and increases over time.
+// Use Unix time in seconds (fits within 32-bit signed int until 2038) to ensure each build is unique.
 const getAndroidVersionCode = () => {
-  if (process.env.BUILD_NUMBER && /^\d+$/.test(process.env.BUILD_NUMBER)) {
-    return parseInt(process.env.BUILD_NUMBER, 10);
-  }
-  return Math.floor(Date.now() / 60000);
+  return Math.floor(Date.now() / 1000);
 };
 
 const getBundleId = () => {
