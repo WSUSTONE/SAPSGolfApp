@@ -261,7 +261,11 @@ jobs:
 
       # Resolve latest finished iOS build ID (safe, optional)
       - name: 🔎 Resolve latest iOS Build ID
-        if: github.event_name == 'workflow_dispatch'
+        if: |
+          github.event_name == 'workflow_dispatch' && (
+            github.event.inputs.platform == 'ios' ||
+            github.event.inputs.platform == 'all'
+          )
         run: |
           cd packages/mobile
           npx eas-cli@latest build:list \
@@ -269,7 +273,7 @@ jobs:
             --status finished \
             --limit 1 \
             --json \
-            --non-interactive > build.json
+            --non-interactive > build.json || true
 
           echo '--- build.json ---'
           cat build.json || true
@@ -279,7 +283,11 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
       - name: 🔎 Resolve latest Android Build ID
-        if: github.event_name == 'workflow_dispatch'
+        if: |
+          github.event_name == 'workflow_dispatch' && (
+            github.event.inputs.platform == 'android' ||
+            github.event.inputs.platform == 'all'
+          )
         run: |
           cd packages/mobile
           npx eas-cli@latest build:list \
@@ -287,7 +295,7 @@ jobs:
             --status finished \
             --limit 1 \
             --json \
-            --non-interactive > android-build.json
+            --non-interactive > android-build.json || true
 
           echo '--- android-build.json ---'
           cat android-build.json || true
