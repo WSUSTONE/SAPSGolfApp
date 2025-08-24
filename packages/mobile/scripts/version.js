@@ -2,28 +2,50 @@ const fs = require('fs');
 const { execSync } = require('child_process');
 const path = require('path');
 
-// Get the next version based on the latest git tag
+// Get the next version based on the highest SemVer tag in the repo
 function getNextVersion() {
   try {
-    // Get the latest tag
-    const latestTag = execSync('git describe --tags --abbrev=0 2>/dev/null || echo ""').toString().trim();
-    
-    if (latestTag) {
-      // Remove 'v' prefix if present
-      const version = latestTag.startsWith('v') ? latestTag.slice(1) : latestTag;
-      
-      // Increment patch version
-      const [major, minor, patch] = version.split('.').map(Number);
-      return `${major}.${minor}.${patch + 1}`;
+    // List all tags and find the highest SemVer (consider both vX.Y.Z and X.Y.Z)
+    const allTagsRaw = execSync('git tag --list').toString();
+    const allTags = allTagsRaw
+      .split('\n')
+      .map(t => t.trim())
+      .filter(Boolean);
+
+    const parseSemver = (tag) => {
+      const t = tag.startsWith('v') ? tag.slice(1) : tag;
+      const m = t.match(/^(\d+)\.(\d+)\.(\d+)$/);
+      if (!m) return null;
+      return { major: +m[1], minor: +m[2], patch: +m[3], raw: t };
+    };
+
+    const valid = allTags
+      .map(parseSemver)
+      .filter(Boolean);
+
+    let baseVersion;
+    if (valid.length) {
+      // Sort descending by major, minor, patch
+      valid.sort((a, b) =>
+        b.major - a.major || b.minor - a.minor || b.patch - a.patch
+      );
+      const top = valid[0];
+      baseVersion = `${top.major}.${top.minor}.${top.patch + 1}`;
+    } else {
+      // Fallback: package.json version or 0.0.1
+      const packageJson = JSON.parse(
+        fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8')
+      );
+      baseVersion = packageJson.version || '0.0.1';
     }
-    
-    // Fallback to package.json version if no tags found
-    const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
-    if (packageJson.version) {
-      return packageJson.version;
+
+    // Ensure the suggested version is not already tagged; if it is, bump patch until free
+    const tagExists = (v) => allTags.includes(`v${v}`) || allTags.includes(v);
+    let [maj, min, pat] = baseVersion.split('.').map(Number);
+    while (tagExists(`${maj}.${min}.${pat}`)) {
+      pat += 1;
     }
-    
-    return '0.0.1';
+    return `${maj}.${min}.${pat}`;
   } catch (error) {
     console.error('Error getting version, using default:', error.message);
     return '0.0.1';
