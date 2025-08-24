@@ -1,3 +1,5 @@
+permissions:
+  contents: write
 name: EAS Build Automation
 
 on:
@@ -42,6 +44,8 @@ jobs:
     steps:
       - name: 🏗 Setup repo
         uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
 
       - name: 🏗 Setup Node
         uses: actions/setup-node@v3
@@ -110,7 +114,6 @@ jobs:
           echo "Skipping 'eas credentials' dump due to CLI flag changes; use the manual EAS dashboard or run locally if needed."
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-
       # Manual submission steps (trigger via workflow_dispatch)
       - name: 🟦 Manual Submit to TestFlight
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'submit' && (github.event.inputs.platform == 'ios' || github.event.inputs.platform == 'all')
@@ -257,7 +260,30 @@ jobs:
           fi
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+          VERSION: ${{ env.VERSION }}
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+      - name: 🔖 Create and push git tag for this version
+        if: |
+          github.event_name == 'workflow_dispatch' &&
+          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') &&
+          github.event.inputs.action == 'build'
+        run: |
+          if [ -z "${{ env.VERSION }}" ]; then
+            echo "VERSION not set; skipping tag push."
+            exit 0
+          fi
+          TAG="v${{ env.VERSION }}"
+          echo "Preparing to push tag $TAG"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists; skipping."
+          else
+            git tag -a "$TAG" -m "Release $TAG"
+            git push origin "$TAG"
+            echo "Pushed $TAG"
+          fi
 
       # Resolve latest finished iOS build ID (safe, optional)
       - name: 🔎 Resolve latest iOS Build ID
