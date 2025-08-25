@@ -12,7 +12,6 @@ const Dashboard = () => {
   const { user } = useAuth();
   const serviceFactory = useServiceFactory();
   const dashboardService = useMemo(() => serviceFactory.getDashboardService(), [serviceFactory]);
-  const leaderboardService = useMemo(() => serviceFactory.getLeaderboardService(), [serviceFactory]);
   const [playerInfo, setPlayerInfo] = useState<PlayerInfo | null>(null);
   // const [upcomingMatches, setUpcomingMatches] = useState<DashboardUpcomingMatch[]>([]); // This state was unused, nextMatch is used instead
   const [playerTeamInfo, setPlayerTeamInfo] = useState<TeamInfo | null>(null);
@@ -57,7 +56,8 @@ const Dashboard = () => {
 
         // Load enhanced leaderboard data from the leaderboard service
         try {
-          const playerLeaderboard = await leaderboardService.getPlayerLeaderboard();
+          const lbService = await serviceFactory.getLeaderboardService();
+          const playerLeaderboard = await lbService.getPlayerLeaderboard();
           const currentPlayerEntry = playerLeaderboard.find((entry: any) => entry.player_id === user.id);
           setPlayerLeaderboardEntry(currentPlayerEntry || null);
         } catch (leaderboardError) {
@@ -109,7 +109,7 @@ const Dashboard = () => {
     if (user?.id && user?.email) {
       loadData();
     }
-  }, [user, dashboardService]);
+  }, [user, dashboardService, serviceFactory]);
 
   if (loading) {
     return (

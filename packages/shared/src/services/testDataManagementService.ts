@@ -335,6 +335,148 @@ export class TestDataManagementService {
   }
 
   /**
+   * True up player matches for a specific week and team.
+   * Rebuilds player_matches for all matches in the given season/week where the team participates,
+   * then recalculates handicaps for the affected player matches.
+   */
+  async trueUpMatchesForWeekAndTeam(
+    seasonId: string,
+    weekNumber: number,
+    teamId: string
+  ): Promise<TestDataOperationResult<{ matchesProcessed: number; matchesWithErrors: number }>> {
+    try {
+      // Find matches for the season/week where the team is either home or away
+      const { data: matches, error: matchError } = await this.supabase
+        .from('matches')
+        .select('*')
+        .eq('season_id', seasonId)
+        .eq('week_number', weekNumber)
+        .or(`home_team_id.eq.${teamId},away_team_id.eq.${teamId}`);
+
+      if (matchError) {
+        return {
+          data: null,
+          error: matchError,
+          success: false,
+          message: `Failed to fetch matches for week ${weekNumber}: ${matchError.message}`
+        };
+      }
+
+      if (!matches || matches.length === 0) {
+        return {
+          data: { matchesProcessed: 0, matchesWithErrors: 0 },
+          error: null,
+          success: true,
+          message: `No matches found for team in week ${weekNumber}`
+        };
+      }
+
+      let matchesWithErrors = 0;
+
+      for (const match of matches) {
+        try {
+          // Rebuild player_matches for this match via RPC
+          const { error: rpcError } = await this.supabase
+            .rpc('populate_player_matches_for_match' as any, { p_match_id: match.id });
+
+          if (rpcError) {
+            console.error(`RPC error for match ${match.id}:`, rpcError);
+            matchesWithErrors++;
+            continue;
+          }
+
+          // Recalculate handicaps similar to populatePlayerMatchesForWeek logic
+          const { data: playerMatches, error: pmError } = await this.supabase
+            .from('player_matches')
+            .select('*')
+            .eq('match_id', match.id);
+
+          if (pmError) {
+            console.error(`Error fetching player matches for match ${match.id}:`, pmError);
+            matchesWithErrors++;
+            continue;
+          }
+
+          if (!playerMatches || playerMatches.length === 0) {
+            continue;
+          }
+
+          const courseId = match.course_id;
+          if (!courseId) {
+            // Skip HCP calc if no course
+            continue;
+          }
+
+          const { data: teeData, error: teeError } = await this.supabase
+            .rpc('get_course_tees', { p_course_id: courseId });
+
+          if (teeError || !teeData || teeData.length === 0) {
+            console.error(`Error fetching tees for course ${courseId}:`, teeError);
+            continue;
+          }
+
+          for (const pm of playerMatches) {
+            if (pm.tee_id && pm.player_id && pm.opponent_id) {
+              const matchTee = (teeData as any[]).find((tee: any) => tee.id === pm.tee_id);
+              if (!matchTee) continue;
+
+              // Calculate course handicaps using (HI * slope)/113 based on match tee
+              const { data: player, error: playerError } = await this.supabase
+                .from('players')
+                .select('*')
+                .eq('id', pm.player_id)
+                .single();
+
+              const { data: opponent, error: opponentError } = await this.supabase
+                .from('players')
+                .select('*')
+                .eq('id', pm.opponent_id)
+                .single();
+
+              if (playerError || opponentError || !player || !opponent) {
+                console.error(`Error fetching players for player_match ${pm.id}`, playerError || opponentError);
+                continue;
+              }
+
+              const playerCourseHcp = Math.round(((player.index || 0) * (matchTee.slope || 113)) / 113);
+              const opponentCourseHcp = Math.round(((opponent.index || 0) * (matchTee.slope || 113)) / 113);
+
+              const { error: updateError } = await this.supabase
+                .rpc('update_player_match_handicaps', {
+                  p_player_match_id: pm.id,
+                  p_player_handicap: playerCourseHcp,
+                  p_opponent_handicap: opponentCourseHcp
+                });
+
+              if (updateError) {
+                console.error(`Error updating handicaps for player_match ${pm.id}:`, updateError);
+              }
+            }
+          }
+        } catch (err) {
+          console.error(`Unexpected error processing match ${match.id}:`, err);
+          matchesWithErrors++;
+        }
+      }
+
+      const processedCount = matches.length - matchesWithErrors;
+      return {
+        data: { matchesProcessed: processedCount, matchesWithErrors },
+        error: null,
+        success: true,
+        message: `Processed ${processedCount} matches. ${matchesWithErrors} with errors.`
+      };
+    } catch (error: any) {
+      return {
+        data: null,
+        error,
+        success: false,
+        message: `Unexpected error truing up week ${weekNumber} for team: ${error.message || 'Unknown error'}`
+      };
+    }
+  }
+
+  /**
    * Reorders team positions based on player handicap index.
    * Players with lower index (better golfers) should have lower position numbers.
    */
