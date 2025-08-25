@@ -130,6 +130,30 @@ const ScheduleManagement: React.FC = () => {
     }
   };
 
+  // Handle true-up for a single match
+  const handleTrueUpMatch = (matchId: string) => {
+    if (!adminService) return;
+    showConfirmDialog(
+      'True Up Player Matches',
+      'This will rebuild player-vs-opponent pairings for this match based on current team rosters and initialize scores. Continue?',
+      async () => {
+        setLoading(true);
+        try {
+          const result = await adminService.populatePlayerMatchesForMatch(matchId);
+          if (!result.success) {
+            throw new Error(result.error?.message || 'Failed to true up player matches');
+          }
+          showNotification('Player matches successfully rebuilt for the selected match.', 'success');
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : 'Failed to true up player matches';
+          showNotification(msg, 'error');
+        } finally {
+          setLoading(false);
+        }
+      }
+    );
+  };
+
   // Handle deleting all matches for a season
   const handleDeleteAllMatches = () => {
     if (!selectedSeason) {
@@ -259,6 +283,7 @@ const ScheduleManagement: React.FC = () => {
                 <TableCell>Away Team</TableCell>
                 <TableCell>Course</TableCell>
                 <TableCell align="right">Status</TableCell>
+                <TableCell align="right">Actions</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -272,6 +297,15 @@ const ScheduleManagement: React.FC = () => {
                     <TableCell>{match.away_team_name}</TableCell>
                     <TableCell>{match.course_name}</TableCell>
                     <TableCell align="right">{match.status}</TableCell>
+                    <TableCell align="right">
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => handleTrueUpMatch(match.id)}
+                      >
+                        True Up
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))
               ) : (

@@ -733,4 +733,28 @@ async cleanupOrphanedPlayers() {
       };
     }
   }
+
+  /**
+   * Populate player_matches for a single team match by ID.
+   * Rebuilds pairings and initializes scores for that match using current team rosters.
+   */
+  async populatePlayerMatchesForMatch(matchId: string): Promise<AdminOperationResult<null>> {
+    try {
+      const { error } = await this.supabase
+        // cast to any to avoid typing issues if RPC isn't in generated types yet
+        .rpc('populate_player_matches_for_match' as any, { p_match_id: matchId });
+
+      if (error) {
+        return { success: false, data: null, error };
+      }
+
+      return { success: true, data: null, error: null };
+    } catch (error) {
+      return {
+        success: false,
+        data: null,
+        error: error as PostgrestError | Error,
+      };
+    }
+  }
 }

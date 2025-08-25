@@ -118,6 +118,34 @@ $$;
 - Intended to be called after reordering team positions (e.g., via the "Reorder Selected Team" UI), or from admin flows that modify `team_players`
 - Respects RLS via SECURITY DEFINER
 
+### `populate_player_matches_for_match(p_match_id uuid)`
+
+**Parameters:**
+- `p_match_id` (uuid): Team match ID
+
+**Returns:** VOID  
+**Usage:** Rebuilds `player_matches` for a single match to reflect current team rosters, similar to the weekly populate function but scoped to one match.
+
+**Description:**
+Deletes existing `player_matches` for the given match and recreates one pairing per position (1–6) by matching the home and away players at the same position from `team_players`.
+
+- Determines front/back rotation from `week_number` using the same 2-week alternating rule as `populate_player_matches_for_week`
+- Assigns tee times with an 8-minute interval offset between front/back groups (positions 1–3 vs 4–6)
+- Uses course tee color convention: positions 1–3 -> blue; 4–6 -> white
+- Inserts a single `player_matches` row per position with stable orientation (lower UUID in `player_id`)
+- Initializes a corresponding `scores` row keyed by `player_matches.id`
+- Skips positions where one side lacks a player
+- SECURITY DEFINER to safely operate under RLS
+
+**Usage Example (Supabase JS):**
+```ts
+const { error } = await supabase.rpc('populate_player_matches_for_match' as any, {
+  p_match_id: '00000000-0000-0000-0000-000000000000'
+});
+```
+
+See also: `populate_player_matches_for_week(p_week_number integer)` for week-wide initialization.
+
 ## Course Management Functions
 
 ### `find_or_create_course(...)`

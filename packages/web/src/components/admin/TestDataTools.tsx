@@ -134,6 +134,44 @@ const TestDataTools: React.FC = () => {
     }
   };
 
+  const handleTrueUpWeekForTeam = async () => {
+    setLoading('trueUpWeekTeam');
+    setOperationResult(null);
+    try {
+      if (!selectedSeason) throw new Error('Please select a season first');
+      if (!selectedTeam) throw new Error('Please select a team first');
+
+      const result = await testDataService.trueUpMatchesForWeekAndTeam(
+        selectedSeason,
+        weekNumber,
+        selectedTeam
+      );
+
+      setOperationResult({
+        success: result.success,
+        message: result.message,
+        details: result.success
+          ? `Trued up ${result.data?.matchesProcessed || 0} matches for week ${weekNumber} and team.`
+          : 'Failed to true up matches'
+      });
+
+      if (result.success) {
+        showNotification(`True Up complete for week ${weekNumber} and selected team`, 'success');
+      } else {
+        showNotification(`Error: ${result.message || 'Failed to true up matches'}`, 'error');
+      }
+    } catch (error: any) {
+      setOperationResult({
+        success: false,
+        message: 'Failed to true up matches',
+        details: error.message || 'An unknown error occurred'
+      });
+      showNotification(`Error: ${error.message || 'Failed to true up matches'}`, 'error');
+    } finally {
+      setLoading('');
+    }
+  };
+
   const handleReorderTeamPositions = async () => {
     setLoading('reorderPositions');
     setOperationResult(null);
@@ -609,6 +647,18 @@ const TestDataTools: React.FC = () => {
                   Setup Player Matches
                 </Button>
               </Stack>
+              <Button
+                variant="outlined"
+                color="secondary"
+                size="small"
+                startIcon={loading === 'trueUpWeekTeam' ? <CircularProgress size={16} color="inherit" /> : <RefreshIcon fontSize="small" />}
+                onClick={handleTrueUpWeekForTeam}
+                disabled={!!loading || !selectedSeason || !selectedTeam}
+                fullWidth
+                sx={{ typography: 'caption', py: 1 }}
+              >
+                True Up Week for Team
+              </Button>
             </Stack>
           </Paper>
         </Grid>
