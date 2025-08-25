@@ -4,6 +4,7 @@ import {
   Divider,
   Drawer,
   IconButton,
+  Button,
   List,
   ListItem,
   ListItemIcon,
@@ -17,8 +18,10 @@ import {
 } from '@mui/material';
 import {
   Menu as MenuIcon,
-  Close as CloseIcon
+  Close as CloseIcon,
+  Home as HomeIcon
 } from '@mui/icons-material';
+import { Link as RouterLink } from 'react-router-dom';
 import { useAdmin } from '../../../contexts/AdminContext';
 import NotificationHandler from '../common/NotificationHandler';
 import ConfirmDialog from '../common/ConfirmDialog';
@@ -104,6 +107,19 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ tabs }) => {
           <Typography variant="h6" noWrap component="div">
             {tabs[activeTabIndex]?.label || 'Admin'}
           </Typography>
+          {/* Spacer to push actions to the right */}
+          <Box sx={{ flexGrow: 1 }} />
+          {/* Back to main dashboard */}
+          <Button
+            color="inherit"
+            component={RouterLink}
+            to="/"
+            startIcon={<HomeIcon />}
+            aria-label="Back to Dashboard"
+            sx={{ textTransform: 'none' }}
+          >
+            Back to Dashboard
+          </Button>
           {loading && (
             <Typography variant="body2" sx={{ ml: 2 }}>
               Loading...

@@ -118,6 +118,34 @@ $$;
 - Intended to be called after reordering team positions (e.g., via the "Reorder Selected Team" UI), or from admin flows that modify `team_players`
 - Respects RLS via SECURITY DEFINER
 
+### `populate_player_matches_for_match(p_match_id uuid)`
+
+**Parameters:**
+- `p_match_id` (uuid): Team match ID
+
+**Returns:** VOID  
+**Usage:** Rebuilds `player_matches` for a single match to reflect current team rosters, similar to the weekly populate function but scoped to one match.
+
+**Description:**
+Deletes existing `player_matches` for the given match and recreates one pairing per position (1–6) by matching the home and away players at the same position from `team_players`.
+
+- Determines front/back rotation from `week_number` using the same 2-week alternating rule as `populate_player_matches_for_week`
+- Assigns tee times with an 8-minute interval offset between front/back groups (positions 1–3 vs 4–6)
+- Uses course tee color convention: positions 1–3 -> blue; 4–6 -> white
+- Inserts a single `player_matches` row per position with stable orientation (lower UUID in `player_id`)
+- Initializes a corresponding `scores` row keyed by `player_matches.id`
+- Skips positions where one side lacks a player
+- SECURITY DEFINER to safely operate under RLS
+
+**Usage Example (Supabase JS):**
+```ts
+const { error } = await supabase.rpc('populate_player_matches_for_match' as any, {
+  p_match_id: '00000000-0000-0000-0000-000000000000'
+});
+```
+
+See also: `populate_player_matches_for_week(p_week_number integer)` for week-wide initialization.
+
 ## Course Management Functions
 
 ### `find_or_create_course(...)`
@@ -132,10 +160,11 @@ $$;
 **Description:** Finds existing course or creates new one if not found.
 
 
-### save_team
+### `save_team(p_team_id uuid, p_season_id uuid, p_name text, p_players jsonb)`
 
 Creates or updates a team and synchronizes its player assignments atomically. SECURITY DEFINER to safely bypass RLS on `teams` and `team_players` for admin use.
 
+**SQL Definition (summary):**
 ```sql
 CREATE OR REPLACE FUNCTION public.save_team(
   p_team_id uuid,
@@ -147,74 +176,16 @@ RETURNS public.teams
 LANGUAGE plpgsql
 SECURITY DEFINER
 AS $$
-DECLARE
-  v_team_id uuid;
-  v_team public.teams;
-  v_rows_updated integer;
 BEGIN
-  IF p_team_id IS NULL THEN
-    v_team_id := gen_random_uuid();
-    INSERT INTO public.teams (id, name, season_id)
-    VALUES (v_team_id, p_name, p_season_id);
-  ELSE
-    v_team_id := p_team_id;
-    UPDATE public.teams
-    SET name = p_name,
-        season_id = p_season_id,
-        updated_at = now()
-    WHERE id = v_team_id;
-
-    GET DIAGNOSTICS v_rows_updated = ROW_COUNT;
-
-    IF v_rows_updated = 0 THEN
-      -- Team ID not found; create a new team to avoid zero-row return
-      v_team_id := gen_random_uuid();
-      INSERT INTO public.teams (id, name, season_id)
-      VALUES (v_team_id, p_name, p_season_id);
-    END IF;
-  END IF;
-
-  -- Differentially synchronize roster only if players payload is provided
-  IF p_players IS NOT NULL THEN
-    WITH desired AS (
-      SELECT DISTINCT ON ((elem->>'player_id')::uuid)
-             (elem->>'player_id')::uuid AS player_id,
-             COALESCE((elem->>'position')::int, 0) AS position
-      FROM jsonb_array_elements(p_players) AS elem
-      WHERE (elem->>'player_id') IS NOT NULL
-    ),
-    updated AS (
-      UPDATE public.team_players tp
-      SET position = d.position,
-          updated_at = now()
-      FROM desired d
-      WHERE tp.team_id = v_team_id
-        AND tp.player_id = d.player_id
-        AND COALESCE(tp.position, -1) <> COALESCE(d.position, -1)
-      RETURNING tp.id
-    ),
-    deleted AS (
-      DELETE FROM public.team_players tp
-      WHERE tp.team_id = v_team_id
-        AND NOT EXISTS (
-          SELECT 1 FROM desired d WHERE d.player_id = tp.player_id
-        )
-      RETURNING tp.id
-    )
-    INSERT INTO public.team_players (id, team_id, player_id, position, created_at, updated_at)
-    SELECT gen_random_uuid(), v_team_id, d.player_id, d.position, now(), now()
-    FROM desired d
-    WHERE NOT EXISTS (
-      SELECT 1 FROM public.team_players tp
-      WHERE tp.team_id = v_team_id AND tp.player_id = d.player_id
-    );
-  END IF;
-
-  -- Propagate roster/position changes to player_matches for non-in-progress matches
-  PERFORM public.update_player_matches_for_team(v_team_id);
-
-  SELECT * INTO v_team FROM public.teams WHERE id = v_team_id;
-  RETURN v_team;
+  -- Create or update the team (UPSERT-like: update-or-insert)
+  -- Differentially synchronize roster using a conflict-safe two-phase position update:
+  --   1) delete removed players
+  --   2) temporarily shift positions for remaining players to free targets
+  --   3) set final positions from desired payload
+  --   4) insert any new players
+  -- Propagate roster/position changes to player_matches for scheduled/upcoming matches:
+  --   PERFORM public.update_player_matches_for_team(v_team_id);
+  -- Finally, return the saved team row
 END;
 $$;
 
@@ -242,6 +213,23 @@ GRANT EXECUTE ON FUNCTION public.save_team(uuid, uuid, text, jsonb) TO authentic
  - Roster sorting/positions: The client/service should sort the payload by player handicap index (`players.index`) ascending, nulls last, breaking ties by player name then ID, and assign positions 1..n before calling this RPC.
  - Season-wide uniqueness: Insertion/update of `team_players` is protected by the `trg_enforce_player_unique_per_season` constraint trigger, which prevents a player from being on more than one team within the same season. Conflicts raise SQLSTATE 23505 (unique_violation).
  - Permanent replacement semantics: Using this RPC to update a roster will propagate changes only to upcoming/scheduled matches via `update_player_matches_for_team`; completed or in-progress matches remain unchanged, and new players naturally start with 0 points.
+
+**Usage Example (Supabase JS):**
+```ts
+const { data, error } = await supabase.rpc('save_team', {
+  p_team_id: null,
+  p_season_id: '00000000-0000-0000-0000-000000000000',
+  p_name: 'Aces',
+  p_players: [
+    { player_id: '11111111-1111-1111-1111-111111111111', position: 1 },
+    { player_id: '22222222-2222-2222-2222-222222222222', position: 2 }
+  ]
+});
+```
+
+**Error Notes:**
+- Season uniqueness violations are enforced by `trg_enforce_player_unique_per_season` and surface as SQLSTATE 23505. Handle and report a clear message to the admin user.
+- Do not chain `.select()` after the RPC call; the function returns the saved `teams` row directly.
 
 #### Update (2025-08-21): Conflict-safe two-phase position update
 

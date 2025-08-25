@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { 
   AppBar, 
   Box, 
-  Collapse,
   CssBaseline, 
   Divider, 
   Drawer, 
@@ -28,8 +27,6 @@ import {
   Event as EventIcon,
   Brightness4 as DarkModeIcon,
   Brightness7 as LightModeIcon,
-  KeyboardArrowDown as ExpandMoreIcon,
-  KeyboardArrowUp as ExpandLessIcon
 } from '@mui/icons-material';
 import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate, Outlet } from 'react-router-dom';
@@ -44,7 +41,7 @@ const Layout = () => {
   
   const [isAdmin, setIsAdmin] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [adminMenuOpen, setAdminMenuOpen] = useState(false);
+  
   const { user, signOut } = useAuth();
   const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -94,15 +91,7 @@ const Layout = () => {
     checkAdmin();
   }, [user, adminService]);
 
-  // Admin menu items
-  const adminMenuItems = [
-    { text: 'Admin Dashboard', icon: <DashboardIcon />, path: '/admin' },
-    { text: 'Test Data', icon: <SettingsIcon />, path: '/test-data' },
-  ];
-  
-  const handleAdminMenuClick = () => {
-    setAdminMenuOpen(!adminMenuOpen);
-  };
+  // Admin menu is a single link now (no submenu)
 
   const drawer = (
     <div>
@@ -126,35 +115,14 @@ const Layout = () => {
         ))}
         
         {isAdmin && (
-          <>
-            <ListItemButton onClick={handleAdminMenuClick}>
+          <ListItem disablePadding component={Link} to="/admin">
+            <ListItemButton>
               <ListItemIcon>
                 <SettingsIcon />
               </ListItemIcon>
               <ListItemText primary="Admin" />
-              {adminMenuOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
             </ListItemButton>
-            <Collapse in={adminMenuOpen} timeout="auto" unmountOnExit>
-              <List component="div" disablePadding>
-                {adminMenuItems.map((item) => (
-                  <ListItem 
-                    key={item.text} 
-                    disablePadding 
-                    component={Link} 
-                    to={item.path}
-                    sx={{ pl: 4 }}
-                  >
-                    <ListItemButton>
-                      <ListItemIcon>
-                        {item.icon}
-                      </ListItemIcon>
-                      <ListItemText primary={item.text} />
-                    </ListItemButton>
-                  </ListItem>
-                ))}
-              </List>
-            </Collapse>
-          </>
+          </ListItem>
         )}
       </List>
       <Divider />
