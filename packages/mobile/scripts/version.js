@@ -41,7 +41,8 @@ function getNextVersion() {
 
     // Ensure the suggested version is not already tagged; if it is, bump patch until free
     const tagExists = (v) => allTags.includes(`v${v}`) || allTags.includes(v);
-    let [maj, min, pat] = baseVersion.split('.').map(Number);
+    const [maj, min, startPat] = baseVersion.split('.').map(Number);
+    let pat = startPat;
     while (tagExists(`${maj}.${min}.${pat}`)) {
       pat += 1;
     }
