@@ -34,6 +34,68 @@ CREATE TRIGGER trigger_update_player_statistics
 - Eliminates need for manual statistics updates
 - Maintains data consistency across player_matches and player_statistics_base tables
 
+## Team and Roster Triggers
+
+### `trg_enforce_player_unique_per_season` (Constraint Trigger)
+
+**Table:** team_players  
+**Events:** AFTER INSERT OR UPDATE OF team_id, player_id  
+**For Each:** ROW  
+**Type:** CONSTRAINT TRIGGER (DEFERRABLE INITIALLY IMMEDIATE)  
+**Function:** public.trg_enforce_player_unique_per_season()
+
+**Description:**
+Prevents a player from being assigned to more than one team within the same season. When a row is inserted into or updated in `team_players`, the trigger checks the season of the target team and ensures the player does not already belong to a different team in that season.
+
+**Trigger Logic:**
+1. Look up the `season_id` for `NEW.team_id` from `teams`.
+2. If another `team_players` row exists for `NEW.player_id` in the same `season_id` but a different `team_id`, raise a unique_violation (SQLSTATE 23505).
+3. Otherwise, allow the change.
+
+**SQL Definition:**
+```sql
+CREATE OR REPLACE FUNCTION public.trg_enforce_player_unique_per_season()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_season_id uuid;
+BEGIN
+  SELECT season_id INTO v_season_id FROM public.teams WHERE id = NEW.team_id;
+  IF v_season_id IS NULL THEN
+    RAISE EXCEPTION 'Cannot determine season for team %', NEW.team_id;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.team_players tp
+    JOIN public.teams t ON t.id = tp.team_id
+    WHERE tp.player_id = NEW.player_id
+      AND t.season_id = v_season_id
+      AND tp.team_id <> NEW.team_id
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE = '23505',
+      MESSAGE = format('Player %s is already assigned to another team in season %s', NEW.player_id, v_season_id);
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_enforce_player_unique_per_season ON public.team_players;
+CREATE CONSTRAINT TRIGGER trg_enforce_player_unique_per_season
+AFTER INSERT OR UPDATE OF team_id, player_id ON public.team_players
+DEFERRABLE INITIALLY IMMEDIATE
+FOR EACH ROW
+EXECUTE PROCEDURE public.trg_enforce_player_unique_per_season();
+```
+
+**Impact:**
+- Guarantees season-wide uniqueness of player-to-team membership.
+- Surfaces a clear constraint violation (23505) that client code can catch and report.
+- Works in tandem with `public.save_team(...)` which inserts/updates `team_players`. See `packages/shared/docs/db-functions.md` for details.
+
 ## Future Triggers
 
 Additional triggers may be added for:
