@@ -25,6 +25,7 @@ import TeamsBrowserScreen from './src/screens/TeamsBrowserScreen';
 import TeamResultsScreen from './src/screens/TeamResultsScreen';
 import ScoringScreen from './src/screens/ScoringScreen';
 import PlayerDetailsScreen from './src/screens/PlayerDetailsScreen';
+import InformationScreen from './src/screens/InformationScreen';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
 import { MenuProvider } from './src/contexts/MenuContext';
 import GlobalMenu from './src/components/ui/GlobalMenu';
@@ -163,6 +164,14 @@ const { user, isLoading } = useAuth();
             component={PlayerDetailsScreen} 
             options={{ 
               title: 'Player Details',
+              animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen 
+            name="Information" 
+            component={InformationScreen} 
+            options={{ 
+              title: 'Information',
               animation: 'slide_from_right'
             }}
           />

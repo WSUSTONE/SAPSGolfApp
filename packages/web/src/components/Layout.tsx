@@ -70,7 +70,7 @@ const Layout = () => {
     { text: 'Schedule', icon: <SportsGolfIcon />, path: '/schedule' },
     { text: 'Tournaments', icon: <EventIcon />, path: '/tournaments' },
     { text: 'Leaderboard', icon: <EmojiEventsIcon />, path: '/leaderboard' },
-    { text: 'Settings', icon: <SettingsIcon />, path: '/settings' },
+    { text: 'Information', icon: <SettingsIcon />, path: '/settings' },
   ];
 
   React.useEffect(() => {

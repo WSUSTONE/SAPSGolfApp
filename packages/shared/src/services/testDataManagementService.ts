@@ -483,4 +483,103 @@ export class TestDataManagementService {
   async reorderTeamPositionsByIndex(teamId: string): Promise<TestDataOperationResult<{ updatedCount: number }>> {
     return this.teamPositionService.reorderTeamPositionsByIndex(teamId);
   }
+
+  /**
+   * Handicap Index Utilities
+   */
+  async updateAllPlayerIndexes(): Promise<TestDataOperationResult<{ updatedCount: number }>> {
+    try {
+      const { data, error } = await this.supabase.rpc('update_all_player_indexes');
+      if (error) {
+        return {
+          success: false,
+          data: null,
+          error,
+          message: `Failed to update player indexes: ${error.message}`
+        };
+      }
+
+      const updatedCount = Array.isArray(data) ? data.filter((r: any) => r.updated).length : 0;
+      return {
+        success: true,
+        data: { updatedCount },
+        error: null,
+        message: `Updated handicap index for ${updatedCount} players`
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        data: null,
+        error: err,
+        message: `Unexpected error updating indexes: ${err?.message || 'Unknown error'}`
+      };
+    }
+  }
+
+  async updatePlayerIndexFromGross(playerId: string): Promise<TestDataOperationResult<{ index: number | null }>> {
+    try {
+      const { data, error } = await this.supabase.rpc('update_player_index_from_gross', {
+        p_player_id: playerId
+      });
+      if (error) {
+        return {
+          success: false,
+          data: null,
+          error,
+          message: `Failed to update player index: ${error.message}`
+        };
+      }
+
+      return {
+        success: true,
+        data: { index: (data as unknown as number) ?? null },
+        error: null,
+        message: 'Player index updated'
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        data: null,
+        error: err,
+        message: `Unexpected error updating player index: ${err?.message || 'Unknown error'}`
+      };
+    }
+  }
+
+  async getPlayerHandicapCard(playerId: string): Promise<TestDataOperationResult<Array<{
+    round_date: string | null;
+    course_name: string | null;
+    tee_name: string | null;
+    gross_total: number | null;
+    differential: number | null;
+  }>>> {
+    try {
+      const { data, error } = await this.supabase.rpc('get_player_handicap_card', {
+        p_player_id: playerId
+      });
+
+      if (error) {
+        return {
+          success: false,
+          data: null,
+          error,
+          message: `Failed to fetch handicap card: ${error.message}`
+        };
+      }
+
+      return {
+        success: true,
+        data: (data as any[]) || [],
+        error: null,
+        message: 'Fetched handicap card'
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        data: null,
+        error: err,
+        message: `Unexpected error fetching handicap card: ${err?.message || 'Unknown error'}`
+      };
+    }
+  }
 }

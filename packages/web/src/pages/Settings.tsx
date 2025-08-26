@@ -16,7 +16,12 @@ import {
   DialogContentText,
   DialogActions,
   InputAdornment,
-  IconButton
+  IconButton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow
 } from '@mui/material';
 import {
   Save as SaveIcon,
@@ -30,12 +35,11 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import type { Player } from '@saps-golf/shared/types/player';
-import { useServiceFactory } from '../contexts/ServiceContext';
+import { TestDataManagementService } from '@saps-golf/shared/services/testDataManagementService';
 
 const Settings = () => {
   const { user, signOut } = useAuth();
   const supabase = useSupabase();
-  const factory = useServiceFactory();
   // PlayerService might not be strictly needed if we do direct supabase calls for write ops
   // const [playerService] = useState<PlayerService>(new PlayerService(supabase)); 
 
@@ -69,6 +73,19 @@ const Settings = () => {
   });
   const [deleteAccountDialog, setDeleteAccountDialog] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+
+  // Handicap card state for the current player
+  type HandicapCardRow = {
+    round_date: string | null;
+    course_name: string | null;
+    tee_name: string | null;
+    gross_total: number | null;
+    differential: number | null;
+  };
+  const [handicapCard, setHandicapCard] = useState<HandicapCardRow[] | null>(null);
+  const [cardLoading, setCardLoading] = useState<boolean>(false);
+
+  const testDataService = React.useMemo(() => new TestDataManagementService(supabase), [supabase]);
 
   const fetchPlayerProfile = useCallback(async () => {
     if (!user?.id) {
@@ -130,6 +147,28 @@ const Settings = () => {
   useEffect(() => {
     fetchPlayerProfile();
   }, [fetchPlayerProfile]);
+
+  // Fetch handicap card for the signed-in user
+  useEffect(() => {
+    const fetchCard = async () => {
+      if (!user?.id) return;
+      setCardLoading(true);
+      try {
+        const result = await testDataService.getPlayerHandicapCard(user.id);
+        if (result.success) {
+          setHandicapCard(result.data || []);
+        } else {
+          setHandicapCard(null);
+        }
+      } catch (err) {
+        console.error('Error fetching player handicap card:', err);
+        setHandicapCard(null);
+      } finally {
+        setCardLoading(false);
+      }
+    };
+    fetchCard();
+  }, [user, testDataService]);
 
   const handleFormChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value, type, checked } = e.target;
@@ -397,7 +436,7 @@ const Settings = () => {
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
       <Typography variant="h4" gutterBottom>
-        {isNewUser ? 'Complete Your Profile' : 'Settings'}
+        {isNewUser ? 'Complete Your Profile' : 'Information'}
       </Typography>
 
       {isNewUser && profileChecked && (
@@ -499,6 +538,67 @@ const Settings = () => {
                     {saving ? <CircularProgress size={24} /> : 'Update Password'}
                   </Button>
                 </Box>
+              </Paper>
+            </Grid>
+
+            {/* Handicap Card section for player */}
+            <Grid item xs={12}>
+              <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
+                <Typography variant="h6" gutterBottom>Handicap Card</Typography>
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+                  Your last 20 9-hole rounds. The 8 lowest differentials used in your index are highlighted.
+                </Typography>
+                {cardLoading && (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <CircularProgress size={16} />
+                    <Typography variant="caption">Loading handicap card…</Typography>
+                  </Box>
+                )}
+                {!cardLoading && handicapCard && (
+                  <Box>
+                    {(() => {
+                      const annotated = handicapCard.map((r, idx) => ({ ...r, _idx: idx }));
+                      const valid = annotated.filter(r => r.differential !== null) as Array<HandicapCardRow & { _idx: number; differential: number }>;
+                      const sortedByDiff = valid.slice().sort((a, b) => (a.differential! - b.differential!) || (new Date(a.round_date || '1970-01-01').getTime() - new Date(b.round_date || '1970-01-01').getTime()));
+                      const usedSet = new Set(sortedByDiff.slice(0, Math.min(8, sortedByDiff.length)).map(r => r._idx));
+                      const usedCount = Math.min(8, sortedByDiff.length);
+                      return (
+                        <>
+                          <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
+                            Highlighted rows are the {usedCount} lowest differentials used to compute your index. Current HI: {playerProfile?.index ?? 'N/A'}
+                          </Typography>
+                          <Table size="small">
+                            <TableHead>
+                              <TableRow>
+                                <TableCell sx={{ typography: 'caption' }}>Date</TableCell>
+                                <TableCell sx={{ typography: 'caption' }}>Course</TableCell>
+                                <TableCell sx={{ typography: 'caption' }}>Tee</TableCell>
+                                <TableCell sx={{ typography: 'caption' }} align="right">Gross</TableCell>
+                                <TableCell sx={{ typography: 'caption' }} align="right">Differential</TableCell>
+                              </TableRow>
+                            </TableHead>
+                            <TableBody>
+                              {handicapCard.map((row, idx) => {
+                                const used = usedSet.has(idx);
+                                const bg = used ? 'success.light' : undefined;
+                                const opacity = used ? 0.25 : 1;
+                                return (
+                                  <TableRow key={`${row.round_date}-${idx}`} sx={{ backgroundColor: bg, '& td': { opacity } }}>
+                                    <TableCell sx={{ typography: 'caption' }}>{row.round_date || ''}</TableCell>
+                                    <TableCell sx={{ typography: 'caption' }}>{row.course_name || ''}</TableCell>
+                                    <TableCell sx={{ typography: 'caption' }}>{row.tee_name || ''}</TableCell>
+                                    <TableCell sx={{ typography: 'caption' }} align="right">{row.gross_total ?? ''}</TableCell>
+                                    <TableCell sx={{ typography: 'caption' }} align="right">{row.differential ?? ''}</TableCell>
+                                  </TableRow>
+                                );
+                              })}
+                            </TableBody>
+                          </Table>
+                        </>
+                      );
+                    })()}
+                  </Box>
+                )}
               </Paper>
             </Grid>
 
