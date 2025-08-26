@@ -47,6 +47,103 @@ Admin function to backfill player_statistics_base table from all completed playe
 - Updates player positions based on total_points ranking
 - Returns summary of processing results
 
+## Handicap Index Functions
+
+These functions compute a player's 9-hole handicap index using the last up to 20 nine-hole rounds with a recorded gross score, following the standard approach: compute 9H differentials per round, take the lowest 8, average and multiply by 0.96, then truncate to one decimal.
+
+### `get_player_last_20_gross(p_player_id uuid)`
+
+**Returns:** TABLE(match_id uuid, round_date date, course_id uuid, course_name text, tee_id uuid, tee_name text, gross_total integer)
+
+**Description:**
+Returns the last up to 20 nine-hole gross totals for the player with basic context (date, course, tee).
+
+- Source of truth: `public.player_matches.gross_score` for the player and match.
+- Includes only rows where `player_matches.gross_score` is NOT NULL.
+- Does NOT require the parent team match (`public.matches.status`) to be `completed`.
+- Relaxed completion requirement: includes matches with a gross score, even if the parent team match is not completed.
+
+**Usage (Supabase JS):**
+```ts
+const { data, error } = await supabase.rpc('get_player_last_20_gross' as any, {
+  p_player_id: '<player-uuid>'
+});
+```
+
+### `get_player_9h_differentials(p_player_id uuid)`
+
+**Returns:** TABLE(match_id uuid, round_date date, course_name text, tee_name text, gross_total integer, rating numeric, slope integer, differential numeric)
+
+**Description:**
+Augments `get_player_last_20_gross` with tee rating/slope and computes 9H differential per round using:
+
+`((gross_total - (rating / 2.0)) * 113.0 / slope)` rounded to 2 decimals. Null when rating/slope is missing or invalid.
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('get_player_9h_differentials' as any, {
+  p_player_id: '<player-uuid>'
+});
+```
+
+### `compute_player_index_from_gross(p_player_id uuid)`
+
+**Returns:** numeric (player index) or null
+
+**Description:**
+Takes the lowest 8 differentials from up to 20 (from `get_player_9h_differentials`), averages them, multiplies by 0.96, and truncates to one decimal. Returns null if fewer than 8 non-null differentials are available.
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('compute_player_index_from_gross' as any, {
+  p_player_id: '<player-uuid>'
+});
+```
+
+### `update_player_index_from_gross(p_player_id uuid)`
+
+**Returns:** numeric (new index) or null
+
+**Description:**
+Updates `players.index` using a stability policy:
+- Gate: keep the current/seed index until at least 3 valid rounds are available.
+- Blend: from 3 to 7 rounds, progressively blend the seed with the computed index; full weight by 8 rounds.
+- Cap: limit per-update movement to ±1.0 around the stored index.
+When 8+ rounds exist, the computed index (lowest 8 differentials × 0.96, truncated to 1 decimal) is used at full weight. Returns the stored value after blending/cap.
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('update_player_index_from_gross' as any, {
+  p_player_id: '<player-uuid>'
+});
+```
+
+### `update_all_player_indexes()`
+
+**Returns:** TABLE(player_id uuid, player_name text, new_index numeric, updated boolean)
+
+**Description:**
+Admin utility: iterates all players and calls `update_player_index_from_gross` so the same gate/blend/cap policy is applied. Returns one row per player with the resulting stored index and a boolean indicating non-null result.
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('update_all_player_indexes' as any);
+```
+
+### `get_player_handicap_card(p_player_id uuid)`
+
+**Returns:** TABLE(round_date date, course_name text, tee_name text, gross_total integer, differential numeric)
+
+**Description:**
+Returns the last up to 20 nine-hole rounds with computed differentials suitable for rendering a "handicap card" view. Ordered by date desc.
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('get_player_handicap_card' as any, {
+  p_player_id: '<player-uuid>'
+});
+```
+
 ## Match Management Functions
 
 ### `batch_update_player_match_handicaps(p_updates jsonb)`

@@ -48,6 +48,25 @@ export const authService = {
   },
 };
 
+// Mobile-only handicap service using RPC calls
+export const handicapService = {
+  async getPlayerHandicapCard(playerId) {
+    try {
+      const { data, error } = await supabase.rpc('get_player_handicap_card', {
+        p_player_id: playerId,
+      });
+      if (error) {
+        console.error('Error fetching handicap card via RPC:', error);
+        return { data: [], error };
+      }
+      return { data: data || [], error: null };
+    } catch (error) {
+      console.error('Handicap service error:', error);
+      return { data: [], error };
+    }
+  },
+};
+
 // Mobile-only player service using direct RPC calls
 export const playerService = {
   async getPlayerByUserId(userId) {
@@ -252,6 +271,10 @@ export const serviceFactory = {
   
   getLeaderboardService() {
     return leaderboardService;
+  },
+  
+  getHandicapService() {
+    return handicapService;
   },
 };
 

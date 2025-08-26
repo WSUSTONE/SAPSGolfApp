@@ -13,7 +13,13 @@ import {
   MenuItem,
   TextField,
   Stack,
-  SelectChangeEvent
+  SelectChangeEvent,
+  Autocomplete,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow
 } from '@mui/material';
 import { 
   AddCircle as AddIcon, 
@@ -44,6 +50,19 @@ const TestDataTools: React.FC = () => {
     message: string;
     details?: string;
   } | null>(null);
+
+  // Player handicap admin state
+  type HandicapCardRow = {
+    round_date: string | null;
+    course_name: string | null;
+    tee_name: string | null;
+    gross_total: number | null;
+    differential: number | null;
+  };
+  const [players, setPlayers] = useState<Array<{ id: string; name: string; index: number | null }>>([]);
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string>('');
+  const [handicapCard, setHandicapCard] = useState<HandicapCardRow[] | null>(null);
+  const [cardLoading, setCardLoading] = useState<boolean>(false);
 
   // Initialize the TestDataManagementService
   const testDataService = new TestDataManagementService(supabase);
@@ -76,6 +95,24 @@ const TestDataTools: React.FC = () => {
     fetchSeasons();
   }, [supabase, showNotification]);
 
+  // Fetch players on mount (admin-wide)
+  useEffect(() => {
+    const fetchPlayers = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('players')
+          .select('id, name, index')
+          .order('name', { ascending: true });
+        if (error) throw error;
+        setPlayers((data as any[])?.map(p => ({ id: p.id, name: p.name, index: p.index })) || []);
+      } catch (err: any) {
+        console.error('Error fetching players:', err);
+        showNotification('Failed to load players: ' + (err.message || 'Unknown error'), 'error');
+      }
+    };
+    fetchPlayers();
+  }, [supabase, showNotification]);
+
   // Fetch teams when selected season changes
   const fetchTeams = async (seasonId: string) => {
     try {
@@ -94,6 +131,89 @@ const TestDataTools: React.FC = () => {
       }
     } catch (error: any) {
       console.error('Error fetching teams:', error);
+    }
+  };
+
+  const handleRefreshHandicapIndexes = async () => {
+    setLoading('refreshIndexes');
+    setOperationResult(null);
+
+    try {
+      const result = await testDataService.updateAllPlayerIndexes();
+
+      setOperationResult({
+        success: result.success,
+        message: result.message,
+        details: `Updated indexes for ${result.data?.updatedCount || 0} players.`
+      });
+
+      if (result.success) {
+        showNotification(
+          `Refreshed handicap indexes for ${result.data?.updatedCount || 0} players`,
+          'success'
+        );
+      } else {
+        showNotification(`Error: ${result.message || 'Failed to refresh indexes'}`, 'error');
+      }
+    } catch (error: any) {
+      console.error('Error refreshing handicap indexes:', error);
+      setOperationResult({
+        success: false,
+        message: 'Failed to refresh handicap indexes',
+        details: error.message || 'An unknown error occurred'
+      });
+      showNotification(`Error: ${error.message || 'Failed to refresh handicap indexes'}`, 'error');
+    } finally {
+      setLoading('');
+    }
+  };
+
+  const handleUpdateSelectedPlayerIndex = async () => {
+    if (!selectedPlayerId) {
+      showNotification('Select a player first', 'warning');
+      return;
+    }
+    setLoading('updatePlayerIndex');
+    try {
+      const result = await testDataService.updatePlayerIndexFromGross(selectedPlayerId);
+      if (result.success) {
+        showNotification(`Updated player index to ${result.data?.index ?? 'N/A'}`, 'success');
+        // Update local players state so the Autocomplete label reflects the new HI
+        setPlayers(prev => prev.map(p => p.id === selectedPlayerId ? { ...p, index: result.data?.index ?? p.index } : p));
+        // Refresh the card after updating
+        await handleFetchHandicapCard(false);
+      } else {
+        showNotification(`Error: ${result.message}`, 'error');
+      }
+    } catch (err: any) {
+      console.error('Error updating player index:', err);
+      showNotification(`Error: ${err?.message || 'Failed to update player index'}`, 'error');
+    } finally {
+      setLoading('');
+    }
+  };
+
+  const handleFetchHandicapCard = async (requireSelection: boolean = true) => {
+    if (requireSelection && !selectedPlayerId) {
+      showNotification('Select a player first', 'warning');
+      return;
+    }
+    if (!selectedPlayerId) return;
+    setCardLoading(true);
+    try {
+      const result = await testDataService.getPlayerHandicapCard(selectedPlayerId);
+      if (result.success) {
+        setHandicapCard(result.data || []);
+      } else {
+        setHandicapCard(null);
+        showNotification(`Error: ${result.message}`, 'error');
+      }
+    } catch (err: any) {
+      console.error('Error fetching handicap card:', err);
+      setHandicapCard(null);
+      showNotification(`Error: ${err?.message || 'Failed to fetch handicap card'}`, 'error');
+    } finally {
+      setCardLoading(false);
     }
   };
 
@@ -472,6 +592,136 @@ const TestDataTools: React.FC = () => {
                 </Select>
               </FormControl>
             </Stack>
+          </Paper>
+        </Grid>
+
+        {/* Handicap Index Tools */}
+        <Grid item xs={12} md={6}>
+          <Paper sx={{ p: 3, mb: 3 }}>
+            <Typography variant="subtitle2" gutterBottom>Handicap Index Tools</Typography>
+            <Typography variant="caption" color="text.secondary" paragraph>
+              Recalculate players' handicap indexes from their last 20 9-hole gross scores.
+            </Typography>
+            <Stack spacing={2} direction="row" alignItems="center">
+              <Button
+                variant="contained"
+                color="primary"
+                size="small"
+                startIcon={loading === 'refreshIndexes' ? <CircularProgress size={16} color="inherit" /> : <RefreshIcon fontSize="small" />}
+                onClick={handleRefreshHandicapIndexes}
+                disabled={!!loading}
+                sx={{ typography: 'caption', py: 1 }}
+              >
+                Refresh Handicap Indexes
+              </Button>
+            </Stack>
+          </Paper>
+        </Grid>
+
+        {/* Single Player Handicap Admin */}
+        <Grid item xs={12}>
+          <Paper sx={{ p: 3, mb: 3 }}>
+            <Typography variant="subtitle2" gutterBottom>Single Player Handicap Admin</Typography>
+            <Typography variant="caption" color="text.secondary" paragraph>
+              Select a player to recompute index and view the handicap card. Lowest 8 differentials used are highlighted.
+            </Typography>
+            <Stack spacing={2} direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}>
+              <Autocomplete
+                options={players}
+                getOptionLabel={(o) => `${o.name}${o.index != null ? ` (HI ${o.index})` : ''}`}
+                onChange={(_e, val) => {
+                  setSelectedPlayerId(val?.id || '');
+                  setHandicapCard(null);
+                }}
+                renderInput={(params) => <TextField {...params} label="Player" placeholder="Search players" size="small" />}
+                sx={{ minWidth: 280, flex: 1 }}
+                isOptionEqualToValue={(o, v) => o.id === v.id}
+              />
+              <Stack direction="row" spacing={1}>
+                <Button
+                  variant="contained"
+                  color="primary"
+                  size="small"
+                  onClick={handleUpdateSelectedPlayerIndex}
+                  disabled={!!loading || !selectedPlayerId}
+                  startIcon={loading === 'updatePlayerIndex' ? <CircularProgress size={16} color="inherit" /> : <RefreshIcon fontSize="small" />}
+                  sx={{ typography: 'caption', py: 1 }}
+                >
+                  Recompute Index
+                </Button>
+                <Button
+                  variant="outlined"
+                  color="primary"
+                  size="small"
+                  onClick={() => handleFetchHandicapCard(true)}
+                  disabled={!selectedPlayerId}
+                  sx={{ typography: 'caption', py: 1 }}
+                >
+                  Show Handicap Card
+                </Button>
+              </Stack>
+            </Stack>
+            {selectedPlayerId && (
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+                Current HI: {players.find(p => p.id === selectedPlayerId)?.index ?? 'N/A'}
+              </Typography>
+            )}
+
+            {/* Handicap Card Table */}
+            <Box sx={{ mt: 3 }}>
+              {cardLoading && (
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <CircularProgress size={16} />
+                  <Typography variant="caption">Loading handicap card…</Typography>
+                </Stack>
+              )}
+              {!cardLoading && handicapCard && (
+                <Box>
+                  {/* compute used set */}
+                  {(() => {
+                    const annotated = handicapCard.map((r, idx) => ({ ...r, _idx: idx }));
+                    const valid = annotated.filter(r => r.differential !== null) as Array<HandicapCardRow & { _idx: number; differential: number }>;
+                    const sortedByDiff = valid.slice().sort((a, b) => (a.differential! - b.differential!) || (new Date(a.round_date || '1970-01-01').getTime() - new Date(b.round_date || '1970-01-01').getTime()));
+                    const usedSet = new Set(sortedByDiff.slice(0, Math.min(8, sortedByDiff.length)).map(r => r._idx));
+                    const usedCount = Math.min(8, sortedByDiff.length);
+                    return (
+                      <>
+                        <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
+                          Highlighted rows are the {usedCount} lowest differentials used to compute the index.
+                        </Typography>
+                        <Table size="small">
+                          <TableHead>
+                            <TableRow>
+                              <TableCell sx={{ typography: 'caption' }}>Date</TableCell>
+                              <TableCell sx={{ typography: 'caption' }}>Course</TableCell>
+                              <TableCell sx={{ typography: 'caption' }}>Tee</TableCell>
+                              <TableCell sx={{ typography: 'caption' }} align="right">Gross</TableCell>
+                              <TableCell sx={{ typography: 'caption' }} align="right">Differential</TableCell>
+                            </TableRow>
+                          </TableHead>
+                          <TableBody>
+                            {handicapCard.map((row, idx) => {
+                              const used = usedSet.has(idx);
+                              const bg = used ? 'success.light' : undefined;
+                              const opacity = used ? 0.25 : 1;
+                              return (
+                                <TableRow key={`${row.round_date}-${idx}`} sx={{ backgroundColor: bg, '& td': { opacity } }}>
+                                  <TableCell sx={{ typography: 'caption' }}>{row.round_date || ''}</TableCell>
+                                  <TableCell sx={{ typography: 'caption' }}>{row.course_name || ''}</TableCell>
+                                  <TableCell sx={{ typography: 'caption' }}>{row.tee_name || ''}</TableCell>
+                                  <TableCell sx={{ typography: 'caption' }} align="right">{row.gross_total ?? ''}</TableCell>
+                                  <TableCell sx={{ typography: 'caption' }} align="right">{row.differential ?? ''}</TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </>
+                    );
+                  })()}
+                </Box>
+              )}
+            </Box>
           </Paper>
         </Grid>
         
