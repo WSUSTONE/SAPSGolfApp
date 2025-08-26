@@ -1794,6 +1794,62 @@ export type Database = {
         }
         Returns: boolean
       }
+      update_player_matches_for_team: {
+        Args: { team_id_param: string }
+        Returns: undefined
+      }
+      get_player_last_20_gross: {
+        Args: { p_player_id: string }
+        Returns: {
+          match_id: string
+          round_date: string
+          course_id: string
+          course_name: string
+          tee_id: string | null
+          tee_name: string
+          gross_total: number
+        }[]
+      }
+      get_player_9h_differentials: {
+        Args: { p_player_id: string }
+        Returns: {
+          match_id: string
+          round_date: string
+          course_name: string
+          tee_name: string
+          gross_total: number
+          rating: number | null
+          slope: number | null
+          differential: number | null
+        }[]
+      }
+      compute_player_index_from_gross: {
+        Args: { p_player_id: string }
+        Returns: number | null
+      }
+      update_player_index_from_gross: {
+        Args: { p_player_id: string }
+        Returns: number | null
+      }
+      update_all_player_indexes: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          player_id: string
+          player_name: string
+          new_index: number | null
+          updated: boolean
+        }[]
+      }
+      get_player_handicap_card: {
+        Args: { p_player_id: string }
+        Returns: {
+          round_date: string
+          course_name: string
+          tee_name: string
+          gross_total: number
+          differential: number | null
+        }[]
+      }
     }
     Enums: {
       nine_played: "front" | "back"

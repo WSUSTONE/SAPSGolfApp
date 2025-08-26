@@ -81,6 +81,10 @@ export default function GlobalMenu() {
           <Text style={styles.itemText}>👥 Teams</Text>
         </TouchableOpacity>
 
+        <TouchableOpacity style={styles.item} onPress={() => go('Information')}>
+          <Text style={styles.itemText}>ℹ️ Information</Text>
+        </TouchableOpacity>
+
         {playerData?.teamInfo?.team_id ? (
           <TouchableOpacity
             style={styles.item}
