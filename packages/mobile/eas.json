@@ -29,8 +29,7 @@
       "android": {
         "buildType": "apk",
         "gradleCommand": ":app:assembleDebug"
-      },
-      "autoIncrement": true
+      }
     },
     "staging-store": {
       "distribution": "store",
@@ -45,8 +44,7 @@
       },
       "android": {
         "buildType": "app-bundle"
-      },
-      "autoIncrement": true
+      }
     },
     "preview": {
       "distribution": "internal",
@@ -84,8 +82,7 @@
       },
       "android": {
         "buildType": "app-bundle"
-      },
-      "autoIncrement": true
+      }
     }
   },
   "submit": {
