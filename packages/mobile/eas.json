@@ -39,8 +39,7 @@
       "ios": {
         "resourceClass": "m-medium",
         "simulator": false,
-        "buildConfiguration": "Release",
-        "credentialsSource": "remote"
+        "buildConfiguration": "Release"
       },
       "android": {
         "buildType": "app-bundle"
