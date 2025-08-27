@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Player } from '@saps-golf/shared/types/player';
 import {
   Box,
   Paper,
@@ -10,14 +11,14 @@ import {
   Stack
 } from '@mui/material';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { AdminService, Player } from '@saps-golf/shared';
-import { createSupabaseClient } from '../../../shared/src/services/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { useServiceFactory } from '../contexts/ServiceContext';
 
 const PlayerSetup: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { signUp, user } = useAuth();
+  const serviceFactory = useServiceFactory();
   
   // Get email and password from location state or use existing user data
   const locationState = location.state as { email?: string; password?: string; message?: string } || {};
@@ -64,15 +65,8 @@ const PlayerSetup: React.FC = () => {
         throw new Error('Name and email are required');
       }
       
-      const supabase = createSupabaseClient({ 
-        supabaseUrl: process.env.REACT_APP_SUPABASE_URL!, 
-        supabaseAnonKey: process.env.REACT_APP_SUPABASE_ANON_KEY! 
-      });
-      
-      
-      
-      const adminService = new AdminService(supabase);
-      
+      // Get AdminService from the factory
+      const adminService = await serviceFactory.getAdminService();
       const playerData: Omit<Player, 'id' | 'created_at' | 'updated_at'> = {
         name: form.name.trim(),
         email: form.email.trim().toLowerCase(),
