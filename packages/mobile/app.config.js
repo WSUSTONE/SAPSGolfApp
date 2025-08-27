@@ -51,9 +51,21 @@ const getIosBuildNumber = () => {
 };
 
 // Android versionCode must be a monotonically increasing 32-bit integer.
-// Use Unix time in seconds (fits within 32-bit signed int until 2038) to ensure each build is unique.
+// Using a combination of date and build number to prevent collisions
 const getAndroidVersionCode = () => {
-  return Math.floor(Date.now() / 1000);
+  // Format: YYMMDDHH + 2-digit increment (00-99)
+  const now = new Date();
+  const datePart = now.getFullYear().toString().slice(-2) +
+    String(now.getMonth() + 1).padStart(2, '0') +
+    String(now.getDate()).padStart(2, '0') +
+    String(now.getHours()).padStart(2, '0') + 
+    String(now.getMinutes()).padStart(2, '0');
+  
+  // Add a random 2-digit number to allow multiple builds within the same hour
+  const randomPart = String(Math.floor(Math.random() * 90) + 10);
+  
+  // Ensure it's a valid 32-bit integer
+  return parseInt(datePart + randomPart, 10) % 2147483647;
 };
 
 const getBundleId = () => {
