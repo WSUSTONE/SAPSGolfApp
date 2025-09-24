@@ -508,6 +508,30 @@ SELECT * FROM update_player_score(
 **Returns:** Success/failure status  
 **Description:** Populates player_matches table for all matches in a specific week, handling team rotations and tee assignments.
 
+### `finalize_season_recap(p_season_id uuid, p_overwrite boolean default true)`
+
+**Returns:** void  
+**Description:** Snapshots team and player results for a season into `team_season_recap` and `player_season_recap` tables. Safe to run multiple times; when `p_overwrite = true` it clears existing recap rows for the season first.
+
+What it does:
+- Aggregates team metrics from `matches` (matches_played, matches_won, total_points, points_for/against, average_points)
+- Captures roster as JSON array from `team_players` ordered by `position`
+- Ranks teams by total_points desc, then matches_won desc, then points_for desc
+- Aggregates player metrics from `player_matches` within the season (matches_played, W/L/T, total_points, low/avg gross/net, high_points)
+- Builds a `last20` JSON array of recent rounds (date, gross, net, points) for each player
+- Sets `ending_index` from `players.index` at time of finalization
+
+Notes:
+- matches_played for teams counts weeks where that team recorded a non-zero score (either home_team_score > 0 or away_team_score > 0 for that team).
+- 2025-08-26: Player metrics were fixed to be strictly scoped to the provided season (previously could include out-of-season rows in some edge cases).
+
+Usage:
+```sql
+SELECT public.finalize_season_recap('00000000-0000-0000-0000-000000000000'::uuid);
+-- or explicitly
+SELECT public.finalize_season_recap('00000000-0000-0000-0000-000000000000'::uuid, true);
+```
+
 ## Leaderboard Functions
 
 ### `get_player_leaderboard(p_season_id uuid)`
@@ -561,6 +585,40 @@ SELECT * FROM update_player_score(
 
 **Returns:** jsonb with import results  
 **Description:** Debug function for importing course data with comprehensive logging.
+
+### `import_team_season_recap_csv(p_season_id uuid, p_csv text, p_overwrite boolean default false, p_skip_unknown boolean default false)`
+
+**Returns:** json `{ inserted: int, updated: int, unknown_teams: text[] }`
+
+**Description:** Imports historical team season recap snapshots from a simplified CSV and upserts into `public.team_season_recap`, then recalculates `final_rank` for the season using the current ranking logic (total_points desc, matches_won desc, points_for desc).
+
+- CSV header is required. Supported columns:
+  - Required: `team_name`, `total_points`, `matches_won`
+  - Optional: `matches_played`
+- Simple CSV only (no quoted fields with commas). Empty lines are skipped.
+- Team is resolved by name within the season (case-insensitive).
+  - If a team name is not found: by default, the function raises an error listing unknown teams. If `p_skip_unknown = true`, unknown teams are ignored and returned in `unknown_teams`.
+- `roster` is captured from current `team_players` for each team at import time.
+- `average_points` is computed as `total_points / matches_played` when `matches_played > 0`.
+- `points_for` and `points_against` are left null by the importer (can be recomputed elsewhere if needed).
+- When `p_overwrite = true`, existing recap rows for the season are cleared before import.
+
+**Usage (Supabase JS):**
+```ts
+const { data, error } = await supabase.rpc('import_team_season_recap_csv' as any, {
+  p_season_id: '00000000-0000-0000-0000-000000000000',
+  p_csv: `team_name,total_points,matches_won,matches_played\nTeam 1,120,8,12\nTeam 2,118,9,12`,
+  p_overwrite: true,
+  p_skip_unknown: false
+});
+```
+
+**Security:**
+- SECURITY DEFINER and execution granted to `service_role` only by default.
+
+**Notes:**
+- Intended for one-time or bulk backfill of historical seasons from admin tooling.
+- After import, teams are re-ranked per the season using the defined ordering.
 
 ## Utility Functions
 
