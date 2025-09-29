@@ -26,6 +26,8 @@ The database consists of the following main tables:
 - **tournament_rounds** - Rounds within tournaments
 - **players_match_scores** - Individual hole scores for players in matches (including tournament rounds)
 - **tournament_scores** - Aggregated scores and standings for players in tournament rounds
+- **team_season_recap** - Snapshot of team results and standings for a season
+- **player_season_recap** - Snapshot of player results and rankings for a season
 
 ## Detailed Schema
 
@@ -120,545 +122,101 @@ Stores aggregated scores and standings for players in tournament rounds.
 - Unique constraint on `(tournament_id, player_id, tournament_round_id)`
 - Indexes on `tournament_id`, `player_id`, and `tournament_round_id`
 
-Note: The `player_rounds` table has been deprecated and removed. All scoring is now handled through the `scores` table, which stores individual hole scores for better flexibility and querying capabilities.
+### team_season_recap
+
+Stores a season-end snapshot of team results to preserve history after detailed match data is archived.
 
 | Column | Type | Nullable | Default | Description |
 |--------|------|----------|---------|-------------|
-| id | uuid | NO | uuid_generate_v4() | Primary key |
-| match_id | uuid | NO | | Foreign key to matches.id |
-| player_id | uuid | NO | | Foreign key to players.id |
-| opponent_id | uuid | YES | | Foreign key to players.id |
-| tee_id | uuid | YES | | Foreign key to tees.id |
-| round_type | text | NO | | Type of round: 'nine_hole', 'eighteen_hole', or 'tournament_round' |
-| nine_played | text | YES | | For 9-hole rounds: 'front' or 'back' |
-| course_id | uuid | NO | | Foreign key to courses.id |
-| status | text | NO | 'not_started' | Round status: 'not_started', 'in_progress', 'completed' |
-| hole1_score - hole18_score | integer | YES | | Individual hole scores |
-| front_nine_gross | integer | YES | | Sum of holes 1-9 |
-| back_nine_gross | integer | YES | | Sum of holes 10-18 (for 18-hole rounds) |
-| total_gross_score | integer | YES | | Total gross score for the round |
-| total_net_score | integer | YES | | Total net score (gross - handicap) |
-| points_earned | numeric(4,1) | YES | | Points earned in match play |
-| round_result | text | YES | | Match result: 'win', 'loss', or 'tie' |
-| tournament_id | uuid | YES | | For tournament rounds: foreign key to tournaments.id |
-| round_number | integer | YES | | For multi-round tournaments |
-| tournament_round_id | uuid | YES | | For tournament rounds: foreign key to tournament_rounds.id |
-| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | now() | Record update timestamp |
-| completed_at | timestamp with time zone | YES | | When the round was completed |
-| submitted_by | uuid | YES | | Foreign key to players.id - who submitted the score |
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| season_id | uuid | NO | | References `seasons(id)` |
+| team_id | uuid | NO | | References `teams(id)` |
+| team_name | text | NO | | Team name at time of finalization |
+| division | text | YES | | Optional division name |
+| roster | jsonb | NO | '[]' | Array of roster entries (player_id, name, position) |
+| matches_played | int | NO | 0 | Weeks with non-zero team score |
+| matches_won | int | NO | 0 | Matches won |
+| total_points | numeric(8,2) | NO | 0 | Cumulative team points |
+| points_for | numeric(8,2) | YES | | Points scored by team |
+| points_against | numeric(8,2) | YES | | Points conceded |
+| average_points | numeric(8,3) | YES | | Average points per match |
+| final_rank | int | YES | | Final season rank |
+| tiebreaker_info | text | YES | | Notes on tiebreakers used |
+| notes | text | YES | | Additional notes |
+| created_at | timestamptz | NO | now() | Created timestamp |
+| updated_at | timestamptz | NO | now() | Updated timestamp |
+
+**Relationships:**
+- `season_id` → `seasons(id)` (ON DELETE CASCADE)
+- `team_id` → `teams(id)` (ON DELETE CASCADE)
+
+**Constraints:** Unique (season_id, team_id)
 
 **Indexes:**
-- Primary key on id
-- Indexes on player_id, match_id, tournament_id
-- Unique constraint on (player_id, match_id, round_type, nine_played, tournament_id, round_number)
-
-**Relationships:**
-- player_rounds.match_id → matches.id
-- player_rounds.player_id → players.id
-- player_rounds.opponent_id → players.id
-- player_rounds.tee_id → tees.id
-- player_rounds.course_id → courses.id
-- player_rounds.tournament_id → tournaments.id
-- player_rounds.submitted_by → players.id
+- Primary key on `id`
+- `idx_team_season_recap_season_rank (season_id, final_rank)`
 
 **Triggers:**
-- `update_player_round_calculations`: Automatically updates calculated fields (front_nine_gross, back_nine_gross, total_gross_score) when scores are updated
+- `trg_team_season_recap_updated_at` BEFORE UPDATE → `public.set_updated_at()`
 
-### scores
+**RLS:**
+- Enabled
+- SELECT: `anon`, `authenticated`
+- ALL: `service_role` via `write_team_season_recap_service`
 
-[LEGACY] Individual hole scores (deprecated in favor of player_rounds)
+### player_season_recap
 
-| Column | Type | Nullable | Default | Description |
-|--------|------|----------|---------|-------------|
-| id | uuid | NO | gen_random_uuid() | Primary key |
-| match_id | uuid | NO | | Foreign key to matches.id |
-| player_id | uuid | NO | | Foreign key to players.id |
-| opponent_id | uuid | NO | | Foreign key to players.id |
-| hole_number | integer | NO | | Hole number (1-18) |
-| gross_score | integer | NO | | Score for the hole |
-| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | now() | Record update timestamp |
-
-## Score Management Functions
-
-### set_player_score
-
-Sets a single hole score for a player, creating the round record if it does not exist.
-
-**Parameters:**
-- `p_match_id` (uuid): Match ID
-- `p_player_id` (uuid): Player ID
-- `p_opponent_id` (uuid): Opponent's player ID
-- `p_course_id` (uuid): Course ID
-- `p_tee_id` (uuid): Tee ID
-- `p_hole_number` (integer): Hole number (1-18)
-- `p_score` (integer): Score for the hole
-- `p_round_type` (text): 'nine_hole', 'eighteen_hole', or 'tournament_round' (default: 'nine_hole')
-- `p_nine_played` (text): For 9-hole rounds: 'front' or 'back' (default: 'front')
-- `p_tournament_id` (uuid, optional): For tournament rounds
-- `p_round_number` (integer, optional): For multi-round tournaments
-
-**Returns:** JSONB with success status and the updated round data
-
-### get_player_round
-
-Retrieves the round data for a specific player in a match.
-
-**Parameters:**
-- `p_match_id` (uuid): Match ID
-- `p_player_id` (uuid): Player ID
-- `p_round_type` (text): 'nine_hole', 'eighteen_hole', or 'tournament_round' (default: 'nine_hole')
-- `p_nine_played` (text): For 9-hole rounds: 'front' or 'back' (default: 'front')
-- `p_tournament_id` (uuid, optional): For tournament rounds
-- `p_round_number` (integer, optional): For multi-round tournaments
-
-**Returns:** JSONB with success status and the round data
-
-### get_match_scores
-
-Retrieves all player rounds for a specific match.
-
-**Parameters:**
-- `p_match_id` (uuid): Match ID
-- `p_round_type` (text): 'nine_hole', 'eighteen_hole', or 'tournament_round' (default: 'nine_hole')
-- `p_tournament_id` (uuid, optional): For tournament rounds
-- `p_round_number` (integer, optional): For multi-round tournaments
-
-**Returns:** JSONB with success status and an array of round data
-
-## Detailed Schema
-
-### admins
+Stores a season-end snapshot of player results, rankings, and last-20 details.
 
 | Column | Type | Nullable | Default | Description |
 |--------|------|----------|---------|-------------|
 | id | uuid | NO | gen_random_uuid() | Primary key |
-| player_id | uuid | NO | | Foreign key to players.id |
-| created_at | timestamp with time zone | YES | timezone('utc'::text, now()) | Record creation timestamp |
-
-### courses
-
-| Column | Type | Nullable | Default | Description |
-|--------|------|----------|---------|-------------|
-| id | uuid | NO | uuid_generate_v4() | Primary key |
-| name | text | NO | | Course name |
-| city | text | YES | | City location |
-| state | text | YES | | State/province |
-| country | text | YES | | Country |
-| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | now() | Record update timestamp |
-
-#### `tees`
-
-Stores information about different sets of tees on a golf course. Each tee set has its own slope and rating.
-
-| Column Name  | Data Type                | Nullable | Default             | Description                                      |
-|--------------|--------------------------|----------|---------------------|--------------------------------------------------|
-| id           | uuid                     | NO       | uuid_generate_v4()  | Primary key, unique identifier for the tee.      |
-| name         | text                     | NO       |                     | Name of the tee set (e.g., "Championship", "Men's", "Ladies"). |
-| color        | text                     | NO       |                     | Color associated with the tee set (e.g., "Blue", "White", "Red"). |
-| slope        | integer                  | NO       |                     | Slope rating for this set of tees.               |
-| rating       | numeric                  | NO       |                     | Course rating for this set of tees.              |
-| created_at   | timestamp with time zone | YES      | now()               | Timestamp of when the record was created.        |
-| updated_at   | timestamp with time zone | YES      | now()               | Timestamp of when the record was last updated.   |
-| course_id    | uuid                     | YES      |                     | Foreign key referencing the `courses(id)` table, linking the tee to a specific course. |
-
-Relationships:
-- Belongs to `courses` (via `course_id`).
-- Referenced by `player_matches` (via `tee_id`).
-- Referenced by `holes` (via `tee_id`).
-
----
-
-### course_data
-
-| Column | Type | Nullable | Default | Description |
-|--------|------|----------|---------|-------------|
-| id | uuid | NO | uuid_generate_v4() | Primary key |
-| course | text | NO | | Course name reference |
-| hole_number | integer | NO | | Hole number (1-18) |
-| par | integer | NO | | Par value for hole |
-| yardage | integer | NO | | Yardage for hole |
-| stroke_index | integer | NO | | Stroke index/handicap |
-| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | now() | Record update timestamp |
-| course_id | uuid | NO | | Foreign key to courses.id |
-| tee_id | uuid | YES | | Foreign key to tees.id |
-
-### matches
-
-Stores information about golf matches between teams, including scheduling and results.
-
-| Column | Type | Nullable | Default | Description |
-|--------|------|----------|---------|-------------|
-| id | uuid | NO | uuid_generate_v4() | Primary key |
-| date | date | NO | | Match date |
-| season_id | uuid | NO | | Foreign key to seasons.id |
-| home_team_id | uuid | NO | | Foreign key to teams.id |
-| away_team_id | uuid | NO | | Foreign key to teams.id |
-| course | text | NO | | Course name (legacy field, prefer using course_id) |
-| status | text | NO | 'scheduled'::text | Match status (scheduled/in_progress/completed/upcoming) |
-| week_number | integer | NO | | Week number in season |
-| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | now() | Record update timestamp |
-| home_team_score | numeric | YES | 0 | Home team's total points |
-| away_team_score | numeric | YES | 0 | Away team's total points |
-| course_id | uuid | NO | | Foreign key to courses.id |
+| season_id | uuid | NO | | References `seasons(id)` |
+| player_id | uuid | NO | | References `players(id)` |
+| player_name | text | NO | | Player name at time of finalization |
+| team_id | uuid | YES | | References `teams(id)` (ON DELETE SET NULL) |
+| team_name | text | YES | | Team name at time of finalization |
+| position | int | YES | | Team lineup position |
+| matches_played | int | NO | 0 | Matches played |
+| wins | int | NO | 0 | Wins |
+| losses | int | NO | 0 | Losses |
+| ties | int | NO | 0 | Ties |
+| total_points | numeric(8,2) | NO | 0 | Total points |
+| points_per_match | numeric(8,3) | YES | | Points per match |
+| starting_index | numeric(5,2) | YES | | Player index at season start (if tracked) |
+| ending_index | numeric(5,2) | YES | | Player index at finalization |
+| final_rank_overall | int | YES | | Final overall rank |
+| final_rank_by_position | int | YES | | Final rank within position |
+| low_gross | int | YES | | Best gross |
+| low_net | int | YES | | Best net |
+| avg_gross | numeric(6,3) | YES | | Average gross |
+| avg_net | numeric(6,3) | YES | | Average net |
+| high_points_in_match | numeric(6,3) | YES | | Highest points in a single match |
+| last20 | jsonb | YES | | Recent 20 rounds snapshot (date, gross, net, points) |
+| best_differentials | jsonb | YES | | Optional differential details |
+| notes | text | YES | | Additional notes |
+| created_at | timestamptz | NO | now() | Created timestamp |
+| updated_at | timestamptz | NO | now() | Updated timestamp |
 
 **Relationships:**
-- Belongs to `seasons` (via `season_id`)
-- Belongs to `teams` (via `home_team_id` and `away_team_id`)
-- Belongs to `courses` (via `course_id`)
-- Has many `player_matches`
-- Has many `scores`
+- `season_id` → `seasons(id)` (ON DELETE CASCADE)
+- `player_id` → `players(id)` (ON DELETE CASCADE)
+- `team_id` → `teams(id)` (ON DELETE SET NULL)
 
-**Important Notes:**
-- The `course` field is maintained for backward compatibility but `course_id` should be used for new development
-- Status values should be one of: 'scheduled', 'in_progress', 'completed', 'upcoming'
+**Constraints:** Unique (season_id, player_id)
 
-### player_matches
+**Indexes:**
+- Primary key on `id`
+- `idx_player_season_recap_season_rank (season_id, final_rank_overall)`
+- `idx_player_season_recap_pos_rank (season_id, position, final_rank_by_position)`
 
-| Column | Type | Nullable | Default | Description |
-|--------|------|----------|---------|-------------|
-| id | uuid | NO | uuid_generate_v4() | Primary key |
-| match_id | uuid | NO | | Foreign key to matches.id |
-| player_id | uuid | NO | | Foreign key to players.id |
-| opponent_id | uuid | NO | | Foreign key to players.id |
-| points | numeric | NO | 0 | Points earned in match |
-| gross_score | integer | YES | | Gross score for 9 holes |
-| net_score | integer | YES | | Net score for 9 holes |
-| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | now() | Record update timestamp |
-| player_handicap | integer | YES | | Player's handicap for this match |
-| opponent_handicap | integer | YES | | Opponent's handicap for this match |
-| opponent_gross_score | integer | YES | | Opponent's gross score |
-| opponent_net_score | integer | YES | | Opponent's net score |
-| opponent_points | numeric | YES | | Opponent's points |
-| tee_id | uuid | YES | | Foreign key to tees.id |
-| position | integer | YES | | Player's position within team |
-| nine_played | text | NO | | Which nine holes played (front/back) |
-| status | text | YES | | Match status (scheduled/in_progress/upcoming/completed) |
-| tee_time | text | YES | | Scheduled tee time |
+**Triggers:**
+- `trg_player_season_recap_updated_at` BEFORE UPDATE → `public.set_updated_at()`
 
-**Relationships:**
-- Belongs to `matches` (via `match_id`)
-- Belongs to `players` (via `player_id` and `opponent_id`)
-- Belongs to `tees` (via `tee_id`)
-- Has many `scores`
-
-### player_matches_extended
-
-A comprehensive view joining player_matches with related tables for complete match information.
-
-| Column | Type | Nullable | Description |
-|--------|------|----------|-------------|
-| id | uuid | NO | Primary key from player_matches |
-| match_id | uuid | NO | Reference to matches.id |
-| player_id | uuid | NO | Reference to players.id |
-| opponent_id | uuid | NO | Reference to players.id for opponent |
-| tee_time | text | YES | Scheduled tee time |
-| tee_id | uuid | YES | Reference to tees.id |
-| position | integer | YES | Player position (1-6) |
-| nine_played | text | NO | Front or back nine designation |
-| gross_score | integer | YES | Gross score for the player |
-| net_score | integer | YES | Net score for the player |
-| points | numeric | NO | Points earned by the player |
-| opponent_gross_score | integer | YES | Opponent's gross score |
-| opponent_net_score | integer | YES | Opponent's net score |
-| opponent_points | numeric | YES | Points earned by opponent |
-| created_at | timestamp with time zone | YES | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | Record update timestamp |
-| date | date | NO | Match date |
-| week_number | integer | NO | Week number within season |
-| status | text | NO | Match status (scheduled/in_progress/upcoming/completed) |
-| course_id | uuid | NO | Reference to courses.id |
-| course_name | text | NO | Name of the course |
-| player_name | text | NO | Name of the player |
-| player_handicap | numeric | NO | Player's handicap index |
-| opponent_name | text | YES | Name of the opponent player |
-| opponent_handicap | numeric | YES | Opponent's handicap index |
-| team_id | uuid | YES | Player's team ID |
-| team_name | text | YES | Player's team name |
-| opponent_team_id | uuid | YES | Opponent's team ID |
-| opponent_team_name | text | YES | Opponent's team name |
-| opponent_actual_team_id | uuid | YES | ID of the opposing team |
-| opponent_actual_team_name | text | YES | Name of the opposing team |
-
-**SQL Definition:**
-```sql
-SELECT pm.id,
-  pm.match_id,
-  pm.player_id,
-  pm.opponent_id,
-  pm.tee_time,
-  pm.tee_id,
-  pm."position",
-  pm.nine_played,
-  pm.gross_score,
-  pm.net_score,
-  pm.points,
-  pm.opponent_gross_score,
-  pm.opponent_net_score,
-  pm.opponent_points,
-  pm.created_at,
-  pm.updated_at,
-  m.date,
-  m.week_number,
-  m.status,
-  m.course_id,
-  c.name AS course_name,
-  p.name AS player_name,
-  p.index AS player_handicap,
-  o.name AS opponent_name,
-  o.index AS opponent_handicap,
-  pt.team_id,
-  pt.team_name,
-  ot.team_id AS opponent_team_id,
-  ot.team_name AS opponent_team_name,
-  CASE
-      WHEN m.home_team_id = pt.team_id THEN m.away_team_id
-      ELSE m.home_team_id
-  END AS opponent_actual_team_id,
-  CASE
-      WHEN m.home_team_id = pt.team_id THEN away_teams.name
-      ELSE home_teams.name
-  END AS opponent_actual_team_name
-FROM player_matches pm
-  JOIN matches m ON pm.match_id = m.id
-  JOIN players p ON pm.player_id = p.id
-  LEFT JOIN players o ON pm.opponent_id = o.id
-  JOIN courses c ON m.course_id = c.id
-  LEFT JOIN teams home_teams ON m.home_team_id = home_teams.id
-  LEFT JOIN teams away_teams ON m.away_team_id = away_teams.id
-  LEFT JOIN LATERAL ( SELECT tp.team_id,
-      t.name AS team_name
-      FROM team_players tp
-      JOIN teams t ON tp.team_id = t.id
-      WHERE tp.player_id = p.id AND (tp.team_id = m.home_team_id OR tp.team_id = m.away_team_id)
-      LIMIT 1) pt ON true
-  LEFT JOIN LATERAL ( SELECT tp.team_id,
-      t.name AS team_name
-      FROM team_players tp
-      JOIN teams t ON tp.team_id = t.id
-      WHERE tp.player_id = o.id AND (tp.team_id = m.home_team_id OR tp.team_id = m.away_team_id)
-      LIMIT 1) ot ON true;
-```
-
-**Usage:**
-- Primary view for retrieving detailed player match information
-- Used in dashboard, match details, and scorecards
-- Includes all related entities needed for UI rendering
-
-### upcoming_matches
-
-A view that provides data for upcoming (upcoming or in-progress) matches.
-
-| Column | Type | Nullable | Description |
-|--------|------|----------|-------------|
-| id | uuid | YES | Primary key from player_matches |
-| match_id | uuid | YES | Foreign key to matches.id |
-| player_id | uuid | YES | Foreign key to players.id |
-| opponent_id | uuid | YES | Foreign key to players.id |
-| points | numeric | YES | Points earned in match |
-| gross_score | integer | YES | Player's gross score |
-| net_score | integer | YES | Player's net score |
-| created_at | timestamp with time zone | YES | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | Record update timestamp |
-| nine_played | text | YES | Which nine holes played (front/back) |
-| opponent_gross_score | integer | YES | Opponent's gross score |
-| opponent_net_score | integer | YES | Opponent's net score |
-| opponent_points | numeric | YES | Opponent's points |
-| tee_id | uuid | YES | Foreign key to tees.id |
-| position | integer | YES | Player's position within team |
-| tee_time | text | YES | Scheduled tee time |
-| player_hcp | integer | YES | Player's handicap for this match |
-| opponent_hcp | integer | YES | Opponent's handicap for this match |
-
-**Usage:**
-- Used for displaying upcoming matches on the Matches page
-- Filters out completed matches and only includes upcoming or in-progress matches
-
-### player_statistics
-
-A view that aggregates player performance statistics.
-
-| Column | Type | Nullable | Description |
-|--------|------|----------|-------------|
-| id | uuid | YES | Primary key |
-| player_id | uuid | YES | Foreign key to players.id |
-| player_name | text | YES | Player's full name |
-| matches_played | integer | YES | Number of matches played |
-| total_points | numeric | YES | Total points earned across all matches |
-| average_points | numeric | YES | Average points per match |
-| average_gross_score | numeric | YES | Average gross score per match |
-| average_net_score | numeric | YES | Average net score per match |
-| position | integer | YES | Player's position/rank in statistics |
-| created_at | timestamp with time zone | YES | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | Record update timestamp |
-
-**Usage:**
-- Used for displaying player statistics and leaderboards
-- Provides aggregated performance metrics for each player
-
-### team_leaderboard_view
-
-A view that provides team standings and performance metrics.
-
-| Column | Type | Nullable | Description |
-|--------|------|----------|-------------|
-| season_id | uuid | YES | Foreign key to seasons.id |
-| team_id | uuid | YES | Foreign key to teams.id |
-| team_name | text | YES | Name of the team |
-| total_points | numeric | YES | Total points earned by the team |
-| matches_won | bigint | YES | Number of matches won by the team |
-| matches_played | bigint | YES | Number of matches played by the team |
-| rank | bigint | YES | Team's rank in the leaderboard |
-
-**Usage:**
-- Used for displaying team leaderboards and standings
-- Provides aggregated team performance metrics
-
-### team_standings
-
-A view that provides season-specific team standings information.
-
-| Column | Type | Nullable | Description |
-|--------|------|----------|-------------|
-| season_id | uuid | YES | Foreign key to seasons.id |
-| season_name | text | YES | Name of the season |
-| team_id | uuid | YES | Foreign key to teams.id |
-| team_name | text | YES | Name of the team |
-| matches_played | bigint | YES | Number of matches played |
-| total_points | numeric | YES | Total points earned by the team |
-| rank | bigint | YES | Team's rank in the standings |
-
-**Usage:**
-- Used for displaying team standings within a specific season
-- Similar to team_leaderboard_view but includes season information
-
-### teams_with_players_view
-
-A view that joins teams with their assigned players.
-
-| Column | Type | Nullable | Description |
-|--------|------|----------|-------------|
-| team_id | uuid | YES | Foreign key to teams.id |
-| team_name | text | YES | Name of the team |
-| player_id | uuid | YES | Foreign key to players.id |
-| player_name | text | YES | Name of the player |
-| player_index | numeric | YES | Player's handicap index |
-| position | integer | YES | Player's position within the team |
-| team_player_id | uuid | YES | Primary key from team_players |
-
-**Usage:**
-- Used for displaying team rosters with player information
-- Simplifies queries that need both team and player data
-
-### upcoming_matches
-
-A view that provides data for upcoming (upcoming or in-progress) matches.
-
-| Column | Type | Nullable | Description |
-|--------|------|----------|-------------|
-| id | uuid | YES | Primary key from player_matches |
-| match_id | uuid | YES | Foreign key to matches.id |
-| player_id | uuid | YES | Foreign key to players.id |
-| opponent_id | uuid | YES | Foreign key to players.id |
-| points | numeric | YES | Points earned in match |
-| gross_score | integer | YES | Player's gross score |
-| net_score | integer | YES | Player's net score |
-| created_at | timestamp with time zone | YES | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | Record update timestamp |
-| nine_played | text | YES | Which nine holes played (front/back) |
-| opponent_gross_score | integer | YES | Opponent's gross score |
-| opponent_net_score | integer | YES | Opponent's net score |
-| opponent_points | numeric | YES | Opponent's points |
-| tee_id | uuid | YES | Foreign key to tees.id |
-| position | integer | YES | Player's position within team |
-| tee_time | text | YES | Scheduled tee time |
-| player_hcp | integer | YES | Player's handicap for this match |
-| opponent_hcp | integer | YES | Opponent's handicap for this match |
-
-**Usage:**
-- Used for displaying upcoming matches on the Matches page
-- Filters out completed matches and only includes upcoming or in-progress matches
-
-### player_statistics
-
-A view that aggregates player performance statistics.
-
-| Column | Type | Nullable | Description |
-|--------|------|----------|-------------|
-| id | uuid | YES | Primary key |
-| player_id | uuid | YES | Foreign key to players.id |
-| player_name | text | YES | Player's full name |
-| matches_played | integer | YES | Number of matches played |
-| total_points | numeric | YES | Total points earned across all matches |
-| average_points | numeric | YES | Average points per match |
-| average_gross_score | numeric | YES | Average gross score per match |
-| average_net_score | numeric | YES | Average net score per match |
-| position | integer | YES | Player's position/rank in statistics |
-| created_at | timestamp with time zone | YES | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | Record update timestamp |
-
-**Usage:**
-- Used for displaying player statistics and leaderboards
-- Provides aggregated performance metrics for each player
-
-### team_leaderboard_view
-
-A view that provides team standings and performance metrics.
-
-| Column | Type | Nullable | Description |
-|--------|------|----------|-------------|
-| season_id | uuid | YES | Foreign key to seasons.id |
-| team_id | uuid | YES | Foreign key to teams.id |
-| team_name | text | YES | Name of the team |
-| total_points | numeric | YES | Total points earned by the team |
-| matches_won | bigint | YES | Number of matches won by the team |
-| matches_played | bigint | YES | Number of matches played by the team |
-| rank | bigint | YES | Team's rank in the leaderboard |
-
-**Usage:**
-- Used for displaying team leaderboards and standings
-- Provides aggregated team performance metrics
-
-### team_standings
-
-A view that provides season-specific team standings information.
-
-| Column | Type | Nullable | Description |
-|--------|------|----------|-------------|
-| season_id | uuid | YES | Foreign key to seasons.id |
-| season_name | text | YES | Name of the season |
-| team_id | uuid | YES | Foreign key to teams.id |
-| team_name | text | YES | Name of the team |
-| matches_played | bigint | YES | Number of matches played |
-| total_points | numeric | YES | Total points earned by the team |
-| rank | bigint | YES | Team's rank in the standings |
-
-**Usage:**
-- Used for displaying team standings within a specific season
-- Similar to team_leaderboard_view but includes season information
-
-### teams_with_players_view
-
-A view that joins teams with their assigned players.
-
-| Column | Type | Nullable | Description |
-|--------|------|----------|-------------|
-| team_id | uuid | YES | Foreign key to teams.id |
-| team_name | text | YES | Name of the team |
-| player_id | uuid | YES | Foreign key to players.id |
-| player_name | text | YES | Name of the player |
-| player_index | numeric | YES | Player's handicap index |
-| position | integer | YES | Player's position within the team |
-| team_player_id | uuid | YES | Primary key from team_players |
-
-**Usage:**
-- Used for displaying team rosters with player information
-- Simplifies queries that need both team and player data
+**RLS:**
+- Enabled
+- SELECT: `anon`, `authenticated`
+- ALL: `service_role` via `write_player_season_recap_service`
 
 ## Database Functions and RPCs
 
