@@ -15,7 +15,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useAuth } from '../../contexts/AuthContext';
 import { useServiceFactory } from '../../contexts/ServiceContext';
-import { PlayerMatchExtended, MatchStatus } from '@saps-golf/shared';
+import { PlayerMatchExtended } from '@saps-golf/shared';
 import { 
   Hole, 
   PlayerScores,
@@ -122,13 +122,30 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         playerMatchData.nine_played
       );
 
-      // Return if no holes found
       if (!courseHoles || courseHoles.length === 0) {
         updateState({ loading: false, error: 'No holes found for this match' });
         return;
       }
 
-          // 3. Get all scores for this match using ScoreService
+      // 3. Determine match completion status from playerMatchData
+      // Check for completed status (handle both enum and string values)
+      const statusString = playerMatchData?.status as string;
+      const isMatchCompleted = statusString === 'Completed' || statusString === 'completed';
+      
+      // For completed matches, both players are considered confirmed if they have scores
+      const hasPlayerScores = !!(playerMatchData?.gross_score && playerMatchData?.net_score);
+      const playerConfirmed = isMatchCompleted && hasPlayerScores;
+      const opponentConfirmed = isMatchCompleted && hasPlayerScores;
+      
+      console.log('Match status determined:', {
+        status: playerMatchData?.status,
+        isCompleted: isMatchCompleted,
+        hasScores: hasPlayerScores,
+        playerConfirmed,
+        opponentConfirmed
+      });
+
+      // 4. Get all scores for this match using ScoreService
       console.log('Fetching scores for player match ID:', playerMatchId);
       const scoreService = serviceFactory.getScoreService();
       const matchScoresResponse = await scoreService.getMatchScores(playerMatchId);
@@ -164,15 +181,21 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         yards: courseHole.yardage,
       }));
       
-      // Check if match is completed based on status
-      // The RPC sets status to 'Completed' when both players confirm
-      const isMatchCompleted = playerMatchData?.status === MatchStatus.Completed;
-      
       // Determine if scores can be edited
       // Scores can only be edited if:
       // 1. User is admin or player in match AND
-      // 2. Match is not completed (status is not 'Completed')
-      const canEdit = (isAdmin || isPlayerInMatch) && !isMatchCompleted;
+      // 2. Match is not completed (status is not 'Completed') AND
+      // 3. Both players haven't confirmed their scores
+      const canEdit = (isAdmin || isPlayerInMatch) && !isMatchCompleted && !(playerConfirmed && opponentConfirmed);
+      
+      console.log('Scorecard edit permissions:', {
+        isAdmin,
+        isPlayerInMatch,
+        isMatchCompleted,
+        playerConfirmed,
+        opponentConfirmed,
+        canEdit
+      });
       
       updateState({
         loading: false,
@@ -185,9 +208,9 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         showSaveSuccess: false,
         showSaveError: false,
         editingScore: null,
-        // Initialize confirmation states - will be updated when confirmations happen
-        playerConfirmed: false,
-        opponentConfirmed: false,
+        // Set confirmation states from database
+        playerConfirmed,
+        opponentConfirmed,
       });
     } catch (error) {
       console.error('Error fetching match data:', error);
