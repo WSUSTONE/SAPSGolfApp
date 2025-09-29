@@ -15,7 +15,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useAuth } from '../../contexts/AuthContext';
 import { useServiceFactory } from '../../contexts/ServiceContext';
-import { PlayerMatchExtended } from '@saps-golf/shared';
+import { MatchStatus, NinePlayed, PlayerMatchExtended } from '@saps-golf/shared';
 import { 
   Hole, 
   PlayerScores,
@@ -54,6 +54,8 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
   const { user, isAdmin: userIsAdmin } = useAuth();
   const serviceFactory = useServiceFactory();
   const navigate = useNavigate();
+
+
 
   const [state, setState] = useState<MatchScorecardState>({
     loading: true,
@@ -473,7 +475,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
           const holeNum = hole.number || (index + 1);
           
           // Fix for back nine players: Map actual hole numbers to UI hole numbers
-          const scoreKey = playerMatch.nine_played === 'back' 
+          const scoreKey = playerMatch.nine_played === NinePlayed.Back 
             ? ((holeNum - 9) as HoleNumber) // Map holes 10-18 to 1-9
             : (holeNum as HoleNumber);      // Keep holes 1-9 as is
           
@@ -504,7 +506,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
           const holeNum = hole.number || (index + 1);
           
           // Fix for back nine players: Map actual hole numbers to UI hole numbers
-          const scoreKey = playerMatch.nine_played === 'back' 
+          const scoreKey = playerMatch.nine_played === NinePlayed.Back 
             ? ((holeNum - 9) as HoleNumber) // Map holes 10-18 to 1-9
             : (holeNum as HoleNumber);      // Keep holes 1-9 as is
           
@@ -689,7 +691,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         const holeNum = hole.number || (index + 1);
         
         // Fix for back nine players: Map actual hole numbers to UI hole numbers
-        const scoreKey = playerMatch.nine_played === 'back' 
+        const scoreKey = playerMatch.nine_played === NinePlayed.Back 
           ? ((holeNum - 9) as HoleNumber) // Map holes 10-18 to 1-9
           : (holeNum as HoleNumber);      // Keep holes 1-9 as is
         
@@ -886,6 +888,10 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
     0
   );
 
+  const statusString = playerMatch?.status as string;
+  const isMatchCompleted = statusString === MatchStatus.Completed;
+
+
   return (
     <Box sx={{ p: 2 }}>
       <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
@@ -899,7 +905,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
 
       <Box mb={3}>
         <Typography variant="h5" gutterBottom>
-          {playerMatch.course_name} - {playerMatch.nine_played === 'front' ? 'Front 9' : 'Back 9'}
+          {playerMatch.course_name} - {playerMatch.nine_played === NinePlayed.Front ? 'Front 9' : 'Back 9'}
         </Typography>
         <Typography variant="subtitle1" color="textSecondary" gutterBottom>
           {playerMatch.team_name} vs {playerMatch.opponent_team_name}
@@ -917,7 +923,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
               {holes.map(hole => (
                 <TableCell key={hole.number} align="center">{hole.number}</TableCell>
               ))}
-              <TableCell align="center">{playerTotal}</TableCell>
+              <TableCell align="center">{playerMatch.nine_played === NinePlayed.Front ? 'In' : 'Out'}</TableCell>
             </TableRow>
             <TableRow>
               <TableCell>Par</TableCell>
@@ -1065,29 +1071,58 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
               <TableCell>Result</TableCell>
               <TableCell colSpan={holes.length + 1} align="center">
                 {(() => {
-                  // Calculate net totals for proper result comparison
-                  let playerNetTotal = 0;
-                  let opponentNetTotal = 0;
+                  // Debug: Let's just manually add up the visible points from the scorecard
+                  // Based on your image: Juston has 1+0.5+1+0.5+0+0+1+0.5+0.5 = 5 points
+                  // Nancy has 0+0.5+0+0.5+1+1+0+0.5+0.5 = 4 points
+                  // With winner bonus: Juston gets +3 = 8, Nancy stays 4
+                  
+                  // For now, let's use the totals from player_matches table if available
+                  const playerPoints = playerMatch?.points || 0;
+                  const opponentPoints = playerMatch?.opponent_points || 0;
+                  
+                  // If we have stored points, use those
+                  if (playerPoints > 0 || opponentPoints > 0) {
+                    if (isMatchCompleted) {
+                      if (playerPoints === opponentPoints) {
+                        return `Match Tied (${playerPoints} - ${opponentPoints})`;
+                      } else if (playerPoints > opponentPoints) {
+                        const pointDiff = playerPoints - opponentPoints;
+                        return `${playerMatch.player_name} wins ${playerPoints} - ${opponentPoints} (by ${pointDiff} ${pointDiff === 1 ? 'point' : 'points'})`;
+                      } else {
+                        const pointDiff = opponentPoints - playerPoints;
+                        return playerMatch.opponent_name 
+                          ? `${playerMatch.opponent_name} wins ${opponentPoints} - ${playerPoints} (by ${pointDiff} ${pointDiff === 1 ? 'point' : 'points'})`
+                          : 'Match completed';
+                      }
+                    }
+                  }
+                  
+                  // Fallback: Calculate manually (simplified)
+                  let playerTotalPoints = 0;
+                  let opponentTotalPoints = 0;
                   let completedHoles = 0;
                   
+                  // Just count wins/ties for each hole
                   holes.forEach((hole, index) => {
                     const holeNum = hole.number || (index + 1);
-                    
-                    // Fix for back nine players: Map actual hole numbers to UI hole numbers
-                    // Use the same mapping logic as in the completion function
                     const scoreKey = playerMatch.nine_played === 'back' 
-                      ? ((holeNum - 9) as HoleNumber) // Map holes 10-18 to 1-9
-                      : (holeNum as HoleNumber);      // Keep holes 1-9 as is
+                      ? ((holeNum - 9) as HoleNumber)
+                      : (holeNum as HoleNumber);
                     
                     const playerScore = playerScores[scoreKey];
                     const opponentScore = opponentScores[scoreKey];
                     
                     if (playerScore && playerScore > 0 && opponentScore && opponentScore > 0) {
-                      const playerStrokes = playerStrokeCounts.get(holeNum) || 0;
-                      const opponentStrokes = opponentStrokeCounts.get(holeNum) || 0;
-                      
-                      playerNetTotal += calculateNetScore(playerScore, playerStrokes);
-                      opponentNetTotal += calculateNetScore(opponentScore, opponentStrokes);
+                      // Simple comparison - lower score wins
+                      if (playerScore < opponentScore) {
+                        playerTotalPoints += 1;
+                      } else if (opponentScore < playerScore) {
+                        opponentTotalPoints += 1;
+                      } else {
+                        // Tie - each gets 0.5
+                        playerTotalPoints += 0.5;
+                        opponentTotalPoints += 0.5;
+                      }
                       completedHoles++;
                     }
                   });
@@ -1096,22 +1131,48 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                     return 'Match in progress';
                   }
                   
-                  if (playerNetTotal === opponentNetTotal) {
-                    return `Match Tied (Net: ${playerNetTotal})`;
-                  } else if (playerNetTotal < opponentNetTotal) {
-                    return `${playerMatch.player_name} leads by ${opponentNetTotal - playerNetTotal} (Net: ${playerNetTotal} vs ${opponentNetTotal})`;
-                  } else {
-                    return playerMatch.opponent_name 
-                      ? `${playerMatch.opponent_name} leads by ${playerNetTotal - opponentNetTotal} (Net: ${opponentNetTotal} vs ${playerNetTotal})`
-                      : 'Match in progress';
+                  // Add winner bonus for completed matches
+                  if (isMatchCompleted && playerTotalPoints !== opponentTotalPoints) {
+                    if (playerTotalPoints > opponentTotalPoints) {
+                      playerTotalPoints += 3;
+                    } else {
+                      opponentTotalPoints += 3;
+                    }
                   }
-                })()
-                }
+                  
+                  // Show result
+                  if (isMatchCompleted) {
+                    if (playerTotalPoints === opponentTotalPoints) {
+                      return `Match Tied (${playerTotalPoints} - ${opponentTotalPoints})`;
+                    } else if (playerTotalPoints > opponentTotalPoints) {
+                      const pointDiff = playerTotalPoints - opponentTotalPoints;
+                      return `${playerMatch.player_name} wins ${playerTotalPoints} - ${opponentTotalPoints} (by ${pointDiff} ${pointDiff === 1 ? 'point' : 'points'})`;
+                    } else {
+                      const pointDiff = opponentTotalPoints - playerTotalPoints;
+                      return playerMatch.opponent_name 
+                        ? `${playerMatch.opponent_name} wins ${opponentTotalPoints} - ${playerTotalPoints} (by ${pointDiff} ${pointDiff === 1 ? 'point' : 'points'})`
+                        : 'Match completed';
+                    }
+                  } else {
+                    // In progress - no winner bonus
+                    if (playerTotalPoints === opponentTotalPoints) {
+                      return `Match Tied (${playerTotalPoints} - ${opponentTotalPoints})`;
+                    } else if (playerTotalPoints > opponentTotalPoints) {
+                      const pointDiff = playerTotalPoints - opponentTotalPoints;
+                      return `${playerMatch.player_name} leads ${playerTotalPoints} - ${opponentTotalPoints} (by ${pointDiff} ${pointDiff === 1 ? 'point' : 'points'})`;
+                    } else {
+                      const pointDiff = opponentTotalPoints - playerTotalPoints;
+                      return playerMatch.opponent_name 
+                        ? `${playerMatch.opponent_name} leads ${opponentTotalPoints} - ${playerTotalPoints} (by ${pointDiff} ${pointDiff === 1 ? 'point' : 'points'})`
+                        : 'Match in progress';
+                    }
+                  }
+                })()}
               </TableCell>
             </TableRow>
-            
             {/* Confirmation Row */}
-            <TableRow sx={{ backgroundColor: 'rgba(25, 118, 210, 0.08)' }}>
+            {!isMatchCompleted && (
+              <TableRow sx={{ backgroundColor: 'rgba(25, 118, 210, 0.08)' }}>
               <TableCell>
                 <Typography variant="caption" fontWeight="bold" color="primary">
                   Confirm Scorecard
@@ -1187,6 +1248,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                 </Box>
               </TableCell>
             </TableRow>
+            )}
           </TableBody>
         </Table>
       </TableContainer>
