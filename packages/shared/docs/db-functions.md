@@ -450,6 +450,26 @@ This sequence guarantees no transient duplicates on `(team_id, position)` while 
 **Returns:** TABLE of hole-by-hole scores  
 **Description:** Returns all hole scores for a specific player match.
 
+### `update_match_points(p_player_match_id uuid, p_player_points numeric, p_opponent_points numeric)`
+
+**Parameters:**
+- `p_player_match_id` (uuid): The player match ID from player_matches table
+- `p_player_points` (numeric): Points earned by the player
+- `p_opponent_points` (numeric): Points earned by the opponent
+
+**Returns:** json  
+**Description:** Updates match points for both players in a head-to-head match. Finds the opponent's player_matches record and updates both players' points simultaneously.
+
+**Usage Example:**
+```sql
+-- Update match points after calculating hole-by-hole results
+SELECT * FROM update_match_points(
+  'player-match-uuid',
+  8.5,
+  3.5
+);
+```
+
 ### `update_player_score(p_player_match_id uuid, p_hole_number integer, p_score integer, p_is_player boolean)`
 
 **Parameters:**
