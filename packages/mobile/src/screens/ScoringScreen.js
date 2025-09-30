@@ -269,52 +269,82 @@ const ScoringScreen = ({ match, onClose }) => {
       // Get existing scores using get_player_match_scores RPC function (same table as saving)
       const existingScores = [];
       
-      // Use get_player_match_scores to get scores from scores table
+      // Load scores using mobile RPC pattern (same as TeamResultsScreen)
       try {
-        console.log(`Loading scores using player_match_id: ${match.id}`);
-        const { data: matchScores, error: scoresError } = await supabase.rpc('get_player_match_scores', {
-          p_player_match_id: match.id // Use match.id as the player_match_id
-        });
+        console.log(`Loading scores for player_match_id: ${match.id}`);
+        const { default: supabase } = await import('../config/supabase');
+        
+        // Primary method: Use get_player_match_scores RPC function (mobile pattern)
+        console.log('🔄 Loading scores using get_player_match_scores RPC...');
+        const { data: matchScores, error: scoresError } = await supabase
+          .rpc('get_player_match_scores', { p_player_match_id: match.id });
         
         if (scoresError) {
-          console.log('Error loading match scores:', scoresError);
-        } else if (matchScores) {
-          console.log('Raw match scores data:', matchScores);
-          
-          // get_player_match_scores returns a single record with p_hole1-9 and o_hole1-9 columns
-          // Handle both array response (with single item) or direct object response
-          const scoreRecord = Array.isArray(matchScores) ? matchScores[0] : matchScores;
-          
-          if (scoreRecord) {
-            console.log('Processing score record:', scoreRecord);
+          console.log('⚠️ RPC error:', scoresError);
+          // Fallback: Direct scores table query
+          console.log('🔄 Fallback: querying scores table directly...');
+          const { data: directScores, error: directError } = await supabase
+            .from('scores')
+            .select('hole_number, player_id, gross_score')
+            .eq('player_match_id', match.id);
             
-            // Extract player scores (p_hole1 to p_hole9)
-            for (let holeNum = 1; holeNum <= 9; holeNum++) {
-              const playerScore = scoreRecord[`p_hole${holeNum}`];
-              const opponentScore = scoreRecord[`o_hole${holeNum}`];
-              
-              if (playerScore && playerScore > 0) {
-                existingScores.push({
-                  hole_number: holeNum,
-                  player_id: players[0]?.id, // Main player
-                  gross_score: playerScore
-                });
-              }
-              
-              if (opponentScore && opponentScore > 0) {
-                existingScores.push({
-                  hole_number: holeNum,
-                  player_id: players[1]?.id, // Opponent
-                  gross_score: opponentScore
-                });
-              }
+          if (!directError && directScores) {
+            console.log('✅ Fallback scores loaded:', directScores.length, 'scores');
+            existingScores.push(...directScores);
+          } else {
+            console.log('❌ Both RPC and direct query failed');
+          }
+        } else if (matchScores && matchScores.length > 0) {
+          console.log('✅ RPC scores loaded, processing...');
+          console.log('🔍 Raw RPC response:', JSON.stringify(matchScores, null, 2));
+          const scoreRecord = matchScores[0]; // RPC returns array with single pivoted record
+          
+          // The actual schema uses p_hole1-9 and o_hole1-9 columns
+          // For back nine matches, hole 10 maps to p_hole1, hole 11 to p_hole2, etc.
+          for (let dbHoleNum = 1; dbHoleNum <= 9; dbHoleNum++) {
+            const playerScore = scoreRecord[`p_hole${dbHoleNum}`];
+            const opponentScore = scoreRecord[`o_hole${dbHoleNum}`];
+            
+            // Calculate actual hole number based on nine_played
+            const actualHoleNum = match.nine_played === 'back' ? (dbHoleNum + 9) : dbHoleNum;
+            
+            console.log(`🔍 DB hole ${dbHoleNum} (actual hole ${actualHoleNum}): player=${playerScore}, opponent=${opponentScore}`);
+            
+            if (playerScore && playerScore > 0) {
+              console.log(`➕ Adding player score: hole ${actualHoleNum}, player ${players[0]?.id}, score ${playerScore}`);
+              existingScores.push({
+                hole_number: actualHoleNum,
+                player_id: players[0]?.id, // Main player
+                gross_score: playerScore
+              });
             }
+            
+            if (opponentScore && opponentScore > 0) {
+              console.log(`➕ Adding opponent score: hole ${actualHoleNum}, player ${players[1]?.id}, score ${opponentScore}`);
+              existingScores.push({
+                hole_number: actualHoleNum,
+                player_id: players[1]?.id, // Opponent
+                gross_score: opponentScore
+              });
+            }
+          }
+        } else {
+          console.log('⚠️ RPC returned no data, trying direct query fallback...');
+          const { data: directScores, error: directError } = await supabase
+            .from('scores')
+            .select('hole_number, player_id, gross_score')
+            .eq('player_match_id', match.id);
+            
+          if (!directError && directScores) {
+            console.log('✅ Fallback scores loaded:', directScores.length, 'scores');
+            existingScores.push(...directScores);
           }
         }
         
-        console.log('Existing scores loaded via get_player_match_scores RPC:', existingScores);
+        console.log('📊 Final scores loaded:', existingScores.length, 'total scores');
+        console.log('🔍 Existing scores array:', JSON.stringify(existingScores, null, 2));
       } catch (error) {
-        console.log('Error loading scores via get_player_match_scores RPC:', error);
+        console.log('❌ Error loading scores:', error);
       }
       // Initialize scores array with existing data or zeros
       const initialScores = [];
@@ -324,13 +354,22 @@ const ScoringScreen = ({ match, onClose }) => {
             s.hole_number === hole.number && s.player_id === player.id
           );
           
+          const strokes = existingScore?.gross_score || 0;
+          
+          // Debug logging for score conversion
+          if (existingScore) {
+            console.log(`🏌️ Found score for hole ${hole.number}, player ${player.name}: ${strokes}`);
+          }
+          
           initialScores.push({
             holeNumber: hole.number,
             playerId: player.id,
-            strokes: existingScore?.gross_score || 0
+            strokes: strokes
           });
         });
       });
+      
+      console.log('📋 Initial scores array:', initialScores.filter(s => s.strokes > 0));
       
       setHoles(holes);
       setPlayers(players);
@@ -501,6 +540,9 @@ const ScoringScreen = ({ match, onClose }) => {
 
   const currentHole = holes[currentHoleIndex];
   const isLastHole = currentHoleIndex === holes.length - 1;
+  
+  // Check if match is completed (read-only)
+  const isMatchCompleted = match?.status === 'completed' || match?.status === 'Completed';
 
   return (
     <View style={styles.container}>
@@ -512,6 +554,7 @@ const ScoringScreen = ({ match, onClose }) => {
           scores={scores}
           onScorePress={handleScoreChange}
           match={match}
+          isReadOnly={isMatchCompleted}
           onClose={onClose}
           onSave={handleSaveAndExit}
           isSaving={isSaving}
@@ -529,12 +572,13 @@ const ScoringScreen = ({ match, onClose }) => {
           onPreviousHole={handlePreviousHole}
           onClose={onClose}
           match={match}
+          isReadOnly={isMatchCompleted}
         />
       )}
 
       {/* Bottom Actions */}
       <View style={styles.bottomActions}>
-        {isLastHole && (
+        {isLastHole && !isMatchCompleted && (
           <TouchableOpacity 
             style={styles.finishButton}
             onPress={handleFinishRound}

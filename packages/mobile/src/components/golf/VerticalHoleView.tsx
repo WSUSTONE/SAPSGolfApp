@@ -42,6 +42,7 @@ interface VerticalHoleViewProps {
   onClose?: () => void;
   match?: any;
   showQuickEntry?: boolean;
+  isReadOnly?: boolean; // Whether the scorecard is read-only (completed matches)
 }
 
 export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
@@ -55,6 +56,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   onClose,
   match,
   showQuickEntry = false,
+  isReadOnly = false,
 }) => {
   const insets = useSafeAreaInsets();
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(players?.[0]?.id || null);
@@ -65,27 +67,35 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   const getStrokeCountsPerHole = (
     playerHandicap: number,
     opponentHandicap: number,
-    strokeIndexes: number[]
+    holes: Hole[]
   ): Map<number, number> => {
     const strokeCounts = new Map<number, number>();
-    const handicapDiff = Math.abs(playerHandicap - opponentHandicap);
+    
+    // Convert 18-hole handicaps to 9-hole differential
+    const handicapDiff18 = Math.abs(playerHandicap - opponentHandicap);
+    const handicapDiff9 = Math.round(handicapDiff18 / 2); // 9-hole differential
     const playerGetsStrokes = playerHandicap > opponentHandicap;
-    if (handicapDiff === 0) return strokeCounts;
-    const sortedHoles = strokeIndexes
-      .map((si, index) => ({ holeNumber: index + 1, strokeIndex: si }))
+    
+    if (handicapDiff9 === 0) return strokeCounts;
+    
+    // Sort holes by stroke index (hardest first) using actual hole numbers
+    const sortedHoles = holes
+      .map(hole => ({ holeNumber: hole.number, strokeIndex: hole.strokeIndex }))
       .sort((a, b) => a.strokeIndex - b.strokeIndex);
-    for (let i = 0; i < Math.min(handicapDiff, 9); i++) {
+    
+    // Distribute strokes to hardest holes first (limited to 9-hole differential)
+    for (let i = 0; i < Math.min(handicapDiff9, 9); i++) {
       const hole = sortedHoles[i];
       if (playerGetsStrokes) {
         strokeCounts.set(hole.holeNumber, 1);
       }
     }
+    
     return strokeCounts;
   };
 
   const player1 = players[0];
   const player2 = players[1];
-  const strokeIndexes = holes && holes.length > 0 ? holes.map(h => h.strokeIndex) : [currentHole.strokeIndex];
   // Compute strokes: award to the higher-handicap player regardless of order
   const p1hcp = player1?.handicap || 0;
   const p2hcp = player2?.handicap || 0;
@@ -93,7 +103,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   const strokeCounts = getStrokeCountsPerHole(
     p1hcp >= p2hcp ? p1hcp : p2hcp,
     p1hcp >= p2hcp ? p2hcp : p1hcp,
-    strokeIndexes
+    holes.length > 0 ? holes : [currentHole]
   );
   
   const getScore = (playerId: string): number | null => {
@@ -154,7 +164,28 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
     { p1: 0, p2: 0 }
   );
   
+  // Add winner bonus for completed matches (same logic as HorizontalScorecardView)
+  const finalTotal = { ...runningTotal };
+  if (isReadOnly) {
+    // Check if all holes have scores to determine if match is truly complete
+    const allHolesHaveScores = holes.every(hole => {
+      const p1Score = scores.find(s => s.holeNumber === hole.number && s.playerId === (player1?.id || ''));
+      const p2Score = scores.find(s => s.holeNumber === hole.number && s.playerId === (player2?.id || ''));
+      return p1Score && p1Score.strokes > 0 && p2Score && p2Score.strokes > 0;
+    });
+    
+    if (allHolesHaveScores && runningTotal.p1 !== runningTotal.p2) {
+      // Add 3 bonus points to the overall winner
+      if (runningTotal.p1 > runningTotal.p2) {
+        finalTotal.p1 += 3;
+      } else {
+        finalTotal.p2 += 3;
+      }
+    }
+  }
+  
   const handleScorePress = (playerId: string) => {
+    if (isReadOnly) return; // Don't allow score input for completed matches
     setSelectedPlayerId(playerId);
     setPendingPlayerId(playerId);
     setScorePadVisible(true);
@@ -175,7 +206,9 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
       <View style={[styles.exitHeader, { paddingTop: insets.top + 12 }]}>
         <View style={styles.exitButtonPlaceholder} />
         
-        <Text style={styles.exitTitle}>Hole-by-Hole Scoring</Text>
+        <Text style={styles.exitTitle}>
+          {isReadOnly ? 'Match Completed' : 'Hole-by-Hole Scoring'}
+        </Text>
         
         <TouchableOpacity onPress={onClose} style={styles.exitButton}>
           <Text style={styles.exitButtonText}>Close</Text>
@@ -230,7 +263,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         
         <View style={styles.navPointsContainer}>
           <Text style={styles.navPointsText}>
-            {formatPoints(runningTotal.p1)}{' - '}{formatPoints(runningTotal.p2)}
+            {formatPoints(finalTotal.p1)}{' - '}{formatPoints(finalTotal.p2)}
           </Text>
         </View>
         
@@ -260,9 +293,11 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
               key={player.id}
               style={[
                 styles.playerCard,
-                selectedPlayerId === player.id && { borderWidth: 2, borderColor: Colors.primary }
+                selectedPlayerId === player.id && { borderWidth: 2, borderColor: Colors.primary },
+                isReadOnly && styles.readOnlyCard
               ]}
-              onPress={() => handleScorePress(player.id)}
+              onPress={isReadOnly ? undefined : () => handleScorePress(player.id)}
+              disabled={isReadOnly}
             >
               <View style={styles.playerInfo}>
                 <Text style={styles.playerName}>{player.name}</Text>
@@ -297,7 +332,26 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         })}
       </View>
 
-
+      {/* Result Section for Completed Matches */}
+      {isReadOnly && (
+        <View style={styles.resultSection}>
+          <Text style={styles.resultText}>
+            {(() => {
+              // Use the same finalTotal calculation (includes winner bonus)
+              const player1Points = finalTotal.p1;
+              const player2Points = finalTotal.p2;
+              
+              if (player1Points === player2Points) {
+                return `Match Tied (${formatPoints(player1Points)}-${formatPoints(player2Points)})`;
+              } else if (player1Points > player2Points) {
+                return `${player1?.name || 'Player 1'} wins (${formatPoints(player1Points)}-${formatPoints(player2Points)})`;
+              } else {
+                return `${player2?.name || 'Player 2'} wins (${formatPoints(player2Points)}-${formatPoints(player1Points)})`;
+              }
+            })()}
+          </Text>
+        </View>
+      )}
 
       {/* Quick Score Buttons (optional) */}
       {showQuickEntry && (
@@ -595,5 +649,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     opacity: 0,
+  },
+  // Read-only styles for completed matches
+  readOnlyCard: {
+    opacity: 0.6,
+    backgroundColor: '#f5f5f5',
+  },
+  // Result section styles
+  resultSection: {
+    backgroundColor: '#f0f9ff',
+    borderWidth: 1,
+    borderColor: '#e0e7ff',
+    borderRadius: 8,
+    padding: Spacing.md,
+    margin: Spacing.md,
+    alignItems: 'center',
+  },
+  resultText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1e40af',
+    textAlign: 'center',
   },
 });
