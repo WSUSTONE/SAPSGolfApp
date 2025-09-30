@@ -15,21 +15,24 @@ import { CommonStyles } from '../../styles/CommonStyles';
 const getStrokeCountsPerHole = (
   playerHandicap: number,
   opponentHandicap: number,
-  strokeIndexes: number[]
+  holes: Hole[]
 ): Map<number, number> => {
   const strokeCounts = new Map<number, number>();
-  const handicapDiff = Math.abs(playerHandicap - opponentHandicap);
+  
+  // Convert 18-hole handicaps to 9-hole differential
+  const handicapDiff18 = Math.abs(playerHandicap - opponentHandicap);
+  const handicapDiff9 = Math.round(handicapDiff18 / 2); // 9-hole differential
   const playerGetsStrokes = playerHandicap > opponentHandicap;
   
-  if (handicapDiff === 0) return strokeCounts;
+  if (handicapDiff9 === 0) return strokeCounts;
   
-  // Sort holes by stroke index (hardest first)
-  const sortedHoles = strokeIndexes
-    .map((si, index) => ({ holeNumber: index + 1, strokeIndex: si }))
+  // Sort holes by stroke index (hardest first) using actual hole numbers
+  const sortedHoles = holes
+    .map(hole => ({ holeNumber: hole.number, strokeIndex: hole.strokeIndex }))
     .sort((a, b) => a.strokeIndex - b.strokeIndex);
   
-  // Distribute strokes to hardest holes first
-  for (let i = 0; i < Math.min(handicapDiff, 9); i++) {
+  // Distribute strokes to hardest holes first (limited to 9-hole differential)
+  for (let i = 0; i < Math.min(handicapDiff9, 9); i++) {
     const hole = sortedHoles[i];
     if (playerGetsStrokes) {
       strokeCounts.set(hole.holeNumber, 1);
@@ -124,6 +127,7 @@ interface HorizontalScorecardViewProps {
   scores: Score[];
   onScorePress?: (holeNumber: number, playerId: string, strokes: number) => void;
   match?: any; // Match info for title
+  isReadOnly?: boolean; // Whether the scorecard is read-only (completed matches)
   onClose?: () => void; // Close button handler
   onSave?: () => void; // Save button handler
   isSaving?: boolean; // Save button state
@@ -137,6 +141,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   scores,
   onScorePress,
   match,
+  isReadOnly = false,
   onClose,
   onSave,
   isSaving,
@@ -179,18 +184,31 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   };
 
   // Calculate stroke allocation for handicap differential
-  const strokeIndexes = holes.map(hole => hole.strokeIndex);
   const player1 = players[0];
   const player2 = players[1];
   const p1hcp = player1?.handicap || 0;
   const p2hcp = player2?.handicap || 0;
   const higherId = p1hcp > p2hcp ? (player1?.id || '') : (p2hcp > p1hcp ? (player2?.id || '') : '');
+  
+  // Debug handicap calculations
+  const handicapDiff18 = Math.abs(p1hcp - p2hcp);
+  const handicapDiff9 = Math.round(handicapDiff18 / 2);
+  console.log('🏌️ Handicap Debug:', {
+    player1: { name: player1?.name, handicap: p1hcp },
+    player2: { name: player2?.name, handicap: p2hcp },
+    higherId,
+    handicapDiff18,
+    handicapDiff9: `${handicapDiff9} strokes for 9 holes`
+  });
+  
   const strokeCounts = getStrokeCountsPerHole(
     // Always pass higher handicap first so map contains the awarded strokes
     p1hcp >= p2hcp ? p1hcp : p2hcp,
     p1hcp >= p2hcp ? p2hcp : p1hcp,
-    strokeIndexes
+    holes
   );
+  
+  console.log('🎯 Stroke allocations:', Array.from(strokeCounts.entries()));
 
   const calculateTotal = (playerId: string, type: 'gross' | 'net') => {
     let total = 0;
@@ -359,8 +377,13 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                     return (
                       <TouchableOpacity
                         key={hole.number}
-                        style={[styles.scoreCell, { width: holeColumnWidth }]}
-                        onPress={() => openPad(hole.number, player.id)}
+                        style={[
+                          styles.scoreCell, 
+                          { width: holeColumnWidth },
+                          isReadOnly && styles.readOnlyCell
+                        ]}
+                        onPress={isReadOnly ? undefined : () => openPad(hole.number, player.id)}
+                        disabled={isReadOnly}
                       >
                         {score ? (
                           <Text style={[styles.scoreText, { color: getScoreColor(score, hole.par) }]}>{net !== null && net < score ? `${score}/${net}` : `${score}`}</Text>
@@ -421,6 +444,48 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
             </View>
           </React.Fragment>
         ))}
+
+        {/* Result Row */}
+        <View style={styles.stickyRow}>
+          <View style={styles.playerColumn}>
+            <Text style={styles.resultLabel}>Result</Text>
+          </View>
+          <ScrollView horizontal style={styles.holesScroll} showsHorizontalScrollIndicator={false}>
+            <View style={styles.holesRow}>
+              <View style={[styles.resultCell, { width: holeColumnWidth * holes.length }]}>
+                <Text style={styles.resultText}>
+                  {(() => {
+                    const player1Points = sapsPoints.player1Points;
+                    const player2Points = sapsPoints.player2Points;
+                    
+                    // Check if match has scores (not all zeros)
+                    const hasScores = holes.some(hole => 
+                      getScore(hole.number, player1?.id || '') > 0 || 
+                      getScore(hole.number, player2?.id || '') > 0
+                    );
+                    
+                    if (!hasScores) {
+                      return 'Match in progress';
+                    }
+                    
+                    if (player1Points === player2Points) {
+                      return `Match Tied (${player1Points} - ${player2Points})`;
+                    } else if (player1Points > player2Points) {
+                      const pointDiff = player1Points - player2Points;
+                      return `${player1?.name || 'Player 1'} wins ${player1Points} - ${player2Points} (by ${pointDiff} ${pointDiff === 1 ? 'point' : 'points'})`;
+                    } else {
+                      const pointDiff = player2Points - player1Points;
+                      return `${player2?.name || 'Player 2'} wins ${player2Points} - ${player1Points} (by ${pointDiff} ${pointDiff === 1 ? 'point' : 'points'})`;
+                    }
+                  })()}
+                </Text>
+              </View>
+            </View>
+          </ScrollView>
+          <View style={styles.totalColumn}>
+            <Text style={styles.resultTotalText}>-</Text>
+          </View>
+        </View>
       </View>
 
       {/* ScorePad Modal */}
@@ -737,5 +802,38 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     backgroundColor: Colors.primary,
+  },
+  // Result row styles
+  resultLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1a1a1a',
+    textAlign: 'center',
+  },
+  resultCell: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f0f9ff',
+    borderWidth: 1,
+    borderColor: '#e0e7ff',
+  },
+  resultText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1e40af',
+    textAlign: 'center',
+  },
+  resultTotalText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#666666',
+    textAlign: 'center',
+  },
+  // Read-only styles for completed matches
+  readOnlyCell: {
+    opacity: 0.7,
+    backgroundColor: '#f5f5f5',
   },
 });
