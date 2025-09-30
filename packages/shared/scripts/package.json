@@ -1,0 +1,20 @@
+{
+  "name": "@sapsgolf/import-scripts",
+  "version": "1.0.0",
+  "description": "Historical data import scripts for SAPS Golf App",
+  "main": "import-historical-data.js",
+  "scripts": {
+    "import": "node import-historical-data.js",
+    "test": "echo \"No tests specified\" && exit 0"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.53.0",
+    "csv-parser": "^3.0.0"
+  },
+  "devDependencies": {
+    "dotenv": "^16.4.5"
+  },
+  "keywords": ["golf", "historical", "import", "csv"],
+  "author": "SAPS Golf App",
+  "license": "MIT"
+}

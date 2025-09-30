@@ -7,6 +7,7 @@ import {
   Alert,
   ActivityIndicator,
   RefreshControl,
+  Modal,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
@@ -20,6 +21,12 @@ export default function TeamsBrowserScreen({ navigation, route }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  
+  // Season selector state
+  const [seasons, setSeasons] = useState([]);
+  const [selectedSeasonId, setSelectedSeasonId] = useState('');
+  const [currentSeason, setCurrentSeason] = useState(null);
+  const [showSeasonModal, setShowSeasonModal] = useState(false);
 
   // Get current team info to highlight it - use the team being viewed, not always the player's team
   const currentTeamId = route?.params?.currentTeamId || playerData?.teamInfo?.team_id;
@@ -34,8 +41,32 @@ export default function TeamsBrowserScreen({ navigation, route }) {
   console.log('  Final currentTeamId being used:', currentTeamId);
   console.log('  Final currentTeamName being used:', currentTeamName);
 
-  // Load all teams in the season
-  const loadAllTeams = async (refresh = false) => {
+  // Load seasons for the selector
+  const loadSeasons = async () => {
+    try {
+      const { serviceFactory } = await import('../config/supabase');
+      const historicalDataService = serviceFactory.getHistoricalDataService();
+      const leaderboardService = serviceFactory.getLeaderboardService();
+      
+      // Load all seasons
+      const allSeasons = await historicalDataService.getSeasons();
+      setSeasons(allSeasons);
+      
+      // Get current season
+      const activeSeason = await leaderboardService.getCurrentSeason();
+      setCurrentSeason(activeSeason);
+      
+      // Set default selected season to current season
+      if (activeSeason && !selectedSeasonId) {
+        setSelectedSeasonId(activeSeason.id);
+      }
+    } catch (error) {
+      console.error('Error loading seasons:', error);
+    }
+  };
+
+  // Load all teams in the selected season
+  const loadAllTeams = async (refresh = false, seasonId = null) => {
     try {
       if (refresh) {
         setIsRefreshing(true);
@@ -44,29 +75,14 @@ export default function TeamsBrowserScreen({ navigation, route }) {
       }
       setError(null);
 
-      if (!currentTeamId) {
-        throw new Error('No current team information available');
+      // Use the selected season or current season
+      const targetSeasonId = seasonId || selectedSeasonId || currentSeason?.id;
+      
+      if (!targetSeasonId) {
+        throw new Error('No season selected');
       }
 
-      console.log('🔍 Loading all teams for current team context:', currentTeamId, '(' + currentTeamName + ')');
-
-      // First, get the current team's season_id
-      const { data: currentTeam, error: currentTeamError } = await supabase
-        .from('teams')
-        .select('season_id')
-        .eq('id', currentTeamId)
-        .single();
-
-      if (currentTeamError) {
-        throw new Error(`Failed to get current team info: ${currentTeamError.message}`);
-      }
-
-      if (!currentTeam?.season_id) {
-        throw new Error('No season information found for current team');
-      }
-
-      const seasonId = currentTeam.season_id;
-      console.log('Found season ID:', seasonId);
+      console.log('🔍 Loading all teams for season:', targetSeasonId);
 
       // Now query all teams in the same season with player count
       const { data: teams, error: teamsError } = await supabase
@@ -82,7 +98,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
             )
           )
         `)
-        .eq('season_id', seasonId)
+        .eq('season_id', targetSeasonId)
         .order('name');
 
       if (teamsError) {
@@ -134,13 +150,29 @@ export default function TeamsBrowserScreen({ navigation, route }) {
 
   // Load data on component mount
   useEffect(() => {
-    loadAllTeams();
-  }, [currentTeamId]);
+    loadSeasons();
+  }, []);
+
+  // Load teams when season changes
+  useEffect(() => {
+    if (selectedSeasonId) {
+      loadAllTeams(false, selectedSeasonId);
+    }
+  }, [selectedSeasonId]);
 
   // Handle refresh
   const handleRefresh = () => {
-    loadAllTeams(true);
+    loadAllTeams(true, selectedSeasonId);
   };
+
+  // Handle season change
+  const handleSeasonChange = (seasonId) => {
+    setSelectedSeasonId(seasonId);
+    setShowSeasonModal(false);
+  };
+
+  // Get selected season name for display
+  const selectedSeasonName = seasons.find(s => s.id === selectedSeasonId)?.name || 'Select Season';
 
   // Navigate to selected team
   const handleTeamSelect = (team) => {
@@ -286,10 +318,27 @@ export default function TeamsBrowserScreen({ navigation, route }) {
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />
         }
       >
+        {/* Season Selector */}
+        {seasons.length > 0 && (
+          <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}>
+            <Text style={CommonStyles.filterLabel}>Season:</Text>
+            <TouchableOpacity
+              style={styles.seasonSelector}
+              onPress={() => setShowSeasonModal(true)}
+            >
+              <Text style={styles.seasonSelectorText}>
+                {selectedSeasonName}
+                {seasons.find(s => s.id === selectedSeasonId)?.is_active ? ' (Current)' : ''}
+              </Text>
+              <Text style={styles.seasonSelectorArrow}>▼</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Teams Count */}
         <View style={CommonStyles.section}>
           <Text style={CommonStyles.subtitle}>
-            {allTeams.length} teams in this season
+            {allTeams.length} teams in {selectedSeasonName}
           </Text>
         </View>
 
@@ -309,6 +358,123 @@ export default function TeamsBrowserScreen({ navigation, route }) {
           </View>
         )}
       </ScrollView>
+
+      {/* Season Selection Modal */}
+      <Modal
+        visible={showSeasonModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowSeasonModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Select Season</Text>
+            <ScrollView style={styles.modalScrollView}>
+              {seasons.map((season) => (
+                <TouchableOpacity
+                  key={season.id}
+                  style={[
+                    styles.seasonOption,
+                    selectedSeasonId === season.id && styles.selectedSeasonOption
+                  ]}
+                  onPress={() => handleSeasonChange(season.id)}
+                >
+                  <Text style={[
+                    styles.seasonOptionText,
+                    selectedSeasonId === season.id && styles.selectedSeasonOptionText
+                  ]}>
+                    {season.name}
+                    {season.is_active ? ' (Current)' : ''}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <TouchableOpacity
+              style={styles.modalCloseButton}
+              onPress={() => setShowSeasonModal(false)}
+            >
+              <Text style={styles.modalCloseButtonText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
+
+const styles = {
+  seasonSelector: {
+    backgroundColor: Colors.surface,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  seasonSelectorText: {
+    fontSize: Typography.body,
+    color: Colors.text,
+    flex: 1,
+  },
+  seasonSelectorArrow: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginLeft: Spacing.xs,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    padding: Spacing.lg,
+    width: '80%',
+    maxHeight: '70%',
+  },
+  modalTitle: {
+    fontSize: Typography.lg,
+    fontWeight: 'bold',
+    color: Colors.text,
+    textAlign: 'center',
+    marginBottom: Spacing.md,
+  },
+  modalScrollView: {
+    maxHeight: 300,
+  },
+  seasonOption: {
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: 8,
+    marginBottom: Spacing.xs,
+  },
+  selectedSeasonOption: {
+    backgroundColor: Colors.primary,
+  },
+  seasonOptionText: {
+    fontSize: Typography.body,
+    color: Colors.text,
+    textAlign: 'center',
+  },
+  selectedSeasonOptionText: {
+    color: Colors.white,
+    fontWeight: 'bold',
+  },
+  modalCloseButton: {
+    backgroundColor: Colors.secondary,
+    borderRadius: 8,
+    paddingVertical: Spacing.md,
+    marginTop: Spacing.md,
+  },
+  modalCloseButtonText: {
+    color: Colors.white,
+    fontSize: Typography.body,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
+};

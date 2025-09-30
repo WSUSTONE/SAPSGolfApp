@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { PlayerLink } from '../components/PlayerLink';
-import { LeaderboardService } from '@saps-golf/shared';
+import { LeaderboardService, HistoricalDataService } from '@saps-golf/shared';
 import { Season, PlayerLeaderboardEntry, TeamLeaderboardEntry } from '@saps-golf/shared';
 import {
   Box,
@@ -25,10 +25,12 @@ import {
   TableSortLabel,
   IconButton,
   Tooltip,
+  Button,
 } from '@mui/material';
 import PersonIcon from '@mui/icons-material/Person';
 import GroupIcon from '@mui/icons-material/Group';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import HistoryIcon from '@mui/icons-material/History';
 
 // --- Helper Components ---
 interface TabPanelProps {
@@ -56,6 +58,7 @@ const Leaderboard: React.FC = () => {
   const navigate = useNavigate();
   const supabase = useSupabase();
   const leaderboardService = useMemo(() => new LeaderboardService(supabase), [supabase]);
+  const historicalDataService = useMemo(() => new HistoricalDataService(supabase), [supabase]);
 
   // --- State Management ---
   const [tabValue, setTabValue] = useState(0);
@@ -67,6 +70,8 @@ const Leaderboard: React.FC = () => {
   const [teamLeaderboard, setTeamLeaderboard] = useState<TeamLeaderboardEntry[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
   const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
+  const [allSeasons, setAllSeasons] = useState<Season[]>([]);
+  const [selectedSeasonId, setSelectedSeasonId] = useState<string>('');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTeam, setSelectedTeam] = useState<string>('');
@@ -80,16 +85,47 @@ const Leaderboard: React.FC = () => {
   const loadData = async (seasonId?: string) => {
     try {
       setLoading(true);
-      const [players, teamsData, allTeams, activeSeason] = await Promise.all([
-        leaderboardService.getPlayerLeaderboard(seasonId),
-        leaderboardService.getTeamLeaderboard(seasonId),
-        leaderboardService.getAllTeams(),
-        leaderboardService.getCurrentSeason(),
-      ]);
+      
+      // Load all seasons for the selector
+      const seasons = await historicalDataService.getSeasons();
+      setAllSeasons(seasons);
+      
+      // Determine which season to load
+      const activeSeason = await leaderboardService.getCurrentSeason();
+      setCurrentSeason(activeSeason);
+      
+      const targetSeasonId = seasonId || selectedSeasonId || activeSeason?.id;
+      
+      // Check if this is a historical season (not the current active season)
+      const isHistoricalSeason = targetSeasonId && targetSeasonId !== activeSeason?.id;
+      
+      let players: PlayerLeaderboardEntry[] = [];
+      let teamsData: TeamLeaderboardEntry[] = [];
+      
+      if (isHistoricalSeason) {
+        // Load historical data from season recap tables
+        [players, teamsData] = await Promise.all([
+          historicalDataService.getHistoricalPlayerLeaderboard(targetSeasonId!),
+          historicalDataService.getHistoricalTeamLeaderboard(targetSeasonId!)
+        ]);
+      } else {
+        // Load current season data from live tables
+        [players, teamsData] = await Promise.all([
+          leaderboardService.getPlayerLeaderboard(targetSeasonId),
+          leaderboardService.getTeamLeaderboard(targetSeasonId)
+        ]);
+      }
+      
+      const allTeams = await leaderboardService.getAllTeams();
+      
       setPlayerLeaderboard(players);
       setTeamLeaderboard(teamsData);
       setTeams(allTeams);
-      setCurrentSeason(activeSeason);
+      
+      // Update selected season if not already set
+      if (targetSeasonId && !selectedSeasonId) {
+        setSelectedSeasonId(targetSeasonId);
+      }
     } catch (err: any) {
       setError(err.message || 'Failed to load leaderboard data');
     } finally {
@@ -104,8 +140,13 @@ const Leaderboard: React.FC = () => {
   const handleRefreshLeaderboard = async () => {
     setRefreshing(true);
     await leaderboardService.refreshLeaderboardStats();
-    await loadData(currentSeason?.id);
+    await loadData(selectedSeasonId || currentSeason?.id);
     setRefreshing(false);
+  };
+
+  const handleSeasonChange = async (seasonId: string) => {
+    setSelectedSeasonId(seasonId);
+    await loadData(seasonId);
   };
 
   // --- Memoized Sorting and Filtering ---
@@ -179,6 +220,20 @@ const Leaderboard: React.FC = () => {
 
   return (
     <Box sx={{ width: '100%' }}>
+      {/* Header */}
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+        <Typography variant="h4" component="h1">
+          Leaderboard
+        </Typography>
+        <Button
+          variant="outlined"
+          startIcon={<HistoryIcon />}
+          onClick={() => navigate('/historical-stats')}
+        >
+          View Historical Stats
+        </Button>
+      </Box>
+
       <Paper sx={{ borderRadius: 2, overflow: 'hidden' }}>
         <Tabs value={tabValue} onChange={(_, v) => setTabValue(v)} variant="fullWidth">
           <Tab icon={<PersonIcon />} label="Players" />
@@ -188,6 +243,16 @@ const Leaderboard: React.FC = () => {
 
       <TabPanel value={tabValue} index={0}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: 2 }}>
+          <FormControl variant="outlined" sx={{ minWidth: 150, flexGrow: 1 }}>
+            <InputLabel>Season</InputLabel>
+            <Select value={selectedSeasonId} onChange={e => handleSeasonChange(e.target.value)} label="Season">
+              {allSeasons.map(season => (
+                <MenuItem key={season.id} value={season.id}>
+                  {season.name} {season.is_active && '(Current)'}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
           <TextField label="Search Players" variant="outlined" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} sx={{ flexGrow: 1, minWidth: '200px' }} />
           <FormControl variant="outlined" sx={{ minWidth: 200, flexGrow: 1 }}>
             <InputLabel>Team</InputLabel>

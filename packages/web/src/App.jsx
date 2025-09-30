@@ -16,6 +16,7 @@ const MatchScorecard = React.lazy(() => import('./components/match/MatchScorecar
 const Teams = React.lazy(() => import('./pages/Teams'));
 const Schedule = React.lazy(() => import('./pages/Schedule'));
 const Leaderboard = React.lazy(() => import('./pages/Leaderboard'));
+const HistoricalStats = React.lazy(() => import('./pages/HistoricalStats'));
 const Settings = React.lazy(() => import('./pages/Settings'));
 const PlayerSetup = React.lazy(() => import('./pages/PlayerSetup'));
 const Admin = React.lazy(() => import('./pages/Admin'));
@@ -126,6 +127,8 @@ function App() {
           <Route path="/teams/:id" element={<Teams />} />
           <Route path="/schedule" element={<Schedule />} />
           <Route path="/leaderboard" element={<Leaderboard />} />
+          <Route path="/historical-stats" element={<HistoricalStats />} />
+          <Route path="/historical-stats/:seasonId" element={<HistoricalStats />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/tournaments" element={<Tournaments />} />
           <Route path="/tournaments/:id" element={<TournamentDetails />} />

@@ -253,6 +253,93 @@ export const leaderboardService = {
       return [];
     }
   },
+
+  async getCurrentSeason() {
+    try {
+      const { data, error } = await supabase
+        .from('seasons')
+        .select('*')
+        .eq('is_active', true)
+        .single();
+
+      if (error) {
+        console.error('Error fetching current season:', error);
+        return null;
+      }
+
+      return data;
+    } catch (error) {
+      console.error('Current season service error:', error);
+      return null;
+    }
+  },
+};
+
+// Mobile-only historical data service using direct queries
+export const historicalDataService = {
+  async getSeasons() {
+    try {
+      const { data, error } = await supabase
+        .from('seasons')
+        .select('*')
+        .order('start_date', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching seasons:', error);
+        return [];
+      }
+
+      return data || [];
+    } catch (error) {
+      console.error('Historical data service error:', error);
+      return [];
+    }
+  },
+
+  async getHistoricalPlayerLeaderboard(seasonId) {
+    try {
+      console.log('Fetching historical player leaderboard for season:', seasonId);
+      
+      // Get player season recaps for the specified season
+      const { data: playerRecaps, error } = await supabase
+        .from('player_season_recap')
+        .select('*')
+        .eq('season_id', seasonId)
+        .order('total_points', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching historical player data:', error);
+        return [];
+      }
+
+      if (!playerRecaps || playerRecaps.length === 0) {
+        console.log('No historical player data found for season:', seasonId);
+        return [];
+      }
+
+      // Convert to format expected by leaderboard component
+      const leaderboardData = playerRecaps.map((recap, index) => ({
+        player_id: recap.player_id,
+        player_name: recap.player_name,
+        team_id: recap.team_id,
+        team_name: recap.team_name,
+        team_position: recap.position,
+        player_handicap: recap.player_handicap || 0,
+        matches_played: recap.matches_played,
+        total_points: recap.total_points,
+        average_gross_score: recap.avg_gross,
+        average_net_score: null, // Not stored in recap
+        average_score: recap.avg_gross,
+        rank: index + 1
+      }));
+
+      console.log('Converted historical leaderboard data:', leaderboardData.length, 'players');
+      return leaderboardData;
+    } catch (error) {
+      console.error('Historical leaderboard service error:', error);
+      return [];
+    }
+  }
 };
 
 // Service factory with all required services
@@ -275,6 +362,10 @@ export const serviceFactory = {
   
   getHandicapService() {
     return handicapService;
+  },
+
+  getHistoricalDataService() {
+    return historicalDataService;
   },
 };
 

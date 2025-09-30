@@ -25,6 +25,7 @@ import {
   Settings as SettingsIcon,
   Logout as LogoutIcon,
   Event as EventIcon,
+  History as HistoryIcon,
   Brightness4 as DarkModeIcon,
   Brightness7 as LightModeIcon,
 } from '@mui/icons-material';
@@ -70,6 +71,7 @@ const Layout = () => {
     { text: 'Schedule', icon: <SportsGolfIcon />, path: '/schedule' },
     { text: 'Tournaments', icon: <EventIcon />, path: '/tournaments' },
     { text: 'Leaderboard', icon: <EmojiEventsIcon />, path: '/leaderboard' },
+    { text: 'Historical Stats', icon: <HistoryIcon />, path: '/historical-stats' },
     { text: 'Information', icon: <SettingsIcon />, path: '/settings' },
   ];
 
