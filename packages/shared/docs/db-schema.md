@@ -137,6 +137,10 @@ Stores a season-end snapshot of team results to preserve history after detailed 
 | matches_played | int | NO | 0 | Weeks with non-zero team score |
 | matches_won | int | NO | 0 | Matches won |
 | total_points | numeric(8,2) | NO | 0 | Cumulative team points |
+| first_half_points | numeric(8,2) | YES | | Points earned in first half of season |
+| second_half_points | numeric(8,2) | YES | | Points earned in second half of season |
+| first_half_matches_played | int | YES | | Matches played in first half of season |
+| second_half_matches_played | int | YES | | Matches played in second half of season |
 | points_for | numeric(8,2) | YES | | Points scored by team |
 | points_against | numeric(8,2) | YES | | Points conceded |
 | average_points | numeric(8,3) | YES | | Average points per match |
@@ -182,6 +186,10 @@ Stores a season-end snapshot of player results, rankings, and last-20 details.
 | losses | int | NO | 0 | Losses |
 | ties | int | NO | 0 | Ties |
 | total_points | numeric(8,2) | NO | 0 | Total points |
+| first_half_points | numeric(8,2) | YES | | Points earned in first half of season |
+| second_half_points | numeric(8,2) | YES | | Points earned in second half of season |
+| first_half_matches_played | int | YES | | Matches played in first half of season |
+| second_half_matches_played | int | YES | | Matches played in second half of season |
 | points_per_match | numeric(8,3) | YES | | Points per match |
 | starting_index | numeric(5,2) | YES | | Player index at season start (if tracked) |
 | ending_index | numeric(5,2) | YES | | Player index at finalization |

@@ -17,6 +17,7 @@ export * from './services/authService';
 export * from './services/courseRepository';
 export * from './services/dashboardService';
 export * from './services/leaderboardService';
+export * from './services/historicalDataService';
 export * from './services/playerRepository';
 export * from './services/playerService';
 export * from './services/schedulerService';
