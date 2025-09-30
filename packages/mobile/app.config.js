@@ -53,19 +53,8 @@ const getIosBuildNumber = () => {
 // Android versionCode must be a monotonically increasing 32-bit integer.
 // Using a combination of date and build number to prevent collisions
 const getAndroidVersionCode = () => {
-  // Format: YYMMDDHH + 2-digit increment (00-99)
-  const now = new Date();
-  const datePart = now.getFullYear().toString().slice(-2) +
-    String(now.getMonth() + 1).padStart(2, '0') +
-    String(now.getDate()).padStart(2, '0') +
-    String(now.getHours()).padStart(2, '0') + 
-    String(now.getMinutes()).padStart(2, '0');
-  
-  // Add a random 2-digit number to allow multiple builds within the same hour
-  const randomPart = String(Math.floor(Math.random() * 90) + 10);
-  
-  // Ensure it's a valid 32-bit integer
-  return parseInt(datePart + randomPart, 10) % 2147483647;
+  // Use timestamp-based approach that's simpler and more reliable
+  return Math.floor(Date.now() / 1000);
 };
 
 const getBundleId = () => {
@@ -125,12 +114,11 @@ export default {
       bundler: "metro"
     },
     plugins: [
-      "expo-font",
       "expo-dev-client"
     ],
     extra: {
-      supabaseUrl: process.env.SUPABASE_URL,
-      supabaseKey: process.env.SUPABASE_ANON_KEY,
+      supabaseUrl: process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || '',
+      supabaseKey: process.env.SUPABASE_ANON_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '',
       appVariant: process.env.APP_VARIANT || 'development',
       eas: {
         projectId: "3ef19d9a-957f-4375-9f1c-11b2a646b0e9"
