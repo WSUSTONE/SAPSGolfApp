@@ -52,10 +52,12 @@ export const AuthProvider = ({ children }) => {
       console.log('Loading player data for user ID:', userId);
       
       // Use shared dashboard service to get comprehensive player data
+      console.log('🔄 Step 1: Loading dashboard data...');
       const dashboardService = serviceFactory.getDashboardService();
       const authUser = { id: userId };
       
       const dashboardData = await dashboardService.getPlayerDashboardData(authUser);
+      console.log('✅ Step 1 complete: Dashboard data loaded');
       
       if (dashboardData.player) {
         // Get additional data for enhanced dashboard
@@ -63,9 +65,9 @@ export const AuthProvider = ({ children }) => {
         const leaderboardService = serviceFactory.getLeaderboardService();
         
         // Load player matches
+        console.log('🔄 Step 2: Loading player matches...');
         const playerMatches = await matchesService.getPlayerMatchesByPlayerId(userId);
-        console.log('All player matches loaded:', playerMatches.length, 'matches');
-        console.log('Player matches data:', playerMatches);
+        console.log('✅ Step 2 complete: All player matches loaded:', playerMatches.length, 'matches');
         
         const upcomingMatches = playerMatches.filter(match => match.status === 'scheduled' || match.status === 'active' || match.status === 'in_progress');
         const completedMatches = playerMatches.filter(match => match.status === 'completed');
@@ -85,12 +87,13 @@ export const AuthProvider = ({ children }) => {
         }
         
         // Load leaderboard data from player_statistics using proper RPC functions
+        console.log('🔄 Step 3: Loading leaderboard data...');
         let playerLeaderboardEntry = null;
         let teamInfo = null;
         try {
           const playerLeaderboard = await leaderboardService.getPlayerLeaderboard();
           playerLeaderboardEntry = playerLeaderboard.find(entry => entry.player_id === userId);
-          console.log('Player leaderboard data loaded:', playerLeaderboardEntry ? 'Found entry' : 'No entry found');
+          console.log('✅ Step 3 complete: Player leaderboard data loaded:', playerLeaderboardEntry ? 'Found entry' : 'No entry found');
           
           // Extract team information from leaderboard data
           if (playerLeaderboardEntry) {
