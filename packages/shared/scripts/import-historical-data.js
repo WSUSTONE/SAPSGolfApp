@@ -83,8 +83,46 @@ async function parseCSVFile(filePath) {
         }
         
         // Check if this is a team total row (multiple empty columns, then totals)
-        if (!rowData[0] && !rowData[1] && !rowData[2] && !rowData[3] && !rowData[4] && rowData[6]) {
+        // More flexible detection: empty first few columns and some numeric data
+        const isTeamTotalRow = !rowData[0] && !rowData[1] && !rowData[2] && 
+                              (!rowData[3] || rowData[3] === '') && 
+                              (!rowData[4] || rowData[4] === '') && 
+                              (rowData[6] || rowData[7] || rowData[8]);
+        
+        if (isTeamTotalRow) {
           if (currentTeam) {
+            // Extract weekly team totals from the team summary row
+            console.log(`🔍 Team ${currentTeam.teamName} totals row - extracting weekly totals:`);
+            
+            // Second half: matches 9-15 (weeks 9-15) - columns with 'P' headers
+            // Based on CSV structure: columns 9,11,13,15,17,19,21 should have weekly team totals
+            const secondHalfWeeklyTotals = [];
+            for (let i = 9; i <= 21; i += 2) { // Points columns for matches 9-15
+              const weeklyTotal = safeParseFloat(rowData[i]);
+              if (weeklyTotal > 0) {
+                secondHalfWeeklyTotals.push(weeklyTotal);
+                console.log(`    Match ${9 + (i-9)/2}: ${weeklyTotal} points (column ${i})`);
+              }
+            }
+            
+            // First half: matches 2-8 (weeks 2-8) - columns 30,32,34,36,38,40,42
+            const firstHalfWeeklyTotals = [];
+            for (let i = 30; i <= 42; i += 2) { // Points columns for matches 2-8  
+              const weeklyTotal = safeParseFloat(rowData[i]);
+              if (weeklyTotal > 0) {
+                firstHalfWeeklyTotals.push(weeklyTotal);
+                console.log(`    Match ${2 + (i-30)/2}: ${weeklyTotal} points (column ${i})`);
+              }
+            }
+            
+            // Calculate totals
+            currentTeam.secondHalfTeamTotal = secondHalfWeeklyTotals.reduce((sum, val) => sum + val, 0);
+            currentTeam.firstHalfTeamTotal = firstHalfWeeklyTotals.reduce((sum, val) => sum + val, 0);
+            
+            console.log(`    Second Half Total (matches 9-15): ${currentTeam.secondHalfTeamTotal}`);
+            console.log(`    First Half Total (matches 2-8): ${currentTeam.firstHalfTeamTotal}`);
+            
+            // Keep the old totalPoints for backward compatibility
             currentTeam.totalPoints = safeParseFloat(rowData[6]);
           }
           return;
@@ -136,9 +174,10 @@ function parsePlayerRow(rowData) {
       name: rowData[2]?.trim(),
       teeColor: rowData[3]?.trim(),
       handicap: safeParseFloat(rowData[4]),
-      // Extract half points from specific columns based on CSV structure
-      secondHalfPoints: safeParseFloat(rowData[6]), // Column 6: 2nd half points  
       matchesWon: safeParseFloat(rowData[7]), // Column 7: Matches won
+      // Will be calculated from weekly points in the parsing logic below
+      firstHalfPoints: 0, // Calculated later from weekly points
+      secondHalfPoints: 0, // Calculated later from weekly points
       // Total points should be near the end - let's find it
       totalPoints: safeParseFloat(rowData[rowData.length - 2]), // Second to last column
       // Initialize arrays for different periods
@@ -151,30 +190,45 @@ function parsePlayerRow(rowData) {
     };
     
     // Parse weekly data - CSV has alternating S (score) and P (points) columns
-    // Based on CSV structure: weeks 2-8 (1st half), weeks 9-15 (2nd half), weeks 16-18 (playoffs)
+    // CORRECTED: 2nd half matches are weeks 9-15 (come first), 1st half are weeks 2-8 (come later)
     
     let scoreSum = 0;
     let scoreCount = 0;
     let totalAbsences = 0;
     
-    // First half: columns 8-21 (weeks 2-8, S/P pairs)
-    for (let i = 8; i <= 21; i += 2) {
-      const score = rowData[i];
-      if (score === 'F') {
-        player.firstHalfAbsences++;
-        totalAbsences++;
-      } else if (score && score.trim()) {
-        const scoreValue = safeParseFloat(score);
-        if (scoreValue > 0) {
-          player.firstHalfScores.push(scoreValue);
-          scoreSum += scoreValue;
-          scoreCount++;
+    // Initialize weekly points arrays for proper calculation
+    player.secondHalfWeeklyPoints = []; // Weeks 9-15
+    player.firstHalfWeeklyPoints = [];  // Weeks 2-8
+    
+    // Second half: weeks 9-15 (columns 8-21, P columns are 9,11,13,15,17,19,21)
+    for (let i = 9; i <= 21; i += 2) { // Points columns only
+      const points = rowData[i];
+      if (points && points !== 'F' && points.trim()) {
+        const pointsValue = safeParseFloat(points);
+        if (pointsValue >= 0) { // Include 0 points
+          player.secondHalfWeeklyPoints.push(pointsValue);
         }
       }
     }
     
-    // Second half: columns 29-41 (weeks 2-8, S/P pairs) - there are empty columns 26-28
-    for (let i = 29; i <= 41; i += 2) {
+    // First half: weeks 2-8 (columns 29-41, P columns are 30,32,34,36,38,40,42)  
+    for (let i = 30; i <= 42; i += 2) { // Points columns only
+      const points = rowData[i];
+      if (points && points !== 'F' && points.trim()) {
+        const pointsValue = safeParseFloat(points);
+        if (pointsValue >= 0) { // Include 0 points
+          player.firstHalfWeeklyPoints.push(pointsValue);
+        }
+      }
+    }
+    
+    // Calculate half totals from weekly points
+    player.secondHalfPoints = player.secondHalfWeeklyPoints.reduce((sum, p) => sum + p, 0);
+    player.firstHalfPoints = player.firstHalfWeeklyPoints.reduce((sum, p) => sum + p, 0);
+    
+    // Parse scores for averages (keeping existing logic for scores)
+    // Second half scores: columns 8-21 (weeks 9-15, S columns are 8,10,12,14,16,18,20)
+    for (let i = 8; i <= 20; i += 2) {
       const score = rowData[i];
       if (score === 'F') {
         player.secondHalfAbsences++;
@@ -183,6 +237,22 @@ function parsePlayerRow(rowData) {
         const scoreValue = safeParseFloat(score);
         if (scoreValue > 0) {
           player.secondHalfScores.push(scoreValue);
+          scoreSum += scoreValue;
+          scoreCount++;
+        }
+      }
+    }
+    
+    // First half scores: columns 29-41 (weeks 2-8, S columns are 29,31,33,35,37,39,41)
+    for (let i = 29; i <= 41; i += 2) {
+      const score = rowData[i];
+      if (score === 'F') {
+        player.firstHalfAbsences++;
+        totalAbsences++;
+      } else if (score && score.trim()) {
+        const scoreValue = safeParseFloat(score);
+        if (scoreValue > 0) {
+          player.firstHalfScores.push(scoreValue);
           scoreSum += scoreValue;
           scoreCount++;
         }
@@ -355,34 +425,59 @@ async function createOrGetPlayer(playerData) {
  * Create or get team for season
  */
 async function createOrGetTeam(teamData, seasonId) {
-  // Check if team already exists for this season
-  const { data: existingTeam } = await supabase
-    .from('teams')
-    .select('id, name')
-    .eq('name', teamData.teamName)
-    .eq('season_id', seasonId)
-    .single();
-    
-  if (existingTeam) {
-    console.log(`✅ Team ${teamData.teamName} already exists`);
-    return existingTeam;
-  }
-  
-  // Create new team
+  // Use upsert with proper conflict resolution
+  // Try to upsert based on name and season_id
   const { data: team, error } = await supabase
     .from('teams')
-    .insert({
+    .upsert({
       name: teamData.teamName,
       season_id: seasonId
+    }, {
+      onConflict: 'name,season_id',
+      ignoreDuplicates: false
     })
     .select()
     .single();
     
   if (error) {
-    throw new Error(`Failed to create team ${teamData.teamName}: ${error.message}`);
+    // If upsert fails due to constraint issues, fall back to query + insert
+    console.warn(`⚠️ Upsert failed for team ${teamData.teamName}, trying fallback: ${error.message}`);
+    
+    // Check if team already exists for this season
+    const { data: existingTeams, error: queryError } = await supabase
+      .from('teams')
+      .select('id, name')
+      .eq('name', teamData.teamName)
+      .eq('season_id', seasonId);
+      
+    if (queryError) {
+      throw new Error(`Failed to query teams: ${queryError.message}`);
+    }
+      
+    if (existingTeams && existingTeams.length > 0) {
+      console.log(`✅ Team ${teamData.teamName} already exists (found ${existingTeams.length} matches)`);
+      return existingTeams[0]; // Return the first match
+    }
+    
+    // Create new team
+    const { data: newTeam, error: insertError } = await supabase
+      .from('teams')
+      .insert({
+        name: teamData.teamName,
+        season_id: seasonId
+      })
+      .select()
+      .single();
+      
+    if (insertError) {
+      throw new Error(`Failed to create team ${teamData.teamName}: ${insertError.message}`);
+    }
+    
+    console.log(`✅ Created team: ${teamData.teamName}`);
+    return newTeam;
   }
   
-  console.log(`✅ Created team: ${teamData.teamName}`);
+  console.log(`✅ Team ${teamData.teamName} already exists (found 1 matches)`);
   return team;
 }
 
@@ -471,22 +566,36 @@ async function importHistoricalData(teams, season) {
       });
     }
     
-    // Create team season recap
+    // FIXED: Calculate team totals using top 4 players for each half
     const totalMatchesPlayed = teamData.players.reduce((sum, p) => sum + safeParseInt(p.matchesPlayed), 0);
-    const totalFirstHalfPoints = teamData.players.reduce((sum, p) => sum + safeParseFloat(p.firstHalfPoints), 0);
-    const totalSecondHalfPoints = teamData.players.reduce((sum, p) => sum + safeParseFloat(p.secondHalfPoints), 0);
     const totalFirstHalfMatches = teamData.players.reduce((sum, p) => sum + safeParseInt(p.firstHalfMatchesPlayed), 0);
     const totalSecondHalfMatches = teamData.players.reduce((sum, p) => sum + safeParseInt(p.secondHalfMatchesPlayed), 0);
     
-    // Create or update team season recap (upsert)
+    // FIXED: Use pre-calculated team totals from CSV (already calculated with top 4 players)
+    // These totals come from the team summary row and represent the sum of weekly team scores
+    const teamFirstHalfPoints = safeParseFloat(teamData.firstHalfTeamTotal) || 0;
+    const teamSecondHalfPoints = safeParseFloat(teamData.secondHalfTeamTotal) || 0;
+    
+    const teamTotalPoints = teamFirstHalfPoints + teamSecondHalfPoints;
+    
+    console.log(`  📊 Team ${teamData.teamName} scoring (from CSV weekly team totals):`);
+    console.log(`     First Half (matches 2-8): ${teamFirstHalfPoints} (sum of weekly team scores)`);
+    console.log(`     Second Half (matches 9-15): ${teamSecondHalfPoints} (sum of weekly team scores)`);
+    console.log(`     Total: ${teamTotalPoints} (${teamFirstHalfPoints} + ${teamSecondHalfPoints})`);
+    
+    // Show all players for reference
+    const playersByTotalPoints = [...teamData.players].sort((a, b) => safeParseFloat(b.totalPoints) - safeParseFloat(a.totalPoints));
+    console.log(`     All players: ${playersByTotalPoints.map(p => `${p.name}(${p.totalPoints})`).join(', ')}`);
+    
+    // Create or update team season recap (upsert) - using CSV team totals
     const teamRecapData = {
       season_id: season.id,
       team_id: team.id,
       team_name: team.name,
       roster: roster,
-      total_points: safeParseFloat(teamData.totalPoints),
-      first_half_points: safeParseFloat(totalFirstHalfPoints),
-      second_half_points: safeParseFloat(totalSecondHalfPoints),
+      total_points: teamTotalPoints, // FIXED: Use CSV team totals (already top 4)
+      first_half_points: teamFirstHalfPoints, // FIXED: Use CSV team totals (already top 4)  
+      second_half_points: teamSecondHalfPoints, // FIXED: Use CSV team totals (already top 4)
       first_half_matches_played: teamData.players.length > 0 ? Math.floor(totalFirstHalfMatches / teamData.players.length) : 0,
       second_half_matches_played: teamData.players.length > 0 ? Math.floor(totalSecondHalfMatches / teamData.players.length) : 0,
       matches_played: teamData.players.length > 0 ? Math.floor(totalMatchesPlayed / teamData.players.length) : 0, // Average regular season matches per team

@@ -132,7 +132,7 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
           playerScoresMap[player.player_id] = {
             player_id: player.player_id,
             name: player.player.name || 'Unknown Player',
-            team_id: player.team_id,
+            team_id: player.team_id || null,
             team_name: team?.name || null,
             total_gross: 0,
             total_net: 0,
@@ -216,67 +216,108 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
           // Process team scores based on scoring type
           const scoringType = tournament.scoring_type as ExtendedScoringType;
           if (scoringType === 'combined_net' || scoringType === 'combined_gross') {
-            // For combined scores, add up all player scores for each team
+            // FIXED: For combined scores, use only TOP 4 players per team
+            
+            // First, group players by team and sort by score
+            const playersByTeam: { [teamId: string]: PlayerScore[] } = {};
             sortedPlayerScores.forEach(player => {
               if (!player.team_id) return;
-              
-              // Add player to team
-              if (!teamScoresMap[player.team_id].players.includes(player.player_id)) {
-                teamScoresMap[player.team_id].players.push(player.player_id);
+              if (!playersByTeam[player.team_id]) {
+                playersByTeam[player.team_id] = [];
               }
+              playersByTeam[player.team_id].push(player);
+            });
+            
+            // For each team, take only the top 4 players (lowest scores)
+            Object.entries(playersByTeam).forEach(([teamId, teamPlayers]) => {
+              const scoreToUse = scoringType === 'combined_net' ? 'total_net' : 'total_gross';
               
-              // Add to team total
-              const scoringType = tournament.scoring_type as ExtendedScoringType;
-              const scoreToUse = scoringType === 'combined_net' ? player.total_net : player.total_gross;
-              teamScoresMap[player.team_id].total_score += scoreToUse;
+              // Sort players by score (lowest first) and take top 4
+              const sortedTeamPlayers = teamPlayers
+                .filter(p => p[scoreToUse] !== null && p[scoreToUse] !== undefined)
+                .sort((a, b) => (a[scoreToUse] as number) - (b[scoreToUse] as number))
+                .slice(0, 4); // TAKE ONLY TOP 4 PLAYERS
               
-              // Add to round scores
-              rounds.forEach(round => {
-                const roundScore = player.round_scores[round.id];
-                if (!roundScore || roundScore.dnf) return;
-                
-                const scoringType = tournament.scoring_type as ExtendedScoringType;
-                const scoreValue = scoringType === 'combined_net' ? roundScore.net : roundScore.gross;
-                if (scoreValue === null) return;
-                
-                if (teamScoresMap[player.team_id].round_scores[round.id] === null) {
-                  teamScoresMap[player.team_id].round_scores[round.id] = scoreValue;
-                } else {
-                  teamScoresMap[player.team_id].round_scores[round.id]! += scoreValue;
+              console.log(`Team ${teamId}: Using top 4 of ${teamPlayers.length} players for scoring`);
+              
+              // Add only top 4 players to team
+              sortedTeamPlayers.forEach(player => {
+                if (!teamScoresMap[teamId].players.includes(player.player_id)) {
+                  teamScoresMap[teamId].players.push(player.player_id);
                 }
+                
+                // Add to team total (only top 4 players)
+                const scoreValue = player[scoreToUse] as number;
+                teamScoresMap[teamId].total_score += scoreValue;
+              
+                // Add to round scores (only for top 4 players)
+                rounds.forEach(round => {
+                  const roundScore = player.round_scores[round.id];
+                  if (!roundScore || roundScore.dnf) return;
+                  
+                  const scoreValue = scoringType === 'combined_net' ? roundScore.net : roundScore.gross;
+                  if (scoreValue === null) return;
+                  
+                  if (teamScoresMap[teamId].round_scores[round.id] === null) {
+                    teamScoresMap[teamId].round_scores[round.id] = scoreValue;
+                  } else {
+                    teamScoresMap[teamId].round_scores[round.id]! += scoreValue;
+                  }
+                });
               });
             });
           } else if (scoringType === 'best_ball' || scoringType === 'scramble') {
-            // For best ball or scramble, get the best score for each hole
-            // This is a simplified implementation - in reality, you'd need hole-by-hole scoring
+            // FIXED: For best ball or scramble, use only TOP 4 players per team
             
-            // For now, we'll just use the best player score for each round
+            // Group players by team
+            const playersByTeam: { [teamId: string]: PlayerScore[] } = {};
             sortedPlayerScores.forEach(player => {
               if (!player.team_id) return;
-              
-              // Add player to team
-              if (!teamScoresMap[player.team_id].players.includes(player.player_id)) {
-                teamScoresMap[player.team_id].players.push(player.player_id);
+              if (!playersByTeam[player.team_id]) {
+                playersByTeam[player.team_id] = [];
               }
+              playersByTeam[player.team_id].push(player);
+            });
+            
+            // For each team, consider only top 4 players for best ball scoring
+            Object.entries(playersByTeam).forEach(([teamId, teamPlayers]) => {
+              // Sort by total score and take top 4 players
+              const top4Players = teamPlayers
+                .filter(p => p.total_net !== null && p.total_net !== undefined)
+                .sort((a, b) => (a.total_net as number) - (b.total_net as number))
+                .slice(0, 4); // TAKE ONLY TOP 4 PLAYERS
               
-              // Check each round
-              rounds.forEach(round => {
-                const roundScore = player.round_scores[round.id];
-                if (!roundScore || roundScore.dnf) return;
-                
-                const scoringType = tournament.scoring_type as ExtendedScoringType;
-                const scoreValue = scoringType === 'best_ball' ? roundScore.net : roundScore.gross;
-                if (scoreValue === null) return;
-                
-                // If no score yet, or this score is better (lower)
-                const currentScore = teamScoresMap[player.team_id].round_scores[round.id];
-                if (currentScore === null || (scoreValue !== null && scoreValue < currentScore)) {
-                  teamScoresMap[player.team_id].round_scores[round.id] = scoreValue;
+              console.log(`Team ${teamId}: Using top 4 of ${teamPlayers.length} players for best ball scoring`);
+              
+              // Add only top 4 players to team roster
+              top4Players.forEach(player => {
+                if (!teamScoresMap[teamId].players.includes(player.player_id)) {
+                  teamScoresMap[teamId].players.push(player.player_id);
                 }
+              });
+              
+              // For each round, find the best score among top 4 players
+              rounds.forEach(round => {
+                let bestScore: number | null = null;
+                
+                top4Players.forEach(player => {
+                  const roundScore = player.round_scores[round.id];
+                  if (!roundScore || roundScore.dnf) return;
+                  
+                  const scoreValue = scoringType === 'best_ball' ? roundScore.net : roundScore.gross;
+                  if (scoreValue === null) return;
+                  
+                  // Keep the best (lowest) score
+                  if (bestScore === null || scoreValue < bestScore) {
+                    bestScore = scoreValue;
+                  }
+                });
+                
+                teamScoresMap[teamId].round_scores[round.id] = bestScore;
               });
             });
             
-            // Calculate total scores
+            // Calculate total scores from round scores
             Object.values(teamScoresMap).forEach(team => {
               team.total_score = Object.values(team.round_scores)
                 .filter(score => score !== null)
