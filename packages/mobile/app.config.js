@@ -15,17 +15,36 @@ const getAppName = () => {
   return "SAPS Golf (Dev)";
 };
 
-// Get version from environment or use git tags for automated versioning
+// Get version from environment, git tags, or auto-increment
 const getVersion = () => {
-  // Use VERSION from environment if set
+  // 1. Use VERSION from environment if set (CI/CD)
   if (process.env.VERSION) {
     console.log('Using version from environment:', process.env.VERSION);
     return process.env.VERSION;
   }
   
-  // Fallback to default version
-  console.log('No version found in environment, using default');
-  return '0.0.1';
+  // 2. Try to get version from git tags
+  try {
+    const { execSync } = require('child_process');
+    const gitTag = execSync('git describe --tags --abbrev=0', { encoding: 'utf8' }).trim();
+    if (gitTag && gitTag.match(/^\d+\.\d+\.\d+$/)) {
+      console.log('Using version from git tag:', gitTag);
+      return gitTag;
+    }
+  } catch (error) {
+    console.log('No git tags found or git not available');
+  }
+  
+  // 3. Auto-increment based on date (MAJOR.MINOR.PATCH format)
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1;
+  const day = now.getDate();
+  
+  // Use year as major, month as minor, day as patch
+  const autoVersion = `${year - 2023}.${month}.${day}`;
+  console.log('Using auto-generated version:', autoVersion);
+  return autoVersion;
 };
 
 // Generate build number from CI or git commit count
