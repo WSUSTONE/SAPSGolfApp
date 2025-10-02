@@ -13,6 +13,7 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
+import SAPSLogo from '../components/SAPSLogo';
 
 const PlayerSetup: React.FC = () => {
   const location = useLocation();
@@ -124,8 +125,11 @@ const PlayerSetup: React.FC = () => {
   return (
     <Box display="flex" justifyContent="center" alignItems="center" minHeight="100vh">
       <Paper sx={{ p: 4, maxWidth: 500, width: '100%' }} elevation={3}>
-        <Typography variant="h5" component="h1" gutterBottom>
-          Complete Your SAPS Player Profile
+        <Box sx={{ mb: 3, display: 'flex', justifyContent: 'center' }}>
+          <SAPSLogo size="medium" />
+        </Box>
+        <Typography variant="h5" component="h1" gutterBottom align="center">
+          Complete Your Player Profile
         </Typography>
         <Typography variant="body1" color="text.secondary" gutterBottom>
           Please complete your player details to continue. Your account will be reviewed by an administrator.

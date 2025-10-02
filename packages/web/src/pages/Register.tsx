@@ -10,6 +10,7 @@ import {
   Alert,
 } from '@mui/material';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import SAPSLogo from '../components/SAPSLogo';
 
 const Register = () => {
   const [email, setEmail] = useState('');
@@ -58,9 +59,9 @@ const Register = () => {
         }}
       >
         <Paper elevation={3} sx={{ p: 4, width: '100%' }}>
-          <Typography component="h1" variant="h5" align="center" gutterBottom>
-            SAPS Golf App
-          </Typography>
+          <Box sx={{ mb: 3, display: 'flex', justifyContent: 'center' }}>
+            <SAPSLogo size="medium" />
+          </Box>
           <Typography component="h2" variant="h6" align="center" sx={{ mb: 3 }}>
             Create Account
           </Typography>
