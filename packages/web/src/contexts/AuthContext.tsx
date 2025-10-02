@@ -4,6 +4,7 @@ import { Player, AuthResult } from '@saps-golf/shared';
 import { useServiceFactory } from '../contexts/ServiceContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { ServiceFactory } from '@saps-golf/shared';
+import { getPlayerFromAuth } from '../../../shared/utils/player-auth-mapping';
 
 interface AuthContextType {
   user: User | null;
@@ -11,6 +12,7 @@ interface AuthContextType {
   session: Session | null;
   isLoading: boolean;
   isAdmin: boolean;
+  isLinked: boolean; // Add this to track if user is linked to a player
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signUp: (email: string, password: string, playerData: Partial<Player>) => Promise<AuthResult>;
   signOut: () => Promise<{ error: Error | null }>;
@@ -36,6 +38,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isLinked, setIsLinked] = useState(false);
 
   const updateAuthState = useCallback(async (newSession: Session | null) => {
     try {
@@ -44,20 +47,30 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setSession(newSession);
 
       if (currentUser) {
-        const currentPlayer = await playerRepository.getPlayerById(currentUser.id);
-        setPlayer(currentPlayer);
-        
-        // Check admin status using ServiceFactory
+        // Use the new mapping system to get player data
         try {
-          const adminStatus = await (await adminService).isAdmin(currentUser.id);
-          console.log('AuthContext admin check result:', { userId: currentUser.id, isAdmin: adminStatus });
-          setIsAdmin(adminStatus);
+          const linkedPlayer = await getPlayerFromAuth(supabase, currentUser.id);
+          setPlayer(linkedPlayer);
+          setIsLinked(!!linkedPlayer);
+          
+          // Check admin status using ServiceFactory
+          try {
+            const adminStatus = await (await adminService).isAdmin(currentUser.id);
+            console.log('AuthContext admin check result:', { userId: currentUser.id, isAdmin: adminStatus });
+            setIsAdmin(adminStatus);
+          } catch (error) {
+            console.warn('Failed to check admin status in AuthContext:', error);
+            setIsAdmin(false);
+          }
         } catch (error) {
-          console.warn('Failed to check admin status in AuthContext:', error);
+          console.warn('Failed to get linked player data:', error);
+          setPlayer(null);
+          setIsLinked(false);
           setIsAdmin(false);
         }
       } else {
         setPlayer(null);
+        setIsLinked(false);
         setIsAdmin(false);
       }
     } catch (error) {
@@ -66,6 +79,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setPlayer(null);
       setSession(null);
       setIsAdmin(false);
+      setIsLinked(false);
     } finally {
       setIsLoading(false);
     }
@@ -139,13 +153,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     session,
     isLoading,
     isAdmin,
+    isLinked,
     signIn,
     signUp,
     signOut,
     resetPassword,
     updatePassword,
     refreshUser,
-  }), [user, player, session, isLoading, isAdmin, signIn, signUp, signOut, resetPassword, updatePassword, refreshUser]);
+  }), [user, player, session, isLoading, isAdmin, isLinked, signIn, signUp, signOut, resetPassword, updatePassword, refreshUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
