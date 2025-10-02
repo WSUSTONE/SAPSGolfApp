@@ -165,13 +165,27 @@ function safeParseInt(value, defaultValue = 0) {
 }
 
 /**
+ * Clean player name by removing special characters and extra whitespace
+ */
+function cleanPlayerName(name) {
+  if (!name) return '';
+  
+  return name
+    .trim()                           // Remove leading/trailing whitespace
+    .replace(/[^\w\s.-]/g, '')       // Remove special chars except letters, numbers, spaces, periods, hyphens
+    .replace(/\s+/g, ' ')            // Replace multiple spaces with single space
+    .replace(/\*+/g, '')             // Remove asterisks
+    .trim();                         // Final trim
+}
+
+/**
  * Parse individual player row from CSV
  */
 function parsePlayerRow(rowData) {
   try {
     const player = {
       position: safeParseInt(rowData[1]),
-      name: rowData[2]?.trim(),
+      name: cleanPlayerName(rowData[2]),
       teeColor: rowData[3]?.trim(),
       handicap: safeParseFloat(rowData[4]),
       matchesWon: safeParseFloat(rowData[7]), // Column 7: Matches won
@@ -390,11 +404,14 @@ async function createSeason(year) {
  * Create or get player record
  */
 async function createOrGetPlayer(playerData) {
+  // Clean the name for consistent matching
+  const cleanName = cleanPlayerName(playerData.name);
+  
   // Try to find existing player by name
   const { data: existingPlayer } = await supabase
     .from('players')
     .select('id, name, email')
-    .ilike('name', playerData.name)
+    .ilike('name', cleanName)
     .single();
     
   if (existingPlayer) {
@@ -405,8 +422,8 @@ async function createOrGetPlayer(playerData) {
   const { data: newPlayer, error } = await supabase
     .from('players')
     .insert({
-      name: playerData.name,
-      email: `${playerData.name.toLowerCase().replace(/\s+/g, '.')}@historical.saps`,
+      name: cleanName,
+      email: `${cleanName.toLowerCase().replace(/\s+/g, '.')}@historical.saps`,
       index: playerData.handicap, // Use index field for handicap
       is_active: false // Mark historical players as inactive
     })
