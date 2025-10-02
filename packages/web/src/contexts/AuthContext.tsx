@@ -14,7 +14,8 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signUp: (email: string, password: string, playerData: Partial<Player>) => Promise<AuthResult>;
   signOut: () => Promise<{ error: Error | null }>;
-  resetPassword: (email: string) => Promise<{ error: Error | null }>;
+  resetPassword: (email: string, redirectTo?: string) => Promise<{ error: Error | null }>;
+  updatePassword: (newPassword: string) => Promise<{ error: Error | null }>;
   refreshUser: () => Promise<void>;
 }
 
@@ -119,8 +120,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return { error };
   }, [authService, updateAuthState]);
 
-  const resetPassword = useCallback(async (email: string) => {
-    return authService.resetPassword(email);
+  const resetPassword = useCallback(async (email: string, redirectTo?: string) => {
+    return authService.resetPassword(email, redirectTo);
+  }, [authService]);
+
+  const updatePassword = useCallback(async (newPassword: string) => {
+    return authService.updatePassword(newPassword);
   }, [authService]);
 
   const refreshUser = useCallback(async () => {
@@ -138,8 +143,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     signUp,
     signOut,
     resetPassword,
+    updatePassword,
     refreshUser,
-  }), [user, player, session, isLoading, isAdmin, signIn, signUp, signOut, resetPassword, refreshUser]);
+  }), [user, player, session, isLoading, isAdmin, signIn, signUp, signOut, resetPassword, updatePassword, refreshUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

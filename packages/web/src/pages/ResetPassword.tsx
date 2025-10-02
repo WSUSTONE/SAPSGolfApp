@@ -31,7 +31,10 @@ const ResetPassword = () => {
     try {
       setError('');
       setLoading(true);
-      const { error } = await resetPassword(email);
+      
+      // Get the current domain for the redirect URL
+      const redirectTo = `${window.location.origin}/update-password`;
+      const { error } = await resetPassword(email, redirectTo);
       
       if (error) {
         throw error;
@@ -72,7 +75,8 @@ const ResetPassword = () => {
           {success ? (
             <Box>
               <Alert severity="success" sx={{ mb: 2 }}>
-                Password reset instructions have been sent to your email.
+                Password reset instructions have been sent to your email. 
+                Click the link in the email to set your new password.
               </Alert>
               <Button
                 component={RouterLink}
