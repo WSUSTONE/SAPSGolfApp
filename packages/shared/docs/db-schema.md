@@ -9,7 +9,9 @@ The database consists of the following main tables:
 - **admins** - Stores admin user references
 - **courses** - Golf course information
 - **course_data** - Hole-by-hole information for courses
+- **historical_scorecards** - Historical scorecard data for handicap calculations
 - **matches** - Match information and scheduling
+- **player_auth_mappings** - Maps historical player records to auth user accounts
 - **player_matches** - Player-specific match data including scores
 - **players** - Player information
 - **scores** - Individual hole scores for players in matches
@@ -1576,15 +1578,3 @@ $$ LANGUAGE plpgsql;
 SELECT refresh_player_statistics_base('player-uuid-here');
 
 -- Refresh season statistics for a player
-SELECT refresh_player_season_statistics('player-uuid-here', 'season-uuid-here');
-
--- Recalculate rankings for a season
-SELECT recalculate_season_rankings('season-uuid-here');
-
--- Set up trigger to automatically update statistics on match completion
-CREATE TRIGGER trigger_update_player_statistics
-    AFTER UPDATE OF status ON matches
-    FOR EACH ROW
-    WHEN (NEW.status = 'completed' AND OLD.status != 'completed')
-    EXECUTE FUNCTION update_player_statistics_on_match_completion();
-```

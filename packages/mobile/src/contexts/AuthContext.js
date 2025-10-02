@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { authService, playerService, supabase, serviceFactory } from '../config/supabase';
+import { getPlayerFromAuth } from '../../../shared/utils/player-auth-mapping';
 
 const AuthContext = createContext({});
 
@@ -17,6 +18,7 @@ export const AuthProvider = ({ children }) => {
   const [player, setPlayer] = useState(null);
   const [playerData, setPlayerData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLinked, setIsLinked] = useState(false);
 
   useEffect(() => {
     // Get initial session
@@ -36,6 +38,7 @@ export const AuthProvider = ({ children }) => {
           // Clear player data when user signs out
           setPlayer(null);
           setPlayerData(null);
+          setIsLinked(false);
         }
         
         setIsLoading(false);
@@ -51,23 +54,38 @@ export const AuthProvider = ({ children }) => {
     try {
       console.log('Loading player data for user ID:', userId);
       
-      // Use shared dashboard service to get comprehensive player data
-      console.log('🔄 Step 1: Loading dashboard data...');
+      // First, check if user is linked to a player using the new mapping system
+      console.log('🔄 Step 1: Checking player-auth mapping...');
+      const linkedPlayer = await getPlayerFromAuth(supabase, userId);
+      
+      if (!linkedPlayer) {
+        console.log('❌ No linked player found for auth user:', userId);
+        setPlayer(null);
+        setPlayerData(null);
+        setIsLinked(false);
+        return;
+      }
+      
+      console.log('✅ Step 1 complete: Found linked player:', linkedPlayer.name);
+      setIsLinked(true);
+      
+      // Use the linked player ID to get comprehensive dashboard data
+      console.log('🔄 Step 2: Loading dashboard data...');
       const dashboardService = serviceFactory.getDashboardService();
-      const authUser = { id: userId };
+      const authUser = { id: linkedPlayer.id }; // Use the linked player ID instead of auth user ID
       
       const dashboardData = await dashboardService.getPlayerDashboardData(authUser);
-      console.log('✅ Step 1 complete: Dashboard data loaded');
+      console.log('✅ Step 2 complete: Dashboard data loaded');
       
       if (dashboardData.player) {
         // Get additional data for enhanced dashboard
         const matchesService = serviceFactory.getMatchesService();
         const leaderboardService = serviceFactory.getLeaderboardService();
         
-        // Load player matches
-        console.log('🔄 Step 2: Loading player matches...');
-        const playerMatches = await matchesService.getPlayerMatchesByPlayerId(userId);
-        console.log('✅ Step 2 complete: All player matches loaded:', playerMatches.length, 'matches');
+        // Load player matches using the linked player ID
+        console.log('🔄 Step 3: Loading player matches...');
+        const playerMatches = await matchesService.getPlayerMatchesByPlayerId(linkedPlayer.id);
+        console.log('✅ Step 3 complete: All player matches loaded:', playerMatches.length, 'matches');
         
         const upcomingMatches = playerMatches.filter(match => match.status === 'scheduled' || match.status === 'active' || match.status === 'in_progress');
         const completedMatches = playerMatches.filter(match => match.status === 'completed');
@@ -87,13 +105,13 @@ export const AuthProvider = ({ children }) => {
         }
         
         // Load leaderboard data from player_statistics using proper RPC functions
-        console.log('🔄 Step 3: Loading leaderboard data...');
+        console.log('🔄 Step 4: Loading leaderboard data...');
         let playerLeaderboardEntry = null;
         let teamInfo = null;
         try {
           const playerLeaderboard = await leaderboardService.getPlayerLeaderboard();
-          playerLeaderboardEntry = playerLeaderboard.find(entry => entry.player_id === userId);
-          console.log('✅ Step 3 complete: Player leaderboard data loaded:', playerLeaderboardEntry ? 'Found entry' : 'No entry found');
+          playerLeaderboardEntry = playerLeaderboard.find(entry => entry.player_id === linkedPlayer.id);
+          console.log('✅ Step 4 complete: Player leaderboard data loaded:', playerLeaderboardEntry ? 'Found entry' : 'No entry found');
           
           // Extract team information from leaderboard data
           if (playerLeaderboardEntry) {
@@ -123,7 +141,7 @@ export const AuthProvider = ({ children }) => {
                   name
                 )
               `)
-              .eq('player_id', userId)
+              .eq('player_id', linkedPlayer.id)
               .single();
               
             if (!teamError && teamPlayerData) {
@@ -152,10 +170,16 @@ export const AuthProvider = ({ children }) => {
         });
         console.log('Comprehensive player data loaded successfully:', dashboardData.player.name);
       } else {
-        console.log('No player found for user ID:', userId);
+        console.log('No dashboard data found for linked player:', linkedPlayer.id);
+        setPlayer(null);
+        setPlayerData(null);
+        setIsLinked(false);
       }
     } catch (error) {
       console.error('Error loading player data:', error);
+      setPlayer(null);
+      setPlayerData(null);
+      setIsLinked(false);
     }
   };
 
@@ -226,6 +250,7 @@ export const AuthProvider = ({ children }) => {
       setSession(null);
       setPlayer(null);
       setPlayerData(null);
+      setIsLinked(false);
       return { error: null };
     } catch (error) {
       console.error('Sign out error:', error);
@@ -241,6 +266,7 @@ export const AuthProvider = ({ children }) => {
     player,
     playerData,
     isLoading,
+    isLinked,
     signIn,
     signUp,
     signOut,

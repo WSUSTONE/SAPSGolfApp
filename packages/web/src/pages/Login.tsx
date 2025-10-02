@@ -10,8 +10,9 @@ import {
   Alert,
   CircularProgress
 } from '@mui/material';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import SAPSLogo from '../components/SAPSLogo';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -20,6 +21,11 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const { signIn } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  
+  // Get success message from navigation state
+  const locationState = location.state as { message?: string; type?: string } || {};
+  const { message: successMessage, type: messageType } = locationState;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,12 +63,18 @@ const Login = () => {
         }}
       >
         <Paper elevation={3} sx={{ p: 4, width: '100%' }}>
-          <Typography component="h1" variant="h5" align="center" gutterBottom>
-            SAPS Golf App
-          </Typography>
+          <Box sx={{ mb: 3, display: 'flex', justifyContent: 'center' }}>
+            <SAPSLogo size="medium" />
+          </Box>
           <Typography component="h2" variant="h6" align="center" sx={{ mb: 3 }}>
             Sign In
           </Typography>
+          
+          {successMessage && (
+            <Alert severity={messageType === 'success' ? 'success' : 'info'} sx={{ mb: 2 }}>
+              {successMessage}
+            </Alert>
+          )}
           
           {error && (
             <Alert severity="error" sx={{ mb: 2 }}>

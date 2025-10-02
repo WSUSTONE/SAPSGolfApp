@@ -10,6 +10,7 @@ const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const Login = React.lazy(() => import('./pages/Login'));
 const Register = React.lazy(() => import('./pages/Register'));
 const ResetPassword = React.lazy(() => import('./pages/ResetPassword'));
+const UpdatePassword = React.lazy(() => import('./pages/UpdatePassword'));
 const Matches = React.lazy(() => import('./pages/Matches'));
 const MatchDetails = React.lazy(() => import('./pages/MatchDetails'));
 const MatchScorecard = React.lazy(() => import('./components/match/MatchScorecard'));
@@ -97,6 +98,7 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/update-password" element={<UpdatePassword />} />
         <Route path="/privacy" element={
           <UnprotectedLayout>
             <Privacy />
