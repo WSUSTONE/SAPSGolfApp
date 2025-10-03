@@ -35,7 +35,10 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext.tsx';
 import { AdminService } from '@saps-golf/shared/services/adminService';
 import { useSupabase } from '../contexts/SupabaseContext';
-  
+
+const drawerWidth = 240;
+
+export default function Layout() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   
@@ -243,6 +246,4 @@ import { useSupabase } from '../contexts/SupabaseContext';
       </Box>
     </Box>
   );
-};
-
-export default Layout;
+}

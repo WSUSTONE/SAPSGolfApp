@@ -1,9 +1,7 @@
-// In Matches.tsx
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { MatchStatus } from '@saps-golf/shared';
 import { usePlayerMatches } from '../hooks/usePlayerMatches';
 import { useAuth } from '../contexts/AuthContext';
-
 import { 
   Box,
   CircularProgress,
@@ -13,6 +11,7 @@ import {
   TextField,
   InputAdornment,
   Typography,
+} from '@mui/material';
 import { Search } from '@mui/icons-material';
 import { TabPanel } from '../components/player';
 import { TransformedMatch, transformMatchList } from '../components/match/matchTransformers';
@@ -20,11 +19,12 @@ import MatchCard from '../components/MatchCard';
 
 export default function Matches() {
   const { user, player, isLinked } = useAuth();
-   
- 
- 
+  
   // Tab state
   const [tabValue, setTabValue] = useState(0);
+  
+  // Search state
+  const [searchQuery, setSearchQuery] = useState('');
  
   // Use the custom hook to fetch matches data
   const { 
@@ -79,7 +79,6 @@ export default function Matches() {
   );
 
   // Debug logs
-  // Debug logs
   useEffect(() => {
     if (process.env.NODE_ENV === 'development') {
       if (filteredUpcomingMatches.length > 0) {
@@ -90,18 +89,14 @@ export default function Matches() {
       }
     }
   }, [filteredUpcomingMatches, filteredCompletedMatches]);
+  
   const handleTabChange = (_: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
   };
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setSearchQuery(event.target.value.toLowerCase());
+    setSearchQuery(event.target.value);
   };
-
-
-
-
-
 
   // Show loading state
   if (isLoading) {
@@ -125,7 +120,6 @@ export default function Matches() {
       </Box>
     );
   }
-
 
   return (
     <Box>
@@ -158,12 +152,10 @@ export default function Matches() {
           {filteredUpcomingMatches.length > 0 ? (
             <Grid container spacing={3}>
               {filteredUpcomingMatches.map((match: TransformedMatch) => (
-              <Grid item xs={12} key={match.id}>
-                <MatchCard 
-                  match={match}
-                />
-              </Grid>
-            ))}
+                <Grid item xs={12} key={match.id}>
+                  <MatchCard match={match} />
+                </Grid>
+              ))}
             </Grid>
           ) : (
             <Typography>No upcoming matches found</Typography>
@@ -174,12 +166,10 @@ export default function Matches() {
           {filteredCompletedMatches.length > 0 ? (
             <Grid container spacing={3}>
               {filteredCompletedMatches.map((match: TransformedMatch) => (
-              <Grid item xs={12} key={match.id}>
-                <MatchCard 
-                  match={match}
-                />
-              </Grid>
-            ))}
+                <Grid item xs={12} key={match.id}>
+                  <MatchCard match={match} />
+                </Grid>
+              ))}
             </Grid>
           ) : (
             <Typography>No completed matches found</Typography>
@@ -188,6 +178,4 @@ export default function Matches() {
       </Box>
     </Box>
   );
-};
-
-export default Matches;
+}
