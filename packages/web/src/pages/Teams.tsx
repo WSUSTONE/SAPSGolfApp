@@ -1,5 +1,5 @@
 // Teams.tsx
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Box, 
   Typography, 
@@ -13,24 +13,71 @@ import {
   TextField,
   InputAdornment,
   CircularProgress,
-  Grid
+  Grid,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem
 } from '@mui/material';
 import { useAuth } from '../contexts/AuthContext';
 import { useTeams, DisplayTeam } from '../hooks/useTeams';
+import { useSupabase } from '../contexts/SupabaseContext';
 import SearchIcon from '@mui/icons-material/Search';
 
+interface Season {
+  id: string;
+  name: string;
+  is_active: boolean | null;
+}
+
 const Teams: React.FC = () => {
-  const { user } = useAuth();
+  const { user, player, isLinked } = useAuth();
+  const supabase = useSupabase();
   const [activeTab, setActiveTab] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
-  const { teams: allTeams, loading, error } = useTeams();
+  const [seasons, setSeasons] = useState<Season[]>([]);
+  const [selectedSeasonId, setSelectedSeasonId] = useState<string>('');
+  const [seasonsLoading, setSeasonsLoading] = useState(true);
+  const { teams: allTeams, loading, error } = useTeams(selectedSeasonId);
 
   const myTeam = useMemo(() => {
-    if (!user?.id || !allTeams) return null;
+    if (!isLinked || !player?.id || !allTeams) return null;
     return allTeams.find(team => 
-        team.team_players.some(player => player.player_id === user.id)
+        team.team_players.some(teamPlayer => teamPlayer.player_id === player.id)
     ) || null;
-  }, [allTeams, user?.id]);
+  }, [allTeams, player?.id, isLinked]);
+
+  // Fetch seasons on component mount
+  useEffect(() => {
+    const fetchSeasons = async () => {
+      try {
+        setSeasonsLoading(true);
+        const { data, error } = await supabase
+          .from('seasons')
+          .select('id, name, is_active')
+          .order('is_active', { ascending: false })
+          .order('name', { ascending: false });
+
+        if (error) throw error;
+
+        setSeasons(data || []);
+        
+        // Set active season as default
+        const activeSeason = data?.find(season => season.is_active);
+        if (activeSeason) {
+          setSelectedSeasonId(activeSeason.id);
+        } else if (data && data.length > 0) {
+          setSelectedSeasonId(data[0].id);
+        }
+      } catch (err) {
+        console.error('Error fetching seasons:', err);
+      } finally {
+        setSeasonsLoading(false);
+      }
+    };
+
+    fetchSeasons();
+  }, [supabase]);
 
   const handleTabChange = (_: React.SyntheticEvent, newValue: number) => {
     setActiveTab(newValue);
@@ -64,6 +111,26 @@ const Teams: React.FC = () => {
       <Typography variant="h4" gutterBottom>
         Teams
       </Typography>
+      
+      {/* Season Selector */}
+      <Paper sx={{ p: 2, mb: 3 }}>
+        <FormControl fullWidth>
+          <InputLabel id="season-select-label">Season</InputLabel>
+          <Select
+            labelId="season-select-label"
+            value={selectedSeasonId}
+            label="Season"
+            onChange={(e) => setSelectedSeasonId(e.target.value)}
+            disabled={seasonsLoading}
+          >
+            {seasons.map((season) => (
+              <MenuItem key={season.id} value={season.id}>
+                {season.name} {season.is_active ? '(Active)' : ''}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      </Paper>
       
       <Paper sx={{ mb: 3 }}>
         <Tabs 

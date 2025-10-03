@@ -77,10 +77,12 @@ export class LeaderboardService {
         .from('seasons')
         .select('*')
         .eq('is_active', true)
-        .single();
+        .limit(1);
 
       if (error) throw error;
-      return data as Season;
+      
+      // Return the first active season if any exist, otherwise null
+      return data && data.length > 0 ? data[0] as Season : null;
     } catch (error) {
       console.error('Error fetching current season:', error);
       return null;

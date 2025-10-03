@@ -6,22 +6,19 @@ import { Typography, Box, Paper, Grid, useMediaQuery, useTheme } from '@mui/mate
 import type { PlayerInfo, TeamInfo, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
 import { PlayerNextMatchComponent } from '../components/PlayerNextMatch';
 import MatchCard from '../components/MatchCard';
-import { PlayerLeaderboardEntry } from '@saps-golf/shared/types/leaderboard';
+// PlayerLeaderboardEntry import removed as it's not used
 
 const Dashboard = () => {
-  const { user } = useAuth();
+  const theme = useTheme();
   const serviceFactory = useServiceFactory();
   const dashboardService = useMemo(() => serviceFactory.getDashboardService(), [serviceFactory]);
   const [playerInfo, setPlayerInfo] = useState<PlayerInfo | null>(null);
-  // const [upcomingMatches, setUpcomingMatches] = useState<DashboardUpcomingMatch[]>([]); // This state was unused, nextMatch is used instead
   const [playerTeamInfo, setPlayerTeamInfo] = useState<TeamInfo | null>(null);
+  const { user, player, isLinked } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [leaderboardStats, setLeaderboardStats] = useState<LeaderboardStats | null>(null);
-  const [playerLeaderboardEntry, setPlayerLeaderboardEntry] = useState<PlayerLeaderboardEntry | null>(null);
   const [lastCompletedMatch, setLastCompletedMatch] = useState<any>(null);
-
-  const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
   useEffect(() => {
@@ -36,39 +33,33 @@ const Dashboard = () => {
           setError('Please sign in to view your dashboard');
           return;
         }
+
+        if (!isLinked || !player?.id) {
+          console.error('User is not linked to a player account');
+          setError('Your account is not linked to a player profile. Please contact an administrator.');
+          return;
+        }
         
-        console.log(`Loading data for user: ${user.email}`);
+        console.log(`Loading data for player: ${player.name} (${player.id})`);
 
         // Use the combined dashboard data method for more efficient loading
         const {
-          player,
+          player: playerData,
           teamInfo,
           leaderboardStats
         } = await dashboardService.getPlayerDashboardData({
-          id: user.id
-          // email: user.email // Email is no longer required by getPlayerDashboardData
+          id: player.id // Use player ID instead of auth user ID
         });
 
         console.log('Player data loaded successfully');
-        setPlayerInfo(player);
+        setPlayerInfo(playerData || player);
         setPlayerTeamInfo(teamInfo);
         setLeaderboardStats(leaderboardStats);
-
-        // Load enhanced leaderboard data from the leaderboard service
-        try {
-          const lbService = await serviceFactory.getLeaderboardService();
-          const playerLeaderboard = await lbService.getPlayerLeaderboard();
-          const currentPlayerEntry = playerLeaderboard.find((entry: any) => entry.player_id === user.id);
-          setPlayerLeaderboardEntry(currentPlayerEntry || null);
-        } catch (leaderboardError) {
-          console.warn('Failed to load enhanced leaderboard data:', leaderboardError);
-          // Keep the basic leaderboard stats as fallback
-        }
 
         // Load last completed match
         try {
           const matchesService = serviceFactory.getMatchesService();
-          const allMatches = await matchesService.getPlayerMatchesByPlayerId(user.id);
+          const allMatches = await matchesService.getPlayerMatchesByPlayerId(player.id);
           
           // Filter for completed matches and get the most recent one
           const completedMatches = allMatches.filter((match: any) => match.status === 'completed');
@@ -106,10 +97,10 @@ const Dashboard = () => {
       }
     };
 
-    if (user?.id && user?.email) {
+    if (user?.id && user?.email && isLinked && player?.id) {
       loadData();
     }
-  }, [user, dashboardService, serviceFactory]);
+  }, [user, player, isLinked, dashboardService, serviceFactory]);
 
   if (loading) {
     return (

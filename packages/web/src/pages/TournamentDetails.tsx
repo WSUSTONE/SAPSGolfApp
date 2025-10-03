@@ -67,7 +67,7 @@ const TournamentDetails = () => {
   const supabase = createSupabaseClient({ supabaseUrl: process.env.REACT_APP_SUPABASE_URL!, supabaseAnonKey: process.env.REACT_APP_SUPABASE_ANON_KEY! }); // Add Supabase client
   const adminService = new AdminService(supabase);
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, player: authPlayer, isLinked } = useAuth();
   const [loading, setLoading] = useState(true);
   const [tournament, setTournament] = useState<SharedTournament | null>(null);
   const [players, setPlayers] = useState<SharedTournamentPlayer[]>([]);
@@ -83,8 +83,8 @@ const TournamentDetails = () => {
   // Check if user is an admin
   useEffect(() => {
     const checkIfAdmin = async () => {
-      if (user && user.id) {
-        const result = await adminService.isPlayerAdmin(user.id);
+      if (user && isLinked && authPlayer?.id) {
+        const result = await adminService.isPlayerAdmin(authPlayer.id);
         if (result.success) {
           setIsAdmin(result.data || false);
         } else {
@@ -507,7 +507,7 @@ const TournamentDetails = () => {
                             </Avatar>
                             <Box>
                               <Typography variant="body2">{player.player?.name || 'Unknown Player'}</Typography>
-                              {player.player_id === user?.id && (
+                              {isLinked && player.player_id === authPlayer?.id && (
                                 <Chip size="small" label="You" color="primary" sx={{ ml: 1 }} />
                               )}
                             </Box>

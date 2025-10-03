@@ -1,9 +1,5 @@
 import { useState, useEffect } from 'react';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { Database } from '@saps-golf/shared';
-
-// Define the type for a single row from our new database view using generated types
-type TeamWithPlayerViewRow = Database['public']['Views']['teams_with_players_view']['Row'];
 
 // Define a simpler, local interface for what the UI actually needs.
 // This avoids trying to force the view data into the more complex `TeamWithPlayers` type.
@@ -19,47 +15,9 @@ export interface DisplayTeam {
   }>;
 }
 
-// This function transforms the flat data from the view into a nested structure
-const transformViewToDisplayTeams = (data: TeamWithPlayerViewRow[] | null): DisplayTeam[] => {
-  if (!data) {
-    return [];
-  }
+// Note: transformViewToDisplayTeams function removed as we now use direct table queries
 
-  const teamsMap = new Map<string, DisplayTeam>();
-
-  data.forEach(row => {
-    // The view can return nulls, so we need to guard against that
-    if (!row.team_id || !row.team_name) {
-        return; 
-    }
-    
-    let team = teamsMap.get(row.team_id);
-
-    if (!team) {
-      team = {
-        id: row.team_id,
-        name: row.team_name,
-        team_players: [],
-      };
-      teamsMap.set(row.team_id, team);
-    }
-
-    // Also guard against null player data from the join
-    if (row.team_player_id && row.player_id && row.player_name && row.player_index !== null && row.position !== null) {
-        team.team_players.push({
-            id: row.team_player_id,
-            player_id: row.player_id,
-            player_name: row.player_name,
-            player_index: row.player_index,
-            position: row.position,
-        });
-    }
-  });
-
-  return Array.from(teamsMap.values());
-};
-
-export const useTeams = () => {
+export const useTeams = (seasonId?: string) => {
   const supabase = useSupabase();
   const [teams, setTeams] = useState<DisplayTeam[]>([]);
   const [loading, setLoading] = useState(true);
@@ -71,18 +29,47 @@ export const useTeams = () => {
       setError(null);
 
       try {
-        // Now that types are generated, Supabase knows about this view.
-        const { data, error } = await supabase
-          .from('teams_with_players_view')
-          .select('*');
+        // Build the query with optional season filtering
+        let query = supabase
+          .from('teams')
+          .select(`
+            id,
+            name,
+            season_id,
+            team_players (
+              id,
+              player_id,
+              position,
+              players (
+                name,
+                index
+              )
+            )
+          `);
 
-        if (error) {
-          throw error;
+        // Add season filter if provided
+        if (seasonId) {
+          query = query.eq('season_id', seasonId);
         }
 
-        // The 'data' is already correctly typed, no need for casting.
-        const transformedData = transformViewToDisplayTeams(data);
-        setTeams(transformedData);
+        const { data, error } = await query;
+
+        if (error) throw error;
+
+        // Transform the data to match DisplayTeam format
+        const transformedTeams: DisplayTeam[] = (data || []).map(team => ({
+          id: team.id,
+          name: team.name,
+          team_players: (team.team_players || []).map(tp => ({
+            id: tp.id,
+            player_id: tp.player_id,
+            player_name: tp.players?.name || 'Unknown',
+            player_index: tp.players?.index || 0,
+            position: tp.position,
+          }))
+        }));
+
+        setTeams(transformedTeams);
 
       } catch (err) {
         console.error('Error fetching teams from view:', err);
@@ -93,7 +80,7 @@ export const useTeams = () => {
     };
 
     fetchTeams();
-  }, [supabase]);
+  }, [supabase, seasonId]);
 
   return { teams, loading, error };
 };
