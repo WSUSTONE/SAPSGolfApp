@@ -543,7 +543,12 @@ const Settings = () => {
                 </TableHead>
                 <TableBody>
                   {handicapCard
-                    .sort((a, b) => (b.differential || 0) - (a.differential || 0)) // Sort by differential descending
+                    .sort((a, b) => {
+                      // Sort by date descending (most recent first)
+                      const dateA = new Date(a.round_date || '1900-01-01');
+                      const dateB = new Date(b.round_date || '1900-01-01');
+                      return dateB.getTime() - dateA.getTime();
+                    })
                     .map((row, idx) => {
                       // Determine if this score is in the lowest 8 (used for handicap calculation)
                       const sortedByDifferential = [...handicapCard]
@@ -566,7 +571,9 @@ const Settings = () => {
                             }
                           }}
                         >
-                          <TableCell>{row.round_date || 'N/A'}</TableCell>
+                          <TableCell>
+                            {row.round_date ? new Date(row.round_date).toLocaleDateString() : 'N/A'}
+                          </TableCell>
                           <TableCell>{row.course_name || 'N/A'}</TableCell>
                           <TableCell>{row.tee_name || 'N/A'}</TableCell>
                           <TableCell>{row.gross_total || 'N/A'}</TableCell>
