@@ -11,7 +11,7 @@ The database consists of the following main tables:
 - **course_data** - Hole-by-hole information for courses
 - **historical_scorecards** - Historical scorecard data for handicap calculations
 - **matches** - Match information and scheduling
-- **player_auth_mappings** - Maps historical player records to auth user accounts
+- **player_auth_mappings** - Maps historical player records to auth user accounts (NEW)
 - **player_matches** - Player-specific match data including scores
 - **players** - Player information
 - **scores** - Individual hole scores for players in matches
@@ -365,6 +365,333 @@ $$;
 - Used by MatchesService to retrieve course hole information
 - Provides hole details needed for score entry and match play
 
+### get_unlinked_players
+
+Returns players who do not have auth account mappings.
+
+```sql
+CREATE OR REPLACE FUNCTION get_unlinked_players()
+RETURNS TABLE (
+  id uuid,
+  name text,
+  email text,
+  phone text,
+  is_active boolean,
+  created_at timestamptz,
+  updated_at timestamptz
+) 
+LANGUAGE sql
+SECURITY DEFINER
+AS $$
+  SELECT 
+    p.id,
+    p.name,
+    p.email,
+    p.phone,
+    p.is_active,
+    p.created_at,
+    p.updated_at
+  FROM players p
+  LEFT JOIN player_auth_mappings pam ON p.id = pam.player_id
+  WHERE pam.player_id IS NULL
+    AND p.is_active = true
+  ORDER BY p.name;
+$$;
+```
+
+**Usage:**
+- Used by admin interface to identify players without auth account links
+- Essential for player-auth mapping management
+
+### get_all_player_auth_mappings
+
+Returns ALL player-auth mappings with comprehensive player information. This is the recommended function for admin interfaces.
+
+```sql
+CREATE OR REPLACE FUNCTION get_all_player_auth_mappings()
+RETURNS TABLE (
+  mapping_id uuid,
+  player_id uuid,
+  player_name text,
+  player_email text,
+  player_phone text,
+  player_is_active boolean,
+  auth_user_id uuid,
+  mapping_email text,
+  linked_at timestamptz,
+  linked_by uuid,
+  is_verified boolean,
+  notes text,
+  created_at timestamptz,
+  updated_at timestamptz
+) 
+LANGUAGE sql
+SECURITY DEFINER
+AS $$
+  SELECT 
+    pam.id as mapping_id,
+    p.id as player_id,
+    p.name as player_name,
+    p.email as player_email,
+    p.phone as player_phone,
+    COALESCE(p.is_active, true) as player_is_active,
+    pam.auth_user_id,
+    pam.email as mapping_email,
+    pam.linked_at,
+    pam.linked_by,
+    COALESCE(pam.is_verified, true) as is_verified,
+    pam.notes,
+    pam.created_at,
+    pam.updated_at
+  FROM player_auth_mappings pam
+  LEFT JOIN players p ON pam.player_id = p.id
+  ORDER BY pam.linked_at DESC;
+$$;
+```
+
+**Usage:**
+- **Recommended for admin interfaces** - returns ALL mappings without filtering
+- Uses LEFT JOIN to include mappings even if player record is missing
+- Provides comprehensive player information for admin decision-making
+- Replaces get_linked_players for complete data visibility
+
+### get_all_unlinked_players
+
+Returns ALL players who do not have auth account mappings, regardless of active status.
+
+```sql
+CREATE OR REPLACE FUNCTION get_all_unlinked_players()
+RETURNS TABLE (
+  id uuid,
+  name text,
+  email text,
+  phone text,
+  player_index numeric,
+  date_of_birth date,
+  years_active integer,
+  is_active boolean,
+  created_at timestamptz,
+  updated_at timestamptz
+) 
+LANGUAGE sql
+SECURITY DEFINER
+AS $$
+  SELECT 
+    p.id,
+    p.name,
+    p.email,
+    p.phone,
+    p.index as player_index,
+    p.date_of_birth,
+    p.years_active,
+    COALESCE(p.is_active, true) as is_active,
+    p.created_at,
+    p.updated_at
+  FROM players p
+  LEFT JOIN player_auth_mappings pam ON p.id = pam.player_id
+  WHERE pam.player_id IS NULL
+  ORDER BY p.name;
+$$;
+```
+
+**Usage:**
+- **Recommended for admin interfaces** - returns ALL unlinked players
+- Does not filter by active status for complete visibility
+- Provides comprehensive player information for linking decisions
+- Replaces get_unlinked_players for complete data access
+
+### get_linked_players (Updated)
+
+Returns players with their auth account mapping information. **Updated to remove filtering issues.**
+
+```sql
+CREATE OR REPLACE FUNCTION get_linked_players()
+RETURNS TABLE (
+  mapping_id uuid,
+  player_id uuid,
+  player_name text,
+  player_email text,
+  auth_user_id uuid,
+  linked_at timestamptz,
+  linked_by uuid,
+  is_verified boolean,
+  notes text
+) 
+LANGUAGE sql
+SECURITY DEFINER
+AS $$
+  SELECT 
+    pam.id as mapping_id,
+    p.id as player_id,
+    p.name as player_name,
+    p.email as player_email,
+    pam.auth_user_id,
+    pam.linked_at,
+    pam.linked_by,
+    COALESCE(pam.is_verified, true) as is_verified,
+    pam.notes
+  FROM player_auth_mappings pam
+  LEFT JOIN players p ON pam.player_id = p.id
+  ORDER BY pam.linked_at DESC;
+$$;
+```
+
+**Usage:**
+- **Fixed version** - removed `WHERE p.is_active = true` filter that was causing incomplete results
+- Now returns ALL player-auth mappings for complete admin visibility
+- Maintained for backward compatibility with existing code
+- **Recommendation**: Use `get_all_player_auth_mappings()` for new implementations
+
+### link_player_to_auth
+
+Safely creates a new player-auth mapping with validation.
+
+```sql
+CREATE OR REPLACE FUNCTION link_player_to_auth(
+  p_player_id uuid,
+  p_auth_user_id uuid,
+  p_email text DEFAULT NULL,
+  p_notes text DEFAULT NULL,
+  p_linked_by uuid DEFAULT NULL
+)
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  result json;
+  existing_player_mapping uuid;
+  existing_auth_mapping uuid;
+BEGIN
+  -- Check if player is already linked
+  SELECT player_id INTO existing_player_mapping
+  FROM player_auth_mappings
+  WHERE player_id = p_player_id;
+  
+  IF existing_player_mapping IS NOT NULL THEN
+    RETURN json_build_object(
+      'success', false,
+      'error', 'Player is already linked to an auth account'
+    );
+  END IF;
+  
+  -- Check if auth user is already linked
+  SELECT auth_user_id INTO existing_auth_mapping
+  FROM player_auth_mappings
+  WHERE auth_user_id = p_auth_user_id;
+  
+  IF existing_auth_mapping IS NOT NULL THEN
+    RETURN json_build_object(
+      'success', false,
+      'error', 'Auth account is already linked to a player'
+    );
+  END IF;
+  
+  -- Create the mapping
+  INSERT INTO player_auth_mappings (
+    player_id,
+    auth_user_id,
+    email,
+    notes,
+    linked_by,
+    is_verified
+  ) VALUES (
+    p_player_id,
+    p_auth_user_id,
+    p_email,
+    p_notes,
+    p_linked_by,
+    true
+  );
+  
+  RETURN json_build_object(
+    'success', true,
+    'message', 'Player successfully linked to auth account'
+  );
+  
+EXCEPTION
+  WHEN OTHERS THEN
+    RETURN json_build_object(
+      'success', false,
+      'error', SQLERRM
+    );
+END;
+$$;
+```
+
+**Parameters:**
+- `p_player_id` (uuid): ID of the player to link
+- `p_auth_user_id` (uuid): ID of the auth user account
+- `p_email` (text, optional): Email address for the mapping
+- `p_notes` (text, optional): Notes about the linking
+- `p_linked_by` (uuid, optional): ID of the admin who created the link
+
+**Returns:** JSON object with success status and message/error
+
+**Usage:**
+- Used by admin interface for manual player-auth linking
+- Includes validation to prevent duplicate mappings
+
+### unlink_player_from_auth
+
+Safely removes a player-auth mapping.
+
+```sql
+CREATE OR REPLACE FUNCTION unlink_player_from_auth(
+  p_mapping_id uuid,
+  p_unlinked_by uuid DEFAULT NULL,
+  p_reason text DEFAULT NULL
+)
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  result json;
+  mapping_exists boolean;
+BEGIN
+  -- Check if mapping exists
+  SELECT EXISTS(
+    SELECT 1 FROM player_auth_mappings WHERE id = p_mapping_id
+  ) INTO mapping_exists;
+  
+  IF NOT mapping_exists THEN
+    RETURN json_build_object(
+      'success', false,
+      'error', 'Mapping not found'
+    );
+  END IF;
+  
+  -- Delete the mapping
+  DELETE FROM player_auth_mappings
+  WHERE id = p_mapping_id;
+  
+  RETURN json_build_object(
+    'success', true,
+    'message', 'Player successfully unlinked from auth account'
+  );
+  
+EXCEPTION
+  WHEN OTHERS THEN
+    RETURN json_build_object(
+      'success', false,
+      'error', SQLERRM
+    );
+END;
+$$;
+```
+
+**Parameters:**
+- `p_mapping_id` (uuid): ID of the mapping to remove
+- `p_unlinked_by` (uuid, optional): ID of the admin who removed the link
+- `p_reason` (text, optional): Reason for unlinking
+
+**Returns:** JSON object with success status and message/error
+
+**Usage:**
+- Used by admin interface to remove player-auth mappings
+- Provides safe deletion with validation
+
 #### `scores`
 
 Stores the gross score for each player on each hole within a match.
@@ -516,6 +843,36 @@ View that provides read access to player performance statistics from the `player
 | years_active | integer | YES | | Years active in SAPS |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
+
+### player_auth_mappings
+
+Maps historical player records to authentication user accounts. This table solves the ID mismatch problem between existing player data and auth user accounts.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| player_id | uuid | NO | | Foreign key to players.id |
+| auth_user_id | uuid | NO | | Foreign key to auth.users.id |
+| email | text | YES | | Email address used for mapping |
+| linked_at | timestamp with time zone | NO | now() | When the mapping was created |
+| linked_by | uuid | YES | | Foreign key to auth.users.id (admin who created mapping) |
+| is_verified | boolean | NO | false | Whether the mapping has been verified |
+| notes | text | YES | | Additional notes about the mapping |
+
+**Relationships:**
+- `player_id` references `players(id)` ON DELETE CASCADE
+- `auth_user_id` references `auth.users(id)` ON DELETE CASCADE
+- `linked_by` references `auth.users(id)`
+
+**Constraints:**
+- UNIQUE constraint on `player_id` (one player = one auth account)
+- UNIQUE constraint on `auth_user_id` (one auth account = one player)
+
+**Usage:**
+- Enables linking historical player data to new auth accounts
+- Supports both automatic email-based linking and manual admin linking
+- Provides audit trail for account linking operations
+- Essential for the player-auth mapping system
 
 ### scores
 
@@ -772,6 +1129,9 @@ The following foreign key relationships are defined in the database schema:
 | player_matches | opponent_id | players | id |
 | player_matches | player_id | players | id |
 | player_matches | tee_id | tees | id |
+| player_auth_mappings | player_id | players | id |
+| player_auth_mappings | auth_user_id | auth.users | id |
+| player_auth_mappings | linked_by | auth.users | id |
 | player_season_statistics | player_id | players | id |
 | player_season_statistics | season_id | seasons | id |
 | player_season_statistics | team_id | teams | id |
