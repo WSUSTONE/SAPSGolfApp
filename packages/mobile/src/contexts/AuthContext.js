@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { authService, playerService, supabase, serviceFactory } from '../config/supabase';
-import { getPlayerFromAuth } from '../../../shared/utils/player-auth-mapping';
 
 const AuthContext = createContext({});
 
@@ -10,6 +9,34 @@ export const useAuth = () => {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
+};
+
+// Mobile-specific implementation of getPlayerFromAuth
+const getPlayerFromAuth = async (supabaseClient, authUserId) => {
+  try {
+    const { data, error } = await supabaseClient
+      .from('player_auth_mappings')
+      .select(`
+        player_id,
+        players!inner (
+          id,
+          name,
+          email,
+          phone,
+          index,
+          is_active,
+          created_at,
+          updated_at
+        )
+      `)
+      .eq('auth_user_id', authUserId)
+      .single();
+
+    if (error || !data) return null;
+    return data.players;
+  } catch {
+    return null;
+  }
 };
 
 export const AuthProvider = ({ children }) => {
