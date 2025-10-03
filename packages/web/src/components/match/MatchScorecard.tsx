@@ -51,7 +51,7 @@ interface MatchScorecardState {
 
 const MatchScorecard: React.FC = (): React.ReactElement | null => {
   const { id: playerMatchId } = useParams<{ id: string }>();
-  const { user, isAdmin: userIsAdmin } = useAuth();
+  const { user, player, isLinked, isAdmin: userIsAdmin } = useAuth();
   const serviceFactory = useServiceFactory();
   const navigate = useNavigate();
 
@@ -165,15 +165,15 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         updateState({ loading: false, error: matchScoresResponse.error || 'Failed to load scores' });
         return;
       }
-
       // Use the match scores directly as they should already be in the correct format
       const matchScores = matchScoresResponse.data;
       const playerScores = matchScores.player || createEmptyScores();
       const opponentScores = matchScores.opponent || createEmptyScores();
 
       // Allow editing if user is admin or is one of the players in the match
-      const isPlayerInMatch = playerMatchData.player_id === user.id || 
-                            (playerMatchData.opponent_id === user.id);
+      const isPlayerInMatch = (isLinked && player?.id && 
+                              (playerMatchData.player_id === player.id || 
+                               playerMatchData.opponent_id === player.id));
       
       // Transform CourseHole[] to Hole[] format
       const transformedHoles: Hole[] = courseHoles.map(courseHole => ({
@@ -188,7 +188,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
       // 1. User is admin or player in match AND
       // 2. Match is not completed (status is not 'Completed') AND
       // 3. Both players haven't confirmed their scores
-      const canEdit = (isAdmin || isPlayerInMatch) && !isMatchCompleted && !(playerConfirmed && opponentConfirmed);
+      const canEdit: boolean = !!(isAdmin || isPlayerInMatch) && !isMatchCompleted && !(playerConfirmed && opponentConfirmed);
       
       console.log('Scorecard edit permissions:', {
         isAdmin,
@@ -234,13 +234,15 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
     if (!playerMatch || !user) return;
     
     const isAdmin = userIsAdmin;
-    const isPlayerInMatch = playerMatch.player_id === user.id || playerMatch.opponent_id === user.id;
+    const isPlayerInMatch = (isLinked && player?.id && 
+                              (playerMatch.player_id === player.id || 
+                               playerMatch.opponent_id === player.id));
     const bothConfirmed = state.playerConfirmed && state.opponentConfirmed;
     
     // Scores can only be edited if:
     // 1. User is admin or player in match AND
     // 2. Both players haven't confirmed (match not finalized)
-    const canEdit = (isAdmin || isPlayerInMatch) && !bothConfirmed;
+    const canEdit: boolean = !!(isAdmin || isPlayerInMatch) && !bothConfirmed;
     
     // Only update if the value has changed to avoid unnecessary re-renders
     if (state.canEditScores !== canEdit) {

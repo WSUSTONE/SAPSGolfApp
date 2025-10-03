@@ -7,11 +7,11 @@ export const NextMatchDebugger: React.FC = () => {
   const [rawData, setRawData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { user } = useAuth();
+  const { user, player, isLinked } = useAuth();
   const serviceFactory = useServiceFactory();
   
   const fetchRawData = async () => {
-    if (!user?.id) return;
+    if (!user?.id || !isLinked || !player?.id) return;
     
     try {
       setLoading(true);
@@ -27,18 +27,18 @@ export const NextMatchDebugger: React.FC = () => {
       const { data: viewData, error: viewError } = await supabase
         .from('player_next_match_view')
         .select('*')
-        .eq('player_id', user.id);
+        .eq('player_id', player.id);
         
       // Test 2: Check RPC
       const { data: rpcData, error: rpcError } = await supabase
-        .rpc('get_player_next_match', { p_player_id: user.id });
+        .rpc('get_player_next_match', { p_player_id: player.id });
         
       // Test 3: Check match service method
       let serviceData = null;
       let serviceError = null;
       
       try {
-        serviceData = await matchesService.getPlayerNextMatch(user.id);
+        serviceData = await matchesService.getPlayerNextMatch(player.id);
       } catch (err: any) {
         serviceError = err.message || 'Service error';
       }
@@ -47,7 +47,7 @@ export const NextMatchDebugger: React.FC = () => {
       const { data: rawMatches, error: rawMatchError } = await supabase
         .from('player_matches')
         .select('id, player_id, match_id, opponent_id')
-        .eq('player_id', user.id)
+        .eq('player_id', player.id)
         .limit(3);
         
       // Compile results
