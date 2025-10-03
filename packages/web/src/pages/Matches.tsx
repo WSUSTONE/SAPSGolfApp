@@ -13,27 +13,25 @@ import {
   TextField,
   InputAdornment,
   Typography,
-} from '@mui/material';
 import { Search } from '@mui/icons-material';
 import { TabPanel } from '../components/player';
 import { TransformedMatch, transformMatchList } from '../components/match/matchTransformers';
 import MatchCard from '../components/MatchCard';
 
-const Matches: React.FC = () => {
-  const { user } = useAuth();
+export default function Matches() {
+  const { user, player, isLinked } = useAuth();
    
  
  
   // Tab state
   const [tabValue, setTabValue] = useState(0);
-  const [searchQuery, setSearchQuery] = useState('');
  
   // Use the custom hook to fetch matches data
   const { 
     loading: isLoading, 
     error,
     matches = []
-  } = usePlayerMatches(user?.id);
+  } = usePlayerMatches(player?.id);
 
   // Filter matches into upcoming and completed lists
   const upcomingMatches = useMemo(() => 

@@ -260,14 +260,15 @@ export const leaderboardService = {
         .from('seasons')
         .select('*')
         .eq('is_active', true)
-        .single();
+        .limit(1);
 
       if (error) {
         console.error('Error fetching current season:', error);
         return null;
       }
 
-      return data;
+      // Return the first active season if any exist, otherwise null
+      return data && data.length > 0 ? data[0] : null;
     } catch (error) {
       console.error('Current season service error:', error);
       return null;

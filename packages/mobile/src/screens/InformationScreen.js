@@ -8,18 +8,18 @@ import EnhancedCard from '../components/ui/EnhancedCard';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 
 export default function InformationScreen({ navigation }) {
-  const { user, player } = useAuth();
+  const { user, player, isLinked } = useAuth();
   const [cardRows, setCardRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const loadCard = async () => {
-    if (!user?.id) return;
+    if (!user?.id || !isLinked || !player?.id) return;
     setLoading(true);
     setError(null);
     try {
       const handicapService = serviceFactory.getHandicapService();
-      const { data, error } = await handicapService.getPlayerHandicapCard(user.id);
+      const { data, error } = await handicapService.getPlayerHandicapCard(player.id);
       if (error) throw error;
       setCardRows(Array.isArray(data) ? data : []);
     } catch (err) {
@@ -32,7 +32,7 @@ export default function InformationScreen({ navigation }) {
 
   useEffect(() => {
     loadCard();
-  }, [user?.id]);
+  }, [user?.id, player?.id, isLinked]);
 
   // Determine which 8 differentials are the lowest (used in HI)
   const usedSet = useMemo(() => {

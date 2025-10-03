@@ -35,15 +35,11 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext.tsx';
 import { AdminService } from '@saps-golf/shared/services/adminService';
 import { useSupabase } from '../contexts/SupabaseContext';
-
-const drawerWidth = 240;
-
-const Layout = () => {
   
   const [isAdmin, setIsAdmin] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   
-  const { user, signOut } = useAuth();
+  const { user, signOut, isLinked, player } = useAuth();
   const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const supabase = useSupabase();
@@ -77,12 +73,12 @@ const Layout = () => {
 
   React.useEffect(() => {
     const checkAdmin = async () => {
-      if (!user) {
+      if (!user || !isLinked || !player?.id) {
         setIsAdmin(false);
         return;
       }
       try {
-        const isAdminResult = await adminService.isAdmin(user.id);
+        const isAdminResult = await adminService.isAdmin(player.id);
         setIsAdmin(isAdminResult);
       } catch (error) {
         console.error('Failed to check admin status:', error);
@@ -91,7 +87,7 @@ const Layout = () => {
     };
 
     checkAdmin();
-  }, [user, adminService]);
+  }, [user, player, isLinked, adminService]);
 
   // Admin menu is a single link now (no submenu)
 
