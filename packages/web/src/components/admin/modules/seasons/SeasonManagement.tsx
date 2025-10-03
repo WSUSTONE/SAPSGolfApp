@@ -32,7 +32,6 @@ interface SeasonFormData {
   start_date: string;
   end_date: string;
   is_active: boolean;
-  description?: string;
 }
 const SeasonManagement: React.FC = () => {
   const { adminService, seasons, fetchData, showNotification, showConfirmDialog } = useAdmin();
@@ -82,29 +81,31 @@ const SeasonManagement: React.FC = () => {
     }
 
     try {
+      // Prepare the season data with required fields
+      const seasonData = {
+        name: currentSeason.name,
+        start_date: currentSeason.start_date,
+        // If end_date is empty, default to 1 year after start_date
+        end_date: currentSeason.end_date || (() => {
+          const endDate = new Date(currentSeason.start_date);
+          endDate.setFullYear(endDate.getFullYear() + 1);
+          return endDate.toISOString().split('T')[0]; // Format as YYYY-MM-DD
+        })(),
+        is_active: currentSeason.is_active || false
+      };
+      
       let result;
       
       if (editMode && currentSeason.id) {
         // Update existing season
         result = await adminService.updateSeason(
           currentSeason.id,
-          {
-            name: currentSeason.name,
-            start_date: currentSeason.start_date,
-            end_date: currentSeason.end_date,
-            is_active: currentSeason.is_active || false,
-            description: currentSeason.description || ''
-          }
+          seasonData
         );
       } else {
         // Create new season
-        result = await adminService.createSeason({
-          name: currentSeason.name,
-          start_date: currentSeason.start_date,
-          end_date: currentSeason.end_date,
-          is_active: currentSeason.is_active || false,
-          description: currentSeason.description || ''
-        });
+        console.log('🔥 SEASON Management createSeason METHOD CALLED - USING RPC!', seasonData);
+        result = await adminService.createSeason(seasonData);
       }
 
       if (!result.success) {
@@ -239,6 +240,17 @@ const SeasonManagement: React.FC = () => {
                 InputLabelProps={{ shrink: true }}
                 value={currentSeason.start_date || ''}
                 onChange={(e) => setCurrentSeason({ ...currentSeason, start_date: e.target.value })}
+              />
+            </Grid>
+            <Grid item xs={12}>
+              <TextField
+                label="End Date"
+                type="date"
+                fullWidth
+                InputLabelProps={{ shrink: true }}
+                value={currentSeason.end_date || ''}
+                onChange={(e) => setCurrentSeason({ ...currentSeason, end_date: e.target.value })}
+                helperText="If not specified, will default to one year after start date"
               />
             </Grid>
             <Grid item xs={12}>

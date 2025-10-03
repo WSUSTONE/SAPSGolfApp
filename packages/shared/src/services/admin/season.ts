@@ -3,8 +3,6 @@ import { Database } from '../../types/supabase';
 import { AdminOperationResult } from "../../types/admin";
 import { Season } from "../../types";
 
-
-
 export class SeasonService {
     private supabase: SupabaseClient<Database>;
     constructor(supabaseClient: SupabaseClient<Database>) {
@@ -75,36 +73,34 @@ export class SeasonService {
        * Create a new season
        */
       async createSeason(seasonData: Omit<Season, 'id' | 'created_at' | 'updated_at'>): Promise<AdminOperationResult<Season>> {
+        console.log('🔥 SEASON SERVICE createSeason METHOD CALLED - USING RPC!', seasonData);
         try {
-          if (seasonData.is_active) {
-            // Deactivate all other seasons
-            const { error: updateError } = await this.supabase
-              .from('seasons')
-              .update({ is_active: false })
-              .neq('is_active', false); // Only update those that are currently true, to avoid unnecessary writes
-            if (updateError) {
-              console.warn('Could not deactivate other seasons:', updateError);
-              // Decide if this should be a critical failure or a warning
-            }
+          // Use the RPC function to create the season (bypasses RLS)
+          // The RPC function handles deactivating other seasons internally
+          console.log('🚀 Calling create_season RPC with data:', seasonData);
+          
+          const { data, error } = await this.supabase.rpc('create_season' as any, {
+            p_name: seasonData.name,
+            p_start_date: seasonData.start_date,
+            p_end_date: seasonData.end_date,
+            p_is_active: seasonData.is_active || false
+          });
+          
+          console.log('🚀 RPC response:', { data, error });
+          
+          if (error) {
+            console.error('Error in create_season RPC:', error);
+            return {
+              success: false,
+              error: error as PostgrestError | Error,
+              data: null
+            };
           }
-    
-          const { data, error } = await this.supabase
-            .from('seasons')
-            .insert([{
-              name: seasonData.name,
-              start_date: seasonData.start_date,
-              end_date: seasonData.end_date,
-              is_active: seasonData.is_active,
-            }])
-            .select()
-            .single();
-    
-          if (error) throw error;
-    
+          
           return {
+            success: true,
             data: data as Season,
-            error: null,
-            success: true
+            error: null
           };
         } catch (error) {
           console.error('Error creating season:', error);
@@ -124,37 +120,29 @@ export class SeasonService {
         seasonData: Partial<Omit<Season, 'id' | 'created_at' | 'updated_at'>>
       ): Promise<AdminOperationResult<Season>> {
         try {
-          if (seasonData.is_active === true) { // Explicitly check for true to handle undefined/false cases
-            // Deactivate all other seasons
-            const { error: updateError } = await this.supabase
-              .from('seasons')
-              .update({ is_active: false })
-              .neq('id', seasonId) // Don't deactivate the current season being updated
-              .eq('is_active', true); // Only update those that are currently true
-            if (updateError) {
-              console.warn('Could not deactivate other seasons:', updateError);
-              // Decide if this should be a critical failure or a warning
-            }
+          // Use the RPC function to update the season (bypasses RLS)
+          // The RPC function handles deactivating other seasons internally
+          const { data, error } = await this.supabase.rpc('update_season' as any, {
+            p_id: seasonId,
+            p_name: seasonData.name,
+            p_start_date: seasonData.start_date,
+            p_end_date: seasonData.end_date,
+            p_is_active: seasonData.is_active
+          });
+          
+          if (error) {
+            console.error('Error in update_season RPC:', error);
+            return {
+              success: false,
+              error: error as PostgrestError | Error,
+              data: null
+            };
           }
-    
-          const { data, error } = await this.supabase
-            .from('seasons')
-            .update({
-              name: seasonData.name,
-              start_date: seasonData.start_date,
-              end_date: seasonData.end_date,
-              is_active: seasonData.is_active,
-            })
-            .eq('id', seasonId)
-            .select()
-            .single();
-    
-          if (error) throw error;
-    
+          
           return {
+            success: true,
             data: data as Season,
-            error: null,
-            success: true
+            error: null
           };
         } catch (error) {
           console.error(`Error updating season ${seasonId}:`, error);

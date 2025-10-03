@@ -15,30 +15,24 @@ import { AdminProvider } from '../contexts/AdminContext';
 import AdminLayout from '../components/admin/layout/AdminLayout';
 import SeasonManagement from '../components/admin/modules/seasons/SeasonManagement';
 import CourseManagement from '../components/admin/modules/courses/CourseManagement';
-import ScheduleManagement from '../components/admin/modules/schedule/ScheduleManagement';
 import PlayerManagement from '../components/admin/modules/players/PlayerManagement';
 import PlayerAuthMapping from '../components/admin/modules/players/PlayerAuthMapping';
 import TeamManagement from '../components/admin/modules/teams/TeamManagement';
-import MatchManagement from '../components/admin/modules/matches/MatchManagement';
+import MatchScheduleManagement from '../components/admin/modules/matches/MatchScheduleManagement';
 import TestDataTools from '../components/admin/TestDataTools';
 
 const Admin = () => {
   // Define tabs configuration
   const tabConfigs = [
     { 
-      label: 'Seasons', 
-      icon: <CalendarMonthIcon />, 
-      component: <SeasonManagement />
-    },
-    { 
       label: 'Courses', 
       icon: <GolfCourseIcon />, 
       component: <CourseManagement />
     },
     { 
-      label: 'Schedule', 
-      icon: <EventIcon />, 
-      component: <ScheduleManagement />
+      label: 'Seasons', 
+      icon: <CalendarMonthIcon />, 
+      component: <SeasonManagement />
     },
     { 
       label: 'Players',
@@ -56,9 +50,9 @@ const Admin = () => {
       component: <TeamManagement />
     },
     { 
-      label: 'Match Management',
+      label: 'Match & Schedule',
       icon: <SportsIcon />,
-      component: <MatchManagement />
+      component: <MatchScheduleManagement />
     },
     { 
       label: 'Test Data', 

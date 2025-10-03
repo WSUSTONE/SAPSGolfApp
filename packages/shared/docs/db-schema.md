@@ -232,6 +232,163 @@ Stores a season-end snapshot of player results, rankings, and last-20 details.
 
 The following functions and RPC calls are available in the database for optimized data access:
 
+### create_season
+
+Creates a new season with proper RLS permissions. Uses SECURITY DEFINER to bypass RLS policies.
+
+```sql
+CREATE OR REPLACE FUNCTION public.create_season(
+  p_name TEXT,
+  p_start_date DATE,
+  p_end_date DATE,
+  p_is_active BOOLEAN DEFAULT FALSE,
+  p_description TEXT DEFAULT NULL
+)
+RETURNS public.seasons
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_season public.seasons;
+BEGIN
+  -- If this season will be active, deactivate all other seasons
+  IF p_is_active THEN
+    UPDATE public.seasons
+    SET is_active = FALSE
+    WHERE is_active = TRUE;
+  END IF;
+
+  -- Create the new season
+  INSERT INTO public.seasons (
+    name,
+    start_date,
+    end_date,
+    is_active,
+    description
+  )
+  VALUES (
+    p_name,
+    p_start_date,
+    p_end_date,
+    p_is_active,
+    p_description
+  )
+  RETURNING * INTO v_season;
+
+  RETURN v_season;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE;
+END;
+$$;
+```
+
+**Parameters:**
+- `p_name` (text): Name of the season
+- `p_start_date` (date): Start date of the season
+- `p_end_date` (date): End date of the season
+- `p_is_active` (boolean, default false): Whether this season is active
+- `p_description` (text, default null): Optional description
+
+**Returns:** The newly created season record
+
+**Notes:**
+- This function uses SECURITY DEFINER to bypass RLS policies
+- If the season is set as active, it will automatically deactivate all other seasons
+
+### update_season
+
+Updates an existing season with proper RLS permissions. Uses SECURITY DEFINER to bypass RLS policies.
+
+```sql
+CREATE OR REPLACE FUNCTION public.update_season(
+  p_id UUID,
+  p_name TEXT DEFAULT NULL,
+  p_start_date DATE DEFAULT NULL,
+  p_end_date DATE DEFAULT NULL,
+  p_is_active BOOLEAN DEFAULT NULL,
+  p_description TEXT DEFAULT NULL
+)
+RETURNS public.seasons
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_season public.seasons;
+  v_updates JSONB = '{}'::JSONB;
+  field_rec RECORD;
+BEGIN
+  -- Build the updates object with only non-null fields
+  IF p_name IS NOT NULL THEN
+    v_updates = v_updates || jsonb_build_object('name', p_name);
+  END IF;
+  
+  IF p_start_date IS NOT NULL THEN
+    v_updates = v_updates || jsonb_build_object('start_date', p_start_date);
+  END IF;
+  
+  IF p_end_date IS NOT NULL THEN
+    v_updates = v_updates || jsonb_build_object('end_date', p_end_date);
+  END IF;
+  
+  IF p_description IS NOT NULL THEN
+    v_updates = v_updates || jsonb_build_object('description', p_description);
+  END IF;
+  
+  -- Handle is_active separately since it requires deactivating other seasons
+  IF p_is_active IS NOT NULL THEN
+    v_updates = v_updates || jsonb_build_object('is_active', p_is_active);
+    
+    -- If setting to active, deactivate all other seasons
+    IF p_is_active = TRUE THEN
+      UPDATE public.seasons
+      SET is_active = FALSE
+      WHERE id != p_id AND is_active = TRUE;
+    END IF;
+  END IF;
+  
+  -- Apply updates if there are any
+  IF jsonb_typeof(v_updates) != 'null' AND jsonb_typeof(v_updates) != 'object' OR jsonb_array_length(jsonb_object_keys(v_updates)) > 0 THEN
+    -- Update the season using the dynamic fields
+    UPDATE public.seasons
+    SET updated_at = NOW()
+    WHERE id = p_id;
+    
+    -- Apply each field update individually
+    FOR field_rec IN SELECT * FROM jsonb_each(v_updates)
+    LOOP
+      EXECUTE format('UPDATE public.seasons SET %I = $1 WHERE id = $2', field_rec.key)
+      USING field_rec.value, p_id;
+    END LOOP;
+  END IF;
+  
+  -- Get the updated season
+  SELECT * INTO v_season FROM public.seasons WHERE id = p_id;
+  RETURN v_season;
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE;
+END;
+$$;
+```
+
+**Parameters:**
+- `p_id` (uuid): ID of the season to update
+- `p_name` (text, optional): New name for the season
+- `p_start_date` (date, optional): New start date
+- `p_end_date` (date, optional): New end date
+- `p_is_active` (boolean, optional): Whether this season is active
+- `p_description` (text, optional): Optional description
+
+**Returns:** The updated season record
+
+**Notes:**
+- This function uses SECURITY DEFINER to bypass RLS policies
+- Only provided parameters will be updated (NULL parameters are ignored)
+- If the season is set as active, it will automatically deactivate all other seasons
+
 ### debug_get_player_matches_by_id
 
 A debug function to directly fetch player matches by player ID without using views.

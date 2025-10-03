@@ -213,7 +213,7 @@ export interface PlayerNextMatch {
   /** Scheduled tee time */
   tee_time: string | null;
   /** Which nine holes are played (front/back) */
-  nine_played: string | null;
+  nine_played: NinePlayed;
   /** Tee ID reference */
   tee_id: string | null;
   /** Player position (rank) */
@@ -226,7 +226,7 @@ export interface PlayerNextMatch {
   /** Course ID */
   course_id: string;
   /** Match status (as string) */
-  status: string;
+  status: MatchStatus;
   /** Week number in the season */
   week_number: number | null;
   /** Course name */
