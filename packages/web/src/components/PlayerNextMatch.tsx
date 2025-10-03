@@ -18,19 +18,19 @@ export const PlayerNextMatchComponent: React.FC = () => {
   const [opponentContact, setOpponentContact] = useState<OpponentContact | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const { user } = useAuth();
+  const { user, player, isLinked } = useAuth();
   const serviceFactory = useServiceFactory();
   const navigate = useNavigate();
 
   useEffect(() => {
     const fetchNextMatch = async () => {
       try {
-        if (!user?.id) return;
+        if (!user?.id || !isLinked || !player?.id) return;
         
         setLoading(true);
         // Get the matches service from the service factory
         const matchesService = serviceFactory.getMatchesService();
-        const match = await matchesService.getPlayerNextMatch(user.id);
+        const match = await matchesService.getPlayerNextMatch(player.id);
         setNextMatch(match);
         
         // Fetch opponent contact information if opponent exists
@@ -58,7 +58,7 @@ export const PlayerNextMatchComponent: React.FC = () => {
     };
 
     fetchNextMatch();
-  }, [user?.id, serviceFactory]);
+  }, [user?.id, player?.id, isLinked, serviceFactory]);
 
   const navigateToMatch = () => {
     if (nextMatch?.match_id) {
@@ -68,7 +68,7 @@ export const PlayerNextMatchComponent: React.FC = () => {
 
   const navigateToScorecard = () => {
     if (nextMatch?.match_id) {
-      navigate(`/matchDetails/${nextMatch.match_id}/scorecard?player=${user?.id}`);
+      navigate(`/matchDetails/${nextMatch.match_id}/scorecard?player=${player?.id}`);
     }
   };
 

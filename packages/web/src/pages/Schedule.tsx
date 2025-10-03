@@ -25,7 +25,7 @@ import { useAuth } from '../contexts/AuthContext';
 
 const Schedule = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, player, isLinked } = useAuth();
   const supabase = useSupabase();
   const [loading, setLoading] = useState(true);
   const [seasons, setSeasons] = useState<any[]>([]);
@@ -82,12 +82,12 @@ const Schedule = () => {
         if (activeSeason) {
           setSelectedSeason(activeSeason.id);
           
-          // If user is logged in, get their team
-          if (user) {
+          // If user is logged in and linked to a player, get their team
+          if (user && isLinked && player?.id) {
             const { data: playerData, error: playerError } = await supabase
               .from('players')
               .select('*')
-              .eq('id', user.id)
+              .eq('id', player.id)
               .single();
             
             if (playerError && playerError.code !== 'PGRST116') throw playerError;

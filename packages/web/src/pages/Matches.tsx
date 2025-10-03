@@ -1,9 +1,7 @@
-// In Matches.tsx
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { MatchStatus } from '@saps-golf/shared';
 import { usePlayerMatches } from '../hooks/usePlayerMatches';
 import { useAuth } from '../contexts/AuthContext';
-
 import { 
   Box,
   CircularProgress,
@@ -19,13 +17,13 @@ import { TabPanel } from '../components/player';
 import { TransformedMatch, transformMatchList } from '../components/match/matchTransformers';
 import MatchCard from '../components/MatchCard';
 
-const Matches: React.FC = () => {
-  const { user } = useAuth();
-   
- 
- 
+export default function Matches() {
+  const { user, player, isLinked } = useAuth();
+  
   // Tab state
   const [tabValue, setTabValue] = useState(0);
+  
+  // Search state
   const [searchQuery, setSearchQuery] = useState('');
  
   // Use the custom hook to fetch matches data
@@ -33,7 +31,7 @@ const Matches: React.FC = () => {
     loading: isLoading, 
     error,
     matches = []
-  } = usePlayerMatches(user?.id);
+  } = usePlayerMatches(player?.id);
 
   // Filter matches into upcoming and completed lists
   const upcomingMatches = useMemo(() => 
@@ -81,7 +79,6 @@ const Matches: React.FC = () => {
   );
 
   // Debug logs
-  // Debug logs
   useEffect(() => {
     if (process.env.NODE_ENV === 'development') {
       if (filteredUpcomingMatches.length > 0) {
@@ -92,18 +89,14 @@ const Matches: React.FC = () => {
       }
     }
   }, [filteredUpcomingMatches, filteredCompletedMatches]);
+  
   const handleTabChange = (_: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
   };
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setSearchQuery(event.target.value.toLowerCase());
+    setSearchQuery(event.target.value);
   };
-
-
-
-
-
 
   // Show loading state
   if (isLoading) {
@@ -127,7 +120,6 @@ const Matches: React.FC = () => {
       </Box>
     );
   }
-
 
   return (
     <Box>
@@ -160,12 +152,10 @@ const Matches: React.FC = () => {
           {filteredUpcomingMatches.length > 0 ? (
             <Grid container spacing={3}>
               {filteredUpcomingMatches.map((match: TransformedMatch) => (
-              <Grid item xs={12} key={match.id}>
-                <MatchCard 
-                  match={match}
-                />
-              </Grid>
-            ))}
+                <Grid item xs={12} key={match.id}>
+                  <MatchCard match={match} />
+                </Grid>
+              ))}
             </Grid>
           ) : (
             <Typography>No upcoming matches found</Typography>
@@ -176,12 +166,10 @@ const Matches: React.FC = () => {
           {filteredCompletedMatches.length > 0 ? (
             <Grid container spacing={3}>
               {filteredCompletedMatches.map((match: TransformedMatch) => (
-              <Grid item xs={12} key={match.id}>
-                <MatchCard 
-                  match={match}
-                />
-              </Grid>
-            ))}
+                <Grid item xs={12} key={match.id}>
+                  <MatchCard match={match} />
+                </Grid>
+              ))}
             </Grid>
           ) : (
             <Typography>No completed matches found</Typography>
@@ -190,6 +178,4 @@ const Matches: React.FC = () => {
       </Box>
     </Box>
   );
-};
-
-export default Matches;
+}

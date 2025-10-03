@@ -19,7 +19,7 @@ import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 
 // Dashboard Screen Component
 export default function DashboardScreen({ navigation }) {
-  const { user, player, playerData, isLoading } = useAuth();
+  const { user, player, playerData, isLoading, isLinked } = useAuth();
   const [showScorecardResults, setShowScorecardResults] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState(null);
   const [isStartingMatch, setIsStartingMatch] = useState(false);
@@ -176,6 +176,21 @@ export default function DashboardScreen({ navigation }) {
           text="Loading SAPS Golf..."
           color={Colors.primary}
         />
+      </View>
+    );
+  }
+
+  // Check if user is not linked to a player
+  if (user && !isLinked) {
+    return (
+      <View style={CommonStyles.container}>
+        <StatusBar style="auto" />
+        <View style={CommonStyles.emptyContainer}>
+          <Text style={CommonStyles.emptyTitle}>⚠️ Account Not Linked</Text>
+          <Text style={CommonStyles.emptyText}>
+            Your account is not linked to a player profile. Please contact an administrator to link your account.
+          </Text>
+        </View>
       </View>
     );
   }
