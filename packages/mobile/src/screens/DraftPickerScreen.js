@@ -15,7 +15,7 @@ import EnhancedButton from '../components/ui/EnhancedButton';
 import StatusBadge from '../components/ui/StatusBadge';
 
 export default function DraftPickerScreen({ navigation, route }) {
-  const { player } = useAuth();
+  const { user, player } = useAuth();
   const { draftId, myTeam, draftState: initialDraftState } = route.params || {};
   
   const [draftState, setDraftState] = useState(initialDraftState);
@@ -86,7 +86,7 @@ export default function DraftPickerScreen({ navigation, route }) {
                 draftId,
                 draftState.current_team.id,
                 selectedPlayer.player_id,
-                player?.id || 'captain'
+                user?.id || 'captain'
               );
 
               if (result.success) {
