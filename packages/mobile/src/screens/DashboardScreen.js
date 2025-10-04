@@ -2,15 +2,20 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
   ScrollView,
+  RefreshControl,
   Alert,
   ActivityIndicator,
+  TouchableOpacity,
   Linking,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
-import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import { useMenu } from '../contexts/MenuContext';
+import { serviceFactory } from '../config/supabase';
+import { CommonStyles, Colors, Spacing } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
@@ -20,6 +25,8 @@ import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 // Dashboard Screen Component
 export default function DashboardScreen({ navigation }) {
   const { user, player, playerData, isLoading, isLinked } = useAuth();
+  const { toggleMenu } = useMenu();
+  const insets = useSafeAreaInsets();
   const [showScorecardResults, setShowScorecardResults] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState(null);
   const [isStartingMatch, setIsStartingMatch] = useState(false);
@@ -199,6 +206,29 @@ export default function DashboardScreen({ navigation }) {
   return (
     <View style={CommonStyles.container}>
       <StatusBar style="auto" />
+      
+      {/* Hamburger Menu Button */}
+      <TouchableOpacity
+        onPress={toggleMenu}
+        style={{
+          position: 'absolute',
+          left: 12,
+          top: insets.top + 8,
+          zIndex: 9999,
+          elevation: 10,
+          width: 44,
+          height: 44,
+          borderRadius: 22,
+          backgroundColor: 'rgba(0,0,0,0.3)',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        accessibilityLabel="Open menu"
+        accessibilityRole="button"
+      >
+        <Text style={{ color: '#fff', fontSize: 20, fontWeight: '700' }}>☰</Text>
+      </TouchableOpacity>
       <ScrollView contentContainerStyle={CommonStyles.scrollContent}>
         {/* Header with Player Name */}
         <View style={CommonStyles.header}>
@@ -342,6 +372,39 @@ export default function DashboardScreen({ navigation }) {
             <Text style={CommonStyles.cardDetail}>No completed matches yet</Text>
           </EnhancedCard>
         )}
+        
+        {/* Draft Card */}
+        <EnhancedCard 
+          title="🎯 Season Draft"
+          priority={true}
+          onPress={async () => {
+            try {
+              const { serviceFactory } = await import('../config/supabase');
+              const draftService = serviceFactory.getDraftService();
+              
+              const result = await draftService.getActiveSeasonDraft();
+              if (result.success && result.data?.draft) {
+                navigation.navigate('DraftStatus', { 
+                  draftId: result.data.draft.id 
+                });
+              } else {
+                Alert.alert('Draft', 'No active draft found for this season');
+              }
+            } catch (error) {
+              console.error('Error loading draft:', error);
+              Alert.alert('Error', 'Failed to load draft information');
+            }
+          }}
+        >
+          <Text style={CommonStyles.cardDetail}>
+            Tap to view team draft progress
+          </Text>
+          <View style={{ marginTop: Spacing.sm }}>
+            <Text style={[CommonStyles.caption, { fontStyle: 'italic' }]}>
+              Enter Draft
+            </Text>
+          </View>
+        </EnhancedCard>
         
         {/* Secondary Info - Leaderboard & Team */}
         <View style={CommonStyles.section}>

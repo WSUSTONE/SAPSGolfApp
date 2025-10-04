@@ -368,6 +368,219 @@ export const serviceFactory = {
   getHistoricalDataService() {
     return historicalDataService;
   },
+  
+  getDraftService() {
+    // Mobile draft service using direct RPC calls
+    return {
+      async getActiveSeasonDraft() {
+        try {
+          // First get the active season
+          const { data: seasons, error: seasonError } = await supabase
+            .from('seasons')
+            .select('id')
+            .eq('is_active', true)
+            .limit(1);
+          
+          if (seasonError) throw seasonError;
+          if (!seasons || seasons.length === 0) {
+            return { success: false, error: 'No active season found' };
+          }
+          
+          const activeSeasonId = seasons[0].id;
+          
+          // Then get the draft for that season
+          const { data: drafts, error: draftError } = await supabase
+            .from('drafts')
+            .select('*')
+            .eq('season_id', activeSeasonId)
+            .limit(1);
+          
+          if (draftError) throw draftError;
+          
+          const draft = drafts && drafts.length > 0 ? drafts[0] : null;
+          
+          return { 
+            success: true, 
+            data: {
+              draft,
+              season: { id: activeSeasonId },
+              playerInDraft: !!draft,
+              isPlayersTurn: false // We'll determine this in getDraftState
+            }
+          };
+        } catch (error) {
+          console.error('Error getting active season draft:', error);
+          return { success: false, error: error.message };
+        }
+      },
+
+      async getDraftState(draftId) {
+        try {
+          // Use the same approach as web app - build draft state manually
+          // Get draft info
+          const { data: draft, error: draftError } = await supabase
+            .from('drafts')
+            .select('*')
+            .eq('id', draftId)
+            .single();
+          
+          if (draftError) throw draftError;
+          
+          // Get teams for this draft's season
+          const { data: teams, error: teamsError } = await supabase
+            .from('teams')
+            .select('id, name, created_at')
+            .eq('season_id', draft.season_id)
+            .order('created_at', { ascending: true });
+          
+          if (teamsError) throw teamsError;
+          
+          // Get all draft picks with player names
+          const { data: picks, error: picksError } = await supabase
+            .from('draft_picks')
+            .select(`
+              id,
+              team_id,
+              player_id,
+              round_number,
+              pick_number,
+              position_bucket,
+              picked_at,
+              picked_by,
+              players!inner(name)
+            `)
+            .eq('draft_id', draftId);
+          
+          if (picksError) throw picksError;
+          
+          // Organize picks by team
+          const teamsWithPicks = teams.map(team => ({
+            id: team.id,
+            name: team.name,
+            picks: (picks || [])
+              .filter(pick => pick.team_id === team.id)
+              .map(pick => ({
+                ...pick,
+                player_name: pick.players?.name || null
+              }))
+          }));
+          
+          // Determine current team (same logic as web app)
+          let currentTeam;
+          if (draft.status === 'in_progress' && teams) {
+            const sortedTeams = [...teams].sort((a, b) => 
+              new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+            );
+
+            if (draft.snake_direction === 'forward') {
+              currentTeam = sortedTeams[draft.current_pick_index];
+            } else {
+              currentTeam = sortedTeams.reverse()[draft.current_pick_index];
+            }
+          }
+          
+          // Try to use the RPC function like web app
+          const { data: availablePlayers, error: playersError } = await supabase
+            .rpc('get_available_draft_players', {
+              p_draft_id: draftId,
+              p_round_number: draft.current_round,
+              p_team_id: currentTeam?.id || null
+            });
+          
+          if (playersError) {
+            console.log('RPC function failed, using fallback:', playersError);
+            // Fallback: return empty available players for now
+            const draftState = {
+              draft,
+              teams: teamsWithPicks,
+              available_players: [],
+              current_team: currentTeam ? {
+                id: currentTeam.id,
+                name: currentTeam.name
+              } : undefined
+            };
+            return { success: true, data: draftState };
+          }
+          
+          const draftState = {
+            draft,
+            teams: teamsWithPicks,
+            available_players: availablePlayers || [],
+            current_team: currentTeam ? {
+              id: currentTeam.id,
+              name: currentTeam.name
+            } : undefined
+          };
+          
+          return { success: true, data: draftState };
+        } catch (error) {
+          console.error('Error getting draft state:', error);
+          return { success: false, error: error.message };
+        }
+      },
+
+      async makeDraftPick(draftId, teamId, playerId, pickedBy) {
+        try {
+          // Try RPC function first
+          const { data, error } = await supabase.rpc('make_draft_pick', {
+            p_draft_id: draftId,
+            p_team_id: teamId,
+            p_player_id: playerId,
+            p_picked_by: pickedBy
+          });
+          
+          if (error) {
+            console.log('RPC function failed, using direct insert:', error);
+            
+            // Fallback: Direct database insert
+            // First get the current draft state to determine pick details
+            const { data: draft, error: draftError } = await supabase
+              .from('drafts')
+              .select('current_round, current_pick_index')
+              .eq('id', draftId)
+              .single();
+            
+            if (draftError) throw draftError;
+            
+            // Insert the draft pick directly
+            const { data: pickData, error: pickError } = await supabase
+              .from('draft_picks')
+              .insert({
+                draft_id: draftId,
+                team_id: teamId,
+                player_id: playerId,
+                round_number: draft.current_round,
+                pick_number: draft.current_pick_index,
+                position_bucket: draft.current_round, // Simplified - use round as position
+                picked_by: pickedBy,
+                picked_at: new Date().toISOString()
+              })
+              .select()
+              .single();
+            
+            if (pickError) throw pickError;
+            
+            // Update draft state (increment pick)
+            const { error: updateError } = await supabase
+              .from('drafts')
+              .update({
+                current_pick_index: draft.current_pick_index + 1
+              })
+              .eq('id', draftId);
+            
+            if (updateError) throw updateError;
+            
+            return { success: true, data: pickData };
+          }
+          
+          return { success: true, data };
+        } catch (error) {
+          console.error('Error making draft pick:', error);
+          return { success: false, error: error.message };
+        }
+      }
+    };
+  },
 };
 
 export default supabase;
