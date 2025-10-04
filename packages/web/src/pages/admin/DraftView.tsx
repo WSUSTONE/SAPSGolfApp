@@ -105,32 +105,6 @@ export const DraftView: React.FC = () => {
           </Alert>
         )}
 
-        <Grid container spacing={2} sx={{ mb: 3 }}>
-          <Grid item xs={12} sm={6} md={3}>
-            <Paper sx={{ p: 2, bgcolor: 'primary.light' }}>
-              <Typography variant="body2" color="white">Teams</Typography>
-              <Typography variant="h5" color="white">{draft.team_count}</Typography>
-            </Paper>
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <Paper sx={{ p: 2, bgcolor: 'secondary.light' }}>
-              <Typography variant="body2" color="white">Current Round</Typography>
-              <Typography variant="h5" color="white">{draft.current_round} of 6</Typography>
-            </Paper>
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <Paper sx={{ p: 2, bgcolor: 'info.light' }}>
-              <Typography variant="body2" color="white">Direction</Typography>
-              <Typography variant="h5" color="white">{draft.snake_direction}</Typography>
-            </Paper>
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <Paper sx={{ p: 2, bgcolor: 'success.light' }}>
-              <Typography variant="h5" color="white">{draft.current_pick_index + 1}</Typography>
-            </Paper>
-          </Grid>
-        </Grid>
-
         {/* Interactive Draft Board */}
         {draft.status !== 'setup' && draftId && (
           <Box sx={{ mt: 3 }}>

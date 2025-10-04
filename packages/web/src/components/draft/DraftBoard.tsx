@@ -9,7 +9,9 @@ import {
   Card,
   CardContent,
   Alert,
-  CircularProgress
+  CircularProgress,
+  Tabs,
+  Tab
 } from '@mui/material';
 import { 
   CheckCircle as CheckIcon,
@@ -56,6 +58,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   const [selectedPlayer, setSelectedPlayer] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectedBucket, setSelectedBucket] = useState<number | null>(null);
 
   // Load draft state
   const loadDraftState = async () => {
@@ -89,6 +92,24 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
     const interval = setInterval(loadDraftState, 3000);
     return () => clearInterval(interval);
   }, [draftId, supabase]);
+
+  // Reset selected bucket if it no longer exists in available players
+  useEffect(() => {
+    if (!draftState || selectedBucket === null) return;
+    
+    const playersByBucket = draftState.available_players.reduce((acc, player) => {
+      if (!acc[player.position_bucket]) {
+        acc[player.position_bucket] = [];
+      }
+      acc[player.position_bucket].push(player);
+      return acc;
+    }, {} as Record<number, AvailableDraftPlayer[]>);
+    
+    const availableBuckets = Object.keys(playersByBucket).map(b => parseInt(b));
+    if (!availableBuckets.includes(selectedBucket)) {
+      setSelectedBucket(null);
+    }
+  }, [draftState, selectedBucket]);
 
   // Handle player selection
   const handleMakePick = async () => {
@@ -183,7 +204,110 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
       )}
 
       <Grid container spacing={3}>
-        {/* Team Columns */}
+        {/* Available Players Panel - LEFT SIDE */}
+        <Grid item xs={12} lg={4}>
+          <Paper sx={{ p: 2, position: 'sticky', top: 16 }}>
+            <Typography variant="h6" gutterBottom>
+              Available Players
+            </Typography>
+
+            {/* Bucket Filter Tabs */}
+            <Tabs 
+              value={selectedBucket} 
+              onChange={(_e, newValue) => setSelectedBucket(newValue)}
+              variant="scrollable"
+              scrollButtons="auto"
+              sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}
+            >
+              <Tab label="All" value={null} />
+              {Object.keys(playersByBucket).sort().map(bucket => (
+                <Tab 
+                  key={bucket} 
+                  label={`Bucket ${bucket}`} 
+                  value={parseInt(bucket)}
+                />
+              ))}
+            </Tabs>
+
+            <Box sx={{ maxHeight: 600, overflowY: 'auto' }}>
+              {Object.keys(playersByBucket).sort().map(bucket => {
+                const bucketNum = parseInt(bucket);
+                const players = playersByBucket[bucketNum];
+                
+                // Filter by selected bucket
+                if (selectedBucket !== null && bucketNum !== selectedBucket) {
+                  return null;
+                }
+                
+                // In round 1, only bucket 1 is selectable
+                // In rounds 2+, all displayed buckets are selectable (function filters already)
+                const isBucketSelectable = draft.current_round === 1 ? bucketNum === 1 : true;
+
+                return (
+                  <Box key={bucket} sx={{ mb: 2 }}>
+                    <Chip 
+                      label={`Bucket ${bucket} (${players.length} players)`}
+                      size="small"
+                      color={isBucketSelectable ? 'primary' : 'default'}
+                      sx={{ mb: 1 }}
+                    />
+                    
+                    {players.map(player => {
+                      const isSelected = selectedPlayer === player.player_id;
+                      const canSelect = !isCompleted && current_team && isBucketSelectable;
+
+                      return (
+                        <Card 
+                          key={player.player_id}
+                          sx={{ 
+                            mb: 1,
+                            cursor: canSelect ? 'pointer' : 'default',
+                            bgcolor: isSelected ? 'primary.light' : 'background.paper',
+                            border: isSelected ? '2px solid' : '1px solid',
+                            borderColor: isSelected ? 'primary.main' : 'divider',
+                            '&:hover': canSelect ? {
+                              bgcolor: 'action.hover'
+                            } : {}
+                          }}
+                          onClick={() => canSelect && setSelectedPlayer(player.player_id)}
+                        >
+                          <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <PlayerIcon fontSize="small" />
+                              <Box sx={{ flex: 1 }}>
+                                <Typography variant="body2" fontWeight="bold">
+                                  {player.player_name}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                  Index: {player.player_index.toFixed(1)}
+                                </Typography>
+                              </Box>
+                            </Box>
+                          </CardContent>
+                        </Card>
+                      );
+                    })}
+                  </Box>
+                );
+              })}
+            </Box>
+
+            {/* Make Pick Button */}
+            {!isCompleted && current_team && selectedPlayer && (
+              <Button
+                variant="contained"
+                fullWidth
+                onClick={handleMakePick}
+                disabled={submitting}
+                sx={{ mt: 2 }}
+              >
+                {submitting ? 'Making Pick...' : 'Confirm Pick'}
+              </Button>
+            )}
+          </Paper>
+        </Grid>
+
+        {/* Draft Board - RIGHT SIDE */}
         <Grid item xs={12} lg={8}>
           <Paper sx={{ p: 2, overflowX: 'auto' }}>
             <Typography variant="h6" gutterBottom>Draft Board</Typography>
@@ -270,89 +394,6 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                 );
               })}
             </Box>
-          </Paper>
-        </Grid>
-
-        {/* Available Players Panel */}
-        <Grid item xs={12} lg={4}>
-          <Paper sx={{ p: 2, position: 'sticky', top: 16 }}>
-            <Typography variant="h6" gutterBottom>
-              Available Players
-            </Typography>
-
-            {!isCompleted && current_team && (
-              <Alert severity="warning" sx={{ mb: 2 }}>
-                Picking for Round {draft.current_round} - Bucket {draft.current_round}
-              </Alert>
-            )}
-
-            <Box sx={{ maxHeight: 600, overflowY: 'auto' }}>
-              {Object.keys(playersByBucket).sort().map(bucket => {
-                const bucketNum = parseInt(bucket);
-                const players = playersByBucket[bucketNum];
-                const isCurrentBucket = bucketNum === draft.current_round;
-
-                return (
-                  <Box key={bucket} sx={{ mb: 2 }}>
-                    <Chip 
-                      label={`Bucket ${bucket} (${players.length} players)`}
-                      size="small"
-                      color={isCurrentBucket ? 'primary' : 'default'}
-                      sx={{ mb: 1 }}
-                    />
-                    
-                    {players.map(player => {
-                      const isSelected = selectedPlayer === player.player_id;
-                      const canSelect = !isCompleted && current_team && isCurrentBucket;
-
-                      return (
-                        <Card 
-                          key={player.player_id}
-                          sx={{ 
-                            mb: 1,
-                            cursor: canSelect ? 'pointer' : 'default',
-                            bgcolor: isSelected ? 'primary.light' : 'background.paper',
-                            border: isSelected ? '2px solid' : '1px solid',
-                            borderColor: isSelected ? 'primary.main' : 'divider',
-                            '&:hover': canSelect ? {
-                              bgcolor: 'action.hover'
-                            } : {}
-                          }}
-                          onClick={() => canSelect && setSelectedPlayer(player.player_id)}
-                        >
-                          <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                              <PlayerIcon fontSize="small" />
-                              <Box sx={{ flex: 1 }}>
-                                <Typography variant="body2" fontWeight="bold">
-                                  {player.player_name}
-                                </Typography>
-                                <Typography variant="caption" color="text.secondary">
-                                  Index: {player.player_index.toFixed(1)}
-                                </Typography>
-                              </Box>
-                            </Box>
-                          </CardContent>
-                        </Card>
-                      );
-                    })}
-                  </Box>
-                );
-              })}
-            </Box>
-
-            {/* Make Pick Button */}
-            {!isCompleted && current_team && selectedPlayer && (
-              <Button
-                variant="contained"
-                fullWidth
-                onClick={handleMakePick}
-                disabled={submitting}
-                sx={{ mt: 2 }}
-              >
-                {submitting ? 'Making Pick...' : 'Confirm Pick'}
-              </Button>
-            )}
           </Paper>
         </Grid>
       </Grid>
