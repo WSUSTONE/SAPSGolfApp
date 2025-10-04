@@ -139,28 +139,30 @@ export class DraftService {
 
       if (teamsError) throw teamsError;
 
-      // Get all draft picks for this draft
+      // Get all draft picks for this draft with player names
       const { data: allPicks, error: picksError } = await this.supabase
         .from('draft_picks' as any)
-        .select('*')
+        .select(`
+          *,
+          players (
+            name
+          )
+        `)
         .eq('draft_id', draftId);
 
       if (picksError) throw picksError;
-
-      // Get available players for current round
-      const { data: availablePlayers, error: playersError } = await this.supabase
-        .rpc('get_available_draft_players' as any, {
-          p_draft_id: draftId,
-          p_round_number: draftData.current_round
-        });
-
-      if (playersError) throw playersError;
+      
+      // Map picks to include player_name at the top level
+      const picksWithNames = (allPicks || []).map((pick: any) => ({
+        ...pick,
+        player_name: pick.players?.name || null
+      }));
 
       // Organize picks by team
       const teamsWithPicks = (teams || []).map(team => ({
         id: team.id,
         name: team.name,
-        picks: (allPicks || []).filter((pick: any) => pick.team_id === team.id) as unknown as DraftPick[]
+        picks: picksWithNames.filter((pick: any) => pick.team_id === team.id) as unknown as DraftPick[]
       }));
 
       // Determine current team
@@ -176,6 +178,16 @@ export class DraftService {
           currentTeam = sortedTeams.reverse()[draftData.current_pick_index];
         }
       }
+
+      // Get available players for current round (pass current team ID for bucket filtering)
+      const { data: availablePlayers, error: playersError } = await this.supabase
+        .rpc('get_available_draft_players' as any, {
+          p_draft_id: draftId,
+          p_round_number: draftData.current_round,
+          p_team_id: currentTeam?.id || null
+        });
+
+      if (playersError) throw playersError;
 
       const draftState: DraftState = {
         draft: draftData as unknown as Draft,
