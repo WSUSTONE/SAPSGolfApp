@@ -265,6 +265,7 @@ describe('TestDataManagementService - Data Generation', () => {
         phone: '123-456-7890',
         date_of_birth: '1990-01-01',
         years_active: 2,
+        is_active: true,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       }));

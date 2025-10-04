@@ -122,18 +122,37 @@ async function recalculateAllHandicaps() {
   try {
     console.log('🔄 Recalculating handicap indexes for all players...');
     
-    // Get all players who have historical scorecards
-    const { data: playersWithRounds, error } = await supabase
-      .from('historical_scorecards')
-      .select('player_id')
-      .order('player_id');
+    // Get all players who have historical scorecards (fetch in batches)
+    let allScorecards = [];
+    let from = 0;
+    const batchSize = 1000;
+    let hasMore = true;
     
-    if (error) throw error;
+    console.log('⏳ Fetching all scorecard records to find unique players...');
+    
+    while (hasMore) {
+      const { data, error } = await supabase
+        .from('historical_scorecards')
+        .select('player_id')
+        .range(from, from + batchSize - 1);
+      
+      if (error) throw error;
+      
+      if (data && data.length > 0) {
+        allScorecards = allScorecards.concat(data);
+        from += batchSize;
+        process.stdout.write(`\r  Fetched ${allScorecards.length} records...`);
+      } else {
+        hasMore = false;
+      }
+    }
+    
+    console.log(`\n✅ Analyzed ${allScorecards.length} scorecard records`);
     
     // Get unique player IDs
-    const uniquePlayerIds = [...new Set(playersWithRounds.map(r => r.player_id))];
+    const uniquePlayerIds = [...new Set(allScorecards.map(r => r.player_id))];
     
-    console.log(`📊 Found ${uniquePlayerIds.length} players with scorecard data`);
+    console.log(`📊 Found ${uniquePlayerIds.length} unique players with scorecard data`);
     
     // Get player names
     const { data: players, error: playersError } = await supabase
