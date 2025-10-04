@@ -444,7 +444,7 @@ const SeasonManagement: React.FC = () => {
               Active Players: <strong>{activePlayers}</strong>
             </Typography>
             <Typography variant="body2" color="textSecondary" sx={{ mb: 3 }}>
-              Each team will have 6 players (1 per skill bucket)
+              Each team will have 6 players (1 per Position)
             </Typography>
             
             <TextField

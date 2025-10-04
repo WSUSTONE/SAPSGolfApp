@@ -96,7 +96,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
     return () => clearInterval(interval);
   }, [draftId, supabase]);
 
-  // Reset selected bucket if it no longer exists in available players
+  // Reset selected position if it no longer exists in available players
   useEffect(() => {
     if (!draftState || selectedBucket === null) return;
     
@@ -108,8 +108,8 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
       return acc;
     }, {} as Record<number, AvailableDraftPlayer[]>);
     
-    const availableBuckets = Object.keys(playersByBucket).map(b => parseInt(b));
-    if (!availableBuckets.includes(selectedBucket)) {
+    const availablePositions = Object.keys(playersByBucket).map(b => parseInt(b));
+    if (!availablePositions.includes(selectedBucket)) {
       setSelectedBucket(null);
     }
   }, [draftState, selectedBucket]);
@@ -208,7 +208,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   // Admins can always make picks, or captain when it's their turn
   const canMakePick = isAdmin || (myTeam && current_team?.id === myTeam.id);
 
-  // Group available players by position bucket
+  // Group available players by position
   const playersByBucket: Record<number, AvailableDraftPlayer[]> = {};
   available_players.forEach(player => {
     if (!playersByBucket[player.position_bucket]) {
@@ -283,7 +283,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                             {player.player_name}
                           </Typography>
                           <Typography variant="caption" color="text.secondary">
-                            Index: {player.player_index.toFixed(1)} • Bucket {player.position_bucket}
+                            Index: {player.player_index.toFixed(1)} • Position {player.position_bucket}
                           </Typography>
                         </Box>
                       </Box>
@@ -414,7 +414,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
               Available Players
             </Typography>
 
-            {/* Bucket Filter Tabs */}
+            {/* Position Filter Tabs */}
             <Tabs 
               value={selectedBucket} 
               onChange={(_e, newValue) => setSelectedBucket(newValue)}
@@ -426,7 +426,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
               {Object.keys(playersByBucket).sort().map(bucket => (
                 <Tab 
                   key={bucket} 
-                  label={`Bucket ${bucket}`} 
+                  label={`Position ${bucket}`} 
                   value={parseInt(bucket)}
                 />
               ))}
@@ -437,19 +437,19 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                 const bucketNum = parseInt(bucket);
                 const players = playersByBucket[bucketNum];
                 
-                // Filter by selected bucket
+                // Filter by selected position
                 if (selectedBucket !== null && bucketNum !== selectedBucket) {
                   return null;
                 }
                 
-                // In round 1, only bucket 1 is selectable
-                // In rounds 2+, all displayed buckets are selectable (function filters already)
+                // In round 1, only position 1 is selectable
+                // In rounds 2+, all displayed positions are selectable (function filters already)
                 const isBucketSelectable = draft.current_round === 1 ? bucketNum === 1 : true;
 
                 return (
                   <Box key={bucket} sx={{ mb: 2 }}>
                     <Chip 
-                      label={`Bucket ${bucket} (${players.length} players)`}
+                      label={`Position ${bucket} (${players.length} players)`}
                       size="small"
                       color={isBucketSelectable ? 'primary' : 'default'}
                       sx={{ mb: 1 }}
@@ -590,7 +590,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                                 {pick.player_name || `Player ${pick.player_id.substring(0, 8)}`}
                               </Typography>
                               <Typography variant="caption" color="text.secondary">
-                                Bucket {pick.position_bucket}
+                                Position {pick.position_bucket}
                               </Typography>
                             </React.Fragment>
                           ) : (

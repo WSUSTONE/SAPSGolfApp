@@ -78,7 +78,7 @@ Teams pick players in snake draft order through 6 rounds.
 - **Round 5**: Reverse order
 - **Round 6**: Forward order
 
-**Player Buckets** (for 16 teams):
+**Player Positions** (for 16 teams):
 - Position 1: Players 1-16 (captains)
 - Position 2: Players 17-32
 - Position 3: Players 33-48
