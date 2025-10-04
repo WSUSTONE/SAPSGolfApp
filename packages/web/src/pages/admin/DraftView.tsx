@@ -4,6 +4,7 @@ import { Box, Typography, Paper, Button, Grid, Chip, Alert } from '@mui/material
 import { ArrowBack as BackIcon, CalendarToday as CalendarIcon, Schedule as ScheduleIcon } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { DraftService } from '@saps-golf/shared';
+import DraftBoard from '../../components/draft/DraftBoard';
 
 export const DraftView: React.FC = () => {
   const { draftId } = useParams<{ draftId: string }>();
@@ -125,27 +126,44 @@ export const DraftView: React.FC = () => {
           </Grid>
           <Grid item xs={12} sm={6} md={3}>
             <Paper sx={{ p: 2, bgcolor: 'success.light' }}>
-              <Typography variant="body2" color="white">Pick Index</Typography>
               <Typography variant="h5" color="white">{draft.current_pick_index + 1}</Typography>
             </Paper>
           </Grid>
         </Grid>
 
-        <Box sx={{ mt: 4 }}>
-          <Typography variant="h6" gutterBottom>Draft Board Coming Soon</Typography>
-          <Typography variant="body1" color="text.secondary">
-            The interactive draft board with live picks and player selection will be implemented here.
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-            Features:
-          </Typography>
-          <ul>
-            <li>Live draft board showing all teams</li>
-            <li>Player selection interface</li>
-            <li>Pick history and timeline</li>
-            <li>Real-time updates during draft</li>
-          </ul>
-        </Box>
+        {/* Interactive Draft Board */}
+        {draft.status !== 'setup' && draftId && (
+          <Box sx={{ mt: 3 }}>
+            <DraftBoard 
+              draftId={draftId} 
+              onDraftComplete={() => {
+                // Reload draft data when complete
+                const loadDraft = async () => {
+                  if (!supabase || !draftId) return;
+                  const draftService = new DraftService(supabase);
+                  const result = await draftService.getDraftById(draftId);
+                  if (result.success && result.data) {
+                    setDraft(result.data);
+                  }
+                };
+                loadDraft();
+              }}
+            />
+          </Box>
+        )}
+
+        {draft.status === 'setup' && (
+          <Box sx={{ mt: 4 }}>
+            <Alert severity="info">
+              <Typography variant="subtitle1" fontWeight="bold">
+                Draft Not Started Yet
+              </Typography>
+              <Typography variant="body2">
+                The draft will begin at the scheduled time. An admin can start the draft manually if needed.
+              </Typography>
+            </Alert>
+          </Box>
+        )}
       </Paper>
     </Box>
   );
