@@ -211,10 +211,11 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   // Group available players by position
   const playersByBucket: Record<number, AvailableDraftPlayer[]> = {};
   available_players.forEach(player => {
-    if (!playersByBucket[player.position_bucket]) {
-      playersByBucket[player.position_bucket] = [];
+    const position = player.player_position || player.position_bucket; // Handle both old and new column names
+    if (!playersByBucket[position]) {
+      playersByBucket[position] = [];
     }
-    playersByBucket[player.position_bucket].push(player);
+    playersByBucket[position].push(player);
   });
 
   return (
