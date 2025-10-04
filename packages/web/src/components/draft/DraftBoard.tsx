@@ -54,7 +54,7 @@ interface DraftStateData {
 
 export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete }) => {
   const supabase = useSupabase();
-  const { player, isAdmin } = useAuth();
+  const { user, player, isAdmin } = useAuth();
   const [draftState, setDraftState] = useState<DraftStateData | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedPlayer, setSelectedPlayer] = useState<string | null>(null);
@@ -127,7 +127,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
         draftId, 
         draftState.current_team.id,
         selectedPlayer,
-        player?.id || 'admin'
+        user?.id || 'admin'
       );
 
       if (result.success) {
