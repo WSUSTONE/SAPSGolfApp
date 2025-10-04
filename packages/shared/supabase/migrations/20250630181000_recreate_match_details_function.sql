@@ -1,1 +1,0 @@
--- This migration is intentionally left empty. The logic was consolidated into the previous migration file.

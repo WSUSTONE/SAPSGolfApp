@@ -45,7 +45,7 @@ export const DraftView: React.FC = () => {
     return (
       <Box sx={{ p: 3 }}>
         <Typography color="error">Draft not found</Typography>
-        <Button onClick={() => navigate('/dashboard')} sx={{ mt: 2 }}>
+        <Button onClick={() => navigate('/')} sx={{ mt: 2 }}>
           Back to Dashboard
         </Button>
       </Box>
@@ -56,7 +56,7 @@ export const DraftView: React.FC = () => {
     <Box sx={{ p: 3 }}>
       <Button 
         startIcon={<BackIcon />} 
-        onClick={() => navigate('/dashboard')}
+        onClick={() => navigate('/')}
         sx={{ mb: 2 }}
       >
         Back to Dashboard
