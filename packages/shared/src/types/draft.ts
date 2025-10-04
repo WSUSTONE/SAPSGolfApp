@@ -40,6 +40,7 @@ export interface AvailableDraftPlayer {
   player_name: string;
   player_index: number;
   position_bucket: number;
+  player_position?: number; // New column name from updated database function
 }
 
 export interface DraftState {

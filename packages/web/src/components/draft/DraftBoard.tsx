@@ -101,16 +101,20 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
     if (!draftState || selectedBucket === null) return;
     
     const playersByBucket = draftState.available_players.reduce((acc, player) => {
-      if (!acc[player.position_bucket]) {
-        acc[player.position_bucket] = [];
+      const position = player.player_position || player.position_bucket;
+      if (!acc[position]) {
+        acc[position] = [];
       }
-      acc[player.position_bucket].push(player);
+      acc[position].push(player);
       return acc;
     }, {} as Record<number, AvailableDraftPlayer[]>);
     
     const availablePositions = Object.keys(playersByBucket).map(b => parseInt(b));
-    if (!availablePositions.includes(selectedBucket)) {
-      setSelectedBucket(null);
+    // Only reset if the selected position has NO players at all (not just filtered out)
+    // This prevents auto-reset when switching between position tabs
+    if (availablePositions.length > 0 && !availablePositions.includes(selectedBucket)) {
+      // Don't auto-reset - let user keep their selection even if no players in that position
+      // setSelectedBucket(null);
     }
   }, [draftState, selectedBucket]);
 
@@ -211,10 +215,11 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   // Group available players by position
   const playersByBucket: Record<number, AvailableDraftPlayer[]> = {};
   available_players.forEach(player => {
-    if (!playersByBucket[player.position_bucket]) {
-      playersByBucket[player.position_bucket] = [];
+    const position = player.player_position || player.position_bucket; // Handle both old and new column names
+    if (!playersByBucket[position]) {
+      playersByBucket[position] = [];
     }
-    playersByBucket[player.position_bucket].push(player);
+    playersByBucket[position].push(player);
   });
 
   return (
