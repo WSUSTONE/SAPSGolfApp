@@ -640,6 +640,122 @@ const { data, error } = await supabase.rpc('import_team_season_recap_csv' as any
 - Intended for one-time or bulk backfill of historical seasons from admin tooling.
 - After import, teams are re-ranked per the season using the defined ordering.
 
+## Draft System Functions
+
+The draft system uses secure RPC functions for team creation via snake draft. All write operations require admin privileges.
+
+### `set_active_players(p_player_ids uuid[])`
+
+**Parameters:**
+- `p_player_ids` (uuid[]): Array of player IDs to activate
+
+**Returns:** json `{success: boolean, activated_count?: number, error?: string}`  
+**Description:** Sets the specified players as active for the current season.
+
+- Marks players in the array as `is_active = true`
+- Marks all other players as `is_active = false`
+- Used before draft initialization to define eligible player pool
+- **Security:** Admin-only operation via SECURITY DEFINER
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('set_active_players' as any, {
+  p_player_ids: ['uuid1', 'uuid2', 'uuid3']
+});
+```
+
+### `initialize_draft(p_season_id uuid, p_team_count integer)`
+
+**Parameters:**
+- `p_season_id` (uuid): Season to initialize draft for
+- `p_team_count` (integer): Number of teams (8, 12, or 16)
+
+**Returns:** json `{success: boolean, draft_id?: uuid, error?: string}`  
+**Description:** Initializes a new draft session for a season.
+
+**Process:**
+1. Validates team count (8, 12, or 16)
+2. Checks sufficient active players (team_count × 6)
+3. Creates draft record with status 'setup'
+4. Creates teams with default names ("Team 1", "Team 2", etc.)
+5. Selects top `team_count` players by handicap_index as captains
+6. Randomly assigns captains to teams (Position 1)
+7. Creates draft_pick records for captain assignments
+8. Sets draft status to 'in_progress'
+
+**Security:** Admin-only operation via SECURITY DEFINER
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('initialize_draft' as any, {
+  p_season_id: 'season-uuid',
+  p_team_count: 12
+});
+```
+
+### `make_draft_pick(p_draft_id uuid, p_team_id uuid, p_player_id uuid, p_picked_by uuid)`
+
+**Parameters:**
+- `p_draft_id` (uuid): Draft session ID
+- `p_team_id` (uuid): Team making the pick
+- `p_player_id` (uuid): Player being drafted
+- `p_picked_by` (uuid): Auth user making the pick
+
+**Returns:** json `{success: boolean, draft_completed?: boolean, error?: string}`  
+**Description:** Records a draft pick and advances the draft state.
+
+**Process:**
+1. Validates draft is 'in_progress'
+2. Validates player hasn't been picked already
+3. Validates it's the correct team's turn
+4. Creates draft_pick record
+5. Assigns player to team via team_players
+6. Advances current_pick_index and updates snake_direction
+7. If round complete, advances to next round
+8. If all rounds complete, sets draft status to 'completed'
+
+**Security:** Admin-only operation via SECURITY DEFINER
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('make_draft_pick' as any, {
+  p_draft_id: 'draft-uuid',
+  p_team_id: 'team-uuid',
+  p_player_id: 'player-uuid',
+  p_picked_by: 'auth-user-uuid'
+});
+```
+
+### `get_available_draft_players(p_draft_id uuid, p_round_number integer)`
+
+**Parameters:**
+- `p_draft_id` (uuid): Draft session ID
+- `p_round_number` (integer): Current round number (1-6)
+
+**Returns:** TABLE of available players with handicap_index and skill bucket info  
+**Description:** Returns players available for drafting in the current round.
+
+- Excludes players already drafted (in draft_picks)
+- Filters by skill bucket based on round number
+- Orders by handicap_index (ascending)
+- **Security:** Accessible to all authenticated users
+
+**Skill Buckets by Round (for 16 teams):**
+- Round 1: Players 1-16 (captains)
+- Round 2: Players 17-32
+- Round 3: Players 33-48
+- Round 4: Players 49-64
+- Round 5: Players 65-80
+- Round 6: Players 81-96
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('get_available_draft_players' as any, {
+  p_draft_id: 'draft-uuid',
+  p_round_number: 2
+});
+```
+
 ## Utility Functions
 
 ### `is_player_admin(p_player_id uuid)`
@@ -653,3 +769,4 @@ const { data, error } = await supabase.rpc('import_team_season_recap_csv' as any
 2. **Error Handling**: Functions include comprehensive error handling and return structured results
 3. **Performance**: Functions are optimized for the specific use cases in the SAPS Golf App
 4. **Security**: All functions respect Row Level Security policies and user permissions
+5. **Draft System**: Draft operations require admin privileges and use SECURITY DEFINER functions

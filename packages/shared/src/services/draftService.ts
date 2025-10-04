@@ -1,0 +1,418 @@
+import { SupabaseClient } from '@supabase/supabase-js';
+import { Database } from '../types/supabase';
+import { Draft, DraftPick, DraftState, SeasonPlayer, AvailableDraftPlayer } from '../types/draft';
+
+export class DraftService {
+  private supabase: SupabaseClient<Database>;
+
+  constructor(supabaseClient: SupabaseClient<Database>) {
+    this.supabase = supabaseClient;
+  }
+
+  /**
+   * Activate/deactivate players for the current season using RPC
+   * Since only one season can be active at a time, this updates the players.is_active column
+   */
+  async setActivePlayers(playerIds: string[]): Promise<{ success: boolean; activated_count?: number; error?: string }> {
+    try {
+      const { data, error } = await this.supabase.rpc('set_active_players' as any, {
+        p_player_ids: playerIds
+      });
+
+      if (error) throw error;
+
+      const result = data as { success: boolean; activated_count?: number; error?: string };
+      return result;
+    } catch (error: any) {
+      console.error('Error setting active players:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Get all active players
+   */
+  async getActivePlayers(): Promise<{
+    success: boolean;
+    data?: Array<{ id: string; name: string; handicap_index: number; is_active: boolean }>;
+    error?: string;
+  }> {
+    try {
+      const { data, error } = await this.supabase
+        .from('players')
+        .select('id, name, index, is_active')
+        .eq('is_active', true)
+        .order('index', { ascending: true });
+
+      if (error) throw error;
+
+      return { success: true, data: data as any };
+    } catch (error: any) {
+      console.error('Error fetching active players:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Get all players with their active status
+   */
+  async getAllPlayers(): Promise<{
+    success: boolean;
+    data?: Array<{ id: string; name: string; index: number; is_active: boolean }>;
+    error?: string;
+  }> {
+    try {
+      const { data, error } = await this.supabase
+        .from('players')
+        .select('id, name, index, is_active')
+        .order('index', { ascending: true });
+
+      if (error) throw error;
+
+      return { success: true, data: data as any };
+    } catch (error: any) {
+      console.error('Error fetching all players:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Initialize a draft with random captain assignment
+   */
+  async initializeDraft(
+    seasonId: string,
+    teamCount: 8 | 12 | 16,
+    draftDate?: string
+  ): Promise<{ success: boolean; draft_id?: string; error?: string }> {
+    try {
+      const { data, error } = await this.supabase.rpc('initialize_draft' as any, {
+        p_season_id: seasonId,
+        p_team_count: teamCount,
+        p_draft_date: draftDate || null
+      });
+
+      if (error) throw error;
+
+      const result = data as { success: boolean; draft_id?: string; error?: string };
+      return result;
+    } catch (error: any) {
+      console.error('Error initializing draft:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Get current draft state
+   */
+  async getDraftState(draftId: string): Promise<{
+    success: boolean;
+    data?: DraftState;
+    error?: string;
+  }> {
+    try {
+      // Get draft info - use limit(1) instead of single() to avoid PGRST116 errors
+      const { data: draftArray, error: draftError } = await this.supabase
+        .from('drafts' as any)
+        .select('*')
+        .eq('id', draftId)
+        .limit(1);
+
+      if (draftError) throw draftError;
+      
+      const draft = draftArray && draftArray.length > 0 ? draftArray[0] : null;
+      if (!draft) {
+        return { success: false, error: 'Draft not found' };
+      }
+
+      // Type assertion needed since drafts table isn't in Supabase types
+      const draftData = draft as any;
+
+      // Get all teams for this season
+      const { data: teams, error: teamsError } = await this.supabase
+        .from('teams')
+        .select(`
+          id,
+          name,
+          created_at
+        `)
+        .eq('season_id', draftData.season_id);
+
+      if (teamsError) throw teamsError;
+
+      // Get all draft picks for this draft
+      const { data: allPicks, error: picksError } = await this.supabase
+        .from('draft_picks' as any)
+        .select('*')
+        .eq('draft_id', draftId);
+
+      if (picksError) throw picksError;
+
+      // Get available players for current round
+      const { data: availablePlayers, error: playersError } = await this.supabase
+        .rpc('get_available_draft_players' as any, {
+          p_draft_id: draftId,
+          p_round_number: draftData.current_round
+        });
+
+      if (playersError) throw playersError;
+
+      // Organize picks by team
+      const teamsWithPicks = (teams || []).map(team => ({
+        id: team.id,
+        name: team.name,
+        picks: (allPicks || []).filter((pick: any) => pick.team_id === team.id) as unknown as DraftPick[]
+      }));
+
+      // Determine current team
+      let currentTeam;
+      if (draftData.status === 'in_progress' && teams) {
+        const sortedTeams = [...teams].sort((a: any, b: any) => 
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        );
+
+        if (draftData.snake_direction === 'forward') {
+          currentTeam = sortedTeams[draftData.current_pick_index];
+        } else {
+          currentTeam = sortedTeams.reverse()[draftData.current_pick_index];
+        }
+      }
+
+      const draftState: DraftState = {
+        draft: draftData as unknown as Draft,
+        teams: teamsWithPicks,
+        available_players: (availablePlayers || []) as AvailableDraftPlayer[],
+        current_team: currentTeam ? {
+          id: currentTeam.id,
+          name: currentTeam.name
+        } : undefined
+      };
+
+      return { success: true, data: draftState };
+    } catch (error: any) {
+      console.error('Error fetching draft state:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Make a draft pick
+   */
+  async makeDraftPick(
+    draftId: string,
+    teamId: string,
+    playerId: string,
+    pickedBy: string
+  ): Promise<{ success: boolean; draft_completed?: boolean; error?: string }> {
+    try {
+      const { data, error } = await this.supabase.rpc('make_draft_pick' as any, {
+        p_draft_id: draftId,
+        p_team_id: teamId,
+        p_player_id: playerId,
+        p_picked_by: pickedBy
+      });
+
+      if (error) throw error;
+
+      const result = data as { success: boolean; draft_completed?: boolean; error?: string };
+      return result;
+    } catch (error: any) {
+      console.error('Error making draft pick:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Get draft by ID
+   */
+  async getDraftById(draftId: string): Promise<{
+    success: boolean;
+    data?: Draft;
+    error?: string;
+  }> {
+    try {
+      const { data, error } = await this.supabase
+        .from('drafts' as any)
+        .select('*')
+        .eq('id', draftId)
+        .limit(1);
+
+      if (error) throw error;
+
+      const draft = data && data.length > 0 ? data[0] : undefined;
+      return { success: true, data: draft as unknown as Draft | undefined };
+    } catch (error: any) {
+      console.error('Error fetching draft:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Get draft by season ID
+   */
+  async getDraftBySeasonId(seasonId: string): Promise<{
+    success: boolean;
+    data?: Draft;
+    error?: string;
+  }> {
+    try {
+      // Use limit(1) instead of single() to avoid PGRST116 and 406 errors
+      const { data, error } = await this.supabase
+        .from('drafts' as any)
+        .select('*')
+        .eq('season_id', seasonId)
+        .limit(1);
+
+      if (error) throw error;
+
+      // Return the first draft if any exist, otherwise undefined
+      const draft = data && data.length > 0 ? data[0] : undefined;
+      return { success: true, data: draft as unknown as Draft | undefined };
+    } catch (error: any) {
+      console.error('Error fetching draft:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Get active season draft
+   */
+  async getActiveSeasonDraft(): Promise<{
+    success: boolean;
+    data?: {
+      draft: any;
+      season: any;
+      playerInDraft: boolean;
+      isPlayersTurn: boolean;
+      playerTeamName?: string;
+    };
+    error?: string;
+  }> {
+    try {
+      // Get active season
+      const { data: seasons, error: seasonError } = await this.supabase
+        .from('seasons')
+        .select('*')
+        .eq('is_active', true)
+        .limit(1);
+
+      if (seasonError) throw seasonError;
+      if (!seasons || seasons.length === 0) {
+        return { success: true, data: undefined };
+      }
+
+      const activeSeason = seasons[0];
+
+      // Get draft for active season
+      const draftResult = await this.getDraftBySeasonId(activeSeason.id);
+      if (!draftResult.success || !draftResult.data) {
+        return { success: true, data: undefined };
+      }
+
+      const draft = draftResult.data;
+
+      // Get current user's player info
+      const { data: { user } } = await this.supabase.auth.getUser();
+      if (!user) {
+        return {
+          success: true,
+          data: {
+            draft: { ...draft, season_name: activeSeason.name },
+            season: activeSeason,
+            playerInDraft: false,
+            isPlayersTurn: false
+          }
+        };
+      }
+
+      // Get player mapping
+      const { data: mapping } = await this.supabase
+        .from('player_auth_mappings')
+        .select('player_id')
+        .eq('auth_user_id', user.id)
+        .limit(1);
+
+      if (!mapping || mapping.length === 0) {
+        return {
+          success: true,
+          data: {
+            draft: { ...draft, season_name: activeSeason.name },
+            season: activeSeason,
+            playerInDraft: false,
+            isPlayersTurn: false
+          }
+        };
+      }
+
+      const playerId = mapping[0].player_id;
+
+      // Check if player is in any team for this season
+      const { data: teamPlayers } = await this.supabase
+        .from('team_players')
+        .select(`
+          team_id,
+          teams!inner (
+            id,
+            name,
+            season_id
+          )
+        `)
+        .eq('player_id', playerId)
+        .eq('teams.season_id', activeSeason.id)
+        .limit(1);
+
+      const playerInDraft = Boolean(teamPlayers && teamPlayers.length > 0);
+      let playerTeamName: string | undefined;
+      let isPlayersTurn = false;
+
+      if (playerInDraft && draft.status === 'in_progress') {
+        const teamInfo = teamPlayers![0] as any;
+        playerTeamName = teamInfo.teams.name;
+        
+        // Check if it's this team's turn
+        const { data: teams } = await this.supabase
+          .from('teams')
+          .select('id, name')
+          .eq('season_id', activeSeason.id)
+          .order('name');
+
+        if (teams) {
+          const currentTeamId = teams[draft.current_pick_index]?.id;
+          isPlayersTurn = currentTeamId === teamInfo.team_id;
+        }
+      }
+
+      return {
+        success: true,
+        data: {
+          draft: { ...draft, season_name: activeSeason.name },
+          season: activeSeason,
+          playerInDraft,
+          isPlayersTurn,
+          playerTeamName
+        }
+      };
+    } catch (error: any) {
+      console.error('Error fetching active season draft:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Cancel a draft
+   */
+  async cancelDraft(draftId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const { error } = await this.supabase
+        .from('drafts' as any)
+        .update({ status: 'cancelled' } as any)
+        .eq('id', draftId);
+
+      if (error) throw error;
+
+      return { success: true };
+    } catch (error: any) {
+      console.error('Error cancelling draft:', error);
+      return { success: false, error: error.message };
+    }
+  }
+}

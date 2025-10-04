@@ -6,10 +6,14 @@ import { CourseRepository } from './courseRepository';
 import { AuthService, createAuthService } from './authService';
 import { DashboardService } from './dashboardService';
 import { MatchesService } from './matchesService';
+import { extendMatchesService } from './matchesService.additions';
 // import { LeaderboardService } from './leaderboardService';
 import { TeamService } from './teamService';
 import { TeamRepository } from './teamRepository';
 import { ScoreService } from './scoreService';
+
+// Apply extensions to service prototypes
+extendMatchesService();
 
 /**
  * Service factory to create service instances

@@ -30,8 +30,8 @@ export interface Player {
   /** Timestamp when the record was last updated */
   updated_at: string | null;
 
-  /** Whether the player is active in the system - backward compatibility field */
-  is_active?: boolean;
+  /** Whether the player is active (eligible for draft and season participation) */
+  is_active: boolean;
 
   /** Whether the player is an admin - backward compatibility field */
   is_admin?: boolean;

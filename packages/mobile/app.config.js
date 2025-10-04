@@ -15,36 +15,42 @@ const getAppName = () => {
   return "SAPS Golf (Dev)";
 };
 
-// Get version from environment, git tags, or auto-increment
+// Get version from package.json (controlled by bump scripts)
 const getVersion = () => {
-  // 1. Use VERSION from environment if set (CI/CD)
+  // 1. Always use version from package.json first (set by bump scripts)
+  try {
+    const packageJson = require('./package.json');
+    if (packageJson.version) {
+      console.log('Using version from package.json:', packageJson.version);
+      return packageJson.version;
+    }
+  } catch (error) {
+    console.log('Could not read package.json version');
+  }
+  
+  // 2. Use VERSION from environment if set (CI/CD override)
   if (process.env.VERSION) {
     console.log('Using version from environment:', process.env.VERSION);
     return process.env.VERSION;
   }
   
-  // 2. Try to get version from git tags
+  // 3. Try to get version from git tags as fallback
   try {
     const { execSync } = require('child_process');
     const gitTag = execSync('git describe --tags --abbrev=0', { encoding: 'utf8' }).trim();
-    if (gitTag && gitTag.match(/^\d+\.\d+\.\d+$/)) {
-      console.log('Using version from git tag:', gitTag);
-      return gitTag;
+    if (gitTag && gitTag.match(/^v?(\d+\.\d+\.\d+)$/)) {
+      const version = gitTag.replace(/^v/, ''); // Remove 'v' prefix if present
+      console.log('Using version from git tag:', version);
+      return version;
     }
   } catch (error) {
     console.log('No git tags found or git not available');
   }
   
-  // 3. Auto-increment based on date (MAJOR.MINOR.PATCH format)
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth() + 1;
-  const day = now.getDate();
-  
-  // Use year as major, month as minor, day as patch
-  const autoVersion = `${year - 2023}.${month}.${day}`;
-  console.log('Using auto-generated version:', autoVersion);
-  return autoVersion;
+  // 4. Final fallback
+  const fallbackVersion = '1.0.0';
+  console.log('Using fallback version:', fallbackVersion);
+  return fallbackVersion;
 };
 
 // Generate build number from CI or git commit count

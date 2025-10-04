@@ -429,6 +429,104 @@ const Settings = () => {
         </Box>
       </Paper>
 
+      
+      {/* Handicap Card Section */}
+      {handicapCard && (
+        <Paper sx={{ p: 3, mb: 3 }}>
+        
+          {/* Current 9 Hole Handicap Index Display */}
+          {playerProfile && (
+            <Box sx={{ mb: 2, p: 2, bgcolor: 'primary.light', borderRadius: 1 }}>
+              <Typography variant="h5" color="primary.contrastText" align="center">
+                Current 9 HoleHandicap Index: {playerProfile.index?.toFixed(1) || 'Not Set'}
+              </Typography>
+            </Box>
+          )}
+          
+          {cardLoading ? (
+            <CircularProgress />
+          ) : handicapCard.length > 0 ? (
+            <>
+              {/* Explanation Text */}
+              <Box sx={{ mb: 2, p: 2, bgcolor: 'grey.100', borderRadius: 1 }}>
+                <Typography variant="body2" gutterBottom>
+                  <strong>USGA Handicap Calculation:</strong>
+                </Typography>
+                <Typography variant="body2" sx={{ mb: 1 }} align="left">
+                  • Your handicap index is calculated using the lowest 8 differentials from your most recent 20 rounds
+                </Typography>
+                <Typography variant="body2" sx={{ mb: 1 }} align="left">
+                  • The average of these 8 scores is multiplied by 0.96 (96%)
+                </Typography>
+                <Typography variant="body2" sx={{ mb: 1 }} align="left">
+                  • Highlighted rows below show the 8 scores currently being used in your calculation
+                </Typography>
+                <Typography variant="body2" align="left">
+                  • Minimum 5 rounds required for an official handicap index
+                </Typography>
+              </Box>
+
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Date</TableCell>
+                    <TableCell>Course</TableCell>
+                    <TableCell>Tee</TableCell>
+                    <TableCell>Score</TableCell>
+                    <TableCell>Differential</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {handicapCard
+                    .sort((a, b) => {
+                      // Sort by date descending (most recent first)
+                      const dateA = new Date(a.round_date || '1900-01-01');
+                      const dateB = new Date(b.round_date || '1900-01-01');
+                      return dateB.getTime() - dateA.getTime();
+                    })
+                    .map((row, idx) => {
+                      // Determine if this score is in the lowest 8 (used for handicap calculation)
+                      const sortedByDifferential = [...handicapCard]
+                        .filter(r => r.differential !== null)
+                        .sort((a, b) => (a.differential || 0) - (b.differential || 0));
+                      const lowest8 = sortedByDifferential.slice(0, Math.min(8, sortedByDifferential.length));
+                      const isUsedInCalculation = lowest8.some(used => 
+                        used.round_date === row.round_date && 
+                        used.differential === row.differential &&
+                        used.course_name === row.course_name
+                      );
+
+                      return (
+                        <TableRow 
+                          key={`handicap-${idx}`}
+                          sx={{
+                            backgroundColor: isUsedInCalculation ? 'success.light' : 'inherit',
+                            '&:hover': {
+                              backgroundColor: isUsedInCalculation ? 'success.main' : 'grey.100'
+                            }
+                          }}
+                        >
+                          <TableCell>
+                            {row.round_date ? new Date(row.round_date).toLocaleDateString() : 'N/A'}
+                          </TableCell>
+                          <TableCell>{row.course_name || 'N/A'}</TableCell>
+                          <TableCell>{row.tee_name || 'N/A'}</TableCell>
+                          <TableCell>{row.gross_total || 'N/A'}</TableCell>
+                          <TableCell>
+                            <strong>{row.differential?.toFixed(1) || 'N/A'}</strong>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                </TableBody>
+              </Table>
+            </>
+          ) : (
+            <Typography>No handicap data available</Typography>
+          )}
+        </Paper>
+      )}
+
       {/* Password Section */}
       <Paper sx={{ p: 3, mb: 3 }}>
         <Typography variant="h6" gutterBottom>Change Password</Typography>
@@ -492,126 +590,6 @@ const Settings = () => {
           </Box>
         </Box>
       </Paper>
-
-      {/* Handicap Card Section */}
-      {handicapCard && (
-        <Paper sx={{ p: 3, mb: 3 }}>
-          <Typography variant="h6" gutterBottom>Handicap Card</Typography>
-          
-          {/* Current Handicap Index Display */}
-          {playerProfile && (
-            <Box sx={{ mb: 2, p: 2, bgcolor: 'primary.light', borderRadius: 1 }}>
-              <Typography variant="h5" color="primary.contrastText" align="center">
-                Current Handicap Index: {playerProfile.index?.toFixed(1) || 'Not Set'}
-              </Typography>
-            </Box>
-          )}
-          
-          {cardLoading ? (
-            <CircularProgress />
-          ) : handicapCard.length > 0 ? (
-            <>
-              {/* Explanation Text */}
-              <Box sx={{ mb: 2, p: 2, bgcolor: 'grey.100', borderRadius: 1 }}>
-                <Typography variant="body2" gutterBottom>
-                  <strong>USGA Handicap Calculation:</strong>
-                </Typography>
-                <Typography variant="body2" sx={{ mb: 1 }}>
-                  • Your handicap index is calculated using the lowest 8 differentials from your most recent 20 rounds
-                </Typography>
-                <Typography variant="body2" sx={{ mb: 1 }}>
-                  • The average of these 8 scores is multiplied by 0.96 (96%)
-                </Typography>
-                <Typography variant="body2" sx={{ mb: 1 }}>
-                  • Highlighted rows below show the 8 scores currently being used in your calculation
-                </Typography>
-                <Typography variant="body2">
-                  • Minimum 5 rounds required for an official handicap index
-                </Typography>
-              </Box>
-
-              <Table>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Date</TableCell>
-                    <TableCell>Course</TableCell>
-                    <TableCell>Tee</TableCell>
-                    <TableCell>Score</TableCell>
-                    <TableCell>Differential</TableCell>
-                    <TableCell>Used</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {handicapCard
-                    .sort((a, b) => {
-                      // Sort by date descending (most recent first)
-                      const dateA = new Date(a.round_date || '1900-01-01');
-                      const dateB = new Date(b.round_date || '1900-01-01');
-                      return dateB.getTime() - dateA.getTime();
-                    })
-                    .map((row, idx) => {
-                      // Determine if this score is in the lowest 8 (used for handicap calculation)
-                      const sortedByDifferential = [...handicapCard]
-                        .filter(r => r.differential !== null)
-                        .sort((a, b) => (a.differential || 0) - (b.differential || 0));
-                      const lowest8 = sortedByDifferential.slice(0, Math.min(8, sortedByDifferential.length));
-                      const isUsedInCalculation = lowest8.some(used => 
-                        used.round_date === row.round_date && 
-                        used.differential === row.differential &&
-                        used.course_name === row.course_name
-                      );
-
-                      return (
-                        <TableRow 
-                          key={`handicap-${idx}`}
-                          sx={{
-                            backgroundColor: isUsedInCalculation ? 'success.light' : 'inherit',
-                            '&:hover': {
-                              backgroundColor: isUsedInCalculation ? 'success.main' : 'grey.100'
-                            }
-                          }}
-                        >
-                          <TableCell>
-                            {row.round_date ? new Date(row.round_date).toLocaleDateString() : 'N/A'}
-                          </TableCell>
-                          <TableCell>{row.course_name || 'N/A'}</TableCell>
-                          <TableCell>{row.tee_name || 'N/A'}</TableCell>
-                          <TableCell>{row.gross_total || 'N/A'}</TableCell>
-                          <TableCell>
-                            <strong>{row.differential?.toFixed(1) || 'N/A'}</strong>
-                          </TableCell>
-                          <TableCell>
-                            {isUsedInCalculation ? (
-                              <Typography variant="body2" color="success.main" fontWeight="bold">
-                                ✓ Used
-                              </Typography>
-                            ) : (
-                              <Typography variant="body2" color="text.secondary">
-                                -
-                              </Typography>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                </TableBody>
-              </Table>
-              
-              {/* Summary Statistics */}
-              {handicapCard.length >= 5 && (
-                <Box sx={{ mt: 2, p: 2, bgcolor: 'info.light', borderRadius: 1 }}>
-                  <Typography variant="body2" color="info.contrastText">
-                    <strong>Calculation Summary:</strong> {Math.min(8, handicapCard.filter(r => r.differential !== null).length)} 
-                    {' '}lowest differentials of {handicapCard.length} total rounds used
-                  </Typography>
-                </Box>
-              )}
-            </>
-          ) : (
-            <Typography>No handicap data available</Typography>
-          )}
-        </Paper>
-      )}
 
       {/* Delete Account Section */}
       <Paper sx={{ p: 3, mb: 3 }}>

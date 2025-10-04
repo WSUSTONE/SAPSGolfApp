@@ -2,10 +2,13 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
+import { useSupabase } from '../contexts/SupabaseContext';
 import { Typography, Box, Paper, Grid, useMediaQuery, useTheme } from '@mui/material';
 import type { PlayerInfo, TeamInfo, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
+import { DraftService } from '@saps-golf/shared';
 import { PlayerNextMatchComponent } from '../components/PlayerNextMatch';
 import MatchCard from '../components/MatchCard';
+import { DraftCard } from '../components/DraftCard';
 // PlayerLeaderboardEntry import removed as it's not used
 
 const Dashboard = () => {
@@ -15,10 +18,12 @@ const Dashboard = () => {
   const [playerInfo, setPlayerInfo] = useState<PlayerInfo | null>(null);
   const [playerTeamInfo, setPlayerTeamInfo] = useState<TeamInfo | null>(null);
   const { user, player, isLinked } = useAuth();
+  const supabase = useSupabase();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [leaderboardStats, setLeaderboardStats] = useState<LeaderboardStats | null>(null);
   const [lastCompletedMatch, setLastCompletedMatch] = useState<any>(null);
+  const [draftInfo, setDraftInfo] = useState<any>(null);
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
   useEffect(() => {
@@ -88,6 +93,20 @@ const Dashboard = () => {
           console.warn('Failed to load last completed match:', matchError);
           // Keep lastCompletedMatch as null
         }
+
+        // Load draft information
+        if (supabase) {
+          try {
+            const draftService = new DraftService(supabase);
+            const draftResult = await draftService.getActiveSeasonDraft();
+            if (draftResult.success && draftResult.data) {
+              setDraftInfo(draftResult.data);
+            }
+          } catch (draftError) {
+            console.warn('Failed to load draft info:', draftError);
+            // Keep draftInfo as null
+          }
+        }
       } catch (err: any) {
         console.error('Error loading dashboard data:', err);
         setError(err.message || 'Failed to load dashboard data');
@@ -100,7 +119,7 @@ const Dashboard = () => {
     if (user?.id && user?.email && isLinked && player?.id) {
       loadData();
     }
-  }, [user, player, isLinked, dashboardService, serviceFactory]);
+  }, [user, player, isLinked, dashboardService, serviceFactory, supabase]);
 
   if (loading) {
     return (
@@ -130,6 +149,18 @@ const Dashboard = () => {
       <Typography variant={isMobile ? 'h5' : 'h4'} gutterBottom>{playerInfo.name}</Typography>
       
       <Grid container spacing={isMobile ? 1 : 3}>
+        {/* Draft Card - If there's an active draft */}
+        {draftInfo && (
+          <Grid item xs={12}>
+            <DraftCard
+              draft={draftInfo.draft}
+              playerInDraft={draftInfo.playerInDraft}
+              isPlayersTurn={draftInfo.isPlayersTurn}
+              playerTeamName={draftInfo.playerTeamName}
+            />
+          </Grid>
+        )}
+
         {/* Profile Card - Combined Player and Team Info */}
         <Grid item xs={12} md={6}>
           <Paper sx={{ p: 2, height: '100%' }}>
