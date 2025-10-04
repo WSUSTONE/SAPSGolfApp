@@ -47,10 +47,11 @@ export default function DraftPickerScreen({ navigation, route }) {
   const playersByPosition = {};
   if (draftState?.available_players) {
     draftState.available_players.forEach(p => {
-      if (!playersByPosition[p.position_bucket]) {
-        playersByPosition[p.position_bucket] = [];
+      const position = p.player_position || p.position_bucket; // Handle both old and new column names
+      if (!playersByPosition[position]) {
+        playersByPosition[position] = [];
       }
-      playersByPosition[p.position_bucket].push(p);
+      playersByPosition[position].push(p);
     });
   }
 
@@ -117,13 +118,7 @@ export default function DraftPickerScreen({ navigation, route }) {
     <View style={CommonStyles.container}>
       {/* Header */}
       <View style={[CommonStyles.header, { paddingHorizontal: Spacing.md }]}>
-        <TouchableOpacity
-          style={CommonStyles.headerButton}
-          onPress={() => navigation.goBack()}
-          disabled={submitting}
-        >
-          <Text style={CommonStyles.headerButtonText}>← Back</Text>
-        </TouchableOpacity>
+        {/* Removed custom back button - using native header back button */}
         <Text style={CommonStyles.headerTitle}>Pick a Player</Text>
         <View style={{ width: 60 }} />
       </View>
@@ -230,7 +225,7 @@ export default function DraftPickerScreen({ navigation, route }) {
                             {p.player_name}
                           </Text>
                           <Text style={CommonStyles.caption}>
-                            Index: {p.player_index.toFixed(1)} • Position {p.position_bucket}
+                            Index: {p.player_index.toFixed(1)} • Position {p.player_position || p.position_bucket}
                           </Text>
                         </View>
                         {selectedPlayer?.player_id === p.player_id && (
@@ -277,7 +272,7 @@ export default function DraftPickerScreen({ navigation, route }) {
               {selectedPlayer.player_name}
             </Text>
             <Text style={[CommonStyles.caption, { color: '#fff', marginTop: Spacing.xs }]}>
-              Index: {selectedPlayer.player_index.toFixed(1)} • Position {selectedPlayer.position_bucket}
+              Index: {selectedPlayer.player_index.toFixed(1)} • Position {selectedPlayer.player_position || selectedPlayer.position_bucket}
             </Text>
           </EnhancedCard>
 

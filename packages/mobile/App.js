@@ -26,6 +26,9 @@ import TeamResultsScreen from './src/screens/TeamResultsScreen';
 import ScoringScreen from './src/screens/ScoringScreen';
 import PlayerDetailsScreen from './src/screens/PlayerDetailsScreen';
 import InformationScreen from './src/screens/InformationScreen';
+import DraftStatusScreen from './src/screens/DraftStatusScreen';
+import DraftPickerScreen from './src/screens/DraftPickerScreen';
+import DraftBoardScreen from './src/screens/DraftBoardScreen';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
 import { MenuProvider } from './src/contexts/MenuContext';
 import GlobalMenu from './src/components/ui/GlobalMenu';
@@ -108,14 +111,24 @@ const { user, isLoading } = useAuth();
         <Stack.Navigator 
           initialRouteName="Dashboard"
           screenOptions={{
-            headerShown: false, // Hide default header for custom styling
+            headerShown: true, // Show native headers with back arrows
+            headerStyle: {
+              backgroundColor: Colors.primary,
+            },
+            headerTintColor: '#fff',
+            headerTitleStyle: {
+              fontWeight: 'bold',
+            },
             animation: 'slide_from_right',
           }}
         >
           <Stack.Screen 
             name="Dashboard" 
             component={DashboardScreen} 
-            options={{ title: 'SAPS Golf' }}
+            options={{ 
+              headerShown: false, // Hide header on Dashboard (hamburger menu instead)
+              gestureEnabled: false   // Disable swipe back on root
+            }}
           />
           <Stack.Screen 
             name="ScoringScreen" 
@@ -175,11 +188,34 @@ const { user, isLoading } = useAuth();
               animation: 'slide_from_right'
             }}
           />
+          <Stack.Screen 
+            name="DraftStatus" 
+            component={DraftStatusScreen} 
+            options={{ 
+              title: 'Draft Status',
+              animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen 
+            name="DraftPicker" 
+            component={DraftPickerScreen} 
+            options={{ 
+              title: 'Pick Player',
+              animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen 
+            name="DraftBoard" 
+            component={DraftBoardScreen} 
+            options={{ 
+              title: 'Draft Board',
+              animation: 'slide_from_right'
+            }}
+          />
         </Stack.Navigator>
+        {/* Global menu overlay */}
+        <GlobalMenu />
       </NavigationContainer>
-      {/* Global overlays */}
-      <HamburgerButton />
-      <GlobalMenu />
       {/* Subtle centered watermark overlay */}
       <View pointerEvents="none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, bottom: insets.bottom, justifyContent: 'center', alignItems: 'center' }}>
         <Image

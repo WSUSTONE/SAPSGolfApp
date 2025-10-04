@@ -51,20 +51,11 @@ export default function InformationScreen({ navigation }) {
     return [...rows, ...Array.from({ length: padCount }, () => ({ __empty: true }))];
   }, [cardRows]);
 
-  const onBack = () => navigation.goBack();
-
   if (loading) {
     return (
       <View style={CommonStyles.container}>
         <StatusBar style="auto" />
-        {/* Header */}
-        <View style={CommonStyles.header}>
-          <TouchableOpacity style={CommonStyles.headerButton} onPress={onBack}>
-            <Text style={CommonStyles.headerButtonText}>←</Text>
-          </TouchableOpacity>
-          <Text style={CommonStyles.headerTitle}>Information</Text>
-          <View style={CommonStyles.headerSpacer} />
-        </View>
+        {/* Removed custom header - using native header back button */}
         <LoadingSpinner text="Loading handicap card..." color={Colors.primary} />
       </View>
     );
@@ -74,14 +65,7 @@ export default function InformationScreen({ navigation }) {
     return (
       <View style={CommonStyles.container}>
         <StatusBar style="auto" />
-        {/* Header */}
-        <View style={CommonStyles.header}>
-          <TouchableOpacity style={CommonStyles.headerButton} onPress={onBack}>
-            <Text style={CommonStyles.headerButtonText}>←</Text>
-          </TouchableOpacity>
-          <Text style={CommonStyles.headerTitle}>Information</Text>
-          <View style={CommonStyles.headerSpacer} />
-        </View>
+        {/* Removed custom header - using native header back button */}
         <View style={CommonStyles.emptyContainer}>
           <Text style={CommonStyles.emptyTitle}>⚠️ Error</Text>
           <Text style={CommonStyles.emptyText}>{error}</Text>
@@ -96,15 +80,7 @@ export default function InformationScreen({ navigation }) {
   return (
     <View style={CommonStyles.container}>
       <StatusBar style="auto" />
-
-      {/* Header */}
-      <View style={CommonStyles.header}>
-        <TouchableOpacity style={CommonStyles.headerButton} onPress={onBack}>
-          <Text style={CommonStyles.headerButtonText}>←</Text>
-        </TouchableOpacity>
-        <Text style={CommonStyles.headerTitle}>Information</Text>
-        <View style={CommonStyles.headerSpacer} />
-      </View>
+      {/* Removed custom header - using native header back button */}
 
       <ScrollView style={CommonStyles.scrollContent}>
         {/* Handicap Index Summary */}

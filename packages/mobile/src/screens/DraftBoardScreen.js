@@ -92,12 +92,7 @@ export default function DraftBoardScreen({ navigation, route }) {
     <View style={CommonStyles.container}>
       {/* Header */}
       <View style={[CommonStyles.header, { paddingHorizontal: Spacing.md }]}>
-        <TouchableOpacity
-          style={CommonStyles.headerButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={CommonStyles.headerButtonText}>← Back</Text>
-        </TouchableOpacity>
+        {/* Removed custom back button - using native header back button */}
         <Text style={CommonStyles.headerTitle}>Draft Board</Text>
         <View style={{ width: 60 }} />
       </View>
