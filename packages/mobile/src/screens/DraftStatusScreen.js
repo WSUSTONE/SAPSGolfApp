@@ -14,15 +14,17 @@ import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import StatusBadge from '../components/ui/StatusBadge';
 
-export default function DraftStatusScreen({ navigation, route }) {
-  const { player } = useAuth();
-  const { draftId } = route.params || {};
-  
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+export default function DraftStatusScreen({ route, navigation }) {
+  const { draftId } = route.params;
+  const { player } = useAuth(); // Get player data from auth context
   const [draftState, setDraftState] = useState(null);
-  const [myTeam, setMyTeam] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [selectedPosition, setSelectedPosition] = useState(null);
+  const [myTeam, setMyTeam] = useState(null);
+  const [isRosterCollapsed, setIsRosterCollapsed] = useState(true); // Start collapsed to save space
+  const [selectedPlayer, setSelectedPlayer] = useState(null); // Track selected player for confirmation
 
   // Load draft state
   const loadDraftState = async (isRefresh = false) => {
@@ -64,14 +66,52 @@ export default function DraftStatusScreen({ navigation, route }) {
   useEffect(() => {
     loadDraftState();
     
-    // Auto-refresh every 5 seconds
-    const interval = setInterval(() => loadDraftState(true), 5000);
-    return () => clearInterval(interval);
-  }, [draftId]);
+    // Auto-refresh more frequently when not your turn
+    const refreshInterval = setInterval(() => {
+      if (!isMyTurn) {
+        loadDraftState(true); // Silent refresh when not your turn
+      }
+    }, 3000); // Every 3 seconds
+    
+    return () => clearInterval(refreshInterval);
+  }, [isMyTurn]);
 
   const onRefresh = () => {
     setRefreshing(true);
-    loadDraftState(true);
+    loadDraftState(true).finally(() => setRefreshing(false));
+  };
+
+  // Handle draft pick confirmation
+  const handleConfirmPick = async () => {
+    if (!selectedPlayer || !myTeam || !player) return;
+
+    try {
+      const { serviceFactory } = await import('../config/supabase');
+      const draftService = serviceFactory.getDraftService();
+      
+      const result = await draftService.makeDraftPick(
+        draftId,
+        myTeam.id,
+        selectedPlayer.player_id,
+        player.id
+      );
+
+      if (result.success) {
+        Alert.alert(
+          'Pick Confirmed!',
+          `You drafted ${selectedPlayer.player_name}`,
+          [{ text: 'OK', onPress: () => {
+            setSelectedPlayer(null); // Clear selection
+            loadDraftState(); // Refresh draft state
+          }}]
+        );
+      } else {
+        Alert.alert('Error', result.error || 'Failed to make draft pick');
+      }
+    } catch (error) {
+      console.error('Error confirming pick:', error);
+      Alert.alert('Error', 'Failed to confirm draft pick');
+    }
   };
 
   // Calculate picks until my turn
@@ -115,12 +155,7 @@ export default function DraftStatusScreen({ navigation, route }) {
   if (error) {
     return (
       <View style={[CommonStyles.container, { padding: Spacing.lg }]}>
-        <TouchableOpacity
-          style={CommonStyles.headerButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={CommonStyles.headerButtonText}>← Back</Text>
-        </TouchableOpacity>
+        {/* Removed custom back button - using native header back button */}
         
         <View style={CommonStyles.centerContent}>
           <Text style={CommonStyles.errorText}>{error}</Text>
@@ -138,12 +173,7 @@ export default function DraftStatusScreen({ navigation, route }) {
     <View style={CommonStyles.container}>
       {/* Header */}
       <View style={[CommonStyles.header, { paddingHorizontal: Spacing.md }]}>
-        <TouchableOpacity
-          style={CommonStyles.headerButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={CommonStyles.headerButtonText}>← Back</Text>
-        </TouchableOpacity>
+        {/* Removed custom back button - using native header back button */}
         <Text style={CommonStyles.headerTitle}>Draft - Round {draftState?.draft.current_round}/6</Text>
         <View style={{ width: 60 }} />
       </View>
@@ -159,8 +189,8 @@ export default function DraftStatusScreen({ navigation, route }) {
           />
         }
       >
-        {/* Draft Status Card */}
-        {isCompleted ? (
+        {/* Draft Complete Status */}
+        {isCompleted && (
           <EnhancedCard style={{ marginBottom: Spacing.md }}>
             <Text style={[CommonStyles.title, { color: Colors.success, textAlign: 'center' }]}>
               🎉 Draft Complete!
@@ -169,44 +199,183 @@ export default function DraftStatusScreen({ navigation, route }) {
               All teams have been filled. Good luck in the season!
             </Text>
           </EnhancedCard>
-        ) : myTeam && (
-          <EnhancedCard
-            style={{
+        )}
+
+        {/* Primary Action Button - Make Your Pick */}
+        {!isCompleted && myTeam && isMyTurn && (
+          <EnhancedButton
+            title={selectedPlayer ? `✓ Draft ${selectedPlayer.player_name}` : "🎯 Select a Player Below"}
+            onPress={selectedPlayer ? handleConfirmPick : () => {}}
+            style={{ 
               marginBottom: Spacing.md,
-              backgroundColor: isMyTurn ? Colors.success : Colors.info,
+              backgroundColor: selectedPlayer ? Colors.success : Colors.lightGray,
+              opacity: selectedPlayer ? 1 : 0.7
             }}
-          >
-            <Text style={[CommonStyles.caption, { color: '#fff', opacity: 0.9 }]}>
-              {isMyTurn ? 'YOUR TURN!' : 'Your Next Pick'}
-            </Text>
-            <Text style={[CommonStyles.largeTitle, { color: '#fff', marginVertical: Spacing.sm }]}>
-              {isMyTurn ? 'NOW' : picksUntilMyTurn === null ? 'Next Round' : `${picksUntilMyTurn} pick${picksUntilMyTurn !== 1 ? 's' : ''}`}
-            </Text>
-            <Text style={[CommonStyles.caption, { color: '#fff', opacity: 0.9 }]}>
-              Round {draftState.draft.current_round} of 6
-            </Text>
+            disabled={!selectedPlayer}
+          />
+        )}
+
+        {/* Compact Available Players - Show when it's your turn */}
+        {isMyTurn && draftState?.available_players && draftState.available_players.length > 0 && (
+          <EnhancedCard style={{ marginBottom: Spacing.sm, paddingVertical: Spacing.sm }}>
+            <TouchableOpacity 
+              onPress={() => navigation.navigate('DraftPicker', { draftId })}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+            >
+              <View>
+                <Text style={[CommonStyles.bodyText, { fontWeight: '600', color: Colors.success }]}>
+                  🎯 Your Turn - {draftState.available_players.length} Players Available
+                </Text>
+                <Text style={[CommonStyles.caption, { marginTop: 2 }]}>
+                  Tap to pick your player
+                </Text>
+              </View>
+              <Text style={[CommonStyles.caption, { color: Colors.primary, fontWeight: '600' }]}>
+                Pick Now →
+              </Text>
+            </TouchableOpacity>
           </EnhancedCard>
         )}
 
-        {/* Current Team Picking */}
-        {!isCompleted && draftState?.current_team && (
+        {/* Available Players by Position - Show when it's your turn */}
+        {isMyTurn && draftState?.available_players && draftState.available_players.length > 0 && (
           <EnhancedCard style={{ marginBottom: Spacing.md }}>
-            <Text style={CommonStyles.caption}>Current Pick</Text>
-            <Text style={[CommonStyles.subtitle, { marginTop: Spacing.xs }]}>
-              {draftState.current_team.name}
+            <Text style={[CommonStyles.subtitle, { marginBottom: Spacing.md }]}>
+              Available Players by Position
             </Text>
-            <Text style={[CommonStyles.bodyText, { marginTop: Spacing.xs }]}>
-              Pick {draftState.draft.current_pick_index + 1} of {draftState.teams.length}
-            </Text>
+            
+            {/* Position Filter Tabs */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: Spacing.md }}>
+              <TouchableOpacity
+                style={{
+                  paddingHorizontal: Spacing.md,
+                  paddingVertical: Spacing.sm,
+                  marginRight: Spacing.sm,
+                  borderRadius: 20,
+                  backgroundColor: selectedPosition === null ? Colors.primary : Colors.lightGray,
+                }}
+                onPress={() => setSelectedPosition(null)}
+              >
+                <Text style={{ color: selectedPosition === null ? '#fff' : Colors.text, fontWeight: '600' }}>
+                  All
+                </Text>
+              </TouchableOpacity>
+              {[1, 2, 3, 4, 5, 6].map(pos => {
+                const positionPlayers = draftState.available_players.filter(p => 
+                  (p.player_position || p.position_bucket) === pos
+                );
+                return (
+                  <TouchableOpacity
+                    key={pos}
+                    style={{
+                      paddingHorizontal: Spacing.md,
+                      paddingVertical: Spacing.sm,
+                      marginRight: Spacing.sm,
+                      borderRadius: 20,
+                      backgroundColor: selectedPosition === pos ? Colors.primary : Colors.lightGray,
+                    }}
+                    onPress={() => setSelectedPosition(pos)}
+                  >
+                    <Text style={{ color: selectedPosition === pos ? '#fff' : Colors.text, fontWeight: '600' }}>
+                      Pos {pos} ({positionPlayers.length})
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            {/* Filtered Players List */}
+            <View>
+              {(selectedPosition === null ? draftState.available_players : 
+                draftState.available_players.filter(p => (p.player_position || p.position_bucket) === selectedPosition)
+              ).slice(0, 8).map((player) => {
+                const isSelected = selectedPlayer?.player_id === player.player_id;
+                return (
+                  <TouchableOpacity
+                    key={player.player_id}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      paddingVertical: Spacing.sm,
+                      paddingHorizontal: Spacing.sm,
+                      marginBottom: Spacing.xs,
+                      backgroundColor: isSelected ? Colors.primaryLight : '#f8f9fa',
+                      borderRadius: 8,
+                      borderWidth: 2,
+                      borderColor: isSelected ? Colors.primary : Colors.border,
+                    }}
+                    onPress={() => setSelectedPlayer(player)}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[CommonStyles.bodyText, { fontWeight: '600' }]}>
+                        {player.player_name}
+                      </Text>
+                      <Text style={CommonStyles.caption}>
+                        Index: {player.player_index?.toFixed(1)} • Position {player.player_position || player.position_bucket}
+                      </Text>
+                    </View>
+                    <Text style={[CommonStyles.caption, { 
+                      color: isSelected ? Colors.primary : Colors.textSecondary, 
+                      fontWeight: '600' 
+                    }]}>
+                      {isSelected ? '✓ Selected' : 'Select'}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </EnhancedCard>
         )}
 
-        {/* My Team Roster */}
+        {/* Compact Current Team Picking - Only show when not your turn */}
+        {!isCompleted && !isMyTurn && draftState?.current_team && (
+          <EnhancedCard style={{ marginBottom: Spacing.sm, paddingVertical: Spacing.sm }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <View>
+                <Text style={[CommonStyles.bodyText, { fontWeight: '600' }]}>
+                  {draftState.current_team.name} is picking...
+                </Text>
+                <Text style={CommonStyles.caption}>
+                  Pick {draftState.draft.current_pick_index + 1} • Round {draftState.draft.current_round}/6
+                </Text>
+              </View>
+              <View style={{
+                width: 8,
+                height: 8,
+                borderRadius: 4,
+                backgroundColor: Colors.warning,
+              }} />
+            </View>
+          </EnhancedCard>
+        )}
+
+        {/* Collapsible My Team Roster */}
         {myTeam && (
           <EnhancedCard style={{ marginBottom: Spacing.md }}>
-            <Text style={CommonStyles.subtitle}>{myTeam.name} - Your Roster</Text>
-            <View style={{ marginTop: Spacing.md }}>
-              {[1, 2, 3, 4, 5, 6].map(roundNum => {
+            <TouchableOpacity 
+              onPress={() => setIsRosterCollapsed(!isRosterCollapsed)}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+            >
+              <Text style={CommonStyles.subtitle}>{myTeam.name} - Your Roster</Text>
+              <Text style={[CommonStyles.caption, { color: Colors.primary }]}>
+                {isRosterCollapsed ? '▼ Show' : '▲ Hide'}
+              </Text>
+            </TouchableOpacity>
+            
+            {/* Collapsed View - Show summary */}
+            {isRosterCollapsed && (
+              <View style={{ marginTop: Spacing.sm }}>
+                <Text style={CommonStyles.caption}>
+                  {myTeam.picks.length}/6 players drafted
+                  {myTeam.picks.length > 0 && ` • Positions: ${myTeam.picks.map(p => p.position_bucket).sort().join(', ')}`}
+                </Text>
+              </View>
+            )}
+            
+            {/* Expanded View - Show full roster */}
+            {!isRosterCollapsed && (
+              <View style={{ marginTop: Spacing.md }}>
+                {[1, 2, 3, 4, 5, 6].map(roundNum => {
                 const pick = myTeam.picks.find(p => p.round_number === roundNum);
                 const playerName = pick?.player_name || 'TBD';
                 const isPicked = !!pick;
@@ -239,10 +408,10 @@ export default function DraftStatusScreen({ navigation, route }) {
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[CommonStyles.bodyText, { fontWeight: isPicked ? 'bold' : 'normal' }]}>
-                        Round {roundNum}
+                        {isPicked ? `Position ${pick.position_bucket}` : 'TBD'}
                       </Text>
                       <Text style={[CommonStyles.caption, { color: isPicked ? Colors.text : Colors.textSecondary }]}>
-                        {playerName}
+                        {isPicked ? playerName : 'Waiting for draft pick'}
                       </Text>
                     </View>
                     {pick && (
@@ -254,27 +423,19 @@ export default function DraftStatusScreen({ navigation, route }) {
                   </View>
                 );
               })}
-            </View>
+              </View>
+            )}
           </EnhancedCard>
         )}
 
-        {/* Action Buttons */}
+        {/* Secondary Action Button */}
         {!isCompleted && (
-          <View style={{ marginTop: Spacing.md }}>
-            {myTeam && isMyTurn && (
-              <EnhancedButton
-                title="🎯 Make Your Pick"
-                onPress={() => navigation.navigate('DraftPicker', { draftId, myTeam, draftState })}
-                style={{ marginBottom: Spacing.md }}
-              />
-            )}
-            
-            <EnhancedButton
-              title="👁️ View Full Draft Board"
-              onPress={() => navigation.navigate('DraftBoard', { draftId, draftState })}
-              variant="secondary"
-            />
-          </View>
+          <EnhancedButton
+            title="👁️ View Full Draft Board"
+            onPress={() => navigation.navigate('DraftBoard', { draftId, draftState })}
+            variant="secondary"
+            style={{ marginTop: Spacing.md }}
+          />
         )}
 
         {/* Observer Message */}
