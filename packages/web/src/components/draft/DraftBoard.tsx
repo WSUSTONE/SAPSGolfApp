@@ -17,7 +17,9 @@ import {
   CheckCircle as CheckIcon,
   RadioButtonUnchecked as EmptyIcon,
   Person as PlayerIcon,
-  EmojiEvents as TrophyIcon
+  EmojiEvents as TrophyIcon,
+  Fullscreen as FullscreenIcon,
+  FullscreenExit as FullscreenExitIcon
 } from '@mui/icons-material';
 import { DraftService, type AvailableDraftPlayer } from '@saps-golf/shared';
 import { useSupabase } from '../../contexts/SupabaseContext';
@@ -52,13 +54,14 @@ interface DraftStateData {
 
 export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete }) => {
   const supabase = useSupabase();
-  const { player } = useAuth();
+  const { player, isAdmin } = useAuth();
   const [draftState, setDraftState] = useState<DraftStateData | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedPlayer, setSelectedPlayer] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedBucket, setSelectedBucket] = useState<number | null>(null);
+  const [fullScreenMode, setFullScreenMode] = useState(false);
 
   // Load draft state
   const loadDraftState = async () => {
@@ -169,6 +172,42 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   const { draft, teams, available_players, current_team } = draftState;
   const isCompleted = draft.status === 'completed';
 
+  // Find the player's team (if they're a captain)
+  const myTeam = teams.find(team => 
+    team.picks.some(pick => pick.player_id === player?.id)
+  );
+
+  // Calculate picks until player's turn
+  const calculatePicksUntilMyTurn = () => {
+    if (!myTeam || isCompleted) return null;
+    
+    const myTeamIndex = teams.findIndex(t => t.id === myTeam.id);
+    const currentPickIndex = draft.current_pick_index;
+    
+    // In snake draft, the order reverses each round
+    let myPositionThisRound: number;
+    if (draft.snake_direction === 'forward') {
+      myPositionThisRound = myTeamIndex;
+    } else {
+      myPositionThisRound = teams.length - 1 - myTeamIndex;
+    }
+    
+    // Calculate picks until my turn
+    if (myPositionThisRound > currentPickIndex) {
+      return myPositionThisRound - currentPickIndex;
+    } else if (myPositionThisRound === currentPickIndex) {
+      return 0; // It's my turn!
+    } else {
+      return null; // My turn has passed this round
+    }
+  };
+
+  const picksUntilMyTurn = calculatePicksUntilMyTurn();
+  const isMyTurn = picksUntilMyTurn === 0;
+  
+  // Admins can always make picks, or captain when it's their turn
+  const canMakePick = isAdmin || (myTeam && current_team?.id === myTeam.id);
+
   // Group available players by position bucket
   const playersByBucket: Record<number, AvailableDraftPlayer[]> = {};
   available_players.forEach(player => {
@@ -179,9 +218,148 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   });
 
   return (
-    <Box>
-      {/* Draft Status */}
-      {!isCompleted && current_team && (
+    <Box sx={fullScreenMode ? {
+      position: 'fixed',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      zIndex: 1300,
+      bgcolor: 'background.default',
+      overflow: 'auto',
+      p: 3
+    } : {}}>
+      {/* Captain's Team Status - Show for captains or admins */}
+      {(myTeam || isAdmin) && !isCompleted && (
+        <Grid container spacing={2} sx={{ mb: 3 }}>
+          {/* Your Turn Indicator / Admin Status */}
+          <Grid item xs={12} md={3}>
+            <Paper 
+              sx={{ 
+                p: 2, 
+                bgcolor: isAdmin && !myTeam ? 'secondary.main' : (isMyTurn ? 'success.main' : 'info.light'),
+                color: 'white'
+              }}
+            >
+              <Typography variant="overline" sx={{ opacity: 0.9 }}>
+                {isAdmin && !myTeam ? 'ADMIN MODE' : (isMyTurn ? 'YOUR TURN!' : 'Your Next Pick')}
+              </Typography>
+              <Typography variant="h4" fontWeight="bold">
+                {isAdmin && !myTeam ? 'ANY' : (isMyTurn ? 'NOW' : picksUntilMyTurn === null ? 'Next Round' : `${picksUntilMyTurn} pick${picksUntilMyTurn !== 1 ? 's' : ''}`)}
+              </Typography>
+              <Typography variant="caption" sx={{ opacity: 0.9 }}>
+                {isAdmin && !myTeam ? 'Can make picks for any team' : `Round ${draft.current_round} of 6`}
+              </Typography>
+            </Paper>
+          </Grid>
+
+          {/* Selected Player & Confirm Pick Widget */}
+          <Grid item xs={12} md={4}>
+            {selectedPlayer && canMakePick ? (
+              <Paper 
+                sx={{ 
+                  p: 2, 
+                  bgcolor: isAdmin && !myTeam ? 'secondary.light' : 'warning.light',
+                  border: '2px solid',
+                  borderColor: isAdmin && !myTeam ? 'secondary.main' : 'warning.main'
+                }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+                  <Typography variant="overline" color={isAdmin && !myTeam ? 'secondary.dark' : 'warning.dark'}>
+                    {isAdmin && !myTeam ? 'Admin Pick' : 'Your Selection'}
+                  </Typography>
+                  {isAdmin && !myTeam && (
+                    <Chip label="ADMIN" size="small" color="secondary" />
+                  )}
+                </Box>
+                {(() => {
+                  const player = available_players.find(p => p.player_id === selectedPlayer);
+                  return player ? (
+                    <>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, my: 1 }}>
+                        <PlayerIcon />
+                        <Box sx={{ flex: 1 }}>
+                          <Typography variant="h6" fontWeight="bold">
+                            {player.player_name}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            Index: {player.player_index.toFixed(1)} • Bucket {player.position_bucket}
+                          </Typography>
+                        </Box>
+                      </Box>
+                      {isAdmin && !myTeam && current_team && (
+                        <Alert severity="info" sx={{ mb: 1, py: 0 }}>
+                          <Typography variant="caption">
+                            Making pick for: <strong>{current_team.name}</strong>
+                          </Typography>
+                        </Alert>
+                      )}
+                      <Button
+                        variant="contained"
+                        color="success"
+                        fullWidth
+                        onClick={handleMakePick}
+                        disabled={submitting}
+                        startIcon={<CheckIcon />}
+                      >
+                        {submitting ? 'Confirming...' : 'Confirm Pick'}
+                      </Button>
+                    </>
+                  ) : null;
+                })()}
+              </Paper>
+            ) : (
+              <Paper sx={{ p: 2, bgcolor: 'grey.100' }}>
+                <Typography variant="overline" color="text.secondary">
+                  {isAdmin ? 'Admin Pick' : 'Your Selection'}
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 2, fontStyle: 'italic' }}>
+                  {canMakePick ? 'Select a player from the list →' : 'Waiting for your turn...'}
+                </Typography>
+              </Paper>
+            )}
+          </Grid>
+
+          {/* Your Team Roster or Current Team (for admins) */}
+          <Grid item xs={12} md={5}>
+            {myTeam ? (
+              <Paper sx={{ p: 2 }}>
+                <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+                  {myTeam.name} - Your Roster
+                </Typography>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                  {[1, 2, 3, 4, 5, 6].map(roundNum => {
+                    const pick = myTeam.picks.find(p => p.round_number === roundNum);
+                    const playerName = pick ? ((pick as any).player_name || 'Unknown') : 'TBD';
+                    return (
+                      <Chip
+                        key={roundNum}
+                        icon={<PlayerIcon />}
+                        label={`R${roundNum}: ${playerName}`}
+                        size="small"
+                        color={pick ? 'primary' : 'default'}
+                        variant={pick ? 'filled' : 'outlined'}
+                      />
+                    );
+                  })}
+                </Box>
+              </Paper>
+            ) : current_team && (
+              <Paper sx={{ p: 2, bgcolor: 'secondary.light' }}>
+                <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+                  Current Pick: {current_team.name}
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                  Admin: Select a player to make pick for this team
+                </Typography>
+              </Paper>
+            )}
+          </Grid>
+        </Grid>
+      )}
+
+      {/* Draft Status for Non-Captains or Observers */}
+      {!myTeam && !isCompleted && current_team && (
         <Alert severity="info" icon={<TrophyIcon />} sx={{ mb: 3 }}>
           <Typography variant="subtitle1" fontWeight="bold">
             Current Pick: {current_team.name}
@@ -203,9 +381,34 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
         </Alert>
       )}
 
+      {/* Full Screen Toggle Button */}
+      <Box sx={{ 
+        display: 'flex', 
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        mb: 2 
+      }}>
+        {fullScreenMode && (
+          <Typography variant="h5" fontWeight="bold">
+            Draft Board - Full Screen
+          </Typography>
+        )}
+        <Box sx={{ ml: 'auto' }}>
+          <Button
+            variant={fullScreenMode ? 'contained' : 'outlined'}
+            startIcon={fullScreenMode ? <FullscreenExitIcon /> : <FullscreenIcon />}
+            onClick={() => setFullScreenMode(!fullScreenMode)}
+            size={fullScreenMode ? 'medium' : 'small'}
+          >
+            {fullScreenMode ? 'Exit Full Screen' : 'Full Screen Board'}
+          </Button>
+        </Box>
+      </Box>
+
       <Grid container spacing={3}>
-        {/* Available Players Panel - LEFT SIDE */}
-        <Grid item xs={12} lg={4}>
+        {/* Available Players Panel - LEFT SIDE - Hide in full screen mode */}
+        {!fullScreenMode && (
+          <Grid item xs={12} lg={4}>
           <Paper sx={{ p: 2, position: 'sticky', top: 16 }}>
             <Typography variant="h6" gutterBottom>
               Available Players
@@ -254,7 +457,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                     
                     {players.map(player => {
                       const isSelected = selectedPlayer === player.player_id;
-                      const canSelect = !isCompleted && current_team && isBucketSelectable;
+                      const canSelect = !isCompleted && current_team && isBucketSelectable && (isAdmin || canMakePick);
 
                       return (
                         <Card 
@@ -291,40 +494,47 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                 );
               })}
             </Box>
-
-            {/* Make Pick Button */}
-            {!isCompleted && current_team && selectedPlayer && (
-              <Button
-                variant="contained"
-                fullWidth
-                onClick={handleMakePick}
-                disabled={submitting}
-                sx={{ mt: 2 }}
-              >
-                {submitting ? 'Making Pick...' : 'Confirm Pick'}
-              </Button>
-            )}
           </Paper>
         </Grid>
+        )}
 
-        {/* Draft Board - RIGHT SIDE */}
-        <Grid item xs={12} lg={8}>
-          <Paper sx={{ p: 2, overflowX: 'auto' }}>
-            <Typography variant="h6" gutterBottom>Draft Board</Typography>
+        {/* Draft Board - RIGHT SIDE (Full width in full screen mode) */}
+        <Grid item xs={12} lg={fullScreenMode ? 12 : 8}>
+          <Paper sx={{ 
+            p: fullScreenMode ? 3 : 2, 
+            overflowX: 'auto',
+            ...(fullScreenMode && {
+              maxWidth: '100%',
+              boxShadow: 0
+            })
+          }}>
+            {!fullScreenMode && (
+              <Typography variant="h6" gutterBottom>
+                Draft Board
+              </Typography>
+            )}
             
-            <Box sx={{ display: 'flex', gap: 2, minWidth: 'max-content' }}>
+            <Box sx={{ 
+              display: 'flex', 
+              gap: fullScreenMode ? 3 : 2, 
+              minWidth: 'max-content',
+              justifyContent: fullScreenMode ? 'center' : 'flex-start',
+              flexWrap: fullScreenMode ? 'wrap' : 'nowrap'
+            }}>
               {teams.map((team) => {
                 const isCurrentTeam = current_team?.id === team.id;
+                const isMyTeamColumn = myTeam?.id === team.id;
                 
                 return (
                   <Box 
                     key={team.id} 
                     sx={{ 
-                      minWidth: 200,
-                      border: isCurrentTeam ? '2px solid' : '1px solid',
-                      borderColor: isCurrentTeam ? 'primary.main' : 'divider',
+                      minWidth: fullScreenMode ? 250 : 200,
+                      flex: fullScreenMode ? 1 : undefined,
+                      border: '2px solid',
+                      borderColor: isMyTeamColumn ? 'success.main' : (isCurrentTeam ? 'primary.main' : 'divider'),
                       borderRadius: 1,
-                      bgcolor: isCurrentTeam ? 'primary.light' : 'background.paper',
+                      bgcolor: isMyTeamColumn ? 'success.light' : (isCurrentTeam ? 'primary.light' : 'background.paper'),
                       p: 1
                     }}
                   >
@@ -335,18 +545,19 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                       gap: 1, 
                       mb: 2,
                       p: 1,
-                      bgcolor: isCurrentTeam ? 'primary.main' : 'grey.100',
+                      bgcolor: isMyTeamColumn ? 'success.main' : (isCurrentTeam ? 'primary.main' : 'grey.100'),
                       borderRadius: 1
                     }}>
                       <Typography 
                         variant="subtitle2" 
                         fontWeight="bold"
-                        color={isCurrentTeam ? 'white' : 'text.primary'}
+                        color={(isMyTeamColumn || isCurrentTeam) ? 'white' : 'text.primary'}
                         sx={{ flex: 1 }}
                       >
                         {team.name}
+                        {isMyTeamColumn && ' (You)'}
                       </Typography>
-                      {isCurrentTeam && <TrophyIcon fontSize="small" sx={{ color: 'white' }} />}
+                      {(isCurrentTeam || isMyTeamColumn) && <TrophyIcon fontSize="small" sx={{ color: 'white' }} />}
                     </Box>
 
                     {/* Team Picks - 6 rounds */}
