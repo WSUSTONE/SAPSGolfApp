@@ -25,6 +25,8 @@ The database consists of the following main tables organized by functional area:
 - **courses** - Golf course information
 - **course_data** - Hole-by-hole information for courses
 - **tees** - Tee information for courses
+- **drafts** - Draft sessions for season team creation
+- **draft_picks** - Individual draft pick records
 
 ### Match and Scoring Tables
 - **matches** - Match information and scheduling
@@ -50,6 +52,7 @@ players (1) → (M) team_players (M) → (1) teams
 players (1) → (M) player_matches
 players (1) → (M) scores
 players (1) → (1) player_statistics_base
+players (1) → (M) draft_picks
 ```
 
 ### Match Hierarchy
@@ -59,6 +62,14 @@ matches (1) → (M) player_matches
 player_matches (1) → (M) scores
 courses (1) → (M) matches
 tees (1) → (M) player_matches
+```
+
+### Draft Hierarchy
+```
+seasons (1) → (1) drafts
+drafts (1) → (M) draft_picks
+teams (1) → (M) draft_picks
+players (1) → (M) draft_picks
 ```
 
 ### Tournament Hierarchy

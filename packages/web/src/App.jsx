@@ -32,6 +32,7 @@ const TournamentForm = React.lazy(() => import('./pages/admin/TournamentForm'));
 const TournamentTeams = React.lazy(() => import('./pages/admin/TournamentTeams'));
 const TournamentRounds = React.lazy(() => import('./pages/admin/TournamentRounds'));
 const TournamentScores = React.lazy(() => import('./pages/admin/TournamentScores'));
+const DraftView = React.lazy(() => import('./pages/admin/DraftView'));
 
 // Admin components
 const TestDataTools = React.lazy(() => import('./components/admin/modules/tools/TestDataTools'));
@@ -134,6 +135,7 @@ function App() {
           <Route path="/settings" element={<Settings />} />
           <Route path="/tournaments" element={<Tournaments />} />
           <Route path="/tournaments/:id" element={<TournamentDetails />} />
+          <Route path="/admin/draft/:draftId" element={<DraftView />} />
         </Route>
         
         {/* Admin routes */}

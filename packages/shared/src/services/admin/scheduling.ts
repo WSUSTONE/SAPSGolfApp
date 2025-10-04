@@ -89,7 +89,7 @@ export class SchedulingService {
             p_away_team_id: awayTeamId,
             p_date: matchDate,
             p_course_id: courseId,
-            p_course: courseData.name,
+            p_course: (courseData as any).name,
             p_week_number: weekNumber,
             p_season_id: seasonId,
             p_status: MatchStatus.Scheduled,
@@ -100,7 +100,7 @@ export class SchedulingService {
             console.error('Error creating team match:', error);
             throw new Error(`Failed to create team match: ${error.message}`);
         }
-        return data;
+        return data as any;
     }
 
     /**

@@ -667,4 +667,159 @@ export class MatchesService {
       return null;
     }
   }
+
+  /**
+   * Get matches by season ID
+   */
+  public async getMatchesBySeason(seasonId: string): Promise<{ success: boolean; data?: any[]; error?: string }> {
+    try {
+      const { data, error } = await this.supabase
+        .from('matches')
+        .select(`
+          *,
+          home_team:teams!home_team_id(id, name),
+          away_team:teams!away_team_id(id, name),
+          course:courses(id, name)
+        `)
+        .eq('season_id', seasonId)
+        .order('match_date', { ascending: true });
+
+      if (error) {
+        console.error('Error loading matches by season:', error);
+        return { success: false, error: error.message };
+      }
+
+      // Transform the data to match expected format
+      const transformedData = data?.map(match => ({
+        ...match,
+        home_team_name: match.home_team?.name,
+        away_team_name: match.away_team?.name,
+        course_name: match.course?.name,
+        home_team_score: match.home_team_score || null,
+        away_team_score: match.away_team_score || null
+      })) || [];
+
+      return { success: true, data: transformedData };
+    } catch (error) {
+      console.error('Error in getMatchesBySeason:', error);
+      return { success: false, error: 'Failed to load matches' };
+    }
+  }
+
+  /**
+   * Create a new match
+   */
+  public async createMatch(matchData: {
+    season_id: string;
+    home_team_id: string;
+    away_team_id: string;
+    course_id?: string;
+    match_date?: string;
+    tee_time?: string;
+    nine_played: string;
+    status: string;
+    is_playoff?: boolean;
+    playoff_round?: string;
+    notes?: string;
+  }): Promise<{ success: boolean; data?: any; error?: string }> {
+    try {
+      const { data, error } = await this.supabase
+        .from('matches')
+        .insert({
+          season_id: matchData.season_id,
+          home_team_id: matchData.home_team_id,
+          away_team_id: matchData.away_team_id,
+          course_id: matchData.course_id || null,
+          date: matchData.match_date || null,
+          tee_time: matchData.tee_time || null,
+          nine_played: matchData.nine_played,
+          status: matchData.status,
+          is_playoff: matchData.is_playoff || false,
+          playoff_round: matchData.playoff_round || null,
+          notes: matchData.notes || null
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Error creating match:', error);
+        return { success: false, error: error.message };
+      }
+
+      return { success: true, data };
+    } catch (error) {
+      console.error('Error in createMatch:', error);
+      return { success: false, error: 'Failed to create match' };
+    }
+  }
+
+  /**
+   * Update an existing match
+   */
+  public async updateMatch(matchId: string, matchData: {
+    home_team_id?: string;
+    away_team_id?: string;
+    course_id?: string;
+    match_date?: string;
+    tee_time?: string;
+    nine_played?: string;
+    status?: string;
+    is_playoff?: boolean;
+    playoff_round?: string;
+    notes?: string;
+  }): Promise<{ success: boolean; data?: any; error?: string }> {
+    try {
+      const updateData: any = {};
+      
+      if (matchData.home_team_id !== undefined) updateData.home_team_id = matchData.home_team_id;
+      if (matchData.away_team_id !== undefined) updateData.away_team_id = matchData.away_team_id;
+      if (matchData.course_id !== undefined) updateData.course_id = matchData.course_id || null;
+      if (matchData.match_date !== undefined) updateData.date = matchData.match_date || null;
+      if (matchData.tee_time !== undefined) updateData.tee_time = matchData.tee_time || null;
+      if (matchData.nine_played !== undefined) updateData.nine_played = matchData.nine_played;
+      if (matchData.status !== undefined) updateData.status = matchData.status;
+      if (matchData.is_playoff !== undefined) updateData.is_playoff = matchData.is_playoff;
+      if (matchData.playoff_round !== undefined) updateData.playoff_round = matchData.playoff_round || null;
+      if (matchData.notes !== undefined) updateData.notes = matchData.notes || null;
+
+      const { data, error } = await this.supabase
+        .from('matches')
+        .update(updateData)
+        .eq('id', matchId)
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Error updating match:', error);
+        return { success: false, error: error.message };
+      }
+
+      return { success: true, data };
+    } catch (error) {
+      console.error('Error in updateMatch:', error);
+      return { success: false, error: 'Failed to update match' };
+    }
+  }
+
+  /**
+   * Delete a match
+   */
+  public async deleteMatch(matchId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const { error } = await this.supabase
+        .from('matches')
+        .delete()
+        .eq('id', matchId);
+
+      if (error) {
+        console.error('Error deleting match:', error);
+        return { success: false, error: error.message };
+      }
+
+      return { success: true };
+    } catch (error) {
+      console.error('Error in deleteMatch:', error);
+      return { success: false, error: 'Failed to delete match' };
+    }
+  }
 }

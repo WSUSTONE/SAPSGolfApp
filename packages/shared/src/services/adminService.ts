@@ -362,6 +362,7 @@ export class AdminService {
    * Create a new season
    */
   async createSeason(seasonData: Omit<Season, 'id' | 'created_at' | 'updated_at'>): Promise<AdminOperationResult<Season>> {
+    console.log('🔥 INTERFACECALLING createSeason METHOD CALLED - USING RPC!', seasonData);
     return this.seasonService.createSeason(seasonData);
   }
 

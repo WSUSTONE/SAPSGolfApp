@@ -315,26 +315,29 @@ export class LeaderboardService {
       if (!players || players.length === 0) return [];
 
       // Map the results to the LeaderboardPlayer type
-      return players.map((player, index) => ({
-        id: player.player_id || '',
-        name: player.player_name || 'Unknown Player',
-        position: index + 1,
-        player_handicap: 0, // Not available in leaderboard_view
-        team_id: player.team_id || '',
-        team_name: player.team_name || 'No Team',
-        team_position: null, // Not available in leaderboard_view
-        matches_played: player.matches_played || 0,
-        matches_won: 0, // Not available in leaderboard_view
-        total_points: player.total_points || 0,
-        average_points: player.average_points || 0,
-        average_gross_score: player.average_gross || 0,
-        average_net_score: player.average_net || 0,
-        low_gross_score: player.low_gross,
-        low_net_score: player.low_net,
-        win_percentage: 0, // Not available in leaderboard_view
-        player_position: 0, // Not available in leaderboard_view
-        overall_rank: index + 1
-      }));
+      return players.map((player, index) => {
+        const p = player as any;
+        return {
+          id: p.player_id || '',
+          name: p.player_name || 'Unknown Player',
+          position: index + 1,
+          player_handicap: 0, // Not available in leaderboard_view
+          team_id: p.team_id || '',
+          team_name: p.team_name || 'No Team',
+          team_position: null, // Not available in leaderboard_view
+          matches_played: p.matches_played || 0,
+          matches_won: 0, // Not available in leaderboard_view
+          total_points: p.total_points || 0,
+          average_points: p.average_points || 0,
+          average_gross_score: p.average_gross || 0,
+          average_net_score: p.average_net || 0,
+          low_gross_score: p.low_gross,
+          low_net_score: p.low_net,
+          win_percentage: 0, // Not available in leaderboard_view
+          player_position: 0, // Not available in leaderboard_view
+          overall_rank: index + 1
+        };
+      });
     } catch (error) {
       console.error('Error searching players:', error);
       return [];
@@ -396,20 +399,8 @@ export class LeaderboardService {
       const { data: playersData, error: playersError } = await playerQuery;
       if (playersError) throw playersError;
       
-      // Cast the raw player data to a more permissive type first, then map to our view type
-      const players = (playersData || []) as Array<{
-        player_id: string;
-        player_name: string | null;
-        team_id: string | null;
-        team_name: string | null;
-        matches_played: number | null;
-        total_points: number | null;
-        average_points: number | null;
-        average_gross: number | null;
-        average_net: number | null;
-        low_gross: number | null;
-        low_net: number | null;
-      }>;
+      // Cast the raw player data to any to handle type mismatch
+      const players = (playersData || []) as any[];
       
       if (players.length === 0) {
         return [];

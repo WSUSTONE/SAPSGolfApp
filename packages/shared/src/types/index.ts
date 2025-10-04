@@ -39,6 +39,9 @@ export * from './tournament';
 export * from './course';
 export * from './enums';
 
+// Draft types
+export * from './draft';
+
 // API response types
 export interface ApiResponse<T> {
   data?: T;

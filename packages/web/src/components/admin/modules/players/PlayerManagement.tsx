@@ -18,29 +18,50 @@ import {
   DialogContent,
   DialogActions,
   InputAdornment,
+  Switch,
+  Tooltip,
+  Chip,
 } from '@mui/material';
 import {
   Add as AddIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
   Search as SearchIcon,
+  People as PeopleIcon,
+  CheckCircle as CheckCircleIcon,
+  Cancel as CancelIcon,
 } from '@mui/icons-material';
 import { Player } from '@saps-golf/shared';
 import { useAdmin } from '../../../../contexts/AdminContext';
+import { useSupabase } from '../../../../contexts/SupabaseContext';
 
 const PlayerManagement: React.FC = () => {
   const { adminService, players, fetchData, showNotification, showConfirmDialog, handleDeleteItem } = useAdmin();
+  const supabase = useSupabase();
   
   const [openDialog, setOpenDialog] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [currentPlayer, setCurrentPlayer] = useState<Partial<Player>>({});
   const [searchTerm, setSearchTerm] = useState('');
+  const [activeFilter, setActiveFilter] = useState<'all' | 'active' | 'inactive'>('all');
 
-  // Filter players based on search term
-  const filteredPlayers = players.filter(player => 
-    player.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    player.email?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Calculate counts
+  const totalPlayers = players.length;
+  const activePlayers = players.filter(p => p.is_active).length;
+  const inactivePlayers = totalPlayers - activePlayers;
+
+  // Filter players based on search term and active status
+  const filteredPlayers = players.filter(player => {
+    const matchesSearch = player.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      player.email?.toLowerCase().includes(searchTerm.toLowerCase());
+    
+    const matchesActiveFilter = 
+      activeFilter === 'all' ? true :
+      activeFilter === 'active' ? player.is_active :
+      !player.is_active;
+    
+    return matchesSearch && matchesActiveFilter;
+  });
 
   // Open dialog for adding or editing a player
   const handleOpenDialog = (player?: Player) => {
@@ -94,7 +115,8 @@ const PlayerManagement: React.FC = () => {
           index: currentPlayer.index || 0,
           phone: currentPlayer.phone || null,
           date_of_birth: currentPlayer.date_of_birth || null,
-          years_active: currentPlayer.years_active || null
+          years_active: currentPlayer.years_active || null,
+          is_active: true
         });
       }
 
@@ -123,6 +145,37 @@ const PlayerManagement: React.FC = () => {
     );
   };
 
+  // Toggle player active status using RPC
+  const handleToggleActive = async (player: Player) => {
+    if (!supabase) {
+      showNotification('Supabase client not available', 'error');
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase.rpc('update_player_active_status' as any, {
+        p_player_id: player.id,
+        p_is_active: !player.is_active
+      });
+
+      if (error) throw error;
+
+      const result = data as { success: boolean; error?: string };
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to update player status');
+      }
+
+      await fetchData();
+      showNotification(
+        `${player.name} ${!player.is_active ? 'activated' : 'deactivated'} successfully`,
+        'success'
+      );
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to toggle player status';
+      showNotification(errorMessage, 'error');
+    }
+  };
+
   return (
     <Box>
       <Box sx={{ mb: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -136,6 +189,37 @@ const PlayerManagement: React.FC = () => {
           Add Player
         </Button>
       </Box>
+
+      {/* Stats Cards */}
+      <Grid container spacing={2} sx={{ mb: 3 }}>
+        <Grid item xs={12} sm={4}>
+          <Paper sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
+            <PeopleIcon sx={{ fontSize: 40, color: 'primary.main' }} />
+            <Box>
+              <Typography variant="h4">{totalPlayers}</Typography>
+              <Typography variant="body2" color="text.secondary">Total Players</Typography>
+            </Box>
+          </Paper>
+        </Grid>
+        <Grid item xs={12} sm={4}>
+          <Paper sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
+            <CheckCircleIcon sx={{ fontSize: 40, color: 'success.main' }} />
+            <Box>
+              <Typography variant="h4" color="success.main">{activePlayers}</Typography>
+              <Typography variant="body2" color="text.secondary">Active Players</Typography>
+            </Box>
+          </Paper>
+        </Grid>
+        <Grid item xs={12} sm={4}>
+          <Paper sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
+            <CancelIcon sx={{ fontSize: 40, color: 'text.disabled' }} />
+            <Box>
+              <Typography variant="h4" color="text.secondary">{inactivePlayers}</Typography>
+              <Typography variant="body2" color="text.secondary">Inactive Players</Typography>
+            </Box>
+          </Paper>
+        </Grid>
+      </Grid>
 
       {/* Search bar */}
       <TextField
@@ -155,6 +239,31 @@ const PlayerManagement: React.FC = () => {
         sx={{ mb: 2 }}
       />
 
+      {/* Filter Buttons */}
+      <Box sx={{ mb: 2, display: 'flex', gap: 1 }}>
+        <Chip
+          label="All Players"
+          icon={<PeopleIcon />}
+          onClick={() => setActiveFilter('all')}
+          color={activeFilter === 'all' ? 'primary' : 'default'}
+          variant={activeFilter === 'all' ? 'filled' : 'outlined'}
+        />
+        <Chip
+          label={`Active (${activePlayers})`}
+          icon={<CheckCircleIcon />}
+          onClick={() => setActiveFilter('active')}
+          color={activeFilter === 'active' ? 'success' : 'default'}
+          variant={activeFilter === 'active' ? 'filled' : 'outlined'}
+        />
+        <Chip
+          label={`Inactive (${inactivePlayers})`}
+          icon={<CancelIcon />}
+          onClick={() => setActiveFilter('inactive')}
+          color={activeFilter === 'inactive' ? 'default' : 'default'}
+          variant={activeFilter === 'inactive' ? 'filled' : 'outlined'}
+        />
+      </Box>
+
       {/* Players Table */}
       <TableContainer component={Paper}>
         <Table>
@@ -163,6 +272,7 @@ const PlayerManagement: React.FC = () => {
               <TableCell>Name</TableCell>
               <TableCell>Email</TableCell>
               <TableCell>Handicap</TableCell>
+              <TableCell align="center">Active</TableCell>
               <TableCell align="right">Actions</TableCell>
             </TableRow>
           </TableHead>
@@ -173,6 +283,22 @@ const PlayerManagement: React.FC = () => {
                   <TableCell>{player.name}</TableCell>
                   <TableCell>{player.email}</TableCell>
                   <TableCell>{player.index}</TableCell>
+                  <TableCell align="center">
+                    <Tooltip title={player.is_active ? 'Click to deactivate (exclude from draft)' : 'Click to activate (include in draft)'}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+                        <Switch
+                          checked={player.is_active}
+                          onChange={() => handleToggleActive(player)}
+                          color="success"
+                        />
+                        <Chip 
+                          label={player.is_active ? 'Active' : 'Inactive'} 
+                          color={player.is_active ? 'success' : 'default'}
+                          size="small"
+                        />
+                      </Box>
+                    </Tooltip>
+                  </TableCell>
                   <TableCell align="right">
                     <IconButton
                       size="small"
@@ -191,7 +317,7 @@ const PlayerManagement: React.FC = () => {
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={4} align="center">
+                <TableCell colSpan={5} align="center">
                   No players found
                 </TableCell>
               </TableRow>
