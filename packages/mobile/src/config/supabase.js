@@ -560,13 +560,38 @@ export const serviceFactory = {
 
       async getAvailableDraftPlayers(draftId, teamId = null) {
         try {
+          // Get all available players (no team filtering in RPC)
           const { data, error } = await supabase.rpc('get_available_draft_players', {
-            p_draft_id: draftId,
-            p_team_id: teamId  // Pass team ID to filter out unavailable position buckets
+            p_draft_id: draftId
           });
           
           if (error) throw error;
-          return { success: true, data: data || [] };
+          
+          let availablePlayers = data || [];
+          
+          // If teamId provided, filter out position buckets this team already has
+          if (teamId) {
+            // Get the team's existing picks to see which position buckets are taken
+            const { data: teamPicks, error: picksError } = await supabase
+              .from('draft_picks')
+              .select('position_bucket')
+              .eq('draft_id', draftId)
+              .eq('team_id', teamId)
+              .not('position_bucket', 'is', null);
+            
+            if (picksError) {
+              console.warn('Error getting team picks for filtering:', picksError);
+            } else {
+              const takenPositions = teamPicks.map(pick => pick.position_bucket);
+              
+              // Filter out players from position buckets the team already has
+              availablePlayers = availablePlayers.filter(player => 
+                !takenPositions.includes(player.player_position || player.position_bucket)
+              );
+            }
+          }
+          
+          return { success: true, data: availablePlayers };
         } catch (error) {
           console.error('Error getting available draft players:', error);
           return { success: false, error: error.message };

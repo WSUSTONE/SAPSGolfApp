@@ -574,12 +574,14 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                           sx={{ 
                             p: 1.5, 
                             mb: 1, 
-                            bgcolor: pick ? 'success.light' : 'grey.50',
+                            bgcolor: pick ? 'background.paper' : 'action.hover',
+                            border: '1px solid',
+                            borderColor: 'divider',
                             borderRadius: 1,
                             minHeight: 60,
                             display: 'flex',
                             flexDirection: 'column',
-                            justifyContent: 'center'
+                            justifyContent: 'center',
                           }}
                         >
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>

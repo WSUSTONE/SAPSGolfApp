@@ -41,10 +41,34 @@ export default function DraftStatusScreen({ route, navigation }) {
       
       const result = await draftService.getDraftState(draftId);
       if (result.success) {
-        setDraftState(result.data);
+        // Find my team if I'm a captain
+        const playerTeam = result.data.teams.find(team =>
+          team.picks.some(pick => pick.player_id === player?.id)
+        );
+        
+        // Filter available players based on current team's existing picks (matching web app behavior)
+        let filteredAvailablePlayers = result.data.available_players || [];
+        if (playerTeam && result.data.draft.status === 'in_progress') {
+          // Get position buckets this team already has
+          const takenPositions = playerTeam.picks.map(pick => pick.position_bucket);
+          
+          // Filter out players from position buckets the team already has
+          filteredAvailablePlayers = filteredAvailablePlayers.filter(player => 
+            !takenPositions.includes(player.player_position || player.position_bucket)
+          );
+        }
+        
+        // Update draft state with filtered players
+        const updatedDraftState = {
+          ...result.data,
+          available_players: filteredAvailablePlayers
+        };
+        
+        setDraftState(updatedDraftState);
+        setMyTeam(playerTeam || null);
         
         // Run diagnostics if no available players but draft not complete
-        if (result.data.available_players?.length === 0 && result.data.draft.status !== 'completed') {
+        if (filteredAvailablePlayers.length === 0 && result.data.draft.status !== 'completed') {
           console.log('🚨 No available players found but draft not complete - running diagnostics...');
           const diagnostic = await draftService.diagnoseDraftPlayers(draftId);
           if (diagnostic.success) {
@@ -52,11 +76,6 @@ export default function DraftStatusScreen({ route, navigation }) {
           }
         }
         
-        // Find my team if I'm a captain
-        const playerTeam = result.data.teams.find(team =>
-          team.picks.some(pick => pick.player_id === player?.id)
-        );
-        setMyTeam(playerTeam || null);
         setError(null);
       } else {
         setError(result.error || 'Failed to load draft');
