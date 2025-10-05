@@ -301,7 +301,7 @@ const TestDataTools: React.FC = () => {
         throw new Error('Please select a team first');
       }
 
-      const result = await testDataService.reorderTeamPositions(selectedTeam);
+      const result = await testDataService.reorderTeamPositions(selectedTeam, selectedSeason);
       
       setOperationResult({
         success: result.success,
@@ -310,7 +310,7 @@ const TestDataTools: React.FC = () => {
       });
       
       if (result.success) {
-        showNotification(`Successfully reordered positions for team`, 'success');
+        showNotification(`Successfully reordered positions for team - refresh page to see changes`, 'success');
       } else {
         showNotification(`Error: ${result.message || 'Failed to reorder team positions'}`, 'error');
       }
@@ -525,12 +525,12 @@ const TestDataTools: React.FC = () => {
         throw new Error('Please select a season first');
       }
       
-      const result = await testDataService.reorderTeamPositions(selectedSeason);
+      const result = await testDataService.reorderAllTeamPositionsInSeason(selectedSeason);
       
       setOperationResult({
         success: result.success,
         message: result.message,
-        details: `Updated positions for ${result.data?.updatedCount || 0} players.`
+        details: `Updated positions for ${result.data?.playersUpdated || 0} players across ${result.data?.teamsUpdated || 0} teams.`
       });
       
       showNotification(`Successfully reordered all team positions in the season`, 'success');

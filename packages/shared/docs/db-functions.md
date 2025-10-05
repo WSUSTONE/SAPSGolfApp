@@ -184,6 +184,48 @@ const { data, error } = await supabase.rpc('get_player_handicap_card' as any, {
 **Returns:** jsonb  
 **Description:** Creates a new team match record.
 
+### `reorder_team_positions_by_index(p_team_id uuid, p_season_id uuid)`
+
+**Parameters:**
+- `p_team_id` (uuid): Team ID to reorder positions for
+- `p_season_id` (uuid, optional): Season ID for validation (can be NULL)
+
+**Returns:** JSON with success status and details  
+**Usage:** Reorders team player positions based on handicap index (best golfers first)
+
+**Description:**
+Automatically reorders all players on a team based on their handicap index, with the lowest handicap (best golfer) getting position 1.
+
+- Validates team exists (optionally within specified season)
+- Uses temporary position offset to avoid unique constraint violations during reordering
+- Orders players by: handicap index ASC (nulls last), then name ASC, then ID ASC
+- Updates team_players table with new positions
+- Returns JSON with success status and count of updated players
+- **Security:** SECURITY DEFINER to bypass RLS restrictions
+
+**Return Format:**
+```json
+{
+  "success": true,
+  "updated_count": 6,
+  "message": "Team positions reordered successfully. Updated 6 players.",
+  "team_id": "uuid"
+}
+```
+
+**Usage Example:**
+```typescript
+const { data, error } = await supabase.rpc('reorder_team_positions_by_index', {
+  p_team_id: 'team-uuid',
+  p_season_id: 'season-uuid'  // optional
+});
+```
+
+**Notes:**
+- Intended for admin use to automatically organize team rosters by skill level
+- Handles null handicap indexes by placing those players last
+- Uses conflict-safe two-phase update to prevent constraint violations
+
 ### `update_player_matches_for_team(team_id_param uuid)`
 
 **Parameters:**

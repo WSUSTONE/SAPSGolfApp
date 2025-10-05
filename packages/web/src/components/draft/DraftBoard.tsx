@@ -98,7 +98,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
 
   // Reset selected position if it no longer exists in available players
   useEffect(() => {
-    if (!draftState || selectedBucket === null) return;
+    if (!draftState) return;
     
     const playersByBucket = draftState.available_players.reduce((acc, player) => {
       const position = player.player_position || player.position_bucket;
@@ -108,13 +108,12 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
       acc[position].push(player);
       return acc;
     }, {} as Record<number, AvailableDraftPlayer[]>);
-    
+
     const availablePositions = Object.keys(playersByBucket).map(b => parseInt(b));
-    // Only reset if the selected position has NO players at all (not just filtered out)
-    // This prevents auto-reset when switching between position tabs
-    if (availablePositions.length > 0 && !availablePositions.includes(selectedBucket)) {
-      // Don't auto-reset - let user keep their selection even if no players in that position
-      // setSelectedBucket(null);
+    
+    // Reset selected bucket if it no longer exists in available positions
+    if (selectedBucket !== null && !availablePositions.includes(selectedBucket)) {
+      setSelectedBucket(null); // Reset to "All" when selected position has no players
     }
   }, [draftState, selectedBucket]);
 
@@ -575,12 +574,14 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                           sx={{ 
                             p: 1.5, 
                             mb: 1, 
-                            bgcolor: pick ? 'success.light' : 'grey.50',
+                            bgcolor: pick ? 'background.paper' : 'action.hover',
+                            border: '1px solid',
+                            borderColor: 'divider',
                             borderRadius: 1,
                             minHeight: 60,
                             display: 'flex',
                             flexDirection: 'column',
-                            justifyContent: 'center'
+                            justifyContent: 'center',
                           }}
                         >
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
