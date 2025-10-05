@@ -29,8 +29,15 @@ export const useTeams = (seasonId?: string) => {
       setError(null);
 
       try {
-        // Build the query with optional season filtering
-        let query = supabase
+        // Don't fetch if no seasonId is provided
+        if (!seasonId) {
+          setTeams([]);
+          setLoading(false);
+          return;
+        }
+
+        // Build the query with season filtering
+        const query = supabase
           .from('teams')
           .select(`
             id,
@@ -45,12 +52,8 @@ export const useTeams = (seasonId?: string) => {
                 index
               )
             )
-          `);
-
-        // Add season filter if provided
-        if (seasonId) {
-          query = query.eq('season_id', seasonId);
-        }
+          `)
+          .eq('season_id', seasonId);
 
         const { data, error } = await query;
 

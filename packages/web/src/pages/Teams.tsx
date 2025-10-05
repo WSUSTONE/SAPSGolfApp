@@ -31,14 +31,14 @@ interface Season {
 }
 
 const Teams: React.FC = () => {
-  const { user, player, isLinked } = useAuth();
+  const { player, isLinked } = useAuth();
   const supabase = useSupabase();
   const [activeTab, setActiveTab] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [selectedSeasonId, setSelectedSeasonId] = useState<string>('');
   const [seasonsLoading, setSeasonsLoading] = useState(true);
-  const { teams: allTeams, loading, error } = useTeams(selectedSeasonId);
+  const { teams: allTeams, loading, error } = useTeams(selectedSeasonId || undefined);
 
   const myTeam = useMemo(() => {
     if (!isLinked || !player?.id || !allTeams) return null;

@@ -35,21 +35,47 @@ export default function DraftStatusScreen({ route, navigation }) {
     }
 
     try {
-      if (!isRefresh) setLoading(true);
       
       const { serviceFactory } = await import('../config/supabase');
       const draftService = serviceFactory.getDraftService();
       
       const result = await draftService.getDraftState(draftId);
-      
-      if (result.success && result.data) {
-        setDraftState(result.data);
-        
+      if (result.success) {
         // Find my team if I'm a captain
         const playerTeam = result.data.teams.find(team =>
           team.picks.some(pick => pick.player_id === player?.id)
         );
+        
+        // Filter available players based on current team's existing picks (matching web app behavior)
+        let filteredAvailablePlayers = result.data.available_players || [];
+        if (playerTeam && result.data.draft.status === 'in_progress') {
+          // Get position buckets this team already has
+          const takenPositions = playerTeam.picks.map(pick => pick.position_bucket);
+          
+          // Filter out players from position buckets the team already has
+          filteredAvailablePlayers = filteredAvailablePlayers.filter(player => 
+            !takenPositions.includes(player.player_position || player.position_bucket)
+          );
+        }
+        
+        // Update draft state with filtered players
+        const updatedDraftState = {
+          ...result.data,
+          available_players: filteredAvailablePlayers
+        };
+        
+        setDraftState(updatedDraftState);
         setMyTeam(playerTeam || null);
+        
+        // Run diagnostics if no available players but draft not complete
+        if (filteredAvailablePlayers.length === 0 && result.data.draft.status !== 'completed') {
+          console.log('🚨 No available players found but draft not complete - running diagnostics...');
+          const diagnostic = await draftService.diagnoseDraftPlayers(draftId);
+          if (diagnostic.success) {
+            console.log('🔍 Diagnostic complete:', diagnostic.data);
+          }
+        }
+        
         setError(null);
       } else {
         setError(result.error || 'Failed to load draft');
@@ -66,15 +92,20 @@ export default function DraftStatusScreen({ route, navigation }) {
   useEffect(() => {
     loadDraftState();
     
-    // Auto-refresh more frequently when not your turn
+    // Auto-refresh more frequently when not your turn, but not when user is filtering
     const refreshInterval = setInterval(() => {
-      if (!isMyTurn) {
-        loadDraftState(true); // Silent refresh when not your turn
+      if (!isMyTurn && selectedPosition === null) {
+        loadDraftState(true); // Silent refresh when not your turn and not filtering
       }
     }, 3000); // Every 3 seconds
     
     return () => clearInterval(refreshInterval);
-  }, [isMyTurn]);
+  }, [isMyTurn, selectedPosition]);
+
+  // Separate useEffect for initial load only
+  useEffect(() => {
+    loadDraftState();
+  }, [draftId]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -215,34 +246,41 @@ export default function DraftStatusScreen({ route, navigation }) {
           />
         )}
 
-        {/* Compact Available Players - Show when it's your turn */}
+        {/* Your Turn Indicator - Show when it's your turn */}
         {isMyTurn && draftState?.available_players && draftState.available_players.length > 0 && (
           <EnhancedCard style={{ marginBottom: Spacing.sm, paddingVertical: Spacing.sm }}>
-            <TouchableOpacity 
-              onPress={() => navigation.navigate('DraftPicker', { draftId })}
-              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
-            >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <View>
                 <Text style={[CommonStyles.bodyText, { fontWeight: '600', color: Colors.success }]}>
                   🎯 Your Turn - {draftState.available_players.length} Players Available
                 </Text>
                 <Text style={[CommonStyles.caption, { marginTop: 2 }]}>
-                  Tap to pick your player
+                  Select a player below to draft
                 </Text>
               </View>
-              <Text style={[CommonStyles.caption, { color: Colors.primary, fontWeight: '600' }]}>
-                Pick Now →
-              </Text>
-            </TouchableOpacity>
+              <View style={{
+                width: 8,
+                height: 8,
+                borderRadius: 4,
+                backgroundColor: Colors.success,
+              }} />
+            </View>
           </EnhancedCard>
         )}
 
         {/* Available Players by Position - Show when it's your turn */}
         {isMyTurn && draftState?.available_players && draftState.available_players.length > 0 && (
           <EnhancedCard style={{ marginBottom: Spacing.md }}>
-            <Text style={[CommonStyles.subtitle, { marginBottom: Spacing.md }]}>
-              Available Players by Position
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.md }}>
+              <Text style={CommonStyles.subtitle}>
+                Available Players by Position
+              </Text>
+              {selectedPosition !== null && (
+                <Text style={[CommonStyles.caption, { color: Colors.warning, fontStyle: 'italic' }]}>
+                  Auto-refresh paused
+                </Text>
+              )}
+            </View>
             
             {/* Position Filter Tabs */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: Spacing.md }}>

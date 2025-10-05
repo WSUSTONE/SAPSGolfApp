@@ -52,10 +52,17 @@ export class TestDataManagementService {
    * Reorders team positions based on player handicap index
    * @param teamId The ID of the team to reorder
    */
-  async reorderTeamPositions(teamId: string) {
-    return this.teamPositionService.reorderTeamPositionsByIndex(teamId);
+  async reorderTeamPositions(teamId: string, seasonId?: string) {
+    return this.teamPositionService.reorderTeamPositionsByIndex(teamId, seasonId);
   }
 
+  /**
+   * Reorders positions for all teams in a season based on player handicap index.
+   * Players with lower index (better golfers) should have lower position numbers.
+   */
+  async reorderAllTeamPositionsInSeason(seasonId: string) {
+    return this.teamPositionService.reorderAllTeamPositionsInSeason(seasonId);
+  }
 
   /**
    * Generates a specified number of test teams for a season.
