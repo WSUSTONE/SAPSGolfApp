@@ -151,7 +151,7 @@ const Dashboard = () => {
       <Grid container spacing={isMobile ? 1 : 3}>
         {/* Draft Card - If there's an active draft */}
         {draftInfo && (
-          <Grid item xs={12}>
+          <Grid item xs={12} md={draftInfo.draft.status === 'completed' ? 6 : 12}>
             <DraftCard
               draft={draftInfo.draft}
               playerInDraft={draftInfo.playerInDraft}
@@ -162,60 +162,69 @@ const Dashboard = () => {
         )}
 
         {/* Profile Card - Combined Player and Team Info */}
-        <Grid item xs={12} md={6}>
+        <Grid item xs={12} md={draftInfo?.draft.status === 'completed' ? 6 : 6}>
           <Paper sx={{ p: 2, height: '100%' }}>
-            <Grid container spacing={2}>
-              <Grid item xs={12} sm={6}>
-                <Typography variant="body2">Email: {playerInfo.email || 'N/A'}</Typography>
-                <Typography variant="body2">Index: {playerInfo.index?.toFixed(1) || 'Not set'}</Typography>
-                <Typography variant="body2">Years in SAPS: {playerInfo.years_active ?? 'N/A'}</Typography>
-              </Grid>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+              <Typography variant="body2">
+                <strong>Email:</strong> {playerInfo.email || 'N/A'}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Handicap Index:</strong> {playerInfo.index?.toFixed(1) || 'Not set'}
+              </Typography>
+              <Typography variant="body2">
+                <strong>Years in SAPS:</strong> {playerInfo.years_active ?? 'N/A'}
+              </Typography>
               {playerTeamInfo && (
-                <Grid item xs={12} sm={6}>
-                  <Typography variant="body2">Team: {playerTeamInfo.team_name || 'N/A'}</Typography>
-                  <Typography variant="body2">Position: {playerTeamInfo.player_position ?? 'N/A'}</Typography>
-                </Grid>
+                <>
+                  <Typography variant="body2">
+                    <strong>Team:</strong> {playerTeamInfo.team_name || 'N/A'}
+                  </Typography>
+                  <Typography variant="body2">
+                    <strong>Position:</strong> #{playerTeamInfo.player_position ?? 'N/A'}
+                  </Typography>
+                </>
               )}
-            </Grid>
+            </Box>
           </Paper>
         </Grid>
         
-        {/* Leaderboard Position */} 
-        <Grid item xs={12} md={6}>
-          <Paper sx={{ p: 2 }}>
-            <Typography variant="h6" gutterBottom>Leaderboard</Typography>
-            {leaderboardStats ? (
-              <>
-                <Typography>Overall Position: {leaderboardStats.rank} of {leaderboardStats.total_players}</Typography>
-                <Typography>Points: {leaderboardStats.points}</Typography>
-                {leaderboardStats.team_rank !== undefined && (
-                  <Typography>Team Standing: {leaderboardStats.team_rank}</Typography>
-                )}
-              </>
-            ) : (
-              <Typography>Leaderboard stats not available</Typography>
-            )}
-          </Paper>
-        </Grid>
+        {/* Leaderboard Position - Only show if data available */} 
+        {leaderboardStats && (
+          <Grid item xs={12} md={6}>
+            <Paper sx={{ p: 2 }}>
+              <Typography variant="h6" gutterBottom>Leaderboard</Typography>
+              <Typography>Overall Position: {leaderboardStats.rank} of {leaderboardStats.total_players}</Typography>
+              <Typography>Points: {leaderboardStats.points}</Typography>
+              {leaderboardStats.team_rank !== undefined && (
+                <Typography>Team Standing: {leaderboardStats.team_rank}</Typography>
+              )}
+            </Paper>
+          </Grid>
+        )}
         
         {/* Next Match */}
         <Grid item xs={12}>
           <PlayerNextMatchComponent />
         </Grid>
         
-        {/* Last Completed Match */}
-        <Grid item xs={12}>
-          <Paper sx={{ p: 2 }}>
-            <Typography variant="h6" gutterBottom>Last Completed Match</Typography>
-            {lastCompletedMatch ? (
+        {/* Last Completed Match - Only show if data available */}
+        {lastCompletedMatch ? (
+          <Grid item xs={12}>
+            <Paper sx={{ p: 2 }}>
+              <Typography variant="h6" gutterBottom>Last Completed Match</Typography>
               <MatchCard match={lastCompletedMatch} />
-            ) : (
+            </Paper>
+          </Grid>
+        ) : (
+          <Grid item xs={12}>
+            <Paper sx={{ p: 1.5 }}>
+              <Typography variant="body1" fontWeight="bold">No completed matches found</Typography>
               <Typography variant="body2" color="textSecondary">
-                No completed matches found
+                Your match results will appear here after completion.
               </Typography>
-            )}
-          </Paper>
-        </Grid>
+            </Paper>
+          </Grid>
+        )}
 
       </Grid>
     </Box>
