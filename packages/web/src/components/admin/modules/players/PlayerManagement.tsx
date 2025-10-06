@@ -6,17 +6,6 @@ import {
   TextField,
   Grid,
   Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  IconButton,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   InputAdornment,
   Switch,
   Tooltip,
@@ -24,16 +13,20 @@ import {
 } from '@mui/material';
 import {
   Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
   Search as SearchIcon,
   People as PeopleIcon,
   CheckCircle as CheckCircleIcon,
   Cancel as CancelIcon,
+  Timeline as TimelineIcon,
 } from '@mui/icons-material';
+import ResponsiveTable, { TableColumn } from '../../common/ResponsiveTable';
+import TableActions, { createEditAction, createDeleteAction } from '../../common/TableActions';
+import ResponsiveDialog from '../../common/ResponsiveDialog';
+import { ResponsiveTextField, ResponsiveFormGrid, FormActions } from '../../common/ResponsiveForm';
 import { Player } from '@saps-golf/shared';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
+import PlayerRoundsManagement from './PlayerRoundsManagement';
 
 const PlayerManagement: React.FC = () => {
   const { adminService, players, fetchData, showNotification, showConfirmDialog, handleDeleteItem } = useAdmin();
@@ -44,6 +37,58 @@ const PlayerManagement: React.FC = () => {
   const [currentPlayer, setCurrentPlayer] = useState<Partial<Player>>({});
   const [searchTerm, setSearchTerm] = useState('');
   const [activeFilter, setActiveFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  
+  // Rounds management state
+  const [roundsDialogOpen, setRoundsDialogOpen] = useState(false);
+  const [selectedPlayerForRounds, setSelectedPlayerForRounds] = useState<Player | null>(null);
+
+  // Define table columns
+  const playerColumns: TableColumn<Player>[] = [
+    {
+      id: 'name',
+      label: 'Name',
+      priority: 'high',
+      minWidth: 150,
+    },
+    {
+      id: 'email',
+      label: 'Email',
+      priority: 'high',
+      minWidth: 200,
+    },
+    {
+      id: 'index',
+      label: 'Handicap',
+      priority: 'medium',
+      minWidth: 100,
+      format: (value) => value || '-',
+    },
+    {
+      id: 'is_active',
+      label: 'Status',
+      priority: 'high',
+      align: 'center',
+      minWidth: 120,
+      format: (_, player) => (
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+          <Tooltip title={player.is_active ? 'Click to deactivate (exclude from draft)' : 'Click to activate (include in draft)'}>
+            <Switch
+              checked={player.is_active}
+              onChange={() => handleToggleActive(player)}
+              color="success"
+              size="small"
+            />
+          </Tooltip>
+          <Chip 
+            label={player.is_active ? 'Active' : 'Inactive'} 
+            color={player.is_active ? 'success' : 'default'}
+            size="small"
+          />
+        </Box>
+      ),
+      mobileLabel: 'Status',
+    },
+  ];
 
   // Calculate counts
   const totalPlayers = players.length;
@@ -140,9 +185,20 @@ const PlayerManagement: React.FC = () => {
   const handleDeletePlayer = (id: string, name: string) => {
     showConfirmDialog(
       'Delete Player',
-      `Are you sure you want to delete ${name}? This action cannot be undone.`,
+      `Are you sure you want to delete "${name}"? This action cannot be undone.`,
       () => handleDeleteItem(id, 'player')
     );
+  };
+
+  // Handle rounds management
+  const handleOpenRoundsDialog = (player: Player) => {
+    setSelectedPlayerForRounds(player);
+    setRoundsDialogOpen(true);
+  };
+
+  const handleCloseRoundsDialog = () => {
+    setRoundsDialogOpen(false);
+    setSelectedPlayerForRounds(null);
   };
 
   // Toggle player active status using RPC
@@ -265,121 +321,91 @@ const PlayerManagement: React.FC = () => {
       </Box>
 
       {/* Players Table */}
-      <TableContainer component={Paper}>
-        <Table>
-          <TableHead>
-            <TableRow>
-              <TableCell>Name</TableCell>
-              <TableCell>Email</TableCell>
-              <TableCell>Handicap</TableCell>
-              <TableCell align="center">Active</TableCell>
-              <TableCell align="right">Actions</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {filteredPlayers.length > 0 ? (
-              filteredPlayers.map((player) => (
-                <TableRow key={player.id}>
-                  <TableCell>{player.name}</TableCell>
-                  <TableCell>{player.email}</TableCell>
-                  <TableCell>{player.index}</TableCell>
-                  <TableCell align="center">
-                    <Tooltip title={player.is_active ? 'Click to deactivate (exclude from draft)' : 'Click to activate (include in draft)'}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
-                        <Switch
-                          checked={player.is_active}
-                          onChange={() => handleToggleActive(player)}
-                          color="success"
-                        />
-                        <Chip 
-                          label={player.is_active ? 'Active' : 'Inactive'} 
-                          color={player.is_active ? 'success' : 'default'}
-                          size="small"
-                        />
-                      </Box>
-                    </Tooltip>
-                  </TableCell>
-                  <TableCell align="right">
-                    <IconButton
-                      size="small"
-                      onClick={() => handleOpenDialog(player)}
-                    >
-                      <EditIcon />
-                    </IconButton>
-                    <IconButton
-                      size="small"
-                      onClick={() => handleDeletePlayer(player.id, `${player.name}`)}
-                    >
-                      <DeleteIcon />
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={5} align="center">
-                  No players found
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      <ResponsiveTable
+        columns={playerColumns}
+        data={filteredPlayers}
+        keyField="id"
+        emptyMessage="No players found"
+        mobileCardTitle={(player) => player.name}
+        mobileCardSubtitle={(player) => player.email}
+        renderActions={(player) => (
+          <TableActions
+            actions={[
+              createEditAction(() => handleOpenDialog(player)),
+              {
+                icon: <TimelineIcon />,
+                label: 'Manage Rounds',
+                onClick: () => handleOpenRoundsDialog(player),
+                color: 'primary',
+              },
+              createDeleteAction(() => handleDeletePlayer(player.id, player.name)),
+            ]}
+          />
+        )}
+      />
 
       {/* Player Dialog */}
-      <Dialog open={openDialog} onClose={handleCloseDialog}>
-        <DialogTitle>
-          {editMode ? 'Edit Player' : 'Add Player'}
-        </DialogTitle>
-        <DialogContent>
-          <Grid container spacing={2} sx={{ mt: 1 }}>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                label="Name"
-                fullWidth
-                value={currentPlayer.name || ''}
-                onChange={(e) => setCurrentPlayer({ ...currentPlayer, name: e.target.value })}
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                label="Email"
-                fullWidth
-                value={currentPlayer.email || ''}
-                onChange={(e) => setCurrentPlayer({ ...currentPlayer, email: e.target.value })}
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                label="Phone"
-                type="phone"
-                fullWidth
-                value={currentPlayer.phone || ''}
-                onChange={(e) => setCurrentPlayer({ ...currentPlayer, phone: e.target.value })}
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                label="Index"
-                type="number"
-                fullWidth
-                InputProps={{ inputProps: { step: 0.1 } }}
-                value={currentPlayer.index || 0}
-                onChange={(e) => setCurrentPlayer({ 
-                  ...currentPlayer, 
-                  index: parseFloat(e.target.value) || 0 
-                })}
-              />
-            </Grid>
+      <ResponsiveDialog
+        open={openDialog}
+        onClose={handleCloseDialog}
+        title={editMode ? 'Edit Player' : 'Add Player'}
+        actions={
+          <FormActions
+            onCancel={handleCloseDialog}
+            onSubmit={handleSavePlayer}
+            submitLabel="Save Player"
+          />
+        }
+      >
+        <ResponsiveFormGrid spacing={2}>
+          <Grid item xs={12} sm={6}>
+            <ResponsiveTextField
+              label="Name"
+              value={currentPlayer.name || ''}
+              onChange={(value) => setCurrentPlayer({ ...currentPlayer, name: value })}
+              required
+            />
           </Grid>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCloseDialog}>Cancel</Button>
-          <Button onClick={handleSavePlayer} variant="contained" color="primary">
-            Save
-          </Button>
-        </DialogActions>
-      </Dialog>
+          <Grid item xs={12} sm={6}>
+            <ResponsiveTextField
+              label="Email"
+              type="email"
+              value={currentPlayer.email || ''}
+              onChange={(value) => setCurrentPlayer({ ...currentPlayer, email: value })}
+              required
+            />
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <ResponsiveTextField
+              label="Phone"
+              type="tel"
+              value={currentPlayer.phone || ''}
+              onChange={(value) => setCurrentPlayer({ ...currentPlayer, phone: value })}
+            />
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <ResponsiveTextField
+              label="Handicap Index"
+              type="number"
+              value={currentPlayer.index?.toString() || ''}
+              onChange={(value) => setCurrentPlayer({ 
+                ...currentPlayer, 
+                index: parseFloat(value) || 0 
+              })}
+              placeholder="e.g., 12.5"
+            />
+          </Grid>
+        </ResponsiveFormGrid>
+      </ResponsiveDialog>
+
+      {/* Player Rounds Management Dialog */}
+      {selectedPlayerForRounds && (
+        <PlayerRoundsManagement
+          player={selectedPlayerForRounds}
+          open={roundsDialogOpen}
+          onClose={handleCloseRoundsDialog}
+        />
+      )}
     </Box>
   );
 };
