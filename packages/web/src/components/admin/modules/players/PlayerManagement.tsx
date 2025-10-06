@@ -6,13 +6,6 @@ import {
   TextField,
   Grid,
   Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  IconButton,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -24,13 +17,13 @@ import {
 } from '@mui/material';
 import {
   Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
   Search as SearchIcon,
   People as PeopleIcon,
   CheckCircle as CheckCircleIcon,
   Cancel as CancelIcon,
 } from '@mui/icons-material';
+import ResponsiveTable, { TableColumn } from '../../common/ResponsiveTable';
+import TableActions, { createEditAction, createDeleteAction } from '../../common/TableActions';
 import { Player } from '@saps-golf/shared';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
@@ -44,6 +37,54 @@ const PlayerManagement: React.FC = () => {
   const [currentPlayer, setCurrentPlayer] = useState<Partial<Player>>({});
   const [searchTerm, setSearchTerm] = useState('');
   const [activeFilter, setActiveFilter] = useState<'all' | 'active' | 'inactive'>('all');
+
+  // Define table columns
+  const playerColumns: TableColumn<Player>[] = [
+    {
+      id: 'name',
+      label: 'Name',
+      priority: 'high',
+      minWidth: 150,
+    },
+    {
+      id: 'email',
+      label: 'Email',
+      priority: 'high',
+      minWidth: 200,
+    },
+    {
+      id: 'index',
+      label: 'Handicap',
+      priority: 'medium',
+      minWidth: 100,
+      format: (value) => value || '-',
+    },
+    {
+      id: 'is_active',
+      label: 'Status',
+      priority: 'high',
+      align: 'center',
+      minWidth: 120,
+      format: (_, player) => (
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+          <Tooltip title={player.is_active ? 'Click to deactivate (exclude from draft)' : 'Click to activate (include in draft)'}>
+            <Switch
+              checked={player.is_active}
+              onChange={() => handleToggleActive(player)}
+              color="success"
+              size="small"
+            />
+          </Tooltip>
+          <Chip 
+            label={player.is_active ? 'Active' : 'Inactive'} 
+            color={player.is_active ? 'success' : 'default'}
+            size="small"
+          />
+        </Box>
+      ),
+      mobileLabel: 'Status',
+    },
+  ];
 
   // Calculate counts
   const totalPlayers = players.length;
@@ -265,66 +306,22 @@ const PlayerManagement: React.FC = () => {
       </Box>
 
       {/* Players Table */}
-      <TableContainer component={Paper}>
-        <Table>
-          <TableHead>
-            <TableRow>
-              <TableCell>Name</TableCell>
-              <TableCell>Email</TableCell>
-              <TableCell>Handicap</TableCell>
-              <TableCell align="center">Active</TableCell>
-              <TableCell align="right">Actions</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {filteredPlayers.length > 0 ? (
-              filteredPlayers.map((player) => (
-                <TableRow key={player.id}>
-                  <TableCell>{player.name}</TableCell>
-                  <TableCell>{player.email}</TableCell>
-                  <TableCell>{player.index}</TableCell>
-                  <TableCell align="center">
-                    <Tooltip title={player.is_active ? 'Click to deactivate (exclude from draft)' : 'Click to activate (include in draft)'}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
-                        <Switch
-                          checked={player.is_active}
-                          onChange={() => handleToggleActive(player)}
-                          color="success"
-                        />
-                        <Chip 
-                          label={player.is_active ? 'Active' : 'Inactive'} 
-                          color={player.is_active ? 'success' : 'default'}
-                          size="small"
-                        />
-                      </Box>
-                    </Tooltip>
-                  </TableCell>
-                  <TableCell align="right">
-                    <IconButton
-                      size="small"
-                      onClick={() => handleOpenDialog(player)}
-                    >
-                      <EditIcon />
-                    </IconButton>
-                    <IconButton
-                      size="small"
-                      onClick={() => handleDeletePlayer(player.id, `${player.name}`)}
-                    >
-                      <DeleteIcon />
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={5} align="center">
-                  No players found
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      <ResponsiveTable
+        columns={playerColumns}
+        data={filteredPlayers}
+        keyField="id"
+        emptyMessage="No players found"
+        mobileCardTitle={(player) => player.name}
+        mobileCardSubtitle={(player) => player.email}
+        renderActions={(player) => (
+          <TableActions
+            actions={[
+              createEditAction(() => handleOpenDialog(player)),
+              createDeleteAction(() => handleDeletePlayer(player.id, player.name)),
+            ]}
+          />
+        )}
+      />
 
       {/* Player Dialog */}
       <Dialog open={openDialog} onClose={handleCloseDialog}>
