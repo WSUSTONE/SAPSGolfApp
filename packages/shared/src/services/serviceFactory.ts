@@ -11,6 +11,7 @@ import { extendMatchesService } from './matchesService.additions';
 import { TeamService } from './teamService';
 import { TeamRepository } from './teamRepository';
 import { ScoreService } from './scoreService';
+import { SeasonResetService } from './testdatahelpers/seasonResetService';
 
 // Apply extensions to service prototypes
 extendMatchesService();
@@ -32,6 +33,7 @@ export class ServiceFactory {
   private authServiceInstance?: AuthService;
   private teamServiceInstance?: TeamService;
   private scoreServiceInstance?: ScoreService;
+  private seasonResetServiceInstance?: SeasonResetService;
   
   // Repositories (private implementation details)
   private playerRepo?: PlayerRepository;
@@ -196,6 +198,17 @@ export class ServiceFactory {
 
 
   /**
+   * Get the season reset service instance for handling test season resets
+   * @returns The season reset service instance
+   */
+  getSeasonResetService(): SeasonResetService {
+    if (!this.seasonResetServiceInstance) {
+      this.seasonResetServiceInstance = new SeasonResetService(this.supabase);
+    }
+    return this.seasonResetServiceInstance;
+  }
+
+  /**
    * Clear cached service instances (useful for development/debugging)
    */
   clearCache(): void {
@@ -208,6 +221,7 @@ export class ServiceFactory {
     this.authServiceInstance = undefined;
     this.teamServiceInstance = undefined;
     this.scoreServiceInstance = undefined;
+    this.seasonResetServiceInstance = undefined;
   }
 
 
