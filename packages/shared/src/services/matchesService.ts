@@ -682,7 +682,7 @@ export class MatchesService {
           course:courses(id, name)
         `)
         .eq('season_id', seasonId)
-        .order('match_date', { ascending: true });
+        .order('date', { ascending: true });
 
       if (error) {
         console.error('Error loading matches by season:', error);
