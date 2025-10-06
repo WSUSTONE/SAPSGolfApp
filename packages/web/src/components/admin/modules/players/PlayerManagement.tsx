@@ -17,6 +17,7 @@ import {
   People as PeopleIcon,
   CheckCircle as CheckCircleIcon,
   Cancel as CancelIcon,
+  Timeline as TimelineIcon,
 } from '@mui/icons-material';
 import ResponsiveTable, { TableColumn } from '../../common/ResponsiveTable';
 import TableActions, { createEditAction, createDeleteAction } from '../../common/TableActions';
@@ -25,6 +26,7 @@ import { ResponsiveTextField, ResponsiveFormGrid, FormActions } from '../../comm
 import { Player } from '@saps-golf/shared';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
+import PlayerRoundsManagement from './PlayerRoundsManagement';
 
 const PlayerManagement: React.FC = () => {
   const { adminService, players, fetchData, showNotification, showConfirmDialog, handleDeleteItem } = useAdmin();
@@ -35,6 +37,10 @@ const PlayerManagement: React.FC = () => {
   const [currentPlayer, setCurrentPlayer] = useState<Partial<Player>>({});
   const [searchTerm, setSearchTerm] = useState('');
   const [activeFilter, setActiveFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  
+  // Rounds management state
+  const [roundsDialogOpen, setRoundsDialogOpen] = useState(false);
+  const [selectedPlayerForRounds, setSelectedPlayerForRounds] = useState<Player | null>(null);
 
   // Define table columns
   const playerColumns: TableColumn<Player>[] = [
@@ -179,9 +185,20 @@ const PlayerManagement: React.FC = () => {
   const handleDeletePlayer = (id: string, name: string) => {
     showConfirmDialog(
       'Delete Player',
-      `Are you sure you want to delete ${name}? This action cannot be undone.`,
+      `Are you sure you want to delete "${name}"? This action cannot be undone.`,
       () => handleDeleteItem(id, 'player')
     );
+  };
+
+  // Handle rounds management
+  const handleOpenRoundsDialog = (player: Player) => {
+    setSelectedPlayerForRounds(player);
+    setRoundsDialogOpen(true);
+  };
+
+  const handleCloseRoundsDialog = () => {
+    setRoundsDialogOpen(false);
+    setSelectedPlayerForRounds(null);
   };
 
   // Toggle player active status using RPC
@@ -315,6 +332,12 @@ const PlayerManagement: React.FC = () => {
           <TableActions
             actions={[
               createEditAction(() => handleOpenDialog(player)),
+              {
+                icon: <TimelineIcon />,
+                label: 'Manage Rounds',
+                onClick: () => handleOpenRoundsDialog(player),
+                color: 'primary',
+              },
               createDeleteAction(() => handleDeletePlayer(player.id, player.name)),
             ]}
           />
@@ -374,6 +397,15 @@ const PlayerManagement: React.FC = () => {
           </Grid>
         </ResponsiveFormGrid>
       </ResponsiveDialog>
+
+      {/* Player Rounds Management Dialog */}
+      {selectedPlayerForRounds && (
+        <PlayerRoundsManagement
+          player={selectedPlayerForRounds}
+          open={roundsDialogOpen}
+          onClose={handleCloseRoundsDialog}
+        />
+      )}
     </Box>
   );
 };

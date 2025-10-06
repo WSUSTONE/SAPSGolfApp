@@ -1,5 +1,6 @@
 import { SupabaseClient, PostgrestError } from "@supabase/supabase-js";
 import { Database } from "../types/supabase";
+import { CourseDataImportService, CourseDataImportResult } from "./courseDataImportService";
 
 // Removed ServiceFactory import to break circular dependency
 // import { ServiceFactory } from "./serviceFactory";
@@ -449,7 +450,7 @@ async cleanupOrphanedPlayers() {
       return { success: true, message: 'No active seasons found - nothing to clean up' };
     }
     
-    const activeSeasonIds = activeSeasons.map(season => season.id);
+    const activeSeasonIds = activeSeasons.map((season: { id: string }) => season.id);
     console.log(`Found ${activeSeasonIds.length} active seasons`);
     
     // For each active season, find players in leaderboards who aren't on any team
@@ -482,7 +483,7 @@ async cleanupOrphanedPlayers() {
         continue;
       }
       
-      const playerIdsOnTeams = new Set(teamPlayers?.map(tp => tp.player_id) || []);
+      const playerIdsOnTeams = new Set(teamPlayers?.map((tp: { player_id: string }) => tp.player_id) || []);
       console.log(`Found ${playerIdsOnTeams.size} players assigned to teams in season ${seasonId}`);
       
       // 3. Find player statistics for this season where player is not on any team
@@ -748,6 +749,155 @@ async cleanupOrphanedPlayers() {
       }
 
       return { success: true, data: null, error: null };
+    } catch (error) {
+      return {
+        success: false,
+        data: null,
+        error: error as PostgrestError | Error,
+      };
+    }
+  }
+
+  /**
+   * Edit scores for a completed match and recalculate all dependent data
+   */
+  async editMatchScores(
+    matchId: string, 
+    scores: Array<{hole_number: number, player_id: string, gross_score: number}>,
+    editReason?: string
+  ): Promise<AdminOperationResult<{
+    updated_scores: number;
+    recalculated_points: boolean;
+    updated_team_scores: boolean;
+  }>> {
+    try {
+      const { data, error } = await this.supabase
+        .rpc('admin_edit_match_scores' as any, {
+          p_match_id: matchId,
+          p_scores: scores,
+          p_admin_user_id: (await this.supabase.auth.getUser()).data.user?.id,
+          p_edit_reason: editReason
+        });
+
+      if (error) {
+        return { success: false, data: null, error };
+      }
+
+      const result = Array.isArray(data) && data.length > 0 ? data[0] : null;
+      
+      if (!result || !result.success) {
+        return {
+          success: false,
+          data: null,
+          error: new Error(result?.message || 'Failed to edit match scores')
+        };
+      }
+
+      return {
+        success: true,
+        data: {
+          updated_scores: result.updated_scores,
+          recalculated_points: result.recalculated_points,
+          updated_team_scores: result.updated_team_scores
+        },
+        error: null
+      };
+    } catch (error) {
+      return {
+        success: false,
+        data: null,
+        error: error as PostgrestError | Error,
+      };
+    }
+  }
+
+  /**
+   * Get edit history for a match
+   */
+  async getMatchEditHistory(matchId: string): Promise<AdminOperationResult<Array<{
+    edit_id: string;
+    admin_name: string;
+    edit_reason: string;
+    edit_timestamp: string;
+    changes_summary: string;
+  }>>> {
+    try {
+      const { data, error } = await this.supabase
+        .rpc('get_match_edit_history' as any, { p_match_id: matchId });
+
+      if (error) {
+        return { success: false, data: null, error };
+      }
+
+      return {
+        success: true,
+        data: data || [],
+        error: null
+      };
+    } catch (error) {
+      return {
+        success: false,
+        data: null,
+        error: error as PostgrestError | Error,
+      };
+    }
+  }
+
+  /**
+   * Get match details with scores for editing
+   */
+  async getMatchForEditing(matchId: string): Promise<AdminOperationResult<{
+    match: any;
+    players: Array<{id: string, name: string, team_id: string}>;
+    scores: Array<{hole_number: number, player_id: string, gross_score: number}>;
+  }>> {
+    try {
+      // Get match details
+      const { data: matchData, error: matchError } = await this.supabase
+        .from('matches')
+        .select(`
+          *,
+          course:courses(id, name),
+          player_matches(
+            id,
+            player_id,
+            team_id,
+            gross_score,
+            net_score,
+            points,
+            player:players(id, name, index)
+          )
+        `)
+        .eq('id', matchId)
+        .single();
+
+      if (matchError) {
+        return { success: false, data: null, error: matchError };
+      }
+
+      // Get all scores for the match
+      const { data: scoresData, error: scoresError } = await this.supabase
+        .from('scores')
+        .select('hole_number, player_id, gross_score')
+        .in('player_match_id', matchData.player_matches.map((pm: any) => pm.id)) as any;
+
+      if (scoresError) {
+        return { success: false, data: null, error: scoresError };
+      }
+
+      return {
+        success: true,
+        data: {
+          match: matchData,
+          players: matchData.player_matches.map((pm: any) => ({
+            id: pm.player.id,
+            name: pm.player.name,
+            team_id: pm.team_id
+          })),
+          scores: scoresData || []
+        },
+        error: null
+      };
     } catch (error) {
       return {
         success: false,
