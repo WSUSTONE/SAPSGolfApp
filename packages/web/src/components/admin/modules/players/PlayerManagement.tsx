@@ -6,10 +6,6 @@ import {
   TextField,
   Grid,
   Paper,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   InputAdornment,
   Switch,
   Tooltip,
@@ -24,6 +20,8 @@ import {
 } from '@mui/icons-material';
 import ResponsiveTable, { TableColumn } from '../../common/ResponsiveTable';
 import TableActions, { createEditAction, createDeleteAction } from '../../common/TableActions';
+import ResponsiveDialog from '../../common/ResponsiveDialog';
+import { ResponsiveTextField, ResponsiveFormGrid, FormActions } from '../../common/ResponsiveForm';
 import { Player } from '@saps-golf/shared';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
@@ -324,59 +322,58 @@ const PlayerManagement: React.FC = () => {
       />
 
       {/* Player Dialog */}
-      <Dialog open={openDialog} onClose={handleCloseDialog}>
-        <DialogTitle>
-          {editMode ? 'Edit Player' : 'Add Player'}
-        </DialogTitle>
-        <DialogContent>
-          <Grid container spacing={2} sx={{ mt: 1 }}>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                label="Name"
-                fullWidth
-                value={currentPlayer.name || ''}
-                onChange={(e) => setCurrentPlayer({ ...currentPlayer, name: e.target.value })}
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                label="Email"
-                fullWidth
-                value={currentPlayer.email || ''}
-                onChange={(e) => setCurrentPlayer({ ...currentPlayer, email: e.target.value })}
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                label="Phone"
-                type="phone"
-                fullWidth
-                value={currentPlayer.phone || ''}
-                onChange={(e) => setCurrentPlayer({ ...currentPlayer, phone: e.target.value })}
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                label="Index"
-                type="number"
-                fullWidth
-                InputProps={{ inputProps: { step: 0.1 } }}
-                value={currentPlayer.index || 0}
-                onChange={(e) => setCurrentPlayer({ 
-                  ...currentPlayer, 
-                  index: parseFloat(e.target.value) || 0 
-                })}
-              />
-            </Grid>
+      <ResponsiveDialog
+        open={openDialog}
+        onClose={handleCloseDialog}
+        title={editMode ? 'Edit Player' : 'Add Player'}
+        actions={
+          <FormActions
+            onCancel={handleCloseDialog}
+            onSubmit={handleSavePlayer}
+            submitLabel="Save Player"
+          />
+        }
+      >
+        <ResponsiveFormGrid spacing={2}>
+          <Grid item xs={12} sm={6}>
+            <ResponsiveTextField
+              label="Name"
+              value={currentPlayer.name || ''}
+              onChange={(value) => setCurrentPlayer({ ...currentPlayer, name: value })}
+              required
+            />
           </Grid>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCloseDialog}>Cancel</Button>
-          <Button onClick={handleSavePlayer} variant="contained" color="primary">
-            Save
-          </Button>
-        </DialogActions>
-      </Dialog>
+          <Grid item xs={12} sm={6}>
+            <ResponsiveTextField
+              label="Email"
+              type="email"
+              value={currentPlayer.email || ''}
+              onChange={(value) => setCurrentPlayer({ ...currentPlayer, email: value })}
+              required
+            />
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <ResponsiveTextField
+              label="Phone"
+              type="tel"
+              value={currentPlayer.phone || ''}
+              onChange={(value) => setCurrentPlayer({ ...currentPlayer, phone: value })}
+            />
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <ResponsiveTextField
+              label="Handicap Index"
+              type="number"
+              value={currentPlayer.index?.toString() || ''}
+              onChange={(value) => setCurrentPlayer({ 
+                ...currentPlayer, 
+                index: parseFloat(value) || 0 
+              })}
+              placeholder="e.g., 12.5"
+            />
+          </Grid>
+        </ResponsiveFormGrid>
+      </ResponsiveDialog>
     </Box>
   );
 };
