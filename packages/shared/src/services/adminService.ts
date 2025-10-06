@@ -384,19 +384,17 @@ export class AdminService {
   }
 
   /**
-   * Get all courses
+   * Get all courses using RPC function
    */
   async getCourses(): Promise<AdminOperationResult<Course[]>> {
     try {
       const { data, error } = await this.supabase
-        .from('courses')
-        .select('*')
-        .order('name');
+        .rpc('get_all_courses' as any);
       
       if (error) throw error;
       
       return {
-        data: data,
+        data: (data as Course[]) || [],
         error: null,
         success: true
       };

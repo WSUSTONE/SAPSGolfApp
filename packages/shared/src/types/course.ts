@@ -99,9 +99,6 @@ export interface Tee {
   /** Name of the tee (e.g., 'Championship', 'Men's', 'Ladies') */
   name: string;
 
-  /** Color of the tee (e.g., 'Blue', 'White', 'Red') */
-  color: string;
-
   /** Slope rating for this tee */
   slope: number;
 
@@ -116,6 +113,9 @@ export interface Tee {
 
   /** Timestamp when the record was last updated */
   updated_at?: string | null;
+  
+  /** Optional color field for backward compatibility */
+  color?: string;
   
   /** Optional description field for backward compatibility */
   description?: string;

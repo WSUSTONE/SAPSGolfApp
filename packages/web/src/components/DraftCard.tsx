@@ -98,6 +98,38 @@ export const DraftCard: React.FC<DraftCardProps> = ({
     }
   };
 
+  // Compact layout for completed drafts
+  if (draft.status === 'completed') {
+    return (
+      <Paper sx={{ p: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <TrophyIcon sx={{ fontSize: 20, color: 'success.main' }} />
+            <Box>
+              <Typography variant="body2" fontWeight="bold">
+                {draft.season_name} Draft Complete
+              </Typography>
+              {playerInDraft && playerTeamName && (
+                <Typography variant="caption" color="text.secondary">
+                  You're on {playerTeamName}
+                </Typography>
+              )}
+            </Box>
+          </Box>
+          <Button
+            variant="outlined"
+            size="small"
+            onClick={() => navigate(`/admin/draft/${draft.id}`)}
+            sx={{ minWidth: 'auto', px: 2 }}
+          >
+            View Results
+          </Button>
+        </Box>
+      </Paper>
+    );
+  }
+
+  // Full layout for active/upcoming drafts
   return (
     <Paper 
       sx={{ 
