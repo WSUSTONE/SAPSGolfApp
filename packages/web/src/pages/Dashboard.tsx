@@ -57,6 +57,7 @@ const Dashboard = () => {
         });
 
         console.log('Player data loaded successfully');
+        
         setPlayerInfo(playerData || player);
         setPlayerTeamInfo(teamInfo);
         setLeaderboardStats(leaderboardStats);
