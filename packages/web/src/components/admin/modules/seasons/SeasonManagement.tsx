@@ -22,9 +22,12 @@ import {
   Edit as EditIcon, 
   Delete as DeleteIcon,
   Gavel as DraftIcon,
-  CheckCircle as CompleteIcon
+  CheckCircle as CompleteIcon,
+  RestartAlt as ResetIcon,
+  Warning as WarningIcon
 } from '@mui/icons-material';
 import { Season, DraftService } from '@saps-golf/shared';
+import { SeasonResetService } from '@saps-golf/shared/services/testdatahelpers/seasonResetService';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 
@@ -55,6 +58,12 @@ const SeasonManagement: React.FC = () => {
   const [activePlayers, setActivePlayers] = useState<number>(0);
   const [draftDate, setDraftDate] = useState<string>('');
   const [draftStatuses, setDraftStatuses] = useState<Record<string, string>>({});
+
+  // Season reset state
+  const [openResetDialog, setOpenResetDialog] = useState(false);
+  const [selectedSeasonForReset, setSelectedSeasonForReset] = useState<Season | null>(null);
+  const [resetPreviewData, setResetPreviewData] = useState<any>(null);
+  const [isResetting, setIsResetting] = useState(false);
 
   // Open the dialog for creating or editing a season
   const handleOpenDialog = (season?: Season) => {
@@ -257,6 +266,82 @@ const SeasonManagement: React.FC = () => {
     }
   };
 
+  // Helper function to check if season name contains "test"
+  const isTestSeason = (seasonName: string): boolean => {
+    return seasonName.toLowerCase().includes('test');
+  };
+
+  // Open reset dialog and preview what would be deleted
+  const handleOpenResetDialog = async (season: Season) => {
+    if (!supabase) {
+      showNotification('Supabase client not available', 'error');
+      return;
+    }
+
+    if (!isTestSeason(season.name)) {
+      showNotification('Only test seasons can be reset', 'error');
+      return;
+    }
+
+    setSelectedSeasonForReset(season);
+    setIsResetting(false);
+    
+    try {
+      const resetService = new SeasonResetService(supabase);
+      const previewResult = await resetService.previewSeasonReset(season.id);
+      
+      if (previewResult.success) {
+        setResetPreviewData(previewResult.data);
+        setOpenResetDialog(true);
+      } else {
+        showNotification(`Failed to preview reset: ${previewResult.message}`, 'error');
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to preview reset';
+      showNotification(errorMessage, 'error');
+    }
+  };
+
+  // Close reset dialog
+  const handleCloseResetDialog = () => {
+    setOpenResetDialog(false);
+    setSelectedSeasonForReset(null);
+    setResetPreviewData(null);
+    setIsResetting(false);
+  };
+
+  // Execute the season reset
+  const handleExecuteReset = async () => {
+    if (!supabase || !selectedSeasonForReset) {
+      showNotification('Missing required data', 'error');
+      return;
+    }
+
+    setIsResetting(true);
+    
+    try {
+      const resetService = new SeasonResetService(supabase);
+      const resetResult = await resetService.resetTestSeason(selectedSeasonForReset.id);
+      
+      if (resetResult.success) {
+        showNotification(
+          `Successfully reset "${selectedSeasonForReset.name}". Deleted ${resetResult.data?.totalRecordsDeleted || 0} records.`,
+          'success'
+        );
+        handleCloseResetDialog();
+        // Refresh data to reflect changes
+        await fetchData();
+      } else {
+        showNotification(`Failed to reset season: ${resetResult.message}`, 'error');
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to reset season';
+      showNotification(errorMessage, 'error');
+    } finally {
+      setIsResetting(false);
+    }
+  };
+
   return (
     <Box>
       <Box sx={{ mb: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -350,6 +435,25 @@ const SeasonManagement: React.FC = () => {
                       <CompleteIcon />
                       <Typography variant="body2">Draft Complete</Typography>
                     </Box>
+                  )}
+                  {isTestSeason(season.name) && (
+                    <Button
+                      variant="outlined"
+                      color="warning"
+                      size="small"
+                      startIcon={<ResetIcon />}
+                      onClick={() => handleOpenResetDialog(season)}
+                      sx={{ 
+                        borderColor: 'warning.main',
+                        color: 'warning.main',
+                        '&:hover': {
+                          borderColor: 'warning.dark',
+                          backgroundColor: 'warning.light'
+                        }
+                      }}
+                    >
+                      Reset Test Data
+                    </Button>
                   )}
                   <IconButton 
                     size="small"
@@ -497,6 +601,75 @@ const SeasonManagement: React.FC = () => {
             disabled={activePlayers < teamCount * 6}
           >
             Initialize Draft
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Season Reset Dialog */}
+      <Dialog open={openResetDialog} onClose={handleCloseResetDialog} maxWidth="md" fullWidth>
+        <DialogTitle>
+          <Box sx={{ display: 'flex', alignItems: 'center', color: 'warning.main' }}>
+            <WarningIcon sx={{ mr: 1 }} />
+            Reset Test Season: {selectedSeasonForReset?.name}
+          </Box>
+        </DialogTitle>
+        <DialogContent>
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="h6" gutterBottom color="error">
+              ⚠️ DANGER: This action cannot be undone!
+            </Typography>
+            
+            <Typography variant="body1" gutterBottom>
+              This will permanently delete ALL data associated with this test season, including:
+            </Typography>
+            
+            {resetPreviewData && (
+              <Box sx={{ mt: 2, mb: 2 }}>
+                <Typography variant="body2" sx={{ mb: 1 }}>
+                  <strong>Total records to be deleted: {resetPreviewData.totalRecords.toLocaleString()}</strong>
+                </Typography>
+                
+                <Box sx={{ maxHeight: 300, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1, p: 1 }}>
+                  {Object.entries(resetPreviewData.recordCounts)
+                    .filter(([_, count]) => (count as number) > 0)
+                    .sort(([_, a], [__, b]) => (b as number) - (a as number))
+                    .map(([table, count]) => (
+                      <Box key={table} sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
+                        <Typography variant="body2">{table}</Typography>
+                        <Typography variant="body2" fontWeight="bold">
+                          {(count as number).toLocaleString()} records
+                        </Typography>
+                      </Box>
+                    ))}
+                </Box>
+              </Box>
+            )}
+            
+            <Box sx={{ 
+              mt: 2, 
+              p: 2, 
+              bgcolor: 'error.light', 
+              borderRadius: 1,
+              border: 1,
+              borderColor: 'error.main'
+            }}>
+              <Typography variant="body2" color="error.contrastText">
+                <strong>Confirmation Required:</strong> Only seasons with "test" in the name can be reset. 
+                This safety measure prevents accidental deletion of production data.
+              </Typography>
+            </Box>
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleCloseResetDialog}>Cancel</Button>
+          <Button 
+            onClick={handleExecuteReset} 
+            variant="contained" 
+            color="error"
+            disabled={isResetting}
+            startIcon={isResetting ? undefined : <ResetIcon />}
+          >
+            {isResetting ? 'Resetting...' : 'Yes, Reset Season'}
           </Button>
         </DialogActions>
       </Dialog>

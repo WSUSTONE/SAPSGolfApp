@@ -21,6 +21,7 @@ import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
 import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
+import DraftCard from '../components/DraftCard';
 
 // Dashboard Screen Component
 export default function DashboardScreen({ navigation }) {
@@ -373,38 +374,8 @@ export default function DashboardScreen({ navigation }) {
           </EnhancedCard>
         )}
         
-        {/* Draft Card */}
-        <EnhancedCard 
-          title="🎯 Season Draft"
-          priority={true}
-          onPress={async () => {
-            try {
-              const { serviceFactory } = await import('../config/supabase');
-              const draftService = serviceFactory.getDraftService();
-              
-              const result = await draftService.getActiveSeasonDraft();
-              if (result.success && result.data?.draft) {
-                navigation.navigate('DraftStatus', { 
-                  draftId: result.data.draft.id 
-                });
-              } else {
-                Alert.alert('Draft', 'No active draft found for this season');
-              }
-            } catch (error) {
-              console.error('Error loading draft:', error);
-              Alert.alert('Error', 'Failed to load draft information');
-            }
-          }}
-        >
-          <Text style={CommonStyles.cardDetail}>
-            Tap to view team draft progress
-          </Text>
-          <View style={{ marginTop: Spacing.sm }}>
-            <Text style={[CommonStyles.caption, { fontStyle: 'italic' }]}>
-              Enter Draft
-            </Text>
-          </View>
-        </EnhancedCard>
+        {/* Draft Card - Load draft info and show compact version if completed */}
+        <DraftCard navigation={navigation} />
         
         {/* Secondary Info - Leaderboard & Team */}
         <View style={CommonStyles.section}>

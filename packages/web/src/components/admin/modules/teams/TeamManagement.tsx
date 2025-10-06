@@ -61,6 +61,17 @@ const TeamManagement: React.FC = () => {
   const [teamPlayers, setTeamPlayers] = useState<Record<string, Player[]>>({});
   const [selectedSeason, setSelectedSeason] = useState<string>('');
 
+  // Set default season to the most recent one
+  useEffect(() => {
+    if (seasons.length > 0 && !selectedSeason) {
+      // Sort seasons by created_at or name and pick the most recent
+      const sortedSeasons = [...seasons].sort((a, b) => 
+        new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime()
+      );
+      setSelectedSeason(sortedSeasons[0]?.id || '');
+    }
+  }, [seasons, selectedSeason]);
+
   // Replace dialog state
   const [replaceDialogOpen, setReplaceDialogOpen] = useState(false);
   const [replaceTeam, setReplaceTeam] = useState<Team | null>(null);
@@ -92,7 +103,7 @@ const TeamManagement: React.FC = () => {
         const result = await adminService.getTeamPlayers(team.id);
         if (result.success && result.data) {
                   // Access player data from the nested player property returned by the API
-          console.log('Team player data:', JSON.stringify(result.data, null, 2));
+          // Team player data loaded successfully
           
           const teamPlayersList = result.data.map(tp => {
             // Player data is nested under a 'player' property in team_players
@@ -134,10 +145,10 @@ const TeamManagement: React.FC = () => {
     }
   }, [teams, players, adminService]);
 
-  // Filter teams by selected season
+  // Filter teams by selected season - only show teams when season is selected
   const filteredTeams = selectedSeason 
     ? teams.filter(team => team.season_id === selectedSeason)
-    : teams;
+    : [];
 
   // Open dialog for adding or editing a team
   const handleOpenTeamDialog = async (team?: Team) => {
@@ -345,7 +356,11 @@ const TeamManagement: React.FC = () => {
         ) : (
           <Grid item xs={12}>
             <Paper sx={{ p: 2, textAlign: 'center' }}>
-              <Typography>No teams found</Typography>
+              <Typography>
+                {!selectedSeason 
+                  ? 'Please select a season to view teams' 
+                  : 'No teams found for the selected season'}
+              </Typography>
             </Paper>
           </Grid>
         )}
@@ -544,10 +559,7 @@ const TeamManagement: React.FC = () => {
                 async () => {
                   try {
                     setLoading(true);
-                    console.log('Replacment player id: ', replacementPlayerId);
-                    console.log('Replacment team id: ', replaceTeam.id);
-                    console.log('Replacment season id: ', replaceTeam.season_id);
-                    console.log('Replacment old player id: ', replaceOldPlayer.id);
+                    // Replacing player in team
                     const res = await adminService.replaceTeamPlayer(
                       replaceTeam.id,
                       replaceTeam.season_id,

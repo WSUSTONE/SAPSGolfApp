@@ -144,7 +144,9 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (seasonsResult.success) setSeasons(seasonsResult.data || []);
       
       const coursesResult = await adminService.getCourses();
-      if (coursesResult.success) setCourses(coursesResult.data || []);
+      if (coursesResult.success) {
+        setCourses(coursesResult.data || []);
+      }
       
       const playersResult = await adminService.getPlayers();
       if (playersResult.success) setPlayers(playersResult.data || []);

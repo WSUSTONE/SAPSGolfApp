@@ -130,8 +130,8 @@ export const PlayerNextMatchComponent: React.FC = () => {
   if (!nextMatch) {
     return (
       <Card sx={{ mb: 3, height: '100%' }}>
-        <CardContent>
-          <Typography variant="h6">No upcoming matches scheduled</Typography>
+        <CardContent sx={{ py: 1.5 }}>
+          <Typography variant="body1" fontWeight="bold">No upcoming matches scheduled</Typography>
           <Typography variant="body2" color="textSecondary">Check back later for your next match.</Typography>
         </CardContent>
       </Card>

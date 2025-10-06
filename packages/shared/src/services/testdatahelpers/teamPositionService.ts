@@ -90,7 +90,7 @@ export class TeamPositionService {
       for (const team of teams) {
         console.log(`Processing team: ${team.id} (${team.name})`);
         
-        const result = await this.reorderTeamPositionsByIndex(team.id);
+        const result = await this.reorderTeamPositionsByIndex(team.id, seasonId);
         
         if (result.success && result.data && result.data.updatedCount > 0) {
           totalTeamsUpdated++;
