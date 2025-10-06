@@ -406,7 +406,8 @@ export default function DashboardScreen({ navigation }) {
                     teamName: playerData.teamInfo.team_name
                   });
                 } else {
-                  Alert.alert('Team', 'No team information available');
+                  // Navigate to team screen even without team info - it will handle historical data
+                  navigation.navigate('Team');
                 }
               }}
               style={{ flex: 1, marginLeft: Spacing.sm }}

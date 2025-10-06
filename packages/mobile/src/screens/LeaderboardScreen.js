@@ -41,11 +41,17 @@ export default function LeaderboardScreen({ navigation }) {
       // Import the services
       const { serviceFactory } = await import('../config/supabase');
       const leaderboardService = serviceFactory.getLeaderboardService();
-      const historicalDataService = serviceFactory.getHistoricalDataService();
       
-      // Load all seasons for the selector
-      const allSeasons = await historicalDataService.getSeasons();
-      setSeasons(allSeasons);
+      // Load all seasons for the selector using direct query
+      const { supabase } = await import('../config/supabase');
+      const { data: allSeasons, error: seasonsError } = await supabase
+        .from('seasons')
+        .select('*')
+        .order('created_at', { ascending: false });
+      
+      if (!seasonsError) {
+        setSeasons(allSeasons || []);
+      }
       
       // Get current season
       const activeSeason = await leaderboardService.getCurrentSeason();
@@ -54,16 +60,65 @@ export default function LeaderboardScreen({ navigation }) {
       // Determine which season to load
       const targetSeasonId = seasonId || selectedSeasonId || activeSeason?.id;
       
-      // Check if this is a historical season
-      const isHistoricalSeason = targetSeasonId && targetSeasonId !== activeSeason?.id;
-      
       let fullLeaderboard = [];
       
-      if (isHistoricalSeason) {
-        // Load historical data
-        fullLeaderboard = await historicalDataService.getHistoricalPlayerLeaderboard(targetSeasonId);
+      if (targetSeasonId) {
+        // Check if this is a historical season (same logic as web app)
+        const isHistoricalSeason = targetSeasonId && targetSeasonId !== activeSeason?.id;
+        
+        if (isHistoricalSeason) {
+          console.log('Loading historical data for season:', targetSeasonId);
+          // Use direct RPC call to get historical player data
+          const { supabase } = await import('../config/supabase');
+          const { data: historicalPlayers, error: historicalError } = await supabase
+            .from('player_season_recap')
+            .select('*')
+            .eq('season_id', targetSeasonId)
+            .order('total_points', { ascending: false });
+          
+          if (historicalError) {
+            console.error('Error loading historical player data:', historicalError);
+            fullLeaderboard = [];
+          } else {
+            // Transform historical data to match expected leaderboard format
+            fullLeaderboard = historicalPlayers?.map((recap, index) => ({
+              player_id: recap.player_id,
+              player_name: recap.player_name,
+              player_index: recap.position,
+              team_id: recap.team_id,
+              team_name: recap.team_name,
+              team_position: recap.position,
+              matches_played: recap.matches_played,
+              matches_won: recap.wins,
+              total_points: recap.total_points,
+              average_points: recap.points_per_match,
+              average_gross_score: recap.avg_gross,
+              average_net_score: null, // Not available in historical data
+              low_gross_score: null, // Not available in historical data
+              low_net_score: null, // Not available in historical data
+              player_position: recap.position,
+              overall_rank: recap.final_rank_overall || (index + 1),
+              rank: recap.final_rank_overall || (index + 1),
+              // Additional historical fields
+              wins: recap.wins,
+              losses: recap.losses,
+              ties: recap.ties,
+              first_half_points: recap.first_half_points,
+              second_half_points: recap.second_half_points,
+              win_percentage: recap.matches_played > 0 
+                ? Math.round((recap.wins / recap.matches_played) * 100 * 100) / 100 
+                : 0
+            })) || [];
+          }
+          console.log('Historical player data returned:', fullLeaderboard?.length || 0, 'players');
+        } else {
+          console.log('Loading current season data');
+          // Load current season data
+          fullLeaderboard = await leaderboardService.getLeaderboard();
+          console.log('Current leaderboard service returned:', fullLeaderboard?.length || 0, 'players');
+        }
       } else {
-        // Load current season data
+        // Load current season data as fallback
         fullLeaderboard = await leaderboardService.getLeaderboard();
       }
       
@@ -74,12 +129,7 @@ export default function LeaderboardScreen({ navigation }) {
         setSelectedSeasonId(targetSeasonId);
       }
       
-      console.log('Leaderboard loaded:', fullLeaderboard.length, 'players');
-      console.log('Season:', isHistoricalSeason ? 'Historical' : 'Current');
-      
-      // Log available team positions
-      const positions = fullLeaderboard.map(p => p.team_position).filter(Boolean);
-      console.log('Available team positions:', [...new Set(positions)].sort((a, b) => a - b));
+      console.log('Leaderboard loaded:', fullLeaderboard.length, 'players for season:', targetSeasonId);
     } catch (error) {
       console.error('Error loading full leaderboard:', error);
       setLeaderboardData([]);
@@ -143,29 +193,29 @@ export default function LeaderboardScreen({ navigation }) {
         />
       ) : (
         <ScrollView style={[CommonStyles.scrollContent, { backgroundColor: 'transparent' }]}>
+          {/* Season Selector - Always show when seasons are available */}
+          {seasons.length > 0 && (
+            <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}>
+              <Text style={CommonStyles.filterLabel}>Season:</Text>
+              <TouchableOpacity
+                style={styles.seasonSelector}
+                onPress={() => setShowSeasonModal(true)}
+              >
+                <Text style={styles.seasonSelectorText}>
+                  {selectedSeasonName}
+                  {seasons.find(s => s.id === selectedSeasonId)?.is_active ? ' (Current)' : ''}
+                </Text>
+                <Text style={styles.seasonSelectorArrow}>▼</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
           {filteredLeaderboard && filteredLeaderboard.length > 0 ? (
             <>
-              {/* Season Selector */}
-              {seasons.length > 0 && (
-                <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}>
-                  <Text style={CommonStyles.filterLabel}>Season:</Text>
-                  <TouchableOpacity
-                    style={styles.seasonSelector}
-                    onPress={() => setShowSeasonModal(true)}
-                  >
-                    <Text style={styles.seasonSelectorText}>
-                      {selectedSeasonName}
-                      {seasons.find(s => s.id === selectedSeasonId)?.is_active ? ' (Current)' : ''}
-                    </Text>
-                    <Text style={styles.seasonSelectorArrow}>▼</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-
               {/* Position Filter */}
-              <View style={CommonStyles.filterContainer}>
-                <Text style={CommonStyles.filterLabel}>Filter by Position:</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={CommonStyles.filterScroll}>
+              <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}>
+                <Text style={CommonStyles.filterLabel}>Position:</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 50 }}>
                   {['All', '1', '2', '3', '4', '5', '6'].map((pos) => (
                     <EnhancedButton
                       key={pos}
@@ -326,9 +376,15 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(0, 0, 0, 0.95)',
     justifyContent: 'center',
     alignItems: 'center',
+    zIndex: 9999,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   modalContent: {
     backgroundColor: Colors.surface,
@@ -337,11 +393,12 @@ const styles = StyleSheet.create({
     margin: Spacing.lg,
     maxHeight: '70%',
     minWidth: '80%',
-    elevation: 5,
+    elevation: 20,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    zIndex: 10000,
   },
   modalTitle: {
     fontSize: Typography.h3,
@@ -357,6 +414,10 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.sm,
     borderRadius: 8,
+    marginVertical: 2,
+    backgroundColor: '#f5f5f5',
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
     marginBottom: Spacing.xs,
   },
   selectedSeasonOption: {
@@ -364,8 +425,9 @@ const styles = StyleSheet.create({
   },
   seasonOptionText: {
     fontSize: Typography.body,
-    color: Colors.text,
+    color: '#333333',
     textAlign: 'center',
+    fontWeight: '500',
   },
   selectedSeasonOptionText: {
     color: Colors.white,

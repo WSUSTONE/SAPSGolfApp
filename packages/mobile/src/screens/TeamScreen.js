@@ -32,14 +32,8 @@ export default function TeamScreen({ navigation, route }) {
   const teamId = route?.params?.teamId || playerData?.teamInfo?.team_id;
   const teamName = route?.params?.teamName || playerData?.teamInfo?.team_name;
   
-  // Debug logging for navigation state
-  console.log('🔍 TeamScreen Navigation Debug:');
-  console.log('  Route params teamId:', route?.params?.teamId);
-  console.log('  Route params teamName:', route?.params?.teamName);
-  console.log('  PlayerData teamId:', playerData?.teamInfo?.team_id);
-  console.log('  PlayerData teamName:', playerData?.teamInfo?.team_name);
-  console.log('  Final teamId being used:', teamId);
-  console.log('  Final teamName being used:', teamName);
+  // Team info for display
+  console.log('TeamScreen - Viewing team:', teamId, teamName);
 
   // Load team players
   const loadTeamPlayers = async (refresh = false) => {
@@ -52,50 +46,90 @@ export default function TeamScreen({ navigation, route }) {
       setError(null);
 
       if (!teamId) {
-        throw new Error('No team ID available');
+        console.log('No team ID available - user can browse teams or view historical data');
+        setTeamPlayers([]);
+        return;
       }
 
       console.log('Loading team players for team:', teamId);
 
-      // Query team players with their positions and full player details
-      const { data: players, error: playersError } = await supabase
-        .from('team_players')
-        .select(`
-          position,
-          players!inner (
-            id,
-            name,
-            index,
-            phone,
-            email
-          )
-        `)
-        .eq('team_id', teamId)
-        .order('position');
+      // Get season information to determine if this is historical data
+      const seasonId = playerData?.teamInfo?.season_id;
+      let transformedPlayers = [];
 
-      if (playersError) {
-        throw playersError;
+      // First try current team_players table
+      try {
+        const { data: players, error: playersError } = await supabase
+          .from('team_players')
+          .select(`
+            position,
+            players!inner (
+              id,
+              name,
+              index,
+              phone,
+              email
+            )
+          `)
+          .eq('team_id', teamId)
+          .order('position');
+
+        if (!playersError && players?.length > 0) {
+          console.log('Current team players loaded:', players.length);
+          
+          // Transform current data for display
+          transformedPlayers = players.map(tp => ({
+            id: tp.players.id,
+            name: tp.players.name,
+            position: tp.position,
+            index: tp.players.index,
+            phone: tp.players.phone,
+            email: tp.players.email,
+            isCurrentPlayer: tp.players.id === player?.id
+          }));
+        } else {
+          console.log('No current team players found, trying historical data...');
+          
+          // Try historical data from team_season_recap
+          if (seasonId) {
+            const { data: historicalTeam, error: historicalError } = await supabase
+              .from('team_season_recap')
+              .select('roster')
+              .eq('team_id', teamId)
+              .eq('season_id', seasonId)
+              .single();
+
+            if (!historicalError && historicalTeam?.roster) {
+              console.log('Historical team roster found:', historicalTeam.roster.length, 'players');
+              
+              // Transform historical roster data
+              transformedPlayers = historicalTeam.roster.map((rosterPlayer, index) => ({
+                id: rosterPlayer.player_id || `historical-${index}`,
+                name: rosterPlayer.name || `Player ${index + 1}`,
+                position: rosterPlayer.position || index + 1,
+                index: rosterPlayer.handicap || null,
+                phone: null, // Not available in historical data
+                email: null, // Not available in historical data
+                isCurrentPlayer: rosterPlayer.player_id === player?.id,
+                isHistorical: true
+              }));
+            }
+          }
+        }
+      } catch (teamError) {
+        console.error('Error loading team data:', teamError);
+        throw teamError;
       }
-
-      console.log('Team players loaded:', players?.length || 0);
-      
-      // Transform the data for easier display
-      const transformedPlayers = players?.map(tp => ({
-        id: tp.players.id,
-        name: tp.players.name,
-        position: tp.position,
-        index: tp.players.index,
-        phone: tp.players.phone,
-        email: tp.players.email,
-        isCurrentPlayer: tp.players.id === player?.id
-      })) || [];
 
       setTeamPlayers(transformedPlayers);
 
     } catch (err) {
       console.error('Error loading team players:', err);
       setError(err.message);
-      Alert.alert('Error', `Failed to load team players: ${err.message}`);
+      // Don't show alert for common scenarios like missing team data
+      if (!err.message.includes('No team ID') && !err.message.includes('not found')) {
+        Alert.alert('Error', `Failed to load team players: ${err.message}`);
+      }
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -109,15 +143,35 @@ export default function TeamScreen({ navigation, route }) {
       const seasonId = playerData?.teamInfo?.season_id;
       if (!seasonId) return;
 
-      const { data: teams, error: teamsError } = await supabase
+      let teams = [];
+
+      // First try current teams table
+      const { data: currentTeams, error: teamsError } = await supabase
         .from('teams')
         .select('id, name')
         .eq('season_id', seasonId)
         .order('name');
 
-      if (teamsError) {
-        console.error('Error loading teams:', teamsError);
-        return;
+      if (!teamsError && currentTeams?.length > 0) {
+        teams = currentTeams;
+        console.log('Current teams loaded for browsing:', teams.length);
+      } else {
+        console.log('No current teams found, trying historical teams...');
+        
+        // Try historical teams from team_season_recap
+        const { data: historicalTeams, error: historicalError } = await supabase
+          .from('team_season_recap')
+          .select('team_id, team_name')
+          .eq('season_id', seasonId)
+          .order('team_name');
+
+        if (!historicalError && historicalTeams?.length > 0) {
+          teams = historicalTeams.map(ht => ({
+            id: ht.team_id,
+            name: ht.team_name
+          }));
+          console.log('Historical teams loaded for browsing:', teams.length);
+        }
       }
 
       setAllTeams(teams || []);
@@ -161,24 +215,37 @@ export default function TeamScreen({ navigation, route }) {
 
   // Render team player row
   const renderPlayerRow = (player) => {
-    // Create contact info subtitle
+    // Create contact info subtitle (not available for historical players)
     const contactInfo = [];
     if (player.phone) contactInfo.push(player.phone);
     if (player.email) contactInfo.push(player.email);
+    if (player.isHistorical) contactInfo.push('Historical Data');
     const subtitle = contactInfo.length > 0 ? contactInfo.join(' • ') : null;
     
     // Create custom title component with clickable player name
     const titleComponent = (
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <PlayerLink 
-          playerId={player.id}
-          playerName={player.name}
-          navigation={navigation}
-          textStyle={{ 
+        {player.isHistorical ? (
+          // For historical players, just show text (no navigation)
+          <Text style={{ 
             fontSize: Typography.md,
-            fontWeight: player.isCurrentPlayer ? '600' : '500'
-          }}
-        />
+            fontWeight: player.isCurrentPlayer ? '600' : '500',
+            color: Colors.text
+          }}>
+            {player.name}
+          </Text>
+        ) : (
+          // For current players, use PlayerLink for navigation
+          <PlayerLink 
+            playerId={player.id}
+            playerName={player.name}
+            navigation={navigation}
+            textStyle={{ 
+              fontSize: Typography.md,
+              fontWeight: player.isCurrentPlayer ? '600' : '500'
+            }}
+          />
+        )}
         {player.isCurrentPlayer && (
           <Text style={{ 
             fontSize: Typography.md, 

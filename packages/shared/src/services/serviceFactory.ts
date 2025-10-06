@@ -12,6 +12,7 @@ import { TeamService } from './teamService';
 import { TeamRepository } from './teamRepository';
 import { ScoreService } from './scoreService';
 import { SeasonResetService } from './testdatahelpers/seasonResetService';
+import { HistoricalDataService } from './historicalDataService';
 
 // Apply extensions to service prototypes
 extendMatchesService();
