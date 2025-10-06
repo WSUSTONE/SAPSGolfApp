@@ -32,25 +32,24 @@ export default function TeamsBrowserScreen({ navigation, route }) {
   const currentTeamId = route?.params?.currentTeamId || playerData?.teamInfo?.team_id;
   const currentTeamName = route?.params?.currentTeamName || playerData?.teamInfo?.team_name;
   
-  // Debug logging for team context
-  console.log('🔍 TeamsBrowserScreen Team Context Debug:');
-  console.log('  Route params currentTeamId:', route?.params?.currentTeamId);
-  console.log('  Route params currentTeamName:', route?.params?.currentTeamName);
-  console.log('  PlayerData teamId:', playerData?.teamInfo?.team_id);
-  console.log('  PlayerData teamName:', playerData?.teamInfo?.team_name);
-  console.log('  Final currentTeamId being used:', currentTeamId);
-  console.log('  Final currentTeamName being used:', currentTeamName);
+  // Team context for highlighting current team
+  console.log('TeamsBrowserScreen - Current team:', currentTeamId, currentTeamName);
 
   // Load seasons for the selector
   const loadSeasons = async () => {
     try {
-      const { serviceFactory } = await import('../config/supabase');
-      const historicalDataService = serviceFactory.getHistoricalDataService();
+      const { serviceFactory, supabase } = await import('../config/supabase');
       const leaderboardService = serviceFactory.getLeaderboardService();
       
-      // Load all seasons
-      const allSeasons = await historicalDataService.getSeasons();
-      setSeasons(allSeasons);
+      // Load all seasons using direct query
+      const { data: allSeasons, error: seasonsError } = await supabase
+        .from('seasons')
+        .select('*')
+        .order('created_at', { ascending: false });
+      
+      if (!seasonsError) {
+        setSeasons(allSeasons || []);
+      }
       
       // Get current season
       const activeSeason = await leaderboardService.getCurrentSeason();
@@ -84,50 +83,101 @@ export default function TeamsBrowserScreen({ navigation, route }) {
 
       console.log('🔍 Loading all teams for season:', targetSeasonId);
 
-      // Now query all teams in the same season with player count
-      const { data: teams, error: teamsError } = await supabase
-        .from('teams')
-        .select(`
-          id,
-          name,
-          team_players!inner (
-            position,
-            players!inner (
-              id,
-              name
+      let teams = [];
+      
+      // Check if this is a historical season (same logic as web app)
+      const isHistoricalSeason = targetSeasonId && targetSeasonId !== currentSeason?.id;
+      
+      if (isHistoricalSeason) {
+        console.log('Loading historical team data for season:', targetSeasonId);
+        try {
+          // Use direct RPC call to get historical team data
+          const { data: historicalTeams, error: historicalError } = await supabase
+            .from('team_season_recap')
+            .select('team_id, team_name, roster')
+            .eq('season_id', targetSeasonId)
+            .order('team_name');
+          
+          if (historicalError) {
+            throw historicalError;
+          }
+          
+          console.log('Historical team data returned:', historicalTeams?.length || 0, 'teams');
+          console.log('Sample historical team data:', historicalTeams?.[0]);
+          
+          // Transform historical data to match expected format
+          teams = historicalTeams?.map(team => ({
+            id: team.team_id,
+            name: team.team_name,
+            roster: Array.isArray(team.roster) ? team.roster : [], // Keep roster for historical data
+            isHistorical: true // Flag to identify historical teams
+          })) || [];
+        } catch (historicalError) {
+          console.error('Error loading historical teams:', historicalError);
+          console.log('Historical team data not available, showing empty list');
+          teams = [];
+        }
+      } else {
+        console.log('Loading current season teams');
+        // Query current teams by season with player information
+        const { data: currentTeams, error: teamsError } = await supabase
+          .from('teams')
+          .select(`
+            id,
+            name,
+            team_players!inner (
+              position,
+              players!inner (
+                id,
+                name
+              )
             )
-          )
-        `)
-        .eq('season_id', targetSeasonId)
-        .order('name');
+          `)
+          .eq('season_id', targetSeasonId)
+          .order('name');
 
-      if (teamsError) {
-        throw teamsError;
+        if (teamsError) {
+          throw teamsError;
+        }
+        
+        teams = currentTeams || [];
+        console.log('Current teams loaded:', teams?.length || 0, 'teams');
       }
-
-      console.log('Teams loaded:', teams?.length || 0);
       
       // Transform the data to include player count and YOUR TEAM indicator
       // CRITICAL FIX: Use player's actual team for "YOUR TEAM", not current viewing context
       const playerActualTeamId = playerData?.teamInfo?.team_id;
       
-      const transformedTeams = teams?.map(team => ({
-        id: team.id,
-        name: team.name,
-        playerCount: team.team_players?.length || 0,
-        isCurrentTeam: team.id === playerActualTeamId,  // ✅ Use player's actual team for "YOUR TEAM"
-        isBeingViewed: team.id === currentTeamId,       // Track which team is currently being viewed
-        // Get a sample of player names for preview
-        playerNames: team.team_players?.slice(0, 3).map(tp => tp.players.name) || []
-      })) || [];
+      const transformedTeams = teams?.map(team => {
+        // Handle historical vs current team data structures
+        if (team.isHistorical) {
+          // Historical team data structure
+          return {
+            id: team.id,
+            name: team.name,
+            playerCount: team.roster?.length || 0,
+            isCurrentTeam: team.id === playerActualTeamId,
+            isBeingViewed: team.id === currentTeamId,
+            playerNames: team.roster?.slice(0, 3).map(rp => rp.name) || [],
+            isHistorical: true
+          };
+        } else {
+          // Current team data structure
+          return {
+            id: team.id,
+            name: team.name,
+            playerCount: team.team_players?.length || 0,
+            isCurrentTeam: team.id === playerActualTeamId,
+            isBeingViewed: team.id === currentTeamId,
+            playerNames: team.team_players?.slice(0, 3).map(tp => tp.players?.name) || [],
+            isHistorical: false
+          };
+        }
+      }) || [];
       
-      console.log('🔍 Team display logic:');
-      console.log('  Player actual team ID:', playerActualTeamId, '(Alpha Eagles)');
-      console.log('  Current viewing team ID:', currentTeamId, '(Iron Giants)');
-      transformedTeams.forEach(team => {
-        if (team.isCurrentTeam) console.log('  ✅ "YOUR TEAM":', team.name);
-        if (team.isBeingViewed) console.log('  👁️ Currently viewing:', team.name);
-      });
+      // Log team display info
+      const yourTeam = transformedTeams.find(t => t.isCurrentTeam);
+      if (yourTeam) console.log('Your team found:', yourTeam.name);
 
       // Sort teams with YOUR TEAM first, then alphabetically
       transformedTeams.sort((a, b) => {
@@ -426,9 +476,15 @@ const styles = {
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(0, 0, 0, 0.95)',
     justifyContent: 'center',
     alignItems: 'center',
+    zIndex: 9999,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   modalContent: {
     backgroundColor: Colors.surface,
@@ -436,6 +492,12 @@ const styles = {
     padding: Spacing.lg,
     width: '80%',
     maxHeight: '70%',
+    elevation: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    zIndex: 10000,
   },
   modalTitle: {
     fontSize: Typography.lg,
@@ -451,6 +513,10 @@ const styles = {
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.sm,
     borderRadius: 8,
+    marginVertical: 2,
+    backgroundColor: '#f5f5f5',
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
     marginBottom: Spacing.xs,
   },
   selectedSeasonOption: {
@@ -458,8 +524,9 @@ const styles = {
   },
   seasonOptionText: {
     fontSize: Typography.body,
-    color: Colors.text,
+    color: '#333333',
     textAlign: 'center',
+    fontWeight: '500',
   },
   selectedSeasonOptionText: {
     color: Colors.white,

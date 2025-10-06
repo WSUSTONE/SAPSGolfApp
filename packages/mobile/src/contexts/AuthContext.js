@@ -154,32 +154,60 @@ export const AuthProvider = ({ children }) => {
           // This is expected if player_statistics table is empty
         }
         
-        // If no team info from leaderboard, try to get it from team_players table
+        // If no team info from leaderboard, try to get it from team_players table for active season only
         if (!teamInfo) {
           try {
-            console.log('Attempting to load team info from team_players table...');
-            const { data: teamPlayerData, error: teamError } = await supabase
-              .from('team_players')
-              .select(`
-                team_id,
-                position,
-                teams!inner (
-                  id,
-                  name
-                )
-              `)
-              .eq('player_id', linkedPlayer.id)
+            console.log('Attempting to load team info from team_players table for active season...');
+            
+            // First get the active season
+            const { data: activeSeason, error: seasonError } = await supabase
+              .from('seasons')
+              .select('id')
+              .eq('is_active', true)
               .single();
-              
-            if (!teamError && teamPlayerData) {
-              teamInfo = {
-                team_id: teamPlayerData.team_id,
-                team_name: teamPlayerData.teams.name,
-                player_position: teamPlayerData.position
-              };
-              console.log('Team info loaded from team_players:', teamInfo);
+
+            if (seasonError || !activeSeason) {
+              console.log('No active season found, not loading team info');
             } else {
-              console.log('No team info found in team_players table');
+              // Check if there's a completed draft for this season
+              const { data: completedDraft, error: draftError } = await supabase
+                .from('drafts')
+                .select('id, status')
+                .eq('season_id', activeSeason.id)
+                .eq('status', 'completed')
+                .single();
+
+              if (draftError || !completedDraft) {
+                console.log('No completed draft found for active season, not loading team info');
+              } else {
+                // Then get player's team info for the active season only
+                const { data: teamPlayerData, error: teamError } = await supabase
+                  .from('team_players')
+                  .select(`
+                    team_id,
+                    position,
+                    teams!inner (
+                      id,
+                      name,
+                      season_id
+                    )
+                  `)
+                  .eq('player_id', linkedPlayer.id)
+                  .eq('teams.season_id', activeSeason.id)
+                  .single();
+                  
+                if (!teamError && teamPlayerData) {
+                  teamInfo = {
+                    team_id: teamPlayerData.team_id,
+                    team_name: teamPlayerData.teams.name,
+                    player_position: teamPlayerData.position,
+                    season_id: activeSeason.id
+                  };
+                  console.log('Team info loaded from team_players for active season:', teamInfo);
+                } else {
+                  console.log('No team info found in active season');
+                }
+              }
             }
           } catch (teamError) {
             console.warn('Failed to load team info from team_players:', teamError);

@@ -139,7 +139,7 @@ export class DashboardService {
   }
 
   /**
-   * Get player's team information using optimized repository
+   * Get player's team information using RPC function with proper filtering
    */
   async getPlayerTeamInfo(playerId: string): Promise<TeamInfo | null> {
     try {
@@ -156,7 +156,7 @@ export class DashboardService {
         return null;
       }
 
-      return data && data.length > 0 ? data[0] : null;
+      return data && Array.isArray(data) && data.length > 0 ? data[0] as any : null;
     } catch (error) {
       console.error('Unexpected error in getPlayerTeamInfo:', error);
       return null;
