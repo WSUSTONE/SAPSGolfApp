@@ -64,6 +64,11 @@ export interface TeamMember {
 }
 
 /**
+ * Types of seasons supported by the SAPS Golf system
+ */
+export type SeasonType = 'team_based' | 'individual' | 'tournament';
+
+/**
  * Represents a season in the SAPS Golf league
  */
 export interface Season {
@@ -72,6 +77,9 @@ export interface Season {
   
   /** Name of the season (e.g., '2023 Summer Season') */
   name: string;
+  
+  /** Type of competition format */
+  season_type?: SeasonType;
   
   /** Start date of the season (YYYY-MM-DD) */
   start_date: string;

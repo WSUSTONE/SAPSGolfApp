@@ -30,6 +30,7 @@ import { Season, DraftService } from '@saps-golf/shared';
 import { SeasonResetService } from '@saps-golf/shared/services/testdatahelpers/seasonResetService';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
+import IndividualSeasonSetup from './IndividualSeasonSetup';
 
 interface SeasonFormData {
   id?: string;
@@ -37,6 +38,7 @@ interface SeasonFormData {
   start_date: string;
   end_date: string;
   is_active: boolean;
+  season_type?: 'team_based' | 'individual' | 'tournament';
 }
 const SeasonManagement: React.FC = () => {
   const { adminService, seasons, players, fetchData, showNotification, showConfirmDialog } = useAdmin();
@@ -48,7 +50,8 @@ const SeasonManagement: React.FC = () => {
     name: '', 
     start_date: '', 
     end_date: '', 
-    is_active: false 
+    is_active: false,
+    season_type: 'team_based'
   });
   
   // Draft initialization state
@@ -65,13 +68,17 @@ const SeasonManagement: React.FC = () => {
   const [resetPreviewData, setResetPreviewData] = useState<any>(null);
   const [isResetting, setIsResetting] = useState(false);
 
+  // Individual season setup state
+  const [openIndividualSetup, setOpenIndividualSetup] = useState(false);
+  const [selectedSeasonForIndividual, setSelectedSeasonForIndividual] = useState<Season | null>(null);
+
   // Open the dialog for creating or editing a season
   const handleOpenDialog = (season?: Season) => {
     if (season) {
       setCurrentSeason({ ...season });
       setEditMode(true);
     } else {
-      setCurrentSeason({ name: '', start_date: '', end_date: '', is_active: false });
+      setCurrentSeason({ name: '', start_date: '', end_date: '', is_active: false, season_type: 'team_based' });
       setEditMode(false);
     }
     setOpenDialog(true);
@@ -84,7 +91,8 @@ const SeasonManagement: React.FC = () => {
       name: '', 
       start_date: '', 
       end_date: '', 
-      is_active: false 
+      is_active: false,
+      season_type: 'team_based'
     });
   };
 
@@ -111,7 +119,8 @@ const SeasonManagement: React.FC = () => {
           endDate.setFullYear(endDate.getFullYear() + 1);
           return endDate.toISOString().split('T')[0]; // Format as YYYY-MM-DD
         })(),
-        is_active: currentSeason.is_active || false
+        is_active: currentSeason.is_active || false,
+        season_type: currentSeason.season_type || 'team_based'
       };
       
       let result;
@@ -125,6 +134,8 @@ const SeasonManagement: React.FC = () => {
       } else {
         // Create new season
         console.log('🔥 SEASON Management createSeason METHOD CALLED - USING RPC!', seasonData);
+        console.log('🔥 Current season state:', currentSeason);
+        console.log('🔥 Season type being sent:', seasonData.season_type);
         result = await adminService.createSeason(seasonData);
       }
 
@@ -376,6 +387,11 @@ const SeasonManagement: React.FC = () => {
                     secondary={
                       <>
                         Start Date: {new Date(season.start_date).toLocaleDateString()}
+                        {season.season_type && (
+                          <span style={{ marginLeft: 8, fontWeight: 'bold', color: season.season_type === 'individual' ? 'blue' : season.season_type === 'tournament' ? 'purple' : 'inherit' }}>
+                            • {season.season_type === 'team_based' ? 'Team Based' : season.season_type === 'individual' ? 'Individual' : 'Tournament'}
+                          </span>
+                        )}
                         {draftStatuses[season.id] && (
                           <span style={{ marginLeft: 8, fontWeight: 'bold', color: draftStatuses[season.id] === 'completed' ? 'green' : 'orange' }}>
                             • Draft: {draftStatuses[season.id].toUpperCase()}
@@ -419,7 +435,7 @@ const SeasonManagement: React.FC = () => {
                 </Box>
                 
                 <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                  {season.is_active && !draftStatuses[season.id] && (
+                  {season.is_active && !draftStatuses[season.id] && season.season_type !== 'individual' && (
                     <Button
                       variant="outlined"
                       color="primary"
@@ -428,6 +444,20 @@ const SeasonManagement: React.FC = () => {
                       onClick={() => handleOpenDraftDialog(season)}
                     >
                       Setup Draft
+                    </Button>
+                  )}
+                  {season.season_type === 'individual' && (
+                    <Button
+                      variant="outlined"
+                      color="info"
+                      size="small"
+                      startIcon={<AddIcon />}
+                      onClick={() => {
+                        setSelectedSeasonForIndividual(season);
+                        setOpenIndividualSetup(true);
+                      }}
+                    >
+                      Setup Players
                     </Button>
                   )}
                   {draftStatuses[season.id] === 'completed' && (
@@ -494,6 +524,23 @@ const SeasonManagement: React.FC = () => {
                 value={currentSeason.name || ''}
                 onChange={(e) => setCurrentSeason({ ...currentSeason, name: e.target.value })}
               />
+            </Grid>
+            <Grid item xs={12}>
+              <TextField
+                select
+                label="Season Type"
+                fullWidth
+                value={currentSeason.season_type || 'team_based'}
+                onChange={(e) => setCurrentSeason({ ...currentSeason, season_type: e.target.value as 'team_based' | 'individual' | 'tournament' })}
+                SelectProps={{
+                  native: true,
+                }}
+                helperText="Choose the competition format for this season"
+              >
+                <option value="team_based">Team Based (6-player teams)</option>
+                <option value="individual">Individual (Head-to-head matches)</option>
+                <option value="tournament">Tournament (Special events)</option>
+              </TextField>
             </Grid>
             <Grid item xs={12}>
               <TextField
@@ -672,6 +719,28 @@ const SeasonManagement: React.FC = () => {
             {isResetting ? 'Resetting...' : 'Yes, Reset Season'}
           </Button>
         </DialogActions>
+      </Dialog>
+
+      {/* Individual Season Setup Dialog */}
+      <Dialog 
+        open={openIndividualSetup} 
+        onClose={() => setOpenIndividualSetup(false)}
+        maxWidth="lg"
+        fullWidth
+      >
+        <DialogTitle>Individual Season Setup</DialogTitle>
+        <DialogContent sx={{ p: 0 }}>
+          {selectedSeasonForIndividual && (
+            <IndividualSeasonSetup
+              season={selectedSeasonForIndividual}
+              onClose={() => setOpenIndividualSetup(false)}
+              onComplete={() => {
+                setOpenIndividualSetup(false);
+                fetchData(); // Refresh data after setup
+              }}
+            />
+          )}
+        </DialogContent>
       </Dialog>
     </Box>
   );

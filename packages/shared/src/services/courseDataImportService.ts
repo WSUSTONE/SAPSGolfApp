@@ -36,14 +36,8 @@ export class CourseDataImportService {
     // Add more mappings as needed
   };
 
-  constructor(supabaseClient?: SupabaseClient) {
-    if (supabaseClient) {
-      this.supabase = supabaseClient;
-    } else {
-      // Use ServiceFactory to get a service that has supabase access
-      const serviceFactory = new ServiceFactory();
-      this.supabase = (serviceFactory as any).supabase;
-    }
+  constructor(supabaseClient: SupabaseClient) {
+    this.supabase = supabaseClient;
   }
 
   /**

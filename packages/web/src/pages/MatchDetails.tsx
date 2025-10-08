@@ -489,11 +489,11 @@ const MatchDetailsPage: React.FC = () => {
       <Box display="flex" alignItems="center" mb={2}>
         <Button
           startIcon={<ArrowBack />}
-          onClick={() => navigate('/matches')}
+          onClick={() => navigate(`/schedule?season=${match.season_id}`)}
           variant="outlined"
           sx={{ mr: 2 }}
         >
-          Back to Matches
+          Back to Schedule
         </Button>
       </Box>
 

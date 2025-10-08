@@ -5,13 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5227",
+    "dev:clean": "npm run clean:cache && vite --port 5227 --force",
     "build": "vite build",
     "preview": "vite preview --port 4227",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "lint": "eslint src/**/*.{js,jsx,ts,tsx}",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "clean:cache": "powershell -Command \"Remove-Item -Recurse -Force node_modules/.vite, dist -ErrorAction SilentlyContinue\""
   },
   "dependencies": {
     "@emotion/react": "^11.11.3",
