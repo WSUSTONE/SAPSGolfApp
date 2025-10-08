@@ -89,17 +89,13 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   
   console.log('HeadToHeadTable playerMatches:', playerMatches);
   console.log('HeadToHeadTable opponentMatches:', opponentMatches);
+  
+  // Each player match already contains opponent data, so use that directly
   const playerPairs = playerMatches.map((playerMatch) => {
     console.log('Processing player match:', playerMatch);
     console.log('Available fields in playerMatch:', Object.keys(playerMatch));
-    
-    const opponentMatch = opponentMatches.find((opp) => opp.position === playerMatch.position);
-    if (opponentMatch) {
-      console.log('Matching opponent match:', opponentMatch);
-      console.log('Available fields in opponentMatch:', Object.keys(opponentMatch));
-    }
 
-    // Use the calculated handicap directly from the player_matches_extended view
+    // Use the calculated handicap directly from the player match record
     const playerData: PlayerData = {
       id: playerMatch.player_id,
       name: playerMatch.player_name || 'Unknown Player',
@@ -111,22 +107,30 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
       status: playerMatch.status || MatchStatus.InProgress,
     };
 
-    // Use the calculated handicap directly from the player_matches_extended view for opponent
-    const opponentData: PlayerData = opponentMatch
+    // Use opponent data directly from the player match record
+    const opponentData: PlayerData = playerMatch.opponent_id
       ? {
-          id: opponentMatch.player_id,
-          name: opponentMatch.player_name || 'Unknown Player',
-          hcp: opponentMatch.player_handicap || 0,
-          grossScore: opponentMatch.gross_score?.toString() ?? '-',
-          netScore: opponentMatch.net_score?.toString() ?? '-',
-          position: opponentMatch.position || 0,
-          points: opponentMatch.points ?? 0,
-          status: opponentMatch.status || MatchStatus.InProgress,
+          id: playerMatch.opponent_id,
+          name: playerMatch.opponent_name || 'Unknown Player',
+          hcp: playerMatch.opponent_handicap || 0,
+          grossScore: '-', // Opponent scores not in this record
+          netScore: '-',
+          position: playerMatch.position || 0,
+          points: 0, // Opponent points not in this record
+          status: playerMatch.status || MatchStatus.InProgress,
         }
       : { name: 'TBD', hcp: 0, grossScore: '-', netScore: '-', position: playerMatch.position || 0, points: 0, status: MatchStatus.InProgress };
 
     console.log('Created playerData:', playerData);
     console.log('Created opponentData:', opponentData);
+    
+    // Find the actual opponent match to get their scores
+    const opponentMatch = opponentMatches.find((opp) => opp.player_id === playerMatch.opponent_id && opp.position === playerMatch.position);
+    if (opponentMatch) {
+      opponentData.grossScore = opponentMatch.gross_score?.toString() ?? '-';
+      opponentData.netScore = opponentMatch.net_score?.toString() ?? '-';
+      opponentData.points = opponentMatch.points ?? 0;
+    }
     
     return { player: playerData, opponent: opponentData, playerMatch, opponentMatch };
   });
