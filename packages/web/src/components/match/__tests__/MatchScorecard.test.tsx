@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, waitFor, fireEvent, RenderResult } from '@testing-library/react';
 import { vi } from 'vitest';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import MatchScorecard from '../MatchScorecard';
+import MatchScorecard from '../MatchScorecardasdf';
 import '@testing-library/jest-dom/vitest';
 
 // Mock the useAuth hook

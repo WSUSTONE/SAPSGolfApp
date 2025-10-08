@@ -398,7 +398,7 @@ export default function DashboardScreen({ navigation }) {
             
             {/* Team Quick Info */}
             <EnhancedCard
-              title="👥 Team"
+              title={playerData?.teamInfo?.season_type === 'individual' ? '🏌️ Season' : '👥 Team'}
               onPress={() => {
                 if (playerData?.teamInfo?.team_id) {
                   navigation.navigate('Team', {
@@ -414,8 +414,17 @@ export default function DashboardScreen({ navigation }) {
             >
               {playerData?.teamInfo ? (
                 <View style={CommonStyles.centerContent}>
-                  <Text style={CommonStyles.cardValue}>{playerData.teamInfo.team_name}</Text>
-                  <Text style={CommonStyles.cardDetail}>Position #{playerData.teamInfo.player_position}</Text>
+                  {playerData.teamInfo.season_type === 'individual' ? (
+                    <>
+                      <Text style={CommonStyles.cardValue}>Individual</Text>
+                      <Text style={CommonStyles.cardDetail}>Head-to-Head</Text>
+                    </>
+                  ) : (
+                    <>
+                      <Text style={CommonStyles.cardValue}>{playerData.teamInfo.team_name}</Text>
+                      <Text style={CommonStyles.cardDetail}>Position #{playerData.teamInfo.player_position}</Text>
+                    </>
+                  )}
                 </View>
               ) : (
                 <Text style={[CommonStyles.cardDetail, { textAlign: 'center' }]}>No Team</Text>

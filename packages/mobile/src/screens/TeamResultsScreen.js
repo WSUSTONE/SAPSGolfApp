@@ -147,6 +147,20 @@ export default function TeamResultsScreen({ navigation, route }) {
 
       const match = matchData[0];
       console.log('Basic match details loaded:', match);
+      
+      // Step 1.5: Get season information to determine season type
+      const { data: seasonData, error: seasonError } = await supabase
+        .from('seasons')
+        .select('season_type')
+        .eq('id', match.season_id)
+        .single();
+      
+      if (seasonError) {
+        console.warn('Could not load season type:', seasonError);
+      } else {
+        match.season_type = seasonData.season_type;
+        console.log('Season type loaded:', match.season_type);
+      }
 
       // Step 2: Get player matches data using player_matches_extended view
       // This is where the actual player assignments are stored
@@ -169,7 +183,7 @@ export default function TeamResultsScreen({ navigation, route }) {
       
       console.log('🔍 DEBUG: Sample player_matches_extended records:', allRecords);
       
-      // Try the original query
+      // Use player_matches_extended view to investigate duplicates
       const { data: playerMatches, error: playerMatchError } = await supabase
         .from('player_matches_extended')
         .select(`
@@ -205,6 +219,34 @@ export default function TeamResultsScreen({ navigation, route }) {
 
       console.log('Player matches loaded:', playerMatches?.length || 0);
       console.log('Player matches data:', playerMatches);
+      
+      // DEBUG: Analyze duplicates
+      if (playerMatches && playerMatches.length > 0) {
+        console.log('🔍 DUPLICATE ANALYSIS:');
+        const uniqueIds = new Set(playerMatches.map(pm => pm.id));
+        const uniquePlayerIds = new Set(playerMatches.map(pm => pm.player_id));
+        const uniquePositions = new Set(playerMatches.map(pm => pm.position));
+        
+        console.log(`- Total records: ${playerMatches.length}`);
+        console.log(`- Unique IDs: ${uniqueIds.size}`);
+        console.log(`- Unique Player IDs: ${uniquePlayerIds.size}`);
+        console.log(`- Unique Positions: ${uniquePositions.size}`);
+        
+        // Show first few records in detail
+        console.log('🔍 First 3 records:');
+        playerMatches.slice(0, 3).forEach((pm, index) => {
+          console.log(`Record ${index + 1}:`, {
+            id: pm.id,
+            player_id: pm.player_id,
+            player_name: pm.player_name,
+            opponent_id: pm.opponent_id,
+            opponent_name: pm.opponent_name,
+            position: pm.position,
+            team_id: pm.team_id,
+            team_name: pm.team_name
+          });
+        });
+      }
 
       // Process the player matches data to extract both players from each row
       // Each row in player_matches_extended contains both player and opponent data
@@ -252,9 +294,48 @@ export default function TeamResultsScreen({ navigation, route }) {
         });
         
         console.log('🔄 Processed player matches:', processedPlayerMatches.length);
-        console.log('🔄 Processed data sample:', processedPlayerMatches.slice(0, 2));
       } else {
-        console.log('⚠️ No player matches found for this match - may be scheduled but not assigned yet');
+        console.log('⚠️ No player matches data found');
+        
+        // Fallback for individual seasons: create player matches from team names
+        if (match.season_type === 'individual') {
+          console.log('🔄 Creating fallback player matches for individual season');
+          
+          // For individual seasons, team name = player name
+          processedPlayerMatches.push({
+            id: `${match.home_team_id}_player`,
+            player_id: null, // We don't have player ID from match data
+            player_name: match.home_team_name,
+            player_handicap: null,
+            position: 1,
+            team_id: match.home_team_id,
+            team_name: match.home_team_name,
+            points: match.home_team_score || 0,
+            gross_score: null,
+            net_score: null,
+            status: match.status,
+            match_id: match.id,
+            tee_id: match.tee_id
+          });
+          
+          processedPlayerMatches.push({
+            id: `${match.away_team_id}_player`,
+            player_id: null,
+            player_name: match.away_team_name,
+            player_handicap: null,
+            position: 1,
+            team_id: match.away_team_id,
+            team_name: match.away_team_name,
+            points: match.away_team_score || 0,
+            gross_score: null,
+            net_score: null,
+            status: match.status,
+            match_id: match.id,
+            tee_id: match.tee_id
+          });
+          
+          console.log('🔄 Created fallback player matches:', processedPlayerMatches);
+        }
       }
 
       // Combine match info with processed player matches
@@ -363,8 +444,12 @@ export default function TeamResultsScreen({ navigation, route }) {
     const homeMatches = matchDetails.player_matches ? matchDetails.player_matches.filter(pm => pm.team_id === matchDetails.home_team_id) : [];
     const awayMatches = matchDetails.player_matches ? matchDetails.player_matches.filter(pm => pm.team_id === matchDetails.away_team_id) : [];
 
-    // Create pairs by position (always show all 6 positions)
-    for (let position = 1; position <= 6; position++) {
+    // Determine number of positions based on season type
+    // Individual seasons: 1 player per team, Team-based seasons: 6 players per team
+    const maxPositions = matchDetails.season_type === 'individual' ? 1 : 6;
+    
+    // Create pairs by position
+    for (let position = 1; position <= maxPositions; position++) {
       const homePlayer = homeMatches.find(pm => pm.position === position);
       const awayPlayer = awayMatches.find(pm => pm.position === position);
       

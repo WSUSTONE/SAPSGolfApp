@@ -41,59 +41,17 @@ export function useMatchDetails(matchId?: string) {
       // Fetch player matches using the resolved match ID from details
       const playerMatchesData = await matchesService.getPlayerMatches(details.id);
       console.log('MatchDetailsHook: All player matches data:', playerMatchesData);
+      console.log('MatchDetailsHook: Number of records returned:', playerMatchesData.length);
+      console.log('MatchDetailsHook: home_team_id:', details.home_team_id);
+      console.log('MatchDetailsHook: away_team_id:', details.away_team_id);
       
-      // Process matches to ensure we have both players for each match
-      const processedMatches = playerMatchesData.flatMap(pm => {
-        const matches = [];
-        
-        // Add the main player
-        matches.push({
-          ...pm,
-          // Ensure we use consistent field names for the player data
-          player_id: pm.player_id,
-          player_name: pm.player_name,
-          player_handicap: pm.player_handicap,
-          position: pm.position,
-          team_id: pm.team_id,
-          opponent_id: pm.opponent_id,
-          opponent_name: pm.opponent_name,
-          opponent_handicap: pm.opponent_handicap,
-          points: pm.points || 0,
-          gross_score: pm.gross_score,
-          net_score: pm.net_score,
-          status: pm.status,
-          match_id: pm.match_id
-        });
-        
-        // If there's an opponent, add them as a separate record
-        if (pm.opponent_id) {
-          matches.push({
-            ...pm,
-            // Swap player and opponent fields
-            player_id: pm.opponent_id,
-            player_name: pm.opponent_name,
-            player_handicap: pm.opponent_handicap,
-            opponent_id: pm.player_id,
-            opponent_name: pm.player_name,
-            opponent_handicap: pm.player_handicap,
-            // Invert points since this is from the opponent's perspective
-            points: pm.opponent_points || 0,
-            // Keep other fields the same
-            position: pm.position,
-            team_id: pm.opponent_team_id,
-            gross_score: pm.opponent_gross_score,
-            net_score: pm.opponent_net_score,
-            status: pm.status,
-            match_id: pm.match_id
-          });
-        }
-        
-        return matches;
+      // The RPC already returns all player matches, no need to duplicate
+      // Just separate by team
+      const homeMatches = playerMatchesData.filter(pm => {
+        console.log('Checking player match - player_id:', pm.player_id, 'team_id:', pm.team_id, 'position:', pm.position);
+        return pm.team_id === details.home_team_id;
       });
-      
-      // Now separate by team
-      const homeMatches = processedMatches.filter(pm => pm.team_id === details.home_team_id);
-      const awayMatches = processedMatches.filter(pm => pm.team_id === details.away_team_id);
+      const awayMatches = playerMatchesData.filter(pm => pm.team_id === details.away_team_id);
       
       console.log('MatchDetailsHook: Processed home player matches:', homeMatches);
       console.log('MatchDetailsHook: Processed away player matches:', awayMatches);
