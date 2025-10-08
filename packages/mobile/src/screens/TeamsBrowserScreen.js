@@ -85,10 +85,24 @@ export default function TeamsBrowserScreen({ navigation, route }) {
 
       let teams = [];
       
-      // Check if this is a historical season (same logic as web app)
-      const isHistoricalSeason = targetSeasonId && targetSeasonId !== currentSeason?.id;
+      // Get season info to determine if we should use historical data
+      const { data: seasonInfo, error: seasonInfoError } = await supabase
+        .from('seasons')
+        .select('id, name, season_type, is_active')
+        .eq('id', targetSeasonId)
+        .single();
       
-      if (isHistoricalSeason) {
+      if (seasonInfoError) {
+        throw new Error(`Failed to get season info: ${seasonInfoError.message}`);
+      }
+      
+      console.log('Season info:', seasonInfo);
+      
+      // Only use historical data for completed seasons that have recap data
+      // For now, always use current team data structure
+      const useHistoricalData = false; // Disable historical data lookup for now
+      
+      if (useHistoricalData) {
         console.log('Loading historical team data for season:', targetSeasonId);
         try {
           // Use direct RPC call to get historical team data

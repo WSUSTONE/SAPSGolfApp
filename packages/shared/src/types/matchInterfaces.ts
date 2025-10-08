@@ -150,11 +150,11 @@ export interface PlayerMatchExtended {
   course_id: string;
   /** Player name */
   player_name: string;
-  /** Player handicap */
+  /** Player's 9-hole course handicap for this match */
   player_handicap: number;
   /** Opponent name */
   opponent_name: string;
-  /** Opponent handicap */
+  /** Opponent's 9-hole course handicap for this match */
   opponent_handicap: number;
   /** Team ID */
   team_id: string;

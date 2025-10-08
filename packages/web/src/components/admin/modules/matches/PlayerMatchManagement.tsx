@@ -38,6 +38,7 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
 import { formatDateLocal } from '@saps-golf/shared';
+import PlayerMatchEditor from './PlayerMatchEditor';
 
 interface PlayerMatch {
   id: string;
@@ -67,7 +68,10 @@ const PlayerMatchManagement: React.FC = () => {
   const [generating, setGenerating] = useState(false);
   const [editDialog, setEditDialog] = useState(false);
   const [generateDialog, setGenerateDialog] = useState(false);
+  const [editorDialog, setEditorDialog] = useState(false);
   const [currentMatch, setCurrentMatch] = useState<PlayerMatch | null>(null);
+  const [currentMatchId, setCurrentMatchId] = useState<string>('');
+  const [currentPlayerMatchId, setCurrentPlayerMatchId] = useState<string | null>(null);
   const [teeTime, setTeeTime] = useState<Date | null>(null);
   const [nineToPlay, setNineToPlay] = useState<'front' | 'back'>('front');
   const [ninePositions1to3, setNinePositions1to3] = useState<'front' | 'back'>('front');
@@ -162,6 +166,30 @@ const PlayerMatchManagement: React.FC = () => {
       setTeeTime(null);
     }
     setEditDialog(true);
+  };
+
+  const handleEditPlayerMatch = (match: PlayerMatch) => {
+    setCurrentMatchId(match.match_id);
+    setCurrentPlayerMatchId(match.id);
+    setEditorDialog(true);
+  };
+
+  const handleCreatePlayerMatch = (matchId: string) => {
+    setCurrentMatchId(matchId);
+    setCurrentPlayerMatchId(null);
+    setEditorDialog(true);
+  };
+
+  const handleEditorClose = () => {
+    setEditorDialog(false);
+    setCurrentMatchId('');
+    setCurrentPlayerMatchId(null);
+  };
+
+  const handleEditorSave = async () => {
+    showNotification('Player match saved successfully', 'success');
+    setEditorDialog(false);
+    await loadPlayerMatches();
   };
 
   const handleSaveTeeTime = async () => {
@@ -315,9 +343,18 @@ const PlayerMatchManagement: React.FC = () => {
                         Week {matchInfo.week_number} • {formatDateLocal(matchInfo.match_date)} • {matchInfo.course_name}
                       </Typography>
                     </Box>
-                    <Typography variant="caption" color="text.secondary">
-                      {players.length} player match{players.length !== 1 ? 'es' : ''}
-                    </Typography>
+                    <Box display="flex" alignItems="center" gap={2}>
+                      <Typography variant="caption" color="text.secondary">
+                        {players.length} player match{players.length !== 1 ? 'es' : ''}
+                      </Typography>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => handleCreatePlayerMatch(matchId)}
+                      >
+                        Add Player Match
+                      </Button>
+                    </Box>
                   </Box>
 
                   <TableContainer>
@@ -360,13 +397,23 @@ const PlayerMatchManagement: React.FC = () => {
                               />
                             </TableCell>
                             <TableCell align="right">
-                              <IconButton
-                                size="small"
-                                onClick={() => handleEditTeeTime(match)}
-                                title="Set Tee Time"
-                              >
-                                <EditIcon fontSize="small" />
-                              </IconButton>
+                              <Box display="flex" gap={1} justifyContent="flex-end">
+                                <IconButton
+                                  size="small"
+                                  onClick={() => handleEditPlayerMatch(match)}
+                                  title="Edit Player Match"
+                                  color="primary"
+                                >
+                                  <EditIcon fontSize="small" />
+                                </IconButton>
+                                <IconButton
+                                  size="small"
+                                  onClick={() => handleEditTeeTime(match)}
+                                  title="Quick Set Tee Time"
+                                >
+                                  <TimeIcon fontSize="small" />
+                                </IconButton>
+                              </Box>
                             </TableCell>
                           </TableRow>
                         ))}
@@ -514,6 +561,18 @@ const PlayerMatchManagement: React.FC = () => {
             </Button>
           </DialogActions>
         </Dialog>
+
+        {/* Player Match Editor Dialog */}
+        {currentMatchId && (
+          <PlayerMatchEditor
+            open={editorDialog}
+            onClose={handleEditorClose}
+            onSave={handleEditorSave}
+            matchId={currentMatchId}
+            playerMatchId={currentPlayerMatchId}
+            seasonId={selectedSeason}
+          />
+        )}
       </Box>
     </LocalizationProvider>
   );
