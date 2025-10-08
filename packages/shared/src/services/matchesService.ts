@@ -128,22 +128,20 @@ export class MatchesService {
   public async getPlayerMatches(matchId: string): Promise<PlayerMatchView[]> {
     console.log(`Fetching player matches for match ID: ${matchId}`);
     
-    const { data, error } = await this.supabase
-      .from('player_matches_extended')
-      .select('*')
-      .eq('match_id', matchId);
+    // Use RPC function to bypass the problematic player_matches_extended view
+    const { data, error } = await (this.supabase as any).rpc('get_player_matches_for_match', {
+      p_match_id: matchId
+    });
 
     if (error) {
       console.error('Error fetching player matches for match:', error);
       return [];
     }
     
-    console.log('Raw player matches data from database:', data);
+    console.log('Raw player matches data from RPC:', data);
     if (data && data.length > 0) {
-      console.log('First player match fields:', Object.keys(data[0]));
-      console.log('First player match player_handicap:', data[0].player_handicap);
-      console.log('First player match handicap:', data[0].handicap);
-      console.log('First player match player_index:', data[0].player_index);
+      console.log('Number of player match records:', data.length);
+      console.log('First player match:', data[0]);
     }
     
     return (data as PlayerMatchView[]) || [];
@@ -679,7 +677,7 @@ export class MatchesService {
           *,
           home_team:teams!home_team_id(id, name),
           away_team:teams!away_team_id(id, name),
-          course:courses(id, name)
+          course_data:courses(id, name)
         `)
         .eq('season_id', seasonId)
         .order('date', { ascending: true });
@@ -694,7 +692,7 @@ export class MatchesService {
         ...match,
         home_team_name: match.home_team?.name,
         away_team_name: match.away_team?.name,
-        course_name: match.course?.name,
+        course_name: match.course_data?.name || match.course, // Fallback to legacy course field
         home_team_score: match.home_team_score || null,
         away_team_score: match.away_team_score || null
       })) || [];
@@ -715,41 +713,61 @@ export class MatchesService {
     away_team_id: string;
     course_id?: string;
     match_date?: string;
-    tee_time?: string;
-    nine_played: string;
     status: string;
+    week_number?: number;
     is_playoff?: boolean;
-    playoff_round?: string;
     notes?: string;
   }): Promise<{ success: boolean; data?: any; error?: string }> {
     try {
-      const { data, error } = await this.supabase
-        .from('matches')
-        .insert({
-          season_id: matchData.season_id,
-          home_team_id: matchData.home_team_id,
-          away_team_id: matchData.away_team_id,
-          course_id: matchData.course_id || null,
-          date: matchData.match_date || null,
-          tee_time: matchData.tee_time || null,
-          nine_played: matchData.nine_played,
-          status: matchData.status,
-          is_playoff: matchData.is_playoff || false,
-          playoff_round: matchData.playoff_round || null,
-          notes: matchData.notes || null
-        })
-        .select()
-        .single();
+      // Use RPC function to create match (bypasses RLS)
+      // Note: create_team_match only supports basic parameters, additional fields need to be updated separately
+      const { data, error } = await (this.supabase as any).rpc('create_team_match', {
+        p_home_team_id: matchData.home_team_id,
+        p_away_team_id: matchData.away_team_id,
+        p_date: matchData.match_date || null,
+        p_course_id: matchData.course_id || null,
+        p_course: null, // Legacy field, can be null
+        p_week_number: matchData.week_number || null,
+        p_season_id: matchData.season_id,
+        p_status: matchData.status
+      });
 
       if (error) {
         console.error('Error creating match:', error);
         return { success: false, error: error.message };
       }
 
-      return { success: true, data };
+      // Extract the match ID from the response
+      // The RPC function returns TABLE(match_id uuid), so data is an array
+      const matchId = Array.isArray(data) && data.length > 0 
+        ? data[0].match_id || data[0].id
+        : data?.match_id || data?.id;
+      
+      if (!matchId) {
+        console.error('No match ID returned from create_team_match. Data:', data);
+        return { success: false, error: 'Failed to get match ID' };
+      }
+
+      // If we have additional fields to set, update the match after creation
+      if (matchData.is_playoff || matchData.notes) {
+        const updateResult = await this.updateMatch(matchId, {
+          is_playoff: matchData.is_playoff,
+          notes: matchData.notes
+        });
+
+        if (!updateResult.success) {
+          console.warn('Match created but failed to update additional fields:', updateResult.error);
+          // Still return success since the core match was created
+        }
+      }
+
+      return { success: true, data: { id: matchId } };
     } catch (error) {
-      console.error('Error in createMatch:', error);
-      return { success: false, error: 'Failed to create match' };
+      console.error('Error creating match:', error);
+      return { 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Unknown error' 
+      };
     }
   }
 
@@ -761,11 +779,8 @@ export class MatchesService {
     away_team_id?: string;
     course_id?: string;
     match_date?: string;
-    tee_time?: string;
-    nine_played?: string;
     status?: string;
     is_playoff?: boolean;
-    playoff_round?: string;
     notes?: string;
   }): Promise<{ success: boolean; data?: any; error?: string }> {
     try {
@@ -775,11 +790,8 @@ export class MatchesService {
       if (matchData.away_team_id !== undefined) updateData.away_team_id = matchData.away_team_id;
       if (matchData.course_id !== undefined) updateData.course_id = matchData.course_id || null;
       if (matchData.match_date !== undefined) updateData.date = matchData.match_date || null;
-      if (matchData.tee_time !== undefined) updateData.tee_time = matchData.tee_time || null;
-      if (matchData.nine_played !== undefined) updateData.nine_played = matchData.nine_played;
       if (matchData.status !== undefined) updateData.status = matchData.status;
       if (matchData.is_playoff !== undefined) updateData.is_playoff = matchData.is_playoff;
-      if (matchData.playoff_round !== undefined) updateData.playoff_round = matchData.playoff_round || null;
       if (matchData.notes !== undefined) updateData.notes = matchData.notes || null;
 
       const { data, error } = await this.supabase
@@ -820,6 +832,282 @@ export class MatchesService {
     } catch (error) {
       console.error('Error in deleteMatch:', error);
       return { success: false, error: 'Failed to delete match' };
+    }
+  }
+
+  /**
+   * Generate player matches for a specific week
+   */
+  public async generatePlayerMatchesForWeek(weekNumber: number, seasonId?: string, nineToPlay?: 'front' | 'back'): Promise<{ success: boolean; data?: any; error?: string }> {
+    try {
+      const { data, error } = await (this.supabase as any).rpc('populate_player_matches_for_week', {
+        p_week_number: weekNumber,
+        p_season_id: seasonId || null,
+        p_nine_to_play: nineToPlay || 'front'
+      });
+
+      if (error) {
+        console.error('Error generating player matches:', error);
+        return { success: false, error: error.message };
+      }
+
+      return { success: true, data };
+    } catch (error) {
+      console.error('Error in generatePlayerMatchesForWeek:', error);
+      return { success: false, error: 'Failed to generate player matches' };
+    }
+  }
+
+  /**
+   * Get player matches for a specific week using RPC
+   */
+  public async getPlayerMatchesByWeek(seasonId: string, weekNumber: number): Promise<{ success: boolean; data?: any[]; error?: string }> {
+    try {
+      const { data, error } = await (this.supabase as any).rpc('get_player_matches_by_week', {
+        p_season_id: seasonId,
+        p_week_number: weekNumber
+      });
+
+      if (error) {
+        console.error('Error loading player matches by week:', error);
+        return { success: false, error: error.message };
+      }
+
+      return { success: true, data: data || [] };
+    } catch (error) {
+      console.error('Error in getPlayerMatchesByWeek:', error);
+      return { success: false, error: 'Failed to load player matches' };
+    }
+  }
+
+  /**
+   * Update tee time for a player match using RPC
+   */
+  public async updatePlayerMatchTeeTime(playerMatchId: string, teeTime: string): Promise<{ success: boolean; data?: any; error?: string }> {
+    try {
+      const { data, error } = await (this.supabase as any).rpc('update_player_match_tee_time', {
+        p_player_match_id: playerMatchId,
+        p_tee_time: teeTime
+      });
+
+      if (error) {
+        console.error('Error updating player match tee time:', error);
+        return { success: false, error: error.message };
+      }
+
+      // RPC returns array, get first result
+      const result = Array.isArray(data) && data.length > 0 ? data[0] : data;
+
+      return { success: true, data: result };
+    } catch (error) {
+      console.error('Error in updatePlayerMatchTeeTime:', error);
+      return { success: false, error: 'Failed to update tee time' };
+    }
+  }
+
+  /**
+   * Create a basic team match without player assignments
+   * This is step 1 of the two-step process for individual matches
+   */
+  public async createBasicMatch(matchData: {
+    season_id: string;
+    home_team_id: string;
+    away_team_id: string;
+    course_id?: string;
+    match_date?: string;
+    status: string;
+    week_number?: number;
+    notes?: string;
+  }): Promise<{ success: boolean; data?: any; error?: string }> {
+    try {
+      // Use RPC function to create match (bypasses RLS)
+      const { data, error } = await (this.supabase as any).rpc('create_team_match', {
+        p_home_team_id: matchData.home_team_id,
+        p_away_team_id: matchData.away_team_id,
+        p_date: matchData.match_date || null,
+        p_course_id: matchData.course_id || null,
+        p_course: null, // Legacy field, can be null
+        p_week_number: matchData.week_number || null,
+        p_season_id: matchData.season_id,
+        p_status: matchData.status
+      });
+
+      if (error) {
+        console.error('Error creating basic match:', error);
+        return { success: false, error: error.message };
+      }
+
+      // Update additional fields if provided
+      if (data && matchData.notes) {
+        const updateResult = await this.updateMatch(data.id, {
+          notes: matchData.notes
+        });
+
+        if (!updateResult.success) {
+          console.warn('Match created but failed to update notes:', updateResult.error);
+        }
+      }
+
+      return { success: true, data };
+    } catch (error) {
+      console.error('Error creating basic match:', error);
+      return { 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Unknown error' 
+      };
+    }
+  }
+
+  /**
+   * Get player matches for a team match
+   * Used to see what player assignments exist for a match
+   */
+  public async getPlayerMatchesForMatch(matchId: string): Promise<{ success: boolean; data?: any[]; error?: string }> {
+    try {
+      const { data, error } = await this.supabase
+        .from('player_matches_extended')
+        .select('*')
+        .eq('match_id', matchId)
+        .order('position', { ascending: true });
+
+      if (error) {
+        console.error('Error loading player matches for match:', error);
+        return { success: false, error: error.message };
+      }
+
+      return { success: true, data: data || [] };
+    } catch (error) {
+      console.error('Error in getPlayerMatchesForMatch:', error);
+      return { success: false, error: 'Failed to load player matches' };
+    }
+  }
+
+  /**
+   * Create or update a player match for an individual match
+   * This is step 2 of the two-step process for individual matches
+   */
+  public async createOrUpdatePlayerMatch(playerMatchData: {
+    match_id: string;
+    player_id: string;
+    opponent_id: string;
+    tee_time?: string;
+    nine_played?: 'front' | 'back';
+    tee_id?: string;
+    player_handicap?: number;
+    opponent_handicap?: number;
+    position?: number;
+  }): Promise<{ success: boolean; data?: any; error?: string }> {
+    try {
+      // Check if player match already exists
+      const { data: existingMatch, error: checkError } = await this.supabase
+        .from('player_matches')
+        .select('id')
+        .eq('match_id', playerMatchData.match_id)
+        .eq('player_id', playerMatchData.player_id)
+        .maybeSingle();
+
+      if (checkError) {
+        console.error('Error checking for existing player match:', checkError);
+        return { success: false, error: checkError.message };
+      }
+
+      const playerMatchRecord = {
+        match_id: playerMatchData.match_id,
+        player_id: playerMatchData.player_id,
+        opponent_id: playerMatchData.opponent_id,
+        tee_time: playerMatchData.tee_time || null,
+        nine_played: playerMatchData.nine_played || 'front',
+        tee_id: playerMatchData.tee_id || null,
+        player_handicap: playerMatchData.player_handicap || null,
+        opponent_handicap: playerMatchData.opponent_handicap || null,
+        position: playerMatchData.position || null,
+      };
+
+      let result;
+      if (existingMatch) {
+        // Update existing player match
+        const { data, error } = await this.supabase
+          .from('player_matches')
+          .update(playerMatchRecord)
+          .eq('id', existingMatch.id)
+          .select()
+          .single();
+
+        if (error) {
+          console.error('Error updating player match:', error);
+          return { success: false, error: error.message };
+        }
+        result = data;
+      } else {
+        // Create new player match
+        const { data, error } = await this.supabase
+          .from('player_matches')
+          .insert(playerMatchRecord)
+          .select()
+          .single();
+
+        if (error) {
+          console.error('Error creating player match:', error);
+          return { success: false, error: error.message };
+        }
+        result = data;
+      }
+
+      return { success: true, data: result };
+    } catch (error) {
+      console.error('Error in createOrUpdatePlayerMatch:', error);
+      return { 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Unknown error' 
+      };
+    }
+  }
+
+  /**
+   * Delete a player match
+   */
+  public async deletePlayerMatch(playerMatchId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const { error } = await this.supabase
+        .from('player_matches')
+        .delete()
+        .eq('id', playerMatchId);
+
+      if (error) {
+        console.error('Error deleting player match:', error);
+        return { success: false, error: error.message };
+      }
+
+      return { success: true };
+    } catch (error) {
+      console.error('Error in deletePlayerMatch:', error);
+      return { success: false, error: 'Failed to delete player match' };
+    }
+  }
+
+  /**
+   * Auto-populate player matches for a team match
+   * This creates player matches based on team rosters and positions
+   */
+  public async autoPopulatePlayerMatches(matchId: string): Promise<{ success: boolean; data?: any; error?: string }> {
+    try {
+      // Use the existing RPC function to populate player matches
+      const { data, error } = await this.supabase.rpc('populate_player_matches_for_match', {
+        p_match_id: matchId
+      });
+
+      if (error) {
+        console.error('Error auto-populating player matches:', error);
+        return { success: false, error: error.message };
+      }
+
+      return { success: true, data };
+    } catch (error) {
+      console.error('Error in autoPopulatePlayerMatches:', error);
+      return { 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Unknown error' 
+      };
     }
   }
 }

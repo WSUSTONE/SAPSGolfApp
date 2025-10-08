@@ -53,6 +53,10 @@ export interface Match {
   away_team_score?: number;
   /** ID of the course where the match is played */
   course_id: string;
+  /** Whether this is a playoff/tournament match */
+  is_playoff?: boolean;
+  /** Additional notes about the match */
+  notes?: string;
 }
 
 /**

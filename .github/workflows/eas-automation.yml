@@ -145,17 +145,15 @@ jobs:
 
       # Removed automatic EAS build on develop branch push
 
-      - name: Get Next Version
+      - name: Get Current Version
         id: version
         run: |
           cd packages/mobile
-          # Fetch tags before computing next version
-          git fetch --tags --force || true
-          # Get next version from git tags
-          NEXT_VERSION=$(node -e "const { getNextVersion } = require('./scripts/version'); console.log(getNextVersion());")
-          echo "Next version: $NEXT_VERSION"
-          echo "VERSION=$NEXT_VERSION" >> $GITHUB_ENV
-          echo "::set-output name=version::$NEXT_VERSION"
+          # Use current package.json version instead of calculating next
+          CURRENT_VERSION=$(node -p "require('./package.json').version")
+          echo "Current version: $CURRENT_VERSION"
+          echo "VERSION=$CURRENT_VERSION" >> $GITHUB_ENV
+          echo "::set-output name=version::$CURRENT_VERSION"
 
       - name: Install Dependencies
         run: |

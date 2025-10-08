@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Typography,
   Box,
@@ -25,6 +25,7 @@ import { useAuth } from '../contexts/AuthContext';
 
 const Schedule = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user, player, isLinked } = useAuth();
   const supabase = useSupabase();
   const [loading, setLoading] = useState(true);
@@ -77,10 +78,18 @@ const Schedule = () => {
         });
         setCourses(coursesMap);
         
-        // Get active season
-        const activeSeason = seasonsData?.find(season => season.is_active);
-        if (activeSeason) {
-          setSelectedSeason(activeSeason.id);
+        // Check if season is specified in URL params
+        const seasonFromUrl = searchParams.get('season');
+        
+        // Use URL season if available, otherwise get active season
+        let seasonToSelect: string | null = seasonFromUrl;
+        if (!seasonToSelect) {
+          const activeSeason = seasonsData?.find(season => season.is_active);
+          seasonToSelect = activeSeason?.id || null;
+        }
+        
+        if (seasonToSelect) {
+          setSelectedSeason(seasonToSelect);
           
           // If user is logged in and linked to a player, get their team
           if (user && isLinked && player?.id) {
@@ -98,7 +107,7 @@ const Schedule = () => {
               const { data: seasonTeams, error: seasonTeamsError } = await supabase
                 .from('teams')
                 .select('id')
-                .eq('season_id', activeSeason.id);
+                .eq('season_id', seasonToSelect);
                 
               if (seasonTeamsError) {
                 console.error('Error fetching season teams:', seasonTeamsError);
@@ -135,8 +144,8 @@ const Schedule = () => {
             }
           }
           
-          // Fetch team matches for active season
-          await fetchTeamMatches(activeSeason.id);
+          // Fetch team matches for selected season
+          await fetchTeamMatches(seasonToSelect);
         }
       } catch (error) {
         console.error('Error fetching data:', error);
@@ -146,7 +155,7 @@ const Schedule = () => {
     };
     
     fetchData();
-  }, [user]);
+  }, [user, searchParams]);
 
   const fetchTeamMatches = async (seasonId: string) => {
     try {

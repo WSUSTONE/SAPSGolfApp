@@ -23,6 +23,7 @@ export class SeasonService {
                 start_date: string;
                 end_date: string;
                 is_active: boolean | null;
+                season_type: 'team_based' | 'individual' | 'tournament';
                 created_at: string | null;
                 updated_at: string | null;
                 created_by: string | null;
@@ -79,12 +80,18 @@ export class SeasonService {
           // The RPC function handles deactivating other seasons internally
           console.log('🚀 Calling create_season RPC with data:', seasonData);
           
-          const { data, error } = await this.supabase.rpc('create_season' as any, {
+          const rpcParams = {
             p_name: seasonData.name,
             p_start_date: seasonData.start_date,
             p_end_date: seasonData.end_date,
-            p_is_active: seasonData.is_active || false
-          });
+            p_is_active: seasonData.is_active || false,
+            p_season_type: seasonData.season_type || 'team_based'
+          };
+          
+          console.log('🚀 RPC Parameters:', rpcParams);
+          
+          // Force fresh RPC call (bypassing cached function signature)
+          const { data, error } = await (this.supabase as any).rpc('create_season', rpcParams);
           
           console.log('🚀 RPC response:', { data, error });
           
@@ -122,12 +129,13 @@ export class SeasonService {
         try {
           // Use the RPC function to update the season (bypasses RLS)
           // The RPC function handles deactivating other seasons internally
-          const { data, error } = await this.supabase.rpc('update_season' as any, {
+          const { data, error } = await (this.supabase as any).rpc('update_season', {
             p_id: seasonId,
             p_name: seasonData.name,
             p_start_date: seasonData.start_date,
             p_end_date: seasonData.end_date,
-            p_is_active: seasonData.is_active
+            p_is_active: seasonData.is_active,
+            p_season_type: seasonData.season_type
           });
           
           if (error) {
