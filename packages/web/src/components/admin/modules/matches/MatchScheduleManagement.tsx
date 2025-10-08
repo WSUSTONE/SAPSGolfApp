@@ -49,7 +49,7 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
-import { TeamMatch, Team, Course, Season } from '@saps-golf/shared';
+import { TeamMatch, Team, Course, Season, formatDateLocal, formatDateForDB } from '@saps-golf/shared';
 
 interface MatchFormData {
   id?: string;
@@ -58,11 +58,8 @@ interface MatchFormData {
   away_team_id: string;
   course_id: string;
   match_date: Date | null;
-  tee_time?: string;
-  nine_played: 'front' | 'back';
   status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
   is_playoff: boolean;
-  playoff_round?: string;
   week_number?: number;
   notes?: string;
 }
@@ -91,7 +88,6 @@ const MatchScheduleManagement: React.FC = () => {
     away_team_id: '',
     course_id: '',
     match_date: null,
-    nine_played: 'front',
     status: 'scheduled',
     is_playoff: false
   });
@@ -244,7 +240,6 @@ const MatchScheduleManagement: React.FC = () => {
       away_team_id: '',
       course_id: '',
       match_date: null,
-      nine_played: 'front',
       status: 'scheduled',
       is_playoff: false
     });
@@ -260,11 +255,8 @@ const MatchScheduleManagement: React.FC = () => {
       away_team_id: match.away_team_id,
       course_id: match.course_id || '',
       match_date: match.date ? new Date(match.date) : null,
-      tee_time: match.tee_time || '',
-      nine_played: match.nine_played as 'front' | 'back',
       status: match.status as any,
       is_playoff: match.is_playoff || false,
-      playoff_round: match.playoff_round || '',
       week_number: match.week_number,
       notes: match.notes || ''
     });
@@ -282,13 +274,9 @@ const MatchScheduleManagement: React.FC = () => {
           home_team_id: currentMatch.home_team_id,
           away_team_id: currentMatch.away_team_id,
           course_id: currentMatch.course_id || undefined,
-          date: currentMatch.match_date?.toISOString(),
-          tee_time: currentMatch.tee_time || undefined,
-          nine_played: currentMatch.nine_played,
+          match_date: formatDateForDB(currentMatch.match_date) || undefined,
           status: currentMatch.status,
           is_playoff: currentMatch.is_playoff,
-          playoff_round: currentMatch.playoff_round || undefined,
-          week_number: currentMatch.week_number,
           notes: currentMatch.notes || undefined
         });
 
@@ -298,19 +286,16 @@ const MatchScheduleManagement: React.FC = () => {
           throw new Error(result.error || 'Failed to update match');
         }
       } else {
-        // Create new match
+        // Create new match using the createMatch method
         const result = await matchesService.createMatch({
           season_id: currentMatch.season_id,
           home_team_id: currentMatch.home_team_id,
           away_team_id: currentMatch.away_team_id,
           course_id: currentMatch.course_id || undefined,
-          date: currentMatch.match_date?.toISOString(),
-          tee_time: currentMatch.tee_time || undefined,
-          nine_played: currentMatch.nine_played,
+          match_date: formatDateForDB(currentMatch.match_date) || undefined,
           status: currentMatch.status,
-          is_playoff: currentMatch.is_playoff,
-          playoff_round: currentMatch.playoff_round || undefined,
           week_number: currentMatch.week_number,
+          is_playoff: currentMatch.is_playoff,
           notes: currentMatch.notes || undefined
         });
 
@@ -412,11 +397,6 @@ const MatchScheduleManagement: React.FC = () => {
   };
 
   // ==================== UTILITY FUNCTIONS ====================
-
-  const formatDate = (dateString: string | null) => {
-    if (!dateString) return 'TBD';
-    return new Date(dateString).toLocaleDateString();
-  };
 
   const formatTime = (timeString: string | null) => {
     if (!timeString) return 'TBD';
@@ -580,7 +560,6 @@ const MatchScheduleManagement: React.FC = () => {
                       <TableCell>Home Team</TableCell>
                       <TableCell>Away Team</TableCell>
                       <TableCell>Course</TableCell>
-                      <TableCell>Nine</TableCell>
                       <TableCell>Status</TableCell>
                     </TableRow>
                   </TableHead>
@@ -589,12 +568,11 @@ const MatchScheduleManagement: React.FC = () => {
                       matches.map((match) => (
                         <TableRow key={match.id}>
                           <TableCell>{match.week_number || '-'}</TableCell>
-                          <TableCell>{formatDate(match.date)}</TableCell>
+                          <TableCell>{formatDateLocal(match.date)}</TableCell>
                           <TableCell>{formatTime(match.tee_time)}</TableCell>
                           <TableCell>{match.home_team_name}</TableCell>
                           <TableCell>{match.away_team_name}</TableCell>
                           <TableCell>{match.course_name || 'TBD'}</TableCell>
-                          <TableCell>{match.nine_played}</TableCell>
                           <TableCell>
                             <Chip 
                               label={match.status} 
@@ -682,7 +660,7 @@ const MatchScheduleManagement: React.FC = () => {
                         <TableCell>{match.week_number || '-'}</TableCell>
                         <TableCell>
                           <Box>
-                            <Typography variant="body2">{formatDate(match.date)}</Typography>
+                            <Typography variant="body2">{formatDateLocal(match.date)}</Typography>
                             <Typography variant="caption" color="text.secondary">
                               {formatTime(match.tee_time)}
                             </Typography>
@@ -696,9 +674,6 @@ const MatchScheduleManagement: React.FC = () => {
                         <TableCell>
                           <Box>
                             <Typography variant="body2">{match.course_name || 'TBD'}</Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              {match.nine_played === 'front' ? 'Front 9' : 'Back 9'}
-                            </Typography>
                           </Box>
                         </TableCell>
                         <TableCell>
@@ -787,7 +762,7 @@ const MatchScheduleManagement: React.FC = () => {
                     matches.map((match) => (
                       <TableRow key={match.id}>
                         <TableCell>{match.week_number || '-'}</TableCell>
-                        <TableCell>{formatDate(match.date)}</TableCell>
+                        <TableCell>{formatDateLocal(match.date)}</TableCell>
                         <TableCell>
                           {match.home_team_name} vs {match.away_team_name}
                         </TableCell>
@@ -914,19 +889,6 @@ const MatchScheduleManagement: React.FC = () => {
                 </FormControl>
               </Grid>
               <Grid item xs={12} md={6}>
-                <FormControl fullWidth>
-                  <InputLabel>Nine Played</InputLabel>
-                  <Select
-                    value={currentMatch.nine_played}
-                    label="Nine Played"
-                    onChange={(e) => setCurrentMatch({ ...currentMatch, nine_played: e.target.value as 'front' | 'back' })}
-                  >
-                    <MenuItem value="front">Front 9</MenuItem>
-                    <MenuItem value="back">Back 9</MenuItem>
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid item xs={12} md={6}>
                 <DateTimePicker
                   label="Match Date & Time"
                   value={currentMatch.match_date}
@@ -969,17 +931,6 @@ const MatchScheduleManagement: React.FC = () => {
                   label="Playoff Match"
                 />
               </Grid>
-              {currentMatch.is_playoff && (
-                <Grid item xs={12}>
-                  <TextField
-                    fullWidth
-                    label="Playoff Round"
-                    value={currentMatch.playoff_round || ''}
-                    onChange={(e) => setCurrentMatch({ ...currentMatch, playoff_round: e.target.value })}
-                    placeholder="e.g., Quarterfinals, Semifinals, Finals"
-                  />
-                </Grid>
-              )}
               <Grid item xs={12}>
                 <TextField
                   fullWidth

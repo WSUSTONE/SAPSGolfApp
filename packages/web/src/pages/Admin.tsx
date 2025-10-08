@@ -2,7 +2,6 @@
 import {
   CalendarMonth as CalendarMonthIcon,
   GolfCourse as GolfCourseIcon,
-  Event as EventIcon,
   People as PeopleIcon,
   Groups as GroupsIcon,
   Settings as SettingsIcon,
@@ -19,6 +18,7 @@ import PlayerManagement from '../components/admin/modules/players/PlayerManageme
 import PlayerAuthMapping from '../components/admin/modules/players/PlayerAuthMapping';
 import TeamManagement from '../components/admin/modules/teams/TeamManagement';
 import MatchScheduleManagement from '../components/admin/modules/matches/MatchScheduleManagement';
+import PlayerMatchManagement from '../components/admin/modules/matches/PlayerMatchManagement';
 import TestDataTools from '../components/admin/TestDataTools';
 
 const Admin = () => {
@@ -53,6 +53,11 @@ const Admin = () => {
       label: 'Match & Schedule',
       icon: <SportsIcon />,
       component: <MatchScheduleManagement />
+    },
+    { 
+      label: 'Player Matches',
+      icon: <PeopleIcon />,
+      component: <PlayerMatchManagement />
     },
     { 
       label: 'Test Data', 

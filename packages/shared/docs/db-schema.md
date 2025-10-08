@@ -33,6 +33,44 @@ The database consists of the following main tables:
 
 ## Detailed Schema
 
+### matches
+
+Stores team vs team match information and scheduling. Each match represents a head-to-head competition between two teams.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | uuid_generate_v4() | Primary key |
+| date | date | NO | | Date of the match |
+| season_id | uuid | NO | | Foreign key to seasons.id |
+| home_team_id | uuid | NO | | Foreign key to teams.id (home team) |
+| away_team_id | uuid | NO | | Foreign key to teams.id (away team) |
+| course | text | NO | | Legacy course name field |
+| course_id | uuid | NO | | Foreign key to courses.id |
+| status | text | NO | 'scheduled' | Match status (scheduled, in_progress, completed, cancelled) |
+| week_number | integer | NO | | Week number in the season |
+| is_playoff | boolean | NO | false | Whether this is a playoff match |
+| notes | text | YES | | Additional notes about the match |
+| home_team_score | numeric | YES | 0 | Total points scored by home team |
+| away_team_score | numeric | YES | 0 | Total points scored by away team |
+| created_at | timestamptz | YES | now() | When the record was created |
+| updated_at | timestamptz | YES | now() | When the record was last updated |
+
+**Relationships:**
+- `season_id` references `seasons(id)` ON DELETE CASCADE
+- `home_team_id` references `teams(id)` ON DELETE CASCADE
+- `away_team_id` references `teams(id)` ON DELETE CASCADE
+- `course_id` references `courses(id)` ON DELETE CASCADE
+
+**Constraints:**
+- `different_teams` CHECK: home_team_id <> away_team_id (teams must be different)
+
+**Indexes:**
+- Primary key on `id`
+- Index on `is_playoff` for filtering playoff matches
+
+**Triggers:**
+- `update_player_matches_status_trigger` AFTER UPDATE OF status → calls `update_player_matches_status_on_match_update()`
+
 ### scores
 
 Stores individual hole scores for players in matches. Each row represents a single hole score for a player in a specific match.
@@ -242,7 +280,8 @@ CREATE OR REPLACE FUNCTION public.create_season(
   p_start_date DATE,
   p_end_date DATE,
   p_is_active BOOLEAN DEFAULT FALSE,
-  p_description TEXT DEFAULT NULL
+  p_description TEXT DEFAULT NULL,
+  p_season_type TEXT DEFAULT 'team_based'
 )
 RETURNS public.seasons
 LANGUAGE plpgsql
@@ -252,6 +291,11 @@ AS $$
 DECLARE
   v_season public.seasons;
 BEGIN
+  -- Validate season_type
+  IF p_season_type NOT IN ('team_based', 'individual', 'tournament') THEN
+    RAISE EXCEPTION 'Invalid season_type: %. Must be one of: team_based, individual, tournament', p_season_type;
+  END IF;
+
   -- If this season will be active, deactivate all other seasons
   IF p_is_active THEN
     UPDATE public.seasons
@@ -265,14 +309,16 @@ BEGIN
     start_date,
     end_date,
     is_active,
-    description
+    description,
+    season_type
   )
   VALUES (
     p_name,
     p_start_date,
     p_end_date,
     p_is_active,
-    p_description
+    p_description,
+    p_season_type
   )
   RETURNING * INTO v_season;
 
@@ -308,7 +354,8 @@ CREATE OR REPLACE FUNCTION public.update_season(
   p_start_date DATE DEFAULT NULL,
   p_end_date DATE DEFAULT NULL,
   p_is_active BOOLEAN DEFAULT NULL,
-  p_description TEXT DEFAULT NULL
+  p_description TEXT DEFAULT NULL,
+  p_season_type TEXT DEFAULT NULL
 )
 RETURNS public.seasons
 LANGUAGE plpgsql
@@ -320,6 +367,11 @@ DECLARE
   v_updates JSONB = '{}'::JSONB;
   field_rec RECORD;
 BEGIN
+  -- Validate season_type if provided
+  IF p_season_type IS NOT NULL AND p_season_type NOT IN ('team_based', 'individual', 'tournament') THEN
+    RAISE EXCEPTION 'Invalid season_type: %. Must be one of: team_based, individual, tournament', p_season_type;
+  END IF;
+
   -- Build the updates object with only non-null fields
   IF p_name IS NOT NULL THEN
     v_updates = v_updates || jsonb_build_object('name', p_name);
@@ -335,6 +387,10 @@ BEGIN
   
   IF p_description IS NOT NULL THEN
     v_updates = v_updates || jsonb_build_object('description', p_description);
+  END IF;
+
+  IF p_season_type IS NOT NULL THEN
+    v_updates = v_updates || jsonb_build_object('season_type', p_season_type);
   END IF;
   
   -- Handle is_active separately since it requires deactivating other seasons
@@ -388,6 +444,88 @@ $$;
 - This function uses SECURITY DEFINER to bypass RLS policies
 - Only provided parameters will be updated (NULL parameters are ignored)
 - If the season is set as active, it will automatically deactivate all other seasons
+- Season type validation ensures only valid types are accepted
+
+## Individual Season Functions
+
+The following functions are specifically designed for managing individual (head-to-head) seasons:
+
+### create_individual_match
+
+Creates a head-to-head match between two individual players using single-player teams.
+
+```sql
+CREATE OR REPLACE FUNCTION public.create_individual_match(
+    p_player1_id UUID,
+    p_player2_id UUID,
+    p_date DATE,
+    p_course_id UUID,
+    p_week_number INTEGER,
+    p_season_id UUID,
+    p_tee_time TIME DEFAULT '10:00:00'
+)
+RETURNS public.matches
+```
+
+**Parameters:**
+- `p_player1_id` (uuid): ID of the first player
+- `p_player2_id` (uuid): ID of the second player  
+- `p_date` (date): Match date
+- `p_course_id` (uuid): Course where match is played
+- `p_week_number` (integer): Week number in season
+- `p_season_id` (uuid): Individual season ID
+- `p_tee_time` (time): Optional tee time (defaults to 10:00 AM)
+
+**Usage:**
+- Only works with seasons where `season_type = 'individual'`
+- Automatically finds single-player teams for each player
+- Creates standard match record using team infrastructure
+
+### create_individual_season_teams
+
+Creates single-player teams for all participants in an individual season.
+
+```sql
+CREATE OR REPLACE FUNCTION public.create_individual_season_teams(
+    p_season_id UUID,
+    p_player_ids UUID[]
+)
+RETURNS INTEGER
+```
+
+**Parameters:**
+- `p_season_id` (uuid): Individual season ID
+- `p_player_ids` (uuid[]): Array of player IDs to create teams for
+
+**Returns:** Number of teams created
+
+**Usage:**
+- Creates one team per player with team name = player name
+- Each player is assigned position 1 in their team
+- Only works with individual seasons
+
+### generate_round_robin_pairings
+
+Generates a fair round-robin schedule where each player plays every other player once.
+
+```sql
+CREATE OR REPLACE FUNCTION public.generate_round_robin_pairings(
+    p_season_id UUID,
+    p_total_weeks INTEGER DEFAULT 16
+)
+RETURNS JSONB
+```
+
+**Parameters:**
+- `p_season_id` (uuid): Individual season ID
+- `p_total_weeks` (integer): Maximum weeks in season (default 16)
+
+**Returns:** JSONB object containing week-by-week pairings
+
+**Usage:**
+- Automatically creates fair matchups for all players
+- Ensures each player plays every other player exactly once
+- Returns structured data for match creation
 
 ### debug_get_player_matches_by_id
 
@@ -1050,10 +1188,16 @@ Maps historical player records to authentication user accounts. This table solve
 |--------|------|----------|---------|-------------|
 | id | uuid | NO | uuid_generate_v4() | Primary key |
 | name | text | NO | | Season name/year |
+| season_type | text | NO | 'team_based' | Type of season: 'team_based', 'individual', 'tournament' |
 | start_date | date | NO | | Season start date |
 | end_date | date | NO | | Season end date |
 | is_active | boolean | YES | false | Whether season is active |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
+
+**Season Types:**
+- `team_based`: Traditional 6-player teams competing against each other
+- `individual`: Head-to-head matches between individual players (using single-player teams)
+- `tournament`: Special tournament events with custom formats
 
 ### team_players
 
@@ -1431,34 +1575,73 @@ $$;
 SELECT * FROM public.get_tournament_teams_with_players('your_tournament_id_here');
 ```
 
-### populate_upcoming_week_matches()
+### populate_player_matches_for_week()
 
-Populates the upcoming week matches table with the next week's matches.
+Enhanced function that populates player matches for a specific week, automatically adapting to different season types.
 
 ```sql
 CREATE OR REPLACE FUNCTION public.populate_player_matches_for_week(
-    p_week_number INTEGER
+    p_week_number INTEGER,
+    p_season_id UUID DEFAULT NULL -- Optional: specify season, defaults to active season
 ) 
-RETURNS VOID
+RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
 AS $$
 DECLARE
+    v_season_id UUID;
+    v_season_type TEXT;
     v_match RECORD;
     v_home_players RECORD;
     v_away_players RECORD;
-    v_tee_time TIMESTAMP;
-    v_tee_time_interval INTERVAL = '8 minutes'::INTERVAL;
-    v_rotation_offset INTEGER;
-    v_front_positions INTEGER[];
-    v_back_positions INTEGER[];
-    v_tee_id UUID;
-    v_blue_tee_id UUID;
-    v_white_tee_id UUID;
-    v_course_id UUID;
-    v_tee_time_counter INTEGER := 0;
-    v_tee_time_slot INTERVAL := '16 minutes'::INTERVAL;  -- Time between groups
+    v_result JSONB := jsonb_build_object('matches_processed', 0, 'player_matches_created', 0, 'season_type', '');
+    v_matches_processed INTEGER := 0;
+    v_player_matches_created INTEGER := 0;
 BEGIN
+    -- Get season ID (use provided or active season)
+    IF p_season_id IS NOT NULL THEN
+        v_season_id := p_season_id;
+    ELSE
+        SELECT id INTO v_season_id FROM seasons WHERE is_active = TRUE LIMIT 1;
+    END IF;
+
+    IF v_season_id IS NULL THEN
+        RAISE EXCEPTION 'No season specified and no active season found';
+    END IF;
+
+    -- Get season type and adapt behavior accordingly
+    SELECT season_type INTO v_season_type FROM seasons WHERE id = v_season_id;
+    
+    -- For individual seasons: Create simple 1v1 player matches
+    -- For team_based seasons: Use original 6-player team logic with position-based pairing
+    -- For tournament seasons: Use team-based logic with tournament-specific rules
+    
+    RETURN v_result;
+END;
+$$;
+```
+
+**Parameters:**
+- `p_week_number` (integer): Week number to populate matches for
+- `p_season_id` (uuid, optional): Specific season ID, defaults to active season
+
+**Returns:** JSONB object with:
+- `matches_processed`: Number of matches processed
+- `player_matches_created`: Number of player match records created
+- `season_type`: Type of season processed
+
+**Season Type Behavior:**
+- **Individual seasons**: Creates 1v1 head-to-head player matches using single-player teams
+- **Team-based seasons**: Uses traditional 6-player team logic with position-based pairing and front/back nine rotation
+- **Tournament seasons**: Uses team-based logic with tournament-specific adaptations
+
+**Usage:**
+```sql
+-- Populate matches for week 5 of active season
+SELECT populate_player_matches_for_week(5);
+
+-- Populate matches for specific individual season
+SELECT populate_player_matches_for_week(3, 'individual-season-uuid-here');
     -- Calculate rotation offset (alternates front/back every 2 weeks)
     v_rotation_offset := ((p_week_number - 1) / 2) % 2;
     

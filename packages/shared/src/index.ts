@@ -33,6 +33,7 @@ export * from './services/admin/courseImport';
 
 // Export utilities
 export * from './utils/scoreCalculations';
+export * from './utils/dateUtils';
 export * from './api/golfCourse';
 
 // Add version for debugging

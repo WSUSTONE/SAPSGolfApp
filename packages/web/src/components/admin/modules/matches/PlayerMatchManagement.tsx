@@ -1,0 +1,522 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Box,
+  Typography,
+  Button,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  IconButton,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  Chip,
+  Alert,
+  CircularProgress,
+  Grid,
+  Card,
+  CardContent,
+} from '@mui/material';
+import {
+  Edit as EditIcon,
+  People as PeopleIcon,
+  Schedule as ScheduleIcon,
+  Refresh as RefreshIcon,
+  AccessTime as TimeIcon,
+} from '@mui/icons-material';
+import { TimePicker } from '@mui/x-date-pickers/TimePicker';
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { useAdmin } from '../../../../contexts/AdminContext';
+import { useServiceFactory } from '../../../../contexts/ServiceContext';
+import { formatDateLocal } from '@saps-golf/shared';
+
+interface PlayerMatch {
+  id: string;
+  match_id: string;
+  player_id: string;
+  player_name: string;
+  opponent_id: string | null;
+  opponent_name: string | null;
+  tee_time: string | null;
+  status: string;
+  match_date: string;
+  course_name: string;
+  home_team_name: string;
+  away_team_name: string;
+  week_number: number;
+  nine_played?: string;
+}
+
+const PlayerMatchManagement: React.FC = () => {
+  const { seasons, showNotification } = useAdmin();
+  const serviceFactory = useServiceFactory();
+  
+  const [selectedSeason, setSelectedSeason] = useState<string>('');
+  const [selectedWeek, setSelectedWeek] = useState<number>(1);
+  const [playerMatches, setPlayerMatches] = useState<PlayerMatch[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [editDialog, setEditDialog] = useState(false);
+  const [generateDialog, setGenerateDialog] = useState(false);
+  const [currentMatch, setCurrentMatch] = useState<PlayerMatch | null>(null);
+  const [teeTime, setTeeTime] = useState<Date | null>(null);
+  const [nineToPlay, setNineToPlay] = useState<'front' | 'back'>('front');
+  const [ninePositions1to3, setNinePositions1to3] = useState<'front' | 'back'>('front');
+  const [ninePositions4to6, setNinePositions4to6] = useState<'front' | 'back'>('back');
+  const [usePositionSplit, setUsePositionSplit] = useState(false);
+
+  useEffect(() => {
+    if (seasons.length > 0 && !selectedSeason) {
+      const activeSeason = seasons.find(s => s.is_active) || seasons[0];
+      setSelectedSeason(activeSeason.id);
+    }
+  }, [seasons, selectedSeason]);
+
+  useEffect(() => {
+    if (selectedSeason) {
+      loadPlayerMatches();
+    }
+  }, [selectedSeason, selectedWeek]);
+
+  const loadPlayerMatches = async () => {
+    if (!selectedSeason) return;
+    
+    setLoading(true);
+    try {
+      const matchesService = serviceFactory.getMatchesService();
+      const result = await matchesService.getPlayerMatchesByWeek(selectedSeason, selectedWeek);
+      
+      if (result.success && result.data) {
+        setPlayerMatches(result.data);
+      } else {
+        showNotification(result.error || 'Failed to load player matches', 'error');
+      }
+    } catch (error) {
+      console.error('Error loading player matches:', error);
+      showNotification('Error loading player matches', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const showGenerateDialog = () => {
+    setGenerateDialog(true);
+  };
+
+  const handleGeneratePlayerMatches = async () => {
+    if (!selectedSeason) return;
+    
+    setGenerating(true);
+    setGenerateDialog(false);
+    
+    try {
+      const matchesService = serviceFactory.getMatchesService();
+      
+      // For now, we only support individual matches (1v1)
+      // Use the single nine selection for all players
+      const selectedNine = usePositionSplit ? ninePositions1to3 : nineToPlay;
+      
+      const result = await matchesService.generatePlayerMatchesForWeek(selectedWeek, selectedSeason, selectedNine);
+      
+      if (result.success) {
+        const data = result.data || {};
+        const nineText = data.nine_to_play === 'front' ? 'Front Nine' : 'Back Nine';
+        
+        let message = `Generated ${data.player_matches_created || 0} player matches for ${data.matches_processed || 0} team matches (${nineText})`;
+        
+        if (usePositionSplit && data.season_type === 'individual') {
+          message += ' - Note: Position split not applicable for individual matches';
+        }
+        
+        showNotification(message, 'success');
+        await loadPlayerMatches();
+      } else {
+        throw new Error(result.error || 'Failed to generate player matches');
+      }
+    } catch (error) {
+      console.error('Error generating player matches:', error);
+      showNotification(error instanceof Error ? error.message : 'Error generating player matches', 'error');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleEditTeeTime = (match: PlayerMatch) => {
+    setCurrentMatch(match);
+    if (match.tee_time) {
+      // Parse time string (HH:MM:SS)
+      const [hours, minutes] = match.tee_time.split(':').map(Number);
+      const date = new Date();
+      date.setHours(hours, minutes, 0, 0);
+      setTeeTime(date);
+    } else {
+      setTeeTime(null);
+    }
+    setEditDialog(true);
+  };
+
+  const handleSaveTeeTime = async () => {
+    if (!currentMatch || !teeTime) return;
+    
+    try {
+      const matchesService = serviceFactory.getMatchesService();
+      
+      // Format time as HH:MM:SS
+      const hours = String(teeTime.getHours()).padStart(2, '0');
+      const minutes = String(teeTime.getMinutes()).padStart(2, '0');
+      const timeString = `${hours}:${minutes}:00`;
+      
+      const result = await matchesService.updatePlayerMatchTeeTime(currentMatch.id, timeString);
+      
+      if (result.success) {
+        showNotification('Tee time updated successfully', 'success');
+        setEditDialog(false);
+        await loadPlayerMatches();
+      } else {
+        throw new Error(result.error || 'Failed to update tee time');
+      }
+    } catch (error) {
+      console.error('Error updating tee time:', error);
+      showNotification(error instanceof Error ? error.message : 'Error updating tee time', 'error');
+    }
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'completed': return 'success';
+      case 'in_progress': return 'info';
+      case 'scheduled': return 'default';
+      default: return 'default';
+    }
+  };
+
+  const formatTime = (timeString: string | null) => {
+    if (!timeString) return 'Not Set';
+    const [hours, minutes] = timeString.split(':');
+    const hour = parseInt(hours);
+    const ampm = hour >= 12 ? 'PM' : 'AM';
+    const displayHour = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
+    return `${displayHour}:${minutes} ${ampm}`;
+  };
+
+  // Group matches by team match
+  const groupedMatches = playerMatches.reduce((acc, match) => {
+    if (!acc[match.match_id]) {
+      acc[match.match_id] = {
+        matchInfo: {
+          match_date: match.match_date,
+          course_name: match.course_name,
+          home_team_name: match.home_team_name,
+          away_team_name: match.away_team_name,
+          week_number: match.week_number,
+        },
+        players: []
+      };
+    }
+    acc[match.match_id].players.push(match);
+    return acc;
+  }, {} as Record<string, { matchInfo: any; players: PlayerMatch[] }>);
+
+  return (
+    <LocalizationProvider dateAdapter={AdapterDateFns}>
+      <Box>
+        <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
+          <Box display="flex" alignItems="center" gap={1}>
+            <PeopleIcon sx={{ fontSize: 32, color: 'primary.main' }} />
+            <Typography variant="h5">Player Match Management</Typography>
+          </Box>
+        </Box>
+
+        {/* Season and Week Selection */}
+        <Grid container spacing={2} mb={3}>
+          <Grid item xs={12} md={6}>
+            <FormControl fullWidth>
+              <InputLabel>Season</InputLabel>
+              <Select
+                value={selectedSeason}
+                onChange={(e) => setSelectedSeason(e.target.value)}
+                label="Season"
+              >
+                {seasons.map((season) => (
+                  <MenuItem key={season.id} value={season.id}>
+                    {season.name} {season.is_active && '(Active)'}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Grid>
+          <Grid item xs={12} md={6}>
+            <FormControl fullWidth>
+              <InputLabel>Week</InputLabel>
+              <Select
+                value={selectedWeek}
+                onChange={(e) => setSelectedWeek(Number(e.target.value))}
+                label="Week"
+              >
+                {Array.from({ length: 18 }, (_, i) => i + 1).map((week) => (
+                  <MenuItem key={week} value={week}>
+                    Week {week}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Grid>
+        </Grid>
+
+        {/* Actions */}
+        <Box display="flex" gap={2} mb={3}>
+          <Button
+            variant="contained"
+            startIcon={generating ? <CircularProgress size={20} /> : <ScheduleIcon />}
+            onClick={showGenerateDialog}
+            disabled={generating || !selectedSeason}
+          >
+            {generating ? 'Generating...' : 'Generate Player Matches'}
+          </Button>
+          <Button
+            variant="outlined"
+            startIcon={<RefreshIcon />}
+            onClick={loadPlayerMatches}
+            disabled={loading}
+          >
+            Refresh
+          </Button>
+        </Box>
+
+        {/* Player Matches by Team Match */}
+        {loading ? (
+          <Box display="flex" justifyContent="center" p={4}>
+            <CircularProgress />
+          </Box>
+        ) : playerMatches.length === 0 ? (
+          <Alert severity="info">
+            No player matches found for this week. Click "Generate Player Matches" to create them.
+          </Alert>
+        ) : (
+          <Box>
+            {Object.entries(groupedMatches).map(([matchId, { matchInfo, players }]) => (
+              <Card key={matchId} sx={{ mb: 2 }}>
+                <CardContent>
+                  <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
+                    <Box>
+                      <Typography variant="h6">
+                        {matchInfo.home_team_name} vs {matchInfo.away_team_name}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        Week {matchInfo.week_number} • {formatDateLocal(matchInfo.match_date)} • {matchInfo.course_name}
+                      </Typography>
+                    </Box>
+                    <Typography variant="caption" color="text.secondary">
+                      {players.length} player match{players.length !== 1 ? 'es' : ''}
+                    </Typography>
+                  </Box>
+
+                  <TableContainer>
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>Player</TableCell>
+                          <TableCell>Opponent</TableCell>
+                          <TableCell>Nine</TableCell>
+                          <TableCell>Tee Time</TableCell>
+                          <TableCell>Status</TableCell>
+                          <TableCell align="right">Actions</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {players.map((match) => (
+                          <TableRow key={match.id}>
+                            <TableCell>{match.player_name}</TableCell>
+                            <TableCell>{match.opponent_name || 'TBD'}</TableCell>
+                            <TableCell>
+                              <Chip
+                                label={match.nine_played === 'front' ? 'Front' : 'Back'}
+                                size="small"
+                                variant="outlined"
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Box display="flex" alignItems="center" gap={0.5}>
+                                <TimeIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                                <Typography variant="body2">
+                                  {formatTime(match.tee_time)}
+                                </Typography>
+                              </Box>
+                            </TableCell>
+                            <TableCell>
+                              <Chip
+                                label={match.status}
+                                color={getStatusColor(match.status) as any}
+                                size="small"
+                              />
+                            </TableCell>
+                            <TableCell align="right">
+                              <IconButton
+                                size="small"
+                                onClick={() => handleEditTeeTime(match)}
+                                title="Set Tee Time"
+                              >
+                                <EditIcon fontSize="small" />
+                              </IconButton>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </CardContent>
+              </Card>
+            ))}
+          </Box>
+        )}
+
+        {/* Generate Player Matches Configuration Dialog */}
+        <Dialog open={generateDialog} onClose={() => setGenerateDialog(false)} maxWidth="md" fullWidth>
+          <DialogTitle>Generate Player Matches Configuration</DialogTitle>
+          <DialogContent>
+            <Box sx={{ pt: 2 }}>
+              <Alert severity="info" sx={{ mb: 3 }}>
+                Configure which nine holes will be played for this week's matches.
+              </Alert>
+              
+              {/* Toggle for position-based configuration */}
+              <FormControl component="fieldset" sx={{ mb: 3 }}>
+                <Box display="flex" alignItems="center" gap={2}>
+                  <Typography variant="body2">Match Type:</Typography>
+                  <Button
+                    variant={!usePositionSplit ? 'contained' : 'outlined'}
+                    onClick={() => setUsePositionSplit(false)}
+                    size="small"
+                  >
+                    All Players Same Nine
+                  </Button>
+                  <Button
+                    variant={usePositionSplit ? 'contained' : 'outlined'}
+                    onClick={() => setUsePositionSplit(true)}
+                    size="small"
+                  >
+                    Team: Split by Position
+                  </Button>
+                </Box>
+              </FormControl>
+
+              {!usePositionSplit ? (
+                // Single nine for all players
+                <FormControl fullWidth>
+                  <InputLabel>Nine to Play (All Players)</InputLabel>
+                  <Select
+                    value={nineToPlay}
+                    onChange={(e) => setNineToPlay(e.target.value as 'front' | 'back')}
+                    label="Nine to Play (All Players)"
+                  >
+                    <MenuItem value="front">Front Nine (Holes 1-9)</MenuItem>
+                    <MenuItem value="back">Back Nine (Holes 10-18)</MenuItem>
+                  </Select>
+                </FormControl>
+              ) : (
+                // Different nines by position for team matches
+                <Box>
+                  <Typography variant="subtitle2" gutterBottom sx={{ mt: 2 }}>
+                    Team Match Configuration:
+                  </Typography>
+                  <Grid container spacing={2}>
+                    <Grid item xs={12} md={6}>
+                      <FormControl fullWidth>
+                        <InputLabel>Positions 1-3</InputLabel>
+                        <Select
+                          value={ninePositions1to3}
+                          onChange={(e) => setNinePositions1to3(e.target.value as 'front' | 'back')}
+                          label="Positions 1-3"
+                        >
+                          <MenuItem value="front">Front Nine</MenuItem>
+                          <MenuItem value="back">Back Nine</MenuItem>
+                        </Select>
+                      </FormControl>
+                      <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                        Top 3 players from each team
+                      </Typography>
+                    </Grid>
+                    <Grid item xs={12} md={6}>
+                      <FormControl fullWidth>
+                        <InputLabel>Positions 4-6</InputLabel>
+                        <Select
+                          value={ninePositions4to6}
+                          onChange={(e) => setNinePositions4to6(e.target.value as 'front' | 'back')}
+                          label="Positions 4-6"
+                        >
+                          <MenuItem value="front">Front Nine</MenuItem>
+                          <MenuItem value="back">Back Nine</MenuItem>
+                        </Select>
+                      </FormControl>
+                      <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                        Bottom 3 players from each team
+                      </Typography>
+                    </Grid>
+                  </Grid>
+                  <Alert severity="warning" sx={{ mt: 2 }}>
+                    <Typography variant="caption">
+                      Note: Position-based configuration is for team matches only. 
+                      Individual matches will use the first nine selected.
+                    </Typography>
+                  </Alert>
+                </Box>
+              )}
+            </Box>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setGenerateDialog(false)}>Cancel</Button>
+            <Button 
+              onClick={handleGeneratePlayerMatches} 
+              variant="contained"
+              startIcon={generating ? <CircularProgress size={20} /> : <ScheduleIcon />}
+              disabled={generating}
+            >
+              {generating ? 'Generating...' : 'Generate'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+
+        {/* Edit Tee Time Dialog */}
+        <Dialog open={editDialog} onClose={() => setEditDialog(false)} maxWidth="sm" fullWidth>
+          <DialogTitle>Set Tee Time</DialogTitle>
+          <DialogContent>
+            {currentMatch && (
+              <Box sx={{ pt: 2 }}>
+                <Typography variant="body2" color="text.secondary" mb={2}>
+                  {currentMatch.player_name} vs {currentMatch.opponent_name || 'TBD'}
+                </Typography>
+                <TimePicker
+                  label="Tee Time"
+                  value={teeTime}
+                  onChange={(newValue) => setTeeTime(newValue)}
+                  slotProps={{
+                    textField: {
+                      fullWidth: true
+                    }
+                  }}
+                />
+              </Box>
+            )}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setEditDialog(false)}>Cancel</Button>
+            <Button onClick={handleSaveTeeTime} variant="contained" disabled={!teeTime}>
+              Save
+            </Button>
+          </DialogActions>
+        </Dialog>
+      </Box>
+    </LocalizationProvider>
+  );
+};
+
+export default PlayerMatchManagement;
