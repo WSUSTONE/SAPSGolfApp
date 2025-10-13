@@ -51,20 +51,57 @@ export class PlayerService {
         player: Partial<Omit<Player, 'id' | 'created_at' | 'updated_at'>>
         ): Promise<AdminOperationResult<Player>> {
         try {
-            const { data, error } = await this.supabase
-            .from('players')
-            .update(player)
-            .eq('id', playerId)
-            .select()
-            .single();
-            
-            if (error) throw error;
-            
-            return {
-            data,
-            error: null,
-            success: true
-            };
+            // Try RPC function first (bypasses RLS)
+            const { data: rpcResult, error: rpcError } = await this.supabase
+                .rpc('admin_update_player' as any, {
+                    p_player_id: playerId,
+                    p_name: player.name,
+                    p_email: player.email,
+                    p_phone: player.phone,
+                    p_index: player.index,
+                    p_date_of_birth: player.date_of_birth
+                });
+
+            if (!rpcError) {
+                return {
+                    data: rpcResult,
+                    error: null,
+                    success: true
+                };
+            }
+
+            // If RPC doesn't exist, fall back to direct update
+            if (rpcError.code === '42883') { // function does not exist
+                // Add updated_at timestamp
+                const updateData = {
+                    ...player,
+                    updated_at: new Date().toISOString()
+                };
+
+                const { data, error } = await this.supabase
+                .from('players')
+                .update(updateData)
+                .eq('id', playerId)
+                .select();
+
+                if (error) throw error;
+
+                if (!data || data.length === 0) {
+                    return {
+                        data: null,
+                        error: new Error(`Player with ID ${playerId} not found or update blocked by RLS policy`),
+                        success: false
+                    };
+                }
+
+                return {
+                data: data[0],
+                error: null,
+                success: true
+                };
+            } else {
+                throw rpcError;
+            }
         } catch (error) {
             console.error(`Error updating player ${playerId}:`, error);
             return {
@@ -111,13 +148,20 @@ export class PlayerService {
             const { data, error } = await this.supabase
             .from('players')
             .select('*')
-            .eq('id', playerId)
-            .single();
-            
+            .eq('id', playerId);
+
             if (error) throw error;
-            
+
+            if (!data || data.length === 0) {
+                return {
+                data: null,
+                error: new Error(`Player with ID ${playerId} not found`),
+                success: false
+                };
+            }
+
             return {
-            data: data as Player,
+            data: data[0] as Player,
             error: null,
             success: true
             };

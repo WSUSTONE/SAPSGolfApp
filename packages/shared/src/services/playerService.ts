@@ -191,6 +191,69 @@ export class PlayerService {
   }
 
   /**
+   * Update player information
+   */
+  async updatePlayer(
+    playerId: string, 
+    updates: Partial<Omit<PlayerProfile, 'id' | 'created_at' | 'updated_at'>>
+  ): Promise<{ success: boolean; data?: PlayerProfile; error?: any }> {
+    try {
+      if (!playerId) {
+        throw new Error('Player ID is required');
+      }
+
+      const { data, error } = await this.supabase
+        .from('players')
+        .update({
+          ...updates,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', playerId)
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Error updating player:', error);
+        return { success: false, error };
+      }
+
+      return { success: true, data: data as PlayerProfile };
+    } catch (error) {
+      console.error('Error updating player:', error);
+      return { success: false, error };
+    }
+  }
+
+  /**
+   * Create a new player
+   */
+  async createPlayer(
+    playerData: Omit<PlayerProfile, 'id' | 'created_at' | 'updated_at'>
+  ): Promise<{ success: boolean; data?: PlayerProfile; error?: any }> {
+    try {
+      const { data, error } = await this.supabase
+        .from('players')
+        .insert([{
+          ...playerData,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        }] as any)
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Error creating player:', error);
+        return { success: false, error };
+      }
+
+      return { success: true, data: data as PlayerProfile };
+    } catch (error) {
+      console.error('Error creating player:', error);
+      return { success: false, error };
+    }
+  }
+
+  /**
    * Get all player details data in a single call
    */
   async getPlayerDetailsData(playerId: string, seasonId?: string): Promise<PlayerDetailsData> {

@@ -162,55 +162,15 @@ export default function TeamResultsScreen({ navigation, route }) {
         console.log('Season type loaded:', match.season_type);
       }
 
-      // Step 2: Get player matches data using player_matches_extended view
+      // Step 2: Get player matches data using RLS function instead of direct view access
       // This is where the actual player assignments are stored
       
-      // First, let's debug what's actually in the view for this match
-      console.log('🔍 DEBUG: Checking all player_matches_extended records for match:', matchId);
-      const { data: debugData, error: debugError } = await supabase
-        .from('player_matches_extended')
-        .select('*')
-        .eq('match_id', matchId);
-      
-      console.log('🔍 DEBUG: Raw player_matches_extended data:', debugData);
-      console.log('🔍 DEBUG: Error (if any):', debugError);
-      
-      // Also check if there are ANY records in player_matches_extended
-      const { data: allRecords, error: allError } = await supabase
-        .from('player_matches_extended')
-        .select('match_id, player_name, position')
-        .limit(5);
-      
-      console.log('🔍 DEBUG: Sample player_matches_extended records:', allRecords);
-      
-      // Use player_matches_extended view to investigate duplicates
+      console.log('🔍 DEBUG: Fetching player matches for match using RLS function:', matchId);
       const { data: playerMatches, error: playerMatchError } = await supabase
-        .from('player_matches_extended')
-        .select(`
-          id,
-          player_id,
-          player_name,
-          player_handicap,
-          opponent_id,
-          opponent_name,
-          opponent_handicap,
-          position,
-          team_id,
-          team_name,
-          opponent_team_id,
-          opponent_team_name,
-          points,
-          opponent_points,
-          gross_score,
-          net_score,
-          opponent_gross_score,
-          opponent_net_score,
-          status,
-          match_id,
-          tee_id
-        `)
-        .eq('match_id', matchId)
-        .order('position');
+        .rpc('get_player_matches_for_match', { p_match_id: matchId });
+
+      console.log('🔍 DEBUG: RLS function result:', playerMatches);
+      console.log('🔍 DEBUG: Error (if any):', playerMatchError);
 
       if (playerMatchError) {
         console.error('Error loading player matches:', playerMatchError);
@@ -249,7 +209,7 @@ export default function TeamResultsScreen({ navigation, route }) {
       }
 
       // Process the player matches data to extract both players from each row
-      // Each row in player_matches_extended contains both player and opponent data
+      // Each row from the RLS function contains both player and opponent data
       const processedPlayerMatches = [];
       
       if (playerMatches && playerMatches.length > 0) {
@@ -270,7 +230,10 @@ export default function TeamResultsScreen({ navigation, route }) {
             net_score: pm.net_score,
             status: pm.status,
             match_id: pm.match_id,
-            tee_id: pm.tee_id
+            player_tee_id: pm.player_tee_id,
+            opponent_tee_id: pm.opponent_tee_id,
+            // Keep tee_id for backward compatibility (use player_tee_id)
+            tee_id: pm.player_tee_id
           });
           
           // Add the opponent as a separate player if they exist
@@ -288,7 +251,10 @@ export default function TeamResultsScreen({ navigation, route }) {
               net_score: pm.opponent_net_score,
               status: pm.status,
               match_id: pm.match_id,
-              tee_id: pm.tee_id
+              player_tee_id: pm.opponent_tee_id,
+              opponent_tee_id: pm.player_tee_id,
+              // Keep tee_id for backward compatibility (use opponent_tee_id)
+              tee_id: pm.opponent_tee_id
             });
           }
         });

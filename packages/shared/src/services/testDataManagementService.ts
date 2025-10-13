@@ -263,13 +263,13 @@ export class TestDataManagementService {
           
           // Calculate handicaps for each player match (original logic)
           for (const playerMatch of playerMatches) {
-            if (playerMatch.tee_id && playerMatch.player_id && playerMatch.opponent_id) {
+            if (playerMatch.player_tee_id && playerMatch.player_id && playerMatch.opponent_id) {
               console.log(`Calculating handicaps for player match ${playerMatch.id}`);
               
               // Find the tee data for this player match
-              const matchTee = teeData.find((tee: any) => tee.id === playerMatch.tee_id);
+              const matchTee = teeData.find((tee: any) => tee.id === playerMatch.player_tee_id);
               if (!matchTee) {
-                console.log(`Tee data not found for tee_id ${playerMatch.tee_id}`);
+                console.log(`Tee data not found for tee_id ${playerMatch.player_tee_id}`);
                 continue;
               }
               
@@ -423,8 +423,8 @@ export class TestDataManagementService {
           }
 
           for (const pm of playerMatches) {
-            if (pm.tee_id && pm.player_id && pm.opponent_id) {
-              const matchTee = (teeData as any[]).find((tee: any) => tee.id === pm.tee_id);
+            if (pm.player_tee_id && pm.player_id && pm.opponent_id) {
+              const matchTee = teeData.find((tee: any) => tee.id === pm.player_tee_id);
               if (!matchTee) continue;
 
               // Calculate course handicaps using (HI * slope)/113 based on match tee

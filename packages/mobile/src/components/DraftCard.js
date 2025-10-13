@@ -16,12 +16,25 @@ const DraftCard = ({ navigation }) => {
   const loadDraftInfo = async () => {
     try {
       const { serviceFactory } = await import('../config/supabase');
-      const draftService = serviceFactory.getDraftService();
       
-      const result = await draftService.getActiveSeasonDraft();
-      if (result.success && result.data?.draft) {
-        setDraftInfo(result.data);
+      // Check if there's an active team-based season (only team-based seasons have drafts)
+      const { supabase } = await import('../config/supabase');
+      const { data: teamBasedSeason } = await supabase
+        .from('seasons')
+        .select('*')
+        .eq('is_active', true)
+        .eq('season_type', 'team_based')
+        .limit(1);
+
+      // Only load draft for team-based seasons
+      if (teamBasedSeason && teamBasedSeason.length > 0) {
+        const draftService = serviceFactory.getDraftService();
+        const result = await draftService.getActiveSeasonDraft();
+        if (result.success && result.data?.draft) {
+          setDraftInfo(result.data);
+        }
       }
+      // For individual/tournament seasons, don't show draft card at all
     } catch (error) {
       console.error('Error loading draft:', error);
     } finally {
