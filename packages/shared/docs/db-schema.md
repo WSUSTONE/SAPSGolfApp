@@ -30,6 +30,7 @@ The database consists of the following main tables:
 - **tournament_scores** - Aggregated scores and standings for players in tournament rounds
 - **team_season_recap** - Snapshot of team results and standings for a season
 - **player_season_recap** - Snapshot of player results and rankings for a season
+- **player_season_tee_preferences** - Player tee preferences based on age eligibility
 
 ## Detailed Schema
 
@@ -207,6 +208,40 @@ Stores a season-end snapshot of team results to preserve history after detailed 
 - Enabled
 - SELECT: `anon`, `authenticated`
 - ALL: `service_role` via `write_team_season_recap_service`
+
+### player_season_tee_preferences
+
+Stores player tee preferences based on age eligibility for each season. Allows players 60+ to use White tees and 70+ to use Yellow tees.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| player_id | uuid | NO | | Foreign key to players.id |
+| season_id | uuid | NO | | Foreign key to seasons.id |
+| preferred_tee_name | text | NO | | Tee name: 'Blue', 'White', or 'Yellow' |
+| use_age_adjusted_tee | boolean | NO | false | Whether to use age-based tee vs position-based |
+| is_locked | boolean | NO | false | Locked after season starts (admin-only changes) |
+| created_at | timestamptz | YES | now() | When the record was created |
+| updated_at | timestamptz | YES | now() | When the record was last updated |
+
+**Relationships:**
+- `player_id` references `players(id)` ON DELETE CASCADE
+- `season_id` references `seasons(id)` ON DELETE CASCADE
+
+**Constraints:**
+- `preferred_tee_name` CHECK: IN ('Blue', 'White', 'Yellow')
+- `UNIQUE(player_id, season_id)`: One preference per player per season
+
+**Indexes:**
+- Primary key on `id`
+- Index on `(player_id, season_id)` for lookups
+- Index on `season_id` for season-wide operations
+
+**Age-Based Tee Rules:**
+- **Age 60+**: Eligible for White tees (even if position 1-3)
+- **Age 70+**: Eligible for Yellow tees (regardless of position)
+- **Default**: Position-based (1-3: Blue, 4-6: White)
+- **Preference Lock**: Locked when season starts, admin-only changes after
 
 ### player_season_recap
 
@@ -1325,7 +1360,9 @@ Pre-joins player, team, and match data to provide a comprehensive view of player
 | player_id | uuid | NO | Player's ID |
 | opponent_id | uuid | YES | Opponent's player ID |
 | tee_time | text | YES | Scheduled tee time |
-| tee_id | uuid | YES | Reference to tees.id |
+| tee_id | uuid | YES | **DEPRECATED** - Reference to tees.id (use player_tee_id/opponent_tee_id) |
+| player_tee_id | uuid | YES | Reference to tees.id - tee used by this player |
+| opponent_tee_id | uuid | YES | Reference to tees.id - tee used by opponent |
 | position | integer | NO | Player's position in the match |
 | nine_played | text | NO | NinePlayed enum value (front/back) |
 | gross_score | numeric | YES | Player's gross score |

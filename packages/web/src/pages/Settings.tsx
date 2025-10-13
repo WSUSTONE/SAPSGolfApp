@@ -3,7 +3,6 @@ import {
   Typography,
   Box,
   Paper,
-  Divider,
   TextField,
   Button,
   Grid,
@@ -36,6 +35,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import type { Player } from '@saps-golf/shared/types/player';
 import { TestDataManagementService } from '@saps-golf/shared/services/testDataManagementService';
+import { PlayerTeePreferences } from '../components/player/PlayerTeePreferences';
 
 const Settings = () => {
   const { user, player, isLinked, signOut } = useAuth();
@@ -525,6 +525,17 @@ const Settings = () => {
             <Typography>No handicap data available</Typography>
           )}
         </Paper>
+      )}
+
+      {/* Tee Preferences Section */}
+      {isLinked && player?.id && (
+        <PlayerTeePreferences 
+          playerId={player.id}
+          onPreferenceUpdated={() => {
+            // Optionally reload data or show success message
+            console.log('Tee preference updated');
+          }}
+        />
       )}
 
       {/* Password Section */}

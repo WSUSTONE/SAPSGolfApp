@@ -1,6 +1,7 @@
 import { SupabaseClient, PostgrestError } from "@supabase/supabase-js";
 import { Database } from "../types/supabase";
 import { CourseDataImportService, CourseDataImportResult } from "./courseDataImportService";
+import { ServiceFactory } from "./serviceFactory";
 
 // Removed ServiceFactory import to break circular dependency
 // import { ServiceFactory } from "./serviceFactory";
@@ -64,18 +65,13 @@ import {
   TournamentRound as SharedTournamentRound,
 } from '../types/tournament';
 import type { Player, Team, Season, Course, PlayerMatch, TeamMatch, BaseMatch, UpcomingMatch } from '../types';
-export type { Player, Team, Season, Course, PlayerMatch, TeamMatch, BaseMatch } from '../types'; // Re-export for consumers
 import { SchedulingService } from './admin/scheduling';
 import { AdminOperationResult } from '../types/admin';
 import { SeasonService } from './admin/season';
 import { TeamPlayerInput, TeamService } from './admin/teams';
 import { MatchService } from './admin/matches';
-import { PlayerService } from './admin/player';
+import { PlayerService } from "./admin/player";
 import { TournamentService } from './admin/tournament';
-
-
-
-
 
 // Move TeamOrBye type alias to module level
 export type TeamOrBye = Team | { id: string; name: string };
@@ -99,6 +95,9 @@ export class AdminService {
     this.supabase = supabaseClient;
     this.scheduling = new SchedulingService(this.supabase);
     this.seasonService = new SeasonService(this.supabase);
+    
+    // Create ServiceFactory for services that need it
+    const factory = new ServiceFactory(this.supabase);
     
     // Initialize TeamService (admin version only needs Supabase client)
     this.teamService = new TeamService(this.supabase);

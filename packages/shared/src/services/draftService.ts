@@ -300,11 +300,12 @@ export class DraftService {
     error?: string;
   }> {
     try {
-      // Get active season
+      // Get active team-based season (only team-based seasons have drafts)
       const { data: seasons, error: seasonError } = await this.supabase
         .from('seasons')
         .select('*')
         .eq('is_active', true)
+        .eq('season_type', 'team_based')
         .limit(1);
 
       if (seasonError) throw seasonError;

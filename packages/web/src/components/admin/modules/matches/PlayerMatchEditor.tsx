@@ -52,7 +52,8 @@ interface Tee {
 interface PlayerMatchFormData {
   player_id: string;
   opponent_id: string;
-  tee_id: string;
+  player_tee_id: string;
+  opponent_tee_id: string;
   position: number;
   tee_time: Date | null;
   nine_played: 'front' | 'back';
@@ -78,7 +79,8 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
   const [formData, setFormData] = useState<PlayerMatchFormData>({
     player_id: '',
     opponent_id: '',
-    tee_id: '',
+    player_tee_id: '',
+    opponent_tee_id: '',
     position: 1,
     tee_time: null,
     nine_played: 'front',
@@ -91,11 +93,11 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
   }, [open, matchId, playerMatchId]);
 
   useEffect(() => {
-    // Auto-calculate handicaps when player, opponent, or tee changes
-    if (formData.player_id && formData.tee_id) {
+    // Auto-calculate handicaps when player, opponent, or tees change
+    if (formData.player_id && (formData.player_tee_id || formData.opponent_tee_id)) {
       calculateHandicaps();
     }
-  }, [formData.player_id, formData.opponent_id, formData.tee_id]);
+  }, [formData.player_id, formData.opponent_id, formData.player_tee_id, formData.opponent_tee_id]);
 
   const loadInitialData = async () => {
     setLoading(true);
@@ -144,7 +146,7 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
         setError('No tees found for this course. Please add tees to the course before creating player matches.');
       }
       
-      // If editing, load existing player match data
+      // If editing, load existing player match data AFTER players and tees are loaded
       if (playerMatchId) {
         const { data: pmData, error: pmError } = await supabase
           .from('player_matches')
@@ -153,6 +155,9 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
           .single();
         
         if (pmError) throw pmError;
+        
+        console.log('Loaded player match data:', pmData);
+        console.log('Available players when setting form:', playersData?.map((p: Player) => ({ id: p.id, name: p.name })));
         
         // Parse tee_time if it exists
         let teeTimeDate = null;
@@ -165,13 +170,26 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
         setFormData({
           player_id: pmData.player_id,
           opponent_id: pmData.opponent_id || '',
-          tee_id: pmData.tee_id || '',
+          player_tee_id: pmData.player_tee_id || '',
+          opponent_tee_id: pmData.opponent_tee_id || '',
           position: pmData.position || 1,
           tee_time: teeTimeDate,
           nine_played: pmData.nine_played || 'front',
           player_handicap: pmData.player_handicap,
           opponent_handicap: pmData.opponent_handicap,
         });
+        
+        console.log('Set form data with opponent_id:', pmData.opponent_id);
+        
+        // Verify the opponent exists in the players list
+        const opponentExists = playersData?.find((p: Player) => p.id === pmData.opponent_id);
+        console.log('Opponent exists in players list:', opponentExists);
+        
+        // Force recalculate handicaps after setting form data
+        setTimeout(() => {
+          console.log('Triggering handicap recalculation...');
+          calculateHandicaps();
+        }, 100);
       }
     } catch (err) {
       console.error('Error loading data:', err);
@@ -182,31 +200,54 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
   };
 
   const calculateHandicaps = () => {
+    console.log('=== Calculating Handicaps ===');
+    console.log('Form data:', {
+      player_id: formData.player_id,
+      opponent_id: formData.opponent_id,
+      player_tee_id: formData.player_tee_id,
+      opponent_tee_id: formData.opponent_tee_id,
+      nine_played: formData.nine_played
+    });
+    
     const player = players.find(p => p.id === formData.player_id);
     const opponent = players.find(p => p.id === formData.opponent_id);
-    const tee = tees.find(t => t.id === formData.tee_id);
+    const playerTee = tees.find(t => t.id === formData.player_tee_id);
+    // Use opponent tee if specified, otherwise fall back to player tee
+    const opponentTee = tees.find(t => t.id === formData.opponent_tee_id) || playerTee;
     
-    if (!tee) return;
+    console.log('Found players:', { player: player?.name, opponent: opponent?.name });
+    console.log('Found tees:', { playerTee: playerTee?.name, opponentTee: opponentTee?.name });
     
-    // Get the correct rating, slope, and par based on which nine is being played
-    const rating = formData.nine_played === 'front' ? tee.front_nine_rating : tee.back_nine_rating;
-    const slope = formData.nine_played === 'front' ? tee.front_nine_slope : tee.back_nine_slope;
-    const par = formData.nine_played === 'front' ? tee.par_front : tee.par_back;
-    
-    // Course Handicap = (Player Index × Slope / 113) + (Course Rating - Par)
-    if (player) {
+    // Calculate player handicap if player and player tee are selected
+    if (player && playerTee) {
+      const rating = formData.nine_played === 'front' ? playerTee.front_nine_rating : playerTee.back_nine_rating;
+      const slope = formData.nine_played === 'front' ? playerTee.front_nine_slope : playerTee.back_nine_slope;
+      const par = formData.nine_played === 'front' ? playerTee.par_front : playerTee.par_back;
+      
       const playerHcp = Math.round(
         (player.index * slope / 113.0) + (rating - par)
       );
+      console.log(`Player handicap calculation: (${player.index} * ${slope} / 113) + (${rating} - ${par}) = ${playerHcp}`);
       setFormData(prev => ({ ...prev, player_handicap: playerHcp }));
+    } else {
+      console.log('Cannot calculate player handicap - missing player or tee');
     }
     
-    if (opponent) {
+    // Calculate opponent handicap if opponent and opponent tee are available
+    if (opponent && opponentTee) {
+      const rating = formData.nine_played === 'front' ? opponentTee.front_nine_rating : opponentTee.back_nine_rating;
+      const slope = formData.nine_played === 'front' ? opponentTee.front_nine_slope : opponentTee.back_nine_slope;
+      const par = formData.nine_played === 'front' ? opponentTee.par_front : opponentTee.par_back;
+      
       const opponentHcp = Math.round(
         (opponent.index * slope / 113.0) + (rating - par)
       );
+      console.log(`Opponent handicap calculation: (${opponent.index} * ${slope} / 113) + (${rating} - ${par}) = ${opponentHcp}`);
       setFormData(prev => ({ ...prev, opponent_handicap: opponentHcp }));
+    } else {
+      console.log('Cannot calculate opponent handicap - missing opponent or tee');
     }
+    console.log('=== End Handicap Calculation ===');
   };
 
   const handleSave = async () => {
@@ -214,6 +255,13 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
     setError('');
     
     try {
+      // Force recalculate handicaps before saving
+      console.log('Recalculating handicaps before save...');
+      calculateHandicaps();
+      
+      // Wait a moment for state to update
+      await new Promise(resolve => setTimeout(resolve, 100));
+      
       const adminService = await serviceFactory.getAdminService();
       const supabase = adminService.supabase;
       
@@ -229,7 +277,8 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
         match_id: matchId,
         player_id: formData.player_id,
         opponent_id: formData.opponent_id || null,
-        tee_id: formData.tee_id,
+        player_tee_id: formData.player_tee_id,
+        opponent_tee_id: formData.opponent_tee_id,
         position: formData.position,
         tee_time: teeTimeString,
         nine_played: formData.nine_played,
@@ -248,7 +297,8 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
           p_match_id: matchId,
           p_player_id: formData.player_id,
           p_opponent_id: formData.opponent_id || null,
-          p_tee_id: formData.tee_id,
+          p_player_tee_id: formData.player_tee_id,
+          p_opponent_tee_id: formData.opponent_tee_id || formData.player_tee_id, // Use player tee if opponent tee not specified
           p_position: formData.position,
           p_tee_time: teeTimeString,
           p_nine_played: formData.nine_played,
@@ -273,7 +323,14 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
 
   const selectedPlayer = players.find(p => p.id === formData.player_id);
   const selectedOpponent = players.find(p => p.id === formData.opponent_id);
-  const selectedTee = tees.find(t => t.id === formData.tee_id);
+  const selectedPlayerTee = tees.find(t => t.id === formData.player_tee_id);
+  const selectedOpponentTee = tees.find(t => t.id === formData.opponent_tee_id);
+
+  // Debug logging
+  console.log('Form data opponent_id:', formData.opponent_id);
+  console.log('Players loaded:', players.length);
+  console.log('Selected opponent:', selectedOpponent);
+  console.log('All players:', players.map((p: Player) => ({ id: p.id, name: p.name })));
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
@@ -334,14 +391,14 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
             />
           </Grid>
           
-          {/* Tee Selection */}
-          <Grid item xs={12} sm={4}>
+          {/* Player Tee Selection */}
+          <Grid item xs={12} sm={6}>
             <FormControl fullWidth required disabled={loading}>
-              <InputLabel>Tee</InputLabel>
+              <InputLabel>Player Tee</InputLabel>
               <Select
-                value={formData.tee_id}
-                label="Tee"
-                onChange={(e) => setFormData(prev => ({ ...prev, tee_id: e.target.value }))}
+                value={formData.player_tee_id}
+                label="Player Tee"
+                onChange={(e) => setFormData(prev => ({ ...prev, player_tee_id: e.target.value }))}
               >
                 {tees.map(tee => (
                   <MenuItem key={tee.id} value={tee.id}>
@@ -352,8 +409,29 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
             </FormControl>
           </Grid>
           
+          {/* Opponent Tee Selection */}
+          <Grid item xs={12} sm={6}>
+            <FormControl fullWidth disabled={loading || !formData.opponent_id}>
+              <InputLabel>Opponent Tee</InputLabel>
+              <Select
+                value={formData.opponent_tee_id}
+                label="Opponent Tee"
+                onChange={(e) => setFormData(prev => ({ ...prev, opponent_tee_id: e.target.value }))}
+              >
+                <MenuItem value="">
+                  <em>Same as Player</em>
+                </MenuItem>
+                {tees.map(tee => (
+                  <MenuItem key={tee.id} value={tee.id}>
+                    {tee.name} ({tee.rating}/{tee.slope})
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Grid>
+          
           {/* Nine Played */}
-          <Grid item xs={12} sm={4}>
+          <Grid item xs={12} sm={6}>
             <FormControl fullWidth required disabled={loading}>
               <InputLabel>Nine Played</InputLabel>
               <Select
@@ -395,13 +473,33 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
           </Grid>
           
           {/* Tee Info */}
-          {selectedTee && (
+          {(selectedPlayerTee || selectedOpponentTee) && (
             <Grid item xs={12}>
               <Alert severity="info">
-                <strong>{selectedTee.name} Tee ({formData.nine_played === 'front' ? 'Front' : 'Back'} Nine):</strong> Rating{' '}
-                {formData.nine_played === 'front' ? selectedTee.front_nine_rating : selectedTee.back_nine_rating}, Slope{' '}
-                {formData.nine_played === 'front' ? selectedTee.front_nine_slope : selectedTee.back_nine_slope}, Par{' '}
-                {formData.nine_played === 'front' ? selectedTee.par_front : selectedTee.par_back}
+                <Typography variant="body2" component="div">
+                  <strong>Tee Information ({formData.nine_played === 'front' ? 'Front' : 'Back'} Nine):</strong>
+                </Typography>
+                {selectedPlayerTee && (
+                  <Typography variant="body2" component="div" sx={{ mt: 1 }}>
+                    <strong>Player - {selectedPlayerTee.name}:</strong> Rating{' '}
+                    {formData.nine_played === 'front' ? selectedPlayerTee.front_nine_rating : selectedPlayerTee.back_nine_rating}, Slope{' '}
+                    {formData.nine_played === 'front' ? selectedPlayerTee.front_nine_slope : selectedPlayerTee.back_nine_slope}, Par{' '}
+                    {formData.nine_played === 'front' ? selectedPlayerTee.par_front : selectedPlayerTee.par_back}
+                  </Typography>
+                )}
+                {selectedOpponentTee && selectedOpponentTee.id !== selectedPlayerTee?.id && (
+                  <Typography variant="body2" component="div" sx={{ mt: 1 }}>
+                    <strong>Opponent - {selectedOpponentTee.name}:</strong> Rating{' '}
+                    {formData.nine_played === 'front' ? selectedOpponentTee.front_nine_rating : selectedOpponentTee.back_nine_rating}, Slope{' '}
+                    {formData.nine_played === 'front' ? selectedOpponentTee.front_nine_slope : selectedOpponentTee.back_nine_slope}, Par{' '}
+                    {formData.nine_played === 'front' ? selectedOpponentTee.par_front : selectedOpponentTee.par_back}
+                  </Typography>
+                )}
+                {!selectedOpponentTee && selectedPlayerTee && formData.opponent_id && (
+                  <Typography variant="body2" component="div" sx={{ mt: 1 }}>
+                    <em>Opponent will use same tee as player</em>
+                  </Typography>
+                )}
               </Alert>
             </Grid>
           )}
@@ -414,7 +512,7 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
         <Button 
           onClick={handleSave} 
           variant="contained" 
-          disabled={loading || !formData.player_id || !formData.tee_id}
+          disabled={loading || !formData.player_id || !formData.player_tee_id}
         >
           {loading ? 'Saving...' : 'Save'}
         </Button>
