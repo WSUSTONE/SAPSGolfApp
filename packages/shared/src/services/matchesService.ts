@@ -151,30 +151,25 @@ export class MatchesService {
     try {
       console.log(`Fetching player matches for player ID: ${playerId}`);
       
-      // First, try to use the optimized view for player matches
-      const { data: viewData, error: viewError } = await this.supabase
-        .from('player_matches_extended')
-        .select('*')
-        .eq('player_id', playerId);
-
-      if (viewError) {
-        console.warn('Error fetching from player_matches_extended view:', viewError);
-        console.log('Falling back to RPC method...');
-        
-        // Fallback to using the RPC method
-        const { data: rpcData, error: rpcError } = await this.supabase.rpc('get_player_matches_by_status', {
-          p_player_id: playerId
-        });
-        
-        if (rpcError) {
-          console.error('Error fetching player matches using RPC:', rpcError);
-          throw rpcError;
-        }
-        
-        return (rpcData as PlayerMatchExtended[]) || [];
+      // Use the updated RLS function that supports separate tee IDs
+      const { data: rpcData, error: rpcError } = await this.supabase.rpc('get_player_matches_by_id', {
+        p_player_id: playerId
+      });
+      
+      if (rpcError) {
+        console.error('Error fetching player matches using RLS function:', rpcError);
+        throw rpcError;
       }
       
-      return (viewData as PlayerMatchExtended[]) || [];
+      // Transform the RLS function data to match PlayerMatchExtended interface
+      const transformedData = (rpcData || []).map((match: any) => ({
+        ...match,
+        // Ensure backward compatibility with existing interface
+        tee_id: match.player_tee_id || match.tee_id, // Use player_tee_id as primary, fallback to tee_id
+        // Add any additional transformations needed for PlayerMatchExtended interface
+      }));
+      
+      return transformedData as PlayerMatchExtended[];
     } catch (error) {
       console.error('Error in getPlayerMatchesByPlayerId:', error);
       throw error;
@@ -305,31 +300,53 @@ export class MatchesService {
     try {
       console.log(`Fetching next match for player ID: ${playerId}`);
       
-      // Get the extended match data which includes player_handicap and opponent_handicap
-      const { data: extendedData, error } = await this.supabase
-        .from('player_matches_extended')
-        .select('*')
-        .eq('player_id', playerId)
-        .in('status', ['in_progress', 'scheduled', 'upcoming'])
-        .order('status', { ascending: true })
-        .order('date', { ascending: true })
-        .order('tee_time', { ascending: true })
-        .limit(1)
-        .maybeSingle();
+      // Use RLS function to get player matches with separate tee support
+      const { data: rpcData, error } = await this.supabase.rpc('get_player_matches_by_id', {
+        p_player_id: playerId
+      });
 
       if (error) {
-        console.error('Error fetching extended match data:', error);
+        console.error('Error fetching player matches via RLS:', error);
         throw error;
       }
 
-      if (!extendedData) {
+      if (!rpcData || rpcData.length === 0) {
         return null;
       }
 
+      // Filter for active matches and sort by priority
+      const activeMatches = rpcData.filter((match: any) => 
+        ['in_progress', 'scheduled', 'upcoming'].includes(match.status)
+      );
+
+      if (activeMatches.length === 0) {
+        return null;
+      }
+
+      // Sort by status priority (in_progress first, then scheduled/upcoming)
+      // Then by date and tee_time
+      activeMatches.sort((a: any, b: any) => {
+        const statusPriority = { 'in_progress': 1, 'scheduled': 2, 'upcoming': 2 };
+        const aPriority = statusPriority[a.status as keyof typeof statusPriority] || 3;
+        const bPriority = statusPriority[b.status as keyof typeof statusPriority] || 3;
+        
+        if (aPriority !== bPriority) return aPriority - bPriority;
+        
+        // If same status, sort by date then tee_time
+        const dateCompare = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+        if (dateCompare !== 0) return dateCompare;
+        
+        return (a.tee_time || '').localeCompare(b.tee_time || '');
+      });
+
+      const nextMatch = activeMatches[0];
+
       // Transform the data to match PlayerNextMatch interface
       const result: PlayerNextMatch = {
-        ...extendedData,
-        player_match_id: extendedData.id,
+        ...nextMatch,
+        player_match_id: nextMatch.id,
+        // Ensure backward compatibility with tee_id
+        tee_id: nextMatch.player_tee_id || nextMatch.tee_id,
       };
 
       return result;
@@ -964,18 +981,20 @@ export class MatchesService {
    */
   public async getPlayerMatchesForMatch(matchId: string): Promise<{ success: boolean; data?: any[]; error?: string }> {
     try {
-      const { data, error } = await this.supabase
-        .from('player_matches_extended')
-        .select('*')
-        .eq('match_id', matchId)
-        .order('position', { ascending: true });
+      // Use RLS function instead of view
+      const { data, error } = await this.supabase.rpc('get_player_matches_for_match', {
+        p_match_id: matchId
+      });
 
       if (error) {
-        console.error('Error loading player matches for match:', error);
+        console.error('Error loading player matches for match via RLS:', error);
         return { success: false, error: error.message };
       }
 
-      return { success: true, data: data || [] };
+      // Sort by position for consistent ordering
+      const sortedData = (data || []).sort((a: any, b: any) => (a.position || 0) - (b.position || 0));
+
+      return { success: true, data: sortedData };
     } catch (error) {
       console.error('Error in getPlayerMatchesForMatch:', error);
       return { success: false, error: 'Failed to load player matches' };
