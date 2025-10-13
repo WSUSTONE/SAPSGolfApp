@@ -107,33 +107,39 @@ export const dashboardService = {
 
       return { player, error: null };
     } catch (error) {
-      console.error('Dashboard service error:', error);
+      console.error('Error in getPlayerFromAuth:', error);
       return { player: null, error };
     }
-  },
+  }
 };
 
-// Mobile-only matches service using proper RPC calls
+// Mobile-only matches service using RLS functions
 export const matchesService = {
-  async getPlayerMatchesByPlayerId(playerId) {
+  async getPlayerMatches(playerId) {
     try {
-      // Use the proper RPC function to get all player matches
-      // Get all statuses to retrieve complete match history
-      const { data, error } = await supabase
-        .rpc('get_player_matches_by_status', {
-          p_player_id: playerId,
-          p_statuses: ['scheduled', 'in_progress', 'completed', 'upcoming']
-        });
+      console.log('Fetching player matches using RLS function...');
       
+      // Use RLS function to get player matches with separate tee IDs
+      const { data: matches, error } = await supabase
+        .rpc('get_player_matches_by_id', { p_player_id: playerId });
+
       if (error) {
-        console.error('Error loading player matches via RPC:', error);
+        console.error('Error fetching player matches via RLS:', error);
         return [];
       }
 
-      // Sort by date descending (most recent first)
-      const sortedMatches = (data || []).sort((a, b) => {
-        const dateA = new Date(a.date || a.match_date);
-        const dateB = new Date(b.date || b.match_date);
+      if (!matches || matches.length === 0) {
+        console.log('No matches found for player:', playerId);
+        return [];
+      }
+
+      console.log(`Found ${matches.length} matches for player`);
+      
+      // The RLS function already returns data with player_tee_id and opponent_tee_id
+      // Sort by most recent first
+      const sortedMatches = matches.sort((a, b) => {
+        const dateA = new Date(a.created_at || a.updated_at);
+        const dateB = new Date(b.created_at || b.updated_at);
         return dateB - dateA;
       });
 
@@ -143,123 +149,173 @@ export const matchesService = {
       return [];
     }
   },
+
+  // Alias for compatibility with AuthContext
+  async getPlayerMatchesByPlayerId(playerId) {
+    return await this.getPlayerMatches(playerId);
+  },
+
+  async getMatchDetails(matchId) {
+    try {
+      console.log('Fetching match details using RLS function...');
+      
+      // Use RLS function to get all player matches for a specific match
+      const { data: playerMatches, error } = await supabase
+        .rpc('get_player_matches_for_match', { p_match_id: matchId });
+
+      if (error) {
+        console.error('Error fetching match details via RLS:', error);
+        return { matchDetails: null, error };
+      }
+
+      if (!playerMatches || playerMatches.length === 0) {
+        console.log('No player matches found for match:', matchId);
+        return { matchDetails: null, error: null };
+      }
+
+      console.log(`Found ${playerMatches.length} player matches for match`);
+      
+      // The RLS function returns data with separate tee IDs already
+      return {
+        matchDetails: {
+          match_id: matchId,
+          player_matches: playerMatches,
+          // Additional match info is included in the RLS function response
+          course_name: playerMatches[0]?.course_name,
+          date: playerMatches[0]?.date,
+          status: playerMatches[0]?.status
+        },
+        error: null
+      };
+    } catch (error) {
+      console.error('Match details RPC service error:', error);
+      return { matchDetails: null, error };
+    }
+  },
 };
 
-// Mobile-only leaderboard service using direct RPC calls
+// Mobile-only leaderboard service using RLS functions
 export const leaderboardService = {
   async getPlayerLeaderboard(seasonId = null) {
     try {
-      console.log('Fetching player leaderboard data from player_matches_extended (matching web app approach)...');
+      console.log('Fetching player leaderboard data using RLS functions...');
       
-      // Use the same approach as the web app: fetch from player_matches_extended
-      const { data: playerMatches, error } = await supabase
-        .from('player_matches_extended')
-        .select('*');
+      // Since get_all_player_matches_with_details doesn't exist, 
+      // we'll get all active players and then fetch their matches individually
+      return await this.getLeaderboardViaIndividualQueries();
 
-      if (error) {
-        console.error('Error fetching player matches for leaderboard:', error);
+    } catch (error) {
+      console.error('Unexpected error in getPlayerLeaderboard:', error);
+      return [];
+    }
+  },
+
+  // Method using individual player queries with available RLS functions
+  async getLeaderboardViaIndividualQueries() {
+    try {
+      // First get all active players
+      const { data: players, error: playersError } = await supabase
+        .from('players')
+        .select('id, name, index')
+        .eq('is_active', true);
+
+      if (playersError) {
+        console.error('Error fetching players:', playersError);
         return [];
       }
+
+      console.log(`Found ${players?.length || 0} active players`);
       
-      if (!playerMatches || playerMatches.length === 0) {
-        console.log('No player match data found for leaderboard');
-        return [];
-      }
-
-      console.log(`Found ${playerMatches.length} player match records for leaderboard`);
-
-      // Group data by player and calculate statistics (same as web app)
-      const playerStats = new Map();
-
-      // Process each player match record
-      playerMatches.forEach((match) => {
-        if (match.player_id) {
-          const playerId = match.player_id;
-          const playerName = match.player_name || match.name || 'Unknown Player';
+      // Get matches for each player using RLS function
+      const allPlayerMatches = [];
+      for (const player of players || []) {
+        const { data: matches, error: matchError } = await supabase
+          .rpc('get_player_matches_by_id', { p_player_id: player.id });
           
-          if (!playerStats.has(playerId)) {
-            const totalPlayers = playerMatches.length;
-            const teamCount = match.team_count || 1;
-            const positionBucket = Math.min(
-              Math.ceil(playerId / (totalPlayers / teamCount)),
-              teamCount
-            );
-            playerStats.set(playerId, {
-              player_id: playerId,
-              player_name: playerName,
-              team_id: match.team_id || null,
-              team_name: match.team_name || null,
-              player_handicap: match.player_handicap || 0,
-              team_position: match.position || 0,
-              position_bucket: positionBucket,
-              matches_played: 0,
-              matches_completed: 0,
-              total_points: 0,
-              gross_scores: [],
-              net_scores: []
-            });
+        if (!matchError && matches) {
+          // Add player info to each match
+          matches.forEach(match => {
+            match.player_name = player.name;
+            match.player_handicap_index = player.index;
+          });
+          allPlayerMatches.push(...matches);
+        }
+      }
+
+      console.log(`Collected ${allPlayerMatches.length} total player matches`);
+      return this.processPlayerMatchesData(allPlayerMatches);
+      
+    } catch (error) {
+      console.error('Error in fallback leaderboard method:', error);
+      return [];
+    }
+  },
+
+  // Process player matches data into leaderboard format
+  processPlayerMatchesData(playerMatches) {
+    const playerStats = new Map();
+
+    playerMatches.forEach((match) => {
+      if (match.player_id) {
+        const playerId = match.player_id;
+        const playerName = match.player_name || 'Unknown Player';
+        
+        if (!playerStats.has(playerId)) {
+          playerStats.set(playerId, {
+            player_id: playerId,
+            player_name: playerName,
+            player_handicap: match.player_handicap_index || match.player_handicap || 0,
+            matches_played: 0,
+            total_points: 0,
+            average_points: 0,
+            average_gross_score: 0,
+            average_net_score: 0,
+            rank: 0,
+            gross_scores: [],
+            net_scores: []
+          });
+        }
+
+        const stats = playerStats.get(playerId);
+        stats.matches_played += 1;
+        
+        // Only count completed matches for statistics
+        if (match.status === 'completed') {
+          stats.total_points += match.points || 0;
+          
+          if (match.gross_score && match.gross_score > 0) {
+            stats.gross_scores.push(match.gross_score);
           }
           
-          const stats = playerStats.get(playerId);
-          stats.matches_played++;
-          
-          // Only include completed matches in statistics
-          const matchStatus = match.status || 'in_progress';
-          if (matchStatus === 'completed') {
-            stats.matches_completed++;
-            stats.total_points += match.points || 0;
-            
-            if (match.gross_score && match.gross_score > 0) {
-              stats.gross_scores.push(match.gross_score);
-            }
-            
-            if (match.net_score && match.net_score > 0) {
-              stats.net_scores.push(match.net_score);
-            }
+          if (match.net_score && match.net_score > 0) {
+            stats.net_scores.push(match.net_score);
           }
         }
-      });
+      }
+    });
 
-      // Convert to array and calculate final statistics
-      const leaderboardData = Array.from(playerStats.values())
-        .map((stats) => ({
-          ...stats,
-          average_gross_score: stats.gross_scores.length > 0 
-            ? (stats.gross_scores.reduce((a, b) => a + b, 0) / stats.gross_scores.length).toFixed(1)
-            : null,
-          average_net_score: stats.net_scores.length > 0
-            ? (stats.net_scores.reduce((a, b) => a + b, 0) / stats.net_scores.length).toFixed(1) 
-            : null,
-          average_score: stats.gross_scores.length > 0 
-            ? (stats.gross_scores.reduce((a, b) => a + b, 0) / stats.gross_scores.length).toFixed(1)
-            : null
-        }))
-        .sort((a, b) => b.total_points - a.total_points) // Sort by points descending
-        .map((player, index) => ({
-          ...player,
-          rank: index + 1 // Add rank based on sorted position
-        }));
+    // Convert to array and calculate averages
+    const result = Array.from(playerStats.values()).map(stats => ({
+      ...stats,
+      average_points: stats.matches_played > 0 ? stats.total_points / stats.matches_played : 0,
+      average_gross_score: stats.gross_scores.length > 0 
+        ? stats.gross_scores.reduce((a, b) => a + b, 0) / stats.gross_scores.length 
+        : 0,
+      average_net_score: stats.net_scores.length > 0
+        ? stats.net_scores.reduce((a, b) => a + b, 0) / stats.net_scores.length
+        : 0
+    }));
 
-      console.log('Calculated leaderboard data (first 3 players):', leaderboardData.slice(0, 3));
-      
-      return leaderboardData;
-    } catch (error) {
-      console.error('Leaderboard calculation service error:', error);
-      return [];
-    }
+    // Sort by total points and assign ranks
+    result.sort((a, b) => b.total_points - a.total_points);
+    result.forEach((player, index) => {
+      player.rank = index + 1;
+    });
+
+    return result;
   },
 
-  async getLeaderboard() {
-    try {
-      // Return full leaderboard array with ranks so AuthContext can use .find()
-      const leaderboard = await this.getPlayerLeaderboard();
-      return leaderboard;
-    } catch (error) {
-      console.error('Player leaderboard service error:', error);
-      return [];
-    }
-  },
-
+  // Get current active season
   async getCurrentSeason() {
     try {
       const { data, error } = await supabase
@@ -280,6 +336,11 @@ export const leaderboardService = {
       return null;
     }
   },
+
+  // Alias for getPlayerLeaderboard for compatibility
+  async getLeaderboard() {
+    return await this.getPlayerLeaderboard();
+  }
 };
 
 // Mobile-only historical data service using direct queries

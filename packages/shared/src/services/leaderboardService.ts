@@ -61,7 +61,7 @@ export class LeaderboardService {
       return (data || []).map(season => ({
         ...season,
         is_active: season.is_active ?? false // Provide default value
-      }));
+      })) as Season[];
     } catch (error) {
       console.error('Error fetching seasons:', error);
       return [];
@@ -119,7 +119,7 @@ export class LeaderboardService {
       // Fetch all player match data from player_matches_extended
       // Use * to get all columns and handle any type mismatches
       const { data: playerMatches, error } = await this.supabase
-        .from('player_matches_extended')
+        .from('player_matches_extended' as any)
         .select('*');
 
       if (error) {

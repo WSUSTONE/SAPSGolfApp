@@ -568,7 +568,59 @@ SELECT * FROM update_player_score(
 ### `populate_player_matches_for_week(p_week_number integer)`
 
 **Returns:** Success/failure status  
-**Description:** Populates player_matches table for all matches in a specific week, handling team rotations and tee assignments.
+**Description:** Populates player_matches table for all matches in a specific week, handling team rotations and individual tee assignments based on player preferences.
+
+**Updated Behavior:** Now uses `get_player_tee_for_match()` to assign individual tees based on:
+- Player age eligibility (60+ for White, 70+ for Yellow)
+- Player preference settings
+- Fallback to position-based assignment (1-3: Blue, 4-6: White)
+
+## Player Tee Preference Functions
+
+### `get_player_tee_eligibility_info(p_player_id uuid, p_season_id uuid)`
+
+**Returns:** TABLE with eligibility information  
+**Description:** Returns comprehensive tee eligibility info for a player including current age, years until eligibility, and current preferences.
+
+**Returns:**
+- `current_age` - Player's age as of season start
+- `years_until_white_tee` - Years until age 60 (White tee eligibility)
+- `years_until_yellow_tee` - Years until age 70 (Yellow tee eligibility)
+- `eligible_for_white` - Boolean eligibility for White tees
+- `eligible_for_yellow` - Boolean eligibility for Yellow tees
+- `current_preference` - Current tee preference ('Blue', 'White', 'Yellow')
+- `uses_age_adjusted` - Whether using age-based vs position-based tees
+- `preference_locked` - Whether preferences are locked for the season
+
+### `update_player_tee_preference(p_player_id uuid, p_season_id uuid, p_preferred_tee_name text, p_use_age_adjusted_tee boolean, p_admin_override boolean)`
+
+**Returns:** Boolean success  
+**Description:** Updates a player's tee preference with validation and permission checks.
+
+**Validation:**
+- Validates tee name is 'Blue', 'White', or 'Yellow'
+- Checks age eligibility for requested tee
+- Enforces lock status (admin override required if locked)
+- Prevents invalid age/tee combinations
+
+### `get_player_tee_for_match(p_player_id uuid, p_season_id uuid, p_course_id uuid, p_position integer)`
+
+**Returns:** UUID (tee_id)  
+**Description:** Determines the actual tee ID a player should use for a specific match.
+
+**Logic:**
+1. Check player's season tee preference
+2. If using age-adjusted tees, return preferred tee
+3. Otherwise, use position-based default (1-3: Blue, 4-6: White)
+4. Map tee name to actual course tee ID
+5. Fallback to course default if mapping fails
+
+### `lock_tee_preferences_for_season(p_season_id uuid)`
+
+**Returns:** Integer (count of locked preferences)  
+**Description:** Locks all tee preferences for a season, preventing player changes (admin-only changes allowed).
+
+**Usage:** Called when a season starts to prevent mid-season tee changes.
 
 ### `finalize_season_recap(p_season_id uuid, p_overwrite boolean default true)`
 

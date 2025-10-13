@@ -10,6 +10,7 @@ import {
   Switch,
   Tooltip,
   Chip,
+  Alert,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -18,6 +19,7 @@ import {
   CheckCircle as CheckCircleIcon,
   Cancel as CancelIcon,
   Timeline as TimelineIcon,
+  GolfCourse as GolfCourseIcon,
 } from '@mui/icons-material';
 import ResponsiveTable, { TableColumn } from '../../common/ResponsiveTable';
 import TableActions, { createEditAction, createDeleteAction } from '../../common/TableActions';
@@ -27,9 +29,32 @@ import { Player } from '@saps-golf/shared';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import PlayerRoundsManagement from './PlayerRoundsManagement';
+import { PlayerTeePreferences } from '../../../player/PlayerTeePreferences';
+
+// Helper function to calculate age from date of birth
+const calculateAge = (dateOfBirth: string | null): number | null => {
+  if (!dateOfBirth) return null;
+  const today = new Date();
+  const birthDate = new Date(dateOfBirth);
+  const age = today.getFullYear() - birthDate.getFullYear();
+  const monthDiff = today.getMonth() - birthDate.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+    return age - 1;
+  }
+  return age;
+};
+
+// Helper function to get tee eligibility text
+const getTeeEligibilityText = (age: number | null): string => {
+  if (age === null) return '';
+  if (age >= 70) return '(Eligible: Yellow tees)';
+  if (age >= 60) return '(Eligible: White tees)';
+  const yearsToWhite = 60 - age;
+  return `(${yearsToWhite} years to White tees)`;
+};
 
 const PlayerManagement: React.FC = () => {
-  const { adminService, players, fetchData, showNotification, showConfirmDialog, handleDeleteItem } = useAdmin();
+  const { adminService, players, seasons, fetchData, showNotification, showConfirmDialog, handleDeleteItem } = useAdmin();
   const supabase = useSupabase();
   
   const [openDialog, setOpenDialog] = useState(false);
@@ -41,6 +66,14 @@ const PlayerManagement: React.FC = () => {
   // Rounds management state
   const [roundsDialogOpen, setRoundsDialogOpen] = useState(false);
   const [selectedPlayerForRounds, setSelectedPlayerForRounds] = useState<Player | null>(null);
+  
+  // Tee preferences management state
+  const [teePrefsDialogOpen, setTeePrefsDialogOpen] = useState(false);
+  const [selectedPlayerForTeePrefs, setSelectedPlayerForTeePrefs] = useState<Player | null>(null);
+
+  // Get active season for tee preferences
+  const activeSeason = seasons.find(season => season.is_active);
+  const activeSeasonId = activeSeason?.id;
 
   // Define table columns
   const playerColumns: TableColumn<Player>[] = [
@@ -62,6 +95,27 @@ const PlayerManagement: React.FC = () => {
       priority: 'medium',
       minWidth: 100,
       format: (value) => value || '-',
+    },
+    {
+      id: 'age',
+      label: 'Age / Tee Eligibility',
+      priority: 'low',
+      minWidth: 180,
+      format: (_, player) => {
+        const age = calculateAge(player.date_of_birth);
+        if (age === null) return '-';
+        const eligibilityText = getTeeEligibilityText(age);
+        return (
+          <Box>
+            <Typography variant="body2" component="div">
+              {age} years old
+            </Typography>
+            <Typography variant="caption" color="text.secondary" component="div">
+              {eligibilityText}
+            </Typography>
+          </Box>
+        );
+      },
     },
     {
       id: 'is_active',
@@ -143,15 +197,78 @@ const PlayerManagement: React.FC = () => {
       let result;
       
       if (editMode && currentPlayer.id) {
-        // Update existing player
-        result = await adminService.updatePlayer(
-          currentPlayer.id,
-          {
-            name: currentPlayer.name,
-            email: currentPlayer.email,
-            index: currentPlayer.index || 0
+        // Prepare update data
+        const updateData = {
+          name: currentPlayer.name,
+          email: currentPlayer.email,
+          phone: currentPlayer.phone || null,
+          index: currentPlayer.index || 0,
+          date_of_birth: currentPlayer.date_of_birth || null,
+          updated_at: new Date().toISOString()
+        };
+        
+        console.log('Updating player with data:', updateData);
+        console.log('Player ID:', currentPlayer.id);
+        
+        // First, let's verify the player exists using RPC
+        if (supabase) {
+          const { data: existingPlayer, error: fetchError } = await supabase
+            .rpc('get_player_by_id', { p_player_id: currentPlayer.id });
+          
+          console.log('Existing player (RPC):', existingPlayer);
+          console.log('Fetch error (RPC):', fetchError);
+        }
+        
+        // Try using RPC function for admin update (bypasses RLS)
+        if (supabase) {
+          console.log('Attempting RPC admin update...');
+          const { data: rpcResult, error: rpcError } = await supabase
+            .rpc('admin_update_player', {
+              p_player_id: currentPlayer.id,
+              p_name: updateData.name,
+              p_email: updateData.email,
+              p_phone: updateData.phone,
+              p_index: updateData.index,
+              p_date_of_birth: updateData.date_of_birth
+            });
+
+          console.log('RPC update result:', rpcResult);
+          console.log('RPC update error:', rpcError);
+
+          if (rpcError) {
+            // If RPC doesn't exist, fall back to direct update
+            if (rpcError.code === '42883') { // function does not exist
+              console.log('RPC function not found, using direct update...');
+              const { data: directResult, error: directError } = await supabase
+                .from('players')
+                .update(updateData)
+                .eq('id', currentPlayer.id)
+                .select();
+
+              console.log('Direct update result:', directResult);
+              console.log('Direct update error:', directError);
+              console.log('Number of rows affected:', directResult?.length || 0);
+
+              if (directError) {
+                result = { success: false, error: directError };
+              } else if (!directResult || directResult.length === 0) {
+                result = { 
+                  success: false, 
+                  error: new Error(`No player found with ID ${currentPlayer.id} or update blocked by RLS policy`) 
+                };
+              } else {
+                result = { success: true, data: directResult[0] };
+              }
+            } else {
+              result = { success: false, error: rpcError };
+            }
+          } else {
+            result = { success: true, data: rpcResult };
           }
-        );
+        } else {
+          // Fallback to admin service
+          result = await adminService.updatePlayer(currentPlayer.id, updateData);
+        }
       } else {
         // Create new player
         result = await adminService.createPlayer({
@@ -199,6 +316,16 @@ const PlayerManagement: React.FC = () => {
   const handleCloseRoundsDialog = () => {
     setRoundsDialogOpen(false);
     setSelectedPlayerForRounds(null);
+  };
+
+  const handleOpenTeePrefsDialog = (player: Player) => {
+    setSelectedPlayerForTeePrefs(player);
+    setTeePrefsDialogOpen(true);
+  };
+
+  const handleCloseTeePrefsDialog = () => {
+    setTeePrefsDialogOpen(false);
+    setSelectedPlayerForTeePrefs(null);
   };
 
   // Toggle player active status using RPC
@@ -333,6 +460,12 @@ const PlayerManagement: React.FC = () => {
             actions={[
               createEditAction(() => handleOpenDialog(player)),
               {
+                icon: <GolfCourseIcon />,
+                label: 'Tee Preferences',
+                onClick: () => handleOpenTeePrefsDialog(player),
+                color: 'secondary',
+              },
+              {
                 icon: <TimelineIcon />,
                 label: 'Manage Rounds',
                 onClick: () => handleOpenRoundsDialog(player),
@@ -395,6 +528,58 @@ const PlayerManagement: React.FC = () => {
               placeholder="e.g., 12.5"
             />
           </Grid>
+          <Grid item xs={12} sm={6}>
+            <Box>
+              <TextField
+                fullWidth
+                label="Date of Birth"
+                type="date"
+                value={currentPlayer.date_of_birth || ''}
+                onChange={(e) => setCurrentPlayer({ 
+                  ...currentPlayer, 
+                  date_of_birth: e.target.value 
+                })}
+                InputLabelProps={{ shrink: true }}
+                variant="outlined"
+              />
+              {currentPlayer.date_of_birth && (
+                <Box sx={{ mt: 1 }}>
+                  <Typography variant="caption" color="text.secondary">
+                    Age: {calculateAge(currentPlayer.date_of_birth)} years old
+                  </Typography>
+                  <br />
+                  <Typography variant="caption" color="primary">
+                    {getTeeEligibilityText(calculateAge(currentPlayer.date_of_birth))}
+                  </Typography>
+                </Box>
+              )}
+            </Box>
+          </Grid>
+          
+          {/* Tee Preferences Section - Only show for existing players */}
+          {editMode && currentPlayer.id && (
+            <Grid item xs={12}>
+              <Box sx={{ mt: 2, mb: 1 }}>
+                <Typography variant="h6" gutterBottom>
+                  Tee Preferences
+                </Typography>
+                {activeSeasonId ? (
+                  <PlayerTeePreferences
+                    playerId={currentPlayer.id}
+                    seasonId={activeSeasonId}
+                    isAdminView={true}
+                    onPreferenceUpdated={() => {
+                      showNotification('Tee preference updated successfully', 'success');
+                    }}
+                  />
+                ) : (
+                  <Alert severity="warning">
+                    No active season found. Tee preferences require an active season to be set.
+                  </Alert>
+                )}
+              </Box>
+            </Grid>
+          )}
         </ResponsiveFormGrid>
       </ResponsiveDialog>
 
@@ -405,6 +590,32 @@ const PlayerManagement: React.FC = () => {
           open={roundsDialogOpen}
           onClose={handleCloseRoundsDialog}
         />
+      )}
+
+      {/* Player Tee Preferences Dialog */}
+      {selectedPlayerForTeePrefs && (
+        <ResponsiveDialog
+          open={teePrefsDialogOpen}
+          onClose={handleCloseTeePrefsDialog}
+          title={`Tee Preferences - ${selectedPlayerForTeePrefs.name}`}
+          maxWidth="md"
+          fullWidth
+        >
+          {activeSeasonId ? (
+            <PlayerTeePreferences
+              playerId={selectedPlayerForTeePrefs.id}
+              seasonId={activeSeasonId}
+              isAdminView={true}
+              onPreferenceUpdated={() => {
+                showNotification('Tee preference updated successfully', 'success');
+              }}
+            />
+          ) : (
+            <Alert severity="warning">
+              No active season found. Tee preferences require an active season to be set.
+            </Alert>
+          )}
+        </ResponsiveDialog>
       )}
     </Box>
   );

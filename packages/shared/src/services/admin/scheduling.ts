@@ -132,8 +132,8 @@ export class SchedulingService {
         // Process the returned tee data to find a suitable blue tee or alternative
         let teeData = null;
         if (tees && Array.isArray(tees) && tees.length > 0) {
-            // First try to find a blue tee
-            const blueTee = tees.find(tee => tee.color?.toLowerCase() === 'blue');
+            // First try to find a tee by name instead of color
+            const blueTee = tees.find(tee => tee.name?.toLowerCase().includes('blue'));
             
             // If no blue tee, use the first available tee
             const selectedTee = blueTee || tees[0];
@@ -182,11 +182,15 @@ export class SchedulingService {
         const frontTeeTimes = ["3:00 PM", "3:10 PM", "3:20 PM"];
         const backTeeTimes = ["3:00 PM", "3:10 PM", "3:20 PM"];
 
-        // Define a type that matches the columns in the 'player_matches' table for insertion.
         // Make sure we include all the fields we need for player matches including handicaps
-        type PlayerMatchInsert = Database['public']['Tables']['player_matches']['Insert'] & {
-            player_hcp?: number;
-            opponent_hcp?: number;
+        type PlayerMatchInsert = {
+            match_id: string;
+            player_id: string;
+            opponent_id: string;
+            nine_played: string;
+            tee_id: string;
+            player_handicap: number;
+            opponent_handicap: number;
         };
 
         const playerMatchesData: PlayerMatchInsert[] = [];
@@ -273,17 +277,17 @@ export class SchedulingService {
     async createTeamMatchesFromSchedule(season: { id: string; start_date: string }, teams: Team[]): Promise<void> {
         // Use the get_courses_by_name RPC function to retrieve courses with proper RLS handling
         const { data: coursesData, error: coursesError } = await this.supabase
-            .rpc('get_courses_by_name', { 
+            .rpc('get_courses_by_name', {
                 course_names: ['Greenback Course', 'Great Blue Course']
-            });
+            } as any);
 
         if (coursesError || !coursesData || coursesData.length < 2) {
             throw new Error('Could not find both Green and Blue courses. Error: ' + (coursesError?.message || 'No courses returned'));
         }
 
         const schedule = await this.generateRoundRobinSchedule(teams);
-        const greenCourse = coursesData.find(c => c.name.includes('Green'));
-        const blueCourse = coursesData.find(c => c.name.includes('Blue'));
+        const greenCourse = coursesData.find((c: any) => c.name.includes('Green'));
+        const blueCourse = coursesData.find((c: any) => c.name.includes('Blue'));
 
         if (!greenCourse || !blueCourse) {
             throw new Error('Could not identify both Green and Blue courses.');
