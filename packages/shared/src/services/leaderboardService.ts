@@ -114,25 +114,48 @@ export class LeaderboardService {
    */
   async getPlayerLeaderboard(seasonId?: string): Promise<PlayerLeaderboardEntry[]> {
     try {
-      console.log('Fetching player leaderboard data from player_matches_extended (will migrate to player_statistics)...');
+      console.log('Fetching player leaderboard data using RLS functions...');
       
-      // Fetch all player match data from player_matches_extended
-      // Use * to get all columns and handle any type mismatches
-      const { data: playerMatches, error } = await this.supabase
-        .from('player_matches_extended' as any)
-        .select('*');
+      // Get all active players first
+      const { data: players, error: playersError } = await this.supabase
+        .from('players')
+        .select('id, name, index')
+        .eq('is_active', true);
 
-      if (error) {
-        console.error('Error fetching player matches:', error);
-        throw error;
+      if (playersError) {
+        console.error('Error fetching players:', playersError);
+        throw playersError;
       }
-      
-      if (!playerMatches || playerMatches.length === 0) {
+
+      if (!players || players.length === 0) {
+        console.log('No active players found');
+        return [];
+      }
+
+      console.log(`Found ${players.length} active players`);
+
+      // Get matches for each player using RLS function
+      const allPlayerMatches = [];
+      for (const player of players) {
+        const { data: matches, error: matchError } = await this.supabase
+          .rpc('get_player_matches_by_id', { p_player_id: player.id });
+          
+        if (!matchError && matches) {
+          // Add player info to each match
+          matches.forEach((match: any) => {
+            match.player_name = player.name;
+            match.player_handicap_index = player.index;
+          });
+          allPlayerMatches.push(...matches);
+        }
+      }
+
+      if (allPlayerMatches.length === 0) {
         console.log('No player match data found');
         return [];
       }
 
-      console.log(`Found ${playerMatches.length} player match records`);
+      console.log(`Found ${allPlayerMatches.length} total player match records`);
 
       // Group data by player and calculate statistics
       const playerStats = new Map<string, {
@@ -151,7 +174,7 @@ export class LeaderboardService {
       }>();
 
       // Process each player match record - include both player and opponent
-      playerMatches.forEach((match: any) => {
+      allPlayerMatches.forEach((match: any) => {
         // Process the main player
         if (match.player_id) {
           const playerId = match.player_id;

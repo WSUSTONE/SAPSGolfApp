@@ -210,56 +210,11 @@ export default function TeamResultsScreen({ navigation, route }) {
 
       // Process the player matches data to extract both players from each row
       // Each row from the RLS function contains both player and opponent data
-      const processedPlayerMatches = [];
+      // Use data as-is, like web app does (no transformation needed)
+      const processedPlayerMatches = playerMatches || [];
       
-      if (playerMatches && playerMatches.length > 0) {
-        console.log('🔄 Processing player matches data...');
-        
-        playerMatches.forEach(pm => {
-          // Add the main player from this row
-          processedPlayerMatches.push({
-            id: pm.id,
-            player_id: pm.player_id,
-            player_name: pm.player_name,
-            player_handicap: pm.player_handicap,
-            position: pm.position,
-            team_id: pm.team_id,
-            team_name: pm.team_name,
-            points: pm.points || 0,
-            gross_score: pm.gross_score,
-            net_score: pm.net_score,
-            status: pm.status,
-            match_id: pm.match_id,
-            player_tee_id: pm.player_tee_id,
-            opponent_tee_id: pm.opponent_tee_id,
-            // Keep tee_id for backward compatibility (use player_tee_id)
-            tee_id: pm.player_tee_id
-          });
-          
-          // Add the opponent as a separate player if they exist
-          if (pm.opponent_id && pm.opponent_name) {
-            processedPlayerMatches.push({
-              id: `${pm.id}_opponent`,
-              player_id: pm.opponent_id,
-              player_name: pm.opponent_name,
-              player_handicap: pm.opponent_handicap,
-              position: pm.position, // Same position matchup
-              team_id: pm.opponent_team_id,
-              team_name: pm.opponent_team_name,
-              points: pm.opponent_points || 0,
-              gross_score: pm.opponent_gross_score,
-              net_score: pm.opponent_net_score,
-              status: pm.status,
-              match_id: pm.match_id,
-              player_tee_id: pm.opponent_tee_id,
-              opponent_tee_id: pm.player_tee_id,
-              // Keep tee_id for backward compatibility (use opponent_tee_id)
-              tee_id: pm.opponent_tee_id
-            });
-          }
-        });
-        
-        console.log('🔄 Processed player matches:', processedPlayerMatches.length);
+      if (processedPlayerMatches.length > 0) {
+        console.log('🔄 Using player matches data as-is (web approach):', processedPlayerMatches.length);
       } else {
         console.log('⚠️ No player matches data found');
         
@@ -405,23 +360,27 @@ export default function TeamResultsScreen({ navigation, route }) {
   const renderPlayerMatchups = () => {
     if (!matchDetails) return null;
 
-    // Group player matches by position
-    const playerPairs = [];
-    const homeMatches = matchDetails.player_matches ? matchDetails.player_matches.filter(pm => pm.team_id === matchDetails.home_team_id) : [];
-    const awayMatches = matchDetails.player_matches ? matchDetails.player_matches.filter(pm => pm.team_id === matchDetails.away_team_id) : [];
-
-    // Determine number of positions based on season type
-    // Individual seasons: 1 player per team, Team-based seasons: 6 players per team
-    const maxPositions = matchDetails.season_type === 'individual' ? 1 : 6;
+    // Use RLS data as-is - each record contains both player and opponent info
+    const playerMatches = matchDetails.player_matches || [];
     
-    // Create pairs by position
-    for (let position = 1; position <= maxPositions; position++) {
-      const homePlayer = homeMatches.find(pm => pm.position === position);
-      const awayPlayer = awayMatches.find(pm => pm.position === position);
-      
-      // Always add the position, even if no players are assigned yet
-      playerPairs.push({ homePlayer, awayPlayer, position });
-    }
+    // Remove duplicates by using the first occurrence of each unique player match ID
+    const uniquePlayerMatches = [];
+    const seenIds = new Set();
+    
+    playerMatches.forEach(pm => {
+      if (!seenIds.has(pm.id)) {
+        seenIds.add(pm.id);
+        uniquePlayerMatches.push(pm);
+      }
+    });
+    
+    console.log('🔄 Unique player matches after deduplication:', uniquePlayerMatches.length);
+    
+    // Each RLS record is a complete matchup (player vs opponent)
+    const playerPairs = uniquePlayerMatches.map(pm => ({
+      playerMatch: pm,
+      position: pm.position
+    }));
 
     const isCompleted = matchDetails.status === 'completed';
     const hasPlayerData = matchDetails.player_matches && matchDetails.player_matches.length > 0;
@@ -436,26 +395,24 @@ export default function TeamResultsScreen({ navigation, route }) {
             dense={true}
             style={{ marginVertical: Spacing.xs }}
             onPress={() => {
-              // Use the first available player from this position matchup
-              // Use the first available player from this position matchup
-              const selectedPlayer = pair.homePlayer || pair.awayPlayer;
-              const opponent = pair.homePlayer === selectedPlayer ? pair.awayPlayer : pair.homePlayer;
+              // Use RLS data directly - each record has complete player and opponent info
+              const pm = pair.playerMatch;
               
-              if (selectedPlayer?.id) {
-                console.log('🔍 Clicked on Position', pair.position, 'matchup - Player:', selectedPlayer.player_name);
-                console.log('🔍 Using player_match_id:', selectedPlayer.id);
-                console.log('🔍 Match ID:', selectedPlayer.match_id);
-                console.log('🔍 Opponent:', opponent?.player_name);
+              if (pm?.id) {
+                console.log('🔍 Clicked on Position', pair.position, 'matchup - Player:', pm.player_name);
+                console.log('🔍 Using player_match_id:', pm.id);
+                console.log('🔍 Match ID:', pm.match_id);
+                console.log('🔍 Opponent:', pm.opponent_name);
                 
-                // CRITICAL FIX: Include complete player and opponent data for ScoringScreen
+                // Use complete RLS data for ScoringScreen
                 const matchForScoring = {
                   // ScoringScreen expects match.id to be PLAYER_MATCH_ID
-                  id: selectedPlayer.id,
+                  id: pm.id,
                   // Preserve actual league match id separately if needed
-                  match_id: selectedPlayer.match_id,
-                  player_match_id: selectedPlayer.id,
-                  status: selectedPlayer.status,
-                  tee_id: selectedPlayer.tee_id || matchDetails?.tee_id,
+                  match_id: pm.match_id,
+                  player_match_id: pm.id,
+                  status: pm.status,
+                  tee_id: pm.player_tee_id, // Use player's tee ID
                   readOnly: isCompleted,
                   // Essential match details
                   course_id: matchDetails?.course_id,
@@ -464,13 +421,13 @@ export default function TeamResultsScreen({ navigation, route }) {
                   date: matchDetails?.date,
                   season_id: matchDetails?.season_id,
                   // PLAYER DATA - Required by ScoringScreen
-                  player_id: selectedPlayer.player_id,
-                  player_name: selectedPlayer.player_name,
-                  player_handicap: selectedPlayer.player_handicap,
+                  player_id: pm.player_id,
+                  player_name: pm.player_name,
+                  player_handicap: pm.player_handicap,
                   // OPPONENT DATA - Required by ScoringScreen
-                  opponent_id: opponent?.player_id,
-                  opponent_name: opponent?.player_name,
-                  opponent_handicap: opponent?.player_handicap
+                  opponent_id: pm.opponent_id,
+                  opponent_name: pm.opponent_name,
+                  opponent_handicap: pm.opponent_handicap
                 };
 
                 console.log('🔍 Navigating to ScoringScreen with complete match data:', matchForScoring);
@@ -494,35 +451,35 @@ export default function TeamResultsScreen({ navigation, route }) {
                   {pair.position}
                 </Text>
               </View>
-              {/* Home Player */}
+              {/* Player */}
               <View style={{ flex: 1, marginRight: Spacing.sm }}>
                 <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: Colors.primary }]} numberOfLines={1} ellipsizeMode="tail">
-                  {pair.homePlayer?.player_name || 'TBD'}
+                  {pair.playerMatch?.player_name || 'TBD'}
                 </Text>
-                {pair.homePlayer && (
+                {pair.playerMatch && (
                   <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]} numberOfLines={1}>
-                    ⛳ HCP {pair.homePlayer.player_handicap} • ⭐ {pair.homePlayer.points || 0}
+                    ⛳ HCP {pair.playerMatch.player_handicap} • ⭐ {pair.playerMatch.points || 0}
                   </Text>
                 )}
               </View>
               {/* Center score pill */}
               <View style={{ paddingHorizontal: Spacing.sm }}>
                 <Text style={[CommonStyles.cardDetail, { fontSize: Typography.sm }]}>
-                  {formatScore(pair.homePlayer?.gross_score, pair.homePlayer?.net_score)}
+                  {formatScore(pair.playerMatch?.gross_score, pair.playerMatch?.net_score)}
                   {' '}
                   vs
                   {' '}
-                  {formatScore(pair.awayPlayer?.gross_score, pair.awayPlayer?.net_score)}
+                  {formatScore(pair.playerMatch?.opponent_gross_score, pair.playerMatch?.opponent_net_score)}
                 </Text>
               </View>
-              {/* Away Player */}
+              {/* Opponent */}
               <View style={{ flex: 1, marginLeft: Spacing.sm, alignItems: 'flex-end' }}>
                 <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: Colors.secondary, textAlign: 'right' }]} numberOfLines={1} ellipsizeMode="tail">
-                  {pair.awayPlayer?.player_name || 'TBD'}
+                  {pair.playerMatch?.opponent_name || 'TBD'}
                 </Text>
-                {pair.awayPlayer && (
+                {pair.playerMatch && (
                   <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs, textAlign: 'right' }]} numberOfLines={1}>
-                    ⭐ {pair.awayPlayer.points || 0} • ⛳ HCP {pair.awayPlayer.player_handicap}
+                    ⭐ {pair.playerMatch.opponent_points || 0} • ⛳ HCP {pair.playerMatch.opponent_handicap}
                   </Text>
                 )}
               </View>
