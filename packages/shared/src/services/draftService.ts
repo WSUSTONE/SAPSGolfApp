@@ -103,8 +103,10 @@ export class DraftService {
 
   /**
    * Get current draft state
+   * @param draftId - The draft ID
+   * @param filterByTeamId - Optional team ID to filter available players by team needs
    */
-  async getDraftState(draftId: string): Promise<{
+  async getDraftState(draftId: string, filterByTeamId?: string | null): Promise<{
     success: boolean;
     data?: DraftState;
     error?: string;
@@ -179,12 +181,21 @@ export class DraftService {
         }
       }
 
-      // Get available players for current round (pass current team ID for bucket filtering)
+      // Get available players - filter by specified team or null for all players
+      const teamIdForFiltering = filterByTeamId || null;
+      
+      console.log('🔧 SERVER: get_available_draft_players called with:', {
+        p_draft_id: draftId,
+        p_round_number: draftData.current_round,
+        p_team_id: teamIdForFiltering,
+        filterByTeamId: filterByTeamId
+      });
+      
       const { data: availablePlayers, error: playersError } = await this.supabase
         .rpc('get_available_draft_players' as any, {
           p_draft_id: draftId,
           p_round_number: draftData.current_round,
-          p_team_id: currentTeam?.id || null
+          p_team_id: teamIdForFiltering
         });
 
       if (playersError) throw playersError;
@@ -381,16 +392,27 @@ export class DraftService {
         const teamInfo = teamPlayers![0] as any;
         playerTeamName = teamInfo.teams.name;
         
-        // Check if it's this team's turn
+        // Check if it's this team's turn (handle snake draft direction)
         const { data: teams } = await this.supabase
           .from('teams')
-          .select('id, name')
+          .select('id, name, created_at')
           .eq('season_id', activeSeason.id)
-          .order('name');
+          .order('created_at'); // Use creation order like draft board
 
         if (teams) {
-          const currentTeamId = teams[draft.current_pick_index]?.id;
-          isPlayersTurn = currentTeamId === teamInfo.team_id;
+          // Determine current team based on snake direction (same logic as draft board)
+          let currentTeam;
+          const sortedTeams = [...teams].sort((a, b) => 
+            new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()
+          );
+
+          if (draft.snake_direction === 'forward') {
+            currentTeam = sortedTeams[draft.current_pick_index];
+          } else {
+            currentTeam = sortedTeams.reverse()[draft.current_pick_index];
+          }
+
+          isPlayersTurn = currentTeam?.id === teamInfo.team_id;
         }
       }
 

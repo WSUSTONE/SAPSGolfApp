@@ -54,7 +54,18 @@ interface DraftStateData {
 
 export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete }) => {
   const supabase = useSupabase();
-  const { user, player, isAdmin } = useAuth();
+  const { user, player, isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
+  
+  // Use admin mode instead of just admin role
+  const isAdmin = hasAdminRole && adminModeEnabled;
+  
+  // Debug admin status
+  console.log('🔐 Draft Admin Status Check:', {
+    hasAdminRole,
+    adminModeEnabled,
+    finalIsAdmin: isAdmin,
+    userId: user?.id
+  });
   const [draftState, setDraftState] = useState<DraftStateData | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedPlayer, setSelectedPlayer] = useState<string | null>(null);
@@ -69,7 +80,83 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
 
     try {
       const draftService = new DraftService(supabase);
-      const result = await draftService.getDraftState(draftId);
+      
+      // Determine which team's perspective to use for server-side filtering
+      let filterByTeamId: string | null = null;
+      
+      // First load to get team information
+      console.log('🔍 Initial load to determine team info...');
+      const initialResult = await draftService.getDraftState(draftId, null);
+      if (!initialResult.success || !initialResult.data) {
+        console.error('❌ Initial load failed:', initialResult.error);
+        setError(initialResult.error || 'Failed to load draft state');
+        return;
+      }
+      
+      console.log('✅ Initial load successful, finding player team...');
+      // Find the player's team from the loaded data
+      const playerTeam = initialResult.data.teams.find(team => 
+        team.picks.some(pick => pick.player_id === player?.id)
+      );
+      
+      console.log('🔍 Player team search result:', {
+        playerId: player?.id,
+        foundTeam: playerTeam?.name,
+        totalTeams: initialResult.data.teams.length
+      });
+      
+      // Determine filtering based on user role
+      if (isAdmin) {
+        // Admin: Show players for current drafting team
+        filterByTeamId = initialResult.data.current_team?.id || null;
+      } else if (playerTeam) {
+        // Check if player is team captain (position_bucket 1)
+        const playerPick = playerTeam.picks.find(pick => pick.player_id === player?.id);
+        const isTeamCaptain = playerPick?.position_bucket === 1;
+        
+        if (isTeamCaptain) {
+          // Team captain: Show players for their own team
+          filterByTeamId = playerTeam.id;
+        } else {
+          // Regular team member: Show all players (null = no filtering)
+          filterByTeamId = null;
+        }
+      } else {
+        // Observer: Show all players
+        filterByTeamId = null;
+      }
+      
+      // Debug: Show team's current picks and needed positions
+      if (playerTeam) {
+        const teamPicks = playerTeam.picks.map(pick => ({
+          position: pick.position_bucket,
+          player: (pick as any).player_name || 'Unknown'
+        }));
+        const filledPositions = teamPicks.map(p => p.position).filter(p => p != null);
+        const neededPositions = [1, 2, 3, 4, 5, 6].filter(pos => !filledPositions.includes(pos));
+        
+        console.log('🏆 Team Analysis:', {
+          team: playerTeam.name,
+          teamId: playerTeam.id,
+          currentPicks: teamPicks,
+          filledPositions,
+          neededPositions
+        });
+      }
+      
+      console.log('🔄 Loading draft state with smart filtering:', {
+        isAdmin,
+        playerTeam: playerTeam?.name,
+        playerTeamId: playerTeam?.id,
+        isTeamCaptain: playerTeam ? playerTeam.picks.find(pick => pick.player_id === player?.id)?.position_bucket === 1 : false,
+        filterByTeamId: filterByTeamId || 'all players',
+        currentDraftingTeam: initialResult.data.current_team?.name
+      });
+      
+      console.log('🚀 CALLING SERVER with team ID:', filterByTeamId);
+      
+      // Load with appropriate filtering (server RPC function is now fixed)
+      const result = await draftService.getDraftState(draftId, filterByTeamId);
       
       if (result.success && result.data) {
         setDraftState(result.data as DraftStateData);
@@ -90,11 +177,52 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
 
   useEffect(() => {
     loadDraftState();
+  }, [draftId, player, isAdmin, supabase]);
+
+  // Real-time subscription to draft changes instead of polling
+  useEffect(() => {
+    if (!supabase || !draftState || draftState.draft.status !== 'in_progress') return;
+
+    console.log('🔄 Setting up real-time subscription for draft changes...');
     
-    // Poll for updates every 3 seconds
-    const interval = setInterval(loadDraftState, 3000);
-    return () => clearInterval(interval);
-  }, [draftId, supabase]);
+    // Subscribe to draft_picks table changes
+    const subscription = supabase
+      .channel(`draft-${draftId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*', // Listen to INSERT, UPDATE, DELETE
+          schema: 'public',
+          table: 'draft_picks',
+          filter: `draft_id=eq.${draftId}`
+        },
+        (payload) => {
+          console.log('🎯 Draft pick change detected:', payload);
+          // Reload draft state when picks change
+          loadDraftState();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public', 
+          table: 'drafts',
+          filter: `id=eq.${draftId}`
+        },
+        (payload) => {
+          console.log('🎯 Draft status change detected:', payload);
+          // Reload when draft status changes
+          loadDraftState();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      console.log('🔄 Cleaning up real-time subscription...');
+      supabase.removeChannel(subscription);
+    };
+  }, [draftState?.draft.status, draftId, supabase]);
 
   // Reset selected position if it no longer exists in available players
   useEffect(() => {
@@ -208,12 +336,45 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   const picksUntilMyTurn = calculatePicksUntilMyTurn();
   const isMyTurn = picksUntilMyTurn === 0;
   
-  // Admins can always make picks, or captain when it's their turn
-  const canMakePick = isAdmin || (myTeam && current_team?.id === myTeam.id);
+  // Admins can always make picks, or captain when it's specifically their turn
+  const canMakePick = isAdmin || (myTeam && isMyTurn);
 
-  // Group available players by position
+  // Server now handles filtering correctly, so just return the players
+  const getFilteredAvailablePlayers = () => {
+    const userType = isAdmin ? 'admin' : myTeam ? 'team_member' : 'observer';
+    
+    // Debug: Show what positions are available from the fixed server
+    const availablePositions = [...new Set(available_players.map(p => p.player_position || p.position_bucket))].sort();
+    const playersByPosition = available_players.reduce((acc, player) => {
+      const pos = player.player_position || player.position_bucket;
+      if (!acc[pos]) acc[pos] = 0;
+      acc[pos]++;
+      return acc;
+    }, {} as Record<number, number>);
+    
+    console.log(`🎯 Fixed server-filtered players for ${userType}:`, {
+      isAdmin,
+      myTeam: myTeam?.name,
+      currentTeam: current_team?.name,
+      totalAvailable: available_players.length,
+      availablePositions,
+      playersByPosition,
+      note: 'Server RPC function is now fixed!'
+    });
+
+    // Server has already applied the correct filtering based on:
+    // - Admin: Current team's needs
+    // - Team Captain: Own team's needs  
+    // - Team Member: All players
+    // - Observer: All players
+    return available_players;
+  };
+
+  const filteredAvailablePlayers = getFilteredAvailablePlayers();
+
+  // Group filtered available players by position
   const playersByBucket: Record<number, AvailableDraftPlayer[]> = {};
-  available_players.forEach(player => {
+  filteredAvailablePlayers.forEach(player => {
     const position = player.player_position || player.position_bucket; // Handle both old and new column names
     if (!playersByBucket[position]) {
       playersByBucket[position] = [];
@@ -277,7 +438,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                   )}
                 </Box>
                 {(() => {
-                  const player = available_players.find(p => p.player_id === selectedPlayer);
+                  const player = filteredAvailablePlayers.find(p => p.player_id === selectedPlayer);
                   return player ? (
                     <>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, my: 1 }}>
@@ -437,6 +598,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
             </Tabs>
 
             <Box sx={{ maxHeight: 600, overflowY: 'auto' }}>
+              
               {Object.keys(playersByBucket).sort().map(bucket => {
                 const bucketNum = parseInt(bucket);
                 const players = playersByBucket[bucketNum];

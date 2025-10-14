@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { 
   AppBar, 
   Box, 
@@ -33,20 +33,16 @@ import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext.tsx';
-import { AdminService } from '@saps-golf/shared/services/adminService';
-import { useSupabase } from '../contexts/SupabaseContext';
+import { AdminModeToggle } from './common/AdminModeToggle';
 
 const drawerWidth = 240;
 
 export default function Layout() {
-  const [isAdmin, setIsAdmin] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   
-  const { user, signOut, isLinked, player } = useAuth();
+  const { user, signOut, isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
   const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
-  const supabase = useSupabase();
-  const adminService = React.useMemo(() => new AdminService(supabase), [supabase]);
   
   useEffect(() => {
     return () => {
@@ -74,23 +70,7 @@ export default function Layout() {
     { text: 'Information', icon: <SettingsIcon />, path: '/settings' },
   ];
 
-  React.useEffect(() => {
-    const checkAdmin = async () => {
-      if (!user || !isLinked || !player?.id) {
-        setIsAdmin(false);
-        return;
-      }
-      try {
-        const isAdminResult = await adminService.isAdmin(player.id);
-        setIsAdmin(isAdminResult);
-      } catch (error) {
-        console.error('Failed to check admin status:', error);
-        setIsAdmin(false); // Default to non-admin on error
-      }
-    };
-
-    checkAdmin();
-  }, [user, player, isLinked, adminService]);
+  // Admin status is now handled by AuthContext
 
   // Admin menu is a single link now (no submenu)
 
@@ -115,7 +95,7 @@ export default function Layout() {
           </ListItem>
         ))}
         
-        {isAdmin && (
+        {hasAdminRole && adminModeEnabled && (
           <ListItem disablePadding component={Link} to="/admin">
             <ListItemButton>
               <ListItemIcon>
@@ -168,9 +148,15 @@ export default function Layout() {
           >
             <MenuIcon />
           </IconButton>
-          <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1 }}>
+          <Typography variant="h6" noWrap component="div">
             SAPS Golf App
           </Typography>
+          
+          {/* Admin Mode Toggle - Far Left, Extra Small */}
+          <Box sx={{ ml: 2, mr: 'auto' }}>
+            <AdminModeToggle size="xs" />
+          </Box>
+          
           {/* Theme toggle button */}
           <Tooltip title={`Switch to ${themeMode === 'light' ? 'dark' : 'light'} mode`}>
             <IconButton color="inherit" onClick={toggleTheme} sx={{ ml: 1 }}>
@@ -181,6 +167,7 @@ export default function Layout() {
           <Box sx={{ display: 'flex', alignItems: 'center', mr: 2 }}>
             <WeatherBadge location="Portland, OR" />
           </Box>
+          
           {user ? (
             <Typography variant="body1" sx={{ mr: 2 }}>
               {user.email}
