@@ -263,10 +263,18 @@ export class MatchesService {
     ninePlayed: NinePlayed
   ): Promise<CourseHole[]> {
     try {
+      console.log('MatchesService.getCourseHoles: Calling RPC with params:', {
+        p_course_id: courseId,
+        p_tee_id: teeId,
+        ninePlayed
+      });
+      
       const { data: holes, error } = await this.supabase.rpc('get_course_holes', {
         p_course_id: courseId,
         p_tee_id: teeId,
       });
+
+      console.log('MatchesService.getCourseHoles: RPC response:', { holes, error });
 
       if (error) {
         console.error('Error fetching course holes:', error);
@@ -274,15 +282,21 @@ export class MatchesService {
       }
 
       if (!holes || holes.length === 0) {
+        console.log('MatchesService.getCourseHoles: No holes data returned');
         return [];
       }
 
       const typedHoles = holes as CourseHole[];
+      console.log('MatchesService.getCourseHoles: Processing holes for ninePlayed:', ninePlayed, 'Total holes:', typedHoles.length);
 
       if (ninePlayed === NinePlayed.Front) {
-        return typedHoles.slice(0, 9);
+        const frontNine = typedHoles.slice(0, 9);
+        console.log('MatchesService.getCourseHoles: Returning front 9 holes:', frontNine.length);
+        return frontNine;
       } else {
-        return typedHoles.slice(9, 18);
+        const backNine = typedHoles.slice(9, 18);
+        console.log('MatchesService.getCourseHoles: Returning back 9 holes:', backNine.length);
+        return backNine;
       }
     } catch (error) {
       console.error('Error in getCourseHoles:', error);
