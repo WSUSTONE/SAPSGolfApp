@@ -47,66 +47,90 @@ const Dashboard = () => {
         
         console.log(`Loading data for player: ${player.name} (${player.id})`);
 
-        // Use the combined dashboard data method for more efficient loading
-        const {
-          player: playerData,
-          teamInfo,
-          leaderboardStats
-        } = await dashboardService.getPlayerDashboardData({
-          id: player.id // Use player ID instead of auth user ID
-        });
-
-        console.log('Player data loaded successfully');
+        // PERFORMANCE OPTIMIZATION: Load data more efficiently
+        console.log('🔄 Loading player info and team info...');
         
+        // Load basic player and team info (fast)
+        const [playerData, teamInfo] = await Promise.all([
+          dashboardService.getPlayerInfo({ id: player.id }),
+          dashboardService.getPlayerTeamInfo(player.id)
+        ]);
+
+        console.log('✅ Player and team info loaded');
         setPlayerInfo(playerData || player);
         setPlayerTeamInfo(teamInfo);
-        setLeaderboardStats(leaderboardStats);
 
-        // Load last completed match
-        try {
-          const matchesService = serviceFactory.getMatchesService();
-          const allMatches = await matchesService.getPlayerMatchesByPlayerId(player.id);
+        // Load matches and draft info in parallel for maximum speed
+        console.log('🔄 Loading matches and draft info in parallel...');
+        const [allMatches, draftResult] = await Promise.all([
+          serviceFactory.getMatchesService().getPlayerMatchesByPlayerId(player.id),
+          supabase ? (async () => {
+            try {
+              const draftService = new DraftService(supabase);
+              return await draftService.getActiveSeasonDraft();
+            } catch (error) {
+              console.warn('Failed to load draft info:', error);
+              return { success: false, data: null };
+            }
+          })() : Promise.resolve({ success: false, data: null })
+        ]);
+        
+        console.log('✅ Matches and draft info loaded:', allMatches.length, 'matches');
+        
+        // Process match data
+        const completedMatches = allMatches.filter((match: any) => match.status === 'completed');
+        
+        // Set last completed match
+        if (completedMatches && completedMatches.length > 0) {
+          const rawMatch = completedMatches[0];
           
-          // Filter for completed matches and get the most recent one
-          const completedMatches = allMatches.filter((match: any) => match.status === 'completed');
+          // Transform PlayerMatchExtended data to MatchCard expected format
+          const transformedMatch = {
+            ...rawMatch,
+            // Map PlayerMatchExtended fields to MatchCard expected fields
+            player_gross_score: rawMatch.gross_score,
+            player_net_score: rawMatch.net_score,
+            player_points: rawMatch.points,
+            // opponent fields are already correctly named
+            course_name: rawMatch.course_name,
+            player_name: rawMatch.player_name,
+            opponent_name: rawMatch.opponent_name,
+            tee_time: rawMatch.tee_time || 'TBD'
+          };
           
-          if (completedMatches && completedMatches.length > 0) {
-            // Get the most recent completed match (assuming they're sorted by date)
-            const rawMatch = completedMatches[0];
-            
-            // Transform PlayerMatchExtended data to MatchCard expected format
-            const transformedMatch = {
-              ...rawMatch,
-              // Map PlayerMatchExtended fields to MatchCard expected fields
-              player_gross_score: rawMatch.gross_score,
-              player_net_score: rawMatch.net_score,
-              player_points: rawMatch.points,
-              // opponent fields are already correctly named
-              course_name: rawMatch.course_name,
-              player_name: rawMatch.player_name,
-              opponent_name: rawMatch.opponent_name,
-              tee_time: rawMatch.tee_time || 'TBD'
-            };
-            
-            setLastCompletedMatch(transformedMatch);
-          }
-        } catch (matchError) {
-          console.warn('Failed to load last completed match:', matchError);
-          // Keep lastCompletedMatch as null
+          setLastCompletedMatch(transformedMatch);
         }
 
-        // Load draft information
-        if (supabase) {
-          try {
-            const draftService = new DraftService(supabase);
-            const draftResult = await draftService.getActiveSeasonDraft();
-            if (draftResult.success && draftResult.data) {
-              setDraftInfo(draftResult.data);
-            }
-          } catch (draftError) {
-            console.warn('Failed to load draft info:', draftError);
-            // Keep draftInfo as null
-          }
+        // Calculate leaderboard stats from match data (no slow RPC call!)
+        console.log('🔄 Calculating leaderboard stats from match data...');
+        if (completedMatches.length > 0) {
+          const totalPoints = completedMatches.reduce((sum: number, match: any) => sum + (match.points_earned || match.points || 0), 0);
+          const matchesPlayed = completedMatches.length;
+          const avgPoints = matchesPlayed > 0 ? (totalPoints / matchesPlayed) : 0;
+          
+          const calculatedStats: LeaderboardStats = {
+            player_id: player.id,
+            rank: 0, // We don't calculate rank here since it requires all players' data
+            total_points: totalPoints,
+            matches_played: matchesPlayed,
+            avg_points: avgPoints,
+            wins: completedMatches.filter((m: any) => (m.points_earned || m.points || 0) > 6).length,
+            losses: completedMatches.filter((m: any) => (m.points_earned || m.points || 0) < 6).length,
+            ties: completedMatches.filter((m: any) => (m.points_earned || m.points || 0) === 6).length
+          };
+          
+          console.log('✅ Leaderboard stats calculated:', {
+            totalPoints,
+            matchesPlayed,
+            avgPoints: avgPoints.toFixed(2)
+          });
+          
+          setLeaderboardStats(calculatedStats);
+        }
+
+        // Set draft info
+        if (draftResult.success && draftResult.data) {
+          setDraftInfo(draftResult.data);
         }
       } catch (err: any) {
         console.error('Error loading dashboard data:', err);
