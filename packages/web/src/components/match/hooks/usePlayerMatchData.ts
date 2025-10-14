@@ -54,7 +54,11 @@ export const usePlayerMatchData = (playerMatchId: string | undefined): PlayerMat
         setData(prev => ({ ...prev, loading: false, error: 'Player match not found' }));
         return;
       }
-
+      console.log('About to call getCourseHoles with:', {
+        courseId: playerMatchData.course_id,
+        teeId: playerMatchData.tee_id,
+        ninePlayed: playerMatchData.nine_played
+      });
       // 2. Fetch course holes for the match
       const courseHoles = await serviceFactory.getMatchesService().getCourseHoles(
         playerMatchData.course_id,
@@ -92,12 +96,14 @@ export const usePlayerMatchData = (playerMatchId: string | undefined): PlayerMat
       const opponentScores = matchScores.opponent || createEmptyScores();
 
       // Transform CourseHole[] to Hole[] format
+      console.log('usePlayerMatchData: Course holes data:', courseHoles[0]);
       const transformedHoles: Hole[] = courseHoles.map(courseHole => ({
         number: courseHole.hole_number,
         par: courseHole.par,
-        strokeIndex: courseHole.stroke_index,
+        strokeIndex: (courseHole as any).handicap || courseHole.stroke_index, // Handle both field names
         yards: courseHole.yardage,
       }));
+      console.log('usePlayerMatchData: Transformed holes:', transformedHoles.slice(0, 3));
       
       setData({
         playerMatch: playerMatchData,

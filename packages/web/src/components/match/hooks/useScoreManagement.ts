@@ -117,6 +117,8 @@ export const useScoreManagement = ({
     playerId: string
   ): Promise<void> => {
     const scoreValue = typeof score === 'string' ? parseInt(score, 10) : score;
+    console.log('handleScoreSave: Saving score', { holeNumber, score, scoreValue, playerId });
+    
     if (!playerMatch || !playerMatchId) return;
     
     const saveKey = `hole-${holeNumber}-${playerId}`;
@@ -128,6 +130,14 @@ export const useScoreManagement = ({
     });
     
     try {
+      console.log('handleScoreSave: Calling updateScore with:', {
+        matchId: playerMatchId,
+        holeNumber,
+        score: scoreValue,
+        isPlayer: playerId === playerMatch.player_id,
+        userId: user?.id
+      });
+      
       const updateResult = await serviceFactory.getScoreService().updateScore({
         matchId: playerMatchId,
         holeNumber,
@@ -136,12 +146,20 @@ export const useScoreManagement = ({
         userId: user?.id
       });
       
+      console.log('handleScoreSave: updateScore result:', updateResult);
+      
       if (!updateResult.success) {
         throw new Error(updateResult.error || 'Failed to save score');
       }
       
       // Calculate and update match points
       await calculateAndUpdateMatchPoints();
+      
+      // Refresh data to show updated scores
+      if (onDataRefresh) {
+        console.log('handleScoreSave: Refreshing data after score save');
+        await onDataRefresh();
+      }
       
       updateState({
         pendingSaves: { ...state.pendingSaves, [saveKey]: false },
