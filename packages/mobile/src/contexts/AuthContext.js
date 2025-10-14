@@ -165,14 +165,36 @@ export const AuthProvider = ({ children }) => {
           console.log('No completed matches found');
         }
         
-        // Load leaderboard data from player_statistics using proper RPC functions
-        console.log('🔄 Step 4: Loading leaderboard data...');
+        // Calculate leaderboard stats from already-loaded match data (no additional RPC call needed!)
+        console.log('🔄 Step 4: Calculating player leaderboard stats from existing match data...');
         let playerLeaderboardEntry = null;
         let teamInfo = null;
         try {
-          const playerLeaderboard = await leaderboardService.getPlayerLeaderboard();
-          playerLeaderboardEntry = playerLeaderboard.find(entry => entry.player_id === linkedPlayer.id);
-          console.log('✅ Step 4 complete: Player leaderboard data loaded:', playerLeaderboardEntry ? 'Found entry' : 'No entry found');
+          if (playerMatches && playerMatches.length > 0) {
+            // Calculate basic stats from already-loaded player matches
+            const totalPoints = completedMatches.reduce((sum, match) => sum + (match.points_earned || 0), 0);
+            const matchesPlayed = completedMatches.length;
+            const avgPoints = matchesPlayed > 0 ? (totalPoints / matchesPlayed) : 0;
+            
+            playerLeaderboardEntry = {
+              player_id: linkedPlayer.id,
+              player_name: linkedPlayer.name,
+              total_points: totalPoints,
+              matches_played: matchesPlayed,
+              avg_points: avgPoints,
+              team_id: playerMatches[0]?.team_id || null,
+              team_name: playerMatches[0]?.team_name || null,
+              team_position: playerMatches[0]?.team_position || null
+            };
+            
+            console.log('✅ Step 4 complete: Player stats calculated from existing data:', {
+              totalPoints,
+              matchesPlayed,
+              avgPoints: avgPoints.toFixed(2)
+            });
+          } else {
+            console.log('✅ Step 4 complete: No match data for leaderboard stats');
+          }
           
           // Extract team information from leaderboard data
           if (playerLeaderboardEntry) {
