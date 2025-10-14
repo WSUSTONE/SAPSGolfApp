@@ -21,8 +21,10 @@ import LoadingSpinner from '../components/ui/LoadingSpinner';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import HamburgerButton from '../components/ui/HamburgerButton';
 import GlobalMenu from '../components/ui/GlobalMenu';
+import { useAuth } from '../contexts/AuthContext';
 
-const ScoringScreen = ({ match, onClose }) => {
+const ScoringScreen = ({ match, onClose, readOnly = false }) => {
+  const { user, player, isAdmin, adminModeEnabled, isLinked } = useAuth();
   const [currentHoleIndex, setCurrentHoleIndex] = useState(0);
   const [scores, setScores] = useState([]);
   const [holes, setHoles] = useState([]);
@@ -47,6 +49,29 @@ const ScoringScreen = ({ match, onClose }) => {
 
   // Tablet detection for watermark scaling
   const isTablet = Math.min(Dimensions.get('window').width, Dimensions.get('window').height) >= 600;
+
+  // Permission logic - same as web app
+  const canEditScores = React.useMemo(() => {
+    if (!match || !user) return false;
+    
+    // Use admin mode toggle instead of just admin role
+    const isAdminWithMode = isAdmin && adminModeEnabled;
+    const isPlayerInMatch = isLinked && player?.id && 
+      (match.player_id === player.id || match.opponent_id === player.id);
+    
+    const statusString = match.status?.toLowerCase();
+    const isMatchCompleted = statusString === 'completed';
+    
+    console.log('🔐 Mobile scoring permissions:', {
+      isAdminWithMode,
+      isPlayerInMatch,
+      isMatchCompleted,
+      readOnly,
+      canEdit: !!(isAdminWithMode || isPlayerInMatch) && !isMatchCompleted && !readOnly
+    });
+    
+    return !!(isAdminWithMode || isPlayerInMatch) && !isMatchCompleted && !readOnly;
+  }, [match, user, isAdmin, adminModeEnabled, isLinked, player?.id, readOnly]);
   const overlayWidth = isTablet ? '45%' : '37.5%';
 
   const keyFor = (holeNumber, playerId) => `${holeNumber}-${playerId}`;
@@ -543,6 +568,9 @@ const ScoringScreen = ({ match, onClose }) => {
   
   // Check if match is completed (read-only)
   const isMatchCompleted = match?.status === 'completed' || match?.status === 'Completed';
+  
+  // Use permission-based read-only instead of just match completion
+  const isReadOnlyMode = !canEditScores || isMatchCompleted;
 
   return (
     <View style={styles.container}>
@@ -552,11 +580,11 @@ const ScoringScreen = ({ match, onClose }) => {
           holes={holes}
           players={players}
           scores={scores}
-          onScorePress={handleScoreChange}
+          onScorePress={canEditScores ? handleScoreChange : null}
           match={match}
-          isReadOnly={isMatchCompleted}
+          isReadOnly={isReadOnlyMode}
           onClose={onClose}
-          onSave={handleSaveAndExit}
+          onSave={canEditScores ? handleSaveAndExit : null}
           isSaving={isSaving}
           queuedKeys={queuedKeys}
           savedKeys={savedKeys}
@@ -567,18 +595,18 @@ const ScoringScreen = ({ match, onClose }) => {
           holes={holes}
           players={players}
           scores={scores}
-          onScoreChange={handleScoreChange}
+          onScoreChange={canEditScores ? handleScoreChange : null}
           onNextHole={handleNextHole}
           onPreviousHole={handlePreviousHole}
           onClose={onClose}
           match={match}
-          isReadOnly={isMatchCompleted}
+          isReadOnly={isReadOnlyMode}
         />
       )}
 
       {/* Bottom Actions */}
       <View style={styles.bottomActions}>
-        {isLastHole && !isMatchCompleted && (
+        {isLastHole && !isMatchCompleted && canEditScores && (
           <TouchableOpacity 
             style={styles.finishButton}
             onPress={handleFinishRound}

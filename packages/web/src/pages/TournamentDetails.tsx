@@ -67,35 +67,21 @@ const TournamentDetails = () => {
   const supabase = createSupabaseClient({ supabaseUrl: process.env.REACT_APP_SUPABASE_URL!, supabaseAnonKey: process.env.REACT_APP_SUPABASE_ANON_KEY! }); // Add Supabase client
   const adminService = new AdminService(supabase);
   const { id } = useParams<{ id: string }>();
-  const { user, player: authPlayer, isLinked } = useAuth();
+  const { user, player: authPlayer, isLinked, isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
   const [loading, setLoading] = useState(true);
   const [tournament, setTournament] = useState<SharedTournament | null>(null);
   const [players, setPlayers] = useState<SharedTournamentPlayer[]>([]);
   const [teams, setTeams] = useState<SharedTournamentTeam[]>([]);
   const [rounds, setRounds] = useState<SharedTournamentRound[]>([]);
   const [tabValue, setTabValue] = useState(0);
-  const [isAdmin, setIsAdmin] = useState(false);
+  // Use admin mode toggle instead of local admin state
+  const isAdmin = hasAdminRole && adminModeEnabled;
 
   const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
   };
 
-  // Check if user is an admin
-  useEffect(() => {
-    const checkIfAdmin = async () => {
-      if (user && isLinked && authPlayer?.id) {
-        const result = await adminService.isPlayerAdmin(authPlayer.id);
-        if (result.success) {
-          setIsAdmin(result.data || false);
-        } else {
-          console.error('Error checking admin status:', result.error);
-          setIsAdmin(false);
-        }
-      }
-    };
-    
-    checkIfAdmin();
-  }, [user, adminService]);
+  // Admin status is now handled by AuthContext with admin mode toggle
 
   // Fetch tournament data
   useEffect(() => {
