@@ -22,6 +22,7 @@ import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
 import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 import DraftCard from '../components/DraftCard';
+import { AdminModeToggle } from '../components/common/AdminModeToggle';
 
 // Dashboard Screen Component
 export default function DashboardScreen({ navigation }) {
@@ -207,6 +208,17 @@ export default function DashboardScreen({ navigation }) {
   return (
     <View style={CommonStyles.container}>
       <StatusBar style="auto" />
+      
+      {/* Admin Mode Toggle - Fixed Position */}
+      <View style={{
+        position: 'absolute',
+        top: insets.top + 8,
+        right: 16,
+        zIndex: 9999,
+        elevation: 10,
+      }}>
+        <AdminModeToggle size="sm" />
+      </View>
       
       {/* Hamburger Menu Button */}
       <TouchableOpacity

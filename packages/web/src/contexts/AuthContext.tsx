@@ -13,6 +13,9 @@ interface AuthContextType {
   isLoading: boolean;
   isAdmin: boolean;
   isLinked: boolean; // Add this to track if user is linked to a player
+  // Admin mode toggle - separate from isAdmin role
+  adminModeEnabled: boolean;
+  toggleAdminMode: () => void;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signUp: (email: string, password: string, playerData: Partial<Player>) => Promise<AuthResult>;
   signOut: () => Promise<{ error: Error | null }>;
@@ -39,6 +42,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [isLoading, setIsLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isLinked, setIsLinked] = useState(false);
+  
+  // Admin mode toggle state - persisted in localStorage
+  const [adminModeEnabled, setAdminModeEnabled] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('adminModeEnabled') === 'true';
+    }
+    return false;
+  });
+
+  const toggleAdminMode = useCallback(() => {
+    setAdminModeEnabled(prev => {
+      const newValue = !prev;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('adminModeEnabled', newValue.toString());
+      }
+      console.log(`🔧 Admin mode ${newValue ? 'ENABLED' : 'DISABLED'}`);
+      return newValue;
+    });
+  }, []);
 
   const updateAuthState = useCallback(async (newSession: Session | null) => {
     try {
@@ -154,13 +176,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     isLoading,
     isAdmin,
     isLinked,
+    adminModeEnabled,
+    toggleAdminMode,
     signIn,
     signUp,
     signOut,
     resetPassword,
     updatePassword,
     refreshUser,
-  }), [user, player, session, isLoading, isAdmin, isLinked, signIn, signUp, signOut, resetPassword, updatePassword, refreshUser]);
+  }), [user, player, session, isLoading, isAdmin, isLinked, adminModeEnabled, toggleAdminMode, signIn, signUp, signOut, resetPassword, updatePassword, refreshUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

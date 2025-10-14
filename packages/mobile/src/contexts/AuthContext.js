@@ -44,8 +44,40 @@ export const AuthProvider = ({ children }) => {
   const [session, setSession] = useState(null);
   const [player, setPlayer] = useState(null);
   const [playerData, setPlayerData] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [isLinked, setIsLinked] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  
+  // Admin mode toggle state - persisted in AsyncStorage
+  const [adminModeEnabled, setAdminModeEnabled] = useState(false);
+  
+  // Load admin mode from storage on init
+  useEffect(() => {
+    const loadAdminMode = async () => {
+      try {
+        const { default: AsyncStorage } = await import('@react-native-async-storage/async-storage');
+        const stored = await AsyncStorage.getItem('adminModeEnabled');
+        if (stored !== null) {
+          setAdminModeEnabled(stored === 'true');
+        }
+      } catch (error) {
+        console.log('Failed to load admin mode setting:', error);
+      }
+    };
+    loadAdminMode();
+  }, []);
+
+  const toggleAdminMode = async () => {
+    try {
+      const { default: AsyncStorage } = await import('@react-native-async-storage/async-storage');
+      const newValue = !adminModeEnabled;
+      setAdminModeEnabled(newValue);
+      await AsyncStorage.setItem('adminModeEnabled', newValue.toString());
+      console.log(`🔧 Admin mode ${newValue ? 'ENABLED' : 'DISABLED'}`);
+    } catch (error) {
+      console.log('Failed to save admin mode setting:', error);
+    }
+  };
 
   useEffect(() => {
     // Get initial session
@@ -66,6 +98,7 @@ export const AuthProvider = ({ children }) => {
           setPlayer(null);
           setPlayerData(null);
           setIsLinked(false);
+          setIsAdmin(false);
         }
         
         setIsLoading(false);
@@ -90,6 +123,7 @@ export const AuthProvider = ({ children }) => {
         setPlayer(null);
         setPlayerData(null);
         setIsLinked(false);
+        setIsAdmin(false);
         return;
       }
       
@@ -233,17 +267,37 @@ export const AuthProvider = ({ children }) => {
           teamInfo // Add team information for navigation
         });
         console.log('Comprehensive player data loaded successfully:', dashboardData.player.name);
+        
+        // Check admin status using the same RPC function as web app
+        console.log('🔄 Step 5: Checking admin status...');
+        try {
+          const { data: adminStatus, error: adminError } = await supabase
+            .rpc('is_admin', { p_player_id: linkedPlayer.id });
+          
+          if (adminError) {
+            console.warn('Failed to check admin status:', adminError);
+            setIsAdmin(false);
+          } else {
+            console.log('✅ Step 5 complete: Admin status:', adminStatus);
+            setIsAdmin(adminStatus || false);
+          }
+        } catch (error) {
+          console.warn('Error checking admin status:', error);
+          setIsAdmin(false);
+        }
       } else {
         console.log('No dashboard data found for linked player:', linkedPlayer.id);
         setPlayer(null);
         setPlayerData(null);
         setIsLinked(false);
+        setIsAdmin(false);
       }
     } catch (error) {
       console.error('Error loading player data:', error);
       setPlayer(null);
       setPlayerData(null);
       setIsLinked(false);
+      setIsAdmin(false);
     }
   };
 
@@ -324,6 +378,8 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Admin status is now managed via state and checked properly in loadPlayerData
+
   const value = {
     user,
     session,
@@ -331,6 +387,9 @@ export const AuthProvider = ({ children }) => {
     playerData,
     isLoading,
     isLinked,
+    isAdmin,
+    adminModeEnabled,
+    toggleAdminMode,
     signIn,
     signUp,
     signOut,

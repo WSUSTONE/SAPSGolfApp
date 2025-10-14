@@ -52,7 +52,7 @@ export const useScoreManagement = ({
   holes,
   onDataRefresh
 }: UseScoreManagementProps): ScoreManagementState & ScoreManagementActions => {
-  const { user, player, isLinked, isAdmin: userIsAdmin } = useAuth();
+  const { user, player, isLinked, isAdmin: userIsAdmin, adminModeEnabled } = useAuth();
   const serviceFactory = useServiceFactory();
 
   const [state, setState] = useState<ScoreManagementState>({
@@ -99,16 +99,17 @@ export const useScoreManagement = ({
   const canEditScores = useMemo(() => {
     if (!playerMatch || !user) return false;
     
-    const isAdmin = userIsAdmin;
+    // Use admin mode toggle instead of just admin role
+    const isAdmin = userIsAdmin && adminModeEnabled;
     const isPlayerInMatch = isLinked && player?.id && 
       (playerMatch.player_id === player.id || playerMatch.opponent_id === player.id);
     
-    const statusString = playerMatch.status as string;
-    const isMatchCompleted = statusString === 'Completed' || statusString === 'completed';
+    const statusString = playerMatch.status?.toLowerCase();
+    const isMatchCompleted = statusString === 'completed';
     const bothConfirmed = state.playerConfirmed && state.opponentConfirmed;
     
     return !!(isAdmin || isPlayerInMatch) && !isMatchCompleted && !bothConfirmed;
-  }, [playerMatch, user, userIsAdmin, isLinked, player?.id, state.playerConfirmed, state.opponentConfirmed]);
+  }, [playerMatch, user, userIsAdmin, adminModeEnabled, isLinked, player?.id, state.playerConfirmed, state.opponentConfirmed]);
 
   // Save scores using ScoreService
   const handleScoreSave = useCallback(async (
