@@ -23,6 +23,7 @@ export * from './services/playerRepository';
 export * from './services/playerService';
 export * from './services/schedulerService';
 export * from './services/serviceFactory';
+export * from './services/playerSideGamesService';
 export * from './services/supabase';
 export * from './services/supabaseConfig';
 export * from './services/supabaseFactory';

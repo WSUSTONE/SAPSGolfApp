@@ -1,13 +1,16 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database as SupabaseDatabase } from '../types/supabase';
-import { 
-  PlayerLeaderboardEntry, 
-  TeamLeaderboardEntry, 
+import {
+  PlayerLeaderboardEntry,
+  TeamLeaderboardEntry,
   LeaderboardPlayer
 } from '../types/leaderboard';
 import { TeamRepository } from './teamRepository';
 import { ServiceFactory } from './serviceFactory';
 import { Season } from '../types';
+import { PlayerSideGamesService } from './playerSideGamesService';
+import { PlayerPotGameEntry, PlayerPotGameWeekEntry } from '../types/playerSideGames';
+import { MatchesService } from './matchesService';
 
 type Database = SupabaseDatabase;
 
@@ -39,11 +42,15 @@ interface PlayerLeaderboardRow {
 export class LeaderboardService {
   private supabase: SupabaseClient<Database>;
   private teamRepository: TeamRepository;
+  private playerSideGamesService: PlayerSideGamesService;
+  private matchesService: MatchesService;
 
   constructor(supabaseClient: SupabaseClient<Database>) {
     this.supabase = supabaseClient;
     const factory = new ServiceFactory(supabaseClient);
     this.teamRepository = new TeamRepository(supabaseClient, factory);
+    this.playerSideGamesService = factory.getPlayerSideGamesService();
+    this.matchesService = factory.getMatchesService();
   }
 
   /**
@@ -517,6 +524,178 @@ export class LeaderboardService {
     } catch (error) {
       console.error('Error refreshing leaderboard stats:', error);
       return false;
+    }
+  }
+
+  async getPlayerPotGameEntries(seasonId?: string): Promise<PlayerPotGameEntry[]> {
+    try {
+      const sideGames = await this.playerSideGamesService.getAllPlayerSideGames();
+
+      if (!sideGames.length) {
+        return [];
+      }
+
+      let teamPlayersQuery = this.supabase
+        .from('team_players')
+        .select(`
+          player_id,
+          position,
+          team:teams (
+            id,
+            name,
+            season_id
+          )
+        `);
+
+      if (seasonId) {
+        teamPlayersQuery = teamPlayersQuery.eq('team.season_id', seasonId);
+      }
+
+      const { data: teamPlayers, error: teamPlayersError } = await teamPlayersQuery;
+
+      if (teamPlayersError) {
+        console.error('Error fetching team player data for pot games:', teamPlayersError);
+        return [];
+      }
+
+      const teamMap = new Map<string, { team_id: string | null; team_name: string | null; season_id: string | null; position: number | null }>();
+
+      (teamPlayers || []).forEach((row: any) => {
+        const team = row.team as { id: string; name: string; season_id: string | null } | null;
+        if (!seasonId || (team && team.season_id === seasonId)) {
+          teamMap.set(row.player_id, {
+            team_id: team?.id ?? null,
+            team_name: team?.name ?? null,
+            season_id: team?.season_id ?? null,
+            position: row.position ?? null
+          });
+        }
+      });
+
+      const { data: players, error: playersError } = await this.supabase
+        .from('players')
+        .select('id, name');
+
+      if (playersError) {
+        console.error('Error fetching player names for pot games:', playersError);
+        return [];
+      }
+
+      const playerNameMap = new Map<string, string>();
+      (players || []).forEach(player => {
+        playerNameMap.set(player.id, player.name);
+      });
+
+      const entries: PlayerPotGameEntry[] = sideGames
+        .flatMap(record => {
+          const teamInfo = teamMap.get(record.player_id);
+          const playerName = playerNameMap.get(record.player_id) ?? 'Unknown Player';
+
+          if (seasonId && (!teamInfo || teamInfo.season_id !== seasonId)) {
+            return [];
+          }
+
+          if (!record.in_pot_game) {
+            return [];
+          }
+
+          return [{
+            player_id: record.player_id,
+            player_name: playerName,
+            team_id: teamInfo?.team_id ?? null,
+            team_name: teamInfo?.team_name ?? null,
+            team_position: teamInfo?.position ?? null,
+            season_id: teamInfo?.season_id ?? null,
+            in_pot_game: record.in_pot_game,
+            in_kp_game: record.in_kp_game,
+            has_paid: record.has_paid,
+            amount_paid: record.amount_paid,
+            updated_at: record.updated_at
+          } satisfies PlayerPotGameEntry];
+        });
+
+      return entries;
+    } catch (error) {
+      console.error('Error generating player pot game entries:', error);
+      return [];
+    }
+  }
+
+  async getSeasonWeeks(seasonId: string): Promise<{ week_number: number; label: string; match_date: string | null }[]> {
+    try {
+      const { data, error } = await this.supabase
+        .from('matches')
+        .select('week_number, date')
+        .eq('season_id', seasonId)
+        .order('week_number', { ascending: true });
+
+      if (error) {
+        console.error('Error fetching weeks for season:', error);
+        return [];
+      }
+
+      const seenWeeks = new Map<number, string | null>();
+      (data || []).forEach(match => {
+        if (match.week_number != null && !seenWeeks.has(match.week_number)) {
+          seenWeeks.set(match.week_number, match.date ?? null);
+        }
+      });
+
+      return Array.from(seenWeeks.entries()).map(([weekNumber, date]) => ({
+        week_number: weekNumber,
+        label: `Week ${weekNumber}`,
+        match_date: date,
+      }));
+    } catch (error) {
+      console.error('Unexpected error fetching season weeks:', error);
+      return [];
+    }
+  }
+
+  async getPlayerPotGameWeekEntries(
+    seasonId: string,
+    weekNumber: number
+  ): Promise<PlayerPotGameWeekEntry[]> {
+    try {
+      const [potPlayers, matchesByWeek] = await Promise.all([
+        this.getPlayerPotGameEntries(seasonId),
+        this.matchesService.getPlayerMatchesByWeek(seasonId, weekNumber),
+      ]);
+
+      if (!potPlayers.length) {
+        return [];
+      }
+
+      const matchData = matchesByWeek.success ? matchesByWeek.data || [] : [];
+      if (!matchData.length) {
+        return [];
+      }
+
+      const potPlayerIds = new Set(potPlayers.map(player => player.player_id));
+
+      return matchData
+        .filter(match => potPlayerIds.has(match.player_id))
+        .map(match => {
+          const player = potPlayers.find(p => p.player_id === match.player_id);
+          return {
+            match_id: match.match_id,
+            player_id: match.player_id,
+            player_name: match.player_name,
+            opponent_id: match.opponent_id ?? null,
+            opponent_name: match.opponent_name ?? null,
+            team_name: player?.team_name ?? null,
+            week_number: match.week_number,
+            week_label: `Week ${match.week_number}`,
+            match_date: match.date,
+            course_name: match.course_name ?? null,
+            gross_score: match.gross_score ?? null,
+            net_score: match.net_score ?? null,
+            kp_awarded: false,
+          } satisfies PlayerPotGameWeekEntry;
+        });
+    } catch (error) {
+      console.error('Error fetching pot game week entries:', error);
+      return [];
     }
   }
 }

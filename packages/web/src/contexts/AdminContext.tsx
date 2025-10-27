@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode, useEffect } from 'react';
-import { AdminService, Season, Course, Player, Team } from '@saps-golf/shared';
+import { AdminService, Season, Course, Player, Team, PlayerSideGames } from '@saps-golf/shared';
 import { useServiceFactory } from './ServiceContext';
 import { AlertColor } from '@mui/material';
 
@@ -36,6 +36,7 @@ interface AdminContextState {
   courses: Course[];
   players: Player[];
   teams: Team[];
+  playerSideGames: PlayerSideGames[];
   
   // Data operations
   fetchData: () => Promise<void>;
@@ -79,6 +80,7 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const [courses, setCourses] = useState<Course[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
+  const [playerSideGames, setPlayerSideGames] = useState<PlayerSideGames[]>([]);
 
   // Notification state
   const [notification, setNotification] = useState<NotificationState>({
@@ -150,6 +152,12 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       
       const playersResult = await adminService.getPlayers();
       if (playersResult.success) setPlayers(playersResult.data || []);
+
+      console.log('stide game service check');
+      const sideGamesResult = await adminService.getPlayerSideGames();
+      if (sideGamesResult.success) {
+        setPlayerSideGames(sideGamesResult.data || []);
+      }
       
       const teamsResult = await adminService.getTeams();
       if (teamsResult.success) setTeams(teamsResult.data || []);
@@ -228,6 +236,7 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     courses,
     players,
     teams,
+    playerSideGames,
     fetchData,
     handleDeleteItem,
   };
