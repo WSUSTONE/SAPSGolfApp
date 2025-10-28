@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSupabase } from '../contexts/SupabaseContext';
+import { useServiceFactory } from '../hooks/useServiceFactory';
 import { PlayerLink } from '../components/PlayerLink';
 import { LeaderboardService, HistoricalDataService } from '@saps-golf/shared';
 import { Season, PlayerLeaderboardEntry, TeamLeaderboardEntry, PlayerPotGameEntry, PlayerPotGameWeekEntry } from '@saps-golf/shared';
@@ -61,6 +62,7 @@ type SeasonWeekOption = { week_number: number; label: string; match_date: string
 const Leaderboard: React.FC = () => {
   const navigate = useNavigate();
   const supabase = useSupabase();
+  const serviceFactory = useServiceFactory();
   const leaderboardService = useMemo(() => new LeaderboardService(supabase), [supabase]);
   const historicalDataService = useMemo(() => new HistoricalDataService(supabase), [supabase]);
 
@@ -88,52 +90,81 @@ const Leaderboard: React.FC = () => {
   const [playerSortDirection, setPlayerSortDirection] = useState<SortDirection>('asc');
   const [teamSortField, setTeamSortField] = useState<TeamSortField>('rank');
   const [teamSortDirection, setTeamSortDirection] = useState<SortDirection>('asc');
+  const [potGameSubTab, setPotGameSubTab] = useState(0);
+  const [cachedPotGameEntries, setCachedPotGameEntries] = useState<PlayerPotGameEntry[]>([]);
 
   // --- Data Fetching ---
   const loadData = async (seasonId?: string) => {
+    const startTime = performance.now();
+    console.log('🏁 [Leaderboard] Starting data load...');
+    
     try {
       setLoading(true);
       
       // Load all seasons for the selector
+      const seasonsStart = performance.now();
       const seasons = await historicalDataService.getSeasons();
+      console.log(`⏱️ [Leaderboard] Seasons loaded in ${(performance.now() - seasonsStart).toFixed(2)}ms`);
       setAllSeasons(seasons);
       
       // Determine which season to load
+      const seasonStart = performance.now();
       const activeSeason = await leaderboardService.getCurrentSeason();
+      console.log(`⏱️ [Leaderboard] Active season loaded in ${(performance.now() - seasonStart).toFixed(2)}ms`);
       setCurrentSeason(activeSeason);
       
       const targetSeasonId = seasonId || selectedSeasonId || activeSeason?.id;
       
-      // Check if this is a historical season (not the current active season)
-      const isHistoricalSeason = targetSeasonId && targetSeasonId !== activeSeason?.id;
+      // Find the target season to check if it's active
+      const targetSeason = allSeasons.find(s => s.id === targetSeasonId);
+      
+      // Check if this is a historical season (inactive season that should use recap tables)
+      const isHistoricalSeason = targetSeason && !targetSeason.is_active;
       
       let players: PlayerLeaderboardEntry[] = [];
       let teamsData: TeamLeaderboardEntry[] = [];
       
+      const leaderboardStart = performance.now();
       if (isHistoricalSeason) {
-        // Load historical data from season recap tables
+        // Load historical data from season recap tables (for archived/inactive seasons)
+        console.log(`📊 [Leaderboard] Loading HISTORICAL data for season ${targetSeasonId}`);
         [players, teamsData] = await Promise.all([
           historicalDataService.getHistoricalPlayerLeaderboard(targetSeasonId!),
           historicalDataService.getHistoricalTeamLeaderboard(targetSeasonId!)
         ]);
       } else {
-        // Load current season data from live tables
+        // Load current/active season data from live tables using optimized RPC
+        console.log(`📊 [Leaderboard] Loading ACTIVE season data for season ${targetSeasonId}`);
         [players, teamsData] = await Promise.all([
           leaderboardService.getPlayerLeaderboard(targetSeasonId),
           leaderboardService.getTeamLeaderboard(targetSeasonId)
         ]);
       }
-      console.log('get player pot games called from here');
-      const [allTeams, potEntries, weeks] = await Promise.all([
-        leaderboardService.getAllTeams(),
+      console.log(`⏱️ [Leaderboard] Player & Team leaderboards loaded in ${(performance.now() - leaderboardStart).toFixed(2)}ms`);
+      
+      // Fetch pot game entries and weeks in parallel
+      const potGamesStart = performance.now();
+      const [potEntries, weeks] = await Promise.all([
         leaderboardService.getPlayerPotGameEntries(targetSeasonId),
         targetSeasonId ? leaderboardService.getSeasonWeeks(targetSeasonId) : Promise.resolve([] as SeasonWeekOption[])
       ]);
+      console.log(`⏱️ [Leaderboard] Pot games & weeks loaded in ${(performance.now() - potGamesStart).toFixed(2)}ms`);
 
       setPlayerLeaderboard(players);
       setTeamLeaderboard(teamsData);
-      setTeams(allTeams);
+      
+      // Derive unique teams from player leaderboard instead of separate query
+      const uniqueTeams = Array.from(
+        new Map(
+          players
+            .filter(p => p.team_id && p.team_name)
+            .map(p => [p.team_id, { id: p.team_id, name: p.team_name }])
+        ).values()
+      ).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      setTeams(uniqueTeams);
+      
       setPotGameEntries(potEntries);
+      setCachedPotGameEntries(potEntries); // Cache for week entries
       setSeasonWeeks(weeks);
       const nextWeekNumber: number | '' = weeks.length === 0
         ? ''
@@ -146,7 +177,10 @@ const Leaderboard: React.FC = () => {
       if (targetSeasonId && !selectedSeasonId) {
         setSelectedSeasonId(targetSeasonId);
       }
+      
+      console.log(`✅ [Leaderboard] Total load time: ${(performance.now() - startTime).toFixed(2)}ms`);
     } catch (err: any) {
+      console.error(`❌ [Leaderboard] Load failed after ${(performance.now() - startTime).toFixed(2)}ms:`, err);
       setError(err.message || 'Failed to load leaderboard data');
     } finally {
       setLoading(false);
@@ -159,13 +193,55 @@ const Leaderboard: React.FC = () => {
 
   useEffect(() => {
     const loadWeekEntries = async () => {
+      // Only load if we're on the Weekly Scores sub-tab
+      if (tabValue !== 1 || potGameSubTab !== 1) {
+        return;
+      }
+      
       if (!selectedSeasonId || selectedSeasonId === '' || selectedWeekNumber === '') {
         setPotGameWeekEntries([]);
         return;
       }
 
       try {
-        const entries = await leaderboardService.getPlayerPotGameWeekEntries(selectedSeasonId, selectedWeekNumber);
+        // Use cached pot game entries to avoid redundant fetch
+        const matchesService = serviceFactory.getMatchesService();
+        const matchesByWeek = await matchesService.getPlayerMatchesByWeek(selectedSeasonId, selectedWeekNumber);
+        
+        if (!cachedPotGameEntries.length) {
+          setPotGameWeekEntries([]);
+          return;
+        }
+
+        const matchData = matchesByWeek.success ? matchesByWeek.data || [] : [];
+        if (!matchData.length) {
+          setPotGameWeekEntries([]);
+          return;
+        }
+
+        const potPlayerIds = new Set(cachedPotGameEntries.map(player => player.player_id));
+
+        const entries = matchData
+          .filter((match: any) => potPlayerIds.has(match.player_id))
+          .map((match: any) => {
+            const player = cachedPotGameEntries.find(p => p.player_id === match.player_id);
+            return {
+              match_id: match.match_id,
+              player_id: match.player_id,
+              player_name: match.player_name,
+              opponent_id: match.opponent_id ?? null,
+              opponent_name: match.opponent_name ?? null,
+              team_name: player?.team_name ?? null,
+              week_number: match.week_number,
+              week_label: `Week ${match.week_number}`,
+              match_date: match.date,
+              course_name: match.course_name ?? null,
+              gross_score: match.gross_score ?? null,
+              net_score: match.net_score ?? null,
+              kp_awarded: false,
+            };
+          });
+        
         setPotGameWeekEntries(entries);
       } catch (err: any) {
         console.error('Failed to load pot game week entries:', err);
@@ -175,7 +251,7 @@ const Leaderboard: React.FC = () => {
     };
 
     loadWeekEntries();
-  }, [leaderboardService, selectedSeasonId, selectedWeekNumber]);
+  }, [leaderboardService, selectedSeasonId, selectedWeekNumber, tabValue, potGameSubTab, cachedPotGameEntries]);
 
   const handleRefreshLeaderboard = async () => {
     setRefreshing(true);
@@ -435,58 +511,113 @@ const Leaderboard: React.FC = () => {
       </TabPanel>
 
       <TabPanel value={tabValue} index={1}>
-        <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
-          <FormControl variant="outlined" sx={{ minWidth: 180 }} disabled={seasonWeeks.length === 0}>
-            <InputLabel>Week</InputLabel>
-            <Select
-              value={selectedWeekNumber === '' ? '' : selectedWeekNumber.toString()}
-              onChange={handleWeekChange}
-              label="Week"
-            >
-              {seasonWeeks.length === 0 && <MenuItem value="">No weeks available</MenuItem>}
-              {seasonWeeks.map(week => (
-                <MenuItem key={week.week_number} value={week.week_number.toString()}>
-                  {week.label}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        </Box>
+        {/* Pot Games Sub-Tabs */}
+        <Paper sx={{ borderRadius: 2, overflow: 'hidden', mb: 2 }}>
+          <Tabs value={potGameSubTab} onChange={(_, v) => setPotGameSubTab(v)} variant="fullWidth">
+            <Tab label="Overview" />
+            <Tab label="Weekly Scores" />
+          </Tabs>
+        </Paper>
 
-        <TableContainer component={Paper}>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Player</TableCell>
-                <TableCell>Team</TableCell>
-                <TableCell align="center">Team Position</TableCell>
-                <TableCell align="center">Pot Game</TableCell>
-                <TableCell align="center">KP Game</TableCell>
-                <TableCell align="center">Paid</TableCell>
-                <TableCell align="right">Amount Paid ($)</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {sortedPotGameEntries.length === 0 ? (
+        {/* Overview Sub-Tab: Pot Game Participants */}
+        <TabPanel value={potGameSubTab} index={0}>
+          <TableContainer component={Paper}>
+            <Table>
+              <TableHead>
                 <TableRow>
-                  <TableCell colSpan={7} align="center">No players are currently in the pot game.</TableCell>
+                  <TableCell>Player</TableCell>
+                  <TableCell>Team</TableCell>
+                  <TableCell align="center">Team Position</TableCell>
+                  <TableCell align="center">Pot Game</TableCell>
+                  <TableCell align="center">KP Game</TableCell>
+                  <TableCell align="center">Paid</TableCell>
+                  <TableCell align="right">Amount Paid ($)</TableCell>
                 </TableRow>
-              ) : (
-                sortedPotGameEntries.map(entry => (
-                  <TableRow key={entry.player_id} hover>
-                    <TableCell>{entry.player_name}</TableCell>
-                    <TableCell>{entry.team_name ?? 'Unassigned'}</TableCell>
-                    <TableCell align="center">{entry.team_position ?? '-'}</TableCell>
-                    <TableCell align="center">{entry.in_pot_game ? 'Yes' : 'No'}</TableCell>
-                    <TableCell align="center">{entry.in_kp_game ? 'Yes' : 'No'}</TableCell>
-                    <TableCell align="center">{entry.has_paid ? 'Yes' : 'No'}</TableCell>
-                    <TableCell align="right">{entry.amount_paid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
+              </TableHead>
+              <TableBody>
+                {sortedPotGameEntries.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center">No players are currently in the pot game.</TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
+                ) : (
+                  sortedPotGameEntries.map(entry => (
+                    <TableRow key={entry.player_id} hover>
+                      <TableCell>{entry.player_name}</TableCell>
+                      <TableCell>{entry.team_name ?? 'Unassigned'}</TableCell>
+                      <TableCell align="center">{entry.team_position ?? '-'}</TableCell>
+                      <TableCell align="center">{entry.in_pot_game ? 'Yes' : 'No'}</TableCell>
+                      <TableCell align="center">{entry.in_kp_game ? 'Yes' : 'No'}</TableCell>
+                      <TableCell align="center">{entry.has_paid ? 'Yes' : 'No'}</TableCell>
+                      <TableCell align="right">{entry.amount_paid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </TabPanel>
+
+        {/* Weekly Scores Sub-Tab */}
+        <TabPanel value={potGameSubTab} index={1}>
+          <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
+            <FormControl variant="outlined" sx={{ minWidth: 180 }} disabled={seasonWeeks.length === 0}>
+              <InputLabel>Week</InputLabel>
+              <Select
+                value={selectedWeekNumber === '' ? '' : selectedWeekNumber.toString()}
+                onChange={handleWeekChange}
+                label="Week"
+              >
+                {seasonWeeks.length === 0 && <MenuItem value="">No weeks available</MenuItem>}
+                {seasonWeeks.map(week => (
+                  <MenuItem key={week.week_number} value={week.week_number.toString()}>
+                    {week.label}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Box>
+
+          <TableContainer component={Paper}>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableCell>Week</TableCell>
+                  <TableCell>Date</TableCell>
+                  <TableCell>Player</TableCell>
+                  <TableCell>Opponent</TableCell>
+                  <TableCell>Course</TableCell>
+                  <TableCell align="right">Gross</TableCell>
+                  <TableCell align="right">Net</TableCell>
+                  <TableCell align="center">KP</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {sortedPotGameWeekEntries.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={8} align="center">
+                      {selectedWeekNumber === '' ? 'Select a week to view scores.' : 'No scores recorded for this week yet.'}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  sortedPotGameWeekEntries.map(entry => (
+                    <TableRow key={`${entry.match_id}-${entry.player_id}`} hover>
+                      <TableCell>{entry.week_label}</TableCell>
+                      <TableCell>{formatDate(entry.match_date)}</TableCell>
+                      <TableCell>{entry.player_name}</TableCell>
+                      <TableCell>{entry.opponent_name ?? 'TBD'}</TableCell>
+                      <TableCell>{entry.course_name ?? 'TBD'}</TableCell>
+                      <TableCell align="right">{entry.gross_score ?? '-'}</TableCell>
+                      <TableCell align="right">{entry.net_score ?? '-'}</TableCell>
+                      <TableCell align="center">
+                        <Chip label={entry.kp_awarded ? 'KP' : 'None'} color={entry.kp_awarded ? 'success' : 'default'} size="small" />
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </TabPanel>
       </TabPanel>
 
       <TabPanel value={tabValue} index={2}>

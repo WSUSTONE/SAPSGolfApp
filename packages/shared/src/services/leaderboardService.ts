@@ -76,19 +76,20 @@ export class LeaderboardService {
   }
 
   /**
-   * Get current season
+   * Get current season (defaults to team_based type for leaderboard)
    */
-  async getCurrentSeason(): Promise<Season | null> {
+  async getCurrentSeason(seasonType: string = 'team_based'): Promise<Season | null> {
     try {
       const { data, error } = await this.supabase
         .from('seasons')
         .select('*')
         .eq('is_active', true)
+        .eq('season_type', seasonType)
         .limit(1);
 
       if (error) throw error;
       
-      // Return the first active season if any exist, otherwise null
+      // Return the first active season of the specified type if any exist, otherwise null
       return data && data.length > 0 ? data[0] as Season : null;
     } catch (error) {
       console.error('Error fetching current season:', error);
@@ -116,12 +117,46 @@ export class LeaderboardService {
 
   /**
    * Get the complete player leaderboard with detailed statistics
-   * TODO: Migrate to use player_statistics table with proper RPC functions once backend changes are complete
-   * Currently uses player_matches_extended to calculate statistics
+   * Uses optimized get_player_leaderboard RPC function
    */
   async getPlayerLeaderboard(seasonId?: string): Promise<PlayerLeaderboardEntry[]> {
     try {
-      console.log('Fetching player leaderboard data using RLS functions...');
+      console.log('Fetching player leaderboard data using RPC function...');
+      
+      // Try the RPC function with correct parameter name
+      const { data, error } = await (this.supabase as any).rpc('get_player_leaderboard', {
+        season_id_param: seasonId || null
+      });
+      
+      if (error) {
+        console.error('RPC get_player_leaderboard error:', error);
+        console.log('RPC function may not exist or has wrong parameters, falling back to legacy method');
+        throw error;
+      }
+      
+      console.log('RPC returned data:', data);
+      
+      if (!data || data.length === 0) {
+        console.log('No leaderboard data found from RPC - RPC may only return players with completed matches');
+        console.log('Falling back to legacy method to show all active players');
+        throw new Error('Empty RPC result - using legacy fallback');
+      }
+      
+      console.log(`✅ RPC SUCCESS: Generated leaderboard with ${data.length} players`);
+      return data as PlayerLeaderboardEntry[];
+    } catch (error) {
+      console.error('Error in getPlayerLeaderboard RPC, using legacy fallback:', error);
+      return await this.getPlayerLeaderboardLegacy(seasonId);
+    }
+  }
+
+  /**
+   * LEGACY METHOD - kept for reference but not used
+   * This was the old N+1 query approach that caused 6+ second load times
+   */
+  private async getPlayerLeaderboardLegacy(seasonId?: string): Promise<PlayerLeaderboardEntry[]> {
+    try {
+      console.log('Using LEGACY leaderboard method (slow)...');
       
       // Get all active players first
       const { data: players, error: playersError } = await this.supabase

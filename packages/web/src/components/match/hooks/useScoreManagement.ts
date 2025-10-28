@@ -31,6 +31,7 @@ interface ScoreManagementActions {
   handleScoreSave: (holeNumber: HoleNumber, score: number | string | null, playerId: string) => Promise<void>;
   handleConfirmScorecard: (playerType: 'player' | 'opponent') => Promise<void>;
   handleAdminConfirmBoth: () => Promise<void>;
+  handleReopenMatch: () => Promise<void>;
   setEditingScore: (editingScore: ScoreManagementState['editingScore']) => void;
   clearSaveError: () => void;
 }
@@ -108,7 +109,11 @@ export const useScoreManagement = ({
     const isMatchCompleted = statusString === 'completed';
     const bothConfirmed = state.playerConfirmed && state.opponentConfirmed;
     
-    return !!(isAdmin || isPlayerInMatch) && !isMatchCompleted && !bothConfirmed;
+    // Admins can always edit (even completed matches)
+    // Players can only edit if match is not completed and not confirmed
+    if (isAdmin) return true;
+    
+    return !!(isPlayerInMatch) && !isMatchCompleted && !bothConfirmed;
   }, [playerMatch, user, userIsAdmin, adminModeEnabled, isLinked, player?.id, state.playerConfirmed, state.opponentConfirmed]);
 
   // Save scores using ScoreService
@@ -186,9 +191,15 @@ export const useScoreManagement = ({
     if (!playerMatch || !playerMatchId) return;
 
     try {
+      // Calculate gross totals
+      let playerGrossTotal = 0;
+      let opponentGrossTotal = 0;
+      
       const holePointsArray: Array<{ player1Points: number, player2Points: number }> = [];
-      let playerNetTotal = 0;
-      let opponentNetTotal = 0;
+      
+      // For points calculation, we need net scores using match differential strokes
+      let playerMatchNetTotal = 0;
+      let opponentMatchNetTotal = 0;
       
       holes.forEach((hole, index) => {
         const holeNum = hole.number || (index + 1);
@@ -199,33 +210,68 @@ export const useScoreManagement = ({
         const playerScore = playerScores[scoreKey] || 0;
         const opponentScore = opponentScores[scoreKey] || 0;
         
+        if (playerScore > 0) {
+          playerGrossTotal += playerScore;
+        }
+        
+        if (opponentScore > 0) {
+          opponentGrossTotal += opponentScore;
+        }
+        
         if (playerScore > 0 && opponentScore > 0) {
           const playerStrokes = playerStrokeCounts.get(holeNum) || 0;
           const opponentStrokes = opponentStrokeCounts.get(holeNum) || 0;
           
-          const playerNetScore = calculateNetScore(playerScore, playerStrokes);
-          const opponentNetScore = calculateNetScore(opponentScore, opponentStrokes);
+          const playerNet = calculateNetScore(playerScore, playerStrokes);
+          const opponentNet = calculateNetScore(opponentScore, opponentStrokes);
           
-          playerNetTotal += playerNetScore;
-          opponentNetTotal += opponentNetScore;
+          playerMatchNetTotal += playerNet;
+          opponentMatchNetTotal += opponentNet;
           
-          const holePoints = calculateHolePoints(playerNetScore, opponentNetScore);
+          const holePoints = calculateHolePoints(playerNet, opponentNet);
           holePointsArray.push(holePoints);
         } else {
           holePointsArray.push({ player1Points: 0, player2Points: 0 });
         }
       });
       
-      const totalPoints = calculateTotalPoints(holePointsArray, playerNetTotal, opponentNetTotal);
+      // Calculate net scores using FULL 9-hole handicap (not match differential)
+      const playerNetTotal = playerGrossTotal - (playerMatch.player_handicap ?? 0);
+      const opponentNetTotal = opponentGrossTotal - (playerMatch.opponent_handicap ?? 0);
       
-      const pointsUpdateResult = await serviceFactory.getScoreService().updateMatchPoints(
-        playerMatchId,
-        totalPoints.player1Points,
-        totalPoints.player2Points
-      );
+      const totalPoints = calculateTotalPoints(holePointsArray, playerMatchNetTotal, opponentMatchNetTotal);
       
-      if (!pointsUpdateResult.success) {
-        console.warn('Failed to update match points:', pointsUpdateResult.error);
+      // Check if match is completed - if so, update all totals
+      const statusString = playerMatch.status?.toLowerCase();
+      const isMatchCompleted = statusString === 'completed';
+      
+      if (isMatchCompleted) {
+        // For completed matches, recalculate everything including gross/net scores
+        const completeResult = await serviceFactory.getScoreService().completeMatch({
+          playerMatchId,
+          opponentMatchId: playerMatch.opponent_id || '',
+          playerGrossTotal,
+          playerNetTotal,
+          opponentGrossTotal,
+          opponentNetTotal,
+          playerPoints: totalPoints.player1Points,
+          opponentPoints: totalPoints.player2Points
+        });
+        
+        if (!completeResult.success) {
+          console.warn('Failed to update match totals:', completeResult.error);
+        }
+      } else {
+        // For in-progress matches, just update points
+        const pointsUpdateResult = await serviceFactory.getScoreService().updateMatchPoints(
+          playerMatchId,
+          totalPoints.player1Points,
+          totalPoints.player2Points
+        );
+        
+        if (!pointsUpdateResult.success) {
+          console.warn('Failed to update match points:', pointsUpdateResult.error);
+        }
       }
     } catch (error) {
       console.error('Error calculating/updating match points:', error);
@@ -280,11 +326,13 @@ export const useScoreManagement = ({
 
     // Calculate final totals and points
     let playerGrossTotal = 0;
-    let playerNetTotal = 0;
     let opponentGrossTotal = 0;
-    let opponentNetTotal = 0;
 
     const holePointsArray: Array<{ player1Points: number, player2Points: number }> = [];
+    
+    // For points calculation, we need net scores using match differential strokes
+    let playerMatchNetTotal = 0;
+    let opponentMatchNetTotal = 0;
     
     holes.forEach((hole, index) => {
       const holeNum = hole.number || (index + 1);
@@ -297,14 +345,10 @@ export const useScoreManagement = ({
       
       if (playerScore > 0) {
         playerGrossTotal += playerScore;
-        const playerStrokes = playerStrokeCounts.get(holeNum) || 0;
-        playerNetTotal += calculateNetScore(playerScore, playerStrokes);
       }
       
       if (opponentScore > 0) {
         opponentGrossTotal += opponentScore;
-        const opponentStrokes = opponentStrokeCounts.get(holeNum) || 0;
-        opponentNetTotal += calculateNetScore(opponentScore, opponentStrokes);
       }
       
       if (playerScore > 0 && opponentScore > 0) {
@@ -314,6 +358,9 @@ export const useScoreManagement = ({
         const playerNet = calculateNetScore(playerScore, playerStrokes);
         const opponentNet = calculateNetScore(opponentScore, opponentStrokes);
         
+        playerMatchNetTotal += playerNet;
+        opponentMatchNetTotal += opponentNet;
+        
         const holePoints = calculateHolePoints(playerNet, opponentNet);
         holePointsArray.push(holePoints);
       } else {
@@ -321,7 +368,12 @@ export const useScoreManagement = ({
       }
     });
     
-    const totalPoints = calculateTotalPoints(holePointsArray, playerNetTotal, opponentNetTotal);
+    // Calculate net scores using FULL 9-hole handicap (not match differential)
+    // This is what gets stored in the database for statistics
+    const playerNetTotal = playerGrossTotal - (playerMatch.player_handicap ?? 0);
+    const opponentNetTotal = opponentGrossTotal - (playerMatch.opponent_handicap ?? 0);
+    
+    const totalPoints = calculateTotalPoints(holePointsArray, playerMatchNetTotal, opponentMatchNetTotal);
     
     // Complete the match in the database
     const completeResult = await serviceFactory.getScoreService().completeMatch({
@@ -351,12 +403,44 @@ export const useScoreManagement = ({
     }
   }, [playerMatch, playerMatchId, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts, serviceFactory, onDataRefresh]);
 
+  // Handle admin reopening a completed match
+  const handleReopenMatch = useCallback(async (): Promise<void> => {
+    if (!playerMatch || !playerMatchId || !userIsAdmin || !adminModeEnabled) return;
+    
+    updateState({ confirming: true });
+    
+    try {
+      const reopenResult = await serviceFactory.getScoreService().reopenMatch(playerMatchId);
+      
+      if (!reopenResult.success) {
+        throw new Error(reopenResult.error || 'Failed to reopen match');
+      }
+      
+      console.log('Match reopened successfully');
+      
+      // Refresh data to get updated status
+      if (onDataRefresh) {
+        await onDataRefresh();
+      }
+      
+      updateState({ confirming: false });
+    } catch (error) {
+      console.error('Error reopening match:', error);
+      updateState({ 
+        confirming: false,
+        saveError: error instanceof Error ? error.message : 'Failed to reopen match',
+        showSaveError: true
+      });
+    }
+  }, [playerMatch, playerMatchId, userIsAdmin, adminModeEnabled, serviceFactory, onDataRefresh]);
+
   return {
     ...state,
     canEditScores,
     handleScoreSave,
     handleConfirmScorecard,
     handleAdminConfirmBoth,
+    handleReopenMatch,
     setEditingScore: (editingScore) => updateState({ editingScore }),
     clearSaveError: () => updateState({ saveError: null, showSaveError: false }),
   };
