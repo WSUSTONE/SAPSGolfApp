@@ -10,6 +10,8 @@ interface ScoreRowProps {
     name: string;
     handicap?: number;
   };
+  fullHandicap?: number; // Full 9-hole handicap for max score calculation (not match differential)
+  ninePlayed?: 'front' | 'back'; // Which nine is being played (affects stroke allocation)
   scores: PlayerScores;
   isEditable: boolean;
   isEditing: boolean;
@@ -29,6 +31,8 @@ interface ScoreRowProps {
 
 export const ScoreRow: React.FC<ScoreRowProps> = ({
   player,
+  fullHandicap,
+  ninePlayed = 'front',
   scores,
   isEditable,
   isEditing,
@@ -53,6 +57,56 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
   };
 
   // Get the color for a score based on its relation to par
+  // Calculate max score for a hole (Net Double Bogey: par + 2 + handicap strokes)
+  // Uses player's full 9-hole handicap, not match differential
+  // For 9-hole play: front nine uses odd stroke indexes (1,3,5,7,9,11,13,15,17)
+  //                  back nine uses even stroke indexes (2,4,6,8,10,12,14,16,18)
+  const getMaxScore = (holeNumber: number): number => {
+    const hole = holes.find(h => h.hole_number === holeNumber);
+    if (!hole) return 99;
+    
+    // Use fullHandicap if provided, otherwise fall back to player.handicap
+    const playerHcp = fullHandicap ?? player.handicap ?? 0;
+    
+    // Determine which stroke indexes to use based on nine played
+    const isOddStrokeIndex = hole.stroke_index % 2 === 1;
+    const useThisHole = (ninePlayed === 'front' && isOddStrokeIndex) || 
+                        (ninePlayed === 'back' && !isOddStrokeIndex);
+    
+    // If this hole's stroke index doesn't match the nine being played, no strokes
+    if (!useThisHole) {
+      const maxScore = hole.par + 2;
+      if (holeNumber === 1) {
+        console.log(`[MAX SCORE] ${player.name} - Hole ${holeNumber}: HCP=${playerHcp}, StrokeIdx=${hole.stroke_index} (SKIPPED - wrong nine), Par=${hole.par}, Max=${maxScore}`);
+      }
+      return maxScore;
+    }
+    
+    // Calculate the effective stroke index for this nine (1-9)
+    // For front: stroke indexes 1,3,5,7,9,11,13,15,17 become 1,2,3,4,5,6,7,8,9
+    // For back: stroke indexes 2,4,6,8,10,12,14,16,18 become 1,2,3,4,5,6,7,8,9
+    const effectiveStrokeIndex = Math.ceil(hole.stroke_index / 2);
+    
+    // Player gets 1 stroke if their 9-hole handicap >= effective stroke index
+    // Player gets 2 strokes if their 9-hole handicap >= (9 + effective stroke index)
+    let handicapStrokes = 0;
+    if (playerHcp >= effectiveStrokeIndex) {
+      handicapStrokes = 1;
+      if (playerHcp >= (9 + effectiveStrokeIndex)) {
+        handicapStrokes = 2;
+      }
+    }
+    
+    const maxScore = hole.par + 2 + handicapStrokes;
+    
+    // Debug logging for first hole only to avoid spam
+    if (holeNumber === 1) {
+      console.log(`[MAX SCORE] ${player.name} - Hole ${holeNumber}: HCP=${playerHcp}, StrokeIdx=${hole.stroke_index}, EffectiveIdx=${effectiveStrokeIndex}, Par=${hole.par}, HcpStrokes=${handicapStrokes}, Max=${maxScore}`);
+    }
+    
+    return maxScore;
+  };
+
   const getScoreColor = (score: number | null, holeNumber: number): string => {
     if (score === null) return 'inherit';
     
@@ -63,8 +117,12 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
     }
     
     const par = hole.par;
+    const maxScore = getMaxScore(holeNumber);
     
-    if (score < par) {
+    // Warn if score exceeds max for handicap calculation
+    if (score > maxScore) {
+      return 'orange'; // Exceeds max (will be adjusted down)
+    } else if (score < par) {
       return 'red'; // Under par (birdie, eagle, etc.)
     } else if (score === par) {
       return 'blue'; // Par
@@ -84,6 +142,18 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
   return (
     <TableRow>
       <TableCell>
+        <Typography 
+          variant="caption" 
+          sx={{ 
+            color: 'text.secondary',
+            fontSize: '0.65rem',
+            fontStyle: 'italic',
+            display: 'block',
+            mb: 0.5
+          }}
+        >
+          Max
+        </Typography>
         <Typography variant="body2" noWrap>
           {player.name}
           {player.handicap != null && (
@@ -157,10 +227,30 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
                 display: 'flex', 
                 flexDirection: 'column', 
                 alignItems: 'center',
-                minHeight: '40px',
+                minHeight: '55px',
                 justifyContent: 'center',
                 width: '100%'
               }}>
+                {/* Max score indicator - at top */}
+                <div style={{ 
+                  height: '14px', 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  justifyContent: 'center',
+                  minWidth: '30px'
+                }}>
+                  <Typography 
+                    variant="caption" 
+                    sx={{ 
+                      color: 'text.secondary',
+                      fontSize: '0.65rem',
+                      lineHeight: 1,
+                      fontStyle: 'italic'
+                    }}
+                  >
+                    {getMaxScore(holeNumber)}
+                  </Typography>
+                </div>
                 {/* Fixed-height container for stroke indicators */}
                 <div style={{ 
                   height: '12px', 

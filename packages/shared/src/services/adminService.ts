@@ -1,7 +1,6 @@
 import { SupabaseClient, PostgrestError } from "@supabase/supabase-js";
-import { Database } from "../types/supabase";
+import type { Database } from "../supabase";
 import { CourseDataImportService, CourseDataImportResult } from "./courseDataImportService";
-import { ServiceFactory } from "./serviceFactory";
 
 // Removed ServiceFactory import to break circular dependency
 // import { ServiceFactory } from "./serviceFactory";
@@ -71,6 +70,8 @@ import { SeasonService } from './admin/season';
 import { TeamPlayerInput, TeamService } from './admin/teams';
 import { MatchService } from './admin/matches';
 import { PlayerService } from "./admin/player";
+import { PlayerSideGamesService, SetPlayerSideGamesInput } from './playerSideGamesService';
+import { PlayerSideGames } from '../types/playerSideGames';
 import { TournamentService } from './admin/tournament';
 
 // Move TeamOrBye type alias to module level
@@ -87,6 +88,7 @@ export class AdminService {
   private matchService: MatchService;
   private tournamentService: TournamentService;
   private playerService: PlayerService;
+  private playerSideGamesService: PlayerSideGamesService;
 
   constructor(
     supabaseClient: SupabaseClient<Database>,
@@ -96,14 +98,12 @@ export class AdminService {
     this.scheduling = new SchedulingService(this.supabase);
     this.seasonService = new SeasonService(this.supabase);
     
-    // Create ServiceFactory for services that need it
-    const factory = new ServiceFactory(this.supabase);
-    
     // Initialize TeamService (admin version only needs Supabase client)
     this.teamService = new TeamService(this.supabase);
     
     this.matchService = new MatchService(this.supabase);
     this.playerService = new PlayerService(this.supabase);
+    this.playerSideGamesService = new PlayerSideGamesService(this.supabase);
     
     // Accept TournamentService as an optional parameter or create it without passing ServiceFactory
     this.tournamentService = tournamentService || new TournamentService(this.supabase);
@@ -183,6 +183,68 @@ export class AdminService {
    */
   async getPlayers(): Promise<AdminOperationResult<Player[]>> {
     return this.playerService.getPlayers();
+  }
+
+  async getPlayerSideGames(): Promise<AdminOperationResult<PlayerSideGames[]>> {
+    try {
+      const data = await this.playerSideGamesService.getAllPlayerSideGames();
+      return {
+        data,
+        error: null,
+        success: true
+      };
+    } catch (error) {
+      console.error('Error fetching player side games:', error);
+      return {
+        data: null,
+        error: error as PostgrestError | Error,
+        success: false
+      };
+    }
+  }
+
+  async getPlayerSideGamesById(playerId: string): Promise<AdminOperationResult<PlayerSideGames | null>> {
+    try {
+      const data = await this.playerSideGamesService.getPlayerSideGames(playerId);
+      return {
+        data,
+        error: null,
+        success: true
+      };
+    } catch (error) {
+      console.error(`Error fetching side games for player ${playerId}:`, error);
+      return {
+        data: null,
+        error: error as PostgrestError | Error,
+        success: false
+      };
+    }
+  }
+
+  async setPlayerSideGames(input: SetPlayerSideGamesInput): Promise<AdminOperationResult<PlayerSideGames | null>> {
+    try {
+      const data = await this.playerSideGamesService.setPlayerSideGames(input);
+      if (!data) {
+        return {
+          data: null,
+          error: new Error('Failed to update player side games'),
+          success: false
+        };
+      }
+
+      return {
+        data,
+        error: null,
+        success: true
+      };
+    } catch (error) {
+      console.error('Error updating player side games:', error);
+      return {
+        data: null,
+        error: error as PostgrestError | Error,
+        success: false
+      };
+    }
   }
 
   /**

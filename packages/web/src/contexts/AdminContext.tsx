@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode, useEffect } from 'react';
-import { AdminService, Season, Course, Player, Team } from '@saps-golf/shared';
+import { AdminService, Season, Course, Player, Team, PlayerSideGames } from '@saps-golf/shared';
 import { useServiceFactory } from './ServiceContext';
 import { AlertColor } from '@mui/material';
 
@@ -15,7 +15,10 @@ interface ConfirmDialogState {
   open: boolean;
   title: string;
   content: string;
-  onConfirm: () => void;
+  confirmText?: string;
+  cancelText?: string;
+  onConfirm?: () => void;
+  onCancel?: () => void;
 }
 
 // Define the context interface
@@ -27,15 +30,17 @@ interface AdminContextState {
   showNotification: (message: string, severity: AlertColor) => void;
   hideNotification: () => void;
   confirmDialog: ConfirmDialogState;
-  showConfirmDialog: (title: string, content: string, onConfirm: () => void) => void;
+  showConfirmDialog: (title: string, content: string, confirmText?: string, cancelText?: string) => Promise<boolean>;
   hideConfirmDialog: () => void;
   handleConfirm: () => void;
+  handleCancel: () => void;
   
   // Admin data
   seasons: Season[];
   courses: Course[];
   players: Player[];
   teams: Team[];
+  playerSideGames: PlayerSideGames[];
   
   // Data operations
   fetchData: () => Promise<void>;
@@ -79,6 +84,7 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const [courses, setCourses] = useState<Course[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
+  const [playerSideGames, setPlayerSideGames] = useState<PlayerSideGames[]>([]);
 
   // Notification state
   const [notification, setNotification] = useState<NotificationState>({
@@ -109,12 +115,28 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   }, []);
 
   // Confirmation dialog handlers
-  const showConfirmDialog = useCallback((title: string, content: string, onConfirm: () => void) => {
-    setConfirmDialog({
-      open: true,
-      title,
-      content,
-      onConfirm
+  const showConfirmDialog = useCallback((
+    title: string, 
+    content: string, 
+    confirmText?: string, 
+    cancelText?: string
+  ): Promise<boolean> => {
+    return new Promise((resolve) => {
+      setConfirmDialog({
+        open: true,
+        title,
+        content,
+        confirmText: confirmText || 'Confirm',
+        cancelText: cancelText || 'Cancel',
+        onConfirm: () => {
+          setConfirmDialog(prev => ({ ...prev, open: false }));
+          resolve(true);
+        },
+        onCancel: () => {
+          setConfirmDialog(prev => ({ ...prev, open: false }));
+          resolve(false);
+        }
+      });
     });
   }, []);
 
@@ -127,8 +149,14 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     if (onConfirm) {
       onConfirm();
     }
-    hideConfirmDialog();
-  }, [confirmDialog, hideConfirmDialog]);
+  }, [confirmDialog]);
+
+  const handleCancel = useCallback(() => {
+    const { onCancel } = confirmDialog;
+    if (onCancel) {
+      onCancel();
+    }
+  }, [confirmDialog]);
 
   // Data fetching
   const fetchData = useCallback(async () => {
@@ -150,6 +178,12 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       
       const playersResult = await adminService.getPlayers();
       if (playersResult.success) setPlayers(playersResult.data || []);
+
+      console.log('stide game service check');
+      const sideGamesResult = await adminService.getPlayerSideGames();
+      if (sideGamesResult.success) {
+        setPlayerSideGames(sideGamesResult.data || []);
+      }
       
       const teamsResult = await adminService.getTeams();
       if (teamsResult.success) setTeams(teamsResult.data || []);
@@ -224,10 +258,12 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     showConfirmDialog,
     hideConfirmDialog,
     handleConfirm,
+    handleCancel,
     seasons,
     courses,
     players,
     teams,
+    playerSideGames,
     fetchData,
     handleDeleteItem,
   };

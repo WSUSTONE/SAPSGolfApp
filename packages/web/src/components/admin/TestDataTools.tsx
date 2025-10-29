@@ -57,6 +57,7 @@ const TestDataTools: React.FC = () => {
     course_name: string | null;
     tee_name: string | null;
     gross_total: number | null;
+    adjusted_gross_total: number | null;
     differential: number | null;
   };
   const [players, setPlayers] = useState<Array<{ id: string; name: string; index: number | null }>>([]);
@@ -696,6 +697,7 @@ const TestDataTools: React.FC = () => {
                               <TableCell sx={{ typography: 'caption' }}>Course</TableCell>
                               <TableCell sx={{ typography: 'caption' }}>Tee</TableCell>
                               <TableCell sx={{ typography: 'caption' }} align="right">Gross</TableCell>
+                              <TableCell sx={{ typography: 'caption' }} align="right">Adj Gross</TableCell>
                               <TableCell sx={{ typography: 'caption' }} align="right">Differential</TableCell>
                             </TableRow>
                           </TableHead>
@@ -704,12 +706,24 @@ const TestDataTools: React.FC = () => {
                               const used = usedSet.has(idx);
                               const bg = used ? 'success.light' : undefined;
                               const opacity = used ? 0.25 : 1;
+                              // Check if adjusted gross is different from gross (score was capped)
+                              const wasAdjusted = row.gross_total !== null && row.adjusted_gross_total !== null && row.gross_total !== row.adjusted_gross_total;
                               return (
                                 <TableRow key={`${row.round_date}-${idx}`} sx={{ backgroundColor: bg, '& td': { opacity } }}>
                                   <TableCell sx={{ typography: 'caption' }}>{row.round_date || ''}</TableCell>
                                   <TableCell sx={{ typography: 'caption' }}>{row.course_name || ''}</TableCell>
                                   <TableCell sx={{ typography: 'caption' }}>{row.tee_name || ''}</TableCell>
                                   <TableCell sx={{ typography: 'caption' }} align="right">{row.gross_total ?? ''}</TableCell>
+                                  <TableCell 
+                                    sx={{ 
+                                      typography: 'caption',
+                                      border: wasAdjusted ? '2px solid orange' : undefined,
+                                      fontWeight: wasAdjusted ? 'bold' : undefined
+                                    }} 
+                                    align="right"
+                                  >
+                                    {row.adjusted_gross_total ?? ''}
+                                  </TableCell>
                                   <TableCell sx={{ typography: 'caption' }} align="right">{row.differential ?? ''}</TableCell>
                                 </TableRow>
                               );

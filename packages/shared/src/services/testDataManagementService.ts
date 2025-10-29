@@ -558,12 +558,13 @@ export class TestDataManagementService {
     course_name: string | null;
     tee_name: string | null;
     gross_total: number | null;
+    adjusted_gross_total: number | null;
     differential: number | null;
   }>>> {
     try {
-      const { data, error } = await this.supabase.rpc('get_player_handicap_card', {
+      const { data, error } = await this.supabase.rpc('get_player_handicap_card' as any, {
         p_player_id: playerId
-      });
+      }) as any;
 
       if (error) {
         return {

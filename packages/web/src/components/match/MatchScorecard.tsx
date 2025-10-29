@@ -34,7 +34,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
   const {
     saving, confirming, canEditScores, editingScore, playerConfirmed, opponentConfirmed,
     showSaveSuccess, showSaveError, saveError,
-    handleScoreSave, handleConfirmScorecard, handleAdminConfirmBoth,
+    handleScoreSave, handleConfirmScorecard, handleAdminConfirmBoth, handleReopenMatch,
     setEditingScore, clearSaveError
   } = useScoreManagement({
     playerMatchId, playerMatch, playerScores, opponentScores, holes,
@@ -165,12 +165,18 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
 
       {/* Match Info */}
       <Box mb={3}>
-        <Typography variant="h5" gutterBottom>
+        <Typography variant="h4" gutterBottom>
+          {playerMatch.player_name || 'Player'} vs {playerMatch.opponent_name?.trim() || 'Opponent'}
+        </Typography>
+        <Typography variant="h6" gutterBottom>
           {playerMatch.course_name} - {playerMatch.nine_played === NinePlayed.Front ? 'Front 9' : 'Back 9'}
         </Typography>
-        <Typography variant="subtitle1" color="textSecondary" gutterBottom>
-          {playerMatch.team_name} vs {playerMatch.opponent_team_name}
-        </Typography>
+        {/* Only show team names if they're different from player names (team match) */}
+        {playerMatch.team_name !== playerMatch.player_name && (
+          <Typography variant="subtitle1" color="textSecondary" gutterBottom>
+            {playerMatch.team_name} vs {playerMatch.opponent_team_name}
+          </Typography>
+        )}
         <Typography variant="subtitle2" color="textSecondary">
           {new Date(playerMatch.date).toLocaleDateString()} - {playerMatch.tee_time}
         </Typography>
@@ -217,6 +223,8 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                 name: playerMatch.player_name || 'Player',
                 handicap: playerMatch.player_handicap ?? 0
               }}
+              fullHandicap={playerMatch.player_handicap ?? 0}
+              ninePlayed={playerMatch.nine_played}
               scores={playerScores}
               isEditable={canEditScores && !saving}
               isEditing={editingScore?.playerId === playerMatch.player_id}
@@ -269,9 +277,11 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                 <ScoreRow
                   player={{
                     id: playerMatch.opponent_id,
-                    name: playerMatch.opponent_name || 'Opponent',
+                    name: playerMatch.opponent_name?.trim() || 'Opponent',
                     handicap: playerMatch.opponent_handicap ?? 0
                   }}
+                  fullHandicap={playerMatch.opponent_handicap ?? 0}
+                  ninePlayed={playerMatch.nine_played}
                   scores={opponentScores}
                   isEditable={canEditScores && !saving}
                   isEditing={editingScore?.playerId === playerMatch.opponent_id}
@@ -305,7 +315,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                 
                 {/* Opponent Points Row */}
                 <PointsRow
-                  playerName={playerMatch.opponent_name || 'Opponent'}
+                  playerName={playerMatch.opponent_name?.trim() || 'Opponent'}
                   playerScores={playerScores}
                   opponentScores={opponentScores}
                   playerStrokeHoles={playerStrokeHoles}
@@ -384,8 +394,8 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                     {/* Opponent Confirmation */}
                     {playerMatch.opponent_id && (
                       <Box display="flex" alignItems="center" gap={1}>
-                        <Typography variant="body2">
-                          {playerMatch.opponent_name}:
+                        <Typography variant="body2" sx={{ mr: 1 }}>
+                          {playerMatch.opponent_name?.trim() === '' ? 'Opponent' : playerMatch.opponent_name?.trim()}: 
                         </Typography>
                         {opponentConfirmed ? (
                           <Typography variant="body2" color="success.main" fontWeight="bold">
@@ -415,6 +425,19 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                         onClick={handleAdminConfirmBoth}
                       >
                         Admin: Confirm Both
+                      </Button>
+                    )}
+                    
+                    {/* Admin Reopen Match */}
+                    {user?.role === 'admin' && playerMatch.status === MatchStatus.Completed && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="error"
+                        disabled={confirming}
+                        onClick={handleReopenMatch}
+                      >
+                        Reopen Match
                       </Button>
                     )}
                     

@@ -2,6 +2,7 @@ export type { Database } from '../supabase';
 
 // Core types
 export type { Player } from './player';
+export type { PlayerSideGames, PlayerPotGameEntry, PlayerPotGameWeekEntry } from './playerSideGames';
 
 // Team types - export specific types to avoid naming conflicts
 export type { Team, TeamMember, Season, TeamWithPlayers } from './team';

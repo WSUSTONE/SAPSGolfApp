@@ -11,6 +11,7 @@ import {
   Tooltip,
   Chip,
   Alert,
+  FormControlLabel,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -53,8 +54,24 @@ const getTeeEligibilityText = (age: number | null): string => {
   return `(${yearsToWhite} years to White tees)`;
 };
 
+type SideGamesState = {
+  playerId: string;
+  inPotGame: boolean;
+  inKpGame: boolean;
+  hasPaid: boolean;
+  amountPaid: number;
+};
+
+const defaultSideGamesState: SideGamesState = {
+  playerId: '',
+  inPotGame: false,
+  inKpGame: false,
+  hasPaid: false,
+  amountPaid: 0,
+};
+
 const PlayerManagement: React.FC = () => {
-  const { adminService, players, seasons, fetchData, showNotification, showConfirmDialog, handleDeleteItem } = useAdmin();
+  const { adminService, players, seasons, playerSideGames, fetchData, showNotification, showConfirmDialog, handleDeleteItem } = useAdmin();
   const supabase = useSupabase();
   
   const [openDialog, setOpenDialog] = useState(false);
@@ -62,6 +79,7 @@ const PlayerManagement: React.FC = () => {
   const [currentPlayer, setCurrentPlayer] = useState<Partial<Player>>({});
   const [searchTerm, setSearchTerm] = useState('');
   const [activeFilter, setActiveFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [currentSideGames, setCurrentSideGames] = useState<SideGamesState>(defaultSideGamesState);
   
   // Rounds management state
   const [roundsDialogOpen, setRoundsDialogOpen] = useState(false);
@@ -167,9 +185,18 @@ const PlayerManagement: React.FC = () => {
     if (player) {
       setCurrentPlayer({ ...player });
       setEditMode(true);
+      const sideGames = playerSideGames.find(item => item.player_id === player.id);
+      setCurrentSideGames({
+        playerId: player.id,
+        inPotGame: sideGames?.in_pot_game ?? false,
+        inKpGame: sideGames?.in_kp_game ?? false,
+        hasPaid: sideGames?.has_paid ?? false,
+        amountPaid: sideGames?.amount_paid ?? 0,
+      });
     } else {
       setCurrentPlayer({ name: '', email: '', index: 0 });
       setEditMode(false);
+      setCurrentSideGames(defaultSideGamesState);
     }
     setOpenDialog(true);
   };
@@ -178,6 +205,7 @@ const PlayerManagement: React.FC = () => {
   const handleCloseDialog = () => {
     setOpenDialog(false);
     setCurrentPlayer({});
+    setCurrentSideGames(defaultSideGamesState);
   };
 
   // Save the player (create or update)
@@ -196,6 +224,7 @@ const PlayerManagement: React.FC = () => {
     try {
       let result;
       
+      let savedPlayerId: string | undefined = undefined;
       if (editMode && currentPlayer.id) {
         // Prepare update data
         const updateData = {
@@ -265,9 +294,15 @@ const PlayerManagement: React.FC = () => {
           } else {
             result = { success: true, data: rpcResult };
           }
+          if (result.success) {
+            savedPlayerId = currentPlayer.id;
+          }
         } else {
           // Fallback to admin service
           result = await adminService.updatePlayer(currentPlayer.id, updateData);
+          if (result.success) {
+            savedPlayerId = currentPlayer.id;
+          }
         }
       } else {
         // Create new player
@@ -284,6 +319,24 @@ const PlayerManagement: React.FC = () => {
 
       if (!result.success) {
         throw new Error(result.error?.message || 'Failed to save player');
+      }
+
+      if (!savedPlayerId) {
+        const savedPlayer = result.data as Player | null;
+        savedPlayerId = savedPlayer?.id;
+      }
+
+      if (savedPlayerId) {
+        const sideGamesResult = await adminService.setPlayerSideGames({
+          playerId: savedPlayerId,
+          inPotGame: currentSideGames.inPotGame,
+          inKpGame: currentSideGames.inKpGame,
+          hasPaid: currentSideGames.hasPaid,
+          amountPaid: currentSideGames.amountPaid,
+        });
+        if (!sideGamesResult.success) {
+          throw new Error(sideGamesResult.error?.message || 'Failed to update player side games');
+        }
       }
 
       await fetchData();
@@ -527,6 +580,88 @@ const PlayerManagement: React.FC = () => {
               })}
               placeholder="e.g., 12.5"
             />
+          </Grid>
+          <Grid item xs={12}>
+            <Typography variant="h6" gutterBottom>
+              Side Games
+            </Typography>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={currentSideGames.inPotGame}
+                    onChange={(_, checked) =>
+                      setCurrentSideGames(prev => {
+                        if (prev.inPotGame && !checked) {
+                          return prev;
+                        }
+                        return {
+                          ...prev,
+                          inPotGame: checked,
+                        };
+                      })
+                    }
+                    color="primary"
+                    disabled={currentSideGames.inPotGame}
+                  />
+                }
+                label="Pot Game"
+              />
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={currentSideGames.inKpGame}
+                    onChange={(_, checked) =>
+                      setCurrentSideGames(prev => {
+                        if (prev.inKpGame && !checked) {
+                          return prev;
+                        }
+                        return {
+                          ...prev,
+                          inKpGame: checked,
+                        };
+                      })
+                    }
+                    color="primary"
+                    disabled={currentSideGames.inKpGame}
+                  />
+                }
+                label="KP Game"
+              />
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={currentSideGames.hasPaid}
+                    onChange={(_, checked) =>
+                      setCurrentSideGames(prev => ({
+                        ...prev,
+                        hasPaid: checked,
+                        amountPaid: checked ? prev.amountPaid : 0,
+                      }))
+                    }
+                    color="primary"
+                  />
+                }
+                label="Paid"
+              />
+              <ResponsiveTextField
+                label="Amount Paid"
+                type="number"
+                value={currentSideGames.amountPaid ? currentSideGames.amountPaid.toString() : ''}
+                onChange={(value) =>
+                  setCurrentSideGames(prev => {
+                    const parsed = parseFloat(value || '0');
+                    const safeValue = Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
+                    return {
+                      ...prev,
+                      amountPaid: safeValue,
+                    };
+                  })
+                }
+                placeholder="0.00"
+                disabled={!currentSideGames.hasPaid}
+              />
+            </Box>
           </Grid>
           <Grid item xs={12} sm={6}>
             <Box>

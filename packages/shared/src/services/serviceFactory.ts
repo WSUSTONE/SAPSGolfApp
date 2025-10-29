@@ -1,4 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '../supabase';
 import { PlayerRepository } from './playerRepository';
 import { CourseRepository } from './courseRepository';
 // Remove direct imports of AdminService and LeaderboardService to break circular dependencies
@@ -13,6 +14,7 @@ import { TeamRepository } from './teamRepository';
 import { ScoreService } from './scoreService';
 import { SeasonResetService } from './testdatahelpers/seasonResetService';
 import { HistoricalDataService } from './historicalDataService';
+import { PlayerSideGamesService } from './playerSideGamesService';
 
 // Apply extensions to service prototypes
 extendMatchesService();
@@ -35,6 +37,7 @@ export class ServiceFactory {
   private teamServiceInstance?: TeamService;
   private scoreServiceInstance?: ScoreService;
   private seasonResetServiceInstance?: SeasonResetService;
+  private playerSideGamesServiceInstance?: PlayerSideGamesService;
   
   // Repositories (private implementation details)
   private playerRepo?: PlayerRepository;
@@ -119,6 +122,13 @@ export class ServiceFactory {
       this.matchesServiceInstance = new MatchesService(this.supabase, this);
     }
     return this.matchesServiceInstance;
+  }
+
+  getPlayerSideGamesService(): PlayerSideGamesService {
+    if (!this.playerSideGamesServiceInstance) {
+      this.playerSideGamesServiceInstance = new PlayerSideGamesService(this.supabase as SupabaseClient<Database>);
+    }
+    return this.playerSideGamesServiceInstance;
   }
 
   // Public repository getters
@@ -223,6 +233,7 @@ export class ServiceFactory {
     this.teamServiceInstance = undefined;
     this.scoreServiceInstance = undefined;
     this.seasonResetServiceInstance = undefined;
+    this.playerSideGamesServiceInstance = undefined;
   }
 
 

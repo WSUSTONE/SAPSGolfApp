@@ -101,9 +101,15 @@ export default function InformationScreen({ navigation }) {
             {tiles.map((row, idx) => {
               const isEmpty = row.__empty;
               const used = !isEmpty && usedSet.has(idx) && row?.differential !== null && row?.differential !== undefined;
+              const wasAdjusted = !isEmpty && row?.gross_total !== null && row?.adjusted_gross_total !== null && row.gross_total !== row.adjusted_gross_total;
               return (
                 <View key={idx} style={styles.tileWrapper}>
-                  <View style={[styles.tile, used ? styles.tileUsed : null, isEmpty ? styles.tileEmpty : null]}>
+                  <View style={[
+                    styles.tile, 
+                    used ? styles.tileUsed : null, 
+                    isEmpty ? styles.tileEmpty : null,
+                    wasAdjusted ? styles.tileAdjusted : null
+                  ]}>
                     {isEmpty ? (
                       <Text style={styles.emptyText}>—</Text>
                     ) : (
@@ -114,6 +120,11 @@ export default function InformationScreen({ navigation }) {
                         <Text style={styles.metaText} numberOfLines={1}>
                           {row?.gross_total ? `Gross ${row.gross_total}` : ''}
                         </Text>
+                        {wasAdjusted && (
+                          <Text style={[styles.metaText, styles.adjustedText]} numberOfLines={1}>
+                            Adj {row.adjusted_gross_total}
+                          </Text>
+                        )}
                         <Text style={styles.metaText} numberOfLines={1}>
                           {row?.tee_name || ''}
                         </Text>
@@ -127,7 +138,9 @@ export default function InformationScreen({ navigation }) {
               );
             })}
           </View>
-          <Text style={[styles.caption, { marginTop: Spacing.md }]}>Green tiles are used in your current HI.</Text>
+          <Text style={[styles.caption, { marginTop: Spacing.md }]}>
+            Green tiles are used in your current HI. Orange border indicates adjusted scores (Net Double Bogey rule applied).
+          </Text>
         </EnhancedCard>
       </ScrollView>
     </View>
@@ -174,8 +187,16 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.successLight,
     borderColor: Colors.success,
   },
+  tileAdjusted: {
+    borderColor: '#FF8C00',
+    borderWidth: 2,
+  },
   tileEmpty: {
     opacity: 0.5,
+  },
+  adjustedText: {
+    color: '#FF8C00',
+    fontWeight: Typography.semibold,
   },
   diffValue: {
     fontSize: Typography.lg,

@@ -513,4 +513,69 @@ export class ScoreService {
       };
     }
   }
+
+  /**
+   * Reopen a completed match for editing (admin only)
+   * @param playerMatchId Player's match ID
+   * @param opponentMatchId Opponent's match ID (optional, will be looked up if not provided)
+   * @returns Promise with success/error result
+   */
+  async reopenMatch(playerMatchId: string, opponentMatchId?: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      // If opponent match ID not provided, look it up
+      let opponentId = opponentMatchId;
+      if (!opponentId) {
+        const { data: playerMatch, error: fetchError } = await this.supabase
+          .from('player_matches')
+          .select('opponent_id, match_id')
+          .eq('id', playerMatchId)
+          .single();
+
+        if (fetchError || !playerMatch) {
+          return { success: false, error: 'Could not find player match' };
+        }
+
+        // Find opponent's player_match record
+        const { data: opponentMatch, error: opponentError } = await this.supabase
+          .from('player_matches')
+          .select('id')
+          .eq('match_id', playerMatch.match_id)
+          .eq('player_id', playerMatch.opponent_id)
+          .single();
+
+        if (opponentError || !opponentMatch) {
+          return { success: false, error: 'Could not find opponent match' };
+        }
+
+        opponentId = opponentMatch.id;
+      }
+
+      // Update both player_matches to in_progress status
+      const { error: playerError } = await this.supabase
+        .from('player_matches')
+        .update({ status: 'in_progress', updated_at: new Date().toISOString() })
+        .eq('id', playerMatchId);
+
+      if (playerError) {
+        return { success: false, error: playerError.message };
+      }
+
+      const { error: opponentError } = await this.supabase
+        .from('player_matches')
+        .update({ status: 'in_progress', updated_at: new Date().toISOString() })
+        .eq('id', opponentId);
+
+      if (opponentError) {
+        return { success: false, error: opponentError.message };
+      }
+
+      return { success: true };
+    } catch (error) {
+      console.error('Error reopening match:', error);
+      return { 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Unknown error occurred' 
+      };
+    }
+  }
 }

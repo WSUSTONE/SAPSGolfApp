@@ -1,0 +1,82 @@
+import { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '../supabase';
+import { PlayerSideGames } from '../types/playerSideGames';
+
+export interface SetPlayerSideGamesInput {
+  playerId: string;
+  inPotGame?: boolean;
+  inKpGame?: boolean;
+  hasPaid?: boolean;
+  amountPaid?: number;
+}
+
+export class PlayerSideGamesService {
+  constructor(private readonly supabase: SupabaseClient<Database>) {}
+
+  async getAllPlayerSideGames(): Promise<PlayerSideGames[]> {
+    try {
+      const { data, error } = await (this.supabase as SupabaseClient<any>).rpc('get_player_side_games', {});
+      if (error) {
+        console.error('Error fetching player side games:', error);
+        return [];
+      }
+
+      return ((data as unknown) as PlayerSideGames[]) || [];
+    } catch (error) {
+      console.error('Unexpected error fetching player side games:', error);
+      return [];
+    }
+  }
+
+  async getPlayerSideGames(playerId: string): Promise<PlayerSideGames | null> {
+    try {
+      if (!playerId) {
+        throw new Error('playerId is required');
+      }
+
+      const { data, error } = await (this.supabase as SupabaseClient<any>)
+        .from('player_side_games')
+        .select('*')
+        .eq('player_id', playerId)
+        .maybeSingle();
+
+      if (error) {
+        console.error(`Error fetching player side games for player ${playerId}:`, error);
+        return null;
+      }
+
+      return (data as unknown as PlayerSideGames) || null;
+    } catch (error) {
+      console.error(`Unexpected error fetching player side games for player ${playerId}:`, error);
+      return null;
+    }
+  }
+
+  async setPlayerSideGames(input: SetPlayerSideGamesInput): Promise<PlayerSideGames | null> {
+    const { playerId, inPotGame, inKpGame, hasPaid, amountPaid } = input;
+
+    try {
+      if (!playerId) {
+        throw new Error('playerId is required');
+      }
+
+      const { data, error } = await (this.supabase as SupabaseClient<any>).rpc('set_player_side_games', {
+        p_player_id: playerId,
+        p_in_pot_game: inPotGame,
+        p_in_kp_game: inKpGame,
+        p_has_paid: hasPaid,
+        p_amount_paid: amountPaid,
+      });
+
+      if (error) {
+        console.error('Error updating player side games:', error);
+        return null;
+      }
+
+      return (data as unknown as PlayerSideGames) || null;
+    } catch (error) {
+      console.error('Unexpected error updating player side games:', error);
+      return null;
+    }
+  }
+}

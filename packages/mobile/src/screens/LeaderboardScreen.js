@@ -60,14 +60,28 @@ export default function LeaderboardScreen({ navigation }) {
       // Determine which season to load
       const targetSeasonId = seasonId || selectedSeasonId || activeSeason?.id;
       
+      console.log('🔍 Season selection:', {
+        targetSeasonId,
+        activeSeasonId: activeSeason?.id,
+        selectedSeasonId,
+        isActive: targetSeasonId === activeSeason?.id
+      });
+      
       let fullLeaderboard = [];
       
       if (targetSeasonId) {
-        // Check if this is a historical season (same logic as web app)
-        const isHistoricalSeason = targetSeasonId && targetSeasonId !== activeSeason?.id;
+        // Check if the target season is active (not just if it matches THE active season)
+        const targetSeason = allSeasons.find(s => s.id === targetSeasonId);
+        const isHistoricalSeason = targetSeason && !targetSeason.is_active;
         
+        console.log('📊 Loading strategy:', isHistoricalSeason ? 'HISTORICAL (recap)' : 'ACTIVE (RPC)', {
+          targetSeasonActive: targetSeason?.is_active,
+          targetSeasonName: targetSeason?.name
+        });
+        
+        // For non-active seasons, always use player_season_recap
         if (isHistoricalSeason) {
-          console.log('Loading historical data for season:', targetSeasonId);
+          console.log('Loading historical/recap data for season:', targetSeasonId);
           // Use direct RPC call to get historical player data
           const { supabase } = await import('../config/supabase');
           const { data: historicalPlayers, error: historicalError } = await supabase
@@ -112,14 +126,143 @@ export default function LeaderboardScreen({ navigation }) {
           }
           console.log('Historical player data returned:', fullLeaderboard?.length || 0, 'players');
         } else {
-          console.log('Loading current season data');
-          // Load current season data
-          fullLeaderboard = await leaderboardService.getLeaderboard();
-          console.log('Current leaderboard service returned:', fullLeaderboard?.length || 0, 'players');
+          console.log('Loading current season data using RPC function (same as web)');
+          // Use get_player_leaderboard RPC (same as web app)
+          const { supabase } = await import('../config/supabase');
+          
+          // Try with season_id_param first, then fall back to p_season_id
+          let leaderboardData = null;
+          let leaderboardError = null;
+          
+          try {
+            const result = await supabase.rpc('get_player_leaderboard', { season_id_param: targetSeasonId });
+            leaderboardData = result.data;
+            leaderboardError = result.error;
+          } catch (err) {
+            console.log('Trying alternate parameter name p_season_id');
+            const result = await supabase.rpc('get_player_leaderboard', { p_season_id: targetSeasonId });
+            leaderboardData = result.data;
+            leaderboardError = result.error;
+          }
+          
+          if (leaderboardError) {
+            console.error('Error loading leaderboard RPC:', leaderboardError);
+            fullLeaderboard = [];
+          } else if (!leaderboardData || leaderboardData.length === 0) {
+            // If RPC returns empty, try player_season_recap as fallback
+            console.log('RPC returned empty, trying player_season_recap for active season');
+            const { data: recapData, error: recapError } = await supabase
+              .from('player_season_recap')
+              .select('*')
+              .eq('season_id', targetSeasonId)
+              .order('total_points', { ascending: false });
+            
+            if (!recapError && recapData && recapData.length > 0) {
+              fullLeaderboard = recapData.map((recap, index) => ({
+                player_id: recap.player_id,
+                player_name: recap.player_name,
+                team_id: recap.team_id,
+                team_name: recap.team_name,
+                matches_played: recap.matches_played,
+                matches_won: recap.wins,
+                total_points: recap.total_points,
+                average_points: recap.points_per_match,
+                average_gross_score: recap.avg_gross,
+                average_net_score: null,
+                low_gross_score: null,
+                low_net_score: null,
+                player_position: recap.position,
+                overall_rank: recap.final_rank_overall || (index + 1),
+                rank: recap.final_rank_overall || (index + 1),
+                win_percentage: recap.matches_played > 0 
+                  ? Math.round((recap.wins / recap.matches_played) * 100 * 100) / 100 
+                  : 0
+              }));
+              console.log('Loaded from player_season_recap:', fullLeaderboard.length, 'players');
+            } else {
+              // Last fallback: calculate from player_matches directly
+              console.log('No recap data, calculating from player_matches');
+              const { data: playerMatchesData, error: pmError } = await supabase
+                .rpc('get_season_leaderboard', { p_season_id: targetSeasonId });
+              
+              if (!pmError && playerMatchesData && playerMatchesData.length > 0) {
+                fullLeaderboard = playerMatchesData.map((row, index) => ({
+                  player_id: row.player_id,
+                  player_name: row.player_name,
+                  team_id: row.team_id,
+                  team_name: row.team_name,
+                  matches_played: row.matches_played || 0,
+                  matches_won: row.matches_won || 0,
+                  total_points: row.total_points || 0,
+                  average_points: row.average_points || 0,
+                  average_gross_score: row.average_gross_score || 0,
+                  average_net_score: row.average_net_score || 0,
+                  low_gross_score: row.low_gross_score,
+                  low_net_score: row.low_net_score,
+                  player_position: index + 1,
+                  overall_rank: index + 1,
+                  rank: index + 1,
+                  win_percentage: row.win_percentage || 0
+                }));
+                console.log('Loaded from player_matches RPC:', fullLeaderboard.length, 'players');
+              } else {
+                console.warn('No data available for this season from any source');
+                fullLeaderboard = [];
+              }
+            }
+          } else {
+            // Transform to match expected format
+            fullLeaderboard = leaderboardData?.map((row, index) => ({
+              player_id: row.player_id,
+              player_name: row.player_name,
+              team_id: row.team_id,
+              team_name: row.team_name,
+              matches_played: row.matches_played,
+              matches_won: row.matches_won,
+              total_points: row.total_points,
+              average_points: row.average_points,
+              average_gross_score: row.average_gross_score,
+              average_net_score: row.average_net_score,
+              low_gross_score: row.low_gross_score,
+              low_net_score: row.low_net_score,
+              player_position: row.position_rank,
+              overall_rank: row.overall_rank || (index + 1),
+              rank: row.overall_rank || (index + 1),
+              win_percentage: row.win_percentage || 0
+            })) || [];
+          }
+          console.log('Optimized leaderboard view returned:', fullLeaderboard?.length || 0, 'players');
         }
       } else {
-        // Load current season data as fallback
-        fullLeaderboard = await leaderboardService.getLeaderboard();
+        // Load current season data as fallback using RPC
+        console.log('Loading fallback current season data using RPC');
+        const { supabase } = await import('../config/supabase');
+        const { data: leaderboardData, error: leaderboardError } = await supabase
+          .rpc('get_player_leaderboard', { season_id_param: targetSeasonId });
+        
+        if (leaderboardError) {
+          console.error('Error loading leaderboard view:', leaderboardError);
+          fullLeaderboard = [];
+        } else {
+          fullLeaderboard = leaderboardData?.map((row, index) => ({
+            player_id: row.player_id,
+            player_name: row.player_name,
+            team_id: row.team_id,
+            team_name: row.team_name,
+            matches_played: row.matches_played,
+            matches_won: row.matches_won,
+            total_points: row.total_points,
+            average_points: row.average_points,
+            average_gross_score: row.average_gross_score,
+            average_net_score: row.average_net_score,
+            low_gross_score: row.low_gross_score,
+            low_net_score: row.low_net_score,
+            player_position: row.position_rank,
+            overall_rank: row.overall_rank || (index + 1),
+            rank: row.overall_rank || (index + 1),
+            win_percentage: row.win_percentage || 0
+          })) || [];
+        }
       }
       
       setLeaderboardData(fullLeaderboard);
@@ -153,22 +296,15 @@ export default function LeaderboardScreen({ navigation }) {
   // Get selected season name for display
   const selectedSeasonName = seasons.find(s => s.id === selectedSeasonId)?.name || 'Select Season';
 
-  // Filter leaderboard by position if selected (matching web logic)
-  const filteredLeaderboard = selectedPosition && selectedPosition !== 'All' 
+  // Filter leaderboard by position if selected (only for team-based seasons)
+  const filteredLeaderboard = currentSeason?.season_type !== 'individual' && selectedPosition && selectedPosition !== 'All' 
     ? leaderboardData.filter(player => {
         const positionNumber = parseInt(selectedPosition);
         const playerPosition = player.team_position;
-        
-        console.log(`Player [test] ${player.player_name}: team_position=${playerPosition}, filter=${positionNumber}, match=${playerPosition === positionNumber}`);
-        
         const match = playerPosition === positionNumber;
         return match;
       })
     : leaderboardData;
-  
-  console.log('Position filter applied:', selectedPosition);
-  console.log('Original data count:', leaderboardData.length);
-  console.log('Filtered data count:', filteredLeaderboard.length);
 
   // Tablet detection (approximate)
   const isTablet = Math.min(Dimensions.get('window').width, Dimensions.get('window').height) >= 600;
@@ -212,27 +348,29 @@ export default function LeaderboardScreen({ navigation }) {
 
           {filteredLeaderboard && filteredLeaderboard.length > 0 ? (
             <>
-              {/* Position Filter */}
-              <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}>
-                <Text style={CommonStyles.filterLabel}>Position:</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 50 }}>
-                  {['All', '1', '2', '3', '4', '5', '6'].map((pos) => (
-                    <EnhancedButton
-                      key={pos}
-                      title={pos === 'All' ? 'All Players' : `Position ${pos}`}
-                      variant={selectedPosition === pos ? 'primary' : 'outline'}
-                      size="small"
-                      onPress={() => setSelectedPosition(pos)}
-                      style={{ marginRight: Spacing.sm, minWidth: 80 }}
-                    />
-                  ))}
-                </ScrollView>
-              </View>
+              {/* Position Filter - Only show for team-based seasons */}
+              {currentSeason?.season_type !== 'individual' && (
+                <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}>
+                  <Text style={CommonStyles.filterLabel}>Position:</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 50 }}>
+                    {['All', '1', '2', '3', '4', '5', '6'].map((pos) => (
+                      <EnhancedButton
+                        key={pos}
+                        title={pos === 'All' ? 'All Players' : `Position ${pos}`}
+                        variant={selectedPosition === pos ? 'primary' : 'outline'}
+                        size="small"
+                        onPress={() => setSelectedPosition(pos)}
+                        style={{ marginRight: Spacing.sm, minWidth: 80 }}
+                      />
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
 
               {/* Leaderboard List */}
               {filteredLeaderboard.map((player, index) => (
                 <EnhancedCard
-                  key={player.player_id || index}
+                  key={`${player.player_id}-${index}`}
                   style={[
                     { marginBottom: Spacing.sm },
                     Platform.OS === 'ios' ? { backgroundColor: 'rgba(255,255,255,0.62)' } : null,
@@ -337,7 +475,7 @@ export default function LeaderboardScreen({ navigation }) {
             <Image
               source={require('../../assets/saps_512.png')}
               resizeMode="contain"
-              style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.103 }}
+              style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.05 }}
             />
           </View>
           {/* Keep menu overlays above */}
