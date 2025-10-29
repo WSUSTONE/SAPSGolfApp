@@ -1,5 +1,5 @@
-import { SupabaseClient } from "@supabase/supabase-js";
-import { Database } from "../../types/supabase";
+import { SupabaseClient, PostgrestError } from "@supabase/supabase-js";
+import type { Database } from "../../supabase";
 import { MatchStatus, NinePlayed } from '../../types/enums';
 import { Team } from "../../types/team";
 import { calculateNineHoleHandicap } from '../../utils/scoreCalculations';
@@ -78,13 +78,15 @@ export class SchedulingService {
         seasonId: string,
     ): Promise<Database['public']['Tables']['matches']['Row']> {
         // Use RPC to get course info instead of direct query to handle RLS properly
-        const { data: courseData, error: courseError } = await this.supabase.rpc('get_course_by_id', { course_id: courseId });
+        const rpcClient = this.supabase as SupabaseClient<any>;
+        const { data: courseDataRaw, error: courseError } = await rpcClient.rpc('get_course_by_id', { course_id: courseId });
+        const courseData = Array.isArray(courseDataRaw) ? courseDataRaw[0] : courseDataRaw;
         if (courseError || !courseData) {
             throw new Error(`Could not find course with id ${courseId}`);
         }
 
         // Use RPC to create match instead of direct insert to handle RLS properly
-        const { data, error } = await this.supabase.rpc('create_team_match', {
+        const { data, error } = await rpcClient.rpc('create_team_match', {
             p_home_team_id: homeTeamId,
             p_away_team_id: awayTeamId,
             p_date: matchDate,
@@ -122,12 +124,15 @@ export class SchedulingService {
         const { data: homeTeamData, error: homeTeamError } = await this.supabase.from('teams').select('name').eq('id', homeTeamId).single();
         const { data: awayTeamData, error: awayTeamError } = await this.supabase.from('teams').select('name').eq('id', awayTeamId).single();
         // Use RPC to get course info instead of direct query to handle RLS properly
-        const { data: courseData, error: courseError } = await this.supabase.rpc('get_course_by_id', { course_id: courseId });
+        const rpcClient = this.supabase as SupabaseClient<any>;
+        const { data: courseDataRaw, error: courseError } = await rpcClient.rpc('get_course_by_id', { course_id: courseId });
+        const courseData = Array.isArray(courseDataRaw) ? courseDataRaw[0] : courseDataRaw;
 
         // Note: Using get_course_tees as a fallback since get_blue_tee is not yet in TypeScript definitions
         // In production, this should be properly typed with updated definitions
-        const { data: tees, error: teeError } = await this.supabase
+        const { data: teesRaw, error: teeError } = await rpcClient
             .rpc('get_course_tees', { p_course_id: courseId });
+        const tees = Array.isArray(teesRaw) ? teesRaw : [];
             
         // Process the returned tee data to find a suitable blue tee or alternative
         let teeData = null;
@@ -276,18 +281,20 @@ export class SchedulingService {
      */
     async createTeamMatchesFromSchedule(season: { id: string; start_date: string }, teams: Team[]): Promise<void> {
         // Use the get_courses_by_name RPC function to retrieve courses with proper RLS handling
-        const { data: coursesData, error: coursesError } = await this.supabase
+        const rpcClient = this.supabase as SupabaseClient<any>;
+        const { data: coursesDataRaw, error: coursesError } = await rpcClient
             .rpc('get_courses_by_name', {
                 course_names: ['Greenback Course', 'Great Blue Course']
-            } as any);
+            });
+        const coursesData = Array.isArray(coursesDataRaw) ? coursesDataRaw : [];
 
-        if (coursesError || !coursesData || coursesData.length < 2) {
+        if (coursesError || coursesData.length < 2) {
             throw new Error('Could not find both Green and Blue courses. Error: ' + (coursesError?.message || 'No courses returned'));
         }
 
         const schedule = await this.generateRoundRobinSchedule(teams);
-        const greenCourse = coursesData.find((c: any) => c.name.includes('Green'));
-        const blueCourse = coursesData.find((c: any) => c.name.includes('Blue'));
+        const greenCourse = coursesData.find((c: any) => typeof c.name === 'string' && c.name.includes('Green'));
+        const blueCourse = coursesData.find((c: any) => typeof c.name === 'string' && c.name.includes('Blue'));
 
         if (!greenCourse || !blueCourse) {
             throw new Error('Could not identify both Green and Blue courses.');

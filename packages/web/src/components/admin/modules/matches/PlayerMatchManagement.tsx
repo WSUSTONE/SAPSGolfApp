@@ -31,6 +31,7 @@ import {
   Schedule as ScheduleIcon,
   Refresh as RefreshIcon,
   AccessTime as TimeIcon,
+  PlayArrow as StartIcon,
 } from '@mui/icons-material';
 import { TimePicker } from '@mui/x-date-pickers/TimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -66,8 +67,10 @@ const PlayerMatchManagement: React.FC = () => {
   const [playerMatches, setPlayerMatches] = useState<PlayerMatch[]>([]);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [editDialog, setEditDialog] = useState(false);
   const [generateDialog, setGenerateDialog] = useState(false);
+  const [startWeekDialog, setStartWeekDialog] = useState(false);
   const [editorDialog, setEditorDialog] = useState(false);
   const [currentMatch, setCurrentMatch] = useState<PlayerMatch | null>(null);
   const [currentMatchId, setCurrentMatchId] = useState<string>('');
@@ -114,6 +117,41 @@ const PlayerMatchManagement: React.FC = () => {
 
   const showGenerateDialog = () => {
     setGenerateDialog(true);
+  };
+
+  const showStartWeekDialog = () => {
+    setStartWeekDialog(true);
+  };
+
+  const handleStartWeek = async () => {
+    if (!selectedSeason) return;
+    
+    setStarting(true);
+    setStartWeekDialog(false);
+    
+    try {
+      const matchesService = serviceFactory.getMatchesService();
+      const result = await matchesService.startWeek(selectedWeek, selectedSeason);
+      
+      if (result.success && result.data) {
+        const data = result.data;
+        showNotification(
+          `Week ${selectedWeek} started! Updated ${data.player_matches_updated || 0} player matches. Handicaps are now locked.`,
+          'success'
+        );
+        await loadPlayerMatches();
+      } else {
+        throw new Error(result.error || 'Failed to start week');
+      }
+    } catch (error) {
+      console.error('Error starting week:', error);
+      showNotification(
+        error instanceof Error ? error.message : 'Error starting week',
+        'error'
+      );
+    } finally {
+      setStarting(false);
+    }
   };
 
   const handleGeneratePlayerMatches = async () => {
@@ -309,6 +347,15 @@ const PlayerMatchManagement: React.FC = () => {
             disabled={generating || !selectedSeason}
           >
             {generating ? 'Generating...' : 'Generate Player Matches'}
+          </Button>
+          <Button
+            variant="contained"
+            color="success"
+            startIcon={starting ? <CircularProgress size={20} /> : <StartIcon />}
+            onClick={showStartWeekDialog}
+            disabled={starting || !selectedSeason || playerMatches.length === 0}
+          >
+            {starting ? 'Starting...' : 'Start Week'}
           </Button>
           <Button
             variant="outlined"
@@ -528,6 +575,44 @@ const PlayerMatchManagement: React.FC = () => {
               disabled={generating}
             >
               {generating ? 'Generating...' : 'Generate'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+
+        {/* Start Week Confirmation Dialog */}
+        <Dialog open={startWeekDialog} onClose={() => setStartWeekDialog(false)} maxWidth="sm" fullWidth>
+          <DialogTitle>Start Week {selectedWeek}?</DialogTitle>
+          <DialogContent>
+            <Box sx={{ pt: 2 }}>
+              <Alert severity="warning" sx={{ mb: 2 }}>
+                <Typography variant="body2" fontWeight="bold" gutterBottom>
+                  This will lock handicaps for all player matches in Week {selectedWeek}.
+                </Typography>
+                <Typography variant="body2">
+                  • Handicaps will be recalculated from current player indexes
+                </Typography>
+                <Typography variant="body2">
+                  • Once locked, handicaps cannot be changed for this week
+                </Typography>
+                <Typography variant="body2">
+                  • Match status will change from "scheduled" to "upcoming"
+                </Typography>
+              </Alert>
+              <Typography variant="body2" color="text.secondary">
+                Make sure all player indexes are up to date before starting the week.
+              </Typography>
+            </Box>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setStartWeekDialog(false)}>Cancel</Button>
+            <Button 
+              onClick={handleStartWeek} 
+              variant="contained"
+              color="success"
+              startIcon={starting ? <CircularProgress size={20} /> : <StartIcon />}
+              disabled={starting}
+            >
+              {starting ? 'Starting...' : 'Start Week'}
             </Button>
           </DialogActions>
         </Dialog>

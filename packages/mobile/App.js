@@ -20,6 +20,7 @@ import LoginScreen from './src/components/LoginScreen';
 import { HorizontalScorecardView } from './src/components/golf/HorizontalScorecardView';
 import DashboardScreen from './src/screens/DashboardScreen';
 import LeaderboardScreen from './src/screens/LeaderboardScreen';
+import PotGamesScreen from './src/screens/PotGamesScreen';
 import TeamScreen from './src/screens/TeamScreen';
 import TeamsBrowserScreen from './src/screens/TeamsBrowserScreen';
 import TeamResultsScreen from './src/screens/TeamResultsScreen';
@@ -144,6 +145,15 @@ const { user, isLoading } = useAuth();
             component={LeaderboardScreen} 
             options={{ 
               title: 'Leaderboard',
+              presentation: 'modal',
+              animation: 'slide_from_bottom'
+            }}
+          />
+          <Stack.Screen 
+            name="PotGames" 
+            component={PotGamesScreen} 
+            options={{ 
+              title: 'Pot Games',
               presentation: 'modal',
               animation: 'slide_from_bottom'
             }}

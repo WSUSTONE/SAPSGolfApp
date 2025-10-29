@@ -327,7 +327,13 @@ export const AuthProvider = ({ children }) => {
     try {
       console.log('🔍 Checking for existing session...');
       
-      const { session } = await authService.getSession();
+      // Add timeout to prevent hanging on first load
+      const sessionPromise = authService.getSession();
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Session check timeout')), 10000)
+      );
+      
+      const { session } = await Promise.race([sessionPromise, timeoutPromise]);
       console.log('📱 Initial session check:', session ? 'Found session' : 'No session');
       
       setSession(session);
@@ -335,12 +341,26 @@ export const AuthProvider = ({ children }) => {
       
       if (session?.user?.id) {
         console.log('👤 Loading player data for user ID:', session.user.id);
-        await loadPlayerData(session.user.id);
+        // Load player data with timeout
+        const playerPromise = loadPlayerData(session.user.id);
+        const playerTimeout = new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('Player data load timeout')), 10000)
+        );
+        
+        try {
+          await Promise.race([playerPromise, playerTimeout]);
+        } catch (playerError) {
+          console.warn('⚠️ Player data load failed or timed out:', playerError.message);
+          // Continue anyway - user can retry or data will load on next screen
+        }
       } else {
         console.log('🚪 No user found - should show login screen');
       }
     } catch (error) {
       console.error('Error getting initial session:', error);
+      // On timeout or error, still allow app to continue
+      setSession(null);
+      setUser(null);
     } finally {
       setIsLoading(false);
     }

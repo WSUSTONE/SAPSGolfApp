@@ -17,8 +17,57 @@ export function extendMatchesService() {
     teams: Team[]
   ) {
     try {
-      // Generate matches using the helper function
-      const matches = generateRoundRobinSchedule(season, teams);
+      // Get Heron Lakes courses (Great Blue and Greenback)
+      const { data: courses, error: courseError } = await this.getSupabaseClient()
+        .from('courses')
+        .select('id, name')
+        .or('name.ilike.%Great Blue%,name.ilike.%Greenback%');
+      
+      if (courseError) {
+        console.error('Error fetching courses:', courseError);
+        return { success: false, error: `Failed to fetch courses: ${courseError.message}` };
+      }
+      
+      if (!courses || courses.length === 0) {
+        console.error('No Heron Lakes courses found in database');
+        return { success: false, error: 'No Heron Lakes courses available. Please create Great Blue and Greenback courses first.' };
+      }
+      
+      // Find Great Blue and Greenback courses
+      // Match "Great Blue" specifically (not just "blue")
+      const greatBlueCourse = courses.find((c: any) => 
+        c.name.toLowerCase().includes('great blue') || 
+        c.name.toLowerCase().includes('blue course')
+      );
+      
+      // Match "Greenback" specifically (not just "green")
+      const greenbackCourse = courses.find((c: any) => 
+        c.name.toLowerCase().includes('greenback') || 
+        c.name.toLowerCase().includes('green back')
+      );
+      
+      // Build course array in specific order: Great Blue first, Greenback second
+      // This ensures Week 1 = Great Blue, Week 2 = Greenback, Week 3 = Great Blue, etc.
+      const courseIds = [];
+      if (greatBlueCourse) {
+        courseIds.push(greatBlueCourse.id);
+        console.log('Week 1, 3, 5... will use:', greatBlueCourse.name);
+      }
+      if (greenbackCourse) {
+        courseIds.push(greenbackCourse.id);
+        console.log('Week 2, 4, 6... will use:', greenbackCourse.name);
+      }
+      
+      if (courseIds.length === 0) {
+        return { success: false, error: 'Could not identify Great Blue or Greenback courses.' };
+      }
+      
+      if (courseIds.length === 1) {
+        console.warn('Only one Heron Lakes course found. All matches will use the same course.');
+      }
+      
+      // Generate matches using the helper function with alternating courses
+      const matches = generateRoundRobinSchedule(season, teams, courseIds);
       
       if (matches.length === 0) {
         return { success: false, error: 'Failed to generate schedule: insufficient teams' };
@@ -51,18 +100,33 @@ export function extendMatchesService() {
    */
   MatchesService.prototype.createMatches = async function(matches: any[]) {
     try {
-      // Use the existing from method to access the database
-      const { data, error } = await this.getSupabaseClient()
-        .from('matches')
-        .insert(matches)
-        .select();
+      // Use the create_team_match RPC function which has SECURITY DEFINER to bypass RLS
+      const createdMatches = [];
+      
+      for (const match of matches) {
+        const { data, error } = await this.getSupabaseClient()
+          .rpc('create_team_match', {
+            p_home_team_id: match.home_team_id,
+            p_away_team_id: match.away_team_id,
+            p_date: match.date,
+            p_course_id: match.course_id,
+            p_course: match.course || '',
+            p_week_number: match.week_number,
+            p_season_id: match.season_id,
+            p_status: match.status || 'scheduled'
+          });
 
-      if (error) {
-        return { success: false, error: error.message };
+        if (error) {
+          console.error('Error creating match:', error);
+          return { success: false, error: error.message };
+        }
+        
+        createdMatches.push(data);
       }
 
-      return { success: true, data };
+      return { success: true, data: createdMatches };
     } catch (error) {
+      console.error('Exception in createMatches:', error);
       return { success: false, error: 'Failed to create matches' };
     }
   };
@@ -98,94 +162,85 @@ export function extendMatchesService() {
    */
   MatchesService.prototype.trueUpPlayerMatches = async function(matchId: string) {
     try {
+      console.log(`[TrueUp] Starting true-up for match ${matchId}`);
+      
       // Get match details
       const { data: match, error: matchError } = await this.getSupabaseClient()
         .from('matches')
         .select(`
           id, 
           home_team_id, 
-          away_team_id, 
+          away_team_id,
+          week_number,
           status
         `)
         .eq('id', matchId)
         .single();
 
+      console.log(`[TrueUp] Match data:`, match);
+      console.log(`[TrueUp] Match error:`, matchError);
+
       if (matchError || !match) {
+        console.error(`[TrueUp] ❌ Failed to fetch match details`);
         return { success: false, error: 'Failed to fetch match details' };
       }
 
-      // Get team players with rankings
+      // Get team players with rankings (use team_players table, not team_members)
+      console.log(`[TrueUp] Fetching home team players for team ${match.home_team_id}`);
       const { data: homePlayers, error: homeError } = await this.getSupabaseClient()
-        .from('team_members')
-        .select('player_id, rank')
+        .from('team_players')
+        .select('player_id, position')
         .eq('team_id', match.home_team_id)
-        .order('rank', { ascending: true });
+        .order('position', { ascending: true });
 
+      console.log(`[TrueUp] Home players:`, homePlayers);
+      console.log(`[TrueUp] Home error:`, homeError);
+
+      console.log(`[TrueUp] Fetching away team players for team ${match.away_team_id}`);
       const { data: awayPlayers, error: awayError } = await this.getSupabaseClient()
-        .from('team_members')
-        .select('player_id, rank')
+        .from('team_players')
+        .select('player_id, position')
         .eq('team_id', match.away_team_id)
-        .order('rank', { ascending: true });
+        .order('position', { ascending: true });
+
+      console.log(`[TrueUp] Away players:`, awayPlayers);
+      console.log(`[TrueUp] Away error:`, awayError);
 
       if (homeError || awayError) {
+        console.error(`[TrueUp] ❌ Failed to fetch team players`);
         return { success: false, error: 'Failed to fetch team players' };
       }
 
-      // Delete existing player matches
-      const { error: deleteError } = await this.getSupabaseClient()
-        .from('player_matches')
-        .delete()
-        .eq('match_id', matchId);
-
-      if (deleteError) {
-        return { success: false, error: 'Failed to delete existing player matches' };
+      if (!homePlayers || homePlayers.length === 0) {
+        console.error(`[TrueUp] ❌ No players found for home team ${match.home_team_id}`);
+        return { success: false, error: 'Home team has no players assigned' };
       }
 
-      // Create new player matches based on rankings
-      const playerMatches = [];
-      const maxPlayers = Math.min(homePlayers?.length || 0, awayPlayers?.length || 0);
-
-      for (let i = 0; i < maxPlayers; i++) {
-        const homePlayer = homePlayers?.[i];
-        const awayPlayer = awayPlayers?.[i];
-
-        if (homePlayer && awayPlayer) {
-          playerMatches.push({
-            match_id: matchId,
-            player_id: homePlayer.player_id,
-            opponent_id: awayPlayer.player_id,
-            player_team_id: match.home_team_id,
-            opponent_team_id: match.away_team_id,
-            status: match.status
-          });
-
-          playerMatches.push({
-            match_id: matchId,
-            player_id: awayPlayer.player_id,
-            opponent_id: homePlayer.player_id,
-            player_team_id: match.away_team_id,
-            opponent_team_id: match.home_team_id,
-            status: match.status
-          });
-        }
+      if (!awayPlayers || awayPlayers.length === 0) {
+        console.error(`[TrueUp] ❌ No players found for away team ${match.away_team_id}`);
+        return { success: false, error: 'Away team has no players assigned' };
       }
 
-      // Insert new player matches
-      if (playerMatches.length > 0) {
-        const { data: insertedMatches, error: insertError } = await this.getSupabaseClient()
-          .from('player_matches')
-          .insert(playerMatches)
-          .select();
+      // Use RPC function to populate player matches (it will handle deletion and creation)
+      console.log(`[TrueUp] Calling populate_player_matches_for_match RPC`);
+      const { data: rpcResult, error: rpcError } = await this.getSupabaseClient()
+        .rpc('populate_player_matches_for_match', { 
+          p_match_id: matchId 
+        });
 
-        if (insertError) {
-          return { success: false, error: 'Failed to insert player matches' };
-        }
+      console.log(`[TrueUp] RPC Result:`, rpcResult);
+      console.log(`[TrueUp] RPC Error:`, rpcError);
 
-        return { success: true, data: insertedMatches };
+      if (rpcError) {
+        console.error(`[TrueUp] ❌ RPC failed:`, rpcError);
+        return { success: false, error: `Failed to populate player matches: ${rpcError.message}` };
       }
 
-      return { success: true, data: [] };
+      console.log(`[TrueUp] ✅ Successfully created player matches for match ${matchId}`);
+      return { success: true, data: rpcResult };
+
     } catch (error) {
+      console.error(`[TrueUp] ❌ Exception:`, error);
       return { success: false, error: 'Failed to true-up player matches' };
     }
   };

@@ -62,15 +62,19 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     const statusString = match.status?.toLowerCase();
     const isMatchCompleted = statusString === 'completed';
     
+    // Admins can always edit (even completed matches)
+    // Players can only edit if match is not completed and not in readOnly mode
+    if (isAdminWithMode && !readOnly) return true;
+    
     console.log('🔐 Mobile scoring permissions:', {
       isAdminWithMode,
       isPlayerInMatch,
       isMatchCompleted,
       readOnly,
-      canEdit: !!(isAdminWithMode || isPlayerInMatch) && !isMatchCompleted && !readOnly
+      canEdit: !!(isPlayerInMatch) && !isMatchCompleted && !readOnly
     });
     
-    return !!(isAdminWithMode || isPlayerInMatch) && !isMatchCompleted && !readOnly;
+    return !!(isPlayerInMatch) && !isMatchCompleted && !readOnly;
   }, [match, user, isAdmin, adminModeEnabled, isLinked, player?.id, readOnly]);
   const overlayWidth = isTablet ? '45%' : '37.5%';
 
@@ -627,7 +631,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             <Image
               source={require('../../assets/saps_512.png')}
               resizeMode="contain"
-              style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.103 }}
+              style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.05 }}
             />
           </View>
           {/* Keep UI overlays above */}

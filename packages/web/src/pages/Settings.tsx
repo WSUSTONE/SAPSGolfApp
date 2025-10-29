@@ -78,6 +78,7 @@ const Settings = () => {
     course_name: string | null;
     tee_name: string | null;
     gross_total: number | null;
+    adjusted_gross_total: number | null;
     differential: number | null;
   };
   const [handicapCard, setHandicapCard] = useState<HandicapCardRow[] | null>(null);
@@ -153,17 +154,25 @@ const Settings = () => {
   // Fetch handicap card for the signed-in player
   useEffect(() => {
     const fetchCard = async () => {
-      if (!isLinked || !player?.id) return;
+      console.log('[HANDICAP CARD] Fetch triggered - isLinked:', isLinked, 'player.id:', player?.id);
+      if (!isLinked || !player?.id) {
+        console.log('[HANDICAP CARD] Skipping fetch - not linked or no player ID');
+        return;
+      }
       setCardLoading(true);
+      console.log('[HANDICAP CARD] Fetching for player:', player.id);
       try {
         const result = await testDataService.getPlayerHandicapCard(player.id);
+        console.log('[HANDICAP CARD] Result:', result);
         if (result.success) {
+          console.log('[HANDICAP CARD] Success! Data:', result.data);
           setHandicapCard(result.data || []);
         } else {
+          console.error('[HANDICAP CARD] Failed:', result.message, result.error);
           setHandicapCard(null);
         }
       } catch (err) {
-        console.error('Error fetching player handicap card:', err);
+        console.error('[HANDICAP CARD] Error fetching player handicap card:', err);
         setHandicapCard(null);
       } finally {
         setCardLoading(false);
@@ -472,7 +481,8 @@ const Settings = () => {
                     <TableCell>Date</TableCell>
                     <TableCell>Course</TableCell>
                     <TableCell>Tee</TableCell>
-                    <TableCell>Score</TableCell>
+                    <TableCell>Gross</TableCell>
+                    <TableCell>Adj Gross</TableCell>
                     <TableCell>Differential</TableCell>
                   </TableRow>
                 </TableHead>
@@ -512,6 +522,7 @@ const Settings = () => {
                           <TableCell>{row.course_name || 'N/A'}</TableCell>
                           <TableCell>{row.tee_name || 'N/A'}</TableCell>
                           <TableCell>{row.gross_total || 'N/A'}</TableCell>
+                          <TableCell>{row.adjusted_gross_total || 'N/A'}</TableCell>
                           <TableCell>
                             <strong>{row.differential?.toFixed(1) || 'N/A'}</strong>
                           </TableCell>
@@ -536,6 +547,79 @@ const Settings = () => {
             console.log('Tee preference updated');
           }}
         />
+      )}
+
+      {/* Handicap Card Section */}
+      {isLinked && player?.id && (
+        <Paper sx={{ p: 3, mb: 3 }}>
+          <Typography variant="h6" gutterBottom>My Handicap Card</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Your last 20 rounds used for handicap calculation. Highlighted rows show the 8 lowest differentials used to compute your index.
+            Orange border indicates rounds where scores were adjusted (capped at Net Double Bogey).
+          </Typography>
+          {cardLoading && (
+            <Box display="flex" alignItems="center" gap={1}>
+              <CircularProgress size={16} />
+              <Typography variant="caption">Loading handicap card...</Typography>
+            </Box>
+          )}
+          {!cardLoading && handicapCard && handicapCard.length > 0 && (
+            <Box>
+              {(() => {
+                const annotated = handicapCard.map((r, idx) => ({ ...r, _idx: idx }));
+                const valid = annotated.filter(r => r.differential !== null) as Array<HandicapCardRow & { _idx: number; differential: number }>;
+                const sortedByDiff = valid.slice().sort((a, b) => (a.differential! - b.differential!) || (new Date(a.round_date || '1970-01-01').getTime() - new Date(b.round_date || '1970-01-01').getTime()));
+                const usedSet = new Set(sortedByDiff.slice(0, Math.min(8, sortedByDiff.length)).map(r => r._idx));
+                return (
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell sx={{ typography: 'caption' }}>Date</TableCell>
+                        <TableCell sx={{ typography: 'caption' }}>Course</TableCell>
+                        <TableCell sx={{ typography: 'caption' }}>Tee</TableCell>
+                        <TableCell sx={{ typography: 'caption' }} align="right">Gross</TableCell>
+                        <TableCell sx={{ typography: 'caption' }} align="right">Adj Gross</TableCell>
+                        <TableCell sx={{ typography: 'caption' }} align="right">Differential</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {handicapCard.map((row, idx) => {
+                        const used = usedSet.has(idx);
+                        const bg = used ? 'success.light' : undefined;
+                        const opacity = used ? 0.25 : 1;
+                        const wasAdjusted = row.gross_total !== null && row.adjusted_gross_total !== null && row.gross_total !== row.adjusted_gross_total;
+                        return (
+                          <TableRow key={`${row.round_date}-${idx}`} sx={{ backgroundColor: bg, '& td': { opacity } }}>
+                            <TableCell sx={{ typography: 'caption' }}>{row.round_date || ''}</TableCell>
+                            <TableCell sx={{ typography: 'caption' }}>{row.course_name || ''}</TableCell>
+                            <TableCell sx={{ typography: 'caption' }}>{row.tee_name || ''}</TableCell>
+                            <TableCell sx={{ typography: 'caption' }} align="right">{row.gross_total ?? ''}</TableCell>
+                            <TableCell 
+                              sx={{ 
+                                typography: 'caption',
+                                border: wasAdjusted ? '2px solid orange' : undefined,
+                                fontWeight: wasAdjusted ? 'bold' : undefined
+                              }} 
+                              align="right"
+                            >
+                              {row.adjusted_gross_total ?? ''}
+                            </TableCell>
+                            <TableCell sx={{ typography: 'caption' }} align="right">{row.differential ?? ''}</TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                );
+              })()}
+            </Box>
+          )}
+          {!cardLoading && (!handicapCard || handicapCard.length === 0) && (
+            <Typography variant="body2" color="text.secondary">
+              No handicap card data available yet.
+            </Typography>
+          )}
+        </Paper>
       )}
 
       {/* Password Section */}

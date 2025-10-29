@@ -150,41 +150,70 @@ export class PlayerMatchService {
 
   async populatePlayerMatchesForWeek(seasonId: string, weekNumber: number): Promise<PlayerMatchServiceResult<any>> {
     try {
-      console.log(`Starting populatePlayerMatchesForWeek for season ${seasonId}, week ${weekNumber}`);
+      console.log(`[PlayerMatchService] Starting populatePlayerMatchesForWeek`);
+      console.log(`[PlayerMatchService] Season ID: ${seasonId}`);
+      console.log(`[PlayerMatchService] Week Number: ${weekNumber}`);
       
       // First, create player match records using the RPC function
-      console.log(`Creating player match records for week ${weekNumber}`);
-      const { error: createError } = await this.supabase
+      console.log(`[PlayerMatchService] Calling RPC: populate_player_matches_for_week with params:`, { p_week_number: weekNumber });
+      const { data: rpcResult, error: createError } = await this.supabase
         .rpc('populate_player_matches_for_week', { p_week_number: weekNumber });
       
+      console.log(`[PlayerMatchService] RPC Result:`, rpcResult);
+      console.log(`[PlayerMatchService] RPC Error:`, createError);
+      
       if (createError) {
-        console.error(`Error creating player matches for week ${weekNumber}:`, createError);
+        console.error(`[PlayerMatchService] ❌ Error creating player matches for week ${weekNumber}:`, createError);
         return createErrorResult(createError, `Failed to create player matches for week ${weekNumber}`);
       }
       
-      console.log(`Successfully created player match records for week ${weekNumber}`);
+      console.log(`[PlayerMatchService] ✅ RPC call completed successfully`);
+      
+      // Check how many player_matches were actually created
+      const { data: playerMatchCount, error: countError } = await this.supabase
+        .from('player_matches')
+        .select('id', { count: 'exact', head: true })
+        .in('match_id', 
+          await this.supabase
+            .from('matches')
+            .select('id')
+            .eq('week_number', weekNumber)
+            .then(r => r.data?.map(m => m.id) || [])
+        );
+      
+      console.log(`[PlayerMatchService] Player matches created count check:`, playerMatchCount);
+      console.log(`[PlayerMatchService] Count error:`, countError);
       
       const matches = await this.getMatchesForWeek(seasonId, weekNumber);
+      console.log(`[PlayerMatchService] Fetched matches for week ${weekNumber}:`, matches);
+      
       if (!matches || matches.length === 0) {
+        console.error(`[PlayerMatchService] ❌ No matches found for week ${weekNumber}`);
         return createErrorResult(new Error('No matches found'), `No matches found for week ${weekNumber}`);
       }
 
-      console.log(`Found ${matches.length} matches for week ${weekNumber}`);
+      console.log(`[PlayerMatchService] Found ${matches.length} matches for week ${weekNumber}`);
       
       let matchesWithErrors = 0;
       
       for (const match of matches) {
         try {
-          console.log(`Processing match ${match.id} for HCP update`);
+          console.log(`[PlayerMatchService] Processing match ${match.id} (${match.home_team_id} vs ${match.away_team_id})`);
           
           // Get player matches for this match
           const playerMatches = await this.getPlayerMatchesForMatch(match.id);
+          console.log(`[PlayerMatchService] Player matches for match ${match.id}:`, playerMatches);
+          
           if (!playerMatches || playerMatches.length === 0) {
-            console.log(`No player matches found for match ${match.id}`);
+            console.warn(`[PlayerMatchService] ⚠️ No player matches found for match ${match.id}`);
+            console.log(`[PlayerMatchService] This could mean:`);
+            console.log(`  - Teams don't have players assigned`);
+            console.log(`  - RPC function didn't create player_matches`);
+            console.log(`  - RLS is blocking the query`);
             continue;
           }
 
-          console.log(`Found ${playerMatches.length} player matches for match ${match.id}`);
+          console.log(`[PlayerMatchService] ✅ Found ${playerMatches.length} player matches for match ${match.id}`);
           
           // Get course ID from the match
           const courseId = match.course_id;
