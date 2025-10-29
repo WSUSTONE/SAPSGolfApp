@@ -27,7 +27,6 @@ import {
   IconButton,
   Tooltip,
   Button,
-  Chip,
 } from '@mui/material';
 import PersonIcon from '@mui/icons-material/Person';
 import GroupIcon from '@mui/icons-material/Group';
@@ -204,43 +203,60 @@ const Leaderboard: React.FC = () => {
       }
 
       try {
-        // Use cached pot game entries to avoid redundant fetch
-        const matchesService = serviceFactory.getMatchesService();
-        const matchesByWeek = await matchesService.getPlayerMatchesByWeek(selectedSeasonId, selectedWeekNumber);
-        
         if (!cachedPotGameEntries.length) {
           setPotGameWeekEntries([]);
           return;
         }
 
+        // Fetch all matches for this week
+        const matchesService = serviceFactory.getMatchesService();
+        const matchesByWeek = await matchesService.getPlayerMatchesByWeek(selectedSeasonId, selectedWeekNumber);
         const matchData = matchesByWeek.success ? matchesByWeek.data || [] : [];
-        if (!matchData.length) {
-          setPotGameWeekEntries([]);
-          return;
-        }
 
-        const potPlayerIds = new Set(cachedPotGameEntries.map(player => player.player_id));
-
-        const entries = matchData
-          .filter((match: any) => potPlayerIds.has(match.player_id))
-          .map((match: any) => {
-            const player = cachedPotGameEntries.find(p => p.player_id === match.player_id);
-            return {
+        // Create a map of player_id -> match data for quick lookup
+        const playerMatchMap = new Map<string, any>();
+        matchData.forEach((match: any) => {
+          // Store match for the main player
+          if (match.player_id) {
+            playerMatchMap.set(match.player_id, match);
+          }
+          // Also check if any pot game player is the opponent
+          if (match.opponent_id) {
+            const opponentMatch = {
               match_id: match.match_id,
-              player_id: match.player_id,
-              player_name: match.player_name,
-              opponent_id: match.opponent_id ?? null,
-              opponent_name: match.opponent_name ?? null,
-              team_name: player?.team_name ?? null,
+              player_id: match.opponent_id,
+              player_name: match.opponent_name,
+              opponent_id: match.player_id,
+              opponent_name: match.player_name,
+              date: match.date,
+              course_name: match.course_name,
+              gross_score: match.opponent_gross_score,
+              net_score: match.opponent_net_score,
               week_number: match.week_number,
-              week_label: `Week ${match.week_number}`,
-              match_date: match.date,
-              course_name: match.course_name ?? null,
-              gross_score: match.gross_score ?? null,
-              net_score: match.net_score ?? null,
-              kp_awarded: false,
             };
-          });
+            playerMatchMap.set(match.opponent_id, opponentMatch);
+          }
+        });
+
+        // Map all pot game players and add their match data if it exists
+        const entries = cachedPotGameEntries.map(player => {
+          const match = playerMatchMap.get(player.player_id);
+          return {
+            match_id: match?.match_id ?? `no-match-${player.player_id}`,
+            player_id: player.player_id,
+            player_name: player.player_name,
+            opponent_id: match?.opponent_id ?? null,
+            opponent_name: match?.opponent_name ?? null,
+            team_name: player.team_name ?? null,
+            week_number: selectedWeekNumber as number,
+            week_label: `Week ${selectedWeekNumber}`,
+            match_date: match?.date ?? null,
+            course_name: match?.course_name ?? null,
+            gross_score: match?.gross_score ?? null,
+            net_score: match?.net_score ?? null,
+            kp_awarded: false,
+          };
+        });
         
         setPotGameWeekEntries(entries);
       } catch (err: any) {
@@ -390,7 +406,7 @@ const Leaderboard: React.FC = () => {
         <Tabs value={tabValue} onChange={(_, v) => setTabValue(v)} variant="fullWidth">
           <Tab icon={<PersonIcon />} label="Players" />
           <Tab icon={<PaidIcon />} label="Pot Games" />
-          <Tab icon={<GroupIcon />} label="Teams" />
+          {currentSeason?.season_type !== 'individual' && <Tab icon={<GroupIcon />} label="Teams" />}
         </Tabs>
       </Paper>
 
@@ -462,52 +478,6 @@ const Leaderboard: React.FC = () => {
             </TableBody>
           </Table>
         </TableContainer>
-
-        <Box sx={{ mt: 4 }}>
-          <Typography variant="h6" sx={{ mb: 2 }}>
-            Weekly Scores
-          </Typography>
-          <TableContainer component={Paper}>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell>Week</TableCell>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Player</TableCell>
-                  <TableCell>Opponent</TableCell>
-                  <TableCell>Course</TableCell>
-                  <TableCell align="right">Gross</TableCell>
-                  <TableCell align="right">Net</TableCell>
-                  <TableCell align="center">KP</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {sortedPotGameWeekEntries.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8} align="center">
-                      {selectedWeekNumber === '' ? 'Select a week to view scores.' : 'No scores recorded for this week yet.'}
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  sortedPotGameWeekEntries.map(entry => (
-                    <TableRow key={`${entry.match_id}-${entry.player_id}`} hover>
-                      <TableCell>{entry.week_label}</TableCell>
-                      <TableCell>{formatDate(entry.match_date)}</TableCell>
-                      <TableCell>{entry.player_name}</TableCell>
-                      <TableCell>{entry.opponent_name ?? 'TBD'}</TableCell>
-                      <TableCell>{entry.course_name ?? 'TBD'}</TableCell>
-                      <TableCell align="right">{entry.gross_score ?? '-'}</TableCell>
-                      <TableCell align="right">{entry.net_score ?? '-'}</TableCell>
-                      <TableCell align="center">
-                        <Chip label={entry.kp_awarded ? 'KP' : 'None'} color={entry.kp_awarded ? 'success' : 'default'} size="small" />
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Box>
       </TabPanel>
 
       <TabPanel value={tabValue} index={1}>
@@ -581,36 +551,28 @@ const Leaderboard: React.FC = () => {
             <Table>
               <TableHead>
                 <TableRow>
-                  <TableCell>Week</TableCell>
-                  <TableCell>Date</TableCell>
                   <TableCell>Player</TableCell>
-                  <TableCell>Opponent</TableCell>
+                  <TableCell>Date</TableCell>
                   <TableCell>Course</TableCell>
                   <TableCell align="right">Gross</TableCell>
                   <TableCell align="right">Net</TableCell>
-                  <TableCell align="center">KP</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {sortedPotGameWeekEntries.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} align="center">
+                    <TableCell colSpan={5} align="center">
                       {selectedWeekNumber === '' ? 'Select a week to view scores.' : 'No scores recorded for this week yet.'}
                     </TableCell>
                   </TableRow>
                 ) : (
                   sortedPotGameWeekEntries.map(entry => (
                     <TableRow key={`${entry.match_id}-${entry.player_id}`} hover>
-                      <TableCell>{entry.week_label}</TableCell>
-                      <TableCell>{formatDate(entry.match_date)}</TableCell>
                       <TableCell>{entry.player_name}</TableCell>
-                      <TableCell>{entry.opponent_name ?? 'TBD'}</TableCell>
+                      <TableCell>{formatDate(entry.match_date)}</TableCell>
                       <TableCell>{entry.course_name ?? 'TBD'}</TableCell>
                       <TableCell align="right">{entry.gross_score ?? '-'}</TableCell>
                       <TableCell align="right">{entry.net_score ?? '-'}</TableCell>
-                      <TableCell align="center">
-                        <Chip label={entry.kp_awarded ? 'KP' : 'None'} color={entry.kp_awarded ? 'success' : 'default'} size="small" />
-                      </TableCell>
                     </TableRow>
                   ))
                 )}
@@ -620,7 +582,8 @@ const Leaderboard: React.FC = () => {
         </TabPanel>
       </TabPanel>
 
-      <TabPanel value={tabValue} index={2}>
+      {currentSeason?.season_type !== 'individual' && (
+        <TabPanel value={tabValue} index={2}>
         <TableContainer component={Paper}>
           <Table>
             <TableHead>
@@ -651,6 +614,7 @@ const Leaderboard: React.FC = () => {
           </Table>
         </TableContainer>
       </TabPanel>
+      )}
     </Box>
   );
 };

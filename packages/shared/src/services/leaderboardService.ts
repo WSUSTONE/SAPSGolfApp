@@ -136,10 +136,10 @@ export class LeaderboardService {
       
       console.log('RPC returned data:', data);
       
+      // Return empty array if no data - this is valid for seasons with no completed matches
       if (!data || data.length === 0) {
-        console.log('No leaderboard data found from RPC - RPC may only return players with completed matches');
-        console.log('Falling back to legacy method to show all active players');
-        throw new Error('Empty RPC result - using legacy fallback');
+        console.log('No leaderboard data found from RPC - no completed matches in this season yet');
+        return [];
       }
       
       console.log(`✅ RPC SUCCESS: Generated leaderboard with ${data.length} players`);
