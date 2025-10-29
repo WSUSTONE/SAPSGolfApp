@@ -389,7 +389,7 @@ export default function DashboardScreen({ navigation }) {
         {/* Draft Card - Load draft info and show compact version if completed */}
         <DraftCard navigation={navigation} />
         
-        {/* Secondary Info - Leaderboard & Team */}
+        {/* Secondary Info - Leaderboard, Pot Games & Team */}
         <View style={CommonStyles.section}>
           <View style={CommonStyles.buttonRow}>
             {/* Leaderboard Quick Info */}
@@ -406,6 +406,18 @@ export default function DashboardScreen({ navigation }) {
               ) : (
                 <Text style={[CommonStyles.cardDetail, { textAlign: 'center' }]}>Tap to View</Text>
               )}
+            </EnhancedCard>
+            
+            {/* Pot Games Quick Info */}
+            <EnhancedCard
+              title="💰 Pot Games"
+              onPress={() => navigation.navigate('PotGames')}
+              style={{ flex: 1, marginHorizontal: Spacing.sm }}
+            >
+              <View style={CommonStyles.centerContent}>
+                <Text style={CommonStyles.cardValue}>💵</Text>
+                <Text style={CommonStyles.cardDetail}>View Status</Text>
+              </View>
             </EnhancedCard>
             
             {/* Team Quick Info */}

@@ -413,29 +413,33 @@ const Leaderboard: React.FC = () => {
       <TabPanel value={tabValue} index={0}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: 2 }}>
           <TextField label="Search Players" variant="outlined" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} sx={{ flexGrow: 1, minWidth: '200px' }} />
-          <FormControl variant="outlined" sx={{ minWidth: 200, flexGrow: 1 }}>
-            <InputLabel>Team</InputLabel>
-            <Select value={selectedTeam} onChange={e => setSelectedTeam(e.target.value)} label="Team">
-              <MenuItem value="">All</MenuItem>
-              {teams.map(team => (
-                <MenuItem key={team.id} value={team.id}>
-                  {team.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <FormControl variant="outlined" sx={{ minWidth: 150, flexGrow: 1 }}>
-            <InputLabel>Position</InputLabel>
-            <Select value={selectedPosition} onChange={e => setSelectedPosition(e.target.value)} label="Position">
-              <MenuItem value="">All</MenuItem>
-              <MenuItem value="1">1</MenuItem>
-              <MenuItem value="2">2</MenuItem>
-              <MenuItem value="3">3</MenuItem>
-              <MenuItem value="4">4</MenuItem>
-              <MenuItem value="5">5</MenuItem>
-              <MenuItem value="6">6</MenuItem>
-            </Select>
-          </FormControl>
+          {currentSeason?.season_type !== 'individual' && (
+            <>
+              <FormControl variant="outlined" sx={{ minWidth: 200, flexGrow: 1 }}>
+                <InputLabel>Team</InputLabel>
+                <Select value={selectedTeam} onChange={e => setSelectedTeam(e.target.value)} label="Team">
+                  <MenuItem value="">All</MenuItem>
+                  {teams.map(team => (
+                    <MenuItem key={team.id} value={team.id}>
+                      {team.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              <FormControl variant="outlined" sx={{ minWidth: 150, flexGrow: 1 }}>
+                <InputLabel>Position</InputLabel>
+                <Select value={selectedPosition} onChange={e => setSelectedPosition(e.target.value)} label="Position">
+                  <MenuItem value="">All</MenuItem>
+                  <MenuItem value="1">1</MenuItem>
+                  <MenuItem value="2">2</MenuItem>
+                  <MenuItem value="3">3</MenuItem>
+                  <MenuItem value="4">4</MenuItem>
+                  <MenuItem value="5">5</MenuItem>
+                  <MenuItem value="6">6</MenuItem>
+                </Select>
+              </FormControl>
+            </>
+          )}
           <Tooltip title={refreshing ? 'Refreshing leaderboard stats...' : 'Refresh leaderboard stats from matches'}>
             <IconButton onClick={handleRefreshLeaderboard} disabled={refreshing} color="primary">
               <RefreshIcon />
@@ -496,8 +500,6 @@ const Leaderboard: React.FC = () => {
               <TableHead>
                 <TableRow>
                   <TableCell>Player</TableCell>
-                  <TableCell>Team</TableCell>
-                  <TableCell align="center">Team Position</TableCell>
                   <TableCell align="center">Pot Game</TableCell>
                   <TableCell align="center">KP Game</TableCell>
                   <TableCell align="center">Paid</TableCell>
@@ -513,8 +515,6 @@ const Leaderboard: React.FC = () => {
                   sortedPotGameEntries.map(entry => (
                     <TableRow key={entry.player_id} hover>
                       <TableCell>{entry.player_name}</TableCell>
-                      <TableCell>{entry.team_name ?? 'Unassigned'}</TableCell>
-                      <TableCell align="center">{entry.team_position ?? '-'}</TableCell>
                       <TableCell align="center">{entry.in_pot_game ? 'Yes' : 'No'}</TableCell>
                       <TableCell align="center">{entry.in_kp_game ? 'Yes' : 'No'}</TableCell>
                       <TableCell align="center">{entry.has_paid ? 'Yes' : 'No'}</TableCell>

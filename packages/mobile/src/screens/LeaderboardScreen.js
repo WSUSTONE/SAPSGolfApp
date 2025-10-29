@@ -296,22 +296,15 @@ export default function LeaderboardScreen({ navigation }) {
   // Get selected season name for display
   const selectedSeasonName = seasons.find(s => s.id === selectedSeasonId)?.name || 'Select Season';
 
-  // Filter leaderboard by position if selected (matching web logic)
-  const filteredLeaderboard = selectedPosition && selectedPosition !== 'All' 
+  // Filter leaderboard by position if selected (only for team-based seasons)
+  const filteredLeaderboard = currentSeason?.season_type !== 'individual' && selectedPosition && selectedPosition !== 'All' 
     ? leaderboardData.filter(player => {
         const positionNumber = parseInt(selectedPosition);
         const playerPosition = player.team_position;
-        
-        console.log(`Player [test] ${player.player_name}: team_position=${playerPosition}, filter=${positionNumber}, match=${playerPosition === positionNumber}`);
-        
         const match = playerPosition === positionNumber;
         return match;
       })
     : leaderboardData;
-  
-  console.log('Position filter applied:', selectedPosition);
-  console.log('Original data count:', leaderboardData.length);
-  console.log('Filtered data count:', filteredLeaderboard.length);
 
   // Tablet detection (approximate)
   const isTablet = Math.min(Dimensions.get('window').width, Dimensions.get('window').height) >= 600;
@@ -355,22 +348,24 @@ export default function LeaderboardScreen({ navigation }) {
 
           {filteredLeaderboard && filteredLeaderboard.length > 0 ? (
             <>
-              {/* Position Filter */}
-              <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}>
-                <Text style={CommonStyles.filterLabel}>Position:</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 50 }}>
-                  {['All', '1', '2', '3', '4', '5', '6'].map((pos) => (
-                    <EnhancedButton
-                      key={pos}
-                      title={pos === 'All' ? 'All Players' : `Position ${pos}`}
-                      variant={selectedPosition === pos ? 'primary' : 'outline'}
-                      size="small"
-                      onPress={() => setSelectedPosition(pos)}
-                      style={{ marginRight: Spacing.sm, minWidth: 80 }}
-                    />
-                  ))}
-                </ScrollView>
-              </View>
+              {/* Position Filter - Only show for team-based seasons */}
+              {currentSeason?.season_type !== 'individual' && (
+                <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}>
+                  <Text style={CommonStyles.filterLabel}>Position:</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 50 }}>
+                    {['All', '1', '2', '3', '4', '5', '6'].map((pos) => (
+                      <EnhancedButton
+                        key={pos}
+                        title={pos === 'All' ? 'All Players' : `Position ${pos}`}
+                        variant={selectedPosition === pos ? 'primary' : 'outline'}
+                        size="small"
+                        onPress={() => setSelectedPosition(pos)}
+                        style={{ marginRight: Spacing.sm, minWidth: 80 }}
+                      />
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
 
               {/* Leaderboard List */}
               {filteredLeaderboard.map((player, index) => (
