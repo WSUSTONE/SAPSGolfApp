@@ -15,7 +15,10 @@ interface ConfirmDialogState {
   open: boolean;
   title: string;
   content: string;
-  onConfirm: () => void;
+  confirmText?: string;
+  cancelText?: string;
+  onConfirm?: () => void;
+  onCancel?: () => void;
 }
 
 // Define the context interface
@@ -27,9 +30,10 @@ interface AdminContextState {
   showNotification: (message: string, severity: AlertColor) => void;
   hideNotification: () => void;
   confirmDialog: ConfirmDialogState;
-  showConfirmDialog: (title: string, content: string, onConfirm: () => void) => void;
+  showConfirmDialog: (title: string, content: string, confirmText?: string, cancelText?: string) => Promise<boolean>;
   hideConfirmDialog: () => void;
   handleConfirm: () => void;
+  handleCancel: () => void;
   
   // Admin data
   seasons: Season[];
@@ -111,12 +115,28 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   }, []);
 
   // Confirmation dialog handlers
-  const showConfirmDialog = useCallback((title: string, content: string, onConfirm: () => void) => {
-    setConfirmDialog({
-      open: true,
-      title,
-      content,
-      onConfirm
+  const showConfirmDialog = useCallback((
+    title: string, 
+    content: string, 
+    confirmText?: string, 
+    cancelText?: string
+  ): Promise<boolean> => {
+    return new Promise((resolve) => {
+      setConfirmDialog({
+        open: true,
+        title,
+        content,
+        confirmText: confirmText || 'Confirm',
+        cancelText: cancelText || 'Cancel',
+        onConfirm: () => {
+          setConfirmDialog(prev => ({ ...prev, open: false }));
+          resolve(true);
+        },
+        onCancel: () => {
+          setConfirmDialog(prev => ({ ...prev, open: false }));
+          resolve(false);
+        }
+      });
     });
   }, []);
 
@@ -129,8 +149,14 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     if (onConfirm) {
       onConfirm();
     }
-    hideConfirmDialog();
-  }, [confirmDialog, hideConfirmDialog]);
+  }, [confirmDialog]);
+
+  const handleCancel = useCallback(() => {
+    const { onCancel } = confirmDialog;
+    if (onCancel) {
+      onCancel();
+    }
+  }, [confirmDialog]);
 
   // Data fetching
   const fetchData = useCallback(async () => {
@@ -232,6 +258,7 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     showConfirmDialog,
     hideConfirmDialog,
     handleConfirm,
+    handleCancel,
     seasons,
     courses,
     players,

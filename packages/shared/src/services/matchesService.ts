@@ -705,7 +705,21 @@ export class MatchesService {
       const { data, error } = await this.supabase
         .from('matches')
         .select(`
-          *,
+          id,
+          date,
+          season_id,
+          home_team_id,
+          away_team_id,
+          course,
+          course_id,
+          status,
+          week_number,
+          is_playoff,
+          notes,
+          home_team_score,
+          away_team_score,
+          created_at,
+          updated_at,
           home_team:teams!home_team_id(id, name),
           away_team:teams!away_team_id(id, name),
           course_data:courses(id, name)
@@ -719,7 +733,7 @@ export class MatchesService {
       }
 
       // Transform the data to match expected format
-      const transformedData = data?.map(match => ({
+      const transformedData = data?.map((match: any) => ({
         ...match,
         home_team_name: match.home_team?.name,
         away_team_name: match.away_team?.name,
@@ -871,21 +885,66 @@ export class MatchesService {
    */
   public async generatePlayerMatchesForWeek(weekNumber: number, seasonId?: string, nineToPlay?: 'front' | 'back'): Promise<{ success: boolean; data?: any; error?: string }> {
     try {
-      const { data, error } = await (this.supabase as any).rpc('populate_player_matches_for_week', {
+      console.log(`[GeneratePlayerMatches] Starting generation for week ${weekNumber}`);
+      console.log(`[GeneratePlayerMatches] Season ID: ${seasonId || 'using active season'}`);
+      console.log(`[GeneratePlayerMatches] Nine to play: ${nineToPlay || 'front'}`);
+      
+      const params = {
         p_week_number: weekNumber,
         p_season_id: seasonId || null,
         p_nine_to_play: nineToPlay || 'front'
-      });
+      };
+      
+      console.log(`[GeneratePlayerMatches] Calling RPC with params:`, params);
+      
+      const { data, error } = await (this.supabase as any).rpc('populate_player_matches_for_week', params);
+
+      console.log(`[GeneratePlayerMatches] RPC Response data:`, data);
+      console.log(`[GeneratePlayerMatches] RPC Response error:`, error);
 
       if (error) {
-        console.error('Error generating player matches:', error);
+        console.error('[GeneratePlayerMatches] ❌ RPC returned error:', error);
         return { success: false, error: error.message };
       }
 
+      console.log(`[GeneratePlayerMatches] ✅ Successfully generated player matches`);
       return { success: true, data };
     } catch (error) {
-      console.error('Error in generatePlayerMatchesForWeek:', error);
+      console.error('[GeneratePlayerMatches] ❌ Exception caught:', error);
       return { success: false, error: 'Failed to generate player matches' };
+    }
+  }
+
+  /**
+   * Start a week - recalculates and locks handicaps for all player matches
+   */
+  public async startWeek(weekNumber: number, seasonId?: string): Promise<{ success: boolean; data?: any; error?: string }> {
+    try {
+      console.log(`[StartWeek] Starting week ${weekNumber}`);
+      console.log(`[StartWeek] Season ID: ${seasonId || 'using active season'}`);
+      
+      const params = {
+        p_week_number: weekNumber,
+        p_season_id: seasonId || null
+      };
+      
+      console.log(`[StartWeek] Calling RPC with params:`, params);
+      
+      const { data, error } = await (this.supabase as any).rpc('start_week', params);
+
+      console.log(`[StartWeek] RPC Response data:`, data);
+      console.log(`[StartWeek] RPC Response error:`, error);
+
+      if (error) {
+        console.error('[StartWeek] ❌ RPC returned error:', error);
+        return { success: false, error: error.message };
+      }
+
+      console.log(`[StartWeek] ✅ Successfully started week`);
+      return { success: true, data };
+    } catch (error) {
+      console.error('[StartWeek] ❌ Exception caught:', error);
+      return { success: false, error: 'Failed to start week' };
     }
   }
 
