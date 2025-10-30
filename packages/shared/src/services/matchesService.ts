@@ -147,13 +147,14 @@ export class MatchesService {
     return (data as PlayerMatchView[]) || [];
   }
 
-  public async getPlayerMatchesByPlayerId(playerId: string): Promise<PlayerMatchExtended[]> {
+  public async getPlayerMatchesByPlayerId(playerId: string, seasonId?: string): Promise<PlayerMatchExtended[]> {
     try {
-      console.log(`Fetching player matches for player ID: ${playerId}`);
+      console.log(`Fetching player matches for player ID: ${playerId}, seasonId: ${seasonId || 'active'}`);
       
       // Use the updated RLS function that supports separate tee IDs
       const { data: rpcData, error: rpcError } = await this.supabase.rpc('get_player_matches_by_id', {
-        p_player_id: playerId
+        p_player_id: playerId,
+        p_season_id: seasonId || null
       });
       
       if (rpcError) {
@@ -161,13 +162,41 @@ export class MatchesService {
         throw rpcError;
       }
       
+      if (rpcData && rpcData.length > 0) {
+        console.log('[MatchesService] Raw match sample keys:', Object.keys(rpcData[0]));
+        console.log('[MatchesService] Raw match sample:', rpcData[0]);
+      }
+
       // Transform the RLS function data to match PlayerMatchExtended interface
       const transformedData = (rpcData || []).map((match: any) => ({
         ...match,
         // Ensure backward compatibility with existing interface
         tee_id: match.player_tee_id || match.tee_id, // Use player_tee_id as primary, fallback to tee_id
-        // Add any additional transformations needed for PlayerMatchExtended interface
+        player_name:
+          match.player_name ||
+          match.player_display_name ||
+          match.player_full_name ||
+          match.player_primary_name ||
+          match.player,
+        opponent_name:
+          match.opponent_name ||
+          match.opponent_player_name ||
+          match.opponent_display_name ||
+          match.opponent_primary_name ||
+          match.opponent,
+        team_name: match.team_name || match.player_team_name || match.team || null,
+        opponent_team_name:
+          match.opponent_team_name ||
+          match.opponent_actual_team_name ||
+          match.opponent_team_display_name ||
+          match.opponent_team ||
+          null,
       }));
+
+      if (transformedData.length > 0) {
+        console.log('[MatchesService] Transformed match sample keys:', Object.keys(transformedData[0]));
+        console.log('[MatchesService] Transformed match sample:', transformedData[0]);
+      }
       
       return transformedData as PlayerMatchExtended[];
     } catch (error) {

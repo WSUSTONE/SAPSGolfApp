@@ -12,6 +12,7 @@ interface MatchCardProps {
     match_id?: string; // Added match_id property
     player_name: string;
     opponent_name: string;
+    opponent_team_name?: string;
     course_name: string;
     date: string;
     tee_time: string;
@@ -71,9 +72,10 @@ const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
   const navigate = useNavigate();
 
   const handleClick = () => {
-    // Now that we've fixed the data transformation, match.id is always the correct matches.id
-    console.log('MatchCard navigation - using match ID:', match.id, 'from match object:', match);
-    navigate(`/matchDetails/${match.id}`);
+    // Use match_id for navigation (the actual matches.id), not the player_match.id
+    const matchIdForNav = match.match_id || match.id;
+    console.log('MatchCard navigation - using match ID:', matchIdForNav, 'from match object:', match);
+    navigate(`/matchDetails/${matchIdForNav}`);
   };
 
   return (
@@ -87,7 +89,7 @@ const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
               {match.course_name}
             </CompactTypography>
           </Box>
-          <Box display="flex" justifyContent="space-between" alignItems="center" mb={1}>
+          <Box display="flex" justifyContent="space-between" alignItems="center" mb={0.5}>
             <Box display="flex" alignItems="center" gap={0.5}>      
               <Chip 
                 label={match.nine_played === NinePlayed.Front ? 'Front 9' : 'Back 9'}
@@ -99,9 +101,21 @@ const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
             <Box display="flex" alignItems="center" gap={0.5}>
               <Schedule color="action" fontSize="small" />
               <CompactCaptionTypography variant="caption" color="textSecondary">
-                {match.tee_time}
+                {new Date(match.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} • {match.tee_time}
               </CompactCaptionTypography>
             </Box>
+          </Box>
+          
+          {/* Player vs Opponent (always show) */}
+          <Box mb={1} textAlign="center">
+            <CompactTypography variant="body2">
+              <strong>{match.player_name}</strong> vs <strong>{match.opponent_name}</strong>
+            </CompactTypography>
+            {match.opponent_team_name && (
+              <CompactCaptionTypography variant="caption" color="textSecondary">
+                {match.opponent_team_name}
+              </CompactCaptionTypography>
+            )}
           </Box>
           
           {/* Scores (only show if match is completed) */}

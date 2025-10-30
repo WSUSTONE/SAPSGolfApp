@@ -1,7 +1,8 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
-import { MatchStatus } from '@saps-golf/shared';
+import { MatchStatus, Season, ServiceFactory } from '@saps-golf/shared';
 import { usePlayerMatches } from '../hooks/usePlayerMatches';
 import { useAuth } from '../contexts/AuthContext';
+import { useSupabase } from '../contexts/SupabaseContext';
 import { 
   Box,
   CircularProgress,
@@ -11,6 +12,10 @@ import {
   TextField,
   InputAdornment,
   Typography,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
 } from '@mui/material';
 import { Search } from '@mui/icons-material';
 import { TabPanel } from '../components/player';
@@ -18,31 +23,66 @@ import { TransformedMatch, transformMatchList } from '../components/match/matchT
 import MatchCard from '../components/MatchCard';
 
 export default function Matches() {
-  const { user, player, isLinked } = useAuth();
+  const { player } = useAuth();
+  const supabase = useSupabase();
   
   // Tab state
   const [tabValue, setTabValue] = useState(0);
   
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
+  
+  // Season state
+  const [seasons, setSeasons] = useState<Season[]>([]);
+  const [selectedSeasonId, setSelectedSeasonId] = useState<string>('');
+  const [seasonsLoading, setSeasonsLoading] = useState(true);
  
+  // Load seasons on mount
+  useEffect(() => {
+    const loadSeasons = async () => {
+      try {
+        console.log('[Matches] Loading seasons...');
+        const serviceFactory = new ServiceFactory(supabase);
+        const historicalDataService = serviceFactory.getHistoricalDataService();
+        const allSeasons = await historicalDataService.getSeasons();
+        console.log('[Matches] Loaded seasons:', allSeasons);
+        setSeasons(allSeasons);
+        
+        // Set active season as default
+        const activeSeason = allSeasons.find((s: Season) => s.is_active);
+        console.log('[Matches] Active season:', activeSeason);
+        if (activeSeason) {
+          setSelectedSeasonId(activeSeason.id);
+        }
+      } catch (err) {
+        console.error('[Matches] Error loading seasons:', err);
+      } finally {
+        setSeasonsLoading(false);
+      }
+    };
+    
+    loadSeasons();
+  }, [supabase]);
+
   // Use the custom hook to fetch matches data
   const { 
     loading: isLoading, 
     error,
     matches = []
-  } = usePlayerMatches(player?.id);
+  } = usePlayerMatches(player?.id, selectedSeasonId);
 
   // Filter matches into upcoming and completed lists
-  const upcomingMatches = useMemo(() => 
-    matches.filter(m => m.status === MatchStatus.Scheduled || m.status === MatchStatus.InProgress || m.status === MatchStatus.Upcoming),
-    [matches]
-  );
+  const upcomingMatches = useMemo(() => {
+    const filtered = matches.filter(m => m.status === MatchStatus.Scheduled || m.status === MatchStatus.InProgress || m.status === MatchStatus.Upcoming);
+    // Sort by date ascending (closest first)
+    return filtered.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  }, [matches]);
 
-  const completedMatches = useMemo(() => 
-    matches.filter(m => m.status === MatchStatus.Completed),
-    [matches]
-  );
+  const completedMatches = useMemo(() => {
+    const filtered = matches.filter(m => m.status === MatchStatus.Completed);
+    // Sort by date descending (most recent first)
+    return filtered.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [matches]);
 
   // Transform the matches data with proper typing
   const transformedUpcomingMatches = useMemo(() => 
@@ -125,6 +165,23 @@ export default function Matches() {
     <Box>
       <Box mb={3}>
         <Typography variant="h4" gutterBottom>My Matches</Typography>
+        
+        {/* Season Selector */}
+        <FormControl fullWidth sx={{ mb: 2 }}>
+          <InputLabel>Season</InputLabel>
+          <Select
+            value={selectedSeasonId}
+            label="Season"
+            onChange={(e) => setSelectedSeasonId(e.target.value)}
+            disabled={seasonsLoading}
+          >
+            {seasons.map((season) => (
+              <MenuItem key={season.id} value={season.id}>
+                {season.name} {season.is_active && '(Current)'}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
         
         {/* Search Field */}
         <TextField
