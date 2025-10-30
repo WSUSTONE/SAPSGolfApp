@@ -167,9 +167,11 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ tabs }) => {
         component="main"
         sx={{
           flexGrow: 1,
-          p: 3,
-          width: { sm: `calc(100% - ${DRAWER_WIDTH}px)` },
-          mt: ['56px', '64px']
+          p: 2,
+          width: '100%',
+          mt: ['56px', '64px'],
+          maxWidth: '100%',
+          overflow: 'hidden'
         }}
       >
         {tabs[activeTabIndex]?.component}
