@@ -38,6 +38,7 @@ export class ServiceFactory {
   private scoreServiceInstance?: ScoreService;
   private seasonResetServiceInstance?: SeasonResetService;
   private playerSideGamesServiceInstance?: PlayerSideGamesService;
+  private historicalDataServiceInstance?: HistoricalDataService;
   
   // Repositories (private implementation details)
   private playerRepo?: PlayerRepository;
@@ -220,6 +221,17 @@ export class ServiceFactory {
   }
 
   /**
+   * Get the historical data service instance for handling historical season data
+   * @returns The historical data service instance
+   */
+  getHistoricalDataService(): HistoricalDataService {
+    if (!this.historicalDataServiceInstance) {
+      this.historicalDataServiceInstance = new HistoricalDataService(this.supabase);
+    }
+    return this.historicalDataServiceInstance;
+  }
+
+  /**
    * Clear cached service instances (useful for development/debugging)
    */
   clearCache(): void {
@@ -234,6 +246,7 @@ export class ServiceFactory {
     this.scoreServiceInstance = undefined;
     this.seasonResetServiceInstance = undefined;
     this.playerSideGamesServiceInstance = undefined;
+    this.historicalDataServiceInstance = undefined;
   }
 
 
