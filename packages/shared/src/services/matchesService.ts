@@ -996,6 +996,56 @@ export class MatchesService {
   }
 
   /**
+   * Get scorecard data for admin score entry
+   */
+  public async getPlayerMatchScorecard(playerMatchId: string): Promise<{ success: boolean; data?: any; error?: string }> {
+    try {
+      console.log(`[GetScorecard] Getting scorecard for player match: ${playerMatchId}`);
+      
+      const { data, error } = await (this.supabase as any).rpc('get_player_match_scorecard', {
+        p_player_match_id: playerMatchId
+      });
+
+      if (error) {
+        console.error('[GetScorecard] ❌ RPC returned error:', error);
+        return { success: false, error: error.message };
+      }
+
+      console.log('[GetScorecard] ✅ Successfully retrieved scorecard');
+      return { success: true, data };
+    } catch (error) {
+      console.error('[GetScorecard] ❌ Exception caught:', error);
+      return { success: false, error: 'Failed to get scorecard' };
+    }
+  }
+
+  /**
+   * Save scores for a player match
+   */
+  public async savePlayerMatchScores(playerMatchId: string, scores: any[]): Promise<{ success: boolean; data?: any; error?: string }> {
+    try {
+      console.log(`[SaveScores] Saving scores for player match: ${playerMatchId}`);
+      console.log(`[SaveScores] Scores:`, scores);
+      
+      const { data, error } = await (this.supabase as any).rpc('save_player_match_scores', {
+        p_player_match_id: playerMatchId,
+        p_scores: scores
+      });
+
+      if (error) {
+        console.error('[SaveScores] ❌ RPC returned error:', error);
+        return { success: false, error: error.message };
+      }
+
+      console.log('[SaveScores] ✅ Successfully saved scores');
+      return { success: true, data };
+    } catch (error) {
+      console.error('[SaveScores] ❌ Exception caught:', error);
+      return { success: false, error: 'Failed to save scores' };
+    }
+  }
+
+  /**
    * Create a basic team match without player assignments
    * This is step 1 of the two-step process for individual matches
    */

@@ -7,6 +7,7 @@ import {
   Settings as SettingsIcon,
   Link as LinkIcon,
   Sports as SportsIcon,
+  ScoreboardOutlined as ScoreIcon,
 } from '@mui/icons-material';
 
 // Import new components
@@ -19,6 +20,7 @@ import PlayerAuthMapping from '../components/admin/modules/players/PlayerAuthMap
 import TeamManagement from '../components/admin/modules/teams/TeamManagement';
 import MatchScheduleManagement from '../components/admin/modules/matches/MatchScheduleManagement';
 import PlayerMatchManagement from '../components/admin/modules/matches/PlayerMatchManagement';
+import AdminScoreEntry from '../components/admin/modules/matches/AdminScoreEntry';
 import TestDataTools from '../components/admin/TestDataTools';
 
 const Admin = () => {
@@ -58,6 +60,11 @@ const Admin = () => {
       label: 'Player Matches',
       icon: <PeopleIcon />,
       component: <PlayerMatchManagement />
+    },
+    { 
+      label: 'Score Entry',
+      icon: <ScoreIcon />,
+      component: <AdminScoreEntry />
     },
     { 
       label: 'Test Data', 
