@@ -1,8 +1,7 @@
 {
   "name": "saps-golf-app",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
-
   "type": "module",
   "scripts": {
     "web": "cd packages/web && npm run dev",
@@ -18,7 +17,6 @@
     "prettier": "^3.2.5",
     "typescript": "^5.4.5"
   },
-
   "engines": {
     "node": ">=16"
   },
