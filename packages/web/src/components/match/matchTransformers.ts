@@ -10,6 +10,7 @@ export interface TransformedMatch {
   player_match_id?: string; // Optional reference to the player_matches.id
   player_name: string;
   opponent_name: string;
+  opponent_team_name?: string;
   course_name: string;
   date: string;
   tee_time: string;
@@ -33,11 +34,12 @@ export const transformPlayerMatchExtended = (
   match: PlayerMatchExtended
 ): TransformedMatch => {
   return {
-    id: match.match_id, // Use the actual matches.id for navigation, not player_matches.id
+    id: match.id, // Use player_matches.id as unique key to avoid duplicates
     match_id: match.match_id,
     player_match_id: match.id, // Keep the player_matches.id for reference if needed
     player_name: match.player_name || 'N/A',
     opponent_name: match.opponent_name || 'N/A',
+    opponent_team_name: match.opponent_team_name,
     course_name: match.course_name || 'TBD',
     date: match.date,
     tee_time: match.tee_time || '',

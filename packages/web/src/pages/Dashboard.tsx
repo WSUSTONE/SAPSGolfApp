@@ -84,6 +84,11 @@ const Dashboard = () => {
         if (completedMatches && completedMatches.length > 0) {
           const rawMatch = completedMatches[0];
           
+          console.log('🔍 Raw match data:', rawMatch);
+          console.log('🔍 Player name:', rawMatch.player_name);
+          console.log('🔍 Opponent name:', rawMatch.opponent_name);
+          console.log('🔍 Opponent team name:', rawMatch.opponent_team_name);
+          
           // Transform PlayerMatchExtended data to MatchCard expected format
           const transformedMatch = {
             ...rawMatch,
@@ -98,6 +103,7 @@ const Dashboard = () => {
             tee_time: rawMatch.tee_time || 'TBD'
           };
           
+          console.log('🔍 Transformed match:', transformedMatch);
           setLastCompletedMatch(transformedMatch);
         }
 

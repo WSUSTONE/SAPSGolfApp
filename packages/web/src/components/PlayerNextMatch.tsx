@@ -31,6 +31,11 @@ export const PlayerNextMatchComponent: React.FC = () => {
         // Get the matches service from the service factory
         const matchesService = serviceFactory.getMatchesService();
         const match = await matchesService.getPlayerNextMatch(player.id);
+        console.log('[PlayerNextMatch] Raw next match:', match);
+        if (match) {
+          console.log('[PlayerNextMatch] Opponent name:', match.opponent_name);
+          console.log('[PlayerNextMatch] Opponent team name:', match.opponent_team_name);
+        }
         setNextMatch(match);
         
         // Fetch opponent contact information if opponent exists
