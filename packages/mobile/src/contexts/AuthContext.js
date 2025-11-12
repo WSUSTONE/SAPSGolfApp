@@ -14,7 +14,10 @@ export const useAuth = () => {
 // Mobile-specific implementation of getPlayerFromAuth
 const getPlayerFromAuth = async (supabaseClient, authUserId) => {
   try {
-    const { data, error } = await supabaseClient
+    console.log('🔍 Querying player_auth_mappings for auth_user_id:', authUserId);
+    
+    // Add timeout to prevent hanging
+    const queryPromise = supabaseClient
       .from('player_auth_mappings')
       .select(`
         player_id,
@@ -31,10 +34,27 @@ const getPlayerFromAuth = async (supabaseClient, authUserId) => {
       `)
       .eq('auth_user_id', authUserId)
       .single();
-
-    if (error || !data) return null;
+    
+    const timeoutPromise = new Promise((_, reject) => 
+      setTimeout(() => reject(new Error('Player auth mapping query timeout')), 5000)
+    );
+    
+    const { data, error } = await Promise.race([queryPromise, timeoutPromise]);
+    
+    if (error) {
+      console.log('❌ Player auth mapping error:', error.message);
+      return null;
+    }
+    
+    if (!data) {
+      console.log('❌ No player auth mapping found');
+      return null;
+    }
+    
+    console.log('✅ Found linked player:', data.players?.name);
     return data.players;
-  } catch {
+  } catch (err) {
+    console.log('❌ Exception in getPlayerFromAuth:', err.message);
     return null;
   }
 };
@@ -148,13 +168,42 @@ export const AuthProvider = ({ children }) => {
         const playerMatches = await matchesService.getPlayerMatchesByPlayerId(linkedPlayer.id);
         console.log('✅ Step 3 complete: All player matches loaded:', playerMatches.length, 'matches');
         
-        const upcomingMatches = playerMatches.filter(match => match.status === 'scheduled' || match.status === 'active' || match.status === 'in_progress');
         const completedMatches = playerMatches.filter(match => match.status === 'completed');
+        const activeStatuses = ['in_progress', 'active', 'scheduled', 'upcoming'];
+        const statusPriority = {
+          in_progress: 0,
+          active: 0,
+        };
         
-        console.log('Upcoming matches:', upcomingMatches.length);
-        console.log('Completed matches:', completedMatches.length);
-        console.log('Completed matches data:', completedMatches);
+        // Build sorted list of upcoming matches with consistent prioritization
+        const upcomingMatches = playerMatches
+          .filter(match => activeStatuses.includes(match.status))
+          .sort((a, b) => {
+            const priorityA = statusPriority[a.status] ?? 1;
+            const priorityB = statusPriority[b.status] ?? 1;
+
+            if (priorityA !== priorityB) {
+              return priorityA - priorityB;
+            }
+
+            const weekA = a.week_number ?? Number.MAX_SAFE_INTEGER;
+            const weekB = b.week_number ?? Number.MAX_SAFE_INTEGER;
+            if (weekA !== weekB) return weekA - weekB;
+            
+            const dateA = new Date(a.tee_time || a.match_date || a.created_at || 0).getTime();
+            const dateB = new Date(b.tee_time || b.match_date || b.created_at || 0).getTime();
+            return dateA - dateB;
+          });
         
+        console.log('🎯 Match filtering:');
+        console.log('  Active matches:', upcomingMatches.map(m => ({
+          opponent: m.opponent_name,
+          status: m.status,
+          week: m.week_number,
+        })));
+        console.log('  Completed matches:', completedMatches.length);
+        console.log('📋 Final upcoming matches order:', upcomingMatches.map(m => `${m.opponent_name} (status: ${m.status}, week: ${m.week_number})`));
+
         // Get the most recent completed match (matching web dashboard logic)
         let lastCompletedMatch = null;
         if (completedMatches && completedMatches.length > 0) {
@@ -282,7 +331,7 @@ export const AuthProvider = ({ children }) => {
         setPlayer(dashboardData.player);
         setPlayerData({
           ...dashboardData,
-          upcomingMatches: upcomingMatches.slice(0, 5), // Limit to 5 most recent
+          upcomingMatches: upcomingMatches.slice(0, 5), // Already sorted by priority
           recentMatches: completedMatches.slice(0, 5), // Limit to 5 most recent
           lastCompletedMatch, // Most recent completed match (matching web dashboard)
           playerLeaderboardEntry,
