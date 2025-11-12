@@ -11,31 +11,85 @@ import { Colors, Spacing } from '../../styles/theme';
 import ScorePad from './ScorePad';
 import { CommonStyles } from '../../styles/CommonStyles';
 
-// SAPS Scoring Utility Functions (mobile-only implementation)
+// SAPS Scoring Utility Functions - USGA-compliant implementation
+// Based on shared/src/utils/scoreCalculations.ts
 const getStrokeCountsPerHole = (
-  playerHandicap: number,
-  opponentHandicap: number,
-  holes: Hole[]
+  playerNineHoleHandicap: number,
+  opponentNineHoleHandicap: number,
+  strokeIndexes: number[],
+  ninePlayed?: 'front' | 'back'
 ): Map<number, number> => {
   const strokeCounts = new Map<number, number>();
   
-  // Convert 18-hole handicaps to 9-hole differential
-  const handicapDiff18 = Math.abs(playerHandicap - opponentHandicap);
-  const handicapDiff9 = Math.round(handicapDiff18 / 2); // 9-hole differential
-  const playerGetsStrokes = playerHandicap > opponentHandicap;
+  const handicapDifference = playerNineHoleHandicap - opponentNineHoleHandicap;
+  const playerEffectiveStrokes = handicapDifference > 0 ? Math.round(handicapDifference) : 0;
   
-  if (handicapDiff9 === 0) return strokeCounts;
+  if (playerEffectiveStrokes === 0 || strokeIndexes.length === 0) {
+    return strokeCounts;
+  }
   
-  // Sort holes by stroke index (hardest first) using actual hole numbers
-  const sortedHoles = holes
-    .map(hole => ({ holeNumber: hole.number, strokeIndex: hole.strokeIndex }))
-    .sort((a, b) => a.strokeIndex - b.strokeIndex);
+  // Create a mapping from stroke index to hole number
+  const strokeIndexToHole = new Map<number, number>();
+  strokeIndexes.forEach((strokeIndex, index) => {
+    strokeIndexToHole.set(strokeIndex, index + 1); // hole numbers are 1-based
+  });
   
-  // Distribute strokes to hardest holes first (limited to 9-hole differential)
-  for (let i = 0; i < Math.min(handicapDiff9, 9); i++) {
-    const hole = sortedHoles[i];
-    if (playerGetsStrokes) {
-      strokeCounts.set(hole.holeNumber, 1);
+  // Initialize stroke counts for all holes
+  for (let holeNum = 1; holeNum <= strokeIndexes.length; holeNum++) {
+    strokeCounts.set(holeNum, 0);
+  }
+  
+  // Determine if this is front 9 or back 9
+  let isFrontNine: boolean;
+  if (ninePlayed) {
+    isFrontNine = ninePlayed === 'front';
+  } else {
+    // Auto-detect from stroke index pattern
+    const lowOddCount = strokeIndexes.filter(si => si <= 9 && si % 2 === 1).length;
+    const lowEvenCount = strokeIndexes.filter(si => si <= 9 && si % 2 === 0).length;
+    isFrontNine = lowOddCount > lowEvenCount;
+  }
+  
+  // Create stroke allocation order based on USGA golf handicap rules
+  let strokeOrder: number[];
+  if (isFrontNine) {
+    // Front 9: Odd SIs first (1,3,5,7,9), then even SIs (2,4,6,8)
+    const oddSIs = strokeIndexes.filter(si => si % 2 === 1).sort((a, b) => a - b);
+    const evenSIs = strokeIndexes.filter(si => si % 2 === 0).sort((a, b) => a - b);
+    strokeOrder = [...oddSIs, ...evenSIs];
+  } else {
+    // Back 9: Even SIs first (2,4,6,8), then odd SIs (1,3,5,7,9)
+    const evenSIs = strokeIndexes.filter(si => si % 2 === 0).sort((a, b) => a - b);
+    const oddSIs = strokeIndexes.filter(si => si % 2 === 1).sort((a, b) => a - b);
+    strokeOrder = [...evenSIs, ...oddSIs];
+  }
+  
+  // Handle stroke allocation
+  if (playerEffectiveStrokes <= 9) {
+    // 1-9 strokes: Take first N stroke indexes from stroke order and give 1 stroke each
+    const selectedStrokeIndexes = strokeOrder.slice(0, playerEffectiveStrokes);
+    for (const strokeIndex of selectedStrokeIndexes) {
+      const holeNumber = strokeIndexToHole.get(strokeIndex);
+      if (holeNumber) {
+        strokeCounts.set(holeNumber, 1);
+      }
+    }
+  } else {
+    // >9 strokes: 1 stroke on every hole, then additional strokes starting from lowest SI
+    for (let holeNum = 1; holeNum <= strokeIndexes.length; holeNum++) {
+      strokeCounts.set(holeNum, 1);
+    }
+    
+    const additionalStrokes = playerEffectiveStrokes - 9;
+    const sortedSIs = [...strokeIndexes].sort((a, b) => a - b);
+    
+    // Add additional strokes starting from lowest SI
+    for (let i = 0; i < additionalStrokes && i < sortedSIs.length; i++) {
+      const holeNumber = strokeIndexToHole.get(sortedSIs[i]);
+      if (holeNumber) {
+        const currentCount = strokeCounts.get(holeNumber) || 0;
+        strokeCounts.set(holeNumber, currentCount + 1);
+      }
     }
   }
   
@@ -43,23 +97,28 @@ const getStrokeCountsPerHole = (
 };
 
 const calculateNetScore = (grossScore: number, strokeCount: number): number => {
-  if (grossScore <= 0) return 0;
-  return Math.max(1, grossScore - strokeCount);
+  if (grossScore === 0) return 0; // Not played yet
+  // Subtract the number of strokes from the gross score
+  return grossScore - strokeCount;
 };
 
 const calculateHolePoints = (player1NetScore: number, player2NetScore: number): { player1Points: number, player2Points: number } => {
+  // If either player hasn't entered a score yet, no points awarded
   if (player1NetScore === 0 || player2NetScore === 0) {
     return { player1Points: 0, player2Points: 0 };
   }
   
+  // Tie
   if (player1NetScore === player2NetScore) {
     return { player1Points: 0.5, player2Points: 0.5 };
   }
   
+  // Player 1 wins
   if (player1NetScore < player2NetScore) {
     return { player1Points: 1, player2Points: 0 };
   }
   
+  // Player 2 wins
   return { player1Points: 0, player2Points: 1 };
 };
 
@@ -78,10 +137,12 @@ const calculateTotalPoints = (
   );
   
   // Add 3 points for overall low net
+  // If both players haven't completed the round, don't award overall points
   if (player1TotalNet === 0 || player2TotalNet === 0) {
     return holePointsSum;
   }
   
+  // Tie
   if (player1TotalNet === player2TotalNet) {
     return {
       player1Points: holePointsSum.player1Points + 1.5,
@@ -89,6 +150,7 @@ const calculateTotalPoints = (
     };
   }
   
+  // Player 1 wins
   if (player1TotalNet < player2TotalNet) {
     return {
       player1Points: holePointsSum.player1Points + 3,
@@ -96,6 +158,7 @@ const calculateTotalPoints = (
     };
   }
   
+  // Player 2 wins
   return {
     player1Points: holePointsSum.player1Points,
     player2Points: holePointsSum.player2Points + 3
@@ -201,11 +264,15 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
     handicapDiff9: `${handicapDiff9} strokes for 9 holes`
   });
   
+  // Extract stroke indexes from holes for proper USGA stroke allocation
+  const strokeIndexes = holes.map(hole => hole.strokeIndex);
+  
   const strokeCounts = getStrokeCountsPerHole(
     // Always pass higher handicap first so map contains the awarded strokes
     p1hcp >= p2hcp ? p1hcp : p2hcp,
     p1hcp >= p2hcp ? p2hcp : p1hcp,
-    holes
+    strokeIndexes,
+    match?.nine_played // Pass which nine is being played for correct odd/even logic
   );
   
   console.log('🎯 Stroke allocations:', Array.from(strokeCounts.entries()));

@@ -172,6 +172,21 @@ export default function DashboardScreen({ navigation }) {
     navigation.navigate('ScoringScreen', { match });
   };
 
+  // Calculate strokes given/received based on handicap difference
+  // Positive = receiving strokes (you have higher handicap)
+  // Negative = giving strokes (opponent has higher handicap)
+  const calculateStrokesGiven = (playerHcp, opponentHcp) => {
+    if (playerHcp == null || opponentHcp == null) return null;
+    return playerHcp - opponentHcp; // Fixed: was backwards
+  };
+
+  // Get color for strokes display
+  const getStrokesColor = (strokesGiven) => {
+    if (strokesGiven > 0) return Colors.success; // Green - receiving strokes (advantage)
+    if (strokesGiven < 0) return Colors.error; // Red - giving strokes (disadvantage)
+    return Colors.text; // Default - even
+  };
+
   // Function to load and show the full leaderboard
   const showFullLeaderboard = () => {
     navigation.navigate('Leaderboard');
@@ -288,6 +303,40 @@ export default function DashboardScreen({ navigation }) {
                 </View>
                 {/* Opponent Information */}
                 <OpponentInfo match={match} />
+                
+                {/* Strokes Given/Received */}
+                {match.player_handicap != null && match.opponent_handicap != null && (() => {
+                  // Use 9-hole course handicaps from match data (not indexes)
+                  const strokesGiven = calculateStrokesGiven(match.player_handicap, match.opponent_handicap);
+                  if (strokesGiven === null) return null;
+                  
+                  console.log('🏌️ Handicap Debug:', {
+                    playerHandicap: match.player_handicap,
+                    opponentHandicap: match.opponent_handicap,
+                    strokesGiven,
+                    playerName: player?.name,
+                    opponentName: match.opponent_name
+                  });
+                  
+                  return (
+                    <View style={[CommonStyles.infoRow, { marginTop: Spacing.xs }]}>
+                      <Text style={[
+                        CommonStyles.infoText,
+                        { 
+                          color: getStrokesColor(strokesGiven),
+                          fontWeight: '600'
+                        }
+                      ]}>
+                        🏌️ {strokesGiven > 0 
+                          ? `Receiving ${strokesGiven} stroke${strokesGiven !== 1 ? 's' : ''}` 
+                          : strokesGiven < 0 
+                            ? `Giving ${Math.abs(strokesGiven)} stroke${Math.abs(strokesGiven) !== 1 ? 's' : ''}` 
+                            : 'Even strokes'}
+                      </Text>
+                    </View>
+                  );
+                })()}
+                
                 <View style={{ marginTop: Spacing.md }}>
                   {match.status === 'in_progress' && (
                     <EnhancedButton

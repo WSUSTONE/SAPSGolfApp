@@ -63,31 +63,81 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   const [scorePadVisible, setScorePadVisible] = useState(false);
   const [pendingPlayerId, setPendingPlayerId] = useState<string | null>(null);
   
-  // Unified stroke allocation (same logic as HorizontalScorecardView)
+  // USGA-compliant stroke allocation (matches HorizontalScorecardView)
   const getStrokeCountsPerHole = (
-    playerHandicap: number,
-    opponentHandicap: number,
-    holes: Hole[]
+    playerNineHoleHandicap: number,
+    opponentNineHoleHandicap: number,
+    strokeIndexes: number[],
+    ninePlayed?: 'front' | 'back'
   ): Map<number, number> => {
     const strokeCounts = new Map<number, number>();
     
-    // Convert 18-hole handicaps to 9-hole differential
-    const handicapDiff18 = Math.abs(playerHandicap - opponentHandicap);
-    const handicapDiff9 = Math.round(handicapDiff18 / 2); // 9-hole differential
-    const playerGetsStrokes = playerHandicap > opponentHandicap;
+    const handicapDifference = playerNineHoleHandicap - opponentNineHoleHandicap;
+    const playerEffectiveStrokes = handicapDifference > 0 ? Math.round(handicapDifference) : 0;
     
-    if (handicapDiff9 === 0) return strokeCounts;
+    if (playerEffectiveStrokes === 0 || strokeIndexes.length === 0) {
+      return strokeCounts;
+    }
     
-    // Sort holes by stroke index (hardest first) using actual hole numbers
-    const sortedHoles = holes
-      .map(hole => ({ holeNumber: hole.number, strokeIndex: hole.strokeIndex }))
-      .sort((a, b) => a.strokeIndex - b.strokeIndex);
+    // Create a mapping from stroke index to hole number
+    const strokeIndexToHole = new Map<number, number>();
+    strokeIndexes.forEach((strokeIndex, index) => {
+      strokeIndexToHole.set(strokeIndex, index + 1);
+    });
     
-    // Distribute strokes to hardest holes first (limited to 9-hole differential)
-    for (let i = 0; i < Math.min(handicapDiff9, 9); i++) {
-      const hole = sortedHoles[i];
-      if (playerGetsStrokes) {
-        strokeCounts.set(hole.holeNumber, 1);
+    // Initialize stroke counts for all holes
+    for (let holeNum = 1; holeNum <= strokeIndexes.length; holeNum++) {
+      strokeCounts.set(holeNum, 0);
+    }
+    
+    // Determine if this is front 9 or back 9
+    let isFrontNine: boolean;
+    if (ninePlayed) {
+      isFrontNine = ninePlayed === 'front';
+    } else {
+      const lowOddCount = strokeIndexes.filter(si => si <= 9 && si % 2 === 1).length;
+      const lowEvenCount = strokeIndexes.filter(si => si <= 9 && si % 2 === 0).length;
+      isFrontNine = lowOddCount > lowEvenCount;
+    }
+    
+    // Create stroke allocation order based on USGA golf handicap rules
+    let strokeOrder: number[];
+    if (isFrontNine) {
+      // Front 9: Odd SIs first (1,3,5,7,9), then even SIs (2,4,6,8)
+      const oddSIs = strokeIndexes.filter(si => si % 2 === 1).sort((a, b) => a - b);
+      const evenSIs = strokeIndexes.filter(si => si % 2 === 0).sort((a, b) => a - b);
+      strokeOrder = [...oddSIs, ...evenSIs];
+    } else {
+      // Back 9: Even SIs first (2,4,6,8), then odd SIs (1,3,5,7,9)
+      const evenSIs = strokeIndexes.filter(si => si % 2 === 0).sort((a, b) => a - b);
+      const oddSIs = strokeIndexes.filter(si => si % 2 === 1).sort((a, b) => a - b);
+      strokeOrder = [...evenSIs, ...oddSIs];
+    }
+    
+    // Handle stroke allocation
+    if (playerEffectiveStrokes <= 9) {
+      const selectedStrokeIndexes = strokeOrder.slice(0, playerEffectiveStrokes);
+      for (const strokeIndex of selectedStrokeIndexes) {
+        const holeNumber = strokeIndexToHole.get(strokeIndex);
+        if (holeNumber) {
+          strokeCounts.set(holeNumber, 1);
+        }
+      }
+    } else {
+      // >9 strokes: 1 stroke on every hole, then additional strokes starting from lowest SI
+      for (let holeNum = 1; holeNum <= strokeIndexes.length; holeNum++) {
+        strokeCounts.set(holeNum, 1);
+      }
+      
+      const additionalStrokes = playerEffectiveStrokes - 9;
+      const sortedSIs = [...strokeIndexes].sort((a, b) => a - b);
+      
+      for (let i = 0; i < additionalStrokes && i < sortedSIs.length; i++) {
+        const holeNumber = strokeIndexToHole.get(sortedSIs[i]);
+        if (holeNumber) {
+          const currentCount = strokeCounts.get(holeNumber) || 0;
+          strokeCounts.set(holeNumber, currentCount + 1);
+        }
       }
     }
     
@@ -100,10 +150,16 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   const p1hcp = player1?.handicap || 0;
   const p2hcp = player2?.handicap || 0;
   const higherId = p1hcp > p2hcp ? (player1?.id || '') : (p2hcp > p1hcp ? (player2?.id || '') : '');
+  
+  // Extract stroke indexes for proper USGA stroke allocation
+  const allHoles = holes.length > 0 ? holes : [currentHole];
+  const strokeIndexes = allHoles.map(hole => hole.strokeIndex);
+  
   const strokeCounts = getStrokeCountsPerHole(
     p1hcp >= p2hcp ? p1hcp : p2hcp,
     p1hcp >= p2hcp ? p2hcp : p1hcp,
-    holes.length > 0 ? holes : [currentHole]
+    strokeIndexes,
+    match?.nine_played // Pass which nine is being played for correct odd/even logic
   );
   
   const getScore = (playerId: string): number | null => {
