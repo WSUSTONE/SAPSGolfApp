@@ -13,6 +13,7 @@ export default defineConfig(({ command, mode }) => ({
     }),
   ],
   server: {
+    port: 5173,
     fs: {
       allow: [
         // Allow reading files from monorepo root and mobile/docs
