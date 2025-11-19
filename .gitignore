@@ -208,3 +208,6 @@ web-build/
 # Keep these locally for native builds, but do not commit.
 packages/mobile/android/
 packages/mobile/ios/
+
+# Local Netlify folder
+.netlify

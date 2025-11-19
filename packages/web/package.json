@@ -4,8 +4,8 @@
   "version": "1.0.1",
   "type": "module",
   "scripts": {
-    "dev": "vite --port 5227",
-    "dev:clean": "npm run clean:cache && vite --port 5227 --force",
+    "dev": "vite",
+    "dev:clean": "npm run clean:cache && vite --force",
     "build": "vite build",
     "preview": "vite preview --port 4227",
     "test": "vitest run",
@@ -26,6 +26,7 @@
     "@supabase/supabase-js": "^2.39.0",
     "@types/uuid": "^10.0.0",
     "date-fns": "^2.30.0",
+    "groq-sdk": "^0.36.0",
     "react": "19.0.0",
     "react-dom": "19.0.0",
     "react-error-boundary": "^6.0.0",
