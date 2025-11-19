@@ -2,15 +2,33 @@ import React from 'react';
 import { View, Text } from 'react-native';
 import { Colors, BorderRadius, Spacing, Typography } from '../../styles/CommonStyles';
 
+export const MATCH_STATUS = Object.freeze({
+  SCHEDULED: 'scheduled',
+  UPCOMING: 'upcoming',
+  IN_PROGRESS: 'in_progress',
+  COMPLETED: 'completed',
+});
+
+const STATUS_LABELS = {
+  [MATCH_STATUS.SCHEDULED]: 'Scheduled',
+  [MATCH_STATUS.UPCOMING]: 'Scheduled',
+  [MATCH_STATUS.IN_PROGRESS]: 'In Progress',
+  [MATCH_STATUS.COMPLETED]: 'Completed',
+};
+
 const StatusBadge = ({ 
   status, 
   text, 
   variant = 'default', // 'success', 'warning', 'error', 'info', 'default'
   size = 'medium', // accepts: 'small'|'medium'|'large' or aliases 'sm'|'md'|'lg'
-  style = {} 
+  style = {},
+  labelMap = STATUS_LABELS,
 }) => {
+  const normalizedStatus = status?.toLowerCase?.() || status;
+  const overrideVariant = variant === 'default' ? normalizedStatus : variant;
+
   const getStatusColors = () => {
-    switch (variant || status?.toLowerCase()) {
+    switch (overrideVariant) {
       case 'success':
       case 'completed':
       case 'won':
@@ -20,8 +38,8 @@ const StatusBadge = ({
           borderColor: Colors.success,
         };
       case 'warning':
-      case 'pending':
-      case 'scheduled':
+      case MATCH_STATUS.SCHEDULED:
+      case MATCH_STATUS.UPCOMING:
         return {
           backgroundColor: Colors.warningLight,
           textColor: Colors.warning,
@@ -36,8 +54,7 @@ const StatusBadge = ({
           borderColor: Colors.error,
         };
       case 'info':
-      case 'in_progress':
-      case 'active':
+      case MATCH_STATUS.IN_PROGRESS:
         return {
           backgroundColor: Colors.infoLight,
           textColor: Colors.info,
@@ -82,7 +99,7 @@ const StatusBadge = ({
 
   const colors = getStatusColors();
   const sizeStyles = getSizeStyles();
-  const displayText = text || status;
+  const displayText = text || labelMap?.[normalizedStatus] || status;
 
   return (
     <View
