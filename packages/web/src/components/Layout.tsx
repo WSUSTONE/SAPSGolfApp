@@ -34,6 +34,7 @@ import { Link, useNavigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext.tsx';
 import { AdminModeToggle } from './common/AdminModeToggle';
+import { ChatWidget } from './ChatWidget';
 
 const drawerWidth = 240;
 
@@ -231,6 +232,9 @@ export default function Layout() {
           <Outlet />
         </Box>
       </Box>
+      
+      {/* Chatbot Widget */}
+      <ChatWidget persona={adminModeEnabled ? 'admin' : 'web_golfer'} />
     </Box>
   );
 }

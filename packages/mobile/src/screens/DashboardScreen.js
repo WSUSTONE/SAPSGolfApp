@@ -19,7 +19,7 @@ import { CommonStyles, Colors, Spacing } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
-import StatusBadge from '../components/ui/StatusBadge';
+import StatusBadge, { MATCH_STATUS } from '../components/ui/StatusBadge';
 import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 import DraftCard from '../components/DraftCard';
 import { AdminModeToggle } from '../components/common/AdminModeToggle';
@@ -66,6 +66,32 @@ export default function DashboardScreen({ navigation }) {
           if (isMounted) setLoadingContact(false);
         }
       };
+
+  const handleNextMatchPress = (match) => {
+    if (match.status === MATCH_STATUS.IN_PROGRESS) {
+      openScoringScreen(match);
+    } else {
+      Alert.alert(
+        'Match Not Started',
+        'Tap the "Start Match" button below when you are ready to begin scoring.'
+      );
+    }
+  };
+
+  const getStatusBadgeProps = (status) => {
+    switch (status) {
+      case MATCH_STATUS.IN_PROGRESS:
+        return { label: 'In Progress', variant: 'info' };
+      case MATCH_STATUS.SCHEDULED:
+        return { label: 'Scheduled', variant: 'warning' };
+      case MATCH_STATUS.UPCOMING:
+        return { label: 'Upcoming', variant: 'warning' };
+      case MATCH_STATUS.COMPLETED:
+        return { label: 'Completed', variant: 'success' };
+      default:
+        return { label: status ? status.replace(/_/g, ' ') : 'Status', variant: 'default' };
+    }
+  };
       loadContact();
       return () => { isMounted = false; };
     }, [match.opponent_id]);
@@ -133,7 +159,7 @@ export default function DashboardScreen({ navigation }) {
       }
       
       // Update match status to 'in_progress'
-      const updatedMatch = await matchesService.updateMatchStatus(matchId, 'in_progress');
+      const updatedMatch = await matchesService.updateMatchStatus(matchId, MATCH_STATUS.IN_PROGRESS);
       
       if (updatedMatch) {
         Alert.alert(
@@ -276,89 +302,107 @@ export default function DashboardScreen({ navigation }) {
 
         {/* Next Match - Priority #1 */}
         {playerData?.upcomingMatches && playerData.upcomingMatches.length > 0 ? (
-          <EnhancedCard 
+          <EnhancedCard
             title="🎯 Next Match"
             priority={true}
             size="md"
             dense={false}
           >
-            {playerData.upcomingMatches.slice(0, 1).map((match, index) => (
-              <View key={match.id || index}>
-                <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.sm }]}>                   
-                  <StatusBadge status={match.status} size="sm" />
-                </View>
-                <View style={CommonStyles.infoRow}>
-                  <Text style={CommonStyles.infoText} numberOfLines={1} ellipsizeMode="tail">📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} {match.course_name || 'TBD'}</Text>
-                </View>
-                <View style={CommonStyles.infoRow}>
-                  <Text style={CommonStyles.infoText}>
-                    📅 {match.tee_time
-                      ? new Date(match.tee_time).toLocaleDateString()
-                      : (match.match_date ? new Date(match.match_date).toLocaleDateString() : '-')}
-                    {" "}at{" "}
-                    {match.tee_time
-                      ? new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-                      : (match.tee_time_string || 'TBD')}
-                  </Text>
-                </View>
-                {/* Opponent Information */}
-                <OpponentInfo match={match} />
-                
-                {/* Strokes Given/Received */}
-                {match.player_handicap != null && match.opponent_handicap != null && (() => {
-                  // Use 9-hole course handicaps from match data (not indexes)
-                  const strokesGiven = calculateStrokesGiven(match.player_handicap, match.opponent_handicap);
-                  if (strokesGiven === null) return null;
-                  
-                  console.log('🏌️ Handicap Debug:', {
-                    playerHandicap: match.player_handicap,
-                    opponentHandicap: match.opponent_handicap,
-                    strokesGiven,
-                    playerName: player?.name,
-                    opponentName: match.opponent_name
-                  });
-                  
-                  return (
-                    <View style={[CommonStyles.infoRow, { marginTop: Spacing.xs }]}>
-                      <Text style={[
-                        CommonStyles.infoText,
-                        { 
-                          color: getStrokesColor(strokesGiven),
-                          fontWeight: '600'
-                        }
-                      ]}>
-                        🏌️ {strokesGiven > 0 
-                          ? `Receiving ${strokesGiven} stroke${strokesGiven !== 1 ? 's' : ''}` 
-                          : strokesGiven < 0 
-                            ? `Giving ${Math.abs(strokesGiven)} stroke${Math.abs(strokesGiven) !== 1 ? 's' : ''}` 
-                            : 'Even strokes'}
+            {playerData.upcomingMatches.slice(0, 1).map((match, index) => {
+              const { label: statusLabel, variant: statusVariant } = getStatusBadgeProps(match.status);
+              return (
+                <TouchableOpacity
+                  key={match.id || index}
+                  activeOpacity={0.85}
+                  onPress={() => handleNextMatchPress(match)}
+                  style={{ width: '100%' }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open match scorecard"
+                >
+                  <View>
+                    <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.sm }]}>                   
+                      <StatusBadge status={match.status} text={statusLabel} variant={statusVariant} size="sm" />
+                      {match.status === 'in_progress' && (
+                        <Text style={[CommonStyles.infoText, { color: Colors.link }]}>
+                          Tap to open scorecard
+                        </Text>
+                      )}
+                    </View>
+                    <View style={CommonStyles.infoRow}>
+                      <Text style={CommonStyles.infoText} numberOfLines={1} ellipsizeMode="tail">
+                        📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} {match.course_name || 'TBD'}
                       </Text>
                     </View>
-                  );
-                })()}
-                
-                <View style={{ marginTop: Spacing.md }}>
-                  {match.status === 'in_progress' && (
-                    <EnhancedButton
-                      title="🚀 Continue Match"
-                      onPress={() => openScoringScreen(match)}
-                      variant="primary"
-                      fullWidth={true}
-                    />
-                  )}
-                  {match.status === 'scheduled' && (
-                    <EnhancedButton
-                      title="🚀 Start Match"
-                      onPress={() => startMatch(match)}
-                      loading={isStartingMatch}
-                      disabled={isStartingMatch}
-                      variant="primary"
-                      fullWidth={true}
-                    />
-                  )}
-                </View>
-              </View>
-            ))}
+                    <View style={CommonStyles.infoRow}>
+                      <Text style={CommonStyles.infoText}>
+                        📅 {match.tee_time
+                          ? new Date(match.tee_time).toLocaleDateString()
+                          : (match.match_date ? new Date(match.match_date).toLocaleDateString() : '-')}
+                        {" "}at{" "}
+                        {match.tee_time
+                          ? new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+                          : (match.tee_time_string || 'TBD')}
+                      </Text>
+                    </View>
+                    {/* Opponent Information */}
+                    <OpponentInfo match={match} />
+
+                    {/* Strokes Given/Received */}
+                    {match.player_handicap != null && match.opponent_handicap != null && (() => {
+                      const strokesGiven = calculateStrokesGiven(match.player_handicap, match.opponent_handicap);
+                      if (strokesGiven === null) return null;
+
+                      console.log('🏌️ Handicap Debug:', {
+                        playerHandicap: match.player_handicap,
+                        opponentHandicap: match.opponent_handicap,
+                        strokesGiven,
+                        playerName: player?.name,
+                        opponentName: match.opponent_name
+                      });
+
+                      return (
+                        <View style={[CommonStyles.infoRow, { marginTop: Spacing.xs }]}> 
+                          <Text style={[
+                            CommonStyles.infoText,
+                            {
+                              color: getStrokesColor(strokesGiven),
+                              fontWeight: '600'
+                            }
+                          ]}>
+                            🏌️ {strokesGiven > 0 
+                              ? `Receiving ${strokesGiven} stroke${strokesGiven !== 1 ? 's' : ''}` 
+                              : strokesGiven < 0 
+                                ? `Giving ${Math.abs(strokesGiven)} stroke${Math.abs(strokesGiven) !== 1 ? 's' : ''}` 
+                                : 'Even strokes'}
+                          </Text>
+                        </View>
+                      );
+                    })()}
+                    
+                    <View style={{ marginTop: Spacing.md }}>
+                      {match.status === MATCH_STATUS.IN_PROGRESS && (
+                        <EnhancedButton
+                          title="🚀 Continue Match"
+                          onPress={() => openScoringScreen(match)}
+                          variant="primary"
+                          fullWidth={true}
+                        />
+                      )}
+                      {match.status === MATCH_STATUS.SCHEDULED && (
+                        <EnhancedButton
+                          title="🚀 Start Match"
+                          onPress={() => startMatch(match)}
+                          loading={isStartingMatch}
+                          disabled={isStartingMatch}
+                          variant="primary"
+                          fullWidth={true}
+                        />
+                      )}
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
           </EnhancedCard>
         ) : (
           <EnhancedCard 
