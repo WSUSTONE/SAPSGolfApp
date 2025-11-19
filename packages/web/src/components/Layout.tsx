@@ -97,7 +97,7 @@ export default function Layout() {
         ))}
         
         {hasAdminRole && adminModeEnabled && (
-          <ListItem disablePadding component={Link} to="/admin">
+          <ListItem disablePadding component={Link} to="/admin/courses">
             <ListItemButton>
               <ListItemIcon>
                 <SettingsIcon />

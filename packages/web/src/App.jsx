@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import './App.css';
 import { ServiceProvider } from './contexts/ServiceContext';
 import { useAuth } from './contexts/AuthContext';  
+import { AdminProvider } from './contexts/AdminContext';
 
 // Lazy load pages for better performance
 import React from 'react';
@@ -35,7 +36,7 @@ const TournamentScores = React.lazy(() => import('./pages/admin/TournamentScores
 const DraftView = React.lazy(() => import('./pages/admin/DraftView'));
 
 // Admin components
-const TestDataTools = React.lazy(() => import('./components/admin/modules/tools/TestDataTools'));
+const TestDataTools = React.lazy(() => import('./components/admin/TestDataTools'));
 
 // Course management
 const CourseForm = React.lazy(() => import('./pages/admin/CourseForm'));
@@ -140,7 +141,8 @@ function App() {
         
         {/* Admin routes */}
         <Route element={<AdminRoute><Layout /></AdminRoute>}>
-          <Route path="/admin" element={<Admin />} />
+          <Route path="/admin" element={<Navigate to="/admin/courses" replace />} />
+          <Route path="/admin/:section" element={<Admin />} />
           <Route path="/admin/tournaments" element={<AdminTournaments />} />
           <Route path="/admin/tournaments/new" element={<TournamentForm />} />
           <Route path="/admin/tournaments/edit/:id" element={<TournamentForm />} />
@@ -148,7 +150,14 @@ function App() {
           <Route path="/admin/tournaments/:id/rounds" element={<TournamentRounds />} />
           <Route path="/admin/tournaments/:tournamentId/rounds/:roundId/scores" element={<TournamentScores />} />
           <Route path="/admin/course/:id" element={<CourseForm />} />
-          <Route path="/admin/test-data" element={<TestDataTools />} />
+          <Route
+            path="/admin/test-data"
+            element={(
+              <AdminProvider>
+                <TestDataTools />
+              </AdminProvider>
+            )}
+          />
         </Route>
         
         {/* 404 route */}

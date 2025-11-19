@@ -367,12 +367,14 @@ export default function TeamResultsScreen({ navigation, route }) {
     const uniquePlayerMatches = [];
     const seenIds = new Set();
     
-    playerMatches.forEach(pm => {
-      if (!seenIds.has(pm.id)) {
-        seenIds.add(pm.id);
-        uniquePlayerMatches.push(pm);
-      }
-    });
+    playerMatches
+      .filter(pm => !teamId || pm.team_id === teamId)
+      .forEach(pm => {
+        if (!seenIds.has(pm.id)) {
+          seenIds.add(pm.id);
+          uniquePlayerMatches.push(pm);
+        }
+      });
     
     console.log('🔄 Unique player matches after deduplication:', uniquePlayerMatches.length);
     
@@ -388,9 +390,9 @@ export default function TeamResultsScreen({ navigation, route }) {
     return (
       <View style={[CommonStyles.section, styles.sectionCompact, styles.sectionTight]}>
         {/* Player vs Opponent Matchup Tiles */}
-        {playerPairs.map((pair, index) => (
+        {playerPairs.map((pair) => (
           <EnhancedCard 
-            key={pair.position} 
+            key={pair.playerMatch?.id || `${pair.position}-${pair.playerMatch?.player_id || 'unknown'}`}
             size="sm"
             dense={true}
             style={{ marginVertical: Spacing.xs }}
