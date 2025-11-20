@@ -28,6 +28,8 @@ import {
   History as HistoryIcon,
   Brightness4 as DarkModeIcon,
   Brightness7 as LightModeIcon,
+  Description as DescriptionIcon,
+  Gavel as GavelIcon,
 } from '@mui/icons-material';
 import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate, Outlet } from 'react-router-dom';
@@ -68,6 +70,7 @@ export default function Layout() {
     { text: 'Tournaments', icon: <EventIcon />, path: '/tournaments' },
     { text: 'Leaderboard', icon: <EmojiEventsIcon />, path: '/leaderboard' },
     { text: 'Historical Stats', icon: <HistoryIcon />, path: '/historical-stats' },
+    { text: 'Rules & Bylaws', icon: <GavelIcon />, path: '/rulesandbylaws' },
     { text: 'Information', icon: <SettingsIcon />, path: '/settings' },
   ];
 
@@ -97,14 +100,24 @@ export default function Layout() {
         ))}
         
         {hasAdminRole && adminModeEnabled && (
-          <ListItem disablePadding component={Link} to="/admin">
-            <ListItemButton>
-              <ListItemIcon>
-                <SettingsIcon />
-              </ListItemIcon>
-              <ListItemText primary="Admin" />
-            </ListItemButton>
-          </ListItem>
+          <>
+            <ListItem disablePadding component={Link} to="/admin/courses">
+              <ListItemButton>
+                <ListItemIcon>
+                  <SettingsIcon />
+                </ListItemIcon>
+                <ListItemText primary="Admin" />
+              </ListItemButton>
+            </ListItem>
+            <ListItem disablePadding component={Link} to="/admin/meeting-minutes">
+              <ListItemButton>
+                <ListItemIcon>
+                  <DescriptionIcon />
+                </ListItemIcon>
+                <ListItemText primary="Meeting Minutes" />
+              </ListItemButton>
+            </ListItem>
+          </>
         )}
       </List>
       <Divider />

@@ -35,6 +35,9 @@ import { MenuProvider } from './src/contexts/MenuContext';
 import GlobalMenu from './src/components/ui/GlobalMenu';
 import HamburgerButton from './src/components/ui/HamburgerButton';
 import { navigationRef } from './src/navigation/navigationRef';
+import { Provider as PaperProvider } from 'react-native-paper';
+import ChatFab from './src/components/chat/ChatFab';
+import ChatAssistantModal from './src/components/chat/ChatAssistantModal';
 
 const Stack = createNativeStackNavigator();
 
@@ -59,9 +62,12 @@ function ScoringScreenWrapper({ route, navigation }) {
 
 // Main App component that handles authentication state
 function AppContent() {
-const { user, isLoading } = useAuth();
+  const { user, isLoading, isAdmin, adminModeEnabled } = useAuth();
   const insets = useSafeAreaInsets();
   console.log('WATERMARK status', { isLoading, isAuthenticated: !!user });
+  const [chatVisible, setChatVisible] = useState(false);
+
+  const activePersona = isAdmin && adminModeEnabled ? 'admin' : 'mobile_golfer';
 
   // Tablet detection for watermark scaling (approximate threshold)
   const isTablet = Math.min(Dimensions.get('window').width, Dimensions.get('window').height) >= 600;
@@ -234,6 +240,12 @@ const { user, isLoading } = useAuth();
           style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.103 }}
         />
       </View>
+      <ChatFab onPress={() => setChatVisible(true)} />
+      <ChatAssistantModal
+        visible={chatVisible}
+        persona={activePersona}
+        onDismiss={() => setChatVisible(false)}
+      />
     </View>
   );
 }
@@ -328,11 +340,13 @@ export default function App() {
   
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <MenuProvider>
-          <AppContent />
-        </MenuProvider>
-      </AuthProvider>
+      <PaperProvider>
+        <AuthProvider>
+          <MenuProvider>
+            <AppContent />
+          </MenuProvider>
+        </AuthProvider>
+      </PaperProvider>
     </SafeAreaProvider>
   );
 }

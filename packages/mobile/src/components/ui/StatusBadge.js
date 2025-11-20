@@ -9,6 +9,24 @@ export const MATCH_STATUS = Object.freeze({
   COMPLETED: 'completed',
 });
 
+export const getStatusBadgeProps = (status) => {
+  switch (status) {
+    case MATCH_STATUS.IN_PROGRESS:
+      return { label: 'In Progress', variant: 'info' };
+    case MATCH_STATUS.SCHEDULED:
+      return { label: 'Scheduled', variant: 'warning' };
+    case MATCH_STATUS.UPCOMING:
+      return { label: 'Upcoming', variant: 'warning' };
+    case MATCH_STATUS.COMPLETED:
+      return { label: 'Completed', variant: 'success' };
+    default:
+      return {
+        label: status ? String(status).replace(/_/g, ' ') : 'Status',
+        variant: 'default',
+      };
+  }
+};
+
 const STATUS_LABELS = {
   [MATCH_STATUS.SCHEDULED]: 'Scheduled',
   [MATCH_STATUS.UPCOMING]: 'Scheduled',

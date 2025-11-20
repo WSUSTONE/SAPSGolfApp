@@ -1,4 +1,4 @@
-import React, { useState, ReactNode } from 'react';
+import React, { ReactNode, useState } from 'react';
 import {
   Box,
   Divider,
@@ -29,20 +29,29 @@ import ConfirmDialog from '../common/ConfirmDialog';
 // Constants
 const DRAWER_WIDTH = 240;
 
-interface AdminLayoutProps {
-  tabs: {
-    label: string;
-    icon: ReactNode;
-    component: ReactNode;
-  }[];
+interface AdminTabConfig {
+  label: string;
+  icon: ReactNode;
+  component: ReactNode;
+  slug: string;
 }
 
-const AdminLayout: React.FC<AdminLayoutProps> = ({ tabs }) => {
+interface AdminLayoutProps {
+  tabs: AdminTabConfig[];
+  activeSlug: string;
+  onTabChange: (slug: string) => void;
+}
+
+const AdminLayout: React.FC<AdminLayoutProps> = ({ tabs, activeSlug, onTabChange }) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [activeTabIndex, setActiveTabIndex] = useState(0);
   const { loading } = useAdmin();
+
+  const activeTabIndex = Math.max(
+    tabs.findIndex((tab) => tab.slug === activeSlug),
+    0
+  );
 
   // Toggle mobile drawer
   const handleDrawerToggle = () => {
@@ -67,7 +76,7 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ tabs }) => {
             button
             key={tab.label}
             onClick={() => {
-              setActiveTabIndex(index);
+              onTabChange(tab.slug);
               if (isMobile) setMobileOpen(false);
             }}
             selected={activeTabIndex === index}

@@ -1,7 +1,7 @@
 import Groq from "groq-sdk";
 import { readFile, access } from "fs/promises";
 import path from "path";
-import { personaConfig, defaultPersonaId } from "../../src/config/chatbotPersonas";
+import { personaConfig, defaultPersonaId } from "@saps-golf/shared";
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 

@@ -1,4 +1,5 @@
 // Admin page with new context and layout
+import { useEffect, useMemo } from 'react';
 import {
   CalendarMonth as CalendarMonthIcon,
   GolfCourse as GolfCourseIcon,
@@ -9,6 +10,7 @@ import {
   Sports as SportsIcon,
   ScoreboardOutlined as ScoreIcon,
 } from '@mui/icons-material';
+import { useNavigate, useParams } from 'react-router-dom';
 
 // Import new components
 import { AdminProvider } from '../contexts/AdminContext';
@@ -22,60 +24,95 @@ import MatchScheduleManagement from '../components/admin/modules/matches/MatchSc
 import PlayerMatchManagement from '../components/admin/modules/matches/PlayerMatchManagement';
 import AdminScoreEntry from '../components/admin/modules/matches/AdminScoreEntry';
 import TestDataTools from '../components/admin/TestDataTools';
+import DocumentsManagement from '../components/admin/modules/documents/DocumentsManagement';
 
 const Admin = () => {
   // Define tabs configuration
-  const tabConfigs = [
-    { 
-      label: 'Courses', 
-      icon: <GolfCourseIcon />, 
-      component: <CourseManagement />
+  const tabConfigs = useMemo(() => ([
+    {
+      label: 'Courses',
+      icon: <GolfCourseIcon />,
+      component: <CourseManagement />,
+      slug: 'courses',
     },
-    { 
-      label: 'Seasons', 
-      icon: <CalendarMonthIcon />, 
-      component: <SeasonManagement />
+    {
+      label: 'Seasons',
+      icon: <CalendarMonthIcon />,
+      component: <SeasonManagement />,
+      slug: 'seasons',
     },
-    { 
+    {
       label: 'Players',
       icon: <PeopleIcon />,
-      component: <PlayerManagement />
+      component: <PlayerManagement />,
+      slug: 'players',
     },
-    { 
+    {
       label: 'Player-Auth Mapping',
       icon: <LinkIcon />,
-      component: <PlayerAuthMapping />
+      component: <PlayerAuthMapping />,
+      slug: 'player-auth',
     },
-    { 
+    {
       label: 'Teams',
       icon: <GroupsIcon />,
-      component: <TeamManagement />
+      component: <TeamManagement />,
+      slug: 'teams',
     },
-    { 
+    {
       label: 'Match & Schedule',
       icon: <SportsIcon />,
-      component: <MatchScheduleManagement />
+      component: <MatchScheduleManagement />,
+      slug: 'match-schedule',
     },
-    { 
+    {
       label: 'Player Matches',
       icon: <PeopleIcon />,
-      component: <PlayerMatchManagement />
+      component: <PlayerMatchManagement />,
+      slug: 'player-matches',
     },
-    { 
+    {
+      label: 'Documents',
+      icon: <SettingsIcon />,
+      component: <DocumentsManagement />,
+      slug: 'documents',
+    },
+    {
       label: 'Score Entry',
       icon: <ScoreIcon />,
-      component: <AdminScoreEntry />
+      component: <AdminScoreEntry />,
+      slug: 'score-entry',
     },
-    { 
-      label: 'Test Data', 
-      icon: <SettingsIcon />, 
-      component: <TestDataTools />
+    {
+      label: 'Test Data',
+      icon: <SettingsIcon />,
+      component: <TestDataTools />,
+      slug: 'test-data',
+    },
+  ]), []);
+
+  const defaultSlug = tabConfigs[0]?.slug ?? 'courses';
+  const navigate = useNavigate();
+  const { section } = useParams<{ section?: string }>();
+
+  const isValidSlug = section ? tabConfigs.some((tab) => tab.slug === section) : false;
+  const activeSlug = isValidSlug ? (section as string) : defaultSlug;
+
+  useEffect(() => {
+    if (!section || !isValidSlug) {
+      navigate(`/admin/${defaultSlug}`, { replace: true });
     }
-  ];
+  }, [section, isValidSlug, navigate, defaultSlug]);
+
+  const handleTabChange = (slug: string) => {
+    if (slug !== section) {
+      navigate(`/admin/${slug}`);
+    }
+  };
 
   return (
     <AdminProvider>
-      <AdminLayout tabs={tabConfigs} />
+      <AdminLayout tabs={tabConfigs} activeSlug={activeSlug} onTabChange={handleTabChange} />
     </AdminProvider>
   );
 };
