@@ -7,6 +7,7 @@ This document serves as a reference for the database schema of the SAPS Golf App
 The database consists of the following main tables:
 
 - **admins** - Stores admin user references
+- **documents** - Metadata for official PDFs (Code of Conduct, Rules, Bylaws)
 - **courses** - Golf course information
 - **course_data** - Hole-by-hole information for courses
 - **historical_scorecards** - Historical scorecard data for handicap calculations
@@ -209,6 +210,35 @@ Stores a season-end snapshot of team results to preserve history after detailed 
 - SELECT: `anon`, `authenticated`
 - ALL: `service_role` via `write_team_season_recap_service`
 
+### documents
+
+Stores metadata for PDFs uploaded to the shared `documents` Storage bucket. Each entry represents one version of a Code of Conduct, Rules, or Bylaws file.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| storage_path | text | NO | | Full path of the object inside the `documents` bucket |
+| doc_type | text | NO | | Enum of `code_of_conduct`, `rules`, `bylaws` |
+| version | text | NO | | Human-readable version label (e.g., `2025.1`) |
+| title | text | NO | | Friendly display title |
+| uploaded_at | timestamptz | NO | now() | Timestamp record was inserted/updated |
+| uploaded_by | uuid | YES | auth.uid() | References `auth.users.id` that performed the upload |
+
+**Indexes:**
+- Primary key on `id`
+- `documents_type_uploaded_at_idx` on `(doc_type, uploaded_at DESC)` for fast "latest" lookups
+
+**Constraints:**
+- `doc_type` CHECK limits values to the supported document categories
+- `documents_doc_type_version_key` UNIQUE(doc_type, version) so the RPC can upsert a specific version safely
+
+**Row Level Security:**
+- Enabled with policies that allow all authenticated users to `SELECT` and admins to `INSERT/DELETE`.
+
+**Usage Notes:**
+- Physical files live in the Supabase Storage `documents` bucket; `storage_path` stores the key.
+- Upload workflow: store the PDF in Storage, then call the `upsert_document_metadata` RPC with metadata (type, version, title).
+
 ### player_season_tee_preferences
 
 Stores player tee preferences based on age eligibility for each season. Allows players 60+ to use White tees and 70+ to use Yellow tees.
@@ -377,6 +407,65 @@ $$;
 **Notes:**
 - This function uses SECURITY DEFINER to bypass RLS policies
 - If the season is set as active, it will automatically deactivate all other seasons
+
+### upsert_document_metadata
+
+Insert or update a metadata row for a PDF stored in the `documents` bucket. Called immediately after uploading the file to Storage.
+
+```sql
+create or replace function public.upsert_document_metadata(
+  p_storage_path text,
+  p_doc_type text,
+  p_version text,
+  p_title text
+)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  insert into public.documents (storage_path, doc_type, version, title, uploaded_by)
+  values (
+    p_storage_path,
+    p_doc_type,
+    p_version,
+    p_title,
+    auth.uid()
+  )
+  on conflict (doc_type, version)
+    do update set
+      storage_path = excluded.storage_path,
+      title = excluded.title,
+      uploaded_at = now(),
+      uploaded_by = auth.uid();
+$$;
+```
+
+### get_latest_document
+
+Return the most recently uploaded document for a given type. Used by the app to fetch Code of Conduct, Rules, and Bylaws PDFs.
+
+```sql
+create or replace function public.get_latest_document(p_doc_type text)
+returns table (
+  id uuid,
+  storage_path text,
+  doc_type text,
+  version text,
+  title text,
+  uploaded_at timestamptz
+)
+language sql
+security definer
+set search_path = public
+as $$
+  select d.id, d.storage_path, d.doc_type, d.version, d.title, d.uploaded_at
+  from public.documents d
+  where d.doc_type = p_doc_type
+  order by d.uploaded_at desc
+  limit 1;
+$$;
+```
 
 ### update_season
 

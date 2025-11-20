@@ -40,14 +40,14 @@
   },
   "exports": {
     ".": {
+      "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
-      "require": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "require": "./dist/index.js"
     },
     "./utils/scoreCalculation": {
+      "types": "./dist/utils/scoreCalculation.d.ts",
       "import": "./dist/utils/scoreCalculation.js",
-      "require": "./dist/utils/scoreCalculation.js",
-      "types": "./dist/utils/scoreCalculation.d.ts"
+      "require": "./dist/utils/scoreCalculation.js"
     },
     "./*": "./dist/*"
   }

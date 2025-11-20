@@ -19,7 +19,7 @@ import { CommonStyles, Colors, Spacing } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
-import StatusBadge, { MATCH_STATUS } from '../components/ui/StatusBadge';
+import StatusBadge, { MATCH_STATUS, getStatusBadgeProps } from '../components/ui/StatusBadge';
 import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 import DraftCard from '../components/DraftCard';
 import { AdminModeToggle } from '../components/common/AdminModeToggle';
@@ -32,6 +32,17 @@ export default function DashboardScreen({ navigation }) {
   const [showScorecardResults, setShowScorecardResults] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState(null);
   const [isStartingMatch, setIsStartingMatch] = useState(false);
+
+  const handleNextMatchPress = (match) => {
+    if (match.status === MATCH_STATUS.IN_PROGRESS) {
+      openScoringScreen(match);
+    } else {
+      Alert.alert(
+        'Match Not Started',
+        'Tap the "Start Match" button below when you are ready to begin scoring.'
+      );
+    }
+  };
 
 
   // Component to display opponent information
@@ -67,31 +78,6 @@ export default function DashboardScreen({ navigation }) {
         }
       };
 
-  const handleNextMatchPress = (match) => {
-    if (match.status === MATCH_STATUS.IN_PROGRESS) {
-      openScoringScreen(match);
-    } else {
-      Alert.alert(
-        'Match Not Started',
-        'Tap the "Start Match" button below when you are ready to begin scoring.'
-      );
-    }
-  };
-
-  const getStatusBadgeProps = (status) => {
-    switch (status) {
-      case MATCH_STATUS.IN_PROGRESS:
-        return { label: 'In Progress', variant: 'info' };
-      case MATCH_STATUS.SCHEDULED:
-        return { label: 'Scheduled', variant: 'warning' };
-      case MATCH_STATUS.UPCOMING:
-        return { label: 'Upcoming', variant: 'warning' };
-      case MATCH_STATUS.COMPLETED:
-        return { label: 'Completed', variant: 'success' };
-      default:
-        return { label: status ? status.replace(/_/g, ' ') : 'Status', variant: 'default' };
-    }
-  };
       loadContact();
       return () => { isMounted = false; };
     }, [match.opponent_id]);

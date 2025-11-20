@@ -170,6 +170,12 @@ export class MatchesService {
       // Transform the RLS function data to match PlayerMatchExtended interface
       const transformedData = (rpcData || []).map((match: any) => ({
         ...match,
+        status:
+          match.status ??
+          match.match_status ??
+          match.player_match_status ??
+          match.match_state ??
+          null,
         // Ensure backward compatibility with existing interface
         tee_id: match.player_tee_id || match.tee_id, // Use player_tee_id as primary, fallback to tee_id
         player_name:

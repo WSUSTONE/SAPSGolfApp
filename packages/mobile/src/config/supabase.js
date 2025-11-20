@@ -134,10 +134,20 @@ export const matchesService = {
       }
 
       console.log(`Found ${matches.length} matches for player`);
-      
+
+      const normalizedMatches = matches.map((match) => ({
+        ...match,
+        status:
+          match.status ??
+          match.match_status ??
+          match.player_match_status ??
+          match.match_state ??
+          null,
+      }));
+
       // The RLS function already returns data with player_tee_id and opponent_tee_id
       // Sort by most recent first
-      const sortedMatches = matches.sort((a, b) => {
+      const sortedMatches = normalizedMatches.sort((a, b) => {
         const dateA = new Date(a.created_at || a.updated_at);
         const dateB = new Date(b.created_at || b.updated_at);
         return dateB - dateA;

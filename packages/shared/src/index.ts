@@ -37,5 +37,8 @@ export * from './utils/scoreCalculations';
 export * from './utils/dateUtils';
 export * from './api/golfCourse';
 
+// Chatbot configuration
+export * from './chatbot/personaConfig';
+
 // Add version for debugging
 export const version = '1.0.0';
