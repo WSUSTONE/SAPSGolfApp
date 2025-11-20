@@ -24,6 +24,7 @@ import MatchScheduleManagement from '../components/admin/modules/matches/MatchSc
 import PlayerMatchManagement from '../components/admin/modules/matches/PlayerMatchManagement';
 import AdminScoreEntry from '../components/admin/modules/matches/AdminScoreEntry';
 import TestDataTools from '../components/admin/TestDataTools';
+import DocumentsManagement from '../components/admin/modules/documents/DocumentsManagement';
 
 const Admin = () => {
   // Define tabs configuration
@@ -69,6 +70,12 @@ const Admin = () => {
       icon: <PeopleIcon />,
       component: <PlayerMatchManagement />,
       slug: 'player-matches',
+    },
+    {
+      label: 'Documents',
+      icon: <SettingsIcon />,
+      component: <DocumentsManagement />,
+      slug: 'documents',
     },
     {
       label: 'Score Entry',

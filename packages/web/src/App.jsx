@@ -22,9 +22,13 @@ const HistoricalStats = React.lazy(() => import('./pages/HistoricalStats'));
 const Settings = React.lazy(() => import('./pages/Settings'));
 const PlayerSetup = React.lazy(() => import('./pages/PlayerSetup'));
 const Admin = React.lazy(() => import('./pages/Admin'));
-
 const PlayerDetails = React.lazy(() => import('./pages/PlayerDetails'));
 const NotFound = React.lazy(() => import('./pages/NotFound'));
+const RulesandBylawsPage = React.lazy(() => import('./pages/RulesandBylaws'));
+const CodeOfConductPage = React.lazy(() => import('./pages/CodeOfConduct'));
+const RulesPage = React.lazy(() => import('./pages/Rules'));
+const BylawsPage = React.lazy(() => import('./pages/Bylaws'));
+const MeetingMinutesPage = React.lazy(() => import('./pages/MeetingMinutes'));
 // Tournament-related pages
 const Tournaments = React.lazy(() => import('./pages/Tournaments'));
 const TournamentDetails = React.lazy(() => import('./pages/TournamentDetails'));
@@ -134,6 +138,10 @@ function App() {
           <Route path="/historical-stats" element={<HistoricalStats />} />
           <Route path="/historical-stats/:seasonId" element={<HistoricalStats />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/rulesandbylaws" element={<RulesandBylawsPage />} />
+          <Route path="/code-of-conduct" element={<CodeOfConductPage />} />
+          <Route path="/rules" element={<RulesPage />} />
+          <Route path="/bylaws" element={<BylawsPage />} />
           <Route path="/tournaments" element={<Tournaments />} />
           <Route path="/tournaments/:id" element={<TournamentDetails />} />
           <Route path="/admin/draft/:draftId" element={<DraftView />} />
@@ -143,6 +151,7 @@ function App() {
         <Route element={<AdminRoute><Layout /></AdminRoute>}>
           <Route path="/admin" element={<Navigate to="/admin/courses" replace />} />
           <Route path="/admin/:section" element={<Admin />} />
+          <Route path="/admin/meeting-minutes" element={<MeetingMinutesPage />} />
           <Route path="/admin/tournaments" element={<AdminTournaments />} />
           <Route path="/admin/tournaments/new" element={<TournamentForm />} />
           <Route path="/admin/tournaments/edit/:id" element={<TournamentForm />} />
