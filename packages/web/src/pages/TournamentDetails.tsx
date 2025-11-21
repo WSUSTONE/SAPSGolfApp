@@ -27,6 +27,7 @@ import {
   Place as PlaceIcon
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { createSupabaseClient } from '../../../shared/src/services/supabase'; // Corrected path
 import { 
   AdminService,
@@ -67,7 +68,8 @@ const TournamentDetails = () => {
   const supabase = createSupabaseClient({ supabaseUrl: process.env.REACT_APP_SUPABASE_URL!, supabaseAnonKey: process.env.REACT_APP_SUPABASE_ANON_KEY! }); // Add Supabase client
   const adminService = new AdminService(supabase);
   const { id } = useParams<{ id: string }>();
-  const { user, player: authPlayer, isLinked, isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
+  const { player: authPlayer, isLinked, isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
+  const logger = useDebugLogger('teams', 'TournamentDetails');
   const [loading, setLoading] = useState(true);
   const [tournament, setTournament] = useState<SharedTournament | null>(null);
   const [players, setPlayers] = useState<SharedTournamentPlayer[]>([]);
@@ -100,7 +102,7 @@ const TournamentDetails = () => {
           if (playersResult.success) {
             setPlayers(playersResult.data || []);
           } else {
-            console.error('Error fetching tournament players:', playersResult.error);
+            logger('Error fetching tournament players', playersResult.error);
           }
 
           // Get tournament teams if this is a team tournament
@@ -109,7 +111,7 @@ const TournamentDetails = () => {
             if (teamsResult.success) {
               setTeams(teamsResult.data || []);
             } else {
-              console.error('Error fetching tournament teams:', teamsResult.error);
+              logger('Error fetching tournament teams', teamsResult.error);
             }
           }
 
@@ -118,15 +120,15 @@ const TournamentDetails = () => {
           if (roundsResult.success) {
             setRounds(roundsResult.data || []);
           } else {
-            console.error('Error fetching tournament rounds:', roundsResult.error);
+            logger('Error fetching tournament rounds', roundsResult.error);
           }
 
         } else {
-          console.error('Error fetching tournament details:', tournamentResult.error);
+          logger('Error fetching tournament details', tournamentResult.error);
           setTournament(null);
         }
       } catch (error) {
-        console.error('Error fetching tournament data:', error);
+        logger('Error fetching tournament data', error);
       } finally {
         setLoading(false);
       }

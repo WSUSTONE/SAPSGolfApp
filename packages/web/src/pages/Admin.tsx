@@ -9,6 +9,7 @@ import {
   Link as LinkIcon,
   Sports as SportsIcon,
   ScoreboardOutlined as ScoreIcon,
+  Tune as TuneIcon,
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -25,6 +26,7 @@ import PlayerMatchManagement from '../components/admin/modules/matches/PlayerMat
 import AdminScoreEntry from '../components/admin/modules/matches/AdminScoreEntry';
 import TestDataTools from '../components/admin/TestDataTools';
 import DocumentsManagement from '../components/admin/modules/documents/DocumentsManagement';
+import SystemSettings from '../components/admin/modules/system/SystemSettings';
 
 const Admin = () => {
   // Define tabs configuration
@@ -88,6 +90,12 @@ const Admin = () => {
       icon: <SettingsIcon />,
       component: <TestDataTools />,
       slug: 'test-data',
+    },
+    {
+      label: 'System Settings',
+      icon: <TuneIcon />,
+      component: <SystemSettings />,
+      slug: 'system-settings',
     },
   ]), []);
 

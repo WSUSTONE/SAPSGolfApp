@@ -26,6 +26,7 @@ import {
 } from '@mui/icons-material';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import { useAdmin } from '../../../../contexts/AdminContext';
+import { useDebugLogger } from '../../../../contexts/DebugLoggingContext';
 import type { FileObject } from '@supabase/storage-js';
 import {
   DOCUMENTS_BUCKET,
@@ -66,6 +67,7 @@ const documentTypeLabels: Record<DocumentType, string> = {
 const DocumentsManagement: React.FC = () => {
   const supabase = useSupabase();
   const { showNotification } = useAdmin();
+  const logger = useDebugLogger('documents', 'DocumentsManagement');
 
   const [docType, setDocType] = useState<DocumentType>('code_of_conduct');
   const [docVersion, setDocVersion] = useState('');
@@ -88,7 +90,7 @@ const DocumentsManagement: React.FC = () => {
       const metadata = await fetchAllDocumentMetadata(supabase);
       setDocuments(metadata);
     } catch (err) {
-      console.error('Failed to load document metadata:', err);
+      logger('Failed to load document metadata', err);
       showNotification('Failed to load document metadata', 'error');
     } finally {
       setLoadingDocuments(false);
@@ -111,7 +113,7 @@ const DocumentsManagement: React.FC = () => {
       const parsed = files.map(parseMeetingMinutesFile);
       setMeetingMinutes(sortMeetingMinutesEntries(parsed));
     } catch (err) {
-      console.error('Failed to load meeting minutes:', err);
+      logger('Failed to load meeting minutes', err);
       showNotification('Failed to load meeting minutes', 'error');
     } finally {
       setLoadingMinutesList(false);
@@ -175,7 +177,7 @@ const DocumentsManagement: React.FC = () => {
       showNotification('Document uploaded successfully', 'success');
       fetchDocuments();
     } catch (err) {
-      console.error('Failed to upload document:', err);
+      logger('Failed to upload document', err);
       showNotification('Failed to upload document', 'error');
     } finally {
       setUploadingDocument(false);
@@ -211,7 +213,7 @@ const DocumentsManagement: React.FC = () => {
       showNotification('Meeting minutes uploaded successfully', 'success');
       fetchMeetingMinutes();
     } catch (err) {
-      console.error('Failed to upload meeting minutes:', err);
+      logger('Failed to upload meeting minutes', err);
       showNotification('Failed to upload meeting minutes', 'error');
     } finally {
       setUploadingMinutes(false);
@@ -231,7 +233,7 @@ const DocumentsManagement: React.FC = () => {
 
       window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
     } catch (err) {
-      console.error('Failed to download file:', err);
+      logger('Failed to download document file', err);
       showNotification('Failed to generate download link', 'error');
     }
   }, [showNotification, supabase]);
@@ -249,7 +251,7 @@ const DocumentsManagement: React.FC = () => {
 
       window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
     } catch (err) {
-      console.error('Failed to download file:', err);
+      logger('Failed to download meeting minutes file', err);
       showNotification('Failed to generate download link', 'error');
     }
   }, [showNotification, supabase]);

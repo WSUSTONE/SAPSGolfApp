@@ -29,6 +29,7 @@ import {
 import { ArrowBack, PlayArrow, TrendingUp } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { useMatchDetails } from '../hooks/MatchDetailsHook';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 
 
 interface PlayerData {
@@ -62,6 +63,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   onStartMatch,
 }) => {
   const navigate = useNavigate();
+  const logMatches = useDebugLogger('matches', 'HeadToHeadTable');
 
   // Handle row click to navigate to scorecard
   const handleRowClick = (opponentData: PlayerData, playerMatch: PlayerMatchView) => {
@@ -80,20 +82,26 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
       }
     }
     
-    console.log('HeadToHeadTable handleRowClick - using player_match_id:', targetPlayerMatchId, 'for navigation');
-    console.log('HeadToHeadTable handleRowClick - playerMatch object:', playerMatch);
+    logMatches('Row click navigating to scorecard', {
+      targetPlayerMatchId,
+      playerMatch,
+    });
     
     // Navigate to scorecard with the player match ID
     navigate(`/matchDetails/${targetPlayerMatchId}/scorecard`);
   };
   
-  console.log('HeadToHeadTable playerMatches:', playerMatches);
-  console.log('HeadToHeadTable opponentMatches:', opponentMatches);
+  logMatches('Rendering player/opponent matches', {
+    playerCount: playerMatches.length,
+    opponentCount: opponentMatches.length,
+  });
   
   // Each player match already contains opponent data, so use that directly
   const playerPairs = playerMatches.map((playerMatch) => {
-    console.log('Processing player match:', playerMatch);
-    console.log('Available fields in playerMatch:', Object.keys(playerMatch));
+    logMatches('Processing player match', {
+      id: playerMatch.id,
+      fields: Object.keys(playerMatch),
+    });
 
     // Use the calculated handicap directly from the player match record
     const playerData: PlayerData = {
@@ -121,8 +129,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
         }
       : { name: 'TBD', hcp: 0, grossScore: '-', netScore: '-', position: playerMatch.position || 0, points: 0, status: MatchStatus.InProgress };
 
-    console.log('Created playerData:', playerData);
-    console.log('Created opponentData:', opponentData);
+    logMatches('Created player/opponent row data', { playerData, opponentData });
     
     // Find the actual opponent match to get their scores
     const opponentMatch = opponentMatches.find((opp) => opp.player_id === playerMatch.opponent_id && opp.position === playerMatch.position);
@@ -421,6 +428,7 @@ const MatchDetailsPage: React.FC = () => {
   const { player } = useAuth(); // Get the current logged-in player
   const [isStarting, setIsStarting] = useState<boolean>(false);
   const [currentUserId, setCurrentUserId] = useState<string | undefined>();
+  const logMatches = useDebugLogger('matches', 'MatchDetailsPage');
 
   const handleStartMatch = async () => {
     setIsStarting(true); // Set loading state
@@ -440,26 +448,26 @@ const MatchDetailsPage: React.FC = () => {
     if (match?.status === MatchStatus.InProgress) {
       // Refresh every 5 minutes for in-progress matches (golf holes take ~10 minutes to play)
       const intervalId = setInterval(() => {
-        console.log('Refreshing match details for live score updates');
+        logMatches('Refreshing match details for live score updates', { matchId });
         refreshMatchDetails();
       }, 300000);
       
       return () => clearInterval(intervalId);
     }
-  }, [match?.status, refreshMatchDetails]);
+  }, [match?.status, refreshMatchDetails, logMatches, matchId]);
 
   // Refresh match details when the page becomes visible (e.g., returning from scorecard)
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (!document.hidden) {
-        console.log('Page became visible, refreshing match details');
+        logMatches('Page became visible, refreshing match details', { matchId });
         refreshMatchDetails();
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [refreshMatchDetails]);
+  }, [refreshMatchDetails, logMatches, matchId]);
 
   if (loading) {
     return (

@@ -3,6 +3,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useServiceFactory } from '../../../contexts/ServiceContext';
 import { PlayerMatchExtended, NinePlayed } from '@saps-golf/shared';
 import { Hole, PlayerScores, HoleNumber } from '@saps-golf/shared/types/scoreTypes';
+import { useDebugLogger } from '../../../contexts/DebugLoggingContext';
 import { 
   getStrokeCountsPerHole, 
   calculateHolePoints, 
@@ -55,6 +56,7 @@ export const useScoreManagement = ({
 }: UseScoreManagementProps): ScoreManagementState & ScoreManagementActions => {
   const { user, player, isLinked, isAdmin: userIsAdmin, adminModeEnabled } = useAuth();
   const serviceFactory = useServiceFactory();
+  const logScores = useDebugLogger('matches', 'useScoreManagement');
 
   const [state, setState] = useState<ScoreManagementState>({
     saving: false,
@@ -123,7 +125,7 @@ export const useScoreManagement = ({
     playerId: string
   ): Promise<void> => {
     const scoreValue = typeof score === 'string' ? parseInt(score, 10) : score;
-    console.log('handleScoreSave: Saving score', { holeNumber, score, scoreValue, playerId });
+    logScores('Saving score', { holeNumber, score, scoreValue, playerId });
     
     if (!playerMatch || !playerMatchId) return;
     
@@ -136,7 +138,7 @@ export const useScoreManagement = ({
     });
     
     try {
-      console.log('handleScoreSave: Calling updateScore with:', {
+      logScores('Calling updateScore', {
         matchId: playerMatchId,
         holeNumber,
         score: scoreValue,
@@ -152,7 +154,7 @@ export const useScoreManagement = ({
         userId: user?.id
       });
       
-      console.log('handleScoreSave: updateScore result:', updateResult);
+      logScores('updateScore result', updateResult);
       
       if (!updateResult.success) {
         throw new Error(updateResult.error || 'Failed to save score');
@@ -163,7 +165,7 @@ export const useScoreManagement = ({
       
       // Refresh data to show updated scores
       if (onDataRefresh) {
-        console.log('handleScoreSave: Refreshing data after score save');
+        logScores('Refreshing data after score save');
         await onDataRefresh();
       }
       
@@ -177,14 +179,14 @@ export const useScoreManagement = ({
       setTimeout(() => updateState({ showSaveSuccess: false }), 3000);
       
     } catch (error) {
-      console.error('Error saving score:', error);
+      logScores('Error saving score', error);
       updateState({
         pendingSaves: { ...state.pendingSaves, [saveKey]: false },
         saveError: error instanceof Error ? error.message : 'Failed to save score',
         showSaveError: true
       });
     }
-  }, [playerMatch, playerMatchId, serviceFactory, user?.id, state.pendingSaves]);
+  }, [playerMatch, playerMatchId, serviceFactory, user?.id, state.pendingSaves, logScores, updateState]);
 
   // Calculate and update match points (extracted to avoid duplication)
   const calculateAndUpdateMatchPoints = useCallback(async () => {
@@ -270,13 +272,13 @@ export const useScoreManagement = ({
         );
         
         if (!pointsUpdateResult.success) {
-          console.warn('Failed to update match points:', pointsUpdateResult.error);
+          logScores('Failed to update match points', pointsUpdateResult.error);
         }
       }
     } catch (error) {
-      console.error('Error calculating/updating match points:', error);
+      logScores('Error calculating/updating match points', error);
     }
-  }, [playerMatch, playerMatchId, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts, serviceFactory]);
+  }, [playerMatch, playerMatchId, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts, serviceFactory, logScores]);
 
   // Handle scorecard confirmation (unified logic)
   const handleConfirmScorecard = useCallback(async (playerType: 'player' | 'opponent'): Promise<void> => {
@@ -299,10 +301,10 @@ export const useScoreManagement = ({
       
       updateState({ confirming: false });
     } catch (error) {
-      console.error('Error confirming scorecard:', error);
+      logScores('Error confirming scorecard', error);
       updateState({ confirming: false });
     }
-  }, [playerMatch, user, playerMatchId, state.playerConfirmed, state.opponentConfirmed]);
+  }, [playerMatch, user, playerMatchId, state.playerConfirmed, state.opponentConfirmed, logScores, updateState]);
 
   // Handle admin confirmation of both scorecards
   const handleAdminConfirmBoth = useCallback(async (): Promise<void> => {
@@ -315,10 +317,10 @@ export const useScoreManagement = ({
       await completeMatch();
       updateState({ confirming: false });
     } catch (error) {
-      console.error('Error with admin confirmation:', error);
+      logScores('Error with admin confirmation', error);
       updateState({ confirming: false });
     }
-  }, [playerMatch, user]);
+  }, [playerMatch, user, logScores, updateState]);
 
   // Complete match (unified logic for all confirmation scenarios)
   const completeMatch = useCallback(async () => {
@@ -391,7 +393,7 @@ export const useScoreManagement = ({
       throw new Error(completeResult.error || 'Failed to complete match');
     }
     
-    console.log('🏌️ MATCH COMPLETED:', {
+    logScores('Match completed', {
       playerMatchId,
       playerData: { name: playerMatch.player_name, points: totalPoints.player1Points },
       opponentData: { name: playerMatch.opponent_name, points: totalPoints.player2Points }

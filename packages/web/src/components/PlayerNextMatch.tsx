@@ -3,6 +3,7 @@ import { Card, CardContent, Typography, Box, Chip, CircularProgress, Grid, Divid
 import { CalendarToday, SportsGolf, GolfCourse, Group, Face } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { PlayerNextMatch } from '@saps-golf/shared/types/matchInterfaces';
 import { format } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
@@ -21,6 +22,7 @@ export const PlayerNextMatchComponent: React.FC = () => {
   const { user, player, isLinked } = useAuth();
   const serviceFactory = useServiceFactory();
   const navigate = useNavigate();
+  const logger = useDebugLogger('matches', 'PlayerNextMatch');
 
   useEffect(() => {
     const fetchNextMatch = async () => {
@@ -31,10 +33,12 @@ export const PlayerNextMatchComponent: React.FC = () => {
         // Get the matches service from the service factory
         const matchesService = serviceFactory.getMatchesService();
         const match = await matchesService.getPlayerNextMatch(player.id);
-        console.log('[PlayerNextMatch] Raw next match:', match);
+        logger('Raw next match', match);
         if (match) {
-          console.log('[PlayerNextMatch] Opponent name:', match.opponent_name);
-          console.log('[PlayerNextMatch] Opponent team name:', match.opponent_team_name);
+          logger('Opponent details', {
+            opponentName: match.opponent_name,
+            opponentTeam: match.opponent_team_name,
+          });
         }
         setNextMatch(match);
         
@@ -50,12 +54,12 @@ export const PlayerNextMatchComponent: React.FC = () => {
               });
             }
           } catch (opponentErr) {
-            console.warn('Could not fetch opponent contact info:', opponentErr);
+            logger('Could not fetch opponent contact info', opponentErr);
             // Don't fail the whole component if opponent info fails
           }
         }
       } catch (err) {
-        console.error('Error fetching next match:', err);
+        logger('Error fetching next match', err);
         setError('Failed to load your next match.');
       } finally {
         setLoading(false);
@@ -86,6 +90,7 @@ export const PlayerNextMatchComponent: React.FC = () => {
       const date = new Date(dateString);
       return format(date, 'EEEE, MMMM d, yyyy');
     } catch (err) {
+      logger('Error formatting date', err);
       return dateString;
     }
   };

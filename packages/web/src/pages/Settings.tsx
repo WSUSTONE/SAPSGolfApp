@@ -35,11 +35,13 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import type { Player } from '@saps-golf/shared/types/player';
 import { TestDataManagementService } from '@saps-golf/shared/services/testDataManagementService';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { PlayerTeePreferences } from '../components/player/PlayerTeePreferences';
 
 const Settings = () => {
   const { user, player, isLinked, signOut } = useAuth();
   const supabase = useSupabase();
+  const logSettings = useDebugLogger('core', 'SettingsPage');
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -133,7 +135,7 @@ const Settings = () => {
         });
       }
     } catch (error) {
-      console.error('Error fetching player profile:', error);
+      logSettings('Error fetching player profile', error);
       setNotification({
         open: true,
         message: 'Failed to load profile data. If you are a new user, please fill out the form.',
@@ -154,25 +156,25 @@ const Settings = () => {
   // Fetch handicap card for the signed-in player
   useEffect(() => {
     const fetchCard = async () => {
-      console.log('[HANDICAP CARD] Fetch triggered - isLinked:', isLinked, 'player.id:', player?.id);
+      logSettings('Handicap card fetch triggered', { isLinked, playerId: player?.id });
       if (!isLinked || !player?.id) {
-        console.log('[HANDICAP CARD] Skipping fetch - not linked or no player ID');
+        logSettings('Skipping handicap card fetch - not linked or missing player ID');
         return;
       }
       setCardLoading(true);
-      console.log('[HANDICAP CARD] Fetching for player:', player.id);
+      logSettings('Fetching handicap card', { playerId: player.id });
       try {
         const result = await testDataService.getPlayerHandicapCard(player.id);
-        console.log('[HANDICAP CARD] Result:', result);
+        logSettings('Handicap card result', result);
         if (result.success) {
-          console.log('[HANDICAP CARD] Success! Data:', result.data);
+          logSettings('Handicap card fetch succeeded', { rows: result.data?.length });
           setHandicapCard(result.data || []);
         } else {
-          console.error('[HANDICAP CARD] Failed:', result.message, result.error);
+          logSettings('Handicap card fetch failed', { message: result.message, error: result.error });
           setHandicapCard(null);
         }
       } catch (err) {
-        console.error('[HANDICAP CARD] Error fetching player handicap card:', err);
+        logSettings('Error fetching handicap card', err);
         setHandicapCard(null);
       } finally {
         setCardLoading(false);
@@ -242,7 +244,7 @@ const Settings = () => {
         }
       }
     } catch (error: any) {
-      console.error('Error saving profile:', error);
+      logSettings('Error saving profile', error);
       setNotification({
         open: true,
         message: error.message || `Failed to ${isNewUser ? 'create' : 'update'} profile`,
@@ -270,7 +272,7 @@ const Settings = () => {
       setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
       setNotification({ open: true, message: 'Password updated successfully', severity: 'success' });
     } catch (error: any) {
-      console.error('Error updating password:', error);
+      logSettings('Error updating password', error);
       setNotification({ open: true, message: error.message || 'Failed to update password', severity: 'error' });
     } finally {
       setSaving(false);
@@ -285,7 +287,7 @@ const Settings = () => {
     setSaving(true);
     try {
       if (playerProfile?.id) {
-        console.warn("Account deletion - player profile will remain but auth account will be deleted");
+        logSettings('Account deletion initiated while profile remains', { playerId: playerProfile.id });
       }
       
       setNotification({ 
@@ -298,7 +300,7 @@ const Settings = () => {
         signOut();
       }, 2000);
     } catch (error: any) {
-      console.error('Error deleting account:', error);
+      logSettings('Error deleting account', error);
       setNotification({ open: true, message: error.message || 'Failed to delete account', severity: 'error' });
     } finally {
       setSaving(false);
@@ -543,8 +545,8 @@ const Settings = () => {
         <PlayerTeePreferences 
           playerId={player.id}
           onPreferenceUpdated={() => {
+            logSettings('Tee preference updated');
             // Optionally reload data or show success message
-            console.log('Tee preference updated');
           }}
         />
       )}

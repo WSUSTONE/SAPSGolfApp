@@ -22,6 +22,7 @@ import {
 } from '@mui/icons-material';
 import type { FileObject } from '@supabase/storage-js';
 import { useSupabase } from '../contexts/SupabaseContext';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import {
   MeetingMinutesEntry,
   formatBytes,
@@ -47,6 +48,7 @@ const buildGroupedMinutes = (entries: MeetingMinutesEntry[]): GroupedMinutes => 
 
 const MeetingMinutesPage = () => {
   const supabase = useSupabase();
+  const logger = useDebugLogger('documents', 'MeetingMinutesPage');
   const [entries, setEntries] = useState<MeetingMinutesEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +74,7 @@ const MeetingMinutesPage = () => {
         const sorted = sortMeetingMinutesEntries(parsed);
         setEntries(sorted);
       } catch (fetchError: any) {
-        console.error('[MeetingMinutesPage] Failed to load minutes', fetchError);
+        logger('Failed to load minutes', fetchError);
         setError(fetchError.message ?? 'Failed to load meeting minutes.');
       } finally {
         setLoading(false);
@@ -106,7 +108,7 @@ const MeetingMinutesPage = () => {
       }
       setTimeout(() => URL.revokeObjectURL(objectUrl), 5 * 60 * 1000);
     } catch (error: any) {
-      console.error('[MeetingMinutesPage] Failed to open minutes', error);
+      logger('Failed to open minutes', error);
       previewWindow?.close();
       setError('Unable to open meeting minutes. Please try again.');
     } finally {

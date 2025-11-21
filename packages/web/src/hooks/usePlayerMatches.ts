@@ -4,6 +4,7 @@ import {
   ServiceFactory,
 } from '@saps-golf/shared';
 import { useSupabase } from '../contexts/SupabaseContext';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 
 /**
  * Hook to fetch all matches (upcoming and completed) for a given player using the optimized service.
@@ -13,7 +14,8 @@ import { useSupabase } from '../contexts/SupabaseContext';
  */
 export function usePlayerMatches(playerId?: string, seasonId?: string) {
   const supabase = useSupabase();
-  console.log(`[usePlayerMatches] Hook rendered with playerId: ${playerId}`);
+  const logMatches = useDebugLogger('matches', 'usePlayerMatches');
+  logMatches('Hook rendered', { playerId, seasonId });
 
   const matchesService = useMemo(() => {
     const factory = new ServiceFactory(supabase);
@@ -25,26 +27,26 @@ export function usePlayerMatches(playerId?: string, seasonId?: string) {
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
-    console.log(`[usePlayerMatches] useEffect triggered with playerId: ${playerId}, seasonId: ${seasonId}`);
+    logMatches('useEffect triggered', { playerId, seasonId });
     const fetchMatches = async () => {
       if (!playerId) {
-        console.log('[usePlayerMatches] No playerId, skipping fetch.');
+        logMatches('No playerId provided, skipping fetch.');
         setLoading(false);
         return;
       }
 
       try {
-        console.log(`[usePlayerMatches] Fetching matches for playerId: ${playerId}, seasonId: ${seasonId}`);
+        logMatches('Fetching matches', { playerId, seasonId });
         setLoading(true);
         setError(null);
 
         // Fetch all matches using the optimized service method
         const allMatches = await matchesService.getPlayerMatchesByPlayerId(playerId, seasonId);
-        console.log('[usePlayerMatches] Fetched matches data:', allMatches);
+        logMatches('Fetched matches data', allMatches);
         setMatches(allMatches);
 
       } catch (err) {
-        console.error('Error fetching player matches:', err);
+        logMatches('Error fetching player matches', err);
         setError(err instanceof Error ? err : new Error('Failed to fetch matches'));
       } finally {
         setLoading(false);
@@ -52,7 +54,7 @@ export function usePlayerMatches(playerId?: string, seasonId?: string) {
     };
 
     fetchMatches();
-  }, [playerId, seasonId, matchesService]);
+  }, [playerId, seasonId, matchesService, logMatches]);
 
   return { matches, loading, error };
 }
