@@ -3,6 +3,7 @@ import { MatchStatus, Season, ServiceFactory } from '@saps-golf/shared';
 import { usePlayerMatches } from '../hooks/usePlayerMatches';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { 
   Box,
   CircularProgress,
@@ -25,6 +26,7 @@ import MatchCard from '../components/MatchCard';
 export default function Matches() {
   const { player } = useAuth();
   const supabase = useSupabase();
+  const logMatches = useDebugLogger('matches', 'MatchesPage');
   
   // Tab state
   const [tabValue, setTabValue] = useState(0);
@@ -41,21 +43,21 @@ export default function Matches() {
   useEffect(() => {
     const loadSeasons = async () => {
       try {
-        console.log('[Matches] Loading seasons...');
+        logMatches('Loading seasons...');
         const serviceFactory = new ServiceFactory(supabase);
         const historicalDataService = serviceFactory.getHistoricalDataService();
         const allSeasons = await historicalDataService.getSeasons();
-        console.log('[Matches] Loaded seasons:', allSeasons);
+        logMatches('Loaded seasons', allSeasons);
         setSeasons(allSeasons);
         
         // Set active season as default
         const activeSeason = allSeasons.find((s: Season) => s.is_active);
-        console.log('[Matches] Active season:', activeSeason);
+        logMatches('Active season detected', activeSeason);
         if (activeSeason) {
           setSelectedSeasonId(activeSeason.id);
         }
       } catch (err) {
-        console.error('[Matches] Error loading seasons:', err);
+        logMatches('Error loading seasons', err);
       } finally {
         setSeasonsLoading(false);
       }
@@ -120,15 +122,13 @@ export default function Matches() {
 
   // Debug logs
   useEffect(() => {
-    if (process.env.NODE_ENV === 'development') {
-      if (filteredUpcomingMatches.length > 0) {
-        console.log('Filtered upcoming matches:', filteredUpcomingMatches);
-      }
-      if (filteredCompletedMatches.length > 0) {
-        console.log('Filtered completed matches:', filteredCompletedMatches);
-      }
+    if (filteredUpcomingMatches.length > 0) {
+      logMatches('Filtered upcoming matches', filteredUpcomingMatches);
     }
-  }, [filteredUpcomingMatches, filteredCompletedMatches]);
+    if (filteredCompletedMatches.length > 0) {
+      logMatches('Filtered completed matches', filteredCompletedMatches);
+    }
+  }, [filteredUpcomingMatches, filteredCompletedMatches, logMatches]);
   
   const handleTabChange = (_: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);

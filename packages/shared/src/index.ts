@@ -1,5 +1,6 @@
 // Core type exports
 export * from './types';
+export * from './types/debug';
 export * from './types/matchInterfaces';
 export * from './types/scoreTypes';
 export * from './types/enums';
@@ -31,6 +32,7 @@ export * from './services/teamRepository';
 export * from './services/tournamentRepository';
 export * from './services/tournamentScoreService';
 export * from './services/admin/courseImport';
+export * from './services/logging';
 
 // Export utilities
 export * from './utils/scoreCalculations';

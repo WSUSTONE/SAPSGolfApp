@@ -5,6 +5,7 @@ import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { useSupabase } from '../../contexts/SupabaseContext';
+import { useDebugLogger } from '../../contexts/DebugLoggingContext';
 import {
   DOCUMENTS_BUCKET,
   DocumentMetadata,
@@ -24,6 +25,7 @@ interface DocumentViewerProps {
 
 const DocumentViewer: React.FC<DocumentViewerProps> = ({ docType, heading, intro, emptyMessage }) => {
   const supabase = useSupabase();
+  const logger = useDebugLogger('documents', 'DocumentViewer');
   const [documentMeta, setDocumentMeta] = useState<DocumentMetadata | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +49,7 @@ const DocumentViewer: React.FC<DocumentViewerProps> = ({ docType, heading, intro
         setPreviewError(`No ${heading} document found.`);
       }
     } catch (fetchError: any) {
-      console.error(`[DocumentViewer:${docType}] Failed to load latest document`, fetchError);
+      logger('Failed to load latest document metadata', { docType, fetchError });
       setError(fetchError?.message ?? 'Failed to load document.');
     } finally {
       setLoading(false);
@@ -63,13 +65,15 @@ const DocumentViewer: React.FC<DocumentViewerProps> = ({ docType, heading, intro
       return;
     }
 
-    console.info(
-      `[DocumentViewer] Rendering latest document for ${docType}`,
-      `${documentMeta.title} v${documentMeta.version} (uploaded ${formatDate(documentMeta.uploadedAt, {
+    logger('Rendering latest document', {
+      docType,
+      title: documentMeta.title,
+      version: documentMeta.version,
+      uploadedAt: formatDate(documentMeta.uploadedAt, {
         dateStyle: 'medium',
         timeStyle: 'short',
-      })})`
-    );
+      }),
+    });
   }, [docType, documentMeta]);
 
   useEffect(() => {
@@ -117,7 +121,7 @@ const DocumentViewer: React.FC<DocumentViewerProps> = ({ docType, heading, intro
         if (!isMounted) {
           return;
         }
-        console.error(`[DocumentViewer:${docType}] Failed to load preview`, previewErr);
+        logger('Failed to load preview', { docType, previewErr });
         setPreviewError(`Unable to load the ${heading} preview. Use the download button instead.`);
         setPdfBlob(null);
       } finally {
@@ -156,7 +160,7 @@ const DocumentViewer: React.FC<DocumentViewerProps> = ({ docType, heading, intro
 
       window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
     } catch (downloadErr: any) {
-      console.error(`[DocumentViewer:${docType}] Download failed`, downloadErr);
+      logger('Download failed', { docType, downloadErr });
       setDownloadError(downloadErr?.message ?? 'Failed to download document.');
     } finally {
       setDownloadLoading(false);
@@ -206,7 +210,7 @@ const DocumentViewer: React.FC<DocumentViewerProps> = ({ docType, heading, intro
                       file={pdfBlob}
                       onLoadSuccess={({ numPages }) => setNumPages(numPages)}
                       onLoadError={(previewLoadError) => {
-                        console.error(`[DocumentViewer:${docType}] PDF load error`, previewLoadError);
+                        logger('PDF load error', { docType, previewLoadError });
                         setPreviewError('Failed to load PDF. Please try downloading instead.');
                       }}
                       loading={

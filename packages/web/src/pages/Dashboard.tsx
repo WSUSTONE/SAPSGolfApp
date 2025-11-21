@@ -3,6 +3,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
 import { useSupabase } from '../contexts/SupabaseContext';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { Typography, Box, Paper, Grid, useMediaQuery, useTheme } from '@mui/material';
 import type { PlayerInfo, TeamInfo, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
 import { DraftService } from '@saps-golf/shared';
@@ -25,30 +26,31 @@ const Dashboard = () => {
   const [lastCompletedMatch, setLastCompletedMatch] = useState<any>(null);
   const [draftInfo, setDraftInfo] = useState<any>(null);
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+  const logDashboard = useDebugLogger('ui', 'Dashboard');
 
   useEffect(() => {
     const loadData = async () => {
       try {
-        console.group('Dashboard Data Loading');
+        logDashboard('--- Dashboard Data Loading: start ---');
         setLoading(true);
         setError(null);
 
         if (!user?.id || !user?.email) {
-          console.error('Missing user ID or email');
+          logDashboard('Missing user ID or email; aborting load.');
           setError('Please sign in to view your dashboard');
           return;
         }
 
         if (!isLinked || !player?.id) {
-          console.error('User is not linked to a player account');
+          logDashboard('User is not linked to a player account; aborting load.');
           setError('Your account is not linked to a player profile. Please contact an administrator.');
           return;
         }
         
-        console.log(`Loading data for player: ${player.name} (${player.id})`);
+        logDashboard(`Loading data for player: ${player.name} (${player.id})`);
 
         // PERFORMANCE OPTIMIZATION: Load data more efficiently
-        console.log('🔄 Loading player info and team info...');
+        logDashboard('Loading player info and team info...');
         
         // Load basic player and team info (fast)
         const [playerData, teamInfo] = await Promise.all([
@@ -56,12 +58,20 @@ const Dashboard = () => {
           dashboardService.getPlayerTeamInfo(player.id)
         ]);
 
-        console.log('✅ Player and team info loaded');
-        setPlayerInfo(playerData || player);
+        logDashboard('Player and team info loaded.');
+        const fallbackPlayerInfo: PlayerInfo = {
+          id: player.id,
+          name: player.name ?? 'Player',
+          email: player.email ?? undefined,
+          index: player.index ?? undefined,
+          phone: player.phone ?? undefined,
+          years_active: player.years_active ?? undefined,
+        };
+        setPlayerInfo(playerData ?? fallbackPlayerInfo);
         setPlayerTeamInfo(teamInfo);
 
         // Load matches and draft info in parallel for maximum speed
-        console.log('🔄 Loading matches and draft info in parallel...');
+        logDashboard('Loading matches and draft info in parallel...');
         const [allMatches, draftResult] = await Promise.all([
           serviceFactory.getMatchesService().getPlayerMatchesByPlayerId(player.id),
           supabase ? (async () => {
@@ -69,13 +79,13 @@ const Dashboard = () => {
               const draftService = new DraftService(supabase);
               return await draftService.getActiveSeasonDraft();
             } catch (error) {
-              console.warn('Failed to load draft info:', error);
+              logDashboard('Failed to load draft info', error);
               return { success: false, data: null };
             }
           })() : Promise.resolve({ success: false, data: null })
         ]);
         
-        console.log('✅ Matches and draft info loaded:', allMatches.length, 'matches');
+        logDashboard('Matches and draft info loaded.', { matchCount: allMatches.length });
         
         // Process match data
         const completedMatches = allMatches.filter((match: any) => match.status === 'completed');
@@ -84,10 +94,12 @@ const Dashboard = () => {
         if (completedMatches && completedMatches.length > 0) {
           const rawMatch = completedMatches[0];
           
-          console.log('🔍 Raw match data:', rawMatch);
-          console.log('🔍 Player name:', rawMatch.player_name);
-          console.log('🔍 Opponent name:', rawMatch.opponent_name);
-          console.log('🔍 Opponent team name:', rawMatch.opponent_team_name);
+          logDashboard('Raw match data.', rawMatch);
+          logDashboard('Player/opponent summary.', {
+            playerName: rawMatch.player_name,
+            opponentName: rawMatch.opponent_name,
+            opponentTeam: rawMatch.opponent_team_name,
+          });
           
           // Transform PlayerMatchExtended data to MatchCard expected format
           const transformedMatch = {
@@ -103,12 +115,12 @@ const Dashboard = () => {
             tee_time: rawMatch.tee_time || 'TBD'
           };
           
-          console.log('🔍 Transformed match:', transformedMatch);
+          logDashboard('Transformed match ready for card.', transformedMatch);
           setLastCompletedMatch(transformedMatch);
         }
 
         // Calculate leaderboard stats from match data (no slow RPC call!)
-        console.log('🔄 Calculating leaderboard stats from match data...');
+        logDashboard('Calculating leaderboard stats from match data...');
         if (completedMatches.length > 0) {
           const totalPoints = completedMatches.reduce((sum: number, match: any) => sum + (match.points_earned || match.points || 0), 0);
           const matchesPlayed = completedMatches.length;
@@ -117,18 +129,14 @@ const Dashboard = () => {
           const calculatedStats: LeaderboardStats = {
             player_id: player.id,
             rank: 0, // We don't calculate rank here since it requires all players' data
-            total_points: totalPoints,
-            matches_played: matchesPlayed,
-            avg_points: avgPoints,
-            wins: completedMatches.filter((m: any) => (m.points_earned || m.points || 0) > 6).length,
-            losses: completedMatches.filter((m: any) => (m.points_earned || m.points || 0) < 6).length,
-            ties: completedMatches.filter((m: any) => (m.points_earned || m.points || 0) === 6).length
+            points: totalPoints,
+            total_players: matchesPlayed,
           };
           
-          console.log('✅ Leaderboard stats calculated:', {
+          logDashboard('Leaderboard stats calculated.', {
             totalPoints,
             matchesPlayed,
-            avgPoints: avgPoints.toFixed(2)
+            avgPoints: Number(avgPoints.toFixed(2)),
           });
           
           setLeaderboardStats(calculatedStats);
@@ -139,11 +147,11 @@ const Dashboard = () => {
           setDraftInfo(draftResult.data);
         }
       } catch (err: any) {
-        console.error('Error loading dashboard data:', err);
+        logDashboard('Error loading dashboard data', err);
         setError(err.message || 'Failed to load dashboard data');
       } finally {
         setLoading(false);
-        console.groupEnd();
+        logDashboard('--- Dashboard Data Loading: end ---');
       }
     };
 

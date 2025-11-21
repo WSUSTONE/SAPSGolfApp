@@ -22,6 +22,7 @@ import {
 import { format } from 'date-fns';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 
 const Schedule = () => {
   const navigate = useNavigate();
@@ -36,6 +37,7 @@ const Schedule = () => {
   const [playerTeam, setPlayerTeam] = useState<any>(null);
   const [teams, setTeams] = useState<{[key: string]: any}>({});
   const [courses, setCourses] = useState<{[key: string]: any}>({});
+  const logger = useDebugLogger('schedules', 'SchedulePage');
 
   useEffect(() => {
     const fetchData = async () => {
@@ -110,7 +112,7 @@ const Schedule = () => {
                 .eq('season_id', seasonToSelect);
                 
               if (seasonTeamsError) {
-                console.error('Error fetching season teams:', seasonTeamsError);
+                logger('Error fetching season teams', seasonTeamsError);
                 throw seasonTeamsError;
               }
               
@@ -123,9 +125,9 @@ const Schedule = () => {
                 .single();
               
               if (teamPlayerError && teamPlayerError.code !== 'PGRST116') {
-                console.error('Error fetching team player data:', teamPlayerError);
+                logger('Error fetching team player data', teamPlayerError);
               } else if (teamPlayerData) {
-                console.log('Team player query result:', teamPlayerData);
+                logger('Team player query result', teamPlayerData);
                 
                 // Get the team details
                 const { data: teamData, error: teamError } = await supabase
@@ -135,9 +137,9 @@ const Schedule = () => {
                   .single();
                 
                 if (teamError) {
-                  console.error('Error fetching team data:', teamError);
+                  logger('Error fetching team data', teamError);
                 } else if (teamData) {
-                  console.log('Found player team for current season:', teamData);
+                  logger('Found player team for current season', teamData);
                   setPlayerTeam(teamData);
                 }
               }
@@ -148,7 +150,7 @@ const Schedule = () => {
           await fetchTeamMatches(seasonToSelect);
         }
       } catch (error) {
-        console.error('Error fetching data:', error);
+        logger('Error fetching data', error);
       } finally {
         setLoading(false);
       }
@@ -205,13 +207,13 @@ const Schedule = () => {
         .order('date', { ascending: true });
 
       if (matchesError) throw matchesError;
-      console.log('Matches data:', matchesData);
+      logger('Matches data', matchesData);
       
       // Process the matches to ensure team names are accessible
       const processedMatches = matchesData?.map(match => {
-        console.log('Match:', match);
-        console.log('Home team:', match.home_team);
-        console.log('Away team:', match.away_team);
+        logger('Match', match);
+        logger('Home team', match.home_team);
+        logger('Away team', match.away_team);
         return match;
       }) || [];
       
@@ -251,7 +253,7 @@ const Schedule = () => {
       setTeamMatches(transformedData);
       organizeByWeek(transformedData);
     } catch (error) {
-      console.error('Error fetching team matches:', error);
+      logger('Error fetching team matches', error);
     }
   };
 

@@ -4,6 +4,7 @@ import { useSupabase } from '../contexts/SupabaseContext';
 import { useServiceFactory } from '../hooks/useServiceFactory';
 import { PlayerLink } from '../components/PlayerLink';
 import { LeaderboardService, HistoricalDataService } from '@saps-golf/shared';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { Season, PlayerLeaderboardEntry, TeamLeaderboardEntry, PlayerPotGameEntry, PlayerPotGameWeekEntry } from '@saps-golf/shared';
 import {
   Box,
@@ -81,6 +82,7 @@ const Leaderboard: React.FC = () => {
   const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
   const [allSeasons, setAllSeasons] = useState<Season[]>([]);
   const [selectedSeasonId, setSelectedSeasonId] = useState<string>('');
+  const logLeaderboard = useDebugLogger('teams', 'LeaderboardPage');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTeam, setSelectedTeam] = useState<string>('');
@@ -95,7 +97,7 @@ const Leaderboard: React.FC = () => {
   // --- Data Fetching ---
   const loadData = async (seasonId?: string) => {
     const startTime = performance.now();
-    console.log('🏁 [Leaderboard] Starting data load...');
+    logLeaderboard('Starting data load');
     
     try {
       setLoading(true);
@@ -103,13 +105,13 @@ const Leaderboard: React.FC = () => {
       // Load all seasons for the selector
       const seasonsStart = performance.now();
       const seasons = await historicalDataService.getSeasons();
-      console.log(`⏱️ [Leaderboard] Seasons loaded in ${(performance.now() - seasonsStart).toFixed(2)}ms`);
+      logLeaderboard('Seasons loaded', { durationMs: (performance.now() - seasonsStart).toFixed(2) });
       setAllSeasons(seasons);
       
       // Determine which season to load
       const seasonStart = performance.now();
       const activeSeason = await leaderboardService.getCurrentSeason();
-      console.log(`⏱️ [Leaderboard] Active season loaded in ${(performance.now() - seasonStart).toFixed(2)}ms`);
+      logLeaderboard('Active season loaded', { durationMs: (performance.now() - seasonStart).toFixed(2) });
       setCurrentSeason(activeSeason);
       
       const targetSeasonId = seasonId || selectedSeasonId || activeSeason?.id;
@@ -126,20 +128,20 @@ const Leaderboard: React.FC = () => {
       const leaderboardStart = performance.now();
       if (isHistoricalSeason) {
         // Load historical data from season recap tables (for archived/inactive seasons)
-        console.log(`📊 [Leaderboard] Loading HISTORICAL data for season ${targetSeasonId}`);
+        logLeaderboard('Loading historical leaderboard data', { seasonId: targetSeasonId });
         [players, teamsData] = await Promise.all([
           historicalDataService.getHistoricalPlayerLeaderboard(targetSeasonId!),
           historicalDataService.getHistoricalTeamLeaderboard(targetSeasonId!)
         ]);
       } else {
         // Load current/active season data from live tables using optimized RPC
-        console.log(`📊 [Leaderboard] Loading ACTIVE season data for season ${targetSeasonId}`);
+        logLeaderboard('Loading active leaderboard data', { seasonId: targetSeasonId });
         [players, teamsData] = await Promise.all([
           leaderboardService.getPlayerLeaderboard(targetSeasonId),
           leaderboardService.getTeamLeaderboard(targetSeasonId)
         ]);
       }
-      console.log(`⏱️ [Leaderboard] Player & Team leaderboards loaded in ${(performance.now() - leaderboardStart).toFixed(2)}ms`);
+      logLeaderboard('Player/team leaderboards loaded', { durationMs: (performance.now() - leaderboardStart).toFixed(2) });
       
       // Fetch pot game entries and weeks in parallel
       const potGamesStart = performance.now();
@@ -147,7 +149,7 @@ const Leaderboard: React.FC = () => {
         leaderboardService.getPlayerPotGameEntries(targetSeasonId),
         targetSeasonId ? leaderboardService.getSeasonWeeks(targetSeasonId) : Promise.resolve([] as SeasonWeekOption[])
       ]);
-      console.log(`⏱️ [Leaderboard] Pot games & weeks loaded in ${(performance.now() - potGamesStart).toFixed(2)}ms`);
+      logLeaderboard('Pot games & weeks loaded', { durationMs: (performance.now() - potGamesStart).toFixed(2) });
 
       setPlayerLeaderboard(players);
       setTeamLeaderboard(teamsData);
@@ -177,9 +179,9 @@ const Leaderboard: React.FC = () => {
         setSelectedSeasonId(targetSeasonId);
       }
       
-      console.log(`✅ [Leaderboard] Total load time: ${(performance.now() - startTime).toFixed(2)}ms`);
+      logLeaderboard('Total load time', { durationMs: (performance.now() - startTime).toFixed(2) });
     } catch (err: any) {
-      console.error(`❌ [Leaderboard] Load failed after ${(performance.now() - startTime).toFixed(2)}ms:`, err);
+      logLeaderboard('Load failed', { durationMs: (performance.now() - startTime).toFixed(2), error: err });
       setError(err.message || 'Failed to load leaderboard data');
     } finally {
       setLoading(false);
@@ -260,7 +262,7 @@ const Leaderboard: React.FC = () => {
         
         setPotGameWeekEntries(entries);
       } catch (err: any) {
-        console.error('Failed to load pot game week entries:', err);
+        logLeaderboard('Failed to load pot game week entries', err);
         setPotGameWeekEntries([]);
         setError(err.message || 'Failed to load pot game week entries');
       }

@@ -30,6 +30,7 @@ import {
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useAdmin } from '../../contexts/AdminContext';
+import { useDebugLogger } from '../../contexts/DebugLoggingContext';
 import { TestDataManagementService } from '@saps-golf/shared/services/testDataManagementService';
 import type { Season } from '@saps-golf/shared/types/team';
 
@@ -50,6 +51,7 @@ const TestDataTools: React.FC = () => {
     message: string;
     details?: string;
   } | null>(null);
+  const logger = useDebugLogger('core', 'TestDataTools');
 
   // Player handicap admin state
   type HandicapCardRow = {
@@ -88,7 +90,7 @@ const TestDataTools: React.FC = () => {
           }
         }
       } catch (error: any) {
-        console.error('Error fetching seasons:', error);
+        logger('Error fetching seasons', error);
         showNotification('Failed to load seasons: ' + (error.message || 'Unknown error'), 'error');
       }
     };
@@ -107,7 +109,7 @@ const TestDataTools: React.FC = () => {
         if (error) throw error;
         setPlayers((data as any[])?.map(p => ({ id: p.id, name: p.name, index: p.index })) || []);
       } catch (err: any) {
-        console.error('Error fetching players:', err);
+        logger('Error fetching players', err);
         showNotification('Failed to load players: ' + (err.message || 'Unknown error'), 'error');
       }
     };
@@ -131,7 +133,7 @@ const TestDataTools: React.FC = () => {
         setSelectedTeam('');
       }
     } catch (error: any) {
-      console.error('Error fetching teams:', error);
+      logger('Error fetching teams', error);
     }
   };
 
@@ -157,7 +159,7 @@ const TestDataTools: React.FC = () => {
         showNotification(`Error: ${result.message || 'Failed to refresh indexes'}`, 'error');
       }
     } catch (error: any) {
-      console.error('Error refreshing handicap indexes:', error);
+      logger('Error refreshing handicap indexes', error);
       setOperationResult({
         success: false,
         message: 'Failed to refresh handicap indexes',
@@ -187,7 +189,7 @@ const TestDataTools: React.FC = () => {
         showNotification(`Error: ${result.message}`, 'error');
       }
     } catch (err: any) {
-      console.error('Error updating player index:', err);
+      logger('Error updating player index', err);
       showNotification(`Error: ${err?.message || 'Failed to update player index'}`, 'error');
     } finally {
       setLoading('');
@@ -210,7 +212,7 @@ const TestDataTools: React.FC = () => {
         showNotification(`Error: ${result.message}`, 'error');
       }
     } catch (err: any) {
-      console.error('Error fetching handicap card:', err);
+      logger('Error fetching handicap card', err);
       setHandicapCard(null);
       showNotification(`Error: ${err?.message || 'Failed to fetch handicap card'}`, 'error');
     } finally {
@@ -241,7 +243,7 @@ const TestDataTools: React.FC = () => {
         showNotification(`Error: ${result.message || 'Failed to populate player matches'}`, 'error');
       }
     } catch (error: any) {
-      console.error('Error populating player matches:', error);
+      logger('Error populating player matches', error);
       
       setOperationResult({
         success: false,
@@ -288,6 +290,7 @@ const TestDataTools: React.FC = () => {
         details: error.message || 'An unknown error occurred'
       });
       showNotification(`Error: ${error.message || 'Failed to true up matches'}`, 'error');
+      logger('Error truing up matches', error);
     } finally {
       setLoading('');
     }
@@ -316,7 +319,7 @@ const TestDataTools: React.FC = () => {
         showNotification(`Error: ${result.message || 'Failed to reorder team positions'}`, 'error');
       }
     } catch (error: any) {
-      console.error('Error reordering team positions:', error);
+      logger('Error reordering team positions', error);
       
       setOperationResult({
         success: false,
@@ -360,7 +363,7 @@ const TestDataTools: React.FC = () => {
       
       showNotification(`Successfully generated ${result.data?.length || 0} test players`, 'success');
     } catch (error: any) {
-      console.error('Error generating test players:', error);
+      logger('Error generating test players', error);
       
       setOperationResult({
         success: false,
@@ -401,7 +404,7 @@ const TestDataTools: React.FC = () => {
         fetchTeams(selectedSeason);
       }
     } catch (error: any) {
-      console.error('Error generating teams with random names:', error);
+      logger('Error generating teams with random names', error);
       
       setOperationResult({
         success: false,
@@ -437,7 +440,7 @@ const TestDataTools: React.FC = () => {
       
       showNotification(`Successfully assigned ${result.data?.length || 0} players to the team`, 'success');
     } catch (error: any) {
-      console.error('Error assigning players to team:', error);
+      logger('Error assigning players to team', error);
       
       setOperationResult({
         success: false,
@@ -470,7 +473,7 @@ const TestDataTools: React.FC = () => {
       
       showNotification(`Successfully simulated match results for the season`, 'success');
     } catch (error: any) {
-      console.error('Error simulating match results:', error);
+      logger('Error simulating match results', error);
       
       setOperationResult({
         success: false,
@@ -499,7 +502,7 @@ const TestDataTools: React.FC = () => {
       
       showNotification(`Successfully removed orphan players from the season`, 'success');
     } catch (error: any) {
-      console.error('Error removing orphan players:', error);
+      logger('Error removing orphan players', error);
       
       setOperationResult({
         success: false,
@@ -536,7 +539,7 @@ const TestDataTools: React.FC = () => {
       
       showNotification(`Successfully reordered all team positions in the season`, 'success');
     } catch (error: any) {
-      console.error('Error reordering all team positions:', error);
+      logger('Error reordering all team positions', error);
       
       setOperationResult({
         success: false,
