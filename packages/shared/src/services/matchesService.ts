@@ -15,6 +15,8 @@ import {
 import { NinePlayed } from '../types/enums';
 import { CourseHole } from '../types';
 import { Score } from '../types/scoreTypes';
+import { getSharedLogger } from './logging';
+import type { DebugDomain } from '../types/debug';
 
 // Re-export types for backward compatibility
 export type {
@@ -33,6 +35,7 @@ export class MatchesService {
   private supabase: SupabaseClient;
   private factory: ServiceFactory;
   private playerRepo: PlayerRepository;
+  private logger = getSharedLogger('matches' as DebugDomain, 'MatchesService');
 
   constructor(supabaseClient: SupabaseClient, factory: ServiceFactory) {
     this.supabase = supabaseClient;
@@ -53,19 +56,19 @@ export class MatchesService {
         .single();
 
       if (error) {
-        console.error('Error fetching match ID from player match ID:', error);
+        this.logger('Error fetching match ID from player match ID', error);
         return null;
       }
 
       return data?.match_id || null;
     } catch (error) {
-      console.error('Error in getMatchIdFromPlayerMatchId:', error);
+      this.logger('Error in getMatchIdFromPlayerMatchId', error);
       return null;
     }
   }
 
   public async getMatchDetails(matchId: string): Promise<MatchDetails | null> {
-    console.log('Fetching match details for match ID:', matchId);
+    this.logger('Fetching match details', { matchId });
     
     try {
       // Try to get match details directly first
@@ -73,14 +76,14 @@ export class MatchesService {
         p_match_id: matchId,
       });
 
-      console.log('Match details RPC response:', data);
+      this.logger('Match details RPC response', data);
 
       // If no data found, check if this might be a player match ID
       if ((!data || data.length === 0) && !error) {
-        console.log('No data found, trying to resolve player match ID to actual match ID');
+        this.logger('No data found from RPC, attempting to resolve player match ID');
         const realMatchId = await this.getMatchIdFromPlayerMatchId(matchId);
         if (realMatchId) {
-          console.log('Resolved player match ID to actual match ID:', realMatchId);
+          this.logger('Resolved player match ID to actual match ID', realMatchId);
           const result = await this.supabase.rpc('get_match_details', {
             p_match_id: realMatchId,
           });
@@ -90,20 +93,17 @@ export class MatchesService {
       }
 
       if (error) {
-        console.error('Error fetching match details:', error);
+        this.logger('Error fetching match details', error);
         return null;
       }
 
       if (!data || data.length === 0) {
-        console.error('No match details found for ID:', matchId);
+        this.logger('No match details found for ID', matchId);
         return null;
       }
 
       const matchData = data[0];
-      console.log('Raw match data from RPC:', matchData);
-      console.log('matchData.id from RPC:', matchData.id);
-      console.log('Original matchId parameter:', matchId);
-      console.log('Will return match with id:', matchData.id);
+      this.logger('Match RPC payload', { matchData, originalMatchId: matchId });
       return {
         id: matchData.id, // Use the ID from RPC response (this is the actual matches.id)
         date: matchData.date,
@@ -120,13 +120,13 @@ export class MatchesService {
         course_id: matchData.course_id,
       } as MatchDetails;
     } catch (error) {
-      console.error('Error fetching match details:', error);
+      this.logger('Error fetching match details (catch)', error);
       return null;
     }
   }
 
   public async getPlayerMatches(matchId: string): Promise<PlayerMatchView[]> {
-    console.log(`Fetching player matches for match ID: ${matchId}`);
+    this.logger('Fetching player matches for match', matchId);
     
     // Use RPC function to bypass the problematic player_matches_extended view
     const { data, error } = await (this.supabase as any).rpc('get_player_matches_for_match', {
@@ -134,22 +134,21 @@ export class MatchesService {
     });
 
     if (error) {
-      console.error('Error fetching player matches for match:', error);
+      this.logger('Error fetching player matches for match', error);
       return [];
     }
     
-    console.log('Raw player matches data from RPC:', data);
-    if (data && data.length > 0) {
-      console.log('Number of player match records:', data.length);
-      console.log('First player match:', data[0]);
-    }
-    
+    this.logger('Player matches RPC result', {
+      count: data?.length ?? 0,
+      sample: data && data.length > 0 ? data[0] : null,
+    });
+
     return (data as PlayerMatchView[]) || [];
   }
 
   public async getPlayerMatchesByPlayerId(playerId: string, seasonId?: string): Promise<PlayerMatchExtended[]> {
     try {
-      console.log(`Fetching player matches for player ID: ${playerId}, seasonId: ${seasonId || 'active'}`);
+      this.logger('Fetching player matches by player ID', { playerId, seasonId: seasonId || 'active' });
       
       // Use the updated RLS function that supports separate tee IDs
       const { data: rpcData, error: rpcError } = await this.supabase.rpc('get_player_matches_by_id', {
@@ -158,13 +157,15 @@ export class MatchesService {
       });
       
       if (rpcError) {
-        console.error('Error fetching player matches using RLS function:', rpcError);
+        this.logger('Error fetching player matches using RLS function', rpcError);
         throw rpcError;
       }
       
       if (rpcData && rpcData.length > 0) {
-        console.log('[MatchesService] Raw match sample keys:', Object.keys(rpcData[0]));
-        console.log('[MatchesService] Raw match sample:', rpcData[0]);
+        this.logger('[MatchesService] Raw match sample', {
+          keys: Object.keys(rpcData[0]),
+          sample: rpcData[0],
+        });
       }
 
       // Transform the RLS function data to match PlayerMatchExtended interface
@@ -200,13 +201,15 @@ export class MatchesService {
       }));
 
       if (transformedData.length > 0) {
-        console.log('[MatchesService] Transformed match sample keys:', Object.keys(transformedData[0]));
-        console.log('[MatchesService] Transformed match sample:', transformedData[0]);
+        this.logger('[MatchesService] Transformed match sample', {
+          keys: Object.keys(transformedData[0]),
+          sample: transformedData[0],
+        });
       }
       
       return transformedData as PlayerMatchExtended[];
     } catch (error) {
-      console.error('Error in getPlayerMatchesByPlayerId:', error);
+      this.logger('Error in getPlayerMatchesByPlayerId', error);
       throw error;
     }
   }
@@ -215,7 +218,7 @@ export class MatchesService {
     matchId: string,
     status: MatchStatus
   ): Promise<MatchDetails | null> {
-    console.log('MatchesService.updateMatchStatus: Attempting to update match ID:', matchId, 'to status:', status);
+    this.logger('Attempting to update match status', { matchId, status });
     
     try {
       // Use RPC function to bypass RLS restrictions
@@ -225,11 +228,11 @@ export class MatchesService {
       });
 
       if (error) {
-        console.error(`Error updating match status to ${status}:`, error);
+        this.logger(`Error updating match status to ${status}`, error);
         
         // If RPC function doesn't exist yet, fall back to direct update
         if (error.code === '42883') { // function does not exist
-          console.log('MatchesService.updateMatchStatus: RPC function not found, falling back to direct update');
+          this.logger('RPC function not found, falling back to direct update');
           const fallbackResult = await this.supabase
             .from('matches')
             .update({ status })
@@ -238,7 +241,7 @@ export class MatchesService {
             .single();
           
           if (fallbackResult.error) {
-            console.error('MatchesService.updateMatchStatus: Fallback update also failed:', fallbackResult.error);
+            this.logger('Fallback update failed', fallbackResult.error);
             throw fallbackResult.error;
           }
           
@@ -249,14 +252,14 @@ export class MatchesService {
       }
 
       if (!data || data.length === 0) {
-        console.error('MatchesService.updateMatchStatus: No data returned from RPC');
+        this.logger('No data returned from update_match_status RPC');
         return null;
       }
 
-      console.log('MatchesService.updateMatchStatus: Successfully updated match status via RPC');
+      this.logger('Successfully updated match status via RPC');
       return data[0] as MatchDetails;
     } catch (error) {
-      console.error('MatchesService.updateMatchStatus: Unexpected error:', error);
+      this.logger('Unexpected error updating match status', error);
       throw error;
     }
   }
@@ -273,18 +276,18 @@ export class MatchesService {
         });
 
       if (error) {
-        console.error('Error fetching match leader:', error);
+        this.logger('Error fetching match leader', error);
         return null;
       }
 
       if (!data || !data.found) {
-        console.log('No match leader data found');
+        this.logger('No match leader data found');
         return null;
       }
 
       return data as MatchLeaderInfo;
     } catch (error) {
-      console.error('Error in getMatchLeader:', error);
+      this.logger('Error in getMatchLeader', error);
       return null;
     }
   }
@@ -298,43 +301,39 @@ export class MatchesService {
     ninePlayed: NinePlayed
   ): Promise<CourseHole[]> {
     try {
-      console.log('MatchesService.getCourseHoles: Calling RPC with params:', {
-        p_course_id: courseId,
-        p_tee_id: teeId,
-        ninePlayed
-      });
+      this.logger('getCourseHoles RPC request', { courseId, teeId, ninePlayed });
       
       const { data: holes, error } = await this.supabase.rpc('get_course_holes', {
         p_course_id: courseId,
         p_tee_id: teeId,
       });
 
-      console.log('MatchesService.getCourseHoles: RPC response:', { holes, error });
+      this.logger('getCourseHoles RPC response', { holeCount: holes?.length ?? 0, error });
 
       if (error) {
-        console.error('Error fetching course holes:', error);
+        this.logger('Error fetching course holes', error);
         return [];
       }
 
       if (!holes || holes.length === 0) {
-        console.log('MatchesService.getCourseHoles: No holes data returned');
+        this.logger('No holes data returned from getCourseHoles');
         return [];
       }
 
       const typedHoles = holes as CourseHole[];
-      console.log('MatchesService.getCourseHoles: Processing holes for ninePlayed:', ninePlayed, 'Total holes:', typedHoles.length);
+      this.logger('Processing holes for ninePlayed', { ninePlayed, total: typedHoles.length });
 
       if (ninePlayed === NinePlayed.Front) {
         const frontNine = typedHoles.slice(0, 9);
-        console.log('MatchesService.getCourseHoles: Returning front 9 holes:', frontNine.length);
+        this.logger('Returning front 9 holes', frontNine.length);
         return frontNine;
       } else {
         const backNine = typedHoles.slice(9, 18);
-        console.log('MatchesService.getCourseHoles: Returning back 9 holes:', backNine.length);
+        this.logger('Returning back 9 holes', backNine.length);
         return backNine;
       }
     } catch (error) {
-      console.error('Error in getCourseHoles:', error);
+      this.logger('Error in getCourseHoles', error);
       return [];
     }
   }
@@ -347,7 +346,7 @@ export class MatchesService {
    */
   public async getPlayerNextMatch(playerId: string): Promise<PlayerNextMatch | null> {
     try {
-      console.log(`Fetching next match for player ID: ${playerId}`);
+      this.logger('Fetching next match for player ID', playerId);
       
       // Use RLS function to get player matches with separate tee support
       const { data: rpcData, error } = await this.supabase.rpc('get_player_matches_by_id', {
@@ -355,7 +354,7 @@ export class MatchesService {
       });
 
       if (error) {
-        console.error('Error fetching player matches via RLS:', error);
+        this.logger('Error fetching player matches via RLS', error);
         throw error;
       }
 
@@ -400,7 +399,7 @@ export class MatchesService {
 
       return result;
     } catch (error) {
-      console.error('Error in getPlayerNextMatch:', error);
+      this.logger('Error in getPlayerNextMatch', error);
       throw error;
     }
   }
@@ -412,7 +411,7 @@ export class MatchesService {
    */
   public async getPlayerCompletedMatches(playerId: string): Promise<CompletedMatch[]> {
     try {
-      console.log(`Fetching completed matches for player ID: ${playerId}`);
+      this.logger('Fetching completed matches for player ID', playerId);
       
       // Get all player matches and filter for completed
       const { data: matches, error } = await this.supabase
@@ -422,13 +421,13 @@ export class MatchesService {
         .eq('status', 'completed');
       
       if (error) {
-        console.error('Error fetching player completed matches:', error);
+        this.logger('Error fetching completed matches', error);
         throw error;
       }
       
       return (matches || []) as CompletedMatch[];
     } catch (error) {
-      console.error('Error in getPlayerCompletedMatches:', error);
+      this.logger('Error in getPlayerCompletedMatches', error);
       throw error;
     }
   }
@@ -440,7 +439,7 @@ export class MatchesService {
    */
   public async getPlayerInProgressMatch(playerId: string): Promise<PlayerMatchExtended | null> {
     try {
-      console.log(`Fetching in-progress match for player ID: ${playerId}`);
+      this.logger('Fetching in-progress match for player ID', playerId);
       
       // Get player matches and filter for in_progress
       const { data: matches, error } = await this.supabase
@@ -451,13 +450,13 @@ export class MatchesService {
         .limit(1);
       
       if (error) {
-        console.error('Error fetching player in-progress match:', error);
+        this.logger('Error fetching in-progress match', error);
         throw error;
       }
       
       return matches && matches.length > 0 ? matches[0] as PlayerMatchExtended : null;
     } catch (error) {
-      console.error('Error in getPlayerInProgressMatch:', error);
+      this.logger('Error in getPlayerInProgressMatch', error);
       throw error;
     }
   }
@@ -469,7 +468,7 @@ export class MatchesService {
    */
   public async getPlayerUpcomingMatches(playerId: string): Promise<PlayerMatchExtended[]> {
     try {
-      console.log(`Fetching upcoming matches for player ID: ${playerId}`);
+      this.logger('Fetching upcoming matches for player ID', playerId);
       
       // Get player matches and filter for scheduled
       const { data: matches, error } = await this.supabase
@@ -479,13 +478,13 @@ export class MatchesService {
         .eq('status', 'scheduled');
       
       if (error) {
-        console.error('Error fetching player upcoming matches:', error);
+        this.logger('Error fetching upcoming matches', error);
         throw error;
       }
       
       return (matches || []) as PlayerMatchExtended[];
     } catch (error) {
-      console.error('Error in getPlayerUpcomingMatches:', error);
+      this.logger('Error in getPlayerUpcomingMatches', error);
       throw error;
     }
   }
@@ -497,7 +496,7 @@ export class MatchesService {
    */
   public async getPlayerMatchById(playerMatchId: string): Promise<PlayerMatchExtended | null> {
     try {
-      console.log(`Fetching player match by ID: ${playerMatchId}`);
+      this.logger('Fetching player match by ID', playerMatchId);
       
       // Use RPC function to work with RLS
       const { data, error } = await this.supabase
@@ -505,18 +504,18 @@ export class MatchesService {
         .single();
       
       if (error) {
-        console.error('Error fetching player match by ID via RPC:', error);
+        this.logger('Error fetching player match by ID via RPC', error);
         return null;
       }
       
       if (!data) {
-        console.log('No player match found for ID:', playerMatchId);
+        this.logger('No player match found for ID', playerMatchId);
         return null;
       }
       
       return data as PlayerMatchExtended;
     } catch (error) {
-      console.error('Error in getPlayerMatchById:', error);
+      this.logger('Error in getPlayerMatchById', error);
       return null;
     }
   }
@@ -528,7 +527,7 @@ export class MatchesService {
    */
   public async getScoresByPlayerMatchId(playerMatchId: string): Promise<Score[]> {
     try {
-      console.log(`Fetching scores for player match ID: ${playerMatchId}`);
+      this.logger('Fetching scores for player match ID', playerMatchId);
       
       // First try to use the RPC function
       try {
@@ -537,13 +536,13 @@ export class MatchesService {
         });
         
         if (!rpcError && rpcData) {
-          console.log('Successfully fetched scores using RPC');
+          this.logger('Successfully fetched scores using RPC', { playerMatchId });
           return rpcData as Score[];
         } else if (rpcError) {
-          console.warn('RPC error:', rpcError);
+          this.logger('RPC error while fetching scores', rpcError);
         }
       } catch (rpcErr) {
-        console.warn('RPC method not available, falling back to direct query:', rpcErr);
+        this.logger('RPC method not available, falling back to direct score query', rpcErr);
       }
       
       // Fall back to direct query if RPC fails
@@ -555,7 +554,7 @@ export class MatchesService {
         .single();
         
       if (playerMatchError) {
-        console.warn('Error fetching player_match details:', playerMatchError);
+        this.logger('Error fetching player_match details for scores', playerMatchError);
         return [];
       }
       
@@ -572,11 +571,11 @@ export class MatchesService {
           .eq('player_id', playerMatch.player_id);
         
         if (!response.error && response.data && response.data.length > 0) {
-          console.log('Successfully fetched scores using match_id and player_id');
+          this.logger('Successfully fetched scores using match_id/player_id filter', { matchId: playerMatch.match_id, playerId: playerMatch.player_id });
           return response.data as Score[];
         }
       } catch (err) {
-        console.warn('Error with approach 1:', err);
+        this.logger('Error fetching scores via match_id/player_id approach', err);
       }
       
       // Approach 2: Try using player_match_id directly
@@ -587,11 +586,11 @@ export class MatchesService {
           .eq('player_match_id', playerMatchId);
         
         if (!response.error && response.data && response.data.length > 0) {
-          console.log('Successfully fetched scores using player_match_id');
+          this.logger('Successfully fetched scores using player_match_id');
           return response.data as Score[];
         }
       } catch (err) {
-        console.warn('Error with approach 2:', err);
+        this.logger('Error fetching scores via player_match_id approach', err);
       }
       
       // Approach 3: Try using a more generic query to inspect what's available
@@ -602,19 +601,19 @@ export class MatchesService {
           .limit(1);
         
         if (!tableError && tableInfo) {
-          console.log('Scores table structure:', tableInfo);
+          this.logger('Scores table structure sample', tableInfo);
           // If we got here, the table exists but our queries didn't match
           // Return empty array since we couldn't find matching scores
         }
       } catch (err) {
-        console.warn('Error inspecting scores table:', err);
+        this.logger('Error inspecting scores table', err);
       }
       
       // If we got here, we couldn't find any scores with our approaches
-      console.log('No scores found for player match ID:', playerMatchId);
+      this.logger('No scores found for player match ID', playerMatchId);
       return [];
     } catch (error) {
-      console.error('Error in getScoresByPlayerMatchId:', error);
+      this.logger('Error in getScoresByPlayerMatchId', error);
       return [];
     }
   }
@@ -634,7 +633,7 @@ export class MatchesService {
     grossScore: number = 0
   ): Promise<Score | null> {
     try {
-      console.log(`Creating score for match: ${matchId}, player: ${playerId}, hole: ${holeNumber}`);
+      this.logger('Creating score for hole', { matchId, playerId, holeNumber });
       
       const { data, error } = await this.supabase
         .from('scores')
@@ -648,13 +647,13 @@ export class MatchesService {
         .single();
       
       if (error) {
-        console.error('Error creating score:', error);
+        this.logger('Error creating score', error);
         throw error;
       }
       
       return data as Score;
     } catch (error) {
-      console.error('Error in createScore:', error);
+      this.logger('Error in createScore', error);
       return null;
     }
   }
@@ -676,11 +675,11 @@ export class MatchesService {
     }
   ): Promise<Score | null> {
     try {
-      console.log(`Updating score ID: ${scoreId} with strokes: ${strokes}`);
+      this.logger('Updating score strokes', { scoreId, strokes });
       
       // Check if this is a default ID that needs to be created first
       if (scoreId.startsWith('default-') && scoreData) {
-        console.log('Creating new score record for default ID:', scoreId);
+        this.logger('Creating new score record for default ID', scoreId);
         const newScore = await this.createScore(
           scoreData.matchId,
           scoreData.playerId,
@@ -689,10 +688,10 @@ export class MatchesService {
         );
         
         if (newScore) {
-          console.log('Successfully created new score for hole', newScore.hole_number);
+          this.logger('Successfully created new score for hole', newScore.hole_number);
           return newScore;
         } else {
-          console.error('Failed to create new score');
+          this.logger('Failed to create new score');
           return null;
         }
       }
@@ -705,11 +704,11 @@ export class MatchesService {
         });
         
         if (!rpcError && rpcData) {
-          console.log('Successfully updated score using RPC');
+          this.logger('Successfully updated score using RPC', { scoreId });
           return rpcData as Score;
         }
       } catch (rpcErr) {
-        console.warn('RPC method not available, falling back to direct update:', rpcErr);
+        this.logger('RPC method not available for updating score, falling back to direct update', rpcErr);
       }
       
       // Fall back to direct update if RPC fails
@@ -721,13 +720,13 @@ export class MatchesService {
         .single();
       
       if (error) {
-        console.error('Error updating score:', error);
+        this.logger('Error updating score via direct query', error);
         throw error;
       }
       
       return data as Score;
     } catch (error) {
-      console.error('Error in updateScore:', error);
+      this.logger('Error in updateScore', error);
       return null;
     }
   }

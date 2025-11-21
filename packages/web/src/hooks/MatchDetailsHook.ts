@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { ServiceFactory, MatchDetails, PlayerMatchView, MatchStatus } from '@saps-golf/shared';
 import { useSupabase } from '../contexts/SupabaseContext';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 
 /**
  * Hook to fetch and manage all details for a specific match, including the individual player matchups.
@@ -12,6 +13,7 @@ export function useMatchDetails(matchId?: string) {
   // Use useMemo to prevent re-creating the service on every render
   const factory = useMemo(() => new ServiceFactory(supabase), [supabase]);
   const matchesService = useMemo(() => factory.getMatchesService(), [factory]);
+  const logMatches = useDebugLogger('matches', 'MatchDetailsHook');
 
   const [match, setMatch] = useState<MatchDetails | null>(null);
   const [homePlayerMatches, setHomePlayerMatches] = useState<PlayerMatchView[]>([]);
@@ -26,12 +28,12 @@ export function useMatchDetails(matchId?: string) {
     setError(null);
 
     try {
-      console.log('MatchDetailsHook: Fetching match details for ID:', matchId);
+      logMatches('Fetching match details', { matchId });
       
       // Fetch match details - the service will handle ID resolution if needed
       const details = await matchesService.getMatchDetails(matchId);
       if (details) {
-        console.log('MatchDetailsHook: Match details loaded with ID:', details.id);
+        logMatches('Match details loaded', details);
         setMatch(details);
       } else {
         setError(new Error('Match not found'));
@@ -40,21 +42,21 @@ export function useMatchDetails(matchId?: string) {
 
       // Fetch player matches using the resolved match ID from details
       const playerMatchesData = await matchesService.getPlayerMatches(details.id);
-      console.log('MatchDetailsHook: All player matches data:', playerMatchesData);
-      console.log('MatchDetailsHook: Number of records returned:', playerMatchesData.length);
-      console.log('MatchDetailsHook: home_team_id:', details.home_team_id);
-      console.log('MatchDetailsHook: away_team_id:', details.away_team_id);
+      logMatches('Player matches loaded', {
+        count: playerMatchesData.length,
+        homeTeamId: details.home_team_id,
+        awayTeamId: details.away_team_id,
+      });
       
       // The RPC already returns all player matches, no need to duplicate
       // Just separate by team
-      const homeMatches = playerMatchesData.filter(pm => {
-        console.log('Checking player match - player_id:', pm.player_id, 'team_id:', pm.team_id, 'position:', pm.position);
-        return pm.team_id === details.home_team_id;
-      });
+      const homeMatches = playerMatchesData.filter(pm => pm.team_id === details.home_team_id);
       const awayMatches = playerMatchesData.filter(pm => pm.team_id === details.away_team_id);
       
-      console.log('MatchDetailsHook: Processed home player matches:', homeMatches);
-      console.log('MatchDetailsHook: Processed away player matches:', awayMatches);
+      logMatches('Processed player matches', {
+        homeCount: homeMatches.length,
+        awayCount: awayMatches.length,
+      });
       
       // Sort by position to ensure consistent ordering
       homeMatches.sort((a, b) => (a.position || 0) - (b.position || 0));
@@ -63,12 +65,12 @@ export function useMatchDetails(matchId?: string) {
       setHomePlayerMatches(homeMatches);
       setAwayPlayerMatches(awayMatches);
     } catch (err) {
-      console.error('MatchDetailsHook: Error fetching match details:', err);
+      logMatches('Error fetching match details', err);
       setError(new Error('Failed to load match details'));
     } finally {
       setLoading(false);
     }
-  }, [matchId, matchesService]);
+  }, [matchId, matchesService, logMatches]);
 
   useEffect(() => {
     fetchMatchDetails();
@@ -78,24 +80,18 @@ export function useMatchDetails(matchId?: string) {
     if (!match) return;
 
     try {
-      console.log('MatchDetailsHook: Updating match status for ID:', match.id, 'to status:', status);
-      console.log('MatchDetailsHook: Full match object:', match);
-      console.log('MatchDetailsHook: Original matchId from URL:', matchId);
-      
-      // Double-check: let's verify this ID exists in the matches table first
-      console.log('MatchDetailsHook: About to call updateMatchStatus with ID:', match.id);
+      logMatches('Updating match status', { matchId: match.id, status, urlMatchId: matchId });
       
       // Use the match ID from the loaded match details (this is guaranteed to be the correct matches.id)
       const success = await matchesService.updateMatchStatus(match.id, status);
       if (success) {
         setMatch({ ...match, status });
-        console.log('MatchDetailsHook: Match status updated successfully');
+        logMatches('Match status updated successfully');
       } else {
-        console.error('MatchDetailsHook: Failed to update match status');
+        logMatches('Failed to update match status');
       }
     } catch (err) {
-      console.error('MatchDetailsHook: Error updating match status:', err);
-      console.error('MatchDetailsHook: Error details:', JSON.stringify(err, null, 2));
+      logMatches('Error updating match status', err);
     }
   }, [match, matchesService, matchId]);
 

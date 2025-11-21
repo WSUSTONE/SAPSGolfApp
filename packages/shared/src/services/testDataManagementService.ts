@@ -8,6 +8,8 @@ import { PlayerAssignmentService } from './testdatahelpers/playerAssignment';
 import { PlayerMatchService } from './testdatahelpers/playerMatchService';
 import { DataCleanupService } from './testdatahelpers/dataCleanup';
 import { TeamPositionService } from './testdatahelpers/teamPositionService';
+import { getSharedLogger } from './logging';
+import type { DebugDomain } from '../types/debug';
 
 
 
@@ -29,6 +31,7 @@ export class TestDataManagementService {
   private playerMatchService: PlayerMatchService;
   private teamPositionService: TeamPositionService;
   private dataCleanupService: DataCleanupService;
+  private logger = getSharedLogger('matches' as DebugDomain, 'TestDataManagementService');
 
   constructor(supabaseClient: SupabaseClient<Database>) {
     this.supabase = supabaseClient;
@@ -170,7 +173,7 @@ export class TestDataManagementService {
       });
 
       if (error) {
-        console.error('Error calling populate_player_matches_for_week:', error);
+        this.logger('Error calling populate_player_matches_for_week', error);
         return {
           data: null,
           error: error,
@@ -180,7 +183,7 @@ export class TestDataManagementService {
       }
 
       // After RPC call succeeds, calculate and populate handicaps using the original working logic
-      console.log('RPC call successful, now calculating handicaps for player matches...');
+      this.logger('populate_player_matches_for_week RPC succeeded, calculating handicaps...');
       
       // Get all matches for this week (same as original PlayerMatchService logic)
       const { data: matches, error: matchError } = await this.supabase
@@ -189,7 +192,7 @@ export class TestDataManagementService {
         .eq('week_number', weekNumber);
 
       if (matchError) {
-        console.error('Error fetching matches for handicap calculation:', matchError);
+        this.logger('Error fetching matches for handicap calculation', matchError);
         return {
           data: null,
           error: matchError,
@@ -207,14 +210,14 @@ export class TestDataManagementService {
         };
       }
 
-      console.log(`Found ${matches.length} matches for week ${weekNumber}`);
+      this.logger('Matches found for week', { weekNumber, count: matches.length });
       
       let matchesWithErrors = 0;
       
       // Process each match for handicap calculations (original logic)
       for (const match of matches) {
         try {
-          console.log(`Processing match ${match.id} for HCP update`);
+          this.logger('Processing match for HCP update', match.id);
           
           // Get player matches for this match
           const { data: playerMatches, error: pmError } = await this.supabase
@@ -223,100 +226,110 @@ export class TestDataManagementService {
             .eq('match_id', match.id);
 
           if (pmError) {
-            console.error(`Error fetching player matches for match ${match.id}:`, pmError);
+            this.logger('Error fetching player matches for match', { matchId: match.id, error: pmError });
             matchesWithErrors++;
             continue;
           }
 
           if (!playerMatches || playerMatches.length === 0) {
-            console.log(`No player matches found for match ${match.id}`);
+            this.logger('No player matches found for match', match.id);
             continue;
           }
 
-          console.log(`Found ${playerMatches.length} player matches for match ${match.id}`);
+          this.logger('Player match count for match', { matchId: match.id, count: playerMatches.length });
           
           // Get course ID from the match
           const courseId = match.course_id;
           if (!courseId) {
-            console.log(`No course ID found for match ${match.id}`);
+            this.logger('No course ID found for match', match.id);
             continue;
           }
 
-          console.log(`Processing course ${courseId} for match ${match.id}`);
+          this.logger('Processing course for match handicap updates', { matchId: match.id, courseId });
           
           // Get tee data for handicap calculations using RPC function (original approach)
           const { data: teeData, error: teeError } = await this.supabase
             .rpc('get_course_tees', { p_course_id: courseId });
 
           if (teeError) {
-            console.error(`Error fetching tees for course ${courseId}:`, teeError);
+            this.logger('Error fetching tees for course', { courseId, error: teeError });
             matchesWithErrors++;
             continue;
           }
 
           if (!teeData || teeData.length === 0) {
-            console.log(`No tee data found for course ${courseId}, skipping match ${match.id}`);
+            this.logger('No tee data found for course, skipping match', { courseId, matchId: match.id });
             continue;
           }
           
-          console.log(`Found ${teeData.length} tees for course ${courseId}`);
+          this.logger('Tee count for course', { courseId, count: teeData.length });
           
           // Calculate handicaps for each player match (original logic)
           for (const playerMatch of playerMatches) {
-            if (playerMatch.player_tee_id && playerMatch.player_id && playerMatch.opponent_id) {
-              console.log(`Calculating handicaps for player match ${playerMatch.id}`);
-              
-              // Find the tee data for this player match
-              const matchTee = teeData.find((tee: any) => tee.id === playerMatch.player_tee_id);
-              if (!matchTee) {
-                console.log(`Tee data not found for tee_id ${playerMatch.player_tee_id}`);
-                continue;
-              }
-              
-              // Get player data (original approach)
-              const { data: player, error: playerError } = await this.supabase
-                .from('players')
-                .select('*')
-                .eq('id', playerMatch.player_id)
-                .single();
+            if (!playerMatch.player_tee_id || !playerMatch.player_id || !playerMatch.opponent_id) {
+              continue;
+            }
 
-              const { data: opponent, error: opponentError } = await this.supabase
-                .from('players')
-                .select('*')
-                .eq('id', playerMatch.opponent_id)
-                .single();
-              
-              if (playerError || opponentError || !player || !opponent) {
-                console.log(`Player data not found for match ${playerMatch.id}`);
-                continue;
-              }
-              
-              // Calculate handicaps using original formula: (Handicap Index × Slope Rating) ÷ 113
-              const playerCourseHcp = Math.round((player.index || 0) * (matchTee.slope || 113) / 113);
-              const opponentCourseHcp = Math.round((opponent.index || 0) * (matchTee.slope || 113) / 113);
-              
-              console.log(`Player ${playerMatch.player_id} course handicap: ${playerCourseHcp} (index: ${player.index})`);
-              console.log(`Opponent ${playerMatch.opponent_id} course handicap: ${opponentCourseHcp} (index: ${opponent.index})`);
-              
-              // Update handicaps using RPC function (original approach that worked!)
-              const { data: updateResult, error: updateError } = await this.supabase
-                .rpc('update_player_match_handicaps', {
-                  p_player_match_id: playerMatch.id,
-                  p_player_handicap: playerCourseHcp,
-                  p_opponent_handicap: opponentCourseHcp
-                });
-              
-              if (updateError) {
-                console.error(`Error updating handicaps in database:`, updateError);
-              } else if (updateResult) {
-                console.log(`Successfully updated handicaps for players ${playerMatch.player_id} and ${playerMatch.opponent_id}`);
-              } else {
-                console.warn(`No player match found with ID ${playerMatch.id} to update`);
-              }
+            this.logger('Calculating handicaps for player match', playerMatch.id);
+
+            // Find the tee data for this player match
+            const matchTee = teeData.find((tee: any) => tee.id === playerMatch.player_tee_id);
+            if (!matchTee) {
+              this.logger('Tee data not found for tee_id', playerMatch.player_tee_id);
+              continue;
+            }
+
+            // Get player data (original approach)
+            const { data: player, error: playerError } = await this.supabase
+              .from('players')
+              .select('*')
+              .eq('id', playerMatch.player_id)
+              .single();
+
+            const { data: opponent, error: opponentError } = await this.supabase
+              .from('players')
+              .select('*')
+              .eq('id', playerMatch.opponent_id)
+              .single();
+
+            if (playerError || opponentError || !player || !opponent) {
+              this.logger('Player data not found for match', playerMatch.id);
+              continue;
+            }
+
+            // Calculate handicaps using original formula: (Handicap Index × Slope Rating) ÷ 113
+            const playerCourseHcp = Math.round(((player.index || 0) * (matchTee.slope || 113)) / 113);
+            const opponentCourseHcp = Math.round(((opponent.index || 0) * (matchTee.slope || 113)) / 113);
+
+            this.logger('Calculated handicaps', {
+              playerMatchId: playerMatch.id,
+              playerId: playerMatch.player_id,
+              playerCourseHcp,
+              opponentId: playerMatch.opponent_id,
+              opponentCourseHcp,
+            });
+
+            // Update handicaps using RPC function (original approach that worked!)
+            const { data: updateResult, error: updateError } = await this.supabase
+              .rpc('update_player_match_handicaps', {
+                p_player_match_id: playerMatch.id,
+                p_player_handicap: playerCourseHcp,
+                p_opponent_handicap: opponentCourseHcp,
+              });
+
+            if (updateError) {
+              this.logger('Error updating handicaps in database', updateError);
+            } else if (updateResult) {
+              this.logger('Successfully updated handicaps for players', {
+                playerId: playerMatch.player_id,
+                opponentId: playerMatch.opponent_id,
+              });
+            } else {
+              this.logger('No player match found to update', playerMatch.id);
             }
           }
         } catch (error) {
-          console.error(`Error processing match ${match.id} for HCP update:`, error);
+          this.logger('Error processing match for HCP update', { matchId: match.id, error });
           matchesWithErrors++;
         }
       }
@@ -331,7 +344,7 @@ export class TestDataManagementService {
         message
       };
     } catch (error: any) {
-      console.error('Unexpected error in populatePlayerMatchesForWeek:', error);
+      this.logger('Unexpected error in populatePlayerMatchesForWeek', error);
       return {
         data: null,
         error: error,
@@ -387,7 +400,7 @@ export class TestDataManagementService {
             .rpc('populate_player_matches_for_match' as any, { p_match_id: match.id });
 
           if (rpcError) {
-            console.error(`RPC error for match ${match.id}:`, rpcError);
+            this.logger('RPC error during true-up', { matchId: match.id, error: rpcError });
             matchesWithErrors++;
             continue;
           }
@@ -399,7 +412,7 @@ export class TestDataManagementService {
             .eq('match_id', match.id);
 
           if (pmError) {
-            console.error(`Error fetching player matches for match ${match.id}:`, pmError);
+            this.logger('Error fetching player matches during true-up', { matchId: match.id, error: pmError });
             matchesWithErrors++;
             continue;
           }
@@ -418,7 +431,7 @@ export class TestDataManagementService {
             .rpc('get_course_tees', { p_course_id: courseId });
 
           if (teeError || !teeData || teeData.length === 0) {
-            console.error(`Error fetching tees for course ${courseId}:`, teeError);
+            this.logger('Error fetching tees during true-up', { courseId, error: teeError });
             continue;
           }
 
@@ -441,7 +454,7 @@ export class TestDataManagementService {
                 .single();
 
               if (playerError || opponentError || !player || !opponent) {
-                console.error(`Error fetching players for player_match ${pm.id}`, playerError || opponentError);
+                this.logger('Error fetching players during true-up', { playerMatchId: pm.id, playerError, opponentError });
                 continue;
               }
 
@@ -456,12 +469,12 @@ export class TestDataManagementService {
                 });
 
               if (updateError) {
-                console.error(`Error updating handicaps for player_match ${pm.id}:`, updateError);
+                this.logger('Error updating handicaps during true-up', { playerMatchId: pm.id, error: updateError });
               }
             }
           }
         } catch (err) {
-          console.error(`Unexpected error processing match ${match.id}:`, err);
+          this.logger('Unexpected error during true-up match processing', { matchId: match.id, error: err });
           matchesWithErrors++;
         }
       }

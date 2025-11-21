@@ -19,6 +19,7 @@ import { TimePicker } from '@mui/x-date-pickers/TimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
+import { useDebugLogger } from '../../../../contexts/DebugLoggingContext';
 
 interface PlayerMatchEditorProps {
   open: boolean;
@@ -70,6 +71,7 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
   seasonId,
 }) => {
   const serviceFactory = useServiceFactory();
+  const logger = useDebugLogger('matches', 'PlayerMatchEditor');
   
   const [loading, setLoading] = useState(false);
   const [players, setPlayers] = useState<Player[]>([]);
@@ -116,7 +118,7 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
       
       if (matchError) throw matchError;
       
-      console.log('Match course_id:', matchData.course_id);
+      logger('Loaded match course', matchData.course_id);
       
       // Load players from the season
       const { data: playersData, error: playersError } = await supabase
@@ -128,18 +130,18 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
       if (playersError) throw playersError;
       setPlayers(playersData || []);
       
-      console.log('Loaded players:', playersData?.length);
+      logger('Loaded players count', playersData?.length ?? 0);
       
       // Load tees for the course using RPC function
       const { data: teesData, error: teesError } = await supabase
         .rpc('get_course_tees', { p_course_id: matchData.course_id });
       
       if (teesError) {
-        console.error('Error loading tees:', teesError);
+        logger('Error loading tees', teesError);
         throw teesError;
       }
       
-      console.log('Loaded tees:', teesData);
+      logger('Loaded tees', teesData);
       setTees(teesData || []);
       
       if (!teesData || teesData.length === 0) {
@@ -156,8 +158,8 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
         
         if (pmError) throw pmError;
         
-        console.log('Loaded player match data:', pmData);
-        console.log('Available players when setting form:', playersData?.map((p: Player) => ({ id: p.id, name: p.name })));
+        logger('Loaded player match data', pmData);
+        logger('Available players when setting form', playersData?.map((p: Player) => ({ id: p.id, name: p.name })));
         
         // Parse tee_time if it exists
         let teeTimeDate = null;
@@ -179,20 +181,20 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
           opponent_handicap: pmData.opponent_handicap,
         });
         
-        console.log('Set form data with opponent_id:', pmData.opponent_id);
+        logger('Set form data with opponent_id', pmData.opponent_id);
         
         // Verify the opponent exists in the players list
         const opponentExists = playersData?.find((p: Player) => p.id === pmData.opponent_id);
-        console.log('Opponent exists in players list:', opponentExists);
+        logger('Opponent exists in players list', opponentExists);
         
         // Force recalculate handicaps after setting form data
         setTimeout(() => {
-          console.log('Triggering handicap recalculation...');
+          logger('Triggering handicap recalculation');
           calculateHandicaps();
         }, 100);
       }
     } catch (err) {
-      console.error('Error loading data:', err);
+      logger('Error loading data', err);
       setError(err instanceof Error ? err.message : 'Failed to load data');
     } finally {
       setLoading(false);
@@ -200,8 +202,8 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
   };
 
   const calculateHandicaps = () => {
-    console.log('=== Calculating Handicaps ===');
-    console.log('Form data:', {
+    logger('=== Calculating Handicaps ===');
+    logger('Form data', {
       player_id: formData.player_id,
       opponent_id: formData.opponent_id,
       player_tee_id: formData.player_tee_id,
@@ -215,8 +217,8 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
     // Use opponent tee if specified, otherwise fall back to player tee
     const opponentTee = tees.find(t => t.id === formData.opponent_tee_id) || playerTee;
     
-    console.log('Found players:', { player: player?.name, opponent: opponent?.name });
-    console.log('Found tees:', { playerTee: playerTee?.name, opponentTee: opponentTee?.name });
+    logger('Found players', { player: player?.name, opponent: opponent?.name });
+    logger('Found tees', { playerTee: playerTee?.name, opponentTee: opponentTee?.name });
     
     // Calculate player handicap if player and player tee are selected
     if (player && playerTee) {
@@ -227,10 +229,10 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
       const playerHcp = Math.round(
         (player.index * slope / 113.0) + (rating - par)
       );
-      console.log(`Player handicap calculation: (${player.index} * ${slope} / 113) + (${rating} - ${par}) = ${playerHcp}`);
+      logger('Player handicap calculation', { index: player.index, slope, rating, par, result: playerHcp });
       setFormData(prev => ({ ...prev, player_handicap: playerHcp }));
     } else {
-      console.log('Cannot calculate player handicap - missing player or tee');
+      logger('Cannot calculate player handicap - missing player or tee');
     }
     
     // Calculate opponent handicap if opponent and opponent tee are available
@@ -242,12 +244,12 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
       const opponentHcp = Math.round(
         (opponent.index * slope / 113.0) + (rating - par)
       );
-      console.log(`Opponent handicap calculation: (${opponent.index} * ${slope} / 113) + (${rating} - ${par}) = ${opponentHcp}`);
+      logger('Opponent handicap calculation', { index: opponent.index, slope, rating, par, result: opponentHcp });
       setFormData(prev => ({ ...prev, opponent_handicap: opponentHcp }));
     } else {
-      console.log('Cannot calculate opponent handicap - missing opponent or tee');
+      logger('Cannot calculate opponent handicap - missing opponent or tee');
     }
-    console.log('=== End Handicap Calculation ===');
+    logger('=== End Handicap Calculation ===');
   };
 
   const handleSave = async () => {
@@ -256,7 +258,7 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
     
     try {
       // Force recalculate handicaps before saving
-      console.log('Recalculating handicaps before save...');
+      logger('Recalculating handicaps before save');
       calculateHandicaps();
       
       // Wait a moment for state to update
@@ -287,8 +289,8 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
         status: 'scheduled',
       };
       
-      console.log('Saving player match data:', playerMatchData);
-      console.log('Player match ID:', playerMatchId);
+      logger('Saving player match data', playerMatchData);
+      logger('Player match ID', playerMatchId);
       
       // Use RPC function to bypass RLS issues
       const { data, error: rpcError } = await supabase
@@ -307,14 +309,14 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
           p_status: 'scheduled'
         });
       
-      console.log('RPC result:', { data, error: rpcError });
+      logger('RPC result', { data, error: rpcError });
       
       if (rpcError) throw rpcError;
       
       onSave();
       onClose();
     } catch (err) {
-      console.error('Error saving player match:', err);
+      logger('Error saving player match', err);
       setError(err instanceof Error ? err.message : 'Failed to save player match');
     } finally {
       setLoading(false);
@@ -327,10 +329,10 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
   const selectedOpponentTee = tees.find(t => t.id === formData.opponent_tee_id);
 
   // Debug logging
-  console.log('Form data opponent_id:', formData.opponent_id);
-  console.log('Players loaded:', players.length);
-  console.log('Selected opponent:', selectedOpponent);
-  console.log('All players:', players.map((p: Player) => ({ id: p.id, name: p.name })));
+  logger('Form data opponent_id', formData.opponent_id);
+  logger('Players loaded', players.length);
+  logger('Selected opponent', selectedOpponent);
+  logger('All players', players.map((p: Player) => ({ id: p.id, name: p.name })));
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
