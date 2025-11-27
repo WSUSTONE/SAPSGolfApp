@@ -45,7 +45,7 @@ interface AdminTournamentsProps {
 }
 
 const AdminTournaments: React.FC<AdminTournamentsProps> = ({
-  tournaments: propTournaments = [],
+  tournaments: propTournaments,
   onDeleteConfirm,
   setNotification
 }) => {

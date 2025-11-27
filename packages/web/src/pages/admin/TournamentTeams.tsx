@@ -1,9 +1,5 @@
-// 1. Fix imports and type definitions
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useSupabaseClient } from '@supabase/auth-helpers-react';
-import { ServiceFactory } from '@saps-golf/shared';
-import { AdminService } from '@saps-golf/shared';
 import {
   Typography,
   Box,
@@ -15,107 +11,46 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  TablePagination,
   TextField,
   Dialog,
   DialogTitle,
   DialogContent,
   DialogActions,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  Checkbox,
-  List,
-  ListItem,
-  ListItemText,
-  FormHelperText,
   CircularProgress,
   Chip,
   IconButton,
-  Tooltip,
-  Slide,
-  SlideProps,
   Snackbar,
-  Alert
+  Alert,
+  List,
+  ListItem,
+  ListItemIcon,
+  ListItemText,
+  Checkbox,
+  Divider,
+  Autocomplete,
+  FormControlLabel,
+  Switch,
+  MenuItem,
+  ToggleButton,
+  ToggleButtonGroup
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
   Add as AddIcon,
-  PersonAdd as PersonAddIcon,
   Edit as EditIcon,
-  Delete as DeleteIcon
+  Delete as DeleteIcon,
+  PersonAdd as PersonAddIcon
 } from '@mui/icons-material';
+import { useAdmin } from '../../contexts/AdminContext';
+import type {
+  Tournament,
+  TournamentTeam,
+  TournamentPlayer,
+  TournamentDaySchedule,
+} from '@saps-golf/shared';
+import type { Player } from '@saps-golf/shared';
 
-// Define types
-interface Player {
-  id: string;
-  first_name: string;
-  last_name: string;
-  email: string;
-  phone?: string;
-  handicap_index?: number;
-  created_at: string;
-  updated_at: string;
-  name?: string;
-  index?: number;
-  date_of_birth?: string;
-  years_active?: number;
-  team_id?: string;
-  player?: Player;
-  handicap?: number;
-  team_name?: string;
-  position?: number;
-  is_active?: boolean;
-}
-
-interface Tournament {
-  id: string;
-  name: string;
-  description?: string;
-  start_date: string;
-  end_date: string;
-  status: 'upcoming' | 'active' | 'completed' | 'cancelled';
-  scoring_type: 'individual' | 'team' | 'individual_team';
-  created_at: string;
-  updated_at: string;
-}
-
-interface TournamentPlayer {
-  id: string;
-  tournament_id: string;
-  player_id: string;
-  team_id?: string | null;
-  position?: number | null;
-  is_active: boolean;
-  total_score?: number | null;
-  handicap?: number;
-  created_at: string;
-  updated_at: string;
-  player: Player;
-}
-
-interface TournamentTeam {
-  id: string;
-  tournament_id: string;
-  name: string;
-  description?: string;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-  players: TournamentPlayer[];
-}
-
-// Helper functions for scoring type checks
-const SCORING_TYPE_PROPERTIES = {
-  individual: { teamSize: 1, requiresTeams: false },
-  team: { teamSize: 2, requiresTeams: true },
-  individual_team: { teamSize: 4, requiresTeams: true }
-};
-
-const ScoringTypeRequiresTeams = (scoringType: keyof typeof SCORING_TYPE_PROPERTIES): boolean => {
-  return SCORING_TYPE_PROPERTIES[scoringType]?.requiresTeams ?? false;
-};
+type LoadedTournament = Tournament & { schedule?: TournamentDaySchedule[] };
 
 interface AdminTournamentTeamsProps {
   tournaments?: any[];
@@ -129,20 +64,15 @@ interface AdminTournamentTeamsProps {
 const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const supabase = useSupabaseClient();
-  
-  // Initialize services
-  const serviceFactory = new ServiceFactory(supabase);
-  const adminService = new AdminService(supabase);
-  const teamService = serviceFactory.getTeamService();
+  const { adminService, showNotification } = useAdmin();
   
   // State
   const [loading, setLoading] = useState<boolean>(true);
-  const [tournament, setTournament] = useState<Tournament | null>(null);
+  const [tournament, setTournament] = useState<LoadedTournament | null>(null);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
   const [tournamentPlayers, setTournamentPlayers] = useState<TournamentPlayer[]>([]);
-  const [players, setPlayers] = useState<TournamentPlayer[]>([]);
-  const [availablePlayers, setAvailablePlayers] = useState<Player[]>([]);
+  const [allPlayers, setAllPlayers] = useState<Player[]>([]);
+  const [playerSortMode, setPlayerSortMode] = useState<'default' | 'team'>('default');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [toastState, setToastState] = useState<{ 
     open: boolean; 
@@ -169,41 +99,415 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
   const [currentTeam, setCurrentTeam] = useState<TournamentTeam | null>(null);
   const [openTeamDialog, setOpenTeamDialog] = useState(false);
   const [openPlayerDialog, setOpenPlayerDialog] = useState(false);
+  const [playerDialogTeam, setPlayerDialogTeam] = useState<TournamentTeam | null>(null);
   const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
-  const [selectedTeamId, setSelectedTeamId] = useState<string>('');
   const [deleteTeamDialogOpen, setDeleteTeamDialogOpen] = useState(false);
   const [teamToDelete, setTeamToDelete] = useState<TournamentTeam | null>(null);
+  const [savingTeam, setSavingTeam] = useState(false);
+  const [deletingTeam, setDeletingTeam] = useState(false);
+  const [playerActionLoading, setPlayerActionLoading] = useState(false);
+  const [rosterDialogOpen, setRosterDialogOpen] = useState(false);
+  const [rosterDialogMode, setRosterDialogMode] = useState<'add' | 'edit'>('add');
+  const [rosterSaving, setRosterSaving] = useState(false);
+  const [rosterForm, setRosterForm] = useState<{
+    tournamentPlayerId?: string;
+    playerId: string;
+    teamId: string | null;
+    indexOverride: number | null;
+    isActive: boolean;
+  }>({ playerId: '', teamId: null, indexOverride: null, isActive: true });
+
+  const refreshTeams = useCallback(async () => {
+    if (!adminService || !id) {
+      return;
+    }
+
+    const teamsResult = await adminService.getTournamentTeams(id);
+    if (teamsResult.success && teamsResult.data) {
+      setTeams(teamsResult.data as TournamentTeam[]);
+    } else if (teamsResult.error) {
+      throw teamsResult.error;
+    }
+  }, [adminService, id]);
+
+  const loadAllPlayers = useCallback(async () => {
+    if (!adminService) return;
+    try {
+      const result = await adminService.getPlayers();
+      if (result.success && result.data) {
+        setAllPlayers(result.data);
+      }
+    } catch (error) {
+      console.warn('Failed to load players', error);
+    }
+  }, [adminService]);
+
+  const handleOpenPlayerDialog = (team: TournamentTeam) => {
+    setPlayerDialogTeam(team);
+    setSelectedPlayerIds([]);
+    setOpenPlayerDialog(true);
+  };
+
+  const handleClosePlayerDialog = () => {
+    setOpenPlayerDialog(false);
+    setPlayerDialogTeam(null);
+    setSelectedPlayerIds([]);
+  };
+
+  const handleTogglePlayerSelection = (playerId: string) => {
+    setSelectedPlayerIds((prev) =>
+      prev.includes(playerId) ? prev.filter((id) => id !== playerId) : [...prev, playerId]
+    );
+  };
+
+  const handleAssignPlayers = async () => {
+    if (!adminService || !id || !playerDialogTeam) {
+      showToast('Selection invalid', 'error');
+      return;
+    }
+
+    const assignable = selectedPlayerIds.filter((playerId) => {
+      const player = tournamentPlayers.find((tp) => tp.id === playerId);
+      return player && !player.team_id;
+    });
+
+    if (!assignable.length) {
+      showToast('Select unassigned players to add', 'info');
+      return;
+    }
+
+    setPlayerActionLoading(true);
+    try {
+      const result = await adminService.assignPlayersToTournamentTeam(id, playerDialogTeam.id, assignable);
+      if (!result.success) {
+        throw result.error ?? new Error('Failed to assign players');
+      }
+
+      await Promise.all([refreshTeams(), refreshTournamentPlayers()]);
+      setSelectedPlayerIds([]);
+      showNotification?.('Players assigned successfully', 'success');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to assign players';
+      showToast(message, 'error');
+    } finally {
+      setPlayerActionLoading(false);
+    }
+  };
+
+  const handleRemovePlayers = async () => {
+    if (!adminService || !id || !playerDialogTeam) {
+      showToast('Selection invalid', 'error');
+      return;
+    }
+
+    const removable = selectedPlayerIds.filter((playerId) => {
+      const player = tournamentPlayers.find((tp) => tp.id === playerId);
+      return player && player.team_id === playerDialogTeam.id;
+    });
+
+    if (!removable.length) {
+      showToast('Select team players to remove', 'info');
+      return;
+    }
+
+    setPlayerActionLoading(true);
+    try {
+      const result = await adminService.removePlayersFromTournamentTeam(id, removable);
+      if (!result.success) {
+        throw result.error ?? new Error('Failed to remove players');
+      }
+
+      await Promise.all([refreshTeams(), refreshTournamentPlayers()]);
+      setSelectedPlayerIds([]);
+      showNotification?.('Players removed successfully', 'success');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to remove players';
+      showToast(message, 'error');
+    } finally {
+      setPlayerActionLoading(false);
+    }
+  };
+
+  const renderPlayerList = (
+    players: TournamentPlayer[],
+    emptyLabel: string,
+    checkboxColor: 'primary' | 'default' = 'primary'
+  ) => (
+    <List
+      dense
+      sx={{ maxHeight: 240, overflowY: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}
+    >
+      {players.length ? (
+        players.map((player) => (
+          <ListItem key={player.id} disablePadding>
+            <ListItemIcon>
+              <Checkbox
+                edge="start"
+                tabIndex={-1}
+                disableRipple
+                color={checkboxColor}
+                checked={selectedPlayerIds.includes(player.id)}
+                onChange={() => handleTogglePlayerSelection(player.id)}
+              />
+            </ListItemIcon>
+            <ListItemText
+              primary={player.player?.name || 'Unknown Player'}
+              secondary={player.player?.email || player.player?.index?.toFixed(1)}
+            />
+          </ListItem>
+        ))
+      ) : (
+        <ListItem>
+          <ListItemText primary={emptyLabel} />
+        </ListItem>
+      )}
+    </List>
+  );
+
+  const unassignedPlayers = tournamentPlayers.filter((player) => !player.team_id);
+  const dialogTeamPlayers = playerDialogTeam
+    ? tournamentPlayers.filter((player) => player.team_id === playerDialogTeam.id)
+    : [];
+  const selectedAssignableCount = selectedPlayerIds.filter((id) =>
+    unassignedPlayers.some((player) => player.id === id)
+  ).length;
+  const selectedRemovableCount = selectedPlayerIds.filter((id) =>
+    dialogTeamPlayers.some((player) => player.id === id)
+  ).length;
+
+  const refreshTournamentPlayers = useCallback(async () => {
+    if (!adminService || !id) {
+      return;
+    }
+
+    const playersResult = await adminService.getTournamentPlayers(id);
+    if (playersResult.success && playersResult.data) {
+      setTournamentPlayers(playersResult.data as TournamentPlayer[]);
+    } else if (playersResult.error) {
+      throw playersResult.error;
+    }
+  }, [adminService, id]);
 
   // Load tournament data
   useEffect(() => {
     const loadTournament = async () => {
-      if (!id) return;
-      
+      if (!id || !adminService) {
+        return;
+      }
+
+      setLoading(true);
       try {
-        setLoading(true);
-        // TODO: Implement tournament loading logic
-        // const data = await adminService.getTournament(id);
-        // setTournament(data);
+        const [tournamentResult, teamsResult, playersResult] = await Promise.all([
+          adminService.getTournamentById(id),
+          adminService.getTournamentTeams(id),
+          adminService.getTournamentPlayers(id),
+        ]);
+
+        if (!tournamentResult.success || !tournamentResult.data) {
+          throw tournamentResult.error ?? new Error('Failed to load tournament');
+        }
+
+        setTournament(tournamentResult.data as LoadedTournament);
+
+        if (teamsResult.success && teamsResult.data) {
+          setTeams(teamsResult.data as TournamentTeam[]);
+        } else if (teamsResult.error) {
+          console.warn('Failed to load teams', teamsResult.error);
+        }
+
+        if (playersResult.success && playersResult.data) {
+          setTournamentPlayers(playersResult.data as TournamentPlayer[]);
+        } else if (playersResult.error) {
+          console.warn('Failed to load tournament players', playersResult.error);
+        }
+
       } catch (error) {
         console.error('Error loading tournament:', error);
-        showToast('Failed to load tournament', 'error');
+        const message = error instanceof Error ? error.message : 'Failed to load tournament';
+        showToast(message, 'error');
+        showNotification?.(message, 'error');
       } finally {
         setLoading(false);
       }
     };
 
     loadTournament();
-  }, [id]);
+    loadAllPlayers();
+  }, [adminService, id, showNotification, loadAllPlayers]);
+
+  const handleOpenRosterDialog = (mode: 'add' | 'edit', player?: TournamentPlayer) => {
+    setRosterDialogMode(mode);
+    if (mode === 'edit' && player) {
+      setRosterForm({
+        tournamentPlayerId: player.id,
+        playerId: player.player_id,
+        teamId: player.team_id ?? null,
+        indexOverride: player.index_override ?? null,
+        isActive: player.is_active,
+      });
+    } else {
+      setRosterForm({ playerId: '', teamId: null, indexOverride: null, isActive: true });
+    }
+    setRosterDialogOpen(true);
+  };
+
+  const handleRosterDialogClose = () => {
+    setRosterDialogOpen(false);
+    setRosterForm({ playerId: '', teamId: null, indexOverride: null, isActive: true });
+  };
+
+  const handleRosterSubmit = async () => {
+    if (!adminService || !id) {
+      showToast('Admin service unavailable', 'error');
+      return;
+    }
+
+    if (!rosterForm.playerId && rosterDialogMode === 'add') {
+      showToast('Select a player to add', 'error');
+      return;
+    }
+
+    setRosterSaving(true);
+    try {
+      if (rosterDialogMode === 'add') {
+        const result = await adminService.addPlayerToTournament(id, rosterForm.playerId, {
+          teamId: rosterForm.teamId,
+          indexOverride: rosterForm.indexOverride,
+          isActive: rosterForm.isActive,
+        });
+        if (!result.success) throw result.error ?? new Error('Failed to add player');
+        showNotification?.('Player added to tournament', 'success');
+      } else if (rosterForm.tournamentPlayerId) {
+        const result = await adminService.updateTournamentPlayer(
+          rosterForm.tournamentPlayerId,
+          id,
+          {
+            teamId: rosterForm.teamId,
+            indexOverride: rosterForm.indexOverride,
+            isActive: rosterForm.isActive,
+          }
+        );
+        if (!result.success) throw result.error ?? new Error('Failed to update player');
+        showNotification?.('Tournament player updated', 'success');
+      }
+
+      await Promise.all([refreshTournamentPlayers(), refreshTeams()]);
+      handleRosterDialogClose();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to save tournament player';
+      showToast(message, 'error');
+    } finally {
+      setRosterSaving(false);
+    }
+  };
+
+  const handleRemoveTournamentPlayer = async (tournamentPlayerId: string) => {
+    if (!adminService || !id) return;
+    try {
+      const result = await adminService.removePlayersFromTournament(id, [tournamentPlayerId]);
+      if (!result.success) {
+        throw result.error ?? new Error('Failed to remove player');
+      }
+      showNotification?.('Player removed from tournament', 'success');
+      await Promise.all([refreshTournamentPlayers(), refreshTeams()]);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to remove player';
+      showToast(message, 'error');
+    }
+  };
 
   // Handle team creation/update
   const handleSaveTeam = async () => {
-    // TODO: Implement team save logic
+    if (!adminService || !id) {
+      showToast('Admin service not available', 'error');
+      return;
+    }
+
+    const trimmedName = teamName.trim();
+    if (!trimmedName) {
+      setErrors((prev) => ({ ...prev, teamName: 'Team name is required' }));
+      return;
+    }
+
+    setErrors((prev) => ({ ...prev, teamName: '' }));
+    setSavingTeam(true);
+
+    try {
+      const result = currentTeam
+        ? await adminService.updateTournamentTeam(currentTeam.id, {
+            name: trimmedName,
+            position: currentTeam.position ?? null,
+          })
+        : await adminService.createTournamentTeam(id, {
+            name: trimmedName,
+          });
+
+      if (!result.success || !result.data) {
+        throw result.error ?? new Error('Failed to save team');
+      }
+
+      await refreshTeams();
+      await refreshTournamentPlayers();
+      setOpenTeamDialog(false);
+      setTeamName('');
+      setTeamDescription('');
+      setCurrentTeam(null);
+      showNotification?.(`Team ${currentTeam ? 'updated' : 'created'} successfully`, 'success');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to save team';
+      showToast(message, 'error');
+    } finally {
+      setSavingTeam(false);
+    }
   };
 
   // Handle team deletion
   const handleDeleteTeam = async () => {
-    // TODO: Implement team deletion logic
+    if (!adminService || !teamToDelete) {
+      return;
+    }
+
+    setDeletingTeam(true);
+    try {
+      const result = await adminService.deleteTournamentTeam(teamToDelete.id);
+      if (!result.success) {
+        throw result.error ?? new Error('Failed to delete team');
+      }
+
+      await refreshTeams();
+      await refreshTournamentPlayers();
+      showNotification?.(`Team "${teamToDelete.name}" deleted`, 'success');
+      setDeleteTeamDialogOpen(false);
+      setTeamToDelete(null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to delete team';
+      showToast(message, 'error');
+    } finally {
+      setDeletingTeam(false);
+    }
   };
+
+  const teamNameById = (teamId?: string | null) => teams.find((team) => team.id === teamId)?.name ?? 'Unassigned';
+
+  const displayedPlayers = useMemo(() => {
+    if (playerSortMode !== 'team') {
+      return tournamentPlayers;
+    }
+
+    const playersCopy = [...tournamentPlayers];
+    return playersCopy.sort((a, b) => {
+      const teamA = teamNameById(a.team_id).toLowerCase();
+      const teamB = teamNameById(b.team_id).toLowerCase();
+
+      if (teamA !== teamB) {
+        return teamA.localeCompare(teamB);
+      }
+
+      const nameA = (a.player?.name ?? '').toLowerCase();
+      const nameB = (b.player?.name ?? '').toLowerCase();
+      return nameA.localeCompare(nameB);
+    });
+  }, [playerSortMode, tournamentPlayers, teams]);
 
   // Render loading state
   if (loading) {
@@ -255,6 +559,87 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         </Button>
       </Box>
 
+      {/* Roster List */}
+      <Paper sx={{ mb: 3 }}>
+        <Box p={2} display="flex" alignItems="center" flexWrap="wrap" gap={2}>
+          <Box display="flex" alignItems="baseline" gap={1}>
+            <Typography variant="h6">Tournament Players</Typography>
+            <Typography variant="body2" color="text.secondary">
+              {tournamentPlayers.length} in pool
+            </Typography>
+          </Box>
+          <ToggleButtonGroup
+            size="small"
+            value={playerSortMode}
+            exclusive
+            onChange={(_event, value) => value && setPlayerSortMode(value)}
+          >
+            <ToggleButton value="default">Default Order</ToggleButton>
+            <ToggleButton value="team">Sort by Team</ToggleButton>
+          </ToggleButtonGroup>
+          <Box flexGrow={1} />
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenRosterDialog('add')}>
+            Add Tournament Player
+          </Button>
+        </Box>
+        <TableContainer>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Player</TableCell>
+                <TableCell>Team</TableCell>
+                <TableCell>Index Override</TableCell>
+                <TableCell>Status</TableCell>
+                <TableCell align="right">Actions</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {displayedPlayers.length ? (
+                displayedPlayers.map((player) => (
+                  <TableRow key={player.id} hover>
+                    <TableCell>
+                      <Box>
+                        <Typography fontWeight={600}>{player.player?.name ?? 'Unknown Player'}</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {player.player?.email}
+                        </Typography>
+                      </Box>
+                    </TableCell>
+                    <TableCell>{teamNameById(player.team_id)}</TableCell>
+                    <TableCell>{player.index_override ?? player.player?.index ?? '—'}</TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        label={player.is_active ? 'Active' : 'Inactive'}
+                        color={player.is_active ? 'success' : 'default'}
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      <Button size="small" onClick={() => handleOpenRosterDialog('edit', player)}>
+                        Edit
+                      </Button>
+                      <Button
+                        size="small"
+                        color="error"
+                        onClick={() => handleRemoveTournamentPlayer(player.id)}
+                      >
+                        Remove
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={5} align="center">
+                    No tournament players yet.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </Paper>
+
       {/* Teams List */}
       <Paper sx={{ mb: 3 }}>
         <TableContainer>
@@ -263,7 +648,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
               <TableRow>
                 <TableCell>Team Name</TableCell>
                 <TableCell>Players</TableCell>
-                <TableCell>Status</TableCell>
+                <TableCell>Total Score</TableCell>
                 <TableCell align="right">Actions</TableCell>
               </TableRow>
             </TableHead>
@@ -272,13 +657,9 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
                 teams.map((team) => (
                   <TableRow key={team.id}>
                     <TableCell>{team.name}</TableCell>
-                    <TableCell>{team.players?.length || 0} players</TableCell>
+                    <TableCell>{team.members?.length || 0} players</TableCell>
                     <TableCell>
-                      <Chip
-                        label={team.is_active ? 'Active' : 'Inactive'}
-                        color={team.is_active ? 'success' : 'default'}
-                        size="small"
-                      />
+                      <Chip label={team.total_score ?? 0} size="small" />
                     </TableCell>
                     <TableCell align="right">
                       <IconButton
@@ -291,6 +672,14 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
                         }}
                       >
                         <EditIcon />
+                      </IconButton>
+                      <IconButton
+                        size="small"
+                        color="primary"
+                        onClick={() => handleOpenPlayerDialog(team)}
+                        title="Manage Players"
+                      >
+                        <PersonAddIcon />
                       </IconButton>
                       <IconButton
                         size="small"
@@ -344,8 +733,10 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setOpenTeamDialog(false)}>Cancel</Button>
-          <Button onClick={handleSaveTeam} color="primary" variant="contained">
+          <Button onClick={() => setOpenTeamDialog(false)} disabled={savingTeam}>
+            Cancel
+          </Button>
+          <Button onClick={handleSaveTeam} color="primary" variant="contained" disabled={savingTeam}>
             {currentTeam ? 'Update' : 'Create'} Team
           </Button>
         </DialogActions>
@@ -363,13 +754,144 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
           </Typography>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDeleteTeamDialogOpen(false)}>Cancel</Button>
+          <Button onClick={() => setDeleteTeamDialogOpen(false)} disabled={deletingTeam}>
+            Cancel
+          </Button>
           <Button 
             onClick={handleDeleteTeam} 
             color="error" 
             variant="contained"
+            disabled={deletingTeam}
           >
             Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Player Assignment Dialog */}
+      <Dialog
+        open={openPlayerDialog}
+        onClose={handleClosePlayerDialog}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle>
+          Manage Players{playerDialogTeam ? ` – ${playerDialogTeam.name}` : ''}
+        </DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="subtitle1" gutterBottom>
+            Unassigned Players
+          </Typography>
+          {renderPlayerList(unassignedPlayers, 'No unassigned players available')}
+
+          <Divider sx={{ my: 3 }} />
+
+          <Typography variant="subtitle1" gutterBottom>
+            Team Players
+          </Typography>
+          {renderPlayerList(dialogTeamPlayers, 'No players currently on this team', 'default')}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleClosePlayerDialog} disabled={playerActionLoading}>
+            Close
+          </Button>
+          <Box sx={{ flexGrow: 1 }} />
+          <Button
+            color="warning"
+            disabled={!selectedRemovableCount || playerActionLoading}
+            onClick={handleRemovePlayers}
+          >
+            Remove Selected ({selectedRemovableCount})
+          </Button>
+          <Button
+            variant="contained"
+            color="primary"
+            disabled={!selectedAssignableCount || playerActionLoading}
+            onClick={handleAssignPlayers}
+          >
+            Assign Selected ({selectedAssignableCount})
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Roster Add/Edit Dialog */}
+      <Dialog open={rosterDialogOpen} onClose={handleRosterDialogClose} maxWidth="sm" fullWidth>
+        <DialogTitle>{rosterDialogMode === 'add' ? 'Add Tournament Player' : 'Edit Tournament Player'}</DialogTitle>
+        <DialogContent dividers>
+          {rosterDialogMode === 'add' ? (
+            <Box mt={1}>
+              <Autocomplete
+                options={allPlayers}
+                getOptionLabel={(option) => option.name ?? 'Unnamed Player'}
+                value={allPlayers.find((p) => p.id === rosterForm.playerId) ?? null}
+                onChange={(_event, value) =>
+                  setRosterForm((prev) => ({ ...prev, playerId: value?.id ?? '' }))
+                }
+                renderInput={(params) => <TextField {...params} label="Player" placeholder="Select player" />}
+              />
+            </Box>
+          ) : (
+            <Box mt={1}>
+              <Typography variant="subtitle2" color="text.secondary">
+                Player
+              </Typography>
+              <Typography>{
+                allPlayers.find((p) => p.id === rosterForm.playerId)?.name ?? 'Unknown Player'
+              }</Typography>
+            </Box>
+          )}
+
+          <TextField
+            fullWidth
+            margin="normal"
+            label="Index Override"
+            type="number"
+            value={rosterForm.indexOverride ?? ''}
+            onChange={(event) =>
+              setRosterForm((prev) => ({
+                ...prev,
+                indexOverride: event.target.value === '' ? null : Number(event.target.value),
+              }))
+            }
+            helperText="Leave blank to use the player's current index for the selected course/game"
+          />
+
+          <TextField
+            select
+            fullWidth
+            margin="normal"
+            label="Assigned Team"
+            value={rosterForm.teamId ?? ''}
+            onChange={(event) =>
+              setRosterForm((prev) => ({ ...prev, teamId: event.target.value || null }))
+            }
+          >
+            <MenuItem value="">Unassigned</MenuItem>
+            {teams.map((team) => (
+              <MenuItem key={team.id} value={team.id}>
+                {team.name}
+              </MenuItem>
+            ))}
+          </TextField>
+
+          <FormControlLabel
+            control={
+              <Switch
+                checked={rosterForm.isActive}
+                onChange={(event) =>
+                  setRosterForm((prev) => ({ ...prev, isActive: event.target.checked }))
+                }
+              />
+            }
+            label="Active in tournament"
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleRosterDialogClose} disabled={rosterSaving}>
+            Cancel
+          </Button>
+          <Button onClick={handleRosterSubmit} variant="contained" disabled={rosterSaving}>
+            {rosterDialogMode === 'add' ? 'Add Player' : 'Save Changes'}
           </Button>
         </DialogActions>
       </Dialog>

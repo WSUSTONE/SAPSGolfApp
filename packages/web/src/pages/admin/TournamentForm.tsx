@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Typography,
@@ -15,16 +15,70 @@ import {
   CircularProgress,
   Divider,
   Alert,
-  AlertTitle
+  AlertTitle,
+  Stepper,
+  Step,
+  StepLabel,
+  Switch,
+  FormControlLabel,
+  IconButton,
+  Tooltip,
+  Stack,
 } from '@mui/material';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { LocalizationProvider, DatePicker } from '@mui/x-date-pickers';
+import { AddCircleOutline, Delete as DeleteIcon } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams, ScoringTypeTeamSize } from '@saps-golf/shared';
+import { useAdmin } from '../../contexts/AdminContext';
+import {
+  Tournament,
+  ScoringTypeLabels,
+  ScoringTypeRequiresTeams,
+  ScoringTypeTeamSize,
+  TournamentScoringType,
+  TournamentFormatCategory,
+  TournamentFormatSubtype,
+  UpsertTournamentDayInput,
+  UpsertTournamentTeamConfigInput,
+  UpsertTournamentIndividualConfigInput,
+} from '@saps-golf/shared';
 import { SelectChangeEvent } from '@mui/material/Select';
 
-// Initial empty tournament object
-const emptyTournament: Partial<Tournament> = {
+type TeamConfigState = {
+  team_size?: number;
+  total_teams?: number;
+  roster_type?: string;
+  points_rule?: string;
+  allow_substitutions?: boolean;
+  notes?: string;
+};
+
+type IndividualConfigState = {
+  tee_time_interval_minutes?: string;
+  cut_line?: string;
+  handicap_adjustment_rule?: string;
+  notes?: string;
+};
+
+type ScheduleSessionState = {
+  id?: string;
+  session_number: number;
+  name: string;
+  match_format: string;
+  is_team_format?: boolean;
+  max_matches?: string;
+  points_per_match?: string;
+};
+
+type ScheduleDayState = {
+  id?: string;
+  day_number: number;
+  date: string;
+  course_id?: string;
+  sessions: ScheduleSessionState[];
+};
+
+const DEFAULT_TOURNAMENT: Partial<Tournament> = {
   name: '',
   description: '',
   season_id: '',
@@ -33,220 +87,630 @@ const emptyTournament: Partial<Tournament> = {
   status: 'scheduled',
   scoring_type: 'net',
   team_size: undefined,
-  course_id: undefined
+  course_id: undefined,
+  format_category: 'individual',
+  format_subtype: 'stroke_play',
 };
+
+const FORMAT_SUBTYPE_OPTIONS: Record<TournamentFormatCategory, { value: TournamentFormatSubtype; label: string }[]> = {
+  individual: [
+    { value: 'stroke_play', label: 'Stroke Play' },
+    { value: 'match_play', label: 'Match Play' },
+    { value: 'skins', label: 'Skins' },
+  ],
+  team: [
+    { value: 'scramble', label: 'Scramble' },
+    { value: 'best_ball', label: 'Best Ball' },
+    { value: 'stableford', label: 'Stableford' },
+    { value: 'team_cup_play', label: 'Team Cup Play' },
+  ],
+};
+
+const MATCH_FORMAT_OPTIONS = [
+  { value: 'fourball', label: 'Fourball' },
+  { value: 'foursomes', label: 'Foursomes' },
+  { value: 'singles', label: 'Singles' },
+  { value: 'scramble', label: 'Scramble' },
+  { value: 'best_ball', label: 'Best Ball' },
+];
+
+const ROSTER_TYPES = [
+  { value: 'fixed', label: 'Fixed Roster' },
+  { value: 'rolling', label: 'Rolling Lineup' },
+  { value: 'flex', label: 'Flexible / Subs' },
+];
 
 const TournamentForm = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const supabase = useSupabase();
-  const [tournament, setTournament] = useState<Partial<Tournament>>(emptyTournament);
+  const {
+    adminService,
+    showNotification,
+    generateCupMatches,
+    recordPlayerPoints,
+  } = useAdmin();
+  const [tournament, setTournament] = useState<Partial<Tournament>>(DEFAULT_TOURNAMENT);
+  const [teamConfig, setTeamConfig] = useState<TeamConfigState>({
+    total_teams: 2,
+    roster_type: 'fixed',
+    allow_substitutions: false,
+  });
+  const [individualConfig, setIndividualConfig] = useState<IndividualConfigState>({});
+  const [schedule, setSchedule] = useState<ScheduleDayState[]>([]);
   const [loading, setLoading] = useState(false);
   const [fetchingData, setFetchingData] = useState(false);
   const [seasons, setSeasons] = useState<{ id: string; name: string }[]>([]);
   const [courses, setCourses] = useState<{ id: string; name: string }[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [activeStep, setActiveStep] = useState(0);
+  const [cupActionLoading, setCupActionLoading] = useState(false);
   const isEditMode = !!id;
 
-  // Fetch seasons and courses on component mount
+  const formatCategory = (tournament.format_category || 'individual') as TournamentFormatCategory;
+  const steps = useMemo(
+    () => (formatCategory === 'team' ? ['Basics & Format', 'Configuration', 'Schedule'] : ['Basics & Format', 'Configuration']),
+    [formatCategory]
+  );
+
   useEffect(() => {
     const fetchData = async () => {
       try {
-        // Fetch seasons
         const { data: seasonsData, error: seasonsError } = await supabase
           .from('seasons')
           .select('id, name')
-          .order('name', { ascending: true });
-
+          .order('name');
         if (seasonsError) throw seasonsError;
 
-        // Fetch courses
         const { data: coursesData, error: coursesError } = await supabase
           .from('courses')
           .select('id, name')
-          .order('name', { ascending: true });
-
+          .order('name');
         if (coursesError) throw coursesError;
 
         setSeasons(seasonsData || []);
         setCourses(coursesData || []);
 
-        // If we don't have any active seasons, select the first season
-        if (seasonsData && seasonsData.length > 0 && !tournament.season_id) {
-          setTournament(prev => ({
-            ...prev,
-            season_id: seasonsData[0].id
-          }));
+        if (seasonsData?.length && !tournament.season_id) {
+          setTournament((prev) => ({ ...prev, season_id: seasonsData[0].id }));
         }
       } catch (error) {
-        console.error('Error fetching data:', error);
+        console.error('Error fetching dropdown data:', error);
       }
     };
 
     fetchData();
-  }, []);
+  }, [supabase, tournament.season_id]);
 
-  // If in edit mode, fetch the tournament data
   useEffect(() => {
-    if (isEditMode && id) {
-      const fetchTournament = async () => {
-        setFetchingData(true);
-        try {
-          const { data, error } = await supabase
-            .from('tournaments')
-            .select('*')
-            .eq('id', id)
-            .single();
-          
-          if (error) throw error;
-          
-          if (data) {
-            setTournament(data);
+    if (activeStep > steps.length - 1) {
+      setActiveStep(steps.length - 1);
+    }
+  }, [steps, activeStep]);
+
+  useEffect(() => {
+    if (!isEditMode || !id) return;
+    const fetchTournament = async () => {
+      setFetchingData(true);
+      try {
+        const { data, error } = await supabase.from('tournaments').select('*').eq('id', id).single();
+        if (error) throw error;
+
+        const normalized: Partial<Tournament> = {
+          id: data.id,
+          name: data.name ?? '',
+          season_id: data.season_id ?? undefined,
+          description: data.description ?? undefined,
+          course_id: data.course_id ?? undefined,
+          team_size: (data.team_size as 2 | 4 | null) ?? undefined,
+          status: (data.status as Tournament['status']) ?? 'scheduled',
+          scoring_type: (data.scoring_type as Tournament['scoring_type']) ?? 'net',
+          format_category: (data.format_category as TournamentFormatCategory) || 'individual',
+          format_subtype: (data.format_subtype as TournamentFormatSubtype) || 'stroke_play',
+          start_date: data.start_date ?? undefined,
+          end_date: data.end_date ?? undefined,
+        };
+        setTournament(normalized);
+
+        if (!adminService) return;
+        const configResult = await adminService.getTournamentFormatConfig(id);
+        if (configResult.success && configResult.data) {
+          const { team_config, individual_config } = configResult.data;
+          if (team_config) {
+            setTeamConfig({
+              team_size: team_config.team_size ?? normalized.team_size,
+              total_teams: team_config.total_teams ?? 2,
+              roster_type: team_config.roster_type ?? 'fixed',
+              allow_substitutions: team_config.allow_substitutions ?? false,
+              points_rule: team_config.points_rule ? JSON.stringify(team_config.points_rule, null, 2) : '',
+              notes: team_config.notes ?? '',
+            });
           }
-        } catch (error) {
-          console.error('Error fetching tournament:', error);
-          // Handle error - perhaps navigate back or show an error
-        } finally {
-          setFetchingData(false);
+          if (individual_config) {
+            setIndividualConfig({
+              tee_time_interval_minutes: individual_config.tee_time_interval_minutes?.toString() ?? '',
+              cut_line: individual_config.cut_line?.toString() ?? '',
+              handicap_adjustment_rule: individual_config.handicap_adjustment_rule ?? '',
+              notes: individual_config.notes ?? '',
+            });
+          }
         }
-      };
 
-      fetchTournament();
-    }
-  }, [id, isEditMode]);
+        const scheduleResult = await adminService.getTournamentSchedule(id);
+        if (scheduleResult.success && scheduleResult.data) {
+          setSchedule(
+            scheduleResult.data.map((day) => ({
+              id: day.id,
+              day_number: day.day_number,
+              date: day.date ?? '',
+              course_id: day.course_id ?? tournament.course_id ?? '',
+              sessions: (day.sessions || []).map((session) => ({
+                id: session.id,
+                session_number: session.session_number,
+                name: session.name,
+                match_format: session.match_format,
+                is_team_format: session.is_team_format,
+                max_matches: session.max_matches?.toString() ?? '',
+                points_per_match: session.points_per_match?.toString() ?? '1',
+              })),
+            }))
+          );
+        }
+      } catch (error) {
+        console.error('Error loading tournament:', error);
+        setSubmitError('Failed to load tournament.');
+      } finally {
+        setFetchingData(false);
+      }
+    };
 
-  const validateForm = (): boolean => {
-    const newErrors: Record<string, string> = {};
-    
-    if (!tournament.name?.trim()) {
-      newErrors.name = 'Tournament name is required';
-    }
-    
-    if (!tournament.season_id) {
-      newErrors.season_id = 'Season is required';
-    }
-    
-    if (!tournament.start_date) {
-      newErrors.start_date = 'Start date is required';
-    }
-    
-    if (!tournament.end_date) {
-      newErrors.end_date = 'End date is required';
-    } else if (tournament.start_date && tournament.end_date && new Date(tournament.end_date) < new Date(tournament.start_date)) {
-      newErrors.end_date = 'End date must be after start date';
-    }
-    
-    if (!tournament.scoring_type) {
-      newErrors.scoring_type = 'Scoring type is required';
-    }
-    
-    if (ScoringTypeRequiresTeams(tournament.scoring_type as Tournament['scoring_type']) && !tournament.team_size) {
-      newErrors.team_size = 'Team size is required for this scoring type';
-    }
-    
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    fetchTournament();
+  }, [id, isEditMode, supabase, adminService]);
+
+  const getFieldError = (field: string) => errors[field];
+
+  const clearFieldError = (field: string) => {
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const { [field]: _removed, ...rest } = prev;
+      return rest;
+    });
   };
 
-  // Unified input change handler that works with both text and select inputs
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement> | SelectChangeEvent<unknown>) => {
+  const validators = useMemo(() => {
+    const basicsValidator = () => {
+      const newErrors: Record<string, string> = {};
+      if (!tournament.name?.trim()) newErrors.name = 'Tournament name is required';
+      if (!tournament.season_id) newErrors.season_id = 'Season is required';
+      if (!tournament.start_date) newErrors.start_date = 'Start date is required';
+      if (!tournament.end_date) {
+        newErrors.end_date = 'End date is required';
+      } else if (tournament.start_date && new Date(tournament.end_date) < new Date(tournament.start_date)) {
+        newErrors.end_date = 'End date must be after start date';
+      }
+      if (!tournament.scoring_type) newErrors.scoring_type = 'Scoring type is required';
+      if (!tournament.format_category) newErrors.format_category = 'Format category required';
+      if (!tournament.format_subtype) newErrors.format_subtype = 'Format subtype required';
+      if ((formatCategory === 'team' || ScoringTypeRequiresTeams(tournament.scoring_type as Tournament['scoring_type'])) && !tournament.team_size) {
+        newErrors.team_size = 'Team size is required for this format';
+      }
+      return { isValid: Object.keys(newErrors).length === 0, errors: newErrors };
+    };
+
+    const configurationValidator = () => {
+      const newErrors: Record<string, string> = {};
+      if (formatCategory === 'team') {
+        const teamSize = teamConfig.team_size ?? tournament.team_size;
+        if (!teamSize) newErrors['team_config.team_size'] = 'Team size is required';
+        if (!teamConfig.total_teams || teamConfig.total_teams < 2) {
+          newErrors['team_config.total_teams'] = 'Total teams must be at least 2';
+        }
+        if (!teamConfig.roster_type) newErrors['team_config.roster_type'] = 'Roster type is required';
+        if (teamConfig.points_rule) {
+          try {
+            JSON.parse(teamConfig.points_rule);
+          } catch (error) {
+            newErrors['team_config.points_rule'] = 'Points rule must be valid JSON';
+          }
+        }
+      } else {
+        if (individualConfig.tee_time_interval_minutes && Number(individualConfig.tee_time_interval_minutes) <= 0) {
+          newErrors['individual_config.tee_time_interval_minutes'] = 'Interval must be positive';
+        }
+        if (individualConfig.cut_line && Number(individualConfig.cut_line) <= 0) {
+          newErrors['individual_config.cut_line'] = 'Cut line must be positive';
+        }
+      }
+      return { isValid: Object.keys(newErrors).length === 0, errors: newErrors };
+    };
+
+    const scheduleValidator = () => {
+      const newErrors: Record<string, string> = {};
+      if (!schedule.length) newErrors['schedule'] = 'Add at least one tournament day';
+      schedule.forEach((day, dayIdx) => {
+        if (!day.date) newErrors[`schedule.day_${dayIdx}.date`] = 'Day date is required';
+        if (!day.sessions.length) {
+          newErrors[`schedule.day_${dayIdx}.sessions`] = 'Add at least one session';
+        } else {
+          day.sessions.forEach((session, sessionIdx) => {
+            if (!session.name.trim()) newErrors[`schedule.day_${dayIdx}.session_${sessionIdx}.name`] = 'Session name required';
+            if (!session.match_format) {
+              newErrors[`schedule.day_${dayIdx}.session_${sessionIdx}.match_format`] = 'Match format required';
+            }
+          });
+        }
+      });
+      return { isValid: Object.keys(newErrors).length === 0, errors: newErrors };
+    };
+
+    return formatCategory === 'team'
+      ? [basicsValidator, configurationValidator, scheduleValidator]
+      : [basicsValidator, configurationValidator];
+  }, [formatCategory, tournament, teamConfig, individualConfig, schedule]);
+
+  const validateStep = (index: number) => {
+    const validator = validators[index];
+    if (!validator) return true;
+    const result = validator();
+    setErrors(result.errors);
+    return result.isValid;
+  };
+
+  const validateAll = () => {
+    let allValid = true;
+    const aggregateErrors: Record<string, string> = {};
+    validators.slice(0, steps.length).forEach((validator) => {
+      const { isValid, errors: stepErrors } = validator();
+      if (!isValid) allValid = false;
+      Object.assign(aggregateErrors, stepErrors);
+    });
+    setErrors(aggregateErrors);
+    return allValid;
+  };
+
+  const handleInputChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement> | SelectChangeEvent<unknown>
+  ) => {
     const { name, value } = e.target as HTMLInputElement | { name?: string; value: unknown };
     if (!name) return;
-    
-    setTournament(prev => {
-      // Special handling for scoring_type to update team_size
+    clearFieldError(name);
+
+    setTournament((prev) => {
       if (name === 'scoring_type') {
         const scoringType = value as Tournament['scoring_type'];
         const teamSizeValue = ScoringTypeRequiresTeams(scoringType)
-          ? ScoringTypeTeamSize[scoringType] || undefined
+          ? ScoringTypeTeamSize[scoringType] || prev.team_size
           : undefined;
-          
+        if (teamSizeValue) {
+          setTeamConfig((config) => ({ ...config, team_size: teamSizeValue }));
+        }
         return {
           ...prev,
-          [name]: scoringType,
-          team_size: teamSizeValue as 2 | 4 | undefined
+          scoring_type: scoringType,
+          team_size: teamSizeValue ?? prev.team_size,
         };
       }
-      
+
+      if (name === 'format_category') {
+        const category = value as TournamentFormatCategory;
+        const defaultSubtype = FORMAT_SUBTYPE_OPTIONS[category][0]?.value || 'stroke_play';
+        if (category !== 'team') {
+          setSchedule([]);
+        }
+        return {
+          ...prev,
+          format_category: category,
+          format_subtype: defaultSubtype,
+        };
+      }
+
+      if (name === 'format_subtype') {
+        return {
+          ...prev,
+          format_subtype: value as TournamentFormatSubtype,
+        };
+      }
+
       return {
         ...prev,
-        [name]: value
+        [name]: value,
       };
     });
-    
-    // Clear error for this field if any
-    if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ''
+  };
+
+  const handleGenerateCupMatches = async () => {
+    if (!id) return;
+    setCupActionLoading(true);
+    try {
+      const { matchesCreated } = await generateCupMatches(id);
+      showNotification(`Generated ${matchesCreated} session matches`, 'success');
+    } catch (error) {
+      console.error('Error generating cup matches:', error);
+      showNotification((error as Error)?.message || 'Failed to generate cup matches', 'error');
+    } finally {
+      setCupActionLoading(false);
+    }
+  };
+
+  const handleRecordCupPoints = async () => {
+    if (!id || !adminService) return;
+    setCupActionLoading(true);
+    try {
+      const playersResult = await adminService.getTournamentPlayers(id);
+      if (!playersResult.success || !playersResult.data?.length) {
+        throw playersResult.error ?? new Error('No tournament players available');
+      }
+
+      const entries = playersResult.data.map((player) => ({
+        tournament_id: player.tournament_id,
+        player_id: player.player_id,
+        team_id: player.team_id ?? null,
+        points: 0,
       }));
+
+      const { entriesUpserted } = await recordPlayerPoints(entries);
+      showNotification(`Updated player point rows (${entriesUpserted}).`, 'success');
+    } catch (error) {
+      console.error('Error recording cup points:', error);
+      showNotification((error as Error)?.message || 'Failed to record points', 'error');
+    } finally {
+      setCupActionLoading(false);
     }
   };
 
   const handleDateChange = (name: string, date: Date | null) => {
     if (!date) return;
-    
-    setTournament(prev => ({
-      ...prev,
-      [name]: date.toISOString().split('T')[0]
-    }));
-    
-    // Clear error for this field if any
-    if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ''
-      }));
+    clearFieldError(name);
+    setTournament((prev) => ({ ...prev, [name]: date.toISOString().split('T')[0] }));
+  };
+
+  const handleTeamConfigChange = (field: keyof TeamConfigState, value: string | number | boolean) => {
+    clearFieldError(`team_config.${field}`);
+    setTeamConfig((prev) => ({ ...prev, [field]: value === '' ? undefined : value }));
+    if (field === 'team_size' && typeof value === 'number') {
+      setTournament((prev) => ({ ...prev, team_size: value }));
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    // Clear previous submit error
-    setSubmitError(null);
-    
-    // Validate form
-    if (!validateForm()) {
+  const handleTeamSizeInput = (value: string) => {
+    clearFieldError('team_size');
+    if (value === '') {
+      setTournament((prev) => ({ ...prev, team_size: undefined }));
+      setTeamConfig((prev) => ({ ...prev, team_size: undefined }));
       return;
     }
-    
-    setLoading(true);
-    
-    try {
-      let result;
-      
-      if (isEditMode) {
-        // Update existing tournament
-        result = await supabase
-          .from('tournaments')
-          .update(tournament)
-          .eq('id', id);
-      } else {
-        // Create new tournament with standard insertion now that RLS is updated
-        console.log('Creating new tournament:', tournament);
-        
-        // Insert new tournament with fields that match the database schema
-        result = await supabase
-          .from('tournaments')
-          .insert([{
-            name: tournament.name,
-            description: tournament.description || '',
-            season_id: tournament.season_id,
-            start_date: tournament.start_date,
-            end_date: tournament.end_date,
-            status: tournament.status || 'scheduled',
-            scoring_type: tournament.scoring_type,
-            team_size: tournament.team_size,
-            course_id: tournament.course_id
-          }])
-          .select();
+
+    const numeric = Number(value);
+    if (Number.isNaN(numeric)) {
+      return;
+    }
+
+    const clamped = Math.max(2, Math.min(24, numeric));
+    setTournament((prev) => ({ ...prev, team_size: clamped }));
+    setTeamConfig((prev) => ({ ...prev, team_size: clamped }));
+  };
+
+  const handleIndividualConfigChange = (field: keyof IndividualConfigState, value: string) => {
+    clearFieldError(`individual_config.${field}`);
+    setIndividualConfig((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const addDay = () => {
+    setSchedule((prev) => ([
+      ...prev,
+      {
+        day_number: prev.length + 1,
+        date: tournament.start_date || new Date().toISOString().split('T')[0],
+        course_id: tournament.course_id || '',
+        sessions: [],
+      },
+    ]));
+  };
+
+  const removeDay = (index: number) => {
+    setSchedule((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const updateDayField = (index: number, field: keyof ScheduleDayState, value: string | number | Date | null) => {
+    const errorField = field === 'date' ? `schedule.day_${index}.date` : `schedule.day_${index}.${field}`;
+    clearFieldError(errorField);
+    setSchedule((prev) =>
+      prev.map((day, idx) => {
+        if (idx !== index) return day;
+        if (field === 'date') {
+          return {
+            ...day,
+            date: value && value instanceof Date ? value.toISOString().split('T')[0] : '',
+          };
+        }
+        return {
+          ...day,
+          [field]: value,
+        };
+      })
+    );
+  };
+
+  const addSession = (dayIndex: number) => {
+    setSchedule((prev) =>
+      prev.map((day, idx) => {
+        if (idx !== dayIndex) return day;
+        return {
+          ...day,
+          sessions: [
+            ...day.sessions,
+            {
+              session_number: day.sessions.length + 1,
+              name: '',
+              match_format: 'fourball',
+              is_team_format: true,
+              points_per_match: '1',
+            },
+          ],
+        };
+      })
+    );
+  };
+
+  const removeSession = (dayIndex: number, sessionIndex: number) => {
+    setSchedule((prev) =>
+      prev.map((day, idx) => {
+        if (idx !== dayIndex) return day;
+        return {
+          ...day,
+          sessions: day.sessions.filter((_, sIdx) => sIdx !== sessionIndex).map((session, sIdx) => ({
+            ...session,
+            session_number: sIdx + 1,
+          })),
+        };
+      })
+    );
+  };
+
+  const updateSessionField = (
+    dayIndex: number,
+    sessionIndex: number,
+    field: keyof ScheduleSessionState,
+    value: string | number | boolean
+  ) => {
+    clearFieldError(`schedule.day_${dayIndex}.session_${sessionIndex}.${field}`);
+    setSchedule((prev) =>
+      prev.map((day, idx) => {
+        if (idx !== dayIndex) return day;
+        return {
+          ...day,
+          sessions: day.sessions.map((session, sIdx) => {
+            if (sIdx !== sessionIndex) return session;
+            return {
+              ...session,
+              [field]: value,
+            };
+          }),
+        };
+      })
+    );
+  };
+
+  const sanitizeTeamConfig = (): UpsertTournamentTeamConfigInput | undefined => {
+    if (formatCategory !== 'team') return undefined;
+    const size = teamConfig.team_size ?? tournament.team_size;
+    if (!size) return undefined;
+    return {
+      team_size: size,
+      total_teams: teamConfig.total_teams ?? 2,
+      roster_type: teamConfig.roster_type || 'fixed',
+      allow_substitutions: teamConfig.allow_substitutions ?? false,
+      points_rule: teamConfig.points_rule ? JSON.parse(teamConfig.points_rule) : undefined,
+      notes: teamConfig.notes?.trim() || undefined,
+    };
+  };
+
+  const sanitizeIndividualConfig = (): UpsertTournamentIndividualConfigInput | undefined => {
+    if (formatCategory !== 'individual') return undefined;
+    return {
+      tee_time_interval_minutes: individualConfig.tee_time_interval_minutes
+        ? Number(individualConfig.tee_time_interval_minutes)
+        : undefined,
+      cut_line: individualConfig.cut_line ? Number(individualConfig.cut_line) : undefined,
+      handicap_adjustment_rule: individualConfig.handicap_adjustment_rule?.trim() || undefined,
+      notes: individualConfig.notes?.trim() || undefined,
+    };
+  };
+
+  const sanitizeSchedule = (): UpsertTournamentDayInput[] => {
+    if (formatCategory !== 'team') return [];
+    return schedule.map((day) => ({
+      day_number: day.day_number,
+      date: day.date,
+      course_id: day.course_id || tournament.course_id || undefined,
+      sessions: day.sessions.map((session) => ({
+        session_number: session.session_number,
+        name: session.name.trim(),
+        match_format: session.match_format,
+        is_team_format: session.is_team_format ?? true,
+        max_matches: session.max_matches ? Number(session.max_matches) : undefined,
+        points_per_match: session.points_per_match ? Number(session.points_per_match) : 1,
+      })),
+    }));
+  };
+
+  const persistExtendedData = async (tournamentId: string) => {
+    if (!adminService) return;
+    if (formatCategory === 'team') {
+      const teamPayload = sanitizeTeamConfig();
+      if (teamPayload) {
+        const result = await adminService.upsertTournamentTeamConfig(tournamentId, teamPayload);
+        if (!result.success) throw result.error || new Error('Failed to save team config');
       }
-      
-      if (result.error) throw result.error;
-      
-      // Navigate back to tournaments list
+      const schedulePayload = sanitizeSchedule();
+      for (const day of schedulePayload) {
+        const result = await adminService.upsertTournamentDay(tournamentId, day);
+        if (!result.success) throw result.error || new Error('Failed to save schedule');
+      }
+      await supabase.from('tournament_individual_configs').delete().eq('tournament_id', tournamentId);
+    } else {
+      const individualPayload = sanitizeIndividualConfig();
+      if (individualPayload) {
+        const result = await adminService.upsertTournamentIndividualConfig(tournamentId, individualPayload);
+        if (!result.success) throw result.error || new Error('Failed to save individual config');
+      }
+      await supabase.from('tournament_team_configs').delete().eq('tournament_id', tournamentId);
+      await supabase.from('tournament_days').delete().eq('tournament_id', tournamentId);
+    }
+  };
+
+  const handleSubmit = async () => {
+    setSubmitError(null);
+    if (!validateAll()) return;
+    setLoading(true);
+    try {
+      if (!adminService) throw new Error('Admin service not initialized yet.');
+      if (isEditMode && id) {
+        const updatePayload: Partial<Tournament> = {
+          name: tournament.name?.trim(),
+          description: tournament.description?.trim() || undefined,
+          season_id: tournament.season_id!,
+          start_date: tournament.start_date!,
+          end_date: tournament.end_date!,
+          status: tournament.status,
+          scoring_type: tournament.scoring_type,
+          team_size: tournament.team_size ?? undefined,
+          course_id: tournament.course_id ?? undefined,
+          format_category: formatCategory,
+          format_subtype: tournament.format_subtype,
+        };
+
+        const { error } = await supabase.from('tournaments').update(updatePayload).eq('id', id);
+        if (error) throw error;
+
+        await persistExtendedData(id);
+        showNotification('Tournament updated successfully', 'success');
+      } else {
+        const payload = {
+          name: tournament.name!.trim(),
+          season_id: tournament.season_id!,
+          start_date: tournament.start_date!,
+          end_date: tournament.end_date!,
+          scoring_type: tournament.scoring_type as TournamentScoringType,
+          status: tournament.status,
+          description: tournament.description?.trim() || undefined,
+          team_size: tournament.team_size as 2 | 4 | undefined,
+          course_id: tournament.course_id ?? undefined,
+          format_category: formatCategory,
+          format_subtype: tournament.format_subtype,
+          team_config: sanitizeTeamConfig(),
+          individual_config: sanitizeIndividualConfig(),
+          schedule: formatCategory === 'team' ? sanitizeSchedule() : undefined,
+        };
+
+        const result = await adminService.createTournament(payload);
+        if (!result.success || !result.data) {
+          throw result.error || new Error('Failed to create tournament');
+        }
+        showNotification('Tournament created successfully', 'success');
+      }
+
       navigate('/admin/tournaments');
     } catch (error: any) {
       console.error('Error saving tournament:', error);
@@ -256,9 +720,547 @@ const TournamentForm = () => {
     }
   };
 
+  const handleNext = () => {
+    if (validateStep(activeStep)) {
+      setActiveStep((prev) => Math.min(prev + 1, steps.length - 1));
+    }
+  };
+
+  const handleBack = () => {
+    setActiveStep((prev) => Math.max(prev - 1, 0));
+  };
+
+  const renderBasicsStep = () => (
+    <Grid container spacing={3}>
+      <Grid item xs={12}>
+        <TextField
+          name="name"
+          label="Tournament Name"
+          value={tournament.name || ''}
+          onChange={handleInputChange}
+          fullWidth
+          required
+          error={!!getFieldError('name')}
+          helperText={getFieldError('name')}
+        />
+      </Grid>
+      <Grid item xs={12}>
+        <TextField
+          name="description"
+          label="Description"
+          value={tournament.description || ''}
+          onChange={handleInputChange}
+          fullWidth
+          multiline
+          rows={3}
+        />
+      </Grid>
+      <Grid item xs={12} sm={6}>
+        <FormControl fullWidth required error={!!getFieldError('season_id')}>
+          <InputLabel id="season-label">Season</InputLabel>
+          <Select
+            labelId="season-label"
+            name="season_id"
+            value={tournament.season_id || ''}
+            onChange={handleInputChange}
+            label="Season"
+          >
+            {seasons.map((season) => (
+              <MenuItem key={season.id} value={season.id}>
+                {season.name}
+              </MenuItem>
+            ))}
+          </Select>
+          {getFieldError('season_id') && <FormHelperText>{getFieldError('season_id')}</FormHelperText>}
+        </FormControl>
+      </Grid>
+      <Grid item xs={12} sm={6}>
+        <FormControl fullWidth>
+          <InputLabel id="course-label">Course</InputLabel>
+          <Select
+            labelId="course-label"
+            name="course_id"
+            value={tournament.course_id || ''}
+            onChange={handleInputChange}
+            label="Course"
+          >
+            <MenuItem value="">
+              <em>None (TBD)</em>
+            </MenuItem>
+            {courses.map((course) => (
+              <MenuItem key={course.id} value={course.id}>
+                {course.name}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      </Grid>
+      <Grid item xs={12}>
+        <Divider sx={{ my: 1 }} />
+        <Typography variant="subtitle1" sx={{ mb: 2 }}>
+          Format & Scoring
+        </Typography>
+      </Grid>
+      <Grid item xs={12} sm={6}>
+        <FormControl fullWidth required error={!!getFieldError('scoring_type')}>
+          <InputLabel id="scoring-type-label">Scoring Type</InputLabel>
+          <Select
+            labelId="scoring-type-label"
+            name="scoring_type"
+            value={tournament.scoring_type || 'net'}
+            onChange={handleInputChange}
+            label="Scoring Type"
+          >
+            {Object.entries(ScoringTypeLabels).map(([value, label]) => (
+              <MenuItem key={value} value={value}>
+                {label}
+              </MenuItem>
+            ))}
+          </Select>
+          {getFieldError('scoring_type') && <FormHelperText>{getFieldError('scoring_type')}</FormHelperText>}
+        </FormControl>
+      </Grid>
+      <Grid item xs={12} sm={6}>
+        <TextField
+          name="team_size"
+          label="Team Size"
+          type="number"
+          inputProps={{ min: 2, max: 24 }}
+          value={tournament.team_size?.toString() ?? ''}
+          onChange={(e) => handleTeamSizeInput(e.target.value)}
+          fullWidth
+          required={formatCategory === 'team' || ScoringTypeRequiresTeams(tournament.scoring_type as Tournament['scoring_type'])}
+          disabled={!(formatCategory === 'team' || ScoringTypeRequiresTeams(tournament.scoring_type as Tournament['scoring_type']))}
+          error={!!getFieldError('team_size')}
+          helperText={getFieldError('team_size') || 'Enter 2-24 players per team'}
+        />
+      </Grid>
+      <Grid item xs={12} sm={6}>
+        <FormControl fullWidth required error={!!getFieldError('format_category')}>
+          <InputLabel id="format-category-label">Format Category</InputLabel>
+          <Select
+            labelId="format-category-label"
+            name="format_category"
+            value={tournament.format_category || 'individual'}
+            onChange={handleInputChange}
+            label="Format Category"
+          >
+            <MenuItem value="individual">Individual</MenuItem>
+            <MenuItem value="team">Team</MenuItem>
+          </Select>
+          {getFieldError('format_category') && <FormHelperText>{getFieldError('format_category')}</FormHelperText>}
+        </FormControl>
+      </Grid>
+      <Grid item xs={12} sm={6}>
+        <FormControl fullWidth required error={!!getFieldError('format_subtype')}>
+          <InputLabel id="format-subtype-label">Format Subtype</InputLabel>
+          <Select
+            labelId="format-subtype-label"
+            name="format_subtype"
+            value={tournament.format_subtype || FORMAT_SUBTYPE_OPTIONS[formatCategory][0].value}
+            onChange={handleInputChange}
+            label="Format Subtype"
+          >
+            {FORMAT_SUBTYPE_OPTIONS[formatCategory].map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
+              </MenuItem>
+            ))}
+          </Select>
+          {getFieldError('format_subtype') && <FormHelperText>{getFieldError('format_subtype')}</FormHelperText>}
+        </FormControl>
+      </Grid>
+      <Grid item xs={12}>
+        <Divider sx={{ my: 1 }} />
+        <Typography variant="subtitle1" sx={{ mb: 2 }}>
+          Tournament Dates & Status
+        </Typography>
+      </Grid>
+      <Grid item xs={12} sm={4}>
+        <LocalizationProvider dateAdapter={AdapterDateFns}>
+          <DatePicker
+            label="Start Date"
+            value={tournament.start_date ? new Date(tournament.start_date) : null}
+            onChange={(date) => handleDateChange('start_date', date)}
+            slotProps={{
+              textField: {
+                fullWidth: true,
+                required: true,
+                error: !!getFieldError('start_date'),
+                helperText: getFieldError('start_date'),
+              },
+            }}
+          />
+        </LocalizationProvider>
+      </Grid>
+      <Grid item xs={12} sm={4}>
+        <LocalizationProvider dateAdapter={AdapterDateFns}>
+          <DatePicker
+            label="End Date"
+            value={tournament.end_date ? new Date(tournament.end_date) : null}
+            onChange={(date) => handleDateChange('end_date', date)}
+            slotProps={{
+              textField: {
+                fullWidth: true,
+                required: true,
+                error: !!getFieldError('end_date'),
+                helperText: getFieldError('end_date'),
+              },
+            }}
+          />
+        </LocalizationProvider>
+      </Grid>
+      <Grid item xs={12} sm={4}>
+        <FormControl fullWidth required>
+          <InputLabel id="status-label">Status</InputLabel>
+          <Select
+            labelId="status-label"
+            name="status"
+            value={tournament.status || 'scheduled'}
+            onChange={handleInputChange}
+            label="Status"
+          >
+            <MenuItem value="scheduled">Scheduled</MenuItem>
+            <MenuItem value="in_progress">In Progress</MenuItem>
+            <MenuItem value="completed">Completed</MenuItem>
+          </Select>
+        </FormControl>
+      </Grid>
+    </Grid>
+  );
+
+  const renderTeamConfiguration = () => (
+    <Grid container spacing={3}>
+      <Grid item xs={12} sm={4}>
+        <TextField
+          label="Team Size"
+          type="number"
+          inputProps={{ min: 2 }}
+          value={teamConfig.team_size ?? tournament.team_size ?? ''}
+          onChange={(e) => handleTeamConfigChange('team_size', Number(e.target.value))}
+          fullWidth
+          required
+          error={!!getFieldError('team_config.team_size')}
+          helperText={getFieldError('team_config.team_size')}
+        />
+      </Grid>
+      <Grid item xs={12} sm={4}>
+        <TextField
+          label="Total Teams"
+          type="number"
+          inputProps={{ min: 2 }}
+          value={teamConfig.total_teams ?? 2}
+          onChange={(e) => handleTeamConfigChange('total_teams', Number(e.target.value))}
+          fullWidth
+          required
+          error={!!getFieldError('team_config.total_teams')}
+          helperText={getFieldError('team_config.total_teams')}
+        />
+      </Grid>
+      <Grid item xs={12} sm={4}>
+        <FormControl fullWidth required error={!!getFieldError('team_config.roster_type')}>
+          <InputLabel id="roster-type-label">Roster Type</InputLabel>
+          <Select
+            labelId="roster-type-label"
+            value={teamConfig.roster_type || 'fixed'}
+            label="Roster Type"
+            onChange={(e) => handleTeamConfigChange('roster_type', e.target.value)}
+          >
+            {ROSTER_TYPES.map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
+              </MenuItem>
+            ))}
+          </Select>
+          {getFieldError('team_config.roster_type') && (
+            <FormHelperText>{getFieldError('team_config.roster_type')}</FormHelperText>
+          )}
+        </FormControl>
+      </Grid>
+      <Grid item xs={12}>
+        <TextField
+          label="Points Rule (JSON)"
+          multiline
+          rows={4}
+          value={teamConfig.points_rule || ''}
+          onChange={(e) => handleTeamConfigChange('points_rule', e.target.value)}
+          fullWidth
+          error={!!getFieldError('team_config.points_rule')}
+          helperText={getFieldError('team_config.points_rule') || 'Optional: leave blank to use default 1 point per match.'}
+        />
+      </Grid>
+      <Grid item xs={12}>
+        <FormControlLabel
+          control={(
+            <Switch
+              checked={teamConfig.allow_substitutions ?? false}
+              onChange={(e) => handleTeamConfigChange('allow_substitutions', e.target.checked)}
+            />
+          )}
+          label="Allow substitutions between sessions"
+        />
+      </Grid>
+      <Grid item xs={12}>
+        <TextField
+          label="Notes"
+          multiline
+          rows={3}
+          value={teamConfig.notes || ''}
+          onChange={(e) => handleTeamConfigChange('notes', e.target.value)}
+          fullWidth
+        />
+      </Grid>
+    </Grid>
+  );
+
+  const renderIndividualConfiguration = () => (
+    <Grid container spacing={3}>
+      <Grid item xs={12} sm={6}>
+        <TextField
+          label="Tee Time Interval (minutes)"
+          type="number"
+          value={individualConfig.tee_time_interval_minutes || ''}
+          onChange={(e) => handleIndividualConfigChange('tee_time_interval_minutes', e.target.value)}
+          fullWidth
+          error={!!getFieldError('individual_config.tee_time_interval_minutes')}
+          helperText={getFieldError('individual_config.tee_time_interval_minutes')}
+        />
+      </Grid>
+      <Grid item xs={12} sm={6}>
+        <TextField
+          label="Cut Line"
+          type="number"
+          value={individualConfig.cut_line || ''}
+          onChange={(e) => handleIndividualConfigChange('cut_line', e.target.value)}
+          fullWidth
+          error={!!getFieldError('individual_config.cut_line')}
+          helperText={getFieldError('individual_config.cut_line')}
+        />
+      </Grid>
+      <Grid item xs={12}>
+        <TextField
+          label="Handicap Adjustment Rule"
+          value={individualConfig.handicap_adjustment_rule || ''}
+          onChange={(e) => handleIndividualConfigChange('handicap_adjustment_rule', e.target.value)}
+          fullWidth
+        />
+      </Grid>
+      <Grid item xs={12}>
+        <TextField
+          label="Notes"
+          multiline
+          rows={3}
+          value={individualConfig.notes || ''}
+          onChange={(e) => handleIndividualConfigChange('notes', e.target.value)}
+          fullWidth
+        />
+      </Grid>
+    </Grid>
+  );
+
+  const renderScheduleStep = () => (
+    <Box>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+        <Typography variant="subtitle1">Tournament Days & Sessions</Typography>
+        <Button startIcon={<AddCircleOutline />} variant="outlined" onClick={addDay}>
+          Add Day
+        </Button>
+      </Box>
+      {getFieldError('schedule') && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {getFieldError('schedule')}
+        </Alert>
+      )}
+      {schedule.length === 0 ? (
+        <Typography color="text.secondary">No days added yet.</Typography>
+      ) : (
+        schedule.map((day, dayIndex) => (
+          <Paper key={dayIndex} variant="outlined" sx={{ p: 2, mb: 3 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+              <Typography variant="subtitle2">Day {day.day_number}</Typography>
+              <Tooltip title="Remove day">
+                <span>
+                  <IconButton color="error" onClick={() => removeDay(dayIndex)}>
+                    <DeleteIcon />
+                  </IconButton>
+                </span>
+              </Tooltip>
+            </Box>
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={4}>
+                <TextField
+                  label="Day Number"
+                  type="number"
+                  value={day.day_number}
+                  onChange={(e) => updateDayField(dayIndex, 'day_number', Number(e.target.value))}
+                  fullWidth
+                />
+              </Grid>
+              <Grid item xs={12} sm={4}>
+                <LocalizationProvider dateAdapter={AdapterDateFns}>
+                  <DatePicker
+                    label="Date"
+                    value={day.date ? new Date(day.date) : null}
+                    onChange={(date) => updateDayField(dayIndex, 'date', date)}
+                    slotProps={{
+                      textField: {
+                        fullWidth: true,
+                        error: !!getFieldError(`schedule.day_${dayIndex}.date`),
+                        helperText: getFieldError(`schedule.day_${dayIndex}.date`),
+                      },
+                    }}
+                  />
+                </LocalizationProvider>
+              </Grid>
+              <Grid item xs={12} sm={4}>
+                <TextField
+                  label="Sessions"
+                  value={day.sessions.length}
+                  InputProps={{ readOnly: true }}
+                  fullWidth
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <FormControl fullWidth>
+                  <InputLabel id={`course-select-${dayIndex}`}>Course</InputLabel>
+                  <Select
+                    labelId={`course-select-${dayIndex}`}
+                    value={day.course_id || ''}
+                    label="Course"
+                    onChange={(e) => updateDayField(dayIndex, 'course_id', e.target.value as string)}
+                  >
+                    <MenuItem value="">
+                      <em>Use tournament course</em>
+                    </MenuItem>
+                    {courses.map((course) => (
+                      <MenuItem key={course.id} value={course.id}>
+                        {course.name}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid item xs={12}>
+                <Divider sx={{ my: 1 }} />
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                  <Typography variant="subtitle2">Sessions</Typography>
+                  <Button size="small" startIcon={<AddCircleOutline />} onClick={() => addSession(dayIndex)}>
+                    Add Session
+                  </Button>
+                </Box>
+                {getFieldError(`schedule.day_${dayIndex}.sessions`) && (
+                  <FormHelperText error>{getFieldError(`schedule.day_${dayIndex}.sessions`)}</FormHelperText>
+                )}
+                {day.sessions.length === 0 ? (
+                  <Typography color="text.secondary">No sessions yet.</Typography>
+                ) : (
+                  day.sessions.map((session, sessionIndex) => (
+                    <Paper key={sessionIndex} variant="outlined" sx={{ p: 2, mt: 2 }}>
+                      <Grid container spacing={2}>
+                        <Grid item xs={12} sm={3}>
+                          <TextField
+                            label="Session Name"
+                            value={session.name}
+                            onChange={(e) => updateSessionField(dayIndex, sessionIndex, 'name', e.target.value)}
+                            fullWidth
+                            error={!!getFieldError(`schedule.day_${dayIndex}.session_${sessionIndex}.name`)}
+                            helperText={getFieldError(`schedule.day_${dayIndex}.session_${sessionIndex}.name`)}
+                          />
+                        </Grid>
+                        <Grid item xs={12} sm={3}>
+                          <FormControl fullWidth error={!!getFieldError(`schedule.day_${dayIndex}.session_${sessionIndex}.match_format`)}>
+                            <InputLabel id={`match-format-${dayIndex}-${sessionIndex}`}>Match Format</InputLabel>
+                            <Select
+                              labelId={`match-format-${dayIndex}-${sessionIndex}`}
+                              value={session.match_format}
+                              label="Match Format"
+                              onChange={(e) =>
+                                updateSessionField(dayIndex, sessionIndex, 'match_format', e.target.value as string)
+                              }
+                            >
+                              {MATCH_FORMAT_OPTIONS.map((option) => (
+                                <MenuItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </MenuItem>
+                              ))}
+                            </Select>
+                            {getFieldError(`schedule.day_${dayIndex}.session_${sessionIndex}.match_format`) && (
+                              <FormHelperText>
+                                {getFieldError(`schedule.day_${dayIndex}.session_${sessionIndex}.match_format`)}
+                              </FormHelperText>
+                            )}
+                          </FormControl>
+                        </Grid>
+                        <Grid item xs={12} sm={2}>
+                          <TextField
+                            label="Max Matches"
+                            type="number"
+                            value={session.max_matches || ''}
+                            onChange={(e) => updateSessionField(dayIndex, sessionIndex, 'max_matches', e.target.value)}
+                            fullWidth
+                          />
+                        </Grid>
+                        <Grid item xs={12} sm={2}>
+                          <TextField
+                            label="Points / Match"
+                            type="number"
+                            value={session.points_per_match || '1'}
+                            onChange={(e) => updateSessionField(dayIndex, sessionIndex, 'points_per_match', e.target.value)}
+                            fullWidth
+                          />
+                        </Grid>
+                        <Grid item xs={12} sm={2}>
+                          <FormControlLabel
+                            control={(
+                              <Switch
+                                checked={session.is_team_format ?? true}
+                                onChange={(e) => updateSessionField(dayIndex, sessionIndex, 'is_team_format', e.target.checked)}
+                              />
+                            )}
+                            label="Team Format"
+                          />
+                          <Tooltip title="Remove session">
+                            <span>
+                              <IconButton color="error" onClick={() => removeSession(dayIndex, sessionIndex)}>
+                                <DeleteIcon />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        </Grid>
+                      </Grid>
+                    </Paper>
+                  ))
+                )}
+              </Grid>
+            </Grid>
+          </Paper>
+        ))
+      )}
+    </Box>
+  );
+
+  const renderConfigurationStep = () => (
+    <Box>
+      {formatCategory === 'team' ? renderTeamConfiguration() : renderIndividualConfiguration()}
+    </Box>
+  );
+
+  const renderStepContent = () => {
+    switch (activeStep) {
+      case 0:
+        return renderBasicsStep();
+      case 1:
+        return renderConfigurationStep();
+      case 2:
+        return renderScheduleStep();
+      default:
+        return null;
+    }
+  };
+
   if (fetchingData) {
     return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '80vh' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
         <CircularProgress />
       </Box>
     );
@@ -280,200 +1282,62 @@ const TournamentForm = () => {
       )}
 
       <Paper elevation={2} sx={{ p: 3 }}>
-        <form onSubmit={handleSubmit}>
-          <Grid container spacing={3}>
-            <Grid item xs={12}>
-              <TextField
-                name="name"
-                label="Tournament Name"
-                value={tournament.name || ''}
-                onChange={handleInputChange}
-                fullWidth
-                required
-                error={!!errors.name}
-                helperText={errors.name}
-              />
-            </Grid>
-
-            <Grid item xs={12}>
-              <TextField
-                name="description"
-                label="Description"
-                value={tournament.description || ''}
-                onChange={handleInputChange}
-                fullWidth
-                multiline
-                rows={3}
-              />
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <FormControl fullWidth required error={!!errors.season_id}>
-                <InputLabel id="season-label">Season</InputLabel>
-                <Select
-                  labelId="season-label"
-                  name="season_id"
-                  value={tournament.season_id || ''}
-                  onChange={handleInputChange}
-                  label="Season"
-                >
-                  {seasons.map(season => (
-                    <MenuItem key={season.id} value={season.id}>
-                      {season.name}
-                    </MenuItem>
-                  ))}
-                </Select>
-                {errors.season_id && <FormHelperText>{errors.season_id}</FormHelperText>}
-              </FormControl>
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <FormControl fullWidth>
-                <InputLabel id="course-label">Course</InputLabel>
-                <Select
-                  labelId="course-label"
-                  name="course_id"
-                  value={tournament.course_id || ''}
-                  onChange={handleInputChange}
-                  label="Course"
-                >
-                  <MenuItem value="">
-                    <em>None (TBD)</em>
-                  </MenuItem>
-                  {courses.map(course => (
-                    <MenuItem key={course.id} value={course.id}>
-                      {course.name}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            </Grid>
-
-            <Grid item xs={12}>
-              <Divider sx={{ my: 1 }} />
-              <Typography variant="subtitle1" sx={{ mb: 2 }}>Tournament Dates & Status</Typography>
-            </Grid>
-
-            <Grid item xs={12} sm={4}>
-              <LocalizationProvider dateAdapter={AdapterDateFns}>
-                <DatePicker
-                  label="Start Date"
-                  value={tournament.start_date ? new Date(tournament.start_date) : null}
-                  onChange={(date) => handleDateChange('start_date', date)}
-                  slotProps={{
-                    textField: {
-                      fullWidth: true,
-                      required: true,
-                      error: !!errors.start_date,
-                      helperText: errors.start_date
-                    }
-                  }}
-                />
-              </LocalizationProvider>
-            </Grid>
-
-            <Grid item xs={12} sm={4}>
-              <LocalizationProvider dateAdapter={AdapterDateFns}>
-                <DatePicker
-                  label="End Date"
-                  value={tournament.end_date ? new Date(tournament.end_date) : null}
-                  onChange={(date) => handleDateChange('end_date', date)}
-                  slotProps={{
-                    textField: {
-                      fullWidth: true,
-                      required: true,
-                      error: !!errors.end_date,
-                      helperText: errors.end_date
-                    }
-                  }}
-                />
-              </LocalizationProvider>
-            </Grid>
-
-            <Grid item xs={12} sm={4}>
-              <FormControl fullWidth required>
-                <InputLabel id="status-label">Status</InputLabel>
-                <Select
-                  labelId="status-label"
-                  name="status"
-                  value={tournament.status || 'scheduled'}
-                  onChange={handleInputChange}
-                  label="Status"
-                >
-                  <MenuItem value="scheduled">Scheduled</MenuItem>
-                  <MenuItem value="in_progress">In Progress</MenuItem>
-                  <MenuItem value="completed">Completed</MenuItem>
-                </Select>
-              </FormControl>
-            </Grid>
-
-            <Grid item xs={12}>
-              <Divider sx={{ my: 1 }} />
-              <Typography variant="subtitle1" sx={{ mb: 2 }}>Scoring Settings</Typography>
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <FormControl fullWidth required error={!!errors.scoring_type}>
-                <InputLabel id="scoring-type-label">Scoring Type</InputLabel>
-                <Select
-                  labelId="scoring-type-label"
-                  name="scoring_type"
-                  value={tournament.scoring_type || 'net'}
-                  onChange={handleInputChange}
-                  label="Scoring Type"
-                >
-                  {Object.entries(ScoringTypeLabels).map(([value, label]) => (
-                    <MenuItem key={value} value={value}>
-                      {label}
-                    </MenuItem>
-                  ))}
-                </Select>
-                {errors.scoring_type && <FormHelperText>{errors.scoring_type}</FormHelperText>}
-              </FormControl>
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <FormControl 
-                fullWidth 
-                required={ScoringTypeRequiresTeams(tournament.scoring_type as Tournament['scoring_type'])}
-                disabled={!ScoringTypeRequiresTeams(tournament.scoring_type as Tournament['scoring_type'])}
-                error={!!errors.team_size}
-              >
-                <InputLabel id="team-size-label">Team Size</InputLabel>
-                <Select
-                  labelId="team-size-label"
-                  name="team_size"
-                  value={tournament.team_size || ''}
-                  onChange={handleInputChange}
-                  label="Team Size"
-                >
-                  <MenuItem value={2}>2 Players</MenuItem>
-                  <MenuItem value={4}>4 Players</MenuItem>
-                </Select>
-                {errors.team_size && <FormHelperText>{errors.team_size}</FormHelperText>}
-              </FormControl>
-            </Grid>
-
-            <Grid item xs={12} sx={{ mt: 3, display: 'flex', justifyContent: 'space-between' }}>
+        {formatCategory === 'team' && isEditMode && (
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mb: 2 }}>
+            <Stack direction="row" spacing={1}>
               <Button
                 variant="outlined"
-                onClick={() => navigate('/admin/tournaments')}
-                disabled={loading}
+                disabled={cupActionLoading}
+                onClick={handleGenerateCupMatches}
               >
-                Cancel
+                Generate Cup Matches
               </Button>
               <Button
-                type="submit"
+                variant="outlined"
+                disabled={cupActionLoading}
+                onClick={handleRecordCupPoints}
+              >
+                Record Points
+              </Button>
+            </Stack>
+          </Box>
+        )}
+        <Stepper activeStep={activeStep} alternativeLabel sx={{ mb: 4 }}>
+          {steps.map((label) => (
+            <Step key={label}>
+              <StepLabel>{label}</StepLabel>
+            </Step>
+          ))}
+        </Stepper>
+
+        {renderStepContent()}
+
+        <Divider sx={{ my: 3 }} />
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Button variant="outlined" onClick={() => navigate('/admin/tournaments')} disabled={loading}>
+            Cancel
+          </Button>
+          <Box>
+            <Button onClick={handleBack} disabled={activeStep === 0 || loading} sx={{ mr: 1 }}>
+              Back
+            </Button>
+            {activeStep === steps.length - 1 ? (
+              <Button
                 variant="contained"
                 color="primary"
+                onClick={handleSubmit}
                 disabled={loading}
                 startIcon={loading ? <CircularProgress size={20} /> : null}
               >
-                {isEditMode ? 'Update Tournament' : 'Create Tournament'}
+                {isEditMode ? 'Save Changes' : 'Create Tournament'}
               </Button>
-            </Grid>
-          </Grid>
-        </form>
+            ) : (
+              <Button variant="contained" onClick={handleNext}>
+                Next
+              </Button>
+            )}
+          </Box>
+        </Box>
       </Paper>
     </Box>
   );

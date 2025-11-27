@@ -15,6 +15,8 @@ import { ScoreService } from './scoreService';
 import { SeasonResetService } from './testdatahelpers/seasonResetService';
 import { HistoricalDataService } from './historicalDataService';
 import { PlayerSideGamesService } from './playerSideGamesService';
+import { TournamentCupService } from './admin/tournamentCup';
+import { TournamentService } from './admin/tournament';
 
 // Apply extensions to service prototypes
 extendMatchesService();
@@ -39,6 +41,7 @@ export class ServiceFactory {
   private seasonResetServiceInstance?: SeasonResetService;
   private playerSideGamesServiceInstance?: PlayerSideGamesService;
   private historicalDataServiceInstance?: HistoricalDataService;
+  private tournamentCupServiceInstance?: TournamentCupService;
   
   // Repositories (private implementation details)
   private playerRepo?: PlayerRepository;
@@ -132,6 +135,17 @@ export class ServiceFactory {
     return this.playerSideGamesServiceInstance;
   }
 
+  getTournamentCupService(): TournamentCupService {
+    if (!this.tournamentCupServiceInstance) {
+      const tournamentService = new TournamentService(this.supabase as SupabaseClient<Database>);
+      this.tournamentCupServiceInstance = new TournamentCupService(
+        this.supabase as SupabaseClient<Database>,
+        tournamentService
+      );
+    }
+    return this.tournamentCupServiceInstance;
+  }
+
   // Public repository getters
   getPlayerRepository(): PlayerRepository {
     if (!this.playerRepo) {
@@ -174,17 +188,25 @@ export class ServiceFactory {
    * @returns The admin service instance
    */
   async getAdminService(): Promise<any> {
+    const instantiateAdminService = async () => {
+      const { AdminService } = await import('./adminService');
+      const tournamentService = new TournamentService(this.supabase as SupabaseClient<Database>);
+      const tournamentCupService = new TournamentCupService(
+        this.supabase as SupabaseClient<Database>,
+        tournamentService
+      );
+      return new AdminService(this.supabase, tournamentService, tournamentCupService);
+    };
+
     try {
       // For development, always create a fresh instance to pick up code changes
       if (process.env.NODE_ENV !== 'production') {
-        const { AdminService } = await import('./adminService');
-        return new AdminService(this.supabase);
+        return instantiateAdminService();
       }
       
       // For production, cache the instance for better performance
       if (!this.adminServiceInstance) {
-        const { AdminService } = await import('./adminService');
-        this.adminServiceInstance = new AdminService(this.supabase);
+        this.adminServiceInstance = await instantiateAdminService();
       }
       
       return this.adminServiceInstance;
