@@ -62,6 +62,42 @@ export interface TournamentSession {
   updated_at?: string;
 }
 
+export type TournamentSessionHandicapFormat = 'individual' | 'best_ball' | 'scramble';
+
+export interface TournamentSessionMatchPlayerMetadata {
+  tournament_player_id?: string;
+  player_id?: string;
+  name?: string;
+  tee_id?: string;
+  tee_name?: string;
+  tee_slope?: number | null;
+  tee_rating?: number | null;
+  handicap?: number | null;
+  /** Source index (override -> player.index) used prior to percentage adjustments */
+  index?: number | null;
+  /** Adjusted index after applying the selected percentage */
+  adjusted_index?: number | null;
+  /** Percentage multiplier expressed as a decimal (e.g., 0.85 for 85%) */
+  adjustment_percentage?: number | null;
+}
+
+export interface TournamentSessionHandicapSummary {
+  format: TournamentSessionHandicapFormat;
+  calculated_at?: string;
+  home_team_handicap?: number | null;
+  away_team_handicap?: number | null;
+}
+
+export interface TournamentSessionMatchMetadata {
+  home_team_id?: string;
+  away_team_id?: string;
+  home_team_name?: string;
+  away_team_name?: string;
+  scoring?: TournamentSessionHandicapSummary;
+  home_players?: TournamentSessionMatchPlayerMetadata[];
+  away_players?: TournamentSessionMatchPlayerMetadata[];
+}
+
 export interface TournamentSessionMatch {
   id: string;
   tournament_id: string;
@@ -73,7 +109,7 @@ export interface TournamentSessionMatch {
   match_format: string;
   course_id?: string | null;
   points_per_match: number;
-  metadata?: Record<string, unknown> | null;
+  metadata?: TournamentSessionMatchMetadata | Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
 }

@@ -717,6 +717,12 @@ async cleanupOrphanedPlayers() {
     return this.tournamentService.insertTournamentSessionMatch(input);
   }
 
+  async updateTournamentSessionMatch(
+    input: UpdateTournamentSessionMatchInput
+  ): Promise<AdminOperationResult<TournamentSessionMatch>> {
+    return this.tournamentService.updateTournamentSessionMatch(input);
+  }
+
   async deleteTournamentSessionMatch(matchId: string): Promise<AdminOperationResult<{ deleted: number }>> {
     return this.tournamentService.deleteTournamentSessionMatch(matchId);
   }
