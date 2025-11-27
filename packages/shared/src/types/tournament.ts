@@ -14,6 +14,112 @@ export type TournamentScoringType =
   | 'stableford_2' 
   | 'stableford_4';
 
+export type TournamentFormatCategory = 'individual' | 'team';
+
+export type TournamentFormatSubtype =
+  | 'stroke_play'
+  | 'match_play'
+  | 'scramble'
+  | 'best_ball'
+  | 'stableford'
+  | 'skins'
+  | 'team_cup_play';
+
+export interface TournamentTeamConfig {
+  tournament_id: string;
+  team_size: number;
+  total_teams: number;
+  roster_type: string;
+  points_rule: Record<string, unknown> | null;
+  allow_substitutions: boolean;
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TournamentIndividualConfig {
+  tournament_id: string;
+  tee_time_interval_minutes?: number | null;
+  cut_line?: number | null;
+  handicap_adjustment_rule?: string | null;
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TournamentSession {
+  id: string;
+  tournament_day_id: string;
+  session_number: number;
+  name: string;
+  match_format: string;
+  course_id?: string | null;
+  course_name?: string | null;
+  is_team_format: boolean;
+  max_matches?: number | null;
+  points_per_match: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface TournamentSessionMatch {
+  id: string;
+  tournament_id: string;
+  tournament_day_id: string;
+  tournament_session_id: string;
+  sequence_number: number;
+  home_team_id: string;
+  away_team_id: string;
+  match_format: string;
+  course_id?: string | null;
+  points_per_match: number;
+  metadata?: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TournamentPlayerPoint {
+  id: string;
+  tournament_id: string;
+  team_id?: string | null;
+  player_id: string;
+  tournament_session_id?: string | null;
+  session_match_id?: string | null;
+  points_source: string;
+  points: number;
+  metadata?: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TournamentCupPlayer {
+  tournament_player_id: string;
+  player_id: string;
+  player_name?: string;
+  position?: number;
+  handicap?: number | null;
+}
+
+export interface TournamentTeamRoster {
+  team_id: string;
+  tournament_team_id?: string;
+  name: string;
+  players: TournamentCupPlayer[];
+}
+
+export interface TournamentDaySchedule {
+  id: string;
+  tournament_id: string;
+  day_number: number;
+  date: string | null;
+  course_id?: string | null;
+  course_name?: string | null;
+  sessions_count: number;
+  created_at?: string;
+  updated_at?: string;
+  sessions: TournamentSession[];
+}
+
 
 
 /**
@@ -45,7 +151,7 @@ export interface Tournament {
   scoring_type: TournamentScoringType;
   
   /** Number of players per team (if team event) */
-  team_size?: 2 | 4;
+  team_size?: number;
   
   /** ID of the course where the tournament is being played */
   course_id?: string;
@@ -61,6 +167,21 @@ export interface Tournament {
   
   /** Optional registration deadline */
   registration_deadline?: string;
+  
+  /** High-level format classification */
+  format_category: TournamentFormatCategory;
+
+  /** Specific format subtype */
+  format_subtype: TournamentFormatSubtype;
+
+  /** Optional team config when format_category = 'team' */
+  team_config?: TournamentTeamConfig | null;
+
+  /** Optional individual config when format_category = 'individual' */
+  individual_config?: TournamentIndividualConfig | null;
+
+  /** Optional day/session breakdown */
+  schedule?: TournamentDaySchedule[];
   
   /** Timestamp when the record was created */
   created_at: string;
@@ -81,6 +202,88 @@ export interface Tournament {
     state?: string;
     country?: string;
   };
+}
+
+export interface CreateTournamentInput {
+  name: string;
+  season_id: string;
+  start_date: string;
+  end_date: string;
+  scoring_type: TournamentScoringType;
+  status?: TournamentStatus;
+  description?: string;
+  team_size?: number;
+  course_id?: string;
+  is_registration_open?: boolean;
+  max_participants?: number;
+  entry_fee?: number;
+  registration_deadline?: string;
+  format_category?: TournamentFormatCategory;
+  format_subtype?: TournamentFormatSubtype;
+  team_config?: UpsertTournamentTeamConfigInput;
+  individual_config?: UpsertTournamentIndividualConfigInput;
+  schedule?: UpsertTournamentDayInput[];
+}
+
+export interface UpsertTournamentTeamConfigInput {
+  team_size: number;
+  total_teams?: number;
+  roster_type?: string;
+  points_rule?: Record<string, unknown> | null;
+  allow_substitutions?: boolean;
+  notes?: string | null;
+}
+
+export interface UpsertTournamentIndividualConfigInput {
+  tee_time_interval_minutes?: number | null;
+  cut_line?: number | null;
+  handicap_adjustment_rule?: string | null;
+  notes?: string | null;
+}
+
+export interface UpsertTournamentSessionInput {
+  session_number: number;
+  name: string;
+  match_format: string;
+  course_id?: string | null;
+  is_team_format?: boolean;
+  max_matches?: number | null;
+  points_per_match?: number;
+}
+
+export interface UpsertTournamentDayInput {
+  day_number: number;
+  date: string;
+  course_id?: string | null;
+  sessions?: UpsertTournamentSessionInput[];
+}
+
+export interface InsertTournamentSessionMatchInput {
+  tournament_id: string;
+  tournament_day_id: string;
+  tournament_session_id: string;
+  sequence_number: number;
+  home_team_id: string;
+  away_team_id: string;
+  match_format: string;
+  course_id?: string | null;
+  points_per_match?: number;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface UpdateTournamentSessionMatchInput extends Omit<InsertTournamentSessionMatchInput, 'tournament_id' | 'tournament_day_id' | 'tournament_session_id'> {
+  id: string;
+}
+
+export interface UpsertTournamentPlayerPointInput {
+  tournament_id: string;
+  player_id: string;
+  points: number;
+  points_source?: string;
+  team_id?: string | null;
+  tournament_session_id?: string | null;
+  session_match_id?: string | null;
+  metadata?: Record<string, unknown> | null;
 }
 
 /**
@@ -135,8 +338,8 @@ export interface TournamentPlayer {
   /** ID of the team the player is on (if team event) */
   team_id?: string;
   
-  /** Handicap index at time of tournament */
-  handicap?: number;
+  /** Optional per-tournament handicap override (index) */
+  index_override?: number;
   
   /** Total score in the tournament */
   total_score?: number;
@@ -372,7 +575,7 @@ export interface PlayerScore {
   dnf: boolean;
 }
 
-export const ScoringTypeTeamSize: Record<TournamentScoringType, 1 | 2 | 4> = {
+export const ScoringTypeTeamSize: Record<TournamentScoringType, number> = {
   'net': 1,
   'gross': 1,
   'best_ball_2': 2,

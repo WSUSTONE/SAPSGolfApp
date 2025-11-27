@@ -364,7 +364,7 @@ export class LeaderboardService {
 
       // Use the leaderboard view for searching players
       let queryBuilder = this.supabase
-        .from('leaderboard_view')
+        .from('leaderboard_view' as any)
         .select('*')
         .ilike('player_name', `%${query}%`)
         .order('total_points', { ascending: false });
@@ -454,7 +454,7 @@ export class LeaderboardService {
       
       // Get all players for the season using the leaderboard view
       let playerQuery = this.supabase
-        .from('leaderboard_view')
+        .from('leaderboard_view' as any)
         .select('*');
         
       if (seasonId) {
@@ -553,7 +553,7 @@ export class LeaderboardService {
       await this.teamRepository.refreshLeaderboard();
       
       // Refresh materialized views if needed
-      await this.supabase.rpc('refresh_leaderboard');
+      await this.supabase.rpc('refresh_leaderboard' as any);
       
       return true;
     } catch (error) {

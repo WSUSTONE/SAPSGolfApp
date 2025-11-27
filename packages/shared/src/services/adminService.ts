@@ -62,6 +62,15 @@ import {
   TournamentPlayer as SharedTournamentPlayer,
   TournamentTeam as SharedTournamentTeam,
   TournamentRound as SharedTournamentRound,
+  TournamentDaySchedule,
+  TournamentSessionMatch,
+  CreateTournamentInput,
+  UpsertTournamentTeamConfigInput,
+  UpsertTournamentIndividualConfigInput,
+  UpsertTournamentDayInput,
+  UpsertTournamentPlayerPointInput,
+  InsertTournamentSessionMatchInput,
+  UpdateTournamentSessionMatchInput,
 } from '../types/tournament';
 import type { Player, Team, Season, Course, PlayerMatch, TeamMatch, BaseMatch, UpcomingMatch } from '../types';
 import { SchedulingService } from './admin/scheduling';
@@ -73,6 +82,7 @@ import { PlayerService } from "./admin/player";
 import { PlayerSideGamesService, SetPlayerSideGamesInput } from './playerSideGamesService';
 import { PlayerSideGames } from '../types/playerSideGames';
 import { TournamentService } from './admin/tournament';
+import { TournamentCupService } from './admin/tournamentCup';
 
 // Move TeamOrBye type alias to module level
 export type TeamOrBye = Team | { id: string; name: string };
@@ -87,12 +97,14 @@ export class AdminService {
   private teamService: TeamService;
   private matchService: MatchService;
   private tournamentService: TournamentService;
+  private tournamentCupService: TournamentCupService;
   private playerService: PlayerService;
   private playerSideGamesService: PlayerSideGamesService;
 
   constructor(
     supabaseClient: SupabaseClient<Database>,
-    tournamentService?: TournamentService
+    tournamentService?: TournamentService,
+    tournamentCupService?: TournamentCupService
   ) {
     this.supabase = supabaseClient;
     this.scheduling = new SchedulingService(this.supabase);
@@ -107,6 +119,7 @@ export class AdminService {
     
     // Accept TournamentService as an optional parameter or create it without passing ServiceFactory
     this.tournamentService = tournamentService || new TournamentService(this.supabase);
+    this.tournamentCupService = tournamentCupService || new TournamentCupService(this.supabase, this.tournamentService);
   }
 
   async isAdmin(player_id: string): Promise<boolean> {
@@ -387,6 +400,16 @@ export class AdminService {
     return this.playerService.deletePlayer(playerId);
   }
 
+  async generateTournamentCupMatches(tournamentId: string): Promise<AdminOperationResult<{ matchesCreated: number }>> {
+    return this.tournamentCupService.generateCupMatches(tournamentId);
+  }
+
+  async recordTournamentPlayerPoints(
+    entries: UpsertTournamentPlayerPointInput[]
+  ): Promise<AdminOperationResult<{ entriesUpserted: number }>> {
+    return this.tournamentCupService.recordPlayerPoints(entries);
+  }
+
   /**
    * Get all teams for a season
    */
@@ -623,11 +646,48 @@ async cleanupOrphanedPlayers() {
     return this.tournamentService.getTournamentById(tournamentId);
   }
 
+  async getTournamentsBySeason(seasonId: string): Promise<AdminOperationResult<SharedTournament[]>> {
+    return this.tournamentService.getTournamentsBySeason(seasonId);
+  }
+
   /**
    * Get teams participating in a tournament
    */
   async getTournamentTeams(tournamentId: string): Promise<AdminOperationResult<SharedTournamentTeam[]>> {
     return this.tournamentService.getTournamentTeams(tournamentId);
+  }
+
+  async createTournamentTeam(
+    tournamentId: string,
+    input: { name: string; position?: number | null }
+  ): Promise<AdminOperationResult<SharedTournamentTeam>> {
+    return this.tournamentService.createTournamentTeam(tournamentId, input);
+  }
+
+  async updateTournamentTeam(
+    teamId: string,
+    input: { name?: string; position?: number | null }
+  ): Promise<AdminOperationResult<SharedTournamentTeam>> {
+    return this.tournamentService.updateTournamentTeam(teamId, input);
+  }
+
+  async deleteTournamentTeam(teamId: string): Promise<AdminOperationResult<{ id: string }>> {
+    return this.tournamentService.deleteTournamentTeam(teamId);
+  }
+
+  async assignPlayersToTournamentTeam(
+    tournamentId: string,
+    teamId: string,
+    tournamentPlayerIds: string[]
+  ): Promise<AdminOperationResult<{ updated: number }>> {
+    return this.tournamentService.assignPlayersToTeam(tournamentId, teamId, tournamentPlayerIds);
+  }
+
+  async removePlayersFromTournamentTeam(
+    tournamentId: string,
+    tournamentPlayerIds: string[]
+  ): Promise<AdminOperationResult<{ updated: number }>> {
+    return this.tournamentService.removePlayersFromTeam(tournamentId, tournamentPlayerIds);
   }
 
   /**
@@ -643,6 +703,77 @@ async cleanupOrphanedPlayers() {
   async getTournamentPlayers(tournamentId: string): Promise<AdminOperationResult<SharedTournamentPlayer[]>> {
     return this.tournamentService.getTournamentPlayers(tournamentId);
   }
+
+  async getTournamentSessionMatches(
+    tournamentId: string,
+    sessionId?: string
+  ): Promise<AdminOperationResult<TournamentSessionMatch[]>> {
+    return this.tournamentService.getTournamentSessionMatches(tournamentId, sessionId);
+  }
+
+  async insertTournamentSessionMatch(
+    input: InsertTournamentSessionMatchInput
+  ): Promise<AdminOperationResult<TournamentSessionMatch>> {
+    return this.tournamentService.insertTournamentSessionMatch(input);
+  }
+
+  async deleteTournamentSessionMatch(matchId: string): Promise<AdminOperationResult<{ deleted: number }>> {
+    return this.tournamentService.deleteTournamentSessionMatch(matchId);
+  }
+
+  async addPlayerToTournament(
+    tournamentId: string,
+    playerId: string,
+    options?: { teamId?: string | null; indexOverride?: number | null; position?: number | null; isActive?: boolean }
+  ): Promise<AdminOperationResult<SharedTournamentPlayer>> {
+    return this.tournamentService.addPlayerToTournament(tournamentId, playerId, options);
+  }
+
+  async updateTournamentPlayer(
+    tournamentPlayerId: string,
+    tournamentId: string,
+    input: { teamId?: string | null; indexOverride?: number | null; position?: number | null; isActive?: boolean }
+  ): Promise<AdminOperationResult<SharedTournamentPlayer>> {
+    return this.tournamentService.updateTournamentPlayer(tournamentPlayerId, tournamentId, input);
+  }
+
+  async removePlayersFromTournament(
+    tournamentId: string,
+    tournamentPlayerIds: string[]
+  ): Promise<AdminOperationResult<{ deleted: number }>> {
+    return this.tournamentService.removePlayersFromTournament(tournamentId, tournamentPlayerIds);
+  }
+
+  async createTournament(input: CreateTournamentInput): Promise<AdminOperationResult<SharedTournament>> {
+    return this.tournamentService.createTournament(input);
+  }
+
+  async upsertTournamentTeamConfig(
+    tournamentId: string,
+    config: UpsertTournamentTeamConfigInput
+  ) {
+    return this.tournamentService.upsertTournamentTeamConfig(tournamentId, config);
+  }
+
+  async upsertTournamentIndividualConfig(
+    tournamentId: string,
+    config: UpsertTournamentIndividualConfigInput
+  ) {
+    return this.tournamentService.upsertTournamentIndividualConfig(tournamentId, config);
+  }
+
+  async upsertTournamentDay(tournamentId: string, day: UpsertTournamentDayInput) {
+    return this.tournamentService.upsertTournamentDay(tournamentId, day);
+  }
+
+  async getTournamentSchedule(tournamentId: string) {
+    return this.tournamentService.getTournamentSchedule(tournamentId);
+  }
+
+  async getTournamentFormatConfig(tournamentId: string) {
+    return this.tournamentService.getTournamentFormatConfig(tournamentId);
+  }
+
   /*
    * Creates match objects from a round-robin schedule
    * @param season Season object with id and start_date

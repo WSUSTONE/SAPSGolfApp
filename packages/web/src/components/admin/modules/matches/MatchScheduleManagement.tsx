@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Box,
   Typography,
@@ -32,6 +32,9 @@ import {
   CardContent,
   FormControlLabel,
   Switch,
+  FormHelperText,
+  Tooltip,
+  Stack,
 } from '@mui/material';
 import {
   Edit as EditIcon,
@@ -39,17 +42,28 @@ import {
   Add as AddIcon,
   Schedule as ScheduleIcon,
   Refresh as RefreshIcon,
-  AccessTime as TimeIcon,
-  LocationOn as LocationIcon,
   People as PeopleIcon,
   AutoFixHigh as TrueUpIcon,
+  EmojiEvents as EmojiEventsIcon,
 } from '@mui/icons-material';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
-import { TeamMatch, Team, Course, Season, formatDateLocal, formatDateForDB } from '@saps-golf/shared';
+import { useSupabase } from '../../../../contexts/SupabaseContext';
+import {
+  TeamMatch,
+  Team,
+  Season,
+  TournamentDaySchedule,
+  TournamentSessionMatch,
+  TournamentPlayer,
+  TournamentTeam as SharedTournamentTeam,
+  Tee,
+  formatDateLocal,
+  formatDateForDB,
+} from '@saps-golf/shared';
 
 interface MatchFormData {
   id?: string;
@@ -64,19 +78,96 @@ interface MatchFormData {
   notes?: string;
 }
 
+type SeasonMatchRow = TeamMatch & {
+  tee_time?: string | null;
+  home_team_name?: string | null;
+  away_team_name?: string | null;
+  course_name?: string | null;
+};
+
+type SessionMatchPlayerMetadata = {
+  tournament_player_id?: string;
+  player_id?: string;
+  name?: string;
+  tee_id?: string;
+  tee_name?: string;
+  tee_slope?: number | null;
+  tee_rating?: number | null;
+  handicap?: number | null;
+};
+
+type SessionMatchMetadata = {
+  home_team_id?: string;
+  away_team_id?: string;
+  home_team_name?: string;
+  away_team_name?: string;
+  home_players?: SessionMatchPlayerMetadata[];
+  away_players?: SessionMatchPlayerMetadata[];
+};
+
+type CourseTeeInfo = Tee & {
+  par_total?: number | null;
+  par_front?: number | null;
+  par_back?: number | null;
+  front_nine_rating?: number | null;
+  back_nine_rating?: number | null;
+  front_nine_slope?: number | null;
+  back_nine_slope?: number | null;
+};
+
+type PlayerTeeSelection = {
+  teeId?: string;
+  teeName?: string | null;
+  teeSlope?: number | null;
+  teeRating?: number | null;
+  handicap?: number | null;
+};
+
+interface SessionMatchFormState {
+  id?: string;
+  sessionId: string;
+  dayId: string;
+  sequenceNumber: number;
+  homeTeamId: string;
+  awayTeamId: string;
+  pointsPerMatch: number;
+  courseId: string | null;
+  sessionCourseId?: string | null;
+  matchFormat: string;
+  homePlayers: string[];
+  awayPlayers: string[];
+}
+
 const MatchScheduleManagement: React.FC = () => {
-  const { seasons, teams, courses, showNotification, showConfirmDialog } = useAdmin();
+  const {
+    adminService,
+    seasons,
+    teams,
+    courses,
+    tournaments,
+    tournamentSchedule,
+    tournamentPlayers,
+    loadTournamentsForSeason,
+    loadTournamentSchedule,
+    loadTournamentPlayers,
+    showNotification,
+    showConfirmDialog,
+  } = useAdmin();
   const serviceFactory = useServiceFactory();
+  const supabase = useSupabase();
   
   // Tab state
   const [tabValue, setTabValue] = useState(0);
   
   // State management
   const [loading, setLoading] = useState(false);
-  const [matches, setMatches] = useState<TeamMatch[]>([]);
+  const [matches, setMatches] = useState<SeasonMatchRow[]>([]);
   const [selectedSeason, setSelectedSeason] = useState<string>('');
+  const [selectedTournament, setSelectedTournament] = useState<string>('');
   const [currentSeason, setCurrentSeason] = useState<Season | null>(null);
   const [seasonTeams, setSeasonTeams] = useState<Team[]>([]);
+  const [tournamentTeams, setTournamentTeams] = useState<SharedTournamentTeam[]>([]);
+  const [sessionMatches, setSessionMatches] = useState<Record<string, TournamentSessionMatch[]>>({});
   
   // Dialog states
   const [matchDialog, setMatchDialog] = useState(false);
@@ -95,6 +186,24 @@ const MatchScheduleManagement: React.FC = () => {
   // Search and filter states
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [tournamentLoading, setTournamentLoading] = useState(false);
+  const [sessionMatchDialog, setSessionMatchDialog] = useState(false);
+  const [sessionMatchForm, setSessionMatchForm] = useState<SessionMatchFormState>({
+    sessionId: '',
+    dayId: '',
+    sequenceNumber: 1,
+    homeTeamId: '',
+    awayTeamId: '',
+    pointsPerMatch: 1,
+    courseId: null,
+    sessionCourseId: null,
+    matchFormat: '',
+    homePlayers: [],
+    awayPlayers: [],
+  });
+  const [courseTees, setCourseTees] = useState<Record<string, CourseTeeInfo[]>>({});
+  const [playerTeeSelections, setPlayerTeeSelections] = useState<Record<string, PlayerTeeSelection>>({});
+  const [courseTeesLoading, setCourseTeesLoading] = useState(false);
 
   // Load data on component mount and season change
   useEffect(() => {
@@ -126,6 +235,10 @@ const MatchScheduleManagement: React.FC = () => {
 
       // Load matches
       await loadMatches();
+      await loadTournamentsForSeason(selectedSeason);
+      setSelectedTournament('');
+      setTournamentTeams([]);
+      setSessionMatches({});
     } catch (error) {
       console.error('Error loading season data:', error);
       showNotification('Error loading season data', 'error');
@@ -134,6 +247,132 @@ const MatchScheduleManagement: React.FC = () => {
     }
   };
 
+  const handlePlayerSlotChange = useCallback(
+    (side: 'home' | 'away', slotIndex: number, playerId?: string) => {
+      setSessionMatchForm((prev) => {
+        const key = side === 'home' ? 'homePlayers' : 'awayPlayers';
+        const updated = [...prev[key]];
+        updated[slotIndex] = playerId || '';
+        return { ...prev, [key]: updated };
+      });
+    },
+    []
+  );
+
+  const getTeamName = useCallback(
+    (teamId?: string | null) =>
+      teamId ? tournamentTeams.find((team) => team.id === teamId)?.name ?? 'Team' : 'Team',
+    [tournamentTeams]
+  );
+
+  const renderMetadataCell = (match: TournamentSessionMatch) => {
+    const metadata = (match.metadata || {}) as SessionMatchMetadata;
+    const homePlayers = metadata.home_players || [];
+    const awayPlayers = metadata.away_players || [];
+
+    if (!homePlayers.length && !awayPlayers.length) {
+      return <Typography variant="caption">—</Typography>;
+    }
+
+    return (
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+        <Box>
+          <Typography variant="caption" color="text.secondary">
+            {getTeamName(match.home_team_id)}
+          </Typography>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+            {homePlayers.map((player) => {
+              const teeDescription = player.tee_name
+                ? `${player.tee_name}${player.tee_rating ? ` (${player.tee_rating}/${player.tee_slope ?? '—'})` : ''}`
+                : 'No tee selected';
+              const handicapLabel = typeof player.handicap === 'number' ? `Hcp ${player.handicap}` : 'Hcp —';
+              return (
+                <Tooltip
+                  key={`${match.id}-home-${player.tournament_player_id || player.player_id}`}
+                  title={`${teeDescription} • ${handicapLabel}`}
+                  arrow
+                >
+                  <Chip size="small" label={`${player.name || 'Player'} • ${handicapLabel}`} />
+                </Tooltip>
+              );
+            })}
+          </Box>
+        </Box>
+        <Box>
+          <Typography variant="caption" color="text.secondary">
+            {getTeamName(match.away_team_id)}
+          </Typography>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+            {awayPlayers.map((player) => {
+              const teeDescription = player.tee_name
+                ? `${player.tee_name}${player.tee_rating ? ` (${player.tee_rating}/${player.tee_slope ?? '—'})` : ''}`
+                : 'No tee selected';
+              const handicapLabel = typeof player.handicap === 'number' ? `Hcp ${player.handicap}` : 'Hcp —';
+              return (
+                <Tooltip
+                  key={`${match.id}-away-${player.tournament_player_id || player.player_id}`}
+                  title={`${teeDescription} • ${handicapLabel}`}
+                  arrow
+                >
+                  <Chip size="small" label={`${player.name || 'Player'} • ${handicapLabel}`} />
+                </Tooltip>
+              );
+            })}
+          </Box>
+        </Box>
+      </Box>
+    );
+  };
+
+  const loadTournamentData = useCallback(async () => {
+    if (!adminService || !selectedTournament) {
+      setSessionMatches({});
+      setTournamentTeams([]);
+      return;
+    }
+
+    setTournamentLoading(true);
+    try {
+      await Promise.all([
+        loadTournamentSchedule(selectedTournament),
+        loadTournamentPlayers(selectedTournament),
+      ]);
+
+      const [teamsResult, matchesResult] = await Promise.all([
+        adminService.getTournamentTeams(selectedTournament),
+        adminService.getTournamentSessionMatches(selectedTournament),
+      ]);
+
+      if (teamsResult.success) {
+        setTournamentTeams(teamsResult.data || []);
+      } else {
+        showNotification('Failed to load tournament teams', 'error');
+      }
+
+      if (matchesResult.success) {
+        const grouped = (matchesResult.data || []).reduce<Record<string, TournamentSessionMatch[]>>((acc, match) => {
+          if (!acc[match.tournament_session_id]) {
+            acc[match.tournament_session_id] = [];
+          }
+          acc[match.tournament_session_id].push(match);
+          return acc;
+        }, {});
+        setSessionMatches(grouped);
+      } else {
+        showNotification('Failed to load session matches', 'error');
+      }
+    } catch (error) {
+      console.error('Error loading tournament data:', error);
+      showNotification('Error loading tournament data', 'error');
+    } finally {
+      setTournamentLoading(false);
+    }
+  }, [adminService, selectedTournament, loadTournamentSchedule, loadTournamentPlayers, showNotification]);
+
+  useEffect(() => {
+    loadTournamentData();
+  }, [loadTournamentData]);
+
   const loadMatches = async () => {
     if (!selectedSeason) return;
     
@@ -141,7 +380,7 @@ const MatchScheduleManagement: React.FC = () => {
       const matchesService = serviceFactory.getMatchesService();
       const result = await matchesService.getMatchesBySeason(selectedSeason);
       if (result.success && result.data) {
-        setMatches(result.data);
+        setMatches((result.data || []) as SeasonMatchRow[]);
       } else {
         showNotification('Error loading matches', 'error');
       }
@@ -412,6 +651,440 @@ const MatchScheduleManagement: React.FC = () => {
     }
   };
 
+  const getPlayersPerSide = (matchFormat: string) => {
+    switch (matchFormat) {
+      case 'singles':
+        return 1;
+      case 'foursomes':
+      case 'fourball':
+      case 'scramble':
+      case 'best_ball':
+        return 2;
+      default:
+        return 2;
+    }
+  };
+
+  const normalizePlayersArray = useCallback((players: string[], requiredSlots: number) => {
+    if (!requiredSlots) return [];
+    const normalized = players.slice(0, requiredSlots);
+    while (normalized.length < requiredSlots) {
+      normalized.push('');
+    }
+    return normalized;
+  }, []);
+
+  const arraysEqual = (a: string[], b: string[]) => {
+    if (a.length !== b.length) return false;
+    return a.every((value, index) => value === b[index]);
+  };
+
+  const tournamentOptions = useMemo(() => {
+    return tournaments.filter((tournament) => tournament.season_id === selectedSeason);
+  }, [tournaments, selectedSeason]);
+
+  const sessionPlayersByTeam = useMemo(() => {
+    return tournamentPlayers.reduce<Record<string, TournamentPlayer[]>>((acc, player) => {
+      if (!player.team_id) return acc;
+      if (!acc[player.team_id]) acc[player.team_id] = [];
+      acc[player.team_id].push(player);
+      return acc;
+    }, {});
+  }, [tournamentPlayers]);
+
+  const tournamentCourseId = useMemo(() => {
+    if (!selectedTournament) return null;
+    return tournaments.find((tournament) => tournament.id === selectedTournament)?.course_id || null;
+  }, [selectedTournament, tournaments]);
+
+  const currentSession = useMemo(() => {
+    if (!sessionMatchForm.sessionId) return null;
+    for (const day of tournamentSchedule) {
+      const session = day.sessions.find((s) => s.id === sessionMatchForm.sessionId);
+      if (session) return session;
+    }
+    return null;
+  }, [sessionMatchForm.sessionId, tournamentSchedule]);
+
+  const playersPerSide = useMemo(() => (currentSession ? getPlayersPerSide(currentSession.match_format) : 0), [currentSession]);
+
+  const resolvedCourseId = useMemo(() => {
+    return (
+      sessionMatchForm.courseId ||
+      sessionMatchForm.sessionCourseId ||
+      currentSession?.course_id ||
+      tournamentCourseId ||
+      null
+    );
+  }, [sessionMatchForm.courseId, sessionMatchForm.sessionCourseId, currentSession, tournamentCourseId]);
+
+  const currentCourseTees = resolvedCourseId ? courseTees[resolvedCourseId] || [] : [];
+
+  const loadCourseTees = useCallback(
+    async (courseId: string) => {
+      if (!supabase || !courseId || courseTees[courseId]) return;
+      setCourseTeesLoading(true);
+      try {
+        const { data, error } = await supabase.rpc('get_course_tees', { p_course_id: courseId });
+        if (error) throw error;
+        setCourseTees((prev) => ({ ...prev, [courseId]: (data as CourseTeeInfo[]) || [] }));
+      } catch (error) {
+        console.error('Error loading course tees:', error);
+        showNotification('Failed to load tees for the selected course', 'error');
+      } finally {
+        setCourseTeesLoading(false);
+      }
+    },
+    [supabase, courseTees, showNotification]
+  );
+
+  useEffect(() => {
+    if (resolvedCourseId) {
+      void loadCourseTees(resolvedCourseId);
+    }
+  }, [resolvedCourseId, loadCourseTees]);
+
+  useEffect(() => {
+    setPlayerTeeSelections((prev) => {
+      const activeIds = new Set([...sessionMatchForm.homePlayers, ...sessionMatchForm.awayPlayers].filter(Boolean));
+      const next: Record<string, PlayerTeeSelection> = {};
+      activeIds.forEach((playerId) => {
+        next[playerId] = prev[playerId] || {};
+      });
+      return next;
+    });
+  }, [sessionMatchForm.homePlayers, sessionMatchForm.awayPlayers]);
+
+  useEffect(() => {
+    if (!currentSession) return;
+    const requiredSlots = getPlayersPerSide(currentSession.match_format);
+    setSessionMatchForm((prev) => {
+      const normalizedHome = normalizePlayersArray(prev.homePlayers, requiredSlots);
+      const normalizedAway = normalizePlayersArray(prev.awayPlayers, requiredSlots);
+      if (arraysEqual(prev.homePlayers, normalizedHome) && arraysEqual(prev.awayPlayers, normalizedAway)) {
+        return prev;
+      }
+      return { ...prev, homePlayers: normalizedHome, awayPlayers: normalizedAway };
+    });
+  }, [currentSession, normalizePlayersArray]);
+
+  const computeCourseHandicap = useCallback((player: TournamentPlayer | undefined, tee: CourseTeeInfo | undefined) => {
+    if (!player || !tee) return null;
+    const indexValue =
+      typeof player.index_override === 'number'
+        ? player.index_override
+        : typeof player.player?.index === 'number'
+        ? player.player.index
+        : null;
+    if (indexValue === null) return null;
+    const slope = tee.slope ?? tee.front_nine_slope ?? tee.back_nine_slope ?? 113;
+    const rating = tee.rating ?? tee.front_nine_rating ?? tee.back_nine_rating ?? 0;
+    const par = tee.par_total ?? 72;
+    return Math.round((indexValue * slope) / 113 + (rating - par));
+  }, []);
+
+  const handlePlayerTeeChange = useCallback(
+    (playerId: string, teeId?: string) => {
+      if (!resolvedCourseId) return;
+      const tee = currentCourseTees.find((item) => item.id === teeId);
+      const player = tournamentPlayers.find((tp) => tp.id === playerId);
+      const handicap = computeCourseHandicap(player, tee);
+      setPlayerTeeSelections((prev) => ({
+        ...prev,
+        [playerId]: {
+          teeId,
+          teeName: tee?.name ?? null,
+          teeSlope: tee?.slope ?? null,
+          teeRating: tee?.rating ?? null,
+          handicap,
+        },
+      }));
+    },
+    [resolvedCourseId, currentCourseTees, tournamentPlayers, computeCourseHandicap]
+  );
+
+  const renderLineupSection = (side: 'home' | 'away', title: string) => {
+    const teamId = side === 'home' ? sessionMatchForm.homeTeamId : sessionMatchForm.awayTeamId;
+    const selectedPlayers = side === 'home' ? sessionMatchForm.homePlayers : sessionMatchForm.awayPlayers;
+    const teamPlayers = teamId ? sessionPlayersByTeam[teamId] || [] : [];
+    const slotCount = playersPerSide || 0;
+
+    const rows = slotCount > 0 ? Array.from({ length: slotCount }) : [];
+
+    return (
+      <Box sx={{ mb: side === 'home' ? 3 : 0 }}>
+        <Typography variant="subtitle2" sx={{ mb: 1 }}>
+          {title}
+        </Typography>
+        {rows.length ? (
+          <Stack spacing={1.5}>
+            {rows.map((_, slotIndex) => {
+              const selectedPlayerId = selectedPlayers?.[slotIndex] || '';
+              const teeSelection = selectedPlayerId ? playerTeeSelections[selectedPlayerId] || {} : undefined;
+              const teeLabel = teeSelection?.teeId
+                ? `${teeSelection.teeName || 'Tee'} (${teeSelection.teeRating ?? '—'}/${teeSelection.teeSlope ?? '—'})`
+                : 'Select Tee';
+              const optionIsDisabled = (playerId: string) =>
+                !!playerId && selectedPlayers.some((id, idx) => idx !== slotIndex && id === playerId);
+
+              return (
+                <Stack
+                  key={`${side}-slot-${slotIndex}`}
+                  direction={{ xs: 'column', lg: 'row' }}
+                  spacing={1.5}
+                  alignItems={{ lg: 'center', xs: 'flex-start' }}
+                  sx={{
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    borderRadius: 2,
+                    p: 2,
+                    backgroundColor: 'background.paper',
+                  }}
+                >
+                  <FormControl fullWidth size="small" sx={{ minWidth: 220 }} disabled={!teamPlayers.length}>
+                    <InputLabel>Select Player</InputLabel>
+                    <Select
+                      value={selectedPlayerId}
+                      label="Select Player"
+                      onChange={(e) => handlePlayerSlotChange(side, slotIndex, (e.target.value as string) || undefined)}
+                    >
+                      <MenuItem value="">
+                        <em>{teamPlayers.length ? 'Select Player' : 'No players available'}</em>
+                      </MenuItem>
+                      {teamPlayers.map((player) => (
+                        <MenuItem key={player.id} value={player.id} disabled={optionIsDisabled(player.id)}>
+                          {player.player?.name || 'Player'}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  <FormControl
+                    size="small"
+                    sx={{ minWidth: 220 }}
+                    disabled={!currentCourseTees.length || !selectedPlayerId}
+                  >
+                    <InputLabel>Tee</InputLabel>
+                    <Select
+                      value={teeSelection?.teeId || ''}
+                      label="Tee"
+                      onChange={(e) =>
+                        selectedPlayerId &&
+                        handlePlayerTeeChange(selectedPlayerId, (e.target.value as string) || undefined)
+                      }
+                    >
+                      <MenuItem value="">
+                        <em>
+                          {selectedPlayerId
+                            ? currentCourseTees.length
+                              ? 'Select Tee'
+                              : 'No tees available'
+                            : 'Choose player first'}
+                        </em>
+                      </MenuItem>
+                      {currentCourseTees.map((tee) => (
+                        <MenuItem key={tee.id} value={tee.id}>
+                          {tee.name} ({tee.rating ?? '—'}/{tee.slope ?? '—'})
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  <Typography variant="body2" color="text.secondary" sx={{ minWidth: 160 }}>
+                    {selectedPlayerId
+                      ? currentCourseTees.length
+                        ? teeLabel
+                        : 'Tee data unavailable'
+                      : 'Select a player'}
+                    {' '}
+                    • Hcp: {selectedPlayerId && typeof teeSelection?.handicap === 'number' ? teeSelection?.handicap : '—'}
+                  </Typography>
+                </Stack>
+              );
+            })}
+          </Stack>
+        ) : (
+          <Alert severity="info">Select a session format to configure this lineup.</Alert>
+        )}
+        <FormHelperText sx={{ mt: 1 }}>
+          {playersPerSide
+            ? `${playersPerSide} player${playersPerSide > 1 ? 's' : ''} required`
+            : 'Select a session to configure players'}
+        </FormHelperText>
+      </Box>
+    );
+  };
+
+  const openSessionMatchDialog = (sessionId: string, day: TournamentDaySchedule['sessions'][number], dayInfo: TournamentDaySchedule, existing?: TournamentSessionMatch) => {
+    const matchesForSession = sessionMatches[sessionId] || [];
+    const defaultCourse = day.course_id || dayInfo.course_id || null;
+    const metadata = (existing?.metadata || {}) as SessionMatchMetadata;
+    const initialTeeSelections: Record<string, PlayerTeeSelection> = {};
+    [...(metadata.home_players || []), ...(metadata.away_players || [])].forEach((playerMeta) => {
+      const key = playerMeta.tournament_player_id || playerMeta.player_id;
+      if (!key) return;
+      initialTeeSelections[key] = {
+        teeId: playerMeta.tee_id,
+        teeName: playerMeta.tee_name ?? null,
+        teeSlope: playerMeta.tee_slope ?? null,
+        teeRating: playerMeta.tee_rating ?? null,
+        handicap: playerMeta.handicap ?? null,
+      };
+    });
+    const slots = getPlayersPerSide(day.match_format);
+    const initialHomePlayers = normalizePlayersArray(
+      (metadata.home_players || []).map((player) => player.tournament_player_id ?? player.player_id ?? '').filter(Boolean),
+      slots
+    );
+    const initialAwayPlayers = normalizePlayersArray(
+      (metadata.away_players || []).map((player) => player.tournament_player_id ?? player.player_id ?? '').filter(Boolean),
+      slots
+    );
+    setSessionMatchForm({
+      id: existing?.id,
+      sessionId,
+      dayId: dayInfo.id,
+      sequenceNumber: existing?.sequence_number || matchesForSession.length + 1,
+      homeTeamId: existing?.home_team_id || '',
+      awayTeamId: existing?.away_team_id || '',
+      pointsPerMatch: existing?.points_per_match ?? day.points_per_match,
+      courseId: existing?.course_id || defaultCourse,
+      sessionCourseId: defaultCourse,
+      matchFormat: existing?.match_format || day.match_format,
+      homePlayers: initialHomePlayers,
+      awayPlayers: initialAwayPlayers,
+    });
+    setPlayerTeeSelections(initialTeeSelections);
+    setSessionMatchDialog(true);
+  };
+
+  const handleSaveSessionMatch = async () => {
+    if (!adminService || !selectedTournament) return;
+    const { sessionId, dayId, sequenceNumber, homeTeamId, awayTeamId, matchFormat, pointsPerMatch, courseId, homePlayers, awayPlayers } = sessionMatchForm;
+    const requiredPlayers = getPlayersPerSide(matchFormat);
+    if (!homeTeamId || !awayTeamId) {
+      showNotification('Select both teams for the match', 'warning');
+      return;
+    }
+    if (
+      homePlayers.length !== requiredPlayers ||
+      awayPlayers.length !== requiredPlayers ||
+      homePlayers.some((playerId) => !playerId) ||
+      awayPlayers.some((playerId) => !playerId)
+    ) {
+      showNotification(`Assign ${requiredPlayers} player${requiredPlayers > 1 ? 's' : ''} per side`, 'warning');
+      return;
+    }
+
+    const existingMatches = sessionMatches[sessionId] || [];
+    const sequenceConflict = existingMatches.some(
+      (match) => match.sequence_number === sequenceNumber && match.id !== sessionMatchForm.id
+    );
+    if (sequenceConflict) {
+      showNotification('That session already has a match with this sequence number. Pick a different sequence.', 'warning');
+      return;
+    }
+
+    if (currentCourseTees.length && [...homePlayers, ...awayPlayers].some((playerId) => !playerTeeSelections[playerId]?.teeId)) {
+      showNotification('Select tees for each player before saving', 'warning');
+      return;
+    }
+
+    try {
+      const metadata = {
+        home_team_id: homeTeamId,
+        away_team_id: awayTeamId,
+        home_players: homePlayers.map((playerId) => {
+          const player = tournamentPlayers.find((tp) => tp.id === playerId);
+          const teeSelection = playerTeeSelections[playerId];
+          const teeDetails = teeSelection?.teeId ? currentCourseTees.find((tee) => tee.id === teeSelection.teeId) : undefined;
+          return {
+            tournament_player_id: player?.id,
+            player_id: player?.player_id,
+            name: player?.player?.name,
+            tee_id: teeDetails?.id,
+            tee_name: teeDetails?.name,
+            tee_slope: teeDetails?.slope ?? null,
+            tee_rating: teeDetails?.rating ?? null,
+            handicap: teeSelection?.handicap ?? null,
+          };
+        }),
+        away_players: awayPlayers.map((playerId) => {
+          const player = tournamentPlayers.find((tp) => tp.id === playerId);
+          const teeSelection = playerTeeSelections[playerId];
+          const teeDetails = teeSelection?.teeId ? currentCourseTees.find((tee) => tee.id === teeSelection.teeId) : undefined;
+          return {
+            tournament_player_id: player?.id,
+            player_id: player?.player_id,
+            name: player?.player?.name,
+            tee_id: teeDetails?.id,
+            tee_name: teeDetails?.name,
+            tee_slope: teeDetails?.slope ?? null,
+            tee_rating: teeDetails?.rating ?? null,
+            handicap: teeSelection?.handicap ?? null,
+          };
+        }),
+      };
+
+      const result = await adminService.insertTournamentSessionMatch({
+        tournament_id: selectedTournament,
+        tournament_day_id: dayId,
+        tournament_session_id: sessionId,
+        sequence_number: sequenceNumber,
+        home_team_id: homeTeamId,
+        away_team_id: awayTeamId,
+        match_format: matchFormat,
+        course_id: courseId || undefined,
+        points_per_match: pointsPerMatch,
+        metadata,
+      });
+
+      if (!result.success || !result.data) {
+        throw result.error || new Error('Failed to create session match');
+      }
+
+      showNotification('Session match created', 'success');
+      setSessionMatchDialog(false);
+      await loadTournamentData();
+    } catch (error) {
+      console.error('Error creating session match:', error);
+      const message = error instanceof Error ? error.message : 'Failed to create session match';
+      showNotification(message, 'error');
+    }
+  };
+
+  const handleDeleteSessionMatch = async (matchId: string) => {
+    if (!adminService) return;
+    const confirmed = await showConfirmDialog('Delete Session Match', 'This match will be removed from the session. Continue?', 'Delete', 'Cancel');
+    if (!confirmed) return;
+
+    try {
+      const result = await adminService.deleteTournamentSessionMatch(matchId);
+      if (!result.success) {
+        throw result.error || new Error('Failed to delete session match');
+      }
+      showNotification('Session match deleted', 'success');
+      await loadTournamentData();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to delete session match';
+      showNotification(message, 'error');
+    }
+  };
+
+  const teamAvailabilityWarning = useMemo(() => {
+    if (!currentSession) return null;
+    const requiredPlayers = getPlayersPerSide(currentSession.match_format);
+    if (!requiredPlayers) return null;
+    const warnings: string[] = [];
+    const homeCount = sessionMatchForm.homeTeamId ? (sessionPlayersByTeam[sessionMatchForm.homeTeamId]?.length || 0) : 0;
+    const awayCount = sessionMatchForm.awayTeamId ? (sessionPlayersByTeam[sessionMatchForm.awayTeamId]?.length || 0) : 0;
+    if (sessionMatchForm.homeTeamId && homeCount < requiredPlayers) {
+      warnings.push(`${getTeamName(sessionMatchForm.homeTeamId)} only has ${homeCount} player(s)`);
+    }
+    if (sessionMatchForm.awayTeamId && awayCount < requiredPlayers) {
+      warnings.push(`${getTeamName(sessionMatchForm.awayTeamId)} only has ${awayCount} player(s)`);
+    }
+    return warnings.length ? warnings.join('. ') : null;
+  }, [currentSession, sessionMatchForm.homeTeamId, sessionMatchForm.awayTeamId, sessionPlayersByTeam, getTeamName]);
+
   // Filter matches based on search and filters
   const filteredMatches = matches.filter(match => {
     const matchesSearch = searchTerm === '' || 
@@ -465,6 +1138,7 @@ const MatchScheduleManagement: React.FC = () => {
           <Tab label="Season Schedule" icon={<ScheduleIcon />} iconPosition="start" />
           <Tab label="Match Editor" icon={<EditIcon />} iconPosition="start" />
           <Tab label="Player Assignments" icon={<PeopleIcon />} iconPosition="start" />
+          <Tab label="Tournaments" icon={<EmojiEventsIcon />} iconPosition="start" />
         </Tabs>
 
         {loading && (
@@ -569,7 +1243,7 @@ const MatchScheduleManagement: React.FC = () => {
                         <TableRow key={match.id}>
                           <TableCell>{match.week_number || '-'}</TableCell>
                           <TableCell>{formatDateLocal(match.date)}</TableCell>
-                          <TableCell>{formatTime(match.tee_time)}</TableCell>
+                          <TableCell>{formatTime(match.tee_time ?? null)}</TableCell>
                           <TableCell>{match.home_team_name}</TableCell>
                           <TableCell>{match.away_team_name}</TableCell>
                           <TableCell>{match.course_name || 'TBD'}</TableCell>
@@ -659,12 +1333,10 @@ const MatchScheduleManagement: React.FC = () => {
                       <TableRow key={match.id}>
                         <TableCell>{match.week_number || '-'}</TableCell>
                         <TableCell>
-                          <Box>
-                            <Typography variant="body2">{formatDateLocal(match.date)}</Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              {formatTime(match.tee_time)}
-                            </Typography>
-                          </Box>
+                          <Typography variant="body2">{formatDateLocal(match.date)}</Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            {formatTime(match.tee_time ?? null)}
+                          </Typography>
                         </TableCell>
                         <TableCell>
                           <Typography variant="body2">
@@ -795,6 +1467,132 @@ const MatchScheduleManagement: React.FC = () => {
                 </TableBody>
               </Table>
             </TableContainer>
+          </Box>
+        )}
+
+        {tabValue === 3 && (
+          <Box>
+            <Paper sx={{ p: 3, mb: 3 }}>
+              <Grid container spacing={2}>
+                <Grid item xs={12} md={6}>
+                  <FormControl fullWidth>
+                    <InputLabel id="tournament-select-label">Select Tournament</InputLabel>
+                    <Select
+                      labelId="tournament-select-label"
+                      value={selectedTournament}
+                      label="Select Tournament"
+                      onChange={(e) => setSelectedTournament(e.target.value)}
+                      disabled={!selectedSeason || tournamentOptions.length === 0}
+                    >
+                      <MenuItem value="">
+                        <em>Select a tournament</em>
+                      </MenuItem>
+                      {tournamentOptions.map((tournament) => (
+                        <MenuItem key={tournament.id} value={tournament.id}>
+                          {tournament.name}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                </Grid>
+              </Grid>
+              {!selectedTournament && (
+                <Alert severity="info" sx={{ mt: 2 }}>
+                  Choose a tournament within the selected season to view its sessions and create matches.
+                </Alert>
+              )}
+            </Paper>
+
+            {selectedTournament && (
+              <>
+                {tournamentLoading ? (
+                  <Box sx={{ display: 'flex', justifyContent: 'center', my: 4 }}>
+                    <CircularProgress />
+                  </Box>
+                ) : tournamentSchedule.length ? (
+                  tournamentSchedule.map((day) => (
+                    <Paper key={day.id} sx={{ mb: 3, p: 2 }}>
+                      <Typography variant="h6">
+                        Day {day.day_number} - {formatDateLocal(day.date)}
+                      </Typography>
+                      <Divider sx={{ my: 2 }} />
+                      {day.sessions.length ? (
+                        day.sessions.map((session) => {
+                          const matchesForSession = sessionMatches[session.id] || [];
+                          const playersPerSide = getPlayersPerSide(session.match_format);
+                          return (
+                            <Box key={session.id} sx={{ mb: 3 }}>
+                              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                                <Box>
+                                  <Typography variant="subtitle1">Session {session.session_number}: {session.name}</Typography>
+                                  <Typography variant="body2" color="text.secondary">
+                                    Format: {session.match_format} • Points: {session.points_per_match} • Players/side: {playersPerSide}
+                                  </Typography>
+                                </Box>
+                                <Box sx={{ display: 'flex', gap: 1 }}>
+                                  <Button
+                                    variant="outlined"
+                                    size="small"
+                                    startIcon={<AddIcon />}
+                                    onClick={() => openSessionMatchDialog(session.id, session, day)}
+                                    disabled={!tournamentTeams.length}
+                                  >
+                                    Add Match
+                                  </Button>
+                                </Box>
+                              </Box>
+                              {matchesForSession.length ? (
+                                <Table size="small">
+                                  <TableHead>
+                                    <TableRow>
+                                      <TableCell>#</TableCell>
+                                      <TableCell>Home Team</TableCell>
+                                      <TableCell>Away Team</TableCell>
+                                      <TableCell>Course</TableCell>
+                                      <TableCell>Assignments</TableCell>
+                                      <TableCell align="right">Actions</TableCell>
+                                    </TableRow>
+                                  </TableHead>
+                                  <TableBody>
+                                    {matchesForSession.map((match) => (
+                                      <TableRow key={match.id}>
+                                        <TableCell>{match.sequence_number}</TableCell>
+                                        <TableCell>{tournamentTeams.find((team) => team.id === match.home_team_id)?.name || 'Home'}</TableCell>
+                                        <TableCell>{tournamentTeams.find((team) => team.id === match.away_team_id)?.name || 'Away'}</TableCell>
+                                        <TableCell>{match.course_id ? courses.find((course) => course.id === match.course_id)?.name : 'Session Course'}</TableCell>
+                                        <TableCell>{renderMetadataCell(match)}</TableCell>
+                                        <TableCell align="right">
+                                          <IconButton size="small" onClick={() => openSessionMatchDialog(session.id, session, day, match)}>
+                                            <EditIcon fontSize="small" />
+                                          </IconButton>
+                                          <IconButton size="small" color="error" onClick={() => handleDeleteSessionMatch(match.id)}>
+                                            <DeleteIcon fontSize="small" />
+                                          </IconButton>
+                                        </TableCell>
+                                      </TableRow>
+                                    ))}
+                                  </TableBody>
+                                </Table>
+                              ) : (
+                                <Typography variant="body2" color="text.secondary" sx={{ ml: 1 }}>
+                                  No matches configured yet.
+                                </Typography>
+                              )}
+                            </Box>
+                          );
+                        })
+                      ) : (
+                        <Typography variant="body2" color="text.secondary">
+                          No sessions configured for this day.
+                        </Typography>
+                      )}
+                    </Paper>
+                  ))
+                ) : (
+                  <Alert severity="info">No schedule has been configured for this tournament yet.</Alert>
+                )}
+              </>
+            )}
           </Box>
         )}
 
@@ -952,6 +1750,125 @@ const MatchScheduleManagement: React.FC = () => {
               disabled={!currentMatch.home_team_id || !currentMatch.away_team_id}
             >
               {editMode ? 'Update' : 'Create'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+
+        {/* Tournament Session Match Dialog */}
+        <Dialog
+          open={sessionMatchDialog}
+          onClose={() => setSessionMatchDialog(false)}
+          maxWidth="lg"
+          fullWidth
+          PaperProps={{ sx: { width: 'min(1200px, 95vw)' } }}
+        >
+          <DialogTitle>Create Session Match</DialogTitle>
+          <DialogContent>
+            {currentSession && (
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                {currentSession.name} • Format: {currentSession.match_format}
+              </Typography>
+            )}
+            {teamAvailabilityWarning && (
+              <Alert severity="warning" sx={{ mb: 2 }}>
+                {teamAvailabilityWarning}. Each side needs {currentSession ? getPlayersPerSide(currentSession.match_format) : '?'} players.
+              </Alert>
+            )}
+            <Grid container spacing={2}>
+              <Grid item xs={12} md={6}>
+                <FormControl fullWidth>
+                  <InputLabel>Home Team</InputLabel>
+                  <Select
+                    value={sessionMatchForm.homeTeamId}
+                    label="Home Team"
+                    onChange={(e) => setSessionMatchForm((prev) => ({ ...prev, homeTeamId: e.target.value, homePlayers: [] }))}
+                  >
+                    {tournamentTeams.map((team) => (
+                      <MenuItem key={team.id} value={team.id}>
+                        {team.name}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid item xs={12} md={6}>
+                <FormControl fullWidth>
+                  <InputLabel>Away Team</InputLabel>
+                  <Select
+                    value={sessionMatchForm.awayTeamId}
+                    label="Away Team"
+                    onChange={(e) => setSessionMatchForm((prev) => ({ ...prev, awayTeamId: e.target.value, awayPlayers: [] }))}
+                  >
+                    {tournamentTeams.map((team) => (
+                      <MenuItem key={team.id} value={team.id}>
+                        {team.name}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid item xs={12} md={6}>
+                <TextField
+                  fullWidth
+                  label="Sequence"
+                  type="number"
+                  value={sessionMatchForm.sequenceNumber}
+                  onChange={(e) => setSessionMatchForm((prev) => ({ ...prev, sequenceNumber: Number(e.target.value) || 1 }))}
+                />
+              </Grid>
+              <Grid item xs={12} md={6}>
+                <TextField
+                  fullWidth
+                  label="Points"
+                  type="number"
+                  inputProps={{ min: 0.25, step: 0.25 }}
+                  value={sessionMatchForm.pointsPerMatch}
+                  onChange={(e) => setSessionMatchForm((prev) => ({ ...prev, pointsPerMatch: Number(e.target.value) || 1 }))}
+                />
+              </Grid>
+              <Grid item xs={12}>
+                <FormControl fullWidth>
+                  <InputLabel>Course</InputLabel>
+                  <Select
+                    value={sessionMatchForm.courseId || ''}
+                    label="Course"
+                    onChange={(e) => setSessionMatchForm((prev) => ({ ...prev, courseId: e.target.value || null }))}
+                  >
+                    <MenuItem value="">
+                      <em>Session Default</em>
+                    </MenuItem>
+                    {courses.map((course) => (
+                      <MenuItem key={course.id} value={course.id}>
+                        {course.name}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+                {resolvedCourseId && (
+                  <Stack direction="row" alignItems="center" spacing={1} sx={{ mt: 1 }}>
+                    {courseTeesLoading && <CircularProgress size={16} />}
+                    <Typography variant="caption" color="text.secondary">
+                      {courseTeesLoading
+                        ? 'Loading tees for this course...'
+                        : currentCourseTees.length
+                        ? `${currentCourseTees.length} tees available`
+                        : 'No tees found for this course'}
+                    </Typography>
+                  </Stack>
+                )}
+              </Grid>
+              <Grid item xs={12} md={6}>
+                {renderLineupSection('home', 'Home Lineup')}
+              </Grid>
+              <Grid item xs={12} md={6}>
+                {renderLineupSection('away', 'Away Lineup')}
+              </Grid>
+            </Grid>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setSessionMatchDialog(false)}>Cancel</Button>
+            <Button variant="contained" onClick={handleSaveSessionMatch}>
+              {sessionMatchForm.id ? 'Update Match' : 'Save Match'}
             </Button>
           </DialogActions>
         </Dialog>
