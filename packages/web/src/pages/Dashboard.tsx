@@ -8,6 +8,7 @@ import { Typography, Box, Paper, Grid, useMediaQuery, useTheme } from '@mui/mate
 import type { PlayerInfo, TeamInfo, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
 import { DraftService } from '@saps-golf/shared';
 import { PlayerNextMatchComponent } from '../components/PlayerNextMatch';
+import { PlayerTournamentMatches } from '../components/PlayerTournamentMatches';
 import MatchCard from '../components/MatchCard';
 import { DraftCard } from '../components/DraftCard';
 // PlayerLeaderboardEntry import removed as it's not used
@@ -244,6 +245,11 @@ const Dashboard = () => {
         {/* Next Match */}
         <Grid item xs={12}>
           <PlayerNextMatchComponent />
+        </Grid>
+
+        {/* Tournament Matches */}
+        <Grid item xs={12}>
+          <PlayerTournamentMatches />
         </Grid>
         
         {/* Last Completed Match - Only show if data available */}
