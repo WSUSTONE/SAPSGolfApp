@@ -17,13 +17,16 @@ import {
   Alert,
   CircularProgress,
   Chip,
+  Tooltip,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
   Save as SaveIcon,
   SportsGolf as GolfIcon,
+  Lock as LockIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
+import { useAuth } from '../../contexts/AuthContext';
 import {
   Tournament,
   TournamentSessionMatch,
@@ -74,6 +77,7 @@ const SessionMatchScorecard: React.FC = () => {
   }>();
   const navigate = useNavigate();
   const supabase = useSupabase();
+  const { player: currentPlayer, isAdmin, adminModeEnabled } = useAuth();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -90,6 +94,19 @@ const SessionMatchScorecard: React.FC = () => {
   }>({ open: false, message: '', severity: 'info' });
 
   const serviceFactory = useMemo(() => ServiceFactory.create(supabase), [supabase]);
+
+  // Check if current user can edit scores (admin mode enabled or player in the match)
+  const canEdit = useMemo(() => {
+    // Admin mode enabled (user is admin AND has toggled admin mode on)
+    if (isAdmin && adminModeEnabled) return true;
+    
+    // If no current player linked, can't edit
+    if (!currentPlayer?.id) return false;
+    
+    // Check if current player is in this match
+    const matchPlayerIds = playerScores.map(ps => ps.playerId);
+    return matchPlayerIds.includes(currentPlayer.id);
+  }, [isAdmin, adminModeEnabled, currentPlayer, playerScores]);
 
   // Load tournament and session match data
   useEffect(() => {
@@ -554,16 +571,29 @@ const SessionMatchScorecard: React.FC = () => {
             <GolfIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
             Session Match Scorecard
           </Typography>
+          {!canEdit && (
+            <Tooltip title="Only players in this match or admins can edit scores">
+              <Chip 
+                icon={<LockIcon />} 
+                label="View Only" 
+                size="small" 
+                color="default"
+                variant="outlined"
+              />
+            </Tooltip>
+          )}
         </Box>
-        <Button
-          variant="contained"
-          color="primary"
-          startIcon={<SaveIcon />}
-          onClick={handleSaveScores}
-          disabled={saving}
-        >
-          {saving ? 'Saving...' : 'Save Scores'}
-        </Button>
+        {canEdit && (
+          <Button
+            variant="contained"
+            color="primary"
+            startIcon={<SaveIcon />}
+            onClick={handleSaveScores}
+            disabled={saving}
+          >
+            {saving ? 'Saving...' : 'Save Scores'}
+          </Button>
+        )}
       </Box>
 
       {/* Match Info */}
@@ -726,6 +756,7 @@ const SessionMatchScorecard: React.FC = () => {
                         variant="outlined"
                         type="number"
                         size="small"
+                        disabled={!canEdit}
                         value={homePlayers[0]?.holeScores[hole.hole_number] ?? ''}
                         onChange={(e) =>
                           updateHoleScore(
@@ -800,6 +831,7 @@ const SessionMatchScorecard: React.FC = () => {
                         variant="outlined"
                         type="number"
                         size="small"
+                        disabled={!canEdit}
                         value={awayPlayers[0]?.holeScores[hole.hole_number] ?? ''}
                         onChange={(e) =>
                           updateHoleScore(
@@ -960,6 +992,7 @@ const SessionMatchScorecard: React.FC = () => {
                           variant="outlined"
                           type="number"
                           size="small"
+                          disabled={!canEdit}
                           value={player.holeScores[hole.hole_number] ?? ''}
                           onChange={(e) =>
                             updateHoleScore(
@@ -1037,6 +1070,7 @@ const SessionMatchScorecard: React.FC = () => {
                           variant="outlined"
                           type="number"
                           size="small"
+                          disabled={!canEdit}
                           value={player.holeScores[hole.hole_number] ?? ''}
                           onChange={(e) =>
                             updateHoleScore(
