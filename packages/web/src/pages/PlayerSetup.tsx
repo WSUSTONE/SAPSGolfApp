@@ -78,15 +78,27 @@ const PlayerSetup: React.FC = () => {
         is_active: false // New players start as inactive until approved by admin
       };
 
-      const result = await adminService.createPlayer(playerData);
-      // If we have a password, this is a new user - sign them up first
       if (password) {
+        // For self-service signups, create the auth account first. The auth service
+        // will create or update the corresponding player row to avoid duplicate inserts.
         const { error: signUpError } = await signUp(form.email, password, playerData);
         if (signUpError) {
           throw signUpError;
         }
+      } else {
+        // Admin-created players (no password) still need a direct insert
+        const result = await adminService.createPlayer(playerData);
+        if (!result.success || !result.data) {
+          const errorMessage = result.error instanceof Error
+            ? result.error.message
+            : 'Player creation failed';
+          throw new Error(errorMessage);
+        }
       }
-      if (result.success && result.data) {
+
+      // After successful creation or signup, redirect to login with success message
+      const result = { success: true };
+      if (result.success) {
         // After successful creation, redirect to login with success message
         navigate('/login', { 
           state: { 
@@ -94,11 +106,6 @@ const PlayerSetup: React.FC = () => {
             type: 'success' 
           } 
         });
-      } else {
-        const errorMessage = result.error instanceof Error 
-          ? result.error.message 
-          : 'Player creation failed';
-        throw new Error(errorMessage);
       }
     } catch (err: any) {
       setError(err.message || 'Failed to create player.');

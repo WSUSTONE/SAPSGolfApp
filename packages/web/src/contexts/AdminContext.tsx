@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode, useEffect } from 'react';
-import { AdminService, Season, Course, Player, Team, PlayerSideGames } from '@saps-golf/shared';
+import { AdminService, Season, Course, Player, Team, PlayerSideGames, Tournament, TournamentDaySchedule, TournamentPlayer, UpsertTournamentPlayerPointInput } from '@saps-golf/shared';
 import { useServiceFactory } from './ServiceContext';
 import { AlertColor } from '@mui/material';
 
@@ -41,10 +41,20 @@ interface AdminContextState {
   players: Player[];
   teams: Team[];
   playerSideGames: PlayerSideGames[];
+  tournaments: Tournament[];
+  tournamentSchedule: TournamentDaySchedule[];
+  tournamentPlayers: TournamentPlayer[];
+  loadTournamentsForSeason: (seasonId: string) => Promise<void>;
+  loadTournamentSchedule: (tournamentId: string) => Promise<void>;
+  loadTournamentPlayers: (tournamentId: string) => Promise<void>;
   
   // Data operations
   fetchData: () => Promise<void>;
   handleDeleteItem: (id: string, type: string) => Promise<void>;
+  generateCupMatches: (tournamentId: string) => Promise<{ matchesCreated: number }>;
+  recordPlayerPoints: (
+    entries: UpsertTournamentPlayerPointInput[]
+  ) => Promise<{ entriesUpserted: number }>;
 }
 
 // Create the context
@@ -85,6 +95,9 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const [players, setPlayers] = useState<Player[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [playerSideGames, setPlayerSideGames] = useState<PlayerSideGames[]>([]);
+  const [tournaments, setTournaments] = useState<Tournament[]>([]);
+  const [tournamentSchedule, setTournamentSchedule] = useState<TournamentDaySchedule[]>([]);
+  const [tournamentPlayers, setTournamentPlayers] = useState<TournamentPlayer[]>([]);
 
   // Notification state
   const [notification, setNotification] = useState<NotificationState>({
@@ -239,6 +252,74 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     }
   }, [adminService, fetchData, showNotification]);
 
+  const generateCupMatches = useCallback(async (tournamentId: string) => {
+    if (!adminService) {
+      throw new Error('Admin service not initialized');
+    }
+
+    const result = await adminService.generateTournamentCupMatches(tournamentId);
+    if (!result.success || !result.data) {
+      throw (result.error as Error | undefined) ?? new Error('Failed to generate cup matches');
+    }
+
+    return result.data;
+  }, [adminService]);
+
+  const recordPlayerPoints = useCallback(async (entries: UpsertTournamentPlayerPointInput[]) => {
+    if (!adminService) {
+      throw new Error('Admin service not initialized');
+    }
+
+    const result = await adminService.recordTournamentPlayerPoints(entries);
+    if (!result.success || !result.data) {
+      throw (result.error as Error | undefined) ?? new Error('Failed to record player points');
+    }
+
+    return result.data;
+  }, [adminService]);
+
+  const loadTournamentsForSeason = useCallback(async (seasonId: string) => {
+    if (!adminService || !seasonId) return;
+    try {
+      const result = await adminService.getTournamentsBySeason(seasonId);
+      if (result.success) {
+        setTournaments(result.data || []);
+      } else {
+        console.error('Failed to load tournaments', result.error);
+      }
+    } catch (error) {
+      console.error('Error loading tournaments for season:', error);
+    }
+  }, [adminService]);
+
+  const loadTournamentSchedule = useCallback(async (tournamentId: string) => {
+    if (!adminService || !tournamentId) return;
+    try {
+      const result = await adminService.getTournamentSchedule(tournamentId);
+      if (result.success) {
+        setTournamentSchedule(result.data || []);
+      } else {
+        console.error('Failed to load tournament schedule', result.error);
+      }
+    } catch (error) {
+      console.error('Error loading tournament schedule:', error);
+    }
+  }, [adminService]);
+
+  const loadTournamentPlayers = useCallback(async (tournamentId: string) => {
+    if (!adminService || !tournamentId) return;
+    try {
+      const result = await adminService.getTournamentPlayers(tournamentId);
+      if (result.success) {
+        setTournamentPlayers(result.data || []);
+      } else {
+        console.error('Failed to load tournament players', result.error);
+      }
+    } catch (error) {
+      console.error('Error loading tournament players:', error);
+    }
+  }, [adminService]);
+
   // Load data on initialization
   React.useEffect(() => {
     if (adminService) {
@@ -264,8 +345,16 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     players,
     teams,
     playerSideGames,
+    tournaments,
+    tournamentSchedule,
+    tournamentPlayers,
+    loadTournamentsForSeason,
+    loadTournamentSchedule,
+    loadTournamentPlayers,
     fetchData,
     handleDeleteItem,
+    generateCupMatches,
+    recordPlayerPoints,
   };
 
   return (

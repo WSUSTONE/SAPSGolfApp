@@ -10,6 +10,7 @@ import {
   Sports as SportsIcon,
   ScoreboardOutlined as ScoreIcon,
   Tune as TuneIcon,
+  EmojiEvents as EmojiEventsIcon,
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -27,6 +28,7 @@ import AdminScoreEntry from '../components/admin/modules/matches/AdminScoreEntry
 import TestDataTools from '../components/admin/TestDataTools';
 import DocumentsManagement from '../components/admin/modules/documents/DocumentsManagement';
 import SystemSettings from '../components/admin/modules/system/SystemSettings';
+import AdminTournaments from './admin/Tournaments';
 
 const Admin = () => {
   // Define tabs configuration
@@ -42,6 +44,12 @@ const Admin = () => {
       icon: <CalendarMonthIcon />,
       component: <SeasonManagement />,
       slug: 'seasons',
+    },
+    {
+      label: 'Tournaments',
+      icon: <EmojiEventsIcon />,
+      component: <AdminTournaments />,
+      slug: 'tournaments',
     },
     {
       label: 'Players',

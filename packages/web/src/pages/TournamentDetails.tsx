@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Typography,
@@ -28,7 +28,7 @@ import {
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
-import { createSupabaseClient } from '../../../shared/src/services/supabase'; // Corrected path
+import { useSupabase } from '../contexts/SupabaseContext';
 import { 
   AdminService,
   Tournament as SharedTournament, 
@@ -65,8 +65,8 @@ function TabPanel(props: TabPanelProps) {
 }
 
 const TournamentDetails = () => {
-  const supabase = createSupabaseClient({ supabaseUrl: process.env.REACT_APP_SUPABASE_URL!, supabaseAnonKey: process.env.REACT_APP_SUPABASE_ANON_KEY! }); // Add Supabase client
-  const adminService = new AdminService(supabase);
+  const supabase = useSupabase();
+  const adminService = useMemo(() => new AdminService(supabase), [supabase]);
   const { id } = useParams<{ id: string }>();
   const { player: authPlayer, isLinked, isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
   const logger = useDebugLogger('teams', 'TournamentDetails');
@@ -501,7 +501,7 @@ const TournamentDetails = () => {
                             </Box>
                           </Box>
                         </TableCell>
-                        <TableCell>{player.handicap?.toFixed(1) || player.player?.index?.toFixed(1) || 'N/A'}</TableCell>
+                        <TableCell>{player.index_override?.toFixed(1) || player.player?.index?.toFixed(1) || 'N/A'}</TableCell>
                         {(tournament.scoring_type !== 'net' && tournament.scoring_type !== 'gross') && (
                           <TableCell>{playerTeam?.name || 'Not Assigned'}</TableCell>
                         )}

@@ -27,10 +27,10 @@ import {
 } from '@mui/icons-material';
 import { AdminService } from '@saps-golf/shared/services/adminService';
 import { Tournament, ScoringTypeLabels } from '@saps-golf/shared';
-import { createSupabaseClient } from '../../../shared/src/services/supabase'; // Corrected path
+import { useSupabase } from '../contexts/SupabaseContext';
 
 const Tournaments = () => {
-  const supabase = createSupabaseClient({ supabaseUrl: import.meta.env.VITE_SUPABASE_URL, supabaseAnonKey: import.meta.env.VITE_SUPABASE_ANON_KEY }); // Add Supabase client
+  const supabase = useSupabase();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
@@ -176,66 +176,72 @@ const Tournaments = () => {
       </Paper>
 
       {filteredTournaments.length > 0 ? (
-        <Grid container spacing={3}>
+        <Grid container spacing={2}>
           {filteredTournaments.map((tournament) => (
-            <Grid item xs={12} sm={6} md={4} key={tournament.id}>
-              <Card 
-                elevation={3} 
-                sx={{ 
+            <Grid item xs={12} key={tournament.id}>
+              <Card
+                elevation={3}
+                sx={{
                   height: '100%',
                   display: 'flex',
                   flexDirection: 'column',
                   transition: 'transform 0.2s, box-shadow 0.2s',
                   '&:hover': {
                     transform: 'translateY(-4px)',
-                    boxShadow: 6
-                  }
+                    boxShadow: 6,
+                  },
                 }}
               >
-                <CardActionArea 
+                <CardActionArea
                   onClick={() => handleTournamentClick(tournament.id)}
                   sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}
                 >
-                  <CardContent sx={{ flexGrow: 1, pb: 2 }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
-                      <Typography variant="h6" component="h2" sx={{ 
-                        display: 'flex', 
-                        alignItems: 'center',
-                        fontSize: '1.1rem'
-                      }}>
+                  <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
                         <EventIcon sx={{ mr: 1, color: 'primary.main' }} />
-                        {tournament.name}
-                      </Typography>
+                        <Typography
+                          variant="h6"
+                          component="h2"
+                          sx={{ fontSize: '1.1rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                        >
+                          {tournament.name}
+                        </Typography>
+                      </Box>
                       <Chip
                         label={getStatusLabel(tournament.status)}
                         color={getStatusChipColor(tournament.status) as any}
                         size="small"
+                        sx={{ alignSelf: 'flex-start' }}
                       />
                     </Box>
-                    
-                    {tournament.season_id && (
-                      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                        Season: {tournament.season_id}
+
+                    <Box>
+                      <Typography variant="caption" color="text.secondary">
+                        Season
                       </Typography>
-                    )}
-                    
-                    <Divider sx={{ my: 1.5 }} />
-                    
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 1.5 }}>
+                      <Typography variant="body2">{tournament.season?.name || 'Not assigned'}</Typography>
+                    </Box>
+
+                    <Divider />
+
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center' }}>
                         <DateIcon sx={{ mr: 1, fontSize: '1rem', color: 'text.secondary' }} />
                         <Typography variant="body2">
-                          {formatDate(tournament.start_date)} - {formatDate(tournament.end_date)}
+                          {formatDate(tournament.start_date)} – {formatDate(tournament.end_date)}
                         </Typography>
                       </Box>
-                      
+
                       <Box sx={{ display: 'flex', alignItems: 'center' }}>
                         <TrophyIcon sx={{ mr: 1, fontSize: '1rem', color: 'text.secondary' }} />
                         <Typography variant="body2">
-                          {tournament.scoring_type ? ScoringTypeLabels[tournament.scoring_type as keyof typeof ScoringTypeLabels] : 'Unknown Format'}
+                          {tournament.scoring_type
+                            ? ScoringTypeLabels[tournament.scoring_type as keyof typeof ScoringTypeLabels]
+                            : 'Unknown format'}
                         </Typography>
                       </Box>
-                      
+
                       {tournament.course && (
                         <Box sx={{ display: 'flex', alignItems: 'center' }}>
                           <PlaceIcon sx={{ mr: 1, fontSize: '1rem', color: 'text.secondary' }} />

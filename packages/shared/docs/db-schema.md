@@ -407,6 +407,327 @@ $$;
 **Notes:**
 - This function uses SECURITY DEFINER to bypass RLS policies
 - If the season is set as active, it will automatically deactivate all other seasons
+- Season type validation ensures only valid types are accepted
+
+### create_tournament
+
+Creates a tournament record with centralized validation for season existence, dates, scoring type, and advanced Team Cup metadata. Implemented as a SECURITY DEFINER RPC so admin tools can safely call it without bypassing RLS manually.
+
+```sql
+CREATE OR REPLACE FUNCTION public.create_tournament(
+  p_name text,
+  p_season_id uuid,
+  p_start_date date,
+  p_end_date date,
+  p_scoring_type text,
+  p_status text DEFAULT 'scheduled',
+  p_description text DEFAULT NULL,
+  p_team_size integer DEFAULT NULL,
+  p_course_id uuid DEFAULT NULL,
+  p_is_registration_open boolean DEFAULT false,
+  p_max_participants integer DEFAULT NULL,
+  p_entry_fee integer DEFAULT NULL,
+  p_registration_deadline date DEFAULT NULL,
+  p_format_category public.tournament_format_category DEFAULT 'individual',
+  p_format_subtype public.tournament_format_subtype DEFAULT 'stroke_play'
+)
+RETURNS public.tournaments
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_requires_team boolean;
+  v_team_size integer := p_team_size;
+  v_status text := COALESCE(p_status, 'scheduled');
+  v_new public.tournaments%ROWTYPE;
+BEGIN
+  -- validation omitted for brevity (see source file)
+  INSERT INTO public.tournaments (...)
+  VALUES (...)
+  RETURNING * INTO v_new;
+  RETURN v_new;
+END;
+$$;
+```
+
+**Key behaviors:**
+- Verifies required foreign keys exist (`seasons`, optional `courses`).
+- Enforces start/end dates plus `status`, `scoring_type`, and format enum values.
+- Automatically nulls `team_size` for individual formats and enforces 2 or 4 players where the scoring type requires a roster.
+- Stores the new `format_category`/`format_subtype` values so the UI can branch into the correct wizard flow.
+- Returns the inserted row so callers can display full tournament details immediately.
+
+**Usage:**
+```sql
+SELECT create_tournament(
+  p_name => 'Team Cup 2026',
+  p_season_id => '00000000-0000-0000-0000-000000000000',
+  p_start_date => '2026-06-01',
+  p_end_date => '2026-06-04',
+  p_scoring_type => 'match_play',
+  p_format_category => 'team',
+  p_format_subtype => 'team_cup_play'
+);
+```
+
+**Permissions:**
+```sql
+GRANT EXECUTE ON FUNCTION public.create_tournament(
+  text, uuid, date, date, text,
+  text, text, integer, uuid, boolean, integer, integer, date,
+  public.tournament_format_category, public.tournament_format_subtype
+) TO authenticated;
+```
+
+Callers should continue to use the shared `TournamentService` / `AdminService` wrappers so validation errors can be surfaced consistently in the UI.
+
+### Tournament format classification
+
+To support both individual stroke events and advanced team formats (like Team Cup Play), the `tournaments` table now includes:
+
+| Column | Type | Description |
+| --- | --- | --- |
+| `format_category` | enum (`individual`, `team`) | High-level grouping used by admins to choose the correct wizard flow. Defaults to `individual`. |
+| `format_subtype` | enum (`stroke_play`, `match_play`, `scramble`, `team_cup_play`, …) | More granular option that drives downstream config requirements. Defaults to `stroke_play`. |
+
+Existing tournaments inherit `individual`/`stroke_play` automatically. New formats should select `team` with `team_cup_play` (our Ryder-Cup style option) or another appropriate subtype.
+
+### tournament_team_configs
+
+Stores per-tournament settings that only apply when `format_category = 'team'`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `tournament_id` | uuid PK/FK | References `tournaments.id`. |
+| `team_size` | integer | Number of players per side (e.g., 2 for fourball pairings, 12 for Team Cup rosters). |
+| `total_teams` | integer | Usually 2 for Team Cup Play but left flexible. |
+| `roster_type` | text | e.g., `fixed`, `rolling`, `substitution_allowed`. |
+| `points_rule` | jsonb | Structured description of how points are awarded per match/session. |
+| `allow_substitutions` | boolean | Enables alternate players between sessions. |
+| `notes` | text | Optional description for admins. |
+| `created_at/updated_at` | timestamptz | Audit timestamps maintained automatically. |
+
+### tournament_individual_configs
+
+Analogous settings for events where `format_category = 'individual'` (flight rules, tee intervals, cut lines, etc.). The base structure mirrors the team table but focuses on individual-only options so we can extend both paths independently.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `tournament_id` | uuid PK/FK | References `tournaments.id`. |
+| `tee_time_interval_minutes` | integer | Helpful for scheduling stroke events. |
+| `cut_line` | integer | Optional round after which the field is reduced. |
+| `handicap_adjustment_rule` | text | e.g., `full`, `80_percent`, etc. |
+| `notes` | text | Misc admin guidance. |
+| `created_at/updated_at` | timestamptz | Audit timestamps maintained automatically. |
+
+### tournament_days
+
+Defines each calendar day of a multi-day event and serves as the parent for intra-day sessions.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | uuid PK |
+| `tournament_id` | uuid FK | References `tournaments.id`. |
+| `day_number` | integer | 1-based day sequence. |
+| `date` | date | Optional if days are contiguous; stored for clarity. |
+| `sessions_count` | smallint | Convenience count for UI summaries. |
+| `created_at/updated_at` | timestamptz | Audit timestamps maintained automatically. |
+
+### tournament_sessions
+
+Holds the “morning fourball / afternoon foursomes / singles” breakdown for Team Cup Play and similar formats.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | uuid PK |
+| `tournament_day_id` | uuid FK | References `tournament_days.id`. |
+| `session_number` | integer | Order within the day (1 = morning, 2 = afternoon, etc.). |
+| `name` | text | Display label (e.g., “Day 1 Morning – Fourball”). |
+| `match_format` | text | Reuses scoring enum terms (`fourball`, `foursomes`, `singles`, etc.). |
+| `course_id` | uuid FK | Optional override if a session plays a different course than the day default. |
+| `is_team_format` | boolean | Indicates whether matches are team-vs-team vs individual head-to-head. |
+| `max_matches` | integer | Session capacity. |
+| `points_per_match` | numeric | Typically 1 for Cup-style events. |
+| `created_at/updated_at` | timestamptz | Audit timestamps maintained automatically. |
+
+These tables give us the structure needed for a future wizard to capture multi-day, multi-session Team Cup Play events without overloading the base `tournaments` table.
+
+### tournament_session_matches
+
+Stores the generated pairings for each session in a Team Cup event (e.g., which Team A duo faces which Team B duo).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | uuid PK |
+| `tournament_id` | uuid FK | References `tournaments.id` for quick aggregation. |
+| `tournament_day_id` | uuid FK | Links back to the day container. |
+| `tournament_session_id` | uuid FK | The session this matchup belongs to. |
+| `sequence_number` | integer | Ordering within a session; unique per session. |
+| `home_team_id` / `away_team_id` | uuid FK | References `tournament_teams.id` (capturing Cup-specific rosters). |
+| `match_format` | text | Copy of the session format for quick filtering (`fourball`, `scramble`, etc.). |
+| `course_id` | uuid FK | Optional override if this matchup uses a unique course. |
+| `points_per_match` | numeric | Allows custom point weights per matchup. |
+| `metadata` | jsonb | Structured payload for per-player tee/handicap details (see below). |
+| `created_at/updated_at` | timestamptz | Audit timestamps. |
+
+**Metadata payload:**
+
+```
+{
+  "home_team_id": "<uuid>",
+  "away_team_id": "<uuid>",
+  "home_players": [
+    {
+      "tournament_player_id": "<uuid>",
+      "player_id": "<uuid>",
+      "name": "Player Name",
+      "tee_id": "<uuid>",
+      "tee_name": "Blue",
+      "tee_slope": 132,
+      "tee_rating": 71.4,
+      "handicap": 5
+    }
+  ],
+  "away_players": [ … same shape as home_players … ]
+}
+```
+
+Each player entry mirrors what the session-match dialog collects: the tournament roster ID, the underlying `players.id`, the selected tee (with slope/rating snapshot), and the computed course handicap used for match scoring. The arrays are ordered according to the session format (e.g., Player 1/2 for fourball) so the UI can deserialize them directly.
+
+Helper RPC `insert_tournament_session_match` inserts a row with SECURITY DEFINER so admin tooling can bypass RLS while generating pairings, and updates use a standard authenticated `UPDATE` on `tournament_session_matches`.
+
+### tournament_player_points
+
+Tracks cumulative points for each player within a tournament, broken down by session and whether the points came from a team result or an individual game.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | uuid PK |
+| `tournament_id` | uuid FK | References `tournaments.id`. |
+| `team_id` | uuid FK nullable | Player’s team (if applicable). |
+| `player_id` | uuid FK | References `players.id`. |
+| `tournament_session_id` | uuid FK nullable | Session in which the points were earned. |
+| `session_match_id` | uuid FK nullable | Specific matchup entry if available. |
+| `points_source` | text | `team`, `individual`, etc., so we can report both aggregates. |
+| `points` | numeric | Running total; conflicts upsert to accumulate. |
+| `metadata` | jsonb | Extra detail (e.g., hole-by-hole results). |
+| `created_at/updated_at` | timestamptz | Audit timestamps. |
+
+RPC `upsert_tournament_player_points` encapsulates the conflict/accumulation logic and is exposed as SECURITY DEFINER.
+
+### upsert_tournament_team_config
+
+Idempotently inserts or updates the team-specific configuration for a tournament. Used immediately after `create_tournament` when the admin selects a team format and later when they adjust roster settings.
+
+```sql
+CREATE OR REPLACE FUNCTION public.upsert_tournament_team_config(
+  p_tournament_id uuid,
+  p_team_size integer,
+  p_total_teams integer DEFAULT 2,
+  p_roster_type text DEFAULT 'fixed',
+  p_points_rule jsonb DEFAULT '{}'::jsonb,
+  p_allow_substitutions boolean DEFAULT false,
+  p_notes text DEFAULT NULL
+)
+RETURNS public.tournament_team_configs
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+  -- INSERT ... ON CONFLICT ... DO UPDATE, returning the full row
+$$;
+```
+
+Callers pass validated values from the wizard; the RPC enforces positive integers and updates `updated_at` automatically.
+
+### upsert_tournament_individual_config
+
+Same pattern as the team config RPC but targeted at individual-format toggles (tee intervals, cut lines, handicap adjustments).
+
+```sql
+CREATE OR REPLACE FUNCTION public.upsert_tournament_individual_config(
+  p_tournament_id uuid,
+  p_tee_time_interval_minutes integer DEFAULT NULL,
+  p_cut_line integer DEFAULT NULL,
+  p_handicap_adjustment_rule text DEFAULT NULL,
+  p_notes text DEFAULT NULL
+)
+RETURNS public.tournament_individual_configs
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+  -- INSERT ... ON CONFLICT ... DO UPDATE
+$$;
+```
+
+### upsert_tournament_day_with_sessions
+
+Creates or updates a tournament day plus its nested sessions in one call, ensuring the schedule stays atomic.
+
+```sql
+CREATE OR REPLACE FUNCTION public.upsert_tournament_day_with_sessions(
+  p_tournament_id uuid,
+  p_day_number smallint,
+  p_date date,
+  p_sessions jsonb DEFAULT '[]'::jsonb
+)
+RETURNS public.tournament_days
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+  -- Upsert the day, delete removed sessions, then upsert each JSON session payload
+$$;
+```
+
+Each session object expects `session_number`, `name`, `match_format`, optional `max_matches`, `points_per_match`, and a boolean `is_team_format` flag.
+
+### get_tournament_days_with_sessions
+
+Helper view RPC that returns each tournament day with a JSON array of its sessions so the UI can render or edit the schedule quickly.
+
+```sql
+CREATE OR REPLACE FUNCTION public.get_tournament_days_with_sessions(
+  p_tournament_id uuid
+)
+RETURNS TABLE (
+  day_id uuid,
+  day_number smallint,
+  date date,
+  tournament_id uuid,
+  created_at timestamptz,
+  updated_at timestamptz,
+  sessions jsonb
+)
+LANGUAGE sql
+SECURITY DEFINER
+AS $$
+  SELECT ... jsonb_agg(...) AS sessions FROM tournament_days LEFT JOIN tournament_sessions ...
+$$;
+```
+
+### get_tournament_format_config
+
+Returns both the team and individual config rows (if they exist) in a single response.
+
+```sql
+CREATE OR REPLACE FUNCTION public.get_tournament_format_config(
+  p_tournament_id uuid
+)
+RETURNS TABLE (
+  team_config jsonb,
+  individual_config jsonb
+)
+LANGUAGE sql
+SECURITY DEFINER
+AS $$
+  SELECT to_jsonb(team.*), to_jsonb(individual.*)
+  FROM tournament_team_configs team
+  FULL OUTER JOIN tournament_individual_configs individual ON true
+  WHERE COALESCE(team.tournament_id, individual.tournament_id) = p_tournament_id;
+$$;
+```
+
+These helper RPCs keep the admin UI thin while guaranteeing every update happens through validated, security-definer functions.
 
 ### upsert_document_metadata
 
@@ -1971,8 +2292,8 @@ Stores information about players participating in tournaments.
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
 | total_score | integer | YES | 0 | Player's total tournament score |
 | total_points | numeric | YES | 0 | Player's total tournament points |
-| handicap | numeric | YES | | Player's tournament handicap |
-| status | text | NO | 'active'::text | Player status in tournament |
+| handicap | numeric | YES | | Player's tournament handicap override |
+| is_active | boolean | NO | true | Whether the player is active for the tournament |
 
 **Relationships:**
 - Belongs to `tournaments` (via `tournament_id`)

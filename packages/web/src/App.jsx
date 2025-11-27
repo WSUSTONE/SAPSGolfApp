@@ -32,7 +32,6 @@ const MeetingMinutesPage = React.lazy(() => import('./pages/MeetingMinutes'));
 // Tournament-related pages
 const Tournaments = React.lazy(() => import('./pages/Tournaments'));
 const TournamentDetails = React.lazy(() => import('./pages/TournamentDetails'));
-const AdminTournaments = React.lazy(() => import('./pages/admin/Tournaments'));
 const TournamentForm = React.lazy(() => import('./pages/admin/TournamentForm'));
 const TournamentTeams = React.lazy(() => import('./pages/admin/TournamentTeams'));
 const TournamentRounds = React.lazy(() => import('./pages/admin/TournamentRounds'));
@@ -148,25 +147,23 @@ function App() {
         </Route>
         
         {/* Admin routes */}
-        <Route element={<AdminRoute><Layout /></AdminRoute>}>
+        <Route element={(
+          <AdminRoute>
+            <AdminProvider>
+              <Layout />
+            </AdminProvider>
+          </AdminRoute>
+        )}>
           <Route path="/admin" element={<Navigate to="/admin/courses" replace />} />
           <Route path="/admin/:section" element={<Admin />} />
           <Route path="/admin/meeting-minutes" element={<MeetingMinutesPage />} />
-          <Route path="/admin/tournaments" element={<AdminTournaments />} />
           <Route path="/admin/tournaments/new" element={<TournamentForm />} />
           <Route path="/admin/tournaments/edit/:id" element={<TournamentForm />} />
           <Route path="/admin/tournaments/:id/teams" element={<TournamentTeams />} />
           <Route path="/admin/tournaments/:id/rounds" element={<TournamentRounds />} />
           <Route path="/admin/tournaments/:tournamentId/rounds/:roundId/scores" element={<TournamentScores />} />
           <Route path="/admin/course/:id" element={<CourseForm />} />
-          <Route
-            path="/admin/test-data"
-            element={(
-              <AdminProvider>
-                <TestDataTools />
-              </AdminProvider>
-            )}
-          />
+          <Route path="/admin/test-data" element={<TestDataTools />} />
         </Route>
         
         {/* 404 route */}

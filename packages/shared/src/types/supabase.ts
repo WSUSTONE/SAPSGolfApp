@@ -1,1 +1,1 @@
-export type { Database } from '../supabase';
+export type { Database, Json } from '../supabase';
