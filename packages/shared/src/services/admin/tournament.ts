@@ -73,27 +73,22 @@ export class TournamentService {
         input: UpdateTournamentSessionMatchInput
       ): Promise<AdminOperationResult<TournamentSessionMatch>> {
         try {
-          const { data, error } = await this.supabase
-            .from('tournament_session_matches')
-            .update({
-              sequence_number: input.sequence_number,
-              home_team_id: input.home_team_id,
-              away_team_id: input.away_team_id,
-              match_format: input.match_format,
-              course_id: input.course_id ?? null,
-              points_per_match: input.points_per_match ?? 1,
-              metadata: (input.metadata ?? {}) as Json,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', input.id)
-            .select('*')
-            .single();
+          const { data, error } = await (this.supabase as SupabaseClient<any>).rpc('update_tournament_session_match', {
+            p_id: input.id,
+            p_sequence_number: input.sequence_number,
+            p_home_team_id: input.home_team_id,
+            p_away_team_id: input.away_team_id,
+            p_match_format: input.match_format,
+            p_course_id: input.course_id ?? null,
+            p_points_per_match: input.points_per_match ?? 1,
+            p_metadata: input.metadata ?? {},
+          });
 
           if (error) throw error;
 
           return {
             success: true,
-            data: data as TournamentSessionMatch,
+            data: (Array.isArray(data) ? data[0] : data) as TournamentSessionMatch,
             error: null,
           };
         } catch (error) {

@@ -138,7 +138,7 @@ Stores individual hole scores for players in matches, including tournament round
 
 ### tournament_scores
 
-Stores aggregated scores and standings for players in tournament rounds.
+Stores aggregated scores and standings for players in tournament rounds (individual stroke play).
 
 | Column | Type | Nullable | Default | Description |
 |--------|------|----------|---------|-------------|
@@ -163,6 +163,93 @@ Stores aggregated scores and standings for players in tournament rounds.
 - Primary key on `id`
 - Unique constraint on `(tournament_id, player_id, tournament_round_id)`
 - Indexes on `tournament_id`, `player_id`, and `tournament_round_id`
+
+### tournament_hole_scores
+
+Unified hole-by-hole score storage for both individual tournament rounds and Team Cup session matches.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| tournament_id | uuid | NO | | Foreign key to tournaments.id |
+| tournament_round_id | uuid | YES | | Foreign key to tournament_rounds.id (for individual rounds) |
+| session_match_id | uuid | YES | | Foreign key to tournament_session_matches.id (for team matches) |
+| player_id | uuid | NO | | Foreign key to players.id |
+| tournament_player_id | uuid | YES | | Foreign key to tournament_players.id |
+| team_id | uuid | YES | | Foreign key to tournament_teams.id |
+| team_side | text | YES | | 'home' or 'away' for session matches |
+| hole_number | integer | NO | | Hole number (1-18) |
+| gross_score | integer | YES | | Gross score for the hole |
+| net_score | integer | YES | | Net score (gross - strokes received) |
+| strokes_received | integer | YES | 0 | Handicap strokes received on this hole |
+| is_team_score | boolean | YES | false | True if this is a team score (scramble format) |
+| created_at | timestamptz | NO | now() | When the record was created |
+| updated_at | timestamptz | NO | now() | When the record was last updated |
+
+**Constraints:**
+- Either `tournament_round_id` OR `session_match_id` must be set
+- Unique on `(tournament_round_id, player_id, hole_number)` for rounds
+- Unique on `(session_match_id, player_id, hole_number, is_team_score)` for session matches
+
+### tournament_match_results
+
+Stores outcomes for Team Cup session matches (which team won, points awarded).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| session_match_id | uuid | NO | | Foreign key to tournament_session_matches.id (unique) |
+| tournament_id | uuid | NO | | Foreign key to tournaments.id |
+| match_format | text | NO | | Format: scramble, best_ball, singles, foursomes |
+| handicap_format | text | NO | | Handicap calc: individual, best_ball, scramble |
+| home_team_id | uuid | NO | | Foreign key to tournament_teams.id |
+| home_team_gross | integer | YES | | Home team total gross score |
+| home_team_net | integer | YES | | Home team total net score |
+| home_team_handicap | numeric(5,2) | YES | | Team handicap used (for scramble) |
+| away_team_id | uuid | NO | | Foreign key to tournament_teams.id |
+| away_team_gross | integer | YES | | Away team total gross score |
+| away_team_net | integer | YES | | Away team total net score |
+| away_team_handicap | numeric(5,2) | YES | | Team handicap used (for scramble) |
+| winning_team_id | uuid | YES | | Winner (NULL if tie) |
+| home_team_points | numeric(5,2) | NO | 0 | Points awarded to home team |
+| away_team_points | numeric(5,2) | NO | 0 | Points awarded to away team |
+| points_available | numeric(5,2) | NO | 1 | Total points available for this match |
+| status | text | NO | 'pending' | pending, in_progress, completed, cancelled |
+| completed_at | timestamptz | YES | | When match was completed |
+| notes | text | YES | | Additional notes |
+| metadata | jsonb | YES | '{}' | Format-specific details |
+| created_at | timestamptz | NO | now() | When the record was created |
+| updated_at | timestamptz | NO | now() | When the record was last updated |
+
+### tournament_player_match_scores
+
+Per-player score summaries for session matches with handicap snapshots.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| session_match_id | uuid | NO | | Foreign key to tournament_session_matches.id |
+| tournament_id | uuid | NO | | Foreign key to tournaments.id |
+| player_id | uuid | NO | | Foreign key to players.id |
+| tournament_player_id | uuid | YES | | Foreign key to tournament_players.id |
+| team_id | uuid | YES | | Foreign key to tournament_teams.id |
+| team_side | text | NO | | 'home' or 'away' |
+| handicap_index | numeric(4,1) | YES | | Player's handicap index at time of match |
+| adjusted_handicap | integer | YES | | After format adjustment (85%, 35%/15%, etc.) |
+| adjustment_percentage | numeric(4,2) | YES | | Multiplier used (1.0, 0.85, 0.35, 0.15) |
+| course_handicap | integer | YES | | Final course handicap for selected tee |
+| tee_id | uuid | YES | | Foreign key to tees.id |
+| tee_name | text | YES | | Tee name snapshot |
+| tee_slope | integer | YES | | Slope rating snapshot |
+| tee_rating | numeric(4,1) | YES | | Course rating snapshot |
+| gross_total | integer | YES | | Total gross score |
+| net_total | integer | YES | | Total net score |
+| points_earned | numeric(5,2) | YES | 0 | Individual points (for formats where applicable) |
+| created_at | timestamptz | NO | now() | When the record was created |
+| updated_at | timestamptz | NO | now() | When the record was last updated |
+
+**Constraints:**
+- Unique on `(session_match_id, player_id)`
 
 ### team_season_recap
 

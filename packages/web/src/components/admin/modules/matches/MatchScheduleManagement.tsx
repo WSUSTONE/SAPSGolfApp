@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Typography,
@@ -45,6 +46,7 @@ import {
   People as PeopleIcon,
   AutoFixHigh as TrueUpIcon,
   EmojiEvents as EmojiEventsIcon,
+  SportsGolf as ScorecardIcon,
 } from '@mui/icons-material';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -61,8 +63,13 @@ import {
   TournamentPlayer,
   TournamentTeam as SharedTournamentTeam,
   Tee,
+  TournamentSessionMatchMetadata,
+  TournamentSessionMatchPlayerMetadata,
   formatDateLocal,
   formatDateForDB,
+  calculateSessionHandicaps,
+  getHandicapFormatFromMatchFormat,
+  PlayerIndexInput,
 } from '@saps-golf/shared';
 
 interface MatchFormData {
@@ -83,26 +90,6 @@ type SeasonMatchRow = TeamMatch & {
   home_team_name?: string | null;
   away_team_name?: string | null;
   course_name?: string | null;
-};
-
-type SessionMatchPlayerMetadata = {
-  tournament_player_id?: string;
-  player_id?: string;
-  name?: string;
-  tee_id?: string;
-  tee_name?: string;
-  tee_slope?: number | null;
-  tee_rating?: number | null;
-  handicap?: number | null;
-};
-
-type SessionMatchMetadata = {
-  home_team_id?: string;
-  away_team_id?: string;
-  home_team_name?: string;
-  away_team_name?: string;
-  home_players?: SessionMatchPlayerMetadata[];
-  away_players?: SessionMatchPlayerMetadata[];
 };
 
 type CourseTeeInfo = Tee & {
@@ -139,6 +126,7 @@ interface SessionMatchFormState {
 }
 
 const MatchScheduleManagement: React.FC = () => {
+  const navigate = useNavigate();
   const {
     adminService,
     seasons,
@@ -266,9 +254,9 @@ const MatchScheduleManagement: React.FC = () => {
   );
 
   const renderMetadataCell = (match: TournamentSessionMatch) => {
-    const metadata = (match.metadata || {}) as SessionMatchMetadata;
-    const homePlayers = metadata.home_players || [];
-    const awayPlayers = metadata.away_players || [];
+    const metadata = (match.metadata || {}) as TournamentSessionMatchMetadata;
+    const homePlayers: TournamentSessionMatchPlayerMetadata[] = metadata.home_players || [];
+    const awayPlayers: TournamentSessionMatchPlayerMetadata[] = metadata.away_players || [];
 
     if (!homePlayers.length && !awayPlayers.length) {
       return <Typography variant="caption">—</Typography>;
@@ -916,9 +904,10 @@ const MatchScheduleManagement: React.FC = () => {
   const openSessionMatchDialog = (sessionId: string, day: TournamentDaySchedule['sessions'][number], dayInfo: TournamentDaySchedule, existing?: TournamentSessionMatch) => {
     const matchesForSession = sessionMatches[sessionId] || [];
     const defaultCourse = day.course_id || dayInfo.course_id || null;
-    const metadata = (existing?.metadata || {}) as SessionMatchMetadata;
+    const metadata = (existing?.metadata || {}) as TournamentSessionMatchMetadata;
     const initialTeeSelections: Record<string, PlayerTeeSelection> = {};
-    [...(metadata.home_players || []), ...(metadata.away_players || [])].forEach((playerMeta) => {
+    const allPlayers: TournamentSessionMatchPlayerMetadata[] = [...(metadata.home_players || []), ...(metadata.away_players || [])];
+    allPlayers.forEach((playerMeta) => {
       const key = playerMeta.tournament_player_id || playerMeta.player_id;
       if (!key) return;
       initialTeeSelections[key] = {
@@ -930,12 +919,14 @@ const MatchScheduleManagement: React.FC = () => {
       };
     });
     const slots = getPlayersPerSide(day.match_format);
+    const homePlayers: TournamentSessionMatchPlayerMetadata[] = metadata.home_players || [];
+    const awayPlayers: TournamentSessionMatchPlayerMetadata[] = metadata.away_players || [];
     const initialHomePlayers = normalizePlayersArray(
-      (metadata.home_players || []).map((player) => player.tournament_player_id ?? player.player_id ?? '').filter(Boolean),
+      homePlayers.map((player) => player.tournament_player_id ?? player.player_id ?? '').filter(Boolean),
       slots
     );
     const initialAwayPlayers = normalizePlayersArray(
-      (metadata.away_players || []).map((player) => player.tournament_player_id ?? player.player_id ?? '').filter(Boolean),
+      awayPlayers.map((player) => player.tournament_player_id ?? player.player_id ?? '').filter(Boolean),
       slots
     );
     setSessionMatchForm({
@@ -989,13 +980,54 @@ const MatchScheduleManagement: React.FC = () => {
     }
 
     try {
-      const metadata = {
+      // Determine handicap format from match format
+      const handicapFormat = getHandicapFormatFromMatchFormat(matchFormat);
+
+      // Build player index inputs for home and away sides
+      // Returns index for each player, defaulting to 0 if not set
+      const buildPlayerInputs = (playerIds: string[]): PlayerIndexInput[] => {
+        const results: PlayerIndexInput[] = [];
+        for (const playerId of playerIds) {
+          const tp = tournamentPlayers.find((p) => p.id === playerId);
+          if (!tp) continue;
+          const idx =
+            typeof tp.index_override === 'number'
+              ? tp.index_override
+              : typeof tp.player?.index === 'number'
+              ? tp.player.index
+              : 0; // Default to 0 if no index set
+          results.push({ playerId: tp.id, name: tp.player?.name, index: idx });
+        }
+        return results;
+      };
+
+      const homeInputs = buildPlayerInputs(homePlayers);
+      const awayInputs = buildPlayerInputs(awayPlayers);
+
+      // Calculate adjusted handicaps per format
+      const homeHandicapResult = calculateSessionHandicaps(homeInputs, { format: handicapFormat });
+      const awayHandicapResult = calculateSessionHandicaps(awayInputs, { format: handicapFormat });
+
+      // Map adjusted handicaps by playerId for quick lookup
+      const homeAdjustedMap = new Map(homeHandicapResult.players.map((p) => [p.playerId, p]));
+      const awayAdjustedMap = new Map(awayHandicapResult.players.map((p) => [p.playerId, p]));
+
+      const metadata: TournamentSessionMatchMetadata = {
         home_team_id: homeTeamId,
         away_team_id: awayTeamId,
+        home_team_name: getTeamName(homeTeamId),
+        away_team_name: getTeamName(awayTeamId),
+        scoring: {
+          format: handicapFormat,
+          calculated_at: new Date().toISOString(),
+          home_team_handicap: homeHandicapResult.teamHandicap,
+          away_team_handicap: awayHandicapResult.teamHandicap,
+        },
         home_players: homePlayers.map((playerId) => {
           const player = tournamentPlayers.find((tp) => tp.id === playerId);
           const teeSelection = playerTeeSelections[playerId];
           const teeDetails = teeSelection?.teeId ? currentCourseTees.find((tee) => tee.id === teeSelection.teeId) : undefined;
+          const adjusted = homeAdjustedMap.get(playerId);
           return {
             tournament_player_id: player?.id,
             player_id: player?.player_id,
@@ -1005,12 +1037,16 @@ const MatchScheduleManagement: React.FC = () => {
             tee_slope: teeDetails?.slope ?? null,
             tee_rating: teeDetails?.rating ?? null,
             handicap: teeSelection?.handicap ?? null,
+            index: adjusted?.index ?? null,
+            adjusted_index: adjusted?.adjustedIndex ?? null,
+            adjustment_percentage: adjusted?.adjustmentPct ?? null,
           };
         }),
         away_players: awayPlayers.map((playerId) => {
           const player = tournamentPlayers.find((tp) => tp.id === playerId);
           const teeSelection = playerTeeSelections[playerId];
           const teeDetails = teeSelection?.teeId ? currentCourseTees.find((tee) => tee.id === teeSelection.teeId) : undefined;
+          const adjusted = awayAdjustedMap.get(playerId);
           return {
             tournament_player_id: player?.id,
             player_id: player?.player_id,
@@ -1020,28 +1056,50 @@ const MatchScheduleManagement: React.FC = () => {
             tee_slope: teeDetails?.slope ?? null,
             tee_rating: teeDetails?.rating ?? null,
             handicap: teeSelection?.handicap ?? null,
+            index: adjusted?.index ?? null,
+            adjusted_index: adjusted?.adjustedIndex ?? null,
+            adjustment_percentage: adjusted?.adjustmentPct ?? null,
           };
         }),
       };
 
-      const result = await adminService.insertTournamentSessionMatch({
-        tournament_id: selectedTournament,
-        tournament_day_id: dayId,
-        tournament_session_id: sessionId,
-        sequence_number: sequenceNumber,
-        home_team_id: homeTeamId,
-        away_team_id: awayTeamId,
-        match_format: matchFormat,
-        course_id: courseId || undefined,
-        points_per_match: pointsPerMatch,
-        metadata,
-      });
-
-      if (!result.success || !result.data) {
-        throw result.error || new Error('Failed to create session match');
+      // Check if we're updating an existing match or creating a new one
+      const isUpdate = !!sessionMatchForm.id;
+      
+      let result;
+      if (isUpdate) {
+        // Update existing match
+        result = await adminService.updateTournamentSessionMatch({
+          id: sessionMatchForm.id!,
+          sequence_number: sequenceNumber,
+          home_team_id: homeTeamId,
+          away_team_id: awayTeamId,
+          match_format: matchFormat,
+          course_id: courseId || undefined,
+          points_per_match: pointsPerMatch,
+          metadata: metadata as Record<string, unknown>,
+        });
+      } else {
+        // Create new match
+        result = await adminService.insertTournamentSessionMatch({
+          tournament_id: selectedTournament,
+          tournament_day_id: dayId,
+          tournament_session_id: sessionId,
+          sequence_number: sequenceNumber,
+          home_team_id: homeTeamId,
+          away_team_id: awayTeamId,
+          match_format: matchFormat,
+          course_id: courseId || undefined,
+          points_per_match: pointsPerMatch,
+          metadata: metadata as Record<string, unknown>,
+        });
       }
 
-      showNotification('Session match created', 'success');
+      if (!result.success || !result.data) {
+        throw result.error || new Error(`Failed to ${isUpdate ? 'update' : 'create'} session match`);
+      }
+
+      showNotification(`Session match ${isUpdate ? 'updated' : 'created'}`, 'success');
       setSessionMatchDialog(false);
       await loadTournamentData();
     } catch (error) {
@@ -1562,6 +1620,15 @@ const MatchScheduleManagement: React.FC = () => {
                                         <TableCell>{match.course_id ? courses.find((course) => course.id === match.course_id)?.name : 'Session Course'}</TableCell>
                                         <TableCell>{renderMetadataCell(match)}</TableCell>
                                         <TableCell align="right">
+                                          <Tooltip title="Scorecard">
+                                            <IconButton
+                                              size="small"
+                                              color="primary"
+                                              onClick={() => navigate(`/admin/tournaments/${selectedTournament}/session-match/${match.id}/scorecard`)}
+                                            >
+                                              <ScorecardIcon fontSize="small" />
+                                            </IconButton>
+                                          </Tooltip>
                                           <IconButton size="small" onClick={() => openSessionMatchDialog(session.id, session, day, match)}>
                                             <EditIcon fontSize="small" />
                                           </IconButton>
