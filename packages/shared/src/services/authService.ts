@@ -231,9 +231,10 @@ export function createAuthService(supabase: SupabaseClient): AuthService {
       }
     },
 
-    async signOut() {
+    async signOut(options?: { global?: boolean }) {
       try {
-        const { error } = await supabase.auth.signOut();
+        const scope = options?.global ? 'global' : 'local';
+        const { error } = await supabase.auth.signOut({ scope } as any);
         return { error: error ? new Error(error.message) : null };
       } catch (error) {
         return { error: error as Error };
