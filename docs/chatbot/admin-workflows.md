@@ -33,7 +33,54 @@
 - Update index: Admin Dashboard > Players > Update Handicap (syncs with USGA feed).
 - Promote inactive golfers via Players > Inactive Pool.
 
+## Tournament Management
+
+### Creating Tournaments
+1. Go to **Admin Dashboard > Tournaments**.
+2. Click **Create Tournament** and choose format:
+   - **Individual**: Stroke play events
+   - **Team**: Team Cup-style multi-day events
+3. Set dates, course, and registration options.
+
+### Team Cup Setup
+1. Create tournament days and sessions (morning/afternoon).
+2. Assign match formats per session (best ball, shamble, scramble, singles).
+3. Build team rosters from registered players.
+4. Generate session matches with player pairings.
+
+### Session Match Scorecards
+- Open from Admin Dashboard > Tournaments > [Tournament] > Session Matches.
+- Enter hole-by-hole scores for all players.
+- System auto-calculates net scores, team totals, and match winner.
+- Scores save to `tournament_hole_scores` and `tournament_match_results` tables.
+
+## Player Impersonation
+
+### What It Does
+- Allows admins to view the app as any player would see it.
+- Useful for troubleshooting player-specific issues.
+- Does NOT allow editing on behalf of the player (read-only view).
+
+### How to Use
+1. Click the **person icon** in the top navigation bar.
+2. Search for a player by name or email.
+3. Click **Impersonate** to switch to their view.
+4. A banner shows you're viewing as that player.
+5. Click **Stop Impersonating** to return to your admin view.
+
+### Use Cases
+- Debug why a player can't see their match.
+- Verify handicap and tee assignments display correctly.
+- Test player-specific features before rollout.
+
+## Admin Mode Toggle
+- Toggle **Admin Mode** in the navigation to enable/disable admin features.
+- When ON: Full admin access to edit scores, manage data.
+- When OFF: View-only mode, see app as a regular user would.
+
 ## Troubleshooting
 - **Missing match**: Verify team assignment and week activation.
 - **Score conflicts**: Use Match History to compare entries; adjust manually.
 - **Data not refreshing**: Check Supabase status, then re-run materialized view refresh.
+- **Tournament scores not saving**: Verify migration `20251127_tournament_scoring_schema.sql` is applied.
+- **Player can't see tournament**: Check tournament_players registration.

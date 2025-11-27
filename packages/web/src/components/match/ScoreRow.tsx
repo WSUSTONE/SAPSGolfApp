@@ -220,7 +220,14 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
                   style: { textAlign: 'center' },
                   onFocus: (e: React.FocusEvent<HTMLInputElement>) => e.target.select(),
                 }}
-                sx={{ width: '60px' }}
+                sx={{ 
+                  width: '60px',
+                  '& input[type=number]': { MozAppearance: 'textfield' },
+                  '& input[type=number]::-webkit-outer-spin-button, & input[type=number]::-webkit-inner-spin-button': {
+                    WebkitAppearance: 'none',
+                    margin: 0,
+                  },
+                }}
               />
             ) : (
               <div style={{ 

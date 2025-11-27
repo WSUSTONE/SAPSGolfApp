@@ -168,6 +168,7 @@ export const PlayerTournamentMatches: React.FC = () => {
       'best_ball': 'Best Ball',
       'fourball': 'Four Ball',
       'singles': 'Singles',
+      'shamble': 'Shamble',
       'foursomes': 'Foursomes',
     };
     return labels[format] || format;

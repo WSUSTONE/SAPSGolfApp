@@ -455,7 +455,14 @@ const TournamentScores = () => {
                                 '&.Mui-focused:after': {
                                   borderBottom: '2px solid #1976d2'
                                 }
-                              }
+                              },
+                              '& input[type=number]': {
+                                MozAppearance: 'textfield',
+                              },
+                              '& input[type=number]::-webkit-outer-spin-button, & input[type=number]::-webkit-inner-spin-button': {
+                                WebkitAppearance: 'none',
+                                margin: 0,
+                              },
                             }}
                           />
                         </TableCell>
@@ -536,6 +543,13 @@ const TournamentScores = () => {
                             inputProps: { min: 1, style: { textAlign: 'center' } },
                             startAdornment: <InputAdornment position="start">Score:</InputAdornment>,
                           }}
+                          sx={{
+                            '& input[type=number]': { MozAppearance: 'textfield' },
+                            '& input[type=number]::-webkit-outer-spin-button, & input[type=number]::-webkit-inner-spin-button': {
+                              WebkitAppearance: 'none',
+                              margin: 0,
+                            },
+                          }}
                         />
                       </TableCell>
                       
@@ -562,6 +576,13 @@ const TournamentScores = () => {
                           InputProps={{
                             inputProps: { min: 1, style: { textAlign: 'center' } },
                             startAdornment: <InputAdornment position="start">Net:</InputAdornment>,
+                          }}
+                          sx={{
+                            '& input[type=number]': { MozAppearance: 'textfield' },
+                            '& input[type=number]::-webkit-outer-spin-button, & input[type=number]::-webkit-inner-spin-button': {
+                              WebkitAppearance: 'none',
+                              margin: 0,
+                            },
                           }}
                         />
                       </TableCell>

@@ -112,6 +112,7 @@ const MATCH_FORMAT_OPTIONS = [
   { value: 'singles', label: 'Singles' },
   { value: 'scramble', label: 'Scramble' },
   { value: 'best_ball', label: 'Best Ball' },
+  { value: 'shamble', label: 'Shamble (2-Man Net Best Ball)' },
 ];
 
 const ROSTER_TYPES = [
