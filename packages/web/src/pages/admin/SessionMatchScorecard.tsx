@@ -1,0 +1,1118 @@
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import {
+  Typography,
+  Box,
+  Paper,
+  Grid,
+  Button,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Snackbar,
+  Alert,
+  CircularProgress,
+  Chip,
+} from '@mui/material';
+import {
+  ArrowBack as ArrowBackIcon,
+  Save as SaveIcon,
+  SportsGolf as GolfIcon,
+} from '@mui/icons-material';
+import { useSupabase } from '../../contexts/SupabaseContext';
+import {
+  Tournament,
+  TournamentSessionMatch,
+  TournamentSessionMatchMetadata,
+  TournamentSessionMatchPlayerMetadata,
+  TournamentDaySchedule,
+  ServiceFactory,
+  CourseHole,
+  getHandicapFormatFromMatchFormat,
+} from '@saps-golf/shared';
+
+interface PlayerHoleScores {
+  [holeNumber: number]: number | null;
+}
+
+interface MatchPlayerScore {
+  tournamentPlayerId: string;
+  playerId: string;
+  playerName: string;
+  teamSide: 'home' | 'away';
+  handicap: number | null;
+  adjustedHandicap: number | null;
+  teeId: string | null;
+  teeName: string | null;
+  holeScores: PlayerHoleScores;
+  grossTotal: number | null;
+  netTotal: number | null;
+}
+
+interface TeeHoleData {
+  hole_number: number;
+  par: number;
+  yardage: number;
+  stroke_index: number;
+}
+
+interface TeeInfo {
+  id: string;
+  name: string;
+  holes: TeeHoleData[];
+  totalYardage: number;
+}
+
+const SessionMatchScorecard: React.FC = () => {
+  const { tournamentId, sessionMatchId } = useParams<{
+    tournamentId: string;
+    sessionMatchId: string;
+  }>();
+  const navigate = useNavigate();
+  const supabase = useSupabase();
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [tournament, setTournament] = useState<Tournament | null>(null);
+  const [sessionMatch, setSessionMatch] = useState<TournamentSessionMatch | null>(null);
+  const [daySchedule, setDaySchedule] = useState<TournamentDaySchedule | null>(null);
+  const [courseHoles, setCourseHoles] = useState<CourseHole[]>([]);
+  const [teeData, setTeeData] = useState<Record<string, TeeInfo>>({});
+  const [playerScores, setPlayerScores] = useState<MatchPlayerScore[]>([]);
+  const [snackbar, setSnackbar] = useState<{
+    open: boolean;
+    message: string;
+    severity: 'success' | 'error' | 'info';
+  }>({ open: false, message: '', severity: 'info' });
+
+  const serviceFactory = useMemo(() => ServiceFactory.create(supabase), [supabase]);
+
+  // Load tournament and session match data
+  useEffect(() => {
+    const fetchData = async () => {
+      if (!tournamentId || !sessionMatchId) return;
+
+      setLoading(true);
+      try {
+        // Fetch tournament
+        const { data: tournamentData, error: tournamentError } = await supabase
+          .from('tournaments')
+          .select('*')
+          .eq('id', tournamentId)
+          .single();
+        if (tournamentError || !tournamentData) throw new Error('Tournament not found');
+        setTournament(tournamentData as Tournament);
+
+        // Fetch session match
+        const { data: matchData, error: matchError } = await supabase
+          .from('tournament_session_matches')
+          .select('*')
+          .eq('id', sessionMatchId)
+          .single();
+
+        if (matchError || !matchData) throw new Error('Session match not found');
+        setSessionMatch(matchData as TournamentSessionMatch);
+
+        // Fetch day schedule for context
+        const { data: dayData } = await supabase
+          .from('tournament_days')
+          .select('*, sessions:tournament_sessions(*)')
+          .eq('id', matchData.tournament_day_id)
+          .single();
+
+        if (dayData) {
+          setDaySchedule(dayData as TournamentDaySchedule);
+        }
+
+        // Fetch course holes if course_id exists
+        // We need unique holes (one per hole number) for the header row
+        const courseId = matchData.course_id || dayData?.course_id;
+        if (courseId) {
+          const { data: holesData } = await supabase
+            .from('course_data')
+            .select('*')
+            .eq('course_id', courseId)
+            .order('hole_number');
+          if (holesData) {
+            // Deduplicate by hole_number (take first occurrence which has par info)
+            const uniqueHoles: CourseHole[] = [];
+            const seenHoles = new Set<number>();
+            for (const hole of holesData as CourseHole[]) {
+              if (!seenHoles.has(hole.hole_number)) {
+                seenHoles.add(hole.hole_number);
+                uniqueHoles.push(hole);
+              }
+            }
+            setCourseHoles(uniqueHoles);
+          }
+        }
+
+        // Initialize player scores from metadata
+        const metadata = (matchData.metadata || {}) as TournamentSessionMatchMetadata;
+        const homePlayers: TournamentSessionMatchPlayerMetadata[] = metadata.home_players || [];
+        const awayPlayers: TournamentSessionMatchPlayerMetadata[] = metadata.away_players || [];
+
+        // Load existing hole scores from database
+        // Note: Using 'as any' because new tables aren't in generated types yet
+        const { data: existingHoleScores } = await (supabase as any)
+          .from('tournament_hole_scores')
+          .select('*')
+          .eq('session_match_id', sessionMatchId);
+
+        // Load existing player match scores
+        const { data: existingPlayerScores } = await (supabase as any)
+          .from('tournament_player_match_scores')
+          .select('*')
+          .eq('session_match_id', sessionMatchId);
+
+        // Build a map of existing scores by player_id
+        const holeScoresByPlayer: Record<string, PlayerHoleScores> = {};
+        const playerTotalsByPlayer: Record<string, { gross: number | null; net: number | null }> = {};
+
+        interface HoleScoreRow {
+          player_id: string;
+          hole_number: number;
+          gross_score: number | null;
+        }
+        interface PlayerScoreRow {
+          player_id: string;
+          gross_total: number | null;
+          net_total: number | null;
+        }
+
+        if (existingHoleScores) {
+          for (const hs of existingHoleScores as HoleScoreRow[]) {
+            if (!holeScoresByPlayer[hs.player_id]) {
+              holeScoresByPlayer[hs.player_id] = {};
+            }
+            holeScoresByPlayer[hs.player_id][hs.hole_number] = hs.gross_score;
+          }
+        }
+
+        if (existingPlayerScores) {
+          for (const ps of existingPlayerScores as PlayerScoreRow[]) {
+            playerTotalsByPlayer[ps.player_id] = {
+              gross: ps.gross_total,
+              net: ps.net_total,
+            };
+          }
+        }
+
+        // Collect unique tee IDs and names from all players
+        const allPlayers = [...homePlayers, ...awayPlayers];
+        const uniqueTeeIds = [...new Set(allPlayers.map(p => p.tee_id).filter(Boolean))] as string[];
+        
+        // Build a map of tee names from player metadata as fallback
+        const teeNamesFromMetadata: Record<string, string> = {};
+        for (const p of allPlayers) {
+          if (p.tee_id && p.tee_name) {
+            teeNamesFromMetadata[p.tee_id] = p.tee_name;
+          }
+        }
+
+        // Fetch tee-specific hole data for each tee
+        const teeDataMap: Record<string, TeeInfo> = {};
+        if (uniqueTeeIds.length > 0 && courseId) {
+          // Fetch hole data filtered by course AND tee
+          const { data: teeHolesData } = await supabase
+            .from('course_data')
+            .select('*')
+            .eq('course_id', courseId)
+            .in('tee_id', uniqueTeeIds)
+            .order('hole_number');
+
+          // Also fetch tee names from tees table
+          const { data: teesData } = await supabase
+            .from('tees')
+            .select('id, name')
+            .in('id', uniqueTeeIds);
+
+          const teeNames: Record<string, string> = {};
+          if (teesData) {
+            for (const tee of teesData) {
+              teeNames[tee.id] = tee.name;
+            }
+          }
+
+          if (teeHolesData && teeHolesData.length > 0) {
+            for (const hole of teeHolesData as any[]) {
+              const teeId = hole.tee_id;
+              if (!teeId) continue;
+              
+              if (!teeDataMap[teeId]) {
+                teeDataMap[teeId] = {
+                  id: teeId,
+                  name: teeNames[teeId] || teeNamesFromMetadata[teeId] || 'Unknown Tee',
+                  holes: [],
+                  totalYardage: 0,
+                };
+              }
+              teeDataMap[teeId].holes.push({
+                hole_number: hole.hole_number,
+                par: hole.par,
+                yardage: hole.yardage,
+                stroke_index: hole.stroke_index,
+              });
+              teeDataMap[teeId].totalYardage += hole.yardage || 0;
+            }
+          } else {
+            // Fallback: If no tee-specific data, create entries from metadata
+            for (const teeId of uniqueTeeIds) {
+              teeDataMap[teeId] = {
+                id: teeId,
+                name: teeNames[teeId] || teeNamesFromMetadata[teeId] || 'Unknown Tee',
+                holes: [],
+                totalYardage: 0,
+              };
+            }
+          }
+        }
+        setTeeData(teeDataMap);
+
+        const initialScores: MatchPlayerScore[] = [
+          ...homePlayers.map((p) => ({
+            tournamentPlayerId: p.tournament_player_id || '',
+            playerId: p.player_id || '',
+            playerName: p.name || 'Player',
+            teamSide: 'home' as const,
+            handicap: p.index ?? null,
+            adjustedHandicap: p.adjusted_index ?? null,
+            teeId: p.tee_id || null,
+            teeName: p.tee_name || null,
+            holeScores: holeScoresByPlayer[p.player_id || ''] || {},
+            grossTotal: playerTotalsByPlayer[p.player_id || '']?.gross ?? null,
+            netTotal: playerTotalsByPlayer[p.player_id || '']?.net ?? null,
+          })),
+          ...awayPlayers.map((p) => ({
+            tournamentPlayerId: p.tournament_player_id || '',
+            playerId: p.player_id || '',
+            playerName: p.name || 'Player',
+            teamSide: 'away' as const,
+            handicap: p.index ?? null,
+            adjustedHandicap: p.adjusted_index ?? null,
+            teeId: p.tee_id || null,
+            teeName: p.tee_name || null,
+            holeScores: holeScoresByPlayer[p.player_id || ''] || {},
+            grossTotal: playerTotalsByPlayer[p.player_id || '']?.gross ?? null,
+            netTotal: playerTotalsByPlayer[p.player_id || '']?.net ?? null,
+          })),
+        ];
+
+        setPlayerScores(initialScores);
+      } catch (error) {
+        console.error('Error fetching session match data:', error);
+        showSnackbar('Error loading session match data', 'error');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+  }, [tournamentId, sessionMatchId, supabase, serviceFactory]);
+
+  const showSnackbar = (message: string, severity: 'success' | 'error' | 'info') => {
+    setSnackbar({ open: true, message, severity });
+  };
+
+  const closeSnackbar = () => {
+    setSnackbar((prev) => ({ ...prev, open: false }));
+  };
+
+  const updateHoleScore = useCallback(
+    (tournamentPlayerId: string, holeNumber: number, value: string | null) => {
+      setPlayerScores((prev) =>
+        prev.map((ps) => {
+          if (ps.tournamentPlayerId !== tournamentPlayerId) return ps;
+
+          const scoreValue = value === null || value === '' ? null : parseInt(value, 10);
+          const updatedHoleScores = {
+            ...ps.holeScores,
+            [holeNumber]: isNaN(scoreValue as number) ? null : scoreValue,
+          };
+
+          // Calculate gross total
+          const grossTotal = Object.values(updatedHoleScores).reduce<number | null>(
+            (sum, score) => (score !== null ? (sum ?? 0) + score : sum),
+            null
+          );
+
+          // Calculate net total (gross - adjusted handicap)
+          const netTotal =
+            grossTotal !== null && ps.adjustedHandicap !== null
+              ? grossTotal - ps.adjustedHandicap
+              : grossTotal;
+
+          return {
+            ...ps,
+            holeScores: updatedHoleScores,
+            grossTotal,
+            netTotal,
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const handleSaveScores = async () => {
+    if (!sessionMatchId || !tournamentId || !sessionMatch) return;
+
+    setSaving(true);
+    try {
+      const metadata = (sessionMatch.metadata || {}) as TournamentSessionMatchMetadata;
+
+      // Save each player's scores
+      for (const player of playerScores) {
+        if (!player.playerId) continue;
+
+        // Upsert player match score summary
+        // Note: Using 'as any' because new tables aren't in generated types yet
+        const { error: playerError } = await (supabase as any)
+          .from('tournament_player_match_scores')
+          .upsert(
+            {
+              session_match_id: sessionMatchId,
+              tournament_id: tournamentId,
+              player_id: player.playerId,
+              tournament_player_id: player.tournamentPlayerId || null,
+              team_side: player.teamSide,
+              handicap_index: player.handicap,
+              adjusted_handicap: player.adjustedHandicap,
+              gross_total: player.grossTotal,
+              net_total: player.netTotal,
+            },
+            { onConflict: 'session_match_id,player_id' }
+          );
+
+        if (playerError) {
+          console.error('Error saving player score:', playerError);
+          throw playerError;
+        }
+
+        // Upsert hole-by-hole scores
+        for (const [holeNum, score] of Object.entries(player.holeScores)) {
+          if (score === null) continue;
+
+          const { error: holeError } = await (supabase as any)
+            .from('tournament_hole_scores')
+            .upsert(
+              {
+                tournament_id: tournamentId,
+                session_match_id: sessionMatchId,
+                player_id: player.playerId,
+                tournament_player_id: player.tournamentPlayerId || null,
+                team_side: player.teamSide,
+                hole_number: parseInt(holeNum, 10),
+                gross_score: score,
+                is_team_score: false,
+              },
+              { onConflict: 'session_match_id,player_id,hole_number,is_team_score' }
+            );
+
+          if (holeError) {
+            console.error('Error saving hole score:', holeError);
+            throw holeError;
+          }
+        }
+      }
+
+      // Calculate team totals and save match result
+      const homePlayers = playerScores.filter((p) => p.teamSide === 'home');
+      const awayPlayers = playerScores.filter((p) => p.teamSide === 'away');
+
+      const homeGross = homePlayers.reduce((sum, p) => sum + (p.grossTotal ?? 0), 0);
+      const homeNet = homePlayers.reduce((sum, p) => sum + (p.netTotal ?? 0), 0);
+      const awayGross = awayPlayers.reduce((sum, p) => sum + (p.grossTotal ?? 0), 0);
+      const awayNet = awayPlayers.reduce((sum, p) => sum + (p.netTotal ?? 0), 0);
+
+      // Determine winner (lower net wins)
+      let winningTeamId: string | null = null;
+      let homePoints = 0;
+      let awayPoints = 0;
+      const pointsAvailable = sessionMatch.points_per_match || 1;
+
+      if (homeNet < awayNet) {
+        winningTeamId = sessionMatch.home_team_id;
+        homePoints = pointsAvailable;
+      } else if (awayNet < homeNet) {
+        winningTeamId = sessionMatch.away_team_id;
+        awayPoints = pointsAvailable;
+      } else {
+        // Tie - split points
+        homePoints = pointsAvailable / 2;
+        awayPoints = pointsAvailable / 2;
+      }
+
+      // Upsert match result
+      const { error: resultError } = await (supabase as any)
+        .from('tournament_match_results')
+        .upsert(
+          {
+            session_match_id: sessionMatchId,
+            tournament_id: tournamentId,
+            match_format: sessionMatch.match_format,
+            handicap_format: getHandicapFormatFromMatchFormat(sessionMatch.match_format),
+            home_team_id: sessionMatch.home_team_id,
+            home_team_gross: homeGross || null,
+            home_team_net: homeNet || null,
+            home_team_handicap: metadata.scoring?.home_team_handicap ?? null,
+            away_team_id: sessionMatch.away_team_id,
+            away_team_gross: awayGross || null,
+            away_team_net: awayNet || null,
+            away_team_handicap: metadata.scoring?.away_team_handicap ?? null,
+            winning_team_id: winningTeamId,
+            home_team_points: homePoints,
+            away_team_points: awayPoints,
+            points_available: pointsAvailable,
+            status: 'completed',
+            completed_at: new Date().toISOString(),
+          },
+          { onConflict: 'session_match_id' }
+        );
+
+      if (resultError) {
+        console.error('Error saving match result:', resultError);
+        throw resultError;
+      }
+
+      showSnackbar('Scores saved successfully', 'success');
+    } catch (error) {
+      console.error('Error saving scores:', error);
+      showSnackbar('Error saving scores', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const getCoursePar = (): number => {
+    if (!courseHoles.length) return 0;
+    return courseHoles.reduce((sum, hole) => sum + hole.par, 0);
+  };
+
+  const handicapFormat = useMemo(() => {
+    if (!sessionMatch?.match_format) return 'individual';
+    return getHandicapFormatFromMatchFormat(sessionMatch.match_format);
+  }, [sessionMatch?.match_format]);
+
+  const metadata = useMemo(() => {
+    return (sessionMatch?.metadata || {}) as TournamentSessionMatchMetadata;
+  }, [sessionMatch?.metadata]);
+
+  const homeTeamHandicap = metadata.scoring?.home_team_handicap;
+  const awayTeamHandicap = metadata.scoring?.away_team_handicap;
+
+  const homePlayers = playerScores.filter((p) => p.teamSide === 'home');
+  const awayPlayers = playerScores.filter((p) => p.teamSide === 'away');
+
+  // Get unique tees being used in this match
+  const uniqueTees = useMemo(() => {
+    const teeIds = [...new Set(playerScores.map(p => p.teeId).filter(Boolean))] as string[];
+    return teeIds.map(id => teeData[id]).filter(Boolean);
+  }, [playerScores, teeData]);
+
+  if (loading) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '80vh' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (!tournament || !sessionMatch) {
+    return (
+      <Box sx={{ p: 3, textAlign: 'center' }}>
+        <Typography variant="h6" color="error">
+          Session match not found
+        </Typography>
+        <Button
+          component={Link}
+          to={tournamentId ? `/admin/tournaments/${tournamentId}/rounds` : '/admin/tournaments'}
+          sx={{ mt: 2 }}
+        >
+          Back
+        </Button>
+      </Box>
+    );
+  }
+
+  return (
+    <Box sx={{ p: 3 }}>
+      {/* Header */}
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <Button
+            startIcon={<ArrowBackIcon />}
+            onClick={() => navigate(-1)}
+          >
+            Back
+          </Button>
+          <Typography variant="h5">
+            <GolfIcon sx={{ mr: 1, verticalAlign: 'middle' }} />
+            Session Match Scorecard
+          </Typography>
+        </Box>
+        <Button
+          variant="contained"
+          color="primary"
+          startIcon={<SaveIcon />}
+          onClick={handleSaveScores}
+          disabled={saving}
+        >
+          {saving ? 'Saving...' : 'Save Scores'}
+        </Button>
+      </Box>
+
+      {/* Match Info */}
+      <Paper elevation={2} sx={{ p: 3, mb: 3 }}>
+        <Grid container spacing={2}>
+          <Grid item xs={12} md={3}>
+            <Typography variant="subtitle2" color="text.secondary">
+              Tournament
+            </Typography>
+            <Typography variant="body1">{tournament.name}</Typography>
+          </Grid>
+          <Grid item xs={12} md={3}>
+            <Typography variant="subtitle2" color="text.secondary">
+              Format
+            </Typography>
+            <Chip
+              label={sessionMatch.match_format}
+              size="small"
+              color="primary"
+              variant="outlined"
+            />
+            <Typography variant="caption" display="block" color="text.secondary">
+              Handicap: {handicapFormat}
+            </Typography>
+          </Grid>
+          <Grid item xs={12} md={3}>
+            <Typography variant="subtitle2" color="text.secondary">
+              Course
+            </Typography>
+            <Typography variant="body1">
+              {(daySchedule as any)?.course?.name || 'N/A'}
+              {courseHoles.length > 0 && ` (Par ${getCoursePar()})`}
+            </Typography>
+          </Grid>
+          <Grid item xs={12} md={3}>
+            <Typography variant="subtitle2" color="text.secondary">
+              Day / Session
+            </Typography>
+            <Typography variant="body1">
+              {(daySchedule as any)?.day_name || 'Day'} - Match #{sessionMatch.sequence_number}
+            </Typography>
+          </Grid>
+        </Grid>
+
+        {/* Team Handicaps for Scramble */}
+        {handicapFormat === 'scramble' && (
+          <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+            <Grid container spacing={2}>
+              <Grid item xs={6}>
+                <Typography variant="subtitle2" color="text.secondary">
+                  Home Team Handicap
+                </Typography>
+                <Typography variant="h6" color="primary">
+                  {homeTeamHandicap ?? '—'}
+                </Typography>
+              </Grid>
+              <Grid item xs={6}>
+                <Typography variant="subtitle2" color="text.secondary">
+                  Away Team Handicap
+                </Typography>
+                <Typography variant="h6" color="secondary">
+                  {awayTeamHandicap ?? '—'}
+                </Typography>
+              </Grid>
+            </Grid>
+          </Box>
+        )}
+      </Paper>
+
+      {/* Unified Scorecard for Scramble */}
+      {handicapFormat === 'scramble' ? (
+        <Paper elevation={1} sx={{ mb: 2, overflow: 'auto' }}>
+          <TableContainer>
+            <Table size="small" sx={{ '& td, & th': { py: 0.25, px: 0.5 } }}>
+              <TableHead>
+                <TableRow sx={{ bgcolor: 'grey.200' }}>
+                  <TableCell sx={{ minWidth: 120, fontWeight: 'bold', fontSize: '0.75rem' }}>Hole</TableCell>
+                  {courseHoles.map((hole) => (
+                    <TableCell key={hole.hole_number} align="center" sx={{ minWidth: 32, fontWeight: 'bold', fontSize: '0.75rem' }}>
+                      {hole.hole_number}
+                    </TableCell>
+                  ))}
+                  <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem' }}>Tot</TableCell>
+                  <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem' }}>Net</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {/* Par row */}
+                <TableRow>
+                  <TableCell sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>Par</TableCell>
+                  {courseHoles.map((hole) => (
+                    <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.7rem' }}>
+                      {hole.par}
+                    </TableCell>
+                  ))}
+                  <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>{getCoursePar()}</TableCell>
+                  <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
+                </TableRow>
+                {/* Yardage row */}
+                {uniqueTees.slice(0, 1).map((tee) => (
+                  <TableRow key={`${tee.id}-yds`}>
+                    <TableCell sx={{ fontSize: '0.7rem', color: 'primary.main' }}>{tee.name}</TableCell>
+                    {courseHoles.map((hole) => {
+                      const teeHole = tee.holes.find(h => h.hole_number === hole.hole_number);
+                      return (
+                        <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
+                          {teeHole?.yardage ?? '—'}
+                        </TableCell>
+                      );
+                    })}
+                    <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>{tee.totalYardage}</TableCell>
+                    <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
+                  </TableRow>
+                ))}
+                {/* Stroke Index row */}
+                {uniqueTees.slice(0, 1).map((tee) => (
+                  <TableRow key={`${tee.id}-si`} sx={{ bgcolor: 'grey.50' }}>
+                    <TableCell sx={{ fontSize: '0.7rem', color: 'text.secondary' }}>SI</TableCell>
+                    {courseHoles.map((hole) => {
+                      const teeHole = tee.holes.find(h => h.hole_number === hole.hole_number);
+                      return (
+                        <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
+                          {teeHole?.stroke_index ?? '—'}
+                        </TableCell>
+                      );
+                    })}
+                    <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
+                    <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
+                  </TableRow>
+                ))}
+
+                {/* Home Team - 2 rows for players, 1 score row */}
+                <TableRow sx={{ bgcolor: 'primary.light' }}>
+                  <TableCell 
+                    rowSpan={2} 
+                    sx={{ 
+                      fontSize: '0.75rem', 
+                      fontWeight: 'bold',
+                      bgcolor: 'primary.main',
+                      color: 'primary.contrastText',
+                      verticalAlign: 'top',
+                      pt: 1
+                    }}
+                  >
+                    <Box>
+                      {metadata.home_team_name || 'Home'}
+                      <Typography variant="caption" display="block" sx={{ opacity: 0.9, fontWeight: 'normal' }}>
+                        HCP: {homeTeamHandicap ?? '—'}
+                      </Typography>
+                    </Box>
+                  </TableCell>
+                  {courseHoles.map((hole) => (
+                    <TableCell 
+                      key={hole.hole_number} 
+                      rowSpan={2} 
+                      align="center" 
+                      sx={{ p: 0.25, verticalAlign: 'middle', bgcolor: 'white' }}
+                    >
+                      <TextField
+                        variant="outlined"
+                        type="number"
+                        size="small"
+                        value={homePlayers[0]?.holeScores[hole.hole_number] ?? ''}
+                        onChange={(e) =>
+                          updateHoleScore(
+                            homePlayers[0]?.tournamentPlayerId,
+                            hole.hole_number,
+                            e.target.value || null
+                          )
+                        }
+                        inputProps={{
+                          min: 1,
+                          max: 15,
+                          style: { textAlign: 'center', width: '28px', fontSize: '0.85rem', padding: '4px' },
+                        }}
+                        sx={{
+                          '& .MuiOutlinedInput-root': { 
+                            bgcolor: 'white',
+                            '& fieldset': { borderColor: 'grey.400' },
+                          },
+                          '& .MuiOutlinedInput-input': { p: '4px' },
+                          width: '36px',
+                        }}
+                      />
+                    </TableCell>
+                  ))}
+                  <TableCell rowSpan={2} align="center" sx={{ fontSize: '0.85rem', fontWeight: 'bold', verticalAlign: 'middle', bgcolor: 'white' }}>
+                    {homePlayers[0]?.grossTotal ?? '—'}
+                  </TableCell>
+                  <TableCell rowSpan={2} align="center" sx={{ fontSize: '0.85rem', fontWeight: 'bold', color: 'primary.main', verticalAlign: 'middle', bgcolor: 'white' }}>
+                    {homePlayers[0]?.grossTotal && homeTeamHandicap 
+                      ? homePlayers[0].grossTotal - homeTeamHandicap 
+                      : '—'}
+                  </TableCell>
+                </TableRow>
+                <TableRow sx={{ bgcolor: 'primary.light' }}>
+                  {/* Player names shown in first cell via rowSpan, scores via rowSpan */}
+                </TableRow>
+                {/* Player names sub-row */}
+                <TableRow sx={{ bgcolor: 'rgba(25, 118, 210, 0.08)' }}>
+                  <TableCell colSpan={courseHoles.length + 3} sx={{ fontSize: '0.7rem', color: 'text.secondary', py: 0.5 }}>
+                    {homePlayers.map(p => p.playerName).join(' & ')}
+                  </TableCell>
+                </TableRow>
+
+                {/* Away Team - 2 rows for players, 1 score row */}
+                <TableRow sx={{ bgcolor: 'secondary.light' }}>
+                  <TableCell 
+                    rowSpan={2} 
+                    sx={{ 
+                      fontSize: '0.75rem', 
+                      fontWeight: 'bold',
+                      bgcolor: 'secondary.main',
+                      color: 'secondary.contrastText',
+                      verticalAlign: 'top',
+                      pt: 1
+                    }}
+                  >
+                    <Box>
+                      {metadata.away_team_name || 'Away'}
+                      <Typography variant="caption" display="block" sx={{ opacity: 0.9, fontWeight: 'normal' }}>
+                        HCP: {awayTeamHandicap ?? '—'}
+                      </Typography>
+                    </Box>
+                  </TableCell>
+                  {courseHoles.map((hole) => (
+                    <TableCell 
+                      key={hole.hole_number} 
+                      rowSpan={2} 
+                      align="center" 
+                      sx={{ p: 0.25, verticalAlign: 'middle', bgcolor: 'white' }}
+                    >
+                      <TextField
+                        variant="outlined"
+                        type="number"
+                        size="small"
+                        value={awayPlayers[0]?.holeScores[hole.hole_number] ?? ''}
+                        onChange={(e) =>
+                          updateHoleScore(
+                            awayPlayers[0]?.tournamentPlayerId,
+                            hole.hole_number,
+                            e.target.value || null
+                          )
+                        }
+                        inputProps={{
+                          min: 1,
+                          max: 15,
+                          style: { textAlign: 'center', width: '28px', fontSize: '0.85rem', padding: '4px' },
+                        }}
+                        sx={{
+                          '& .MuiOutlinedInput-root': { 
+                            bgcolor: 'white',
+                            '& fieldset': { borderColor: 'grey.400' },
+                          },
+                          '& .MuiOutlinedInput-input': { p: '4px' },
+                          width: '36px',
+                        }}
+                      />
+                    </TableCell>
+                  ))}
+                  <TableCell rowSpan={2} align="center" sx={{ fontSize: '0.85rem', fontWeight: 'bold', verticalAlign: 'middle', bgcolor: 'white' }}>
+                    {awayPlayers[0]?.grossTotal ?? '—'}
+                  </TableCell>
+                  <TableCell rowSpan={2} align="center" sx={{ fontSize: '0.85rem', fontWeight: 'bold', color: 'secondary.main', verticalAlign: 'middle', bgcolor: 'white' }}>
+                    {awayPlayers[0]?.grossTotal && awayTeamHandicap 
+                      ? awayPlayers[0].grossTotal - awayTeamHandicap 
+                      : '—'}
+                  </TableCell>
+                </TableRow>
+                <TableRow sx={{ bgcolor: 'secondary.light' }}>
+                  {/* Player names shown in first cell via rowSpan, scores via rowSpan */}
+                </TableRow>
+                {/* Player names sub-row */}
+                <TableRow sx={{ bgcolor: 'rgba(156, 39, 176, 0.08)' }}>
+                  <TableCell colSpan={courseHoles.length + 3} sx={{ fontSize: '0.7rem', color: 'text.secondary', py: 0.5 }}>
+                    {awayPlayers.map(p => p.playerName).join(' & ')}
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Paper>
+      ) : (
+        /* Non-Scramble: Unified table with hole info + player scores */
+        <Paper elevation={1} sx={{ mb: 2, overflow: 'auto' }}>
+          <TableContainer>
+            <Table size="small" sx={{ '& td, & th': { py: 0.25, px: 0.5 } }}>
+              <TableHead>
+                <TableRow sx={{ bgcolor: 'grey.200' }}>
+                  <TableCell sx={{ minWidth: 120, fontWeight: 'bold', fontSize: '0.75rem' }}>Hole</TableCell>
+                  <TableCell align="center" sx={{ minWidth: 30, fontWeight: 'bold', fontSize: '0.7rem' }}>Idx</TableCell>
+                  <TableCell align="center" sx={{ minWidth: 30, fontWeight: 'bold', fontSize: '0.7rem' }}>Adj</TableCell>
+                  {courseHoles.map((hole) => (
+                    <TableCell key={hole.hole_number} align="center" sx={{ minWidth: 32, fontWeight: 'bold', fontSize: '0.75rem' }}>
+                      {hole.hole_number}
+                    </TableCell>
+                  ))}
+                  <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem' }}>Tot</TableCell>
+                  <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem' }}>Net</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {/* Par row */}
+                <TableRow>
+                  <TableCell sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>Par</TableCell>
+                  <TableCell />
+                  <TableCell />
+                  {courseHoles.map((hole) => (
+                    <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.7rem' }}>
+                      {hole.par}
+                    </TableCell>
+                  ))}
+                  <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>{getCoursePar()}</TableCell>
+                  <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
+                </TableRow>
+                {/* Yardage row */}
+                {uniqueTees.slice(0, 1).map((tee) => (
+                  <TableRow key={`${tee.id}-yds`}>
+                    <TableCell sx={{ fontSize: '0.7rem', color: 'text.secondary' }}>{tee.name}</TableCell>
+                    <TableCell />
+                    <TableCell />
+                    {courseHoles.map((hole) => {
+                      const teeHole = tee.holes.find(h => h.hole_number === hole.hole_number);
+                      return (
+                        <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
+                          {teeHole?.yardage ?? '—'}
+                        </TableCell>
+                      );
+                    })}
+                    <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>{tee.totalYardage}</TableCell>
+                    <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
+                  </TableRow>
+                ))}
+                {/* Stroke Index row */}
+                {uniqueTees.slice(0, 1).map((tee) => (
+                  <TableRow key={`${tee.id}-si`} sx={{ bgcolor: 'grey.50' }}>
+                    <TableCell sx={{ fontSize: '0.7rem', color: 'text.secondary' }}>SI</TableCell>
+                    <TableCell />
+                    <TableCell />
+                    {courseHoles.map((hole) => {
+                      const teeHole = tee.holes.find(h => h.hole_number === hole.hole_number);
+                      return (
+                        <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
+                          {teeHole?.stroke_index ?? '—'}
+                        </TableCell>
+                      );
+                    })}
+                    <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
+                    <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
+                  </TableRow>
+                ))}
+
+                {/* Home Team Header */}
+                <TableRow sx={{ bgcolor: 'primary.main' }}>
+                  <TableCell 
+                    colSpan={courseHoles.length + 5} 
+                    sx={{ 
+                      color: 'primary.contrastText', 
+                      fontWeight: 'bold', 
+                      fontSize: '0.8rem',
+                      py: 0.75
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>{metadata.home_team_name || 'Home Team'}</span>
+                      {handicapFormat === 'best_ball' && homeTeamHandicap !== null && homeTeamHandicap !== undefined && (
+                        <Chip 
+                          label={`Team HCP: ${homeTeamHandicap}`} 
+                          size="small"
+                          sx={{ bgcolor: 'primary.light', color: 'primary.contrastText', fontWeight: 'bold', height: 20, fontSize: '0.7rem' }}
+                        />
+                      )}
+                    </Box>
+                  </TableCell>
+                </TableRow>
+                {/* Home Team Players */}
+                {homePlayers.map((player) => (
+                  <TableRow key={player.tournamentPlayerId} hover sx={{ bgcolor: 'rgba(25, 118, 210, 0.04)' }}>
+                    <TableCell sx={{ fontSize: '0.8rem' }}>
+                      {player.playerName}
+                      <Typography variant="caption" display="block" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+                        {player.teeName || '—'}
+                      </Typography>
+                    </TableCell>
+                    <TableCell align="center" sx={{ fontSize: '0.7rem' }}>
+                      {player.handicap ?? '—'}
+                    </TableCell>
+                    <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>
+                      {player.adjustedHandicap ?? '—'}
+                    </TableCell>
+                    {courseHoles.map((hole) => (
+                      <TableCell key={hole.hole_number} align="center" sx={{ p: 0.25, bgcolor: 'white' }}>
+                        <TextField
+                          variant="outlined"
+                          type="number"
+                          size="small"
+                          value={player.holeScores[hole.hole_number] ?? ''}
+                          onChange={(e) =>
+                            updateHoleScore(
+                              player.tournamentPlayerId,
+                              hole.hole_number,
+                              e.target.value || null
+                            )
+                          }
+                          inputProps={{
+                            min: 1,
+                            max: 15,
+                            style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px' },
+                          }}
+                          sx={{
+                            '& .MuiOutlinedInput-root': { 
+                              bgcolor: 'white',
+                              '& fieldset': { borderColor: 'grey.400' },
+                            },
+                            '& .MuiOutlinedInput-input': { p: '4px' },
+                            width: '36px',
+                          }}
+                        />
+                      </TableCell>
+                    ))}
+                    <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
+                      {player.grossTotal ?? '—'}
+                    </TableCell>
+                    <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'primary.main' }}>
+                      {player.netTotal ?? '—'}
+                    </TableCell>
+                  </TableRow>
+                ))}
+
+                {/* Away Team Header */}
+                <TableRow sx={{ bgcolor: 'secondary.main' }}>
+                  <TableCell 
+                    colSpan={courseHoles.length + 5} 
+                    sx={{ 
+                      color: 'secondary.contrastText', 
+                      fontWeight: 'bold', 
+                      fontSize: '0.8rem',
+                      py: 0.75
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>{metadata.away_team_name || 'Away Team'}</span>
+                      {handicapFormat === 'best_ball' && awayTeamHandicap !== null && awayTeamHandicap !== undefined && (
+                        <Chip 
+                          label={`Team HCP: ${awayTeamHandicap}`} 
+                          size="small"
+                          sx={{ bgcolor: 'secondary.light', color: 'secondary.contrastText', fontWeight: 'bold', height: 20, fontSize: '0.7rem' }}
+                        />
+                      )}
+                    </Box>
+                  </TableCell>
+                </TableRow>
+                {/* Away Team Players */}
+                {awayPlayers.map((player) => (
+                  <TableRow key={player.tournamentPlayerId} hover sx={{ bgcolor: 'rgba(156, 39, 176, 0.04)' }}>
+                    <TableCell sx={{ fontSize: '0.8rem' }}>
+                      {player.playerName}
+                      <Typography variant="caption" display="block" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+                        {player.teeName || '—'}
+                      </Typography>
+                    </TableCell>
+                    <TableCell align="center" sx={{ fontSize: '0.7rem' }}>
+                      {player.handicap ?? '—'}
+                    </TableCell>
+                    <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>
+                      {player.adjustedHandicap ?? '—'}
+                    </TableCell>
+                    {courseHoles.map((hole) => (
+                      <TableCell key={hole.hole_number} align="center" sx={{ p: 0.25, bgcolor: 'white' }}>
+                        <TextField
+                          variant="outlined"
+                          type="number"
+                          size="small"
+                          value={player.holeScores[hole.hole_number] ?? ''}
+                          onChange={(e) =>
+                            updateHoleScore(
+                              player.tournamentPlayerId,
+                              hole.hole_number,
+                              e.target.value || null
+                            )
+                          }
+                          inputProps={{
+                            min: 1,
+                            max: 15,
+                            style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px' },
+                          }}
+                          sx={{
+                            '& .MuiOutlinedInput-root': { 
+                              bgcolor: 'white',
+                              '& fieldset': { borderColor: 'grey.400' },
+                            },
+                            '& .MuiOutlinedInput-input': { p: '4px' },
+                            width: '36px',
+                          }}
+                        />
+                      </TableCell>
+                    ))}
+                    <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
+                      {player.grossTotal ?? '—'}
+                    </TableCell>
+                    <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'secondary.main' }}>
+                      {player.netTotal ?? '—'}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Paper>
+      )}
+
+      {/* Match Result Summary - Compact */}
+      <Paper elevation={1} sx={{ p: 2, mt: 2 }}>
+        <Grid container spacing={1} alignItems="center">
+          <Grid item xs={5} textAlign="center">
+            <Typography variant="h5" color="primary.main" fontWeight="bold">
+              {homePlayers.reduce((sum, p) => sum + (p.netTotal ?? 0), 0) || '—'}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {metadata.home_team_name || 'Home'} (Net)
+            </Typography>
+          </Grid>
+          <Grid item xs={2} textAlign="center">
+            <Typography variant="body1" color="text.secondary">vs</Typography>
+          </Grid>
+          <Grid item xs={5} textAlign="center">
+            <Typography variant="h5" color="secondary.main" fontWeight="bold">
+              {awayPlayers.reduce((sum, p) => sum + (p.netTotal ?? 0), 0) || '—'}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {metadata.away_team_name || 'Away'} (Net)
+            </Typography>
+          </Grid>
+        </Grid>
+      </Paper>
+
+      {/* Snackbar */}
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={6000}
+        onClose={closeSnackbar}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert onClose={closeSnackbar} severity={snackbar.severity} sx={{ width: '100%' }}>
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
+    </Box>
+  );
+};
+
+export default SessionMatchScorecard;

@@ -532,3 +532,134 @@ export function calculateTournamentNetScore(
   return grossScore - courseHandicap;
 }
 
+// ==================== TOURNAMENT SESSION HANDICAP HELPERS ====================
+
+export type SessionHandicapFormat = 'individual' | 'best_ball' | 'scramble';
+
+export interface SessionHandicapConfig {
+  format: SessionHandicapFormat;
+  /** For best_ball: percentage applied to each player's index (default 0.85) */
+  bestBallPct?: number;
+  /** For scramble: percentage applied to low handicap player (default 0.35) */
+  scrambleLowPct?: number;
+  /** For scramble: percentage applied to high handicap player (default 0.15) */
+  scrambleHighPct?: number;
+}
+
+export interface PlayerIndexInput {
+  playerId: string;
+  name?: string;
+  /** Player's handicap index (from index_override or player.index) */
+  index: number;
+}
+
+export interface AdjustedPlayerHandicap {
+  playerId: string;
+  name?: string;
+  /** Original index before adjustment */
+  index: number;
+  /** Percentage multiplier applied (e.g., 0.85 for best ball) */
+  adjustmentPct: number;
+  /** Adjusted index after applying percentage */
+  adjustedIndex: number;
+  /** Final rounded course handicap (after tee/slope calculation if provided) */
+  courseHandicap?: number;
+}
+
+export interface TeamHandicapResult {
+  format: SessionHandicapFormat;
+  /** For scramble: combined team handicap; for best_ball/individual: null */
+  teamHandicap: number | null;
+  /** Per-player adjusted handicaps */
+  players: AdjustedPlayerHandicap[];
+}
+
+/**
+ * Calculate adjusted handicaps for a team based on the session format.
+ * - Individual: 100% of each player's index
+ * - Best Ball: 85% of each player's index (configurable)
+ * - Scramble: 35% of low index + 15% of high index (configurable)
+ *
+ * @param players Array of player index inputs (must have at least 1 player)
+ * @param config Session handicap configuration
+ * @returns TeamHandicapResult with adjusted values
+ */
+export function calculateSessionHandicaps(
+  players: PlayerIndexInput[],
+  config: SessionHandicapConfig
+): TeamHandicapResult {
+  const { format, bestBallPct = 0.85, scrambleLowPct = 0.35, scrambleHighPct = 0.15 } = config;
+
+  if (!players.length) {
+    return { format, teamHandicap: null, players: [] };
+  }
+
+  // Sort players by index (low to high)
+  const sorted = [...players].sort((a, b) => a.index - b.index);
+
+  switch (format) {
+    case 'individual': {
+      // 100% of each player's index
+      const adjusted: AdjustedPlayerHandicap[] = players.map((p) => ({
+        playerId: p.playerId,
+        name: p.name,
+        index: p.index,
+        adjustmentPct: 1,
+        adjustedIndex: Math.round(p.index),
+      }));
+      return { format, teamHandicap: null, players: adjusted };
+    }
+
+    case 'best_ball': {
+      // 85% (or configured %) of each player's index
+      const adjusted: AdjustedPlayerHandicap[] = players.map((p) => ({
+        playerId: p.playerId,
+        name: p.name,
+        index: p.index,
+        adjustmentPct: bestBallPct,
+        adjustedIndex: Math.round(p.index * bestBallPct),
+      }));
+      return { format, teamHandicap: null, players: adjusted };
+    }
+
+    case 'scramble': {
+      // Team handicap = 35% of low + 15% of high (for 2-man; extend if needed)
+      const lowPlayer = sorted[0];
+      const highPlayer = sorted.length > 1 ? sorted[sorted.length - 1] : lowPlayer;
+
+      const lowAdjusted = lowPlayer.index * scrambleLowPct;
+      const highAdjusted = highPlayer.index * scrambleHighPct;
+      const teamHandicap = Math.round(lowAdjusted + highAdjusted);
+
+      const adjusted: AdjustedPlayerHandicap[] = players.map((p) => {
+        const isLow = p.playerId === lowPlayer.playerId;
+        const pct = isLow ? scrambleLowPct : scrambleHighPct;
+        return {
+          playerId: p.playerId,
+          name: p.name,
+          index: p.index,
+          adjustmentPct: pct,
+          adjustedIndex: Math.round(p.index * pct),
+        };
+      });
+
+      return { format, teamHandicap, players: adjusted };
+    }
+
+    default:
+      return { format, teamHandicap: null, players: [] };
+  }
+}
+
+/**
+ * Derive the handicap format from a match_format string.
+ * Maps common session match formats to their handicap calculation style.
+ */
+export function getHandicapFormatFromMatchFormat(matchFormat: string): SessionHandicapFormat {
+  const lower = matchFormat.toLowerCase();
+  if (lower.includes('scramble')) return 'scramble';
+  if (lower.includes('best_ball') || lower.includes('fourball')) return 'best_ball';
+  // singles, foursomes, stroke_play, etc. default to individual
+  return 'individual';
+}
+

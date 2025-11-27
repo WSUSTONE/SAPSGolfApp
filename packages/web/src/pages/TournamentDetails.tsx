@@ -24,7 +24,8 @@ import {
   Groups as GroupsIcon,
   EmojiEvents as TrophyIcon,
   DateRange as DateIcon,
-  Place as PlaceIcon
+  Place as PlaceIcon,
+  SportsGolf as ScorecardIcon
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
@@ -35,6 +36,8 @@ import {
   TournamentPlayer as SharedTournamentPlayer, 
   TournamentTeam as SharedTournamentTeam, 
   TournamentRound as SharedTournamentRound,
+  TournamentDaySchedule,
+  TournamentSessionMatch,
   ScoringTypeLabels
 } from '@saps-golf/shared';
 
@@ -75,7 +78,12 @@ const TournamentDetails = () => {
   const [players, setPlayers] = useState<SharedTournamentPlayer[]>([]);
   const [teams, setTeams] = useState<SharedTournamentTeam[]>([]);
   const [rounds, setRounds] = useState<SharedTournamentRound[]>([]);
+  const [schedule, setSchedule] = useState<TournamentDaySchedule[]>([]);
+  const [sessionMatches, setSessionMatches] = useState<Record<string, TournamentSessionMatch[]>>({});
   const [tabValue, setTabValue] = useState(0);
+  
+  // Check if this is a Team Cup tournament (has sessions)
+  const isTeamCupTournament = tournament?.format_subtype === 'team_cup_play';
   // Use admin mode toggle instead of local admin state
   const isAdmin = hasAdminRole && adminModeEnabled;
 
@@ -121,6 +129,46 @@ const TournamentDetails = () => {
             setRounds(roundsResult.data || []);
           } else {
             logger('Error fetching tournament rounds', roundsResult.error);
+          }
+
+          // For Team Cup tournaments, fetch schedule (days/sessions) and session matches
+          if (tournamentResult.data.format_subtype === 'team_cup_play') {
+            // Fetch tournament days with sessions
+            const { data: daysData } = await supabase
+              .from('tournament_days')
+              .select('*, sessions:tournament_sessions(*)')
+              .eq('tournament_id', id)
+              .order('day_number');
+            
+            if (daysData) {
+              setSchedule(daysData as TournamentDaySchedule[]);
+              
+              // Fetch session matches for all sessions
+              const sessionIds = daysData.flatMap((day: any) => 
+                (day.sessions || []).map((s: any) => s.id)
+              );
+              
+              if (sessionIds.length > 0) {
+                const { data: matchesData } = await supabase
+                  .from('tournament_session_matches')
+                  .select('*')
+                  .in('tournament_session_id', sessionIds)
+                  .order('sequence_number');
+                
+                if (matchesData) {
+                  // Group matches by session_id
+                  const matchesBySession: Record<string, TournamentSessionMatch[]> = {};
+                  for (const match of matchesData as TournamentSessionMatch[]) {
+                    const sessionId = match.tournament_session_id;
+                    if (!matchesBySession[sessionId]) {
+                      matchesBySession[sessionId] = [];
+                    }
+                    matchesBySession[sessionId].push(match);
+                  }
+                  setSessionMatches(matchesBySession);
+                }
+              }
+            }
           }
 
         } else {
@@ -269,7 +317,11 @@ const TournamentDetails = () => {
             <Tab label="Overview" id="tournament-tab-0" />
             <Tab label="Players" id="tournament-tab-1" />
             {teams.length > 0 && <Tab label="Teams" id="tournament-tab-2" />}
-            <Tab label="Rounds" id="tournament-tab-3" />
+            {isTeamCupTournament ? (
+              <Tab label="Schedule" id="tournament-tab-3" />
+            ) : (
+              <Tab label="Rounds" id="tournament-tab-3" />
+            )}
           </Tabs>
         </Box>
 
@@ -586,53 +638,150 @@ const TournamentDetails = () => {
         )}
 
         <TabPanel value={tabValue} index={teams.length > 0 ? 3 : 2}>
-          <Typography variant="h6" gutterBottom>Rounds</Typography>
-          
-          {rounds.length > 0 ? (
-            <TableContainer>
-              <Table>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Round</TableCell>
-                    <TableCell>Date</TableCell>
-                    <TableCell>Status</TableCell>
-                    <TableCell align="right">Actions</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {rounds.map((round) => (
-                    <TableRow key={round.id} hover>
-                      <TableCell>Round {round.round_number}</TableCell>
-                      <TableCell>{round.date && formatDate(round.date)}</TableCell>
-                      <TableCell>
-                        <Chip
-                          label={getStatusLabel(round.status)}
-                          color={getStatusChipColor(round.status) as any}
-                          size="small"
-                        />
-                      </TableCell>
-                      <TableCell align="right">
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          component={Link}
-                          to={`/tournaments/${tournament!.id}/rounds/${round.id}`}
-                          disabled={round.status === 'scheduled'}
-                        >
-                          View Scores
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
+          {isTeamCupTournament ? (
+            <>
+              <Typography variant="h6" gutterBottom>Match Schedule</Typography>
+              
+              {schedule.length > 0 ? (
+                schedule.map((day) => (
+                  <Paper key={day.id} variant="outlined" sx={{ mb: 3, p: 2 }}>
+                    <Typography variant="subtitle1" fontWeight="bold" gutterBottom>
+                      Day {(day as any).day_number} - {(day as any).date && formatDate((day as any).date)}
+                    </Typography>
+                    <Divider sx={{ mb: 2 }} />
+                    
+                    {((day as any).sessions || []).map((session: any) => {
+                      const matches = sessionMatches[session.id] || [];
+                      return (
+                        <Box key={session.id} sx={{ mb: 2 }}>
+                          <Typography variant="subtitle2" color="primary" gutterBottom>
+                            Session {session.session_number}: {session.name}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+                            Format: {session.match_format} • Points: {session.points_per_match}
+                          </Typography>
+                          
+                          {matches.length > 0 ? (
+                            <TableContainer>
+                              <Table size="small">
+                                <TableHead>
+                                  <TableRow>
+                                    <TableCell>#</TableCell>
+                                    <TableCell>Match</TableCell>
+                                    <TableCell>Players</TableCell>
+                                    <TableCell align="right">Actions</TableCell>
+                                  </TableRow>
+                                </TableHead>
+                                <TableBody>
+                                  {matches.map((match) => {
+                                    const metadata = (match.metadata || {}) as any;
+                                    const homeTeam = teams.find(t => t.id === match.home_team_id);
+                                    const awayTeam = teams.find(t => t.id === match.away_team_id);
+                                    const homePlayers = (metadata.home_players || []).map((p: any) => p.name).join(', ');
+                                    const awayPlayers = (metadata.away_players || []).map((p: any) => p.name).join(', ');
+                                    
+                                    return (
+                                      <TableRow key={match.id} hover>
+                                        <TableCell>{match.sequence_number}</TableCell>
+                                        <TableCell>
+                                          <Typography variant="body2">
+                                            {homeTeam?.name || 'Home'} vs {awayTeam?.name || 'Away'}
+                                          </Typography>
+                                        </TableCell>
+                                        <TableCell>
+                                          <Typography variant="caption" display="block">
+                                            {homePlayers || 'TBD'}
+                                          </Typography>
+                                          <Typography variant="caption" display="block" color="text.secondary">
+                                            vs {awayPlayers || 'TBD'}
+                                          </Typography>
+                                        </TableCell>
+                                        <TableCell align="right">
+                                          <Button
+                                            size="small"
+                                            variant="outlined"
+                                            startIcon={<ScorecardIcon />}
+                                            component={Link}
+                                            to={`/admin/tournaments/${tournament!.id}/session-match/${match.id}/scorecard`}
+                                          >
+                                            Scorecard
+                                          </Button>
+                                        </TableCell>
+                                      </TableRow>
+                                    );
+                                  })}
+                                </TableBody>
+                              </Table>
+                            </TableContainer>
+                          ) : (
+                            <Typography variant="body2" color="text.secondary">
+                              No matches configured for this session yet.
+                            </Typography>
+                          )}
+                        </Box>
+                      );
+                    })}
+                  </Paper>
+                ))
+              ) : (
+                <Box sx={{ textAlign: 'center', py: 3 }}>
+                  <Typography variant="body1">
+                    No schedule has been configured for this tournament yet.
+                  </Typography>
+                </Box>
+              )}
+            </>
           ) : (
-            <Box sx={{ textAlign: 'center', py: 3 }}>
-              <Typography variant="body1">
-                No rounds have been scheduled for this tournament yet.
-              </Typography>
-            </Box>
+            <>
+              <Typography variant="h6" gutterBottom>Rounds</Typography>
+              
+              {rounds.length > 0 ? (
+                <TableContainer>
+                  <Table>
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Round</TableCell>
+                        <TableCell>Date</TableCell>
+                        <TableCell>Status</TableCell>
+                        <TableCell align="right">Actions</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {rounds.map((round) => (
+                        <TableRow key={round.id} hover>
+                          <TableCell>Round {round.round_number}</TableCell>
+                          <TableCell>{round.date && formatDate(round.date)}</TableCell>
+                          <TableCell>
+                            <Chip
+                              label={getStatusLabel(round.status)}
+                              color={getStatusChipColor(round.status) as any}
+                              size="small"
+                            />
+                          </TableCell>
+                          <TableCell align="right">
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              component={Link}
+                              to={`/tournaments/${tournament!.id}/rounds/${round.id}`}
+                              disabled={round.status === 'scheduled'}
+                            >
+                              View Scores
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              ) : (
+                <Box sx={{ textAlign: 'center', py: 3 }}>
+                  <Typography variant="body1">
+                    No rounds have been scheduled for this tournament yet.
+                  </Typography>
+                </Box>
+              )}
+            </>
           )}
         </TabPanel>
       </Paper>
