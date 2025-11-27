@@ -30,6 +30,7 @@ import {
   Brightness7 as LightModeIcon,
   Description as DescriptionIcon,
   Gavel as GavelIcon,
+  PersonSearch as PersonSearchIcon,
 } from '@mui/icons-material';
 import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate, Outlet } from 'react-router-dom';
@@ -37,13 +38,16 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext.tsx';
 import { AdminModeToggle } from './common/AdminModeToggle';
 import { ChatWidget } from './ChatWidget';
+import { ImpersonationBanner } from './admin/ImpersonationBanner';
+import { PlayerImpersonationDialog } from './admin/PlayerImpersonationDialog';
 
 const drawerWidth = 240;
 
 export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [impersonationDialogOpen, setImpersonationDialogOpen] = useState(false);
   
-  const { user, signOut, isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
+  const { user, signOut, isAdmin: hasAdminRole, adminModeEnabled, isImpersonating } = useAuth();
   const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
   
@@ -117,6 +121,14 @@ export default function Layout() {
                 <ListItemText primary="Meeting Minutes" />
               </ListItemButton>
             </ListItem>
+            <ListItem disablePadding>
+              <ListItemButton onClick={() => setImpersonationDialogOpen(true)}>
+                <ListItemIcon>
+                  <PersonSearchIcon />
+                </ListItemIcon>
+                <ListItemText primary="Impersonate" />
+              </ListItemButton>
+            </ListItem>
           </>
         )}
       </List>
@@ -143,13 +155,14 @@ export default function Layout() {
   );
 
   return (
-    <Box sx={{ display: 'flex' }}>
+    <Box sx={{ display: 'flex', pt: isImpersonating ? '48px' : 0 }}>
       <CssBaseline />
       <AppBar
         position="fixed"
         sx={{
           width: { sm: `calc(100% - ${drawerWidth}px)` },
           ml: { sm: `${drawerWidth}px` },
+          top: isImpersonating ? '48px' : 0,
         }}
       >
         <Toolbar>
@@ -248,6 +261,15 @@ export default function Layout() {
       
       {/* Chatbot Widget */}
       <ChatWidget persona={adminModeEnabled ? 'admin' : 'web_golfer'} />
+      
+      {/* Impersonation Banner - shows when admin is viewing as another player */}
+      <ImpersonationBanner />
+      
+      {/* Impersonation Dialog */}
+      <PlayerImpersonationDialog 
+        open={impersonationDialogOpen} 
+        onClose={() => setImpersonationDialogOpen(false)} 
+      />
     </Box>
   );
 }
