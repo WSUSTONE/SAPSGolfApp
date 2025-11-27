@@ -613,6 +613,10 @@ Stores per-tournament settings that only apply when `format_category = 'team'`.
 | `points_rule` | jsonb | Structured description of how points are awarded per match/session. |
 | `allow_substitutions` | boolean | Enables alternate players between sessions. |
 | `notes` | text | Optional description for admins. |
+| `total_points_available` | numeric(5,2) | Total points available across all matches (e.g., 28). |
+| `default_points_to_win` | numeric(5,2) | Points needed to win for challenger (e.g., 15). |
+| `defending_champion_advantage` | numeric(5,2) | Points fewer needed by defending champion (e.g., 1 = needs 14). |
+| `last_champion` | text | Name of last year's champion team (for reference). |
 | `created_at/updated_at` | timestamptz | Audit timestamps maintained automatically. |
 
 ### tournament_individual_configs
@@ -2378,11 +2382,18 @@ Stores information about teams participating in tournaments.
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
 | score | numeric | YES | 0 | Team's total score |
 | points | numeric | YES | 0 | Team's total points |
+| points_to_win | numeric(5,2) | YES | | Points needed for this team to win (e.g., 15 for challenger, 14 for defending champ) |
+| is_defending_champion | boolean | YES | false | True if this team won the previous year |
+| current_points | numeric(6,2) | YES | 0 | Running total of points earned in this tournament |
 
 **Relationships:**
 - Belongs to `tournaments` (via `tournament_id`)
 - Belongs to `teams` (via `team_id`)
 - Has many `tournament_players`
+
+**Notes:**
+- For Team Cup events, `points_to_win` allows different targets per team (defending champion advantage)
+- `current_points` is automatically updated via trigger when match results are saved
 
 ### tournament_players
 

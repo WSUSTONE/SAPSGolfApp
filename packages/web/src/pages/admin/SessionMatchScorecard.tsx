@@ -587,6 +587,40 @@ const SessionMatchScorecard: React.FC = () => {
         throw resultError;
       }
 
+      // Save player points for this match
+      // Each player on the winning/tying team gets the team's points recorded
+      for (const player of playerScores) {
+        if (!player.playerId) continue;
+        
+        const isHomeTeam = player.teamSide === 'home';
+        const teamId = isHomeTeam ? sessionMatch.home_team_id : sessionMatch.away_team_id;
+        const playerPoints = isHomeTeam ? homePoints : awayPoints;
+
+        const { error: pointsError } = await (supabase as any)
+          .from('tournament_player_points')
+          .upsert(
+            {
+              tournament_id: tournamentId,
+              team_id: teamId,
+              player_id: player.playerId,
+              session_match_id: sessionMatchId,
+              points_source: 'team',
+              points: playerPoints,
+              metadata: {
+                match_format: sessionMatch.match_format,
+                gross_total: player.grossTotal,
+                net_total: player.netTotal,
+              },
+            },
+            { onConflict: 'tournament_id,player_id,session_match_id,points_source' }
+          );
+
+        if (pointsError) {
+          console.error('Error saving player points:', pointsError);
+          // Don't throw - points tracking is secondary to score saving
+        }
+      }
+
       showSnackbar('Scores saved successfully', 'success');
     } catch (error) {
       console.error('Error saving scores:', error);

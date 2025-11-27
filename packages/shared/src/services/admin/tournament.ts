@@ -234,13 +234,20 @@ export class TournamentService {
 
       async createTournamentTeam(
         tournamentId: string,
-        input: { name: string; position?: number | null }
+        input: { 
+          name: string; 
+          position?: number | null;
+          points_to_win?: number | null;
+          is_defending_champion?: boolean;
+        }
       ): Promise<AdminOperationResult<SharedTournamentTeam>> {
         try {
           const { data, error } = await this.supabase.rpc('create_tournament_team' as any, {
             p_tournament_id: tournamentId,
             p_name: input.name,
             p_position: input.position ?? null,
+            p_points_to_win: input.points_to_win ?? null,
+            p_is_defending_champion: input.is_defending_champion ?? false,
           });
 
           if (error) throw error;
@@ -281,13 +288,20 @@ export class TournamentService {
 
       async updateTournamentTeam(
         teamId: string,
-        input: { name?: string; position?: number | null }
+        input: { 
+          name?: string; 
+          position?: number | null;
+          points_to_win?: number | null;
+          is_defending_champion?: boolean;
+        }
       ): Promise<AdminOperationResult<SharedTournamentTeam>> {
         try {
           const { error } = await this.supabase.rpc('update_tournament_team' as any, {
             p_team_id: teamId,
             p_name: typeof input.name === 'undefined' ? null : input.name,
             p_position: typeof input.position === 'undefined' ? null : input.position,
+            p_points_to_win: typeof input.points_to_win === 'undefined' ? null : input.points_to_win,
+            p_is_defending_champion: typeof input.is_defending_champion === 'undefined' ? null : input.is_defending_champion,
           });
 
           if (error) throw error;
@@ -656,6 +670,10 @@ export class TournamentService {
         p_points_rule: config.points_rule ?? {},
         p_allow_substitutions: config.allow_substitutions ?? false,
         p_notes: config.notes ?? null,
+        p_total_points_available: config.total_points_available ?? null,
+        p_default_points_to_win: config.default_points_to_win ?? null,
+        p_defending_champion_advantage: config.defending_champion_advantage ?? 0,
+        p_last_champion: config.last_champion ?? null,
       });
 
       if (error) throw error;
