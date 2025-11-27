@@ -18,6 +18,8 @@ import {
   CircularProgress,
   Chip,
   Tooltip,
+  ToggleButton,
+  ToggleButtonGroup,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -87,6 +89,9 @@ const SessionMatchScorecard: React.FC = () => {
   const [courseHoles, setCourseHoles] = useState<CourseHole[]>([]);
   const [teeData, setTeeData] = useState<Record<string, TeeInfo>>({});
   const [playerScores, setPlayerScores] = useState<MatchPlayerScore[]>([]);
+  // Shamble drive tracking: { [holeNumber]: playerId } - whose drive was used per team
+  const [homeShambleDrives, setHomeShambleDrives] = useState<Record<number, string | null>>({});
+  const [awayShambleDrives, setAwayShambleDrives] = useState<Record<number, string | null>>({});
   const [snackbar, setSnackbar] = useState<{
     open: boolean;
     message: string;
@@ -134,10 +139,10 @@ const SessionMatchScorecard: React.FC = () => {
         if (matchError || !matchData) throw new Error('Session match not found');
         setSessionMatch(matchData as TournamentSessionMatch);
 
-        // Fetch day schedule for context
+        // Fetch day schedule for context (include course info)
         const { data: dayData } = await supabase
           .from('tournament_days')
-          .select('*, sessions:tournament_sessions(*)')
+          .select('*, sessions:tournament_sessions(*), course:courses(*)')
           .eq('id', matchData.tournament_day_id)
           .single();
 
@@ -381,13 +386,28 @@ const SessionMatchScorecard: React.FC = () => {
     setSaving(true);
     try {
       const metadata = (sessionMatch.metadata || {}) as TournamentSessionMatchMetadata;
+      const allMetadataPlayers = [...(metadata.home_players || []), ...(metadata.away_players || [])];
+      
+      // Get handicap format adjustment percentage
+      const handicapFormat = getHandicapFormatFromMatchFormat(sessionMatch.match_format);
+      const getAdjustmentPercentage = (format: string): number => {
+        switch (format) {
+          case 'best_ball': return 0.85;
+          case 'shamble': return 0.80;
+          case 'scramble': return 0.35; // Low player gets 35%, high gets 15%
+          default: return 1.0;
+        }
+      };
 
       // Save each player's scores
       for (const player of playerScores) {
         if (!player.playerId) continue;
 
-        // Upsert player match score summary
-        // Note: Using 'as any' because new tables aren't in generated types yet
+        // Find the player's metadata for tee info
+        const playerMeta = allMetadataPlayers.find(p => p.player_id === player.playerId);
+        const teamId = player.teamSide === 'home' ? sessionMatch.home_team_id : sessionMatch.away_team_id;
+
+        // Upsert player match score summary with full handicap/tee snapshot
         const { error: playerError } = await (supabase as any)
           .from('tournament_player_match_scores')
           .upsert(
@@ -396,9 +416,19 @@ const SessionMatchScorecard: React.FC = () => {
               tournament_id: tournamentId,
               player_id: player.playerId,
               tournament_player_id: player.tournamentPlayerId || null,
+              team_id: teamId,
               team_side: player.teamSide,
+              // Handicap snapshot
               handicap_index: player.handicap,
               adjusted_handicap: player.adjustedHandicap,
+              adjustment_percentage: playerMeta?.adjustment_percentage ?? getAdjustmentPercentage(handicapFormat),
+              course_handicap: player.adjustedHandicap, // For now, adjusted = course handicap
+              // Tee snapshot
+              tee_id: player.teeId,
+              tee_name: player.teeName || playerMeta?.tee_name,
+              tee_slope: playerMeta?.tee_slope,
+              tee_rating: playerMeta?.tee_rating,
+              // Scores
               gross_total: player.grossTotal,
               net_total: player.netTotal,
             },
@@ -410,9 +440,18 @@ const SessionMatchScorecard: React.FC = () => {
           throw playerError;
         }
 
-        // Upsert hole-by-hole scores
+        // Upsert hole-by-hole scores with net score calculation
+        const adjHcp = player.adjustedHandicap ?? 0;
         for (const [holeNum, score] of Object.entries(player.holeScores)) {
           if (score === null) continue;
+
+          const holeNumber = parseInt(holeNum, 10);
+          // Find the hole's stroke index to determine if player gets a stroke
+          const hole = courseHoles.find(h => h.hole_number === holeNumber);
+          const strokeIndex = hole?.stroke_index ?? holeNumber;
+          const getsStroke = adjHcp >= strokeIndex;
+          const strokesReceived = getsStroke ? 1 : 0;
+          const netScore = score - strokesReceived;
 
           const { error: holeError } = await (supabase as any)
             .from('tournament_hole_scores')
@@ -422,9 +461,12 @@ const SessionMatchScorecard: React.FC = () => {
                 session_match_id: sessionMatchId,
                 player_id: player.playerId,
                 tournament_player_id: player.tournamentPlayerId || null,
+                team_id: teamId,
                 team_side: player.teamSide,
-                hole_number: parseInt(holeNum, 10),
+                hole_number: holeNumber,
                 gross_score: score,
+                net_score: netScore,
+                strokes_received: strokesReceived,
                 is_team_score: false,
               },
               { onConflict: 'session_match_id,player_id,hole_number,is_team_score' }
@@ -441,10 +483,59 @@ const SessionMatchScorecard: React.FC = () => {
       const homePlayers = playerScores.filter((p) => p.teamSide === 'home');
       const awayPlayers = playerScores.filter((p) => p.teamSide === 'away');
 
-      const homeGross = homePlayers.reduce((sum, p) => sum + (p.grossTotal ?? 0), 0);
-      const homeNet = homePlayers.reduce((sum, p) => sum + (p.netTotal ?? 0), 0);
-      const awayGross = awayPlayers.reduce((sum, p) => sum + (p.grossTotal ?? 0), 0);
-      const awayNet = awayPlayers.reduce((sum, p) => sum + (p.netTotal ?? 0), 0);
+      // For best_ball/shamble formats, use best net score per hole
+      // For other formats, sum all player scores
+      let homeGross = 0;
+      let homeNet = 0;
+      let awayGross = 0;
+      let awayNet = 0;
+
+      if (handicapFormat === 'best_ball' || handicapFormat === 'shamble') {
+        // Best ball: take lowest net score per hole for each team
+        for (const hole of courseHoles) {
+          const holeNum = hole.hole_number;
+          
+          // Home team best net
+          let bestHomeGross: number | null = null;
+          let bestHomeNet: number | null = null;
+          for (const p of homePlayers) {
+            const gross = p.holeScores[holeNum];
+            if (gross == null) continue;
+            const adjHcp = p.adjustedHandicap ?? 0;
+            const getsStroke = adjHcp >= hole.stroke_index;
+            const net = gross - (getsStroke ? 1 : 0);
+            if (bestHomeNet === null || net < bestHomeNet) {
+              bestHomeNet = net;
+              bestHomeGross = gross;
+            }
+          }
+          if (bestHomeGross !== null) homeGross += bestHomeGross;
+          if (bestHomeNet !== null) homeNet += bestHomeNet;
+          
+          // Away team best net
+          let bestAwayGross: number | null = null;
+          let bestAwayNet: number | null = null;
+          for (const p of awayPlayers) {
+            const gross = p.holeScores[holeNum];
+            if (gross == null) continue;
+            const adjHcp = p.adjustedHandicap ?? 0;
+            const getsStroke = adjHcp >= hole.stroke_index;
+            const net = gross - (getsStroke ? 1 : 0);
+            if (bestAwayNet === null || net < bestAwayNet) {
+              bestAwayNet = net;
+              bestAwayGross = gross;
+            }
+          }
+          if (bestAwayGross !== null) awayGross += bestAwayGross;
+          if (bestAwayNet !== null) awayNet += bestAwayNet;
+        }
+      } else {
+        // Standard: sum all player totals
+        homeGross = homePlayers.reduce((sum, p) => sum + (p.grossTotal ?? 0), 0);
+        homeNet = homePlayers.reduce((sum, p) => sum + (p.netTotal ?? 0), 0);
+        awayGross = awayPlayers.reduce((sum, p) => sum + (p.grossTotal ?? 0), 0);
+        awayNet = awayPlayers.reduce((sum, p) => sum + (p.netTotal ?? 0), 0);
+      }
 
       // Determine winner (lower net wins)
       let winningTeamId: string | null = null;
@@ -472,7 +563,7 @@ const SessionMatchScorecard: React.FC = () => {
             session_match_id: sessionMatchId,
             tournament_id: tournamentId,
             match_format: sessionMatch.match_format,
-            handicap_format: getHandicapFormatFromMatchFormat(sessionMatch.match_format),
+            handicap_format: handicapFormat,
             home_team_id: sessionMatch.home_team_id,
             home_team_gross: homeGross || null,
             home_team_net: homeNet || null,
@@ -888,11 +979,18 @@ const SessionMatchScorecard: React.FC = () => {
                   <TableCell sx={{ minWidth: 120, fontWeight: 'bold', fontSize: '0.75rem' }}>Hole</TableCell>
                   <TableCell align="center" sx={{ minWidth: 30, fontWeight: 'bold', fontSize: '0.7rem' }}>Idx</TableCell>
                   <TableCell align="center" sx={{ minWidth: 30, fontWeight: 'bold', fontSize: '0.7rem' }}>Adj</TableCell>
-                  {courseHoles.map((hole) => (
+                  {courseHoles.slice(0, 9).map((hole) => (
                     <TableCell key={hole.hole_number} align="center" sx={{ minWidth: 32, fontWeight: 'bold', fontSize: '0.75rem' }}>
                       {hole.hole_number}
                     </TableCell>
                   ))}
+                  <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem', bgcolor: 'grey.300' }}>IN</TableCell>
+                  {courseHoles.slice(9, 18).map((hole) => (
+                    <TableCell key={hole.hole_number} align="center" sx={{ minWidth: 32, fontWeight: 'bold', fontSize: '0.75rem' }}>
+                      {hole.hole_number}
+                    </TableCell>
+                  ))}
+                  <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem', bgcolor: 'grey.300' }}>OUT</TableCell>
                   <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem' }}>Tot</TableCell>
                   <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem' }}>Net</TableCell>
                 </TableRow>
@@ -903,39 +1001,64 @@ const SessionMatchScorecard: React.FC = () => {
                   <TableCell sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>Par</TableCell>
                   <TableCell />
                   <TableCell />
-                  {courseHoles.map((hole) => (
+                  {courseHoles.slice(0, 9).map((hole) => (
                     <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.7rem' }}>
                       {hole.par}
                     </TableCell>
                   ))}
+                  <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
+                    {courseHoles.slice(0, 9).reduce((sum, h) => sum + h.par, 0)}
+                  </TableCell>
+                  {courseHoles.slice(9, 18).map((hole) => (
+                    <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.7rem' }}>
+                      {hole.par}
+                    </TableCell>
+                  ))}
+                  <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
+                    {courseHoles.slice(9, 18).reduce((sum, h) => sum + h.par, 0)}
+                  </TableCell>
                   <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>{getCoursePar()}</TableCell>
                   <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
                 </TableRow>
                 {/* Yardage row */}
-                {uniqueTees.slice(0, 1).map((tee) => (
-                  <TableRow key={`${tee.id}-yds`}>
-                    <TableCell sx={{ fontSize: '0.7rem', color: 'text.secondary' }}>{tee.name}</TableCell>
-                    <TableCell />
-                    <TableCell />
-                    {courseHoles.map((hole) => {
-                      const teeHole = tee.holes.find(h => h.hole_number === hole.hole_number);
-                      return (
-                        <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
-                          {teeHole?.yardage ?? '—'}
-                        </TableCell>
-                      );
-                    })}
-                    <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>{tee.totalYardage}</TableCell>
-                    <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
-                  </TableRow>
-                ))}
+                {uniqueTees.slice(0, 1).map((tee) => {
+                  const frontYardage = tee.holes.filter(h => h.hole_number <= 9).reduce((sum, h) => sum + (h.yardage || 0), 0);
+                  const backYardage = tee.holes.filter(h => h.hole_number > 9).reduce((sum, h) => sum + (h.yardage || 0), 0);
+                  return (
+                    <TableRow key={`${tee.id}-yds`}>
+                      <TableCell sx={{ fontSize: '0.7rem', color: 'text.secondary' }}>{tee.name}</TableCell>
+                      <TableCell />
+                      <TableCell />
+                      {courseHoles.slice(0, 9).map((hole) => {
+                        const teeHole = tee.holes.find(h => h.hole_number === hole.hole_number);
+                        return (
+                          <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
+                            {teeHole?.yardage ?? '—'}
+                          </TableCell>
+                        );
+                      })}
+                      <TableCell align="center" sx={{ fontSize: '0.65rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>{frontYardage}</TableCell>
+                      {courseHoles.slice(9, 18).map((hole) => {
+                        const teeHole = tee.holes.find(h => h.hole_number === hole.hole_number);
+                        return (
+                          <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
+                            {teeHole?.yardage ?? '—'}
+                          </TableCell>
+                        );
+                      })}
+                      <TableCell align="center" sx={{ fontSize: '0.65rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>{backYardage}</TableCell>
+                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>{tee.totalYardage}</TableCell>
+                      <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
+                    </TableRow>
+                  );
+                })}
                 {/* Stroke Index row */}
                 {uniqueTees.slice(0, 1).map((tee) => (
                   <TableRow key={`${tee.id}-si`} sx={{ bgcolor: 'grey.50' }}>
                     <TableCell sx={{ fontSize: '0.7rem', color: 'text.secondary' }}>SI</TableCell>
                     <TableCell />
                     <TableCell />
-                    {courseHoles.map((hole) => {
+                    {courseHoles.slice(0, 9).map((hole) => {
                       const teeHole = tee.holes.find(h => h.hole_number === hole.hole_number);
                       return (
                         <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
@@ -943,6 +1066,16 @@ const SessionMatchScorecard: React.FC = () => {
                         </TableCell>
                       );
                     })}
+                    <TableCell sx={{ bgcolor: 'grey.100' }} />
+                    {courseHoles.slice(9, 18).map((hole) => {
+                      const teeHole = tee.holes.find(h => h.hole_number === hole.hole_number);
+                      return (
+                        <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
+                          {teeHole?.stroke_index ?? '—'}
+                        </TableCell>
+                      );
+                    })}
+                    <TableCell sx={{ bgcolor: 'grey.100' }} />
                     <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
                     <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
                   </TableRow>
@@ -951,7 +1084,7 @@ const SessionMatchScorecard: React.FC = () => {
                 {/* Home Team Header */}
                 <TableRow sx={{ bgcolor: 'primary.main' }}>
                   <TableCell 
-                    colSpan={courseHoles.length + 5} 
+                    colSpan={courseHoles.length + 7} 
                     sx={{ 
                       color: 'primary.contrastText', 
                       fontWeight: 'bold', 
@@ -961,75 +1094,352 @@ const SessionMatchScorecard: React.FC = () => {
                   >
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span>{metadata.home_team_name || 'Home Team'}</span>
-                      {handicapFormat === 'best_ball' && homeTeamHandicap !== null && homeTeamHandicap !== undefined && (
+                      {(handicapFormat === 'best_ball' || handicapFormat === 'shamble') && homeTeamHandicap !== null && homeTeamHandicap !== undefined && (
                         <Chip 
                           label={`Team HCP: ${homeTeamHandicap}`} 
                           size="small"
                           sx={{ bgcolor: 'primary.light', color: 'primary.contrastText', fontWeight: 'bold', height: 20, fontSize: '0.7rem' }}
                         />
                       )}
+                      {handicapFormat === 'shamble' && (
+                        <Chip 
+                          label="Shamble (80% HCP)" 
+                          size="small"
+                          sx={{ bgcolor: 'warning.main', color: 'warning.contrastText', fontWeight: 'bold', height: 20, fontSize: '0.65rem', ml: 1 }}
+                        />
+                      )}
                     </Box>
                   </TableCell>
                 </TableRow>
                 {/* Home Team Players */}
-                {homePlayers.map((player) => (
-                  <TableRow key={player.tournamentPlayerId} hover sx={{ bgcolor: 'rgba(25, 118, 210, 0.04)' }}>
-                    <TableCell sx={{ fontSize: '0.8rem' }}>
-                      {player.playerName}
+                {homePlayers.map((player, playerIndex) => {
+                  const frontNineGross = courseHoles.slice(0, 9).reduce((sum, h) => sum + (player.holeScores[h.hole_number] ?? 0), 0);
+                  const backNineGross = courseHoles.slice(9, 18).reduce((sum, h) => sum + (player.holeScores[h.hole_number] ?? 0), 0);
+                  const hasFrontScores = courseHoles.slice(0, 9).some(h => player.holeScores[h.hole_number] != null);
+                  const hasBackScores = courseHoles.slice(9, 18).some(h => player.holeScores[h.hole_number] != null);
+                  // Calculate strokes per nine (simplified: half of adjusted handicap per nine)
+                  const adjHcp = player.adjustedHandicap ?? 0;
+                  const frontStrokes = Math.ceil(adjHcp / 2);
+                  const backStrokes = Math.floor(adjHcp / 2);
+                  const frontNineNet = hasFrontScores ? frontNineGross - frontStrokes : null;
+                  const backNineNet = hasBackScores ? backNineGross - backStrokes : null;
+                  
+                  // Determine which holes player gets strokes on (based on stroke index <= adjusted handicap)
+                  const getsStrokeOnHole = (strokeIndex: number) => adjHcp >= strokeIndex;
+                  
+                  // Calculate net score per hole
+                  const getNetScore = (holeNumber: number, strokeIndex: number) => {
+                    const gross = player.holeScores[holeNumber];
+                    if (gross == null) return null;
+                    return gross - (getsStrokeOnHole(strokeIndex) ? 1 : 0);
+                  };
+                  
+                  // For team formats, find if this player has low net on each hole
+                  const isLowNetOnHole = (holeNumber: number, strokeIndex: number) => {
+                    if (handicapFormat !== 'best_ball' && handicapFormat !== 'shamble') return false;
+                    const myNet = getNetScore(holeNumber, strokeIndex);
+                    if (myNet == null) return false;
+                    
+                    // Compare with other home players
+                    for (const otherPlayer of homePlayers) {
+                      if (otherPlayer.tournamentPlayerId === player.tournamentPlayerId) continue;
+                      const otherAdj = otherPlayer.adjustedHandicap ?? 0;
+                      const otherGross = otherPlayer.holeScores[holeNumber];
+                      if (otherGross == null) continue;
+                      const otherNet = otherGross - (otherAdj >= strokeIndex ? 1 : 0);
+                      if (otherNet < myNet) return false;
+                      if (otherNet === myNet && homePlayers.indexOf(otherPlayer) < playerIndex) return false; // Tie goes to first player
+                    }
+                    return true;
+                  };
+                  
+                  return (
+                    <TableRow key={player.tournamentPlayerId} hover sx={{ bgcolor: 'rgba(25, 118, 210, 0.04)' }}>
+                      <TableCell sx={{ fontSize: '0.8rem' }}>
+                        {player.playerName}
+                        <Typography variant="caption" display="block" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+                          {player.teeName || '—'}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="center" sx={{ fontSize: '0.7rem' }}>
+                        {player.handicap ?? '—'}
+                      </TableCell>
+                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>
+                        {player.adjustedHandicap ?? '—'}
+                      </TableCell>
+                      {courseHoles.slice(0, 9).map((hole) => {
+                        const getsStroke = getsStrokeOnHole(hole.stroke_index);
+                        const isLowNet = isLowNetOnHole(hole.hole_number, hole.stroke_index);
+                        const grossScore = player.holeScores[hole.hole_number];
+                        const netScore = grossScore != null && getsStroke ? grossScore - 1 : null;
+                        // Color coding: red = under par, blue = par, black = over par
+                        const netScoreColor = netScore != null 
+                          ? netScore < hole.par ? 'error.main' : netScore === hole.par ? 'primary.main' : 'text.primary'
+                          : 'text.primary';
+                        return (
+                          <TableCell 
+                            key={hole.hole_number} 
+                            align="center" 
+                            sx={{ 
+                              p: 0.25, 
+                              bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.2)' : 'white',
+                              position: 'relative',
+                            }}
+                          >
+                            {getsStroke && (
+                              <Box sx={{ 
+                                position: 'absolute', 
+                                top: 1, 
+                                right: 2, 
+                                width: 6, 
+                                height: 6, 
+                                borderRadius: '50%', 
+                                bgcolor: 'primary.main',
+                              }} />
+                            )}
+                            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: getsStroke ? 38 : 'auto' }}>
+                              <TextField
+                                variant="outlined"
+                                type="number"
+                                size="small"
+                                disabled={!canEdit}
+                                value={grossScore ?? ''}
+                                onChange={(e) =>
+                                  updateHoleScore(
+                                    player.tournamentPlayerId,
+                                    hole.hole_number,
+                                    e.target.value || null
+                                  )
+                                }
+                                inputProps={{
+                                  min: 1,
+                                  max: 15,
+                                  style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
+                                }}
+                                sx={{
+                                  '& .MuiOutlinedInput-root': { 
+                                    bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.15)' : 'white',
+                                    '& fieldset': { borderColor: isLowNet ? 'success.main' : 'grey.400' },
+                                  },
+                                  '& .MuiOutlinedInput-input': { 
+                                    p: '4px',
+                                    MozAppearance: 'textfield',
+                                    '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
+                                      WebkitAppearance: 'none',
+                                      margin: 0,
+                                    },
+                                  },
+                                  width: '36px',
+                                }}
+                              />
+                              {getsStroke && (
+                                <Typography sx={{ fontSize: '0.6rem', color: netScoreColor, fontWeight: 'bold', mt: -0.5, visibility: netScore != null ? 'visible' : 'hidden' }}>
+                                  {netScore ?? '—'}
+                                </Typography>
+                              )}
+                            </Box>
+                          </TableCell>
+                        );
+                      })}
+                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
+                        {hasFrontScores ? (
+                          <>{frontNineGross}<Typography component="span" sx={{ color: 'primary.main', fontSize: '0.65rem' }}>/{frontNineNet}</Typography></>
+                        ) : '—'}
+                      </TableCell>
+                      {courseHoles.slice(9, 18).map((hole) => {
+                        const getsStroke = getsStrokeOnHole(hole.stroke_index);
+                        const isLowNet = isLowNetOnHole(hole.hole_number, hole.stroke_index);
+                        const grossScore = player.holeScores[hole.hole_number];
+                        const netScore = grossScore != null && getsStroke ? grossScore - 1 : null;
+                        const netScoreColor = netScore != null 
+                          ? netScore < hole.par ? 'error.main' : netScore === hole.par ? 'primary.main' : 'text.primary'
+                          : 'text.primary';
+                        return (
+                          <TableCell 
+                            key={hole.hole_number} 
+                            align="center" 
+                            sx={{ 
+                              p: 0.25, 
+                              bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.2)' : 'white',
+                              position: 'relative',
+                            }}
+                          >
+                            {getsStroke && (
+                              <Box sx={{ 
+                                position: 'absolute', 
+                                top: 1, 
+                                right: 2, 
+                                width: 6, 
+                                height: 6, 
+                                borderRadius: '50%', 
+                                bgcolor: 'primary.main',
+                              }} />
+                            )}
+                            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: getsStroke ? 38 : 'auto' }}>
+                              <TextField
+                                variant="outlined"
+                                type="number"
+                                size="small"
+                                disabled={!canEdit}
+                                value={grossScore ?? ''}
+                                onChange={(e) =>
+                                  updateHoleScore(
+                                    player.tournamentPlayerId,
+                                    hole.hole_number,
+                                    e.target.value || null
+                                  )
+                                }
+                                inputProps={{
+                                  min: 1,
+                                  max: 15,
+                                  style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
+                                }}
+                                sx={{
+                                  '& .MuiOutlinedInput-root': { 
+                                    bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.15)' : 'white',
+                                    '& fieldset': { borderColor: isLowNet ? 'success.main' : 'grey.400' },
+                                  },
+                                  '& .MuiOutlinedInput-input': { 
+                                    p: '4px',
+                                    MozAppearance: 'textfield',
+                                    '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
+                                      WebkitAppearance: 'none',
+                                      margin: 0,
+                                    },
+                                  },
+                                  width: '36px',
+                                }}
+                              />
+                              {getsStroke && (
+                                <Typography sx={{ fontSize: '0.6rem', color: netScoreColor, fontWeight: 'bold', mt: -0.5, visibility: netScore != null ? 'visible' : 'hidden' }}>
+                                  {netScore ?? '—'}
+                                </Typography>
+                              )}
+                            </Box>
+                          </TableCell>
+                        );
+                      })}
+                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
+                        {hasBackScores ? (
+                          <>{backNineGross}<Typography component="span" sx={{ color: 'primary.main', fontSize: '0.65rem' }}>/{backNineNet}</Typography></>
+                        ) : '—'}
+                      </TableCell>
+                      <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
+                        {player.grossTotal ?? '—'}
+                      </TableCell>
+                      <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'primary.main' }}>
+                        {player.netTotal ?? '—'}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+
+                {/* Shamble Drive Tracking Row for Home Team */}
+                {handicapFormat === 'shamble' && homePlayers.length >= 2 && (
+                  <TableRow>
+                    <TableCell sx={{ fontSize: '0.75rem', fontWeight: 'bold' }}>
+                      Drives
                       <Typography variant="caption" display="block" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
-                        {player.teeName || '—'}
+                        {homePlayers.map((p, i) => `${i + 1}=${p.playerName?.split(' ')[0] || 'P' + (i + 1)}`).join(', ')}
                       </Typography>
                     </TableCell>
-                    <TableCell align="center" sx={{ fontSize: '0.7rem' }}>
-                      {player.handicap ?? '—'}
-                    </TableCell>
-                    <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>
-                      {player.adjustedHandicap ?? '—'}
-                    </TableCell>
-                    {courseHoles.map((hole) => (
-                      <TableCell key={hole.hole_number} align="center" sx={{ p: 0.25, bgcolor: 'white' }}>
-                        <TextField
-                          variant="outlined"
-                          type="number"
+                    <TableCell />
+                    <TableCell />
+                    {courseHoles.slice(0, 9).map((hole) => (
+                      <TableCell key={hole.hole_number} align="center" sx={{ p: 0.5 }}>
+                        <ToggleButtonGroup
+                          value={homeShambleDrives[hole.hole_number] || null}
+                          exclusive
+                          onChange={(_, newValue) => {
+                            if (canEdit) {
+                              setHomeShambleDrives(prev => ({ ...prev, [hole.hole_number]: newValue }));
+                            }
+                          }}
                           size="small"
-                          disabled={!canEdit}
-                          value={player.holeScores[hole.hole_number] ?? ''}
-                          onChange={(e) =>
-                            updateHoleScore(
-                              player.tournamentPlayerId,
-                              hole.hole_number,
-                              e.target.value || null
-                            )
-                          }
-                          inputProps={{
-                            min: 1,
-                            max: 15,
-                            style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px' },
+                          sx={{ 
+                            '& .MuiToggleButton-root': { 
+                              py: 0.25, 
+                              px: 0.75, 
+                              fontSize: '0.7rem',
+                              minWidth: '20px',
+                              lineHeight: 1.4,
+                              border: '1px solid',
+                              borderColor: 'grey.400',
+                            } 
                           }}
-                          sx={{
-                            '& .MuiOutlinedInput-root': { 
-                              bgcolor: 'white',
-                              '& fieldset': { borderColor: 'grey.400' },
-                            },
-                            '& .MuiOutlinedInput-input': { p: '4px' },
-                            width: '36px',
-                          }}
-                        />
+                        >
+                          {homePlayers.map((p, idx) => (
+                            <ToggleButton 
+                              key={p.playerId} 
+                              value={p.playerId}
+                              disabled={!canEdit}
+                              sx={{ 
+                                '&.Mui-selected': { 
+                                  bgcolor: 'primary.main', 
+                                  color: 'white',
+                                  '&:hover': { bgcolor: 'primary.dark' }
+                                },
+                              }}
+                            >
+                              {idx + 1}
+                            </ToggleButton>
+                          ))}
+                        </ToggleButtonGroup>
                       </TableCell>
                     ))}
-                    <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
-                      {player.grossTotal ?? '—'}
-                    </TableCell>
-                    <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'primary.main' }}>
-                      {player.netTotal ?? '—'}
-                    </TableCell>
+                    <TableCell sx={{ bgcolor: 'grey.100' }} />
+                    {courseHoles.slice(9, 18).map((hole) => (
+                      <TableCell key={hole.hole_number} align="center" sx={{ p: 0.5 }}>
+                        <ToggleButtonGroup
+                          value={homeShambleDrives[hole.hole_number] || null}
+                          exclusive
+                          onChange={(_, newValue) => {
+                            if (canEdit) {
+                              setHomeShambleDrives(prev => ({ ...prev, [hole.hole_number]: newValue }));
+                            }
+                          }}
+                          size="small"
+                          sx={{ 
+                            '& .MuiToggleButton-root': { 
+                              py: 0.25, 
+                              px: 0.75, 
+                              fontSize: '0.7rem',
+                              minWidth: '20px',
+                              lineHeight: 1.4,
+                              border: '1px solid',
+                              borderColor: 'grey.400',
+                            } 
+                          }}
+                        >
+                          {homePlayers.map((p, idx) => (
+                            <ToggleButton 
+                              key={p.playerId} 
+                              value={p.playerId}
+                              disabled={!canEdit}
+                              sx={{ 
+                                '&.Mui-selected': { 
+                                  bgcolor: 'primary.main', 
+                                  color: 'white',
+                                  '&:hover': { bgcolor: 'primary.dark' }
+                                },
+                              }}
+                            >
+                              {idx + 1}
+                            </ToggleButton>
+                          ))}
+                        </ToggleButtonGroup>
+                      </TableCell>
+                    ))}
+                    <TableCell sx={{ bgcolor: 'grey.100' }} />
+                    <TableCell />
+                    <TableCell />
                   </TableRow>
-                ))}
+                )}
 
                 {/* Away Team Header */}
                 <TableRow sx={{ bgcolor: 'secondary.main' }}>
                   <TableCell 
-                    colSpan={courseHoles.length + 5} 
+                    colSpan={courseHoles.length + 7} 
                     sx={{ 
                       color: 'secondary.contrastText', 
                       fontWeight: 'bold', 
@@ -1039,70 +1449,346 @@ const SessionMatchScorecard: React.FC = () => {
                   >
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span>{metadata.away_team_name || 'Away Team'}</span>
-                      {handicapFormat === 'best_ball' && awayTeamHandicap !== null && awayTeamHandicap !== undefined && (
+                      {(handicapFormat === 'best_ball' || handicapFormat === 'shamble') && awayTeamHandicap !== null && awayTeamHandicap !== undefined && (
                         <Chip 
                           label={`Team HCP: ${awayTeamHandicap}`} 
                           size="small"
                           sx={{ bgcolor: 'secondary.light', color: 'secondary.contrastText', fontWeight: 'bold', height: 20, fontSize: '0.7rem' }}
                         />
                       )}
+                      {handicapFormat === 'shamble' && (
+                        <Chip 
+                          label="Shamble (80% HCP)" 
+                          size="small"
+                          sx={{ bgcolor: 'warning.main', color: 'warning.contrastText', fontWeight: 'bold', height: 20, fontSize: '0.65rem', ml: 1 }}
+                        />
+                      )}
                     </Box>
                   </TableCell>
                 </TableRow>
                 {/* Away Team Players */}
-                {awayPlayers.map((player) => (
-                  <TableRow key={player.tournamentPlayerId} hover sx={{ bgcolor: 'rgba(156, 39, 176, 0.04)' }}>
-                    <TableCell sx={{ fontSize: '0.8rem' }}>
-                      {player.playerName}
+                {awayPlayers.map((player, playerIndex) => {
+                  const frontNineGross = courseHoles.slice(0, 9).reduce((sum, h) => sum + (player.holeScores[h.hole_number] ?? 0), 0);
+                  const backNineGross = courseHoles.slice(9, 18).reduce((sum, h) => sum + (player.holeScores[h.hole_number] ?? 0), 0);
+                  const hasFrontScores = courseHoles.slice(0, 9).some(h => player.holeScores[h.hole_number] != null);
+                  const hasBackScores = courseHoles.slice(9, 18).some(h => player.holeScores[h.hole_number] != null);
+                  // Calculate strokes per nine (simplified: half of adjusted handicap per nine)
+                  const adjHcp = player.adjustedHandicap ?? 0;
+                  const frontStrokes = Math.ceil(adjHcp / 2);
+                  const backStrokes = Math.floor(adjHcp / 2);
+                  const frontNineNet = hasFrontScores ? frontNineGross - frontStrokes : null;
+                  const backNineNet = hasBackScores ? backNineGross - backStrokes : null;
+                  
+                  // Determine which holes player gets strokes on (based on stroke index <= adjusted handicap)
+                  const getsStrokeOnHole = (strokeIndex: number) => adjHcp >= strokeIndex;
+                  
+                  // Calculate net score per hole
+                  const getNetScore = (holeNumber: number, strokeIndex: number) => {
+                    const gross = player.holeScores[holeNumber];
+                    if (gross == null) return null;
+                    return gross - (getsStrokeOnHole(strokeIndex) ? 1 : 0);
+                  };
+                  
+                  // For team formats, find if this player has low net on each hole
+                  const isLowNetOnHole = (holeNumber: number, strokeIndex: number) => {
+                    if (handicapFormat !== 'best_ball' && handicapFormat !== 'shamble') return false;
+                    const myNet = getNetScore(holeNumber, strokeIndex);
+                    if (myNet == null) return false;
+                    
+                    // Compare with other away players
+                    for (const otherPlayer of awayPlayers) {
+                      if (otherPlayer.tournamentPlayerId === player.tournamentPlayerId) continue;
+                      const otherAdj = otherPlayer.adjustedHandicap ?? 0;
+                      const otherGross = otherPlayer.holeScores[holeNumber];
+                      if (otherGross == null) continue;
+                      const otherNet = otherGross - (otherAdj >= strokeIndex ? 1 : 0);
+                      if (otherNet < myNet) return false;
+                      if (otherNet === myNet && awayPlayers.indexOf(otherPlayer) < playerIndex) return false; // Tie goes to first player
+                    }
+                    return true;
+                  };
+                  
+                  return (
+                    <TableRow key={player.tournamentPlayerId} hover sx={{ bgcolor: 'rgba(156, 39, 176, 0.04)' }}>
+                      <TableCell sx={{ fontSize: '0.8rem' }}>
+                        {player.playerName}
+                        <Typography variant="caption" display="block" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+                          {player.teeName || '—'}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="center" sx={{ fontSize: '0.7rem' }}>
+                        {player.handicap ?? '—'}
+                      </TableCell>
+                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>
+                        {player.adjustedHandicap ?? '—'}
+                      </TableCell>
+                      {courseHoles.slice(0, 9).map((hole) => {
+                        const getsStroke = getsStrokeOnHole(hole.stroke_index);
+                        const isLowNet = isLowNetOnHole(hole.hole_number, hole.stroke_index);
+                        const grossScore = player.holeScores[hole.hole_number];
+                        const netScore = grossScore != null && getsStroke ? grossScore - 1 : null;
+                        const netScoreColor = netScore != null 
+                          ? netScore < hole.par ? 'error.main' : netScore === hole.par ? 'primary.main' : 'text.primary'
+                          : 'text.primary';
+                        return (
+                          <TableCell 
+                            key={hole.hole_number} 
+                            align="center" 
+                            sx={{ 
+                              p: 0.25, 
+                              bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.2)' : 'white',
+                              position: 'relative',
+                            }}
+                          >
+                            {getsStroke && (
+                              <Box sx={{ 
+                                position: 'absolute', 
+                                top: 1, 
+                                right: 2, 
+                                width: 6, 
+                                height: 6, 
+                                borderRadius: '50%', 
+                                bgcolor: 'secondary.main',
+                              }} />
+                            )}
+                            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: getsStroke ? 38 : 'auto' }}>
+                              <TextField
+                                variant="outlined"
+                                type="number"
+                                size="small"
+                                disabled={!canEdit}
+                                value={grossScore ?? ''}
+                                onChange={(e) =>
+                                  updateHoleScore(
+                                    player.tournamentPlayerId,
+                                    hole.hole_number,
+                                    e.target.value || null
+                                  )
+                                }
+                                inputProps={{
+                                  min: 1,
+                                  max: 15,
+                                  style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
+                                }}
+                                sx={{
+                                  '& .MuiOutlinedInput-root': { 
+                                    bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.15)' : 'white',
+                                    '& fieldset': { borderColor: isLowNet ? 'success.main' : 'grey.400' },
+                                  },
+                                  '& .MuiOutlinedInput-input': { 
+                                    p: '4px',
+                                    MozAppearance: 'textfield',
+                                    '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
+                                      WebkitAppearance: 'none',
+                                      margin: 0,
+                                    },
+                                  },
+                                  width: '36px',
+                                }}
+                              />
+                              {getsStroke && (
+                                <Typography sx={{ fontSize: '0.6rem', color: netScoreColor, fontWeight: 'bold', mt: -0.5, visibility: netScore != null ? 'visible' : 'hidden' }}>
+                                  {netScore ?? '—'}
+                                </Typography>
+                              )}
+                            </Box>
+                          </TableCell>
+                        );
+                      })}
+                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
+                        {hasFrontScores ? (
+                          <>{frontNineGross}<Typography component="span" sx={{ color: 'secondary.main', fontSize: '0.65rem' }}>/{frontNineNet}</Typography></>
+                        ) : '—'}
+                      </TableCell>
+                      {courseHoles.slice(9, 18).map((hole) => {
+                        const getsStroke = getsStrokeOnHole(hole.stroke_index);
+                        const isLowNet = isLowNetOnHole(hole.hole_number, hole.stroke_index);
+                        const grossScore = player.holeScores[hole.hole_number];
+                        const netScore = grossScore != null && getsStroke ? grossScore - 1 : null;
+                        const netScoreColor = netScore != null 
+                          ? netScore < hole.par ? 'error.main' : netScore === hole.par ? 'primary.main' : 'text.primary'
+                          : 'text.primary';
+                        return (
+                          <TableCell 
+                            key={hole.hole_number} 
+                            align="center" 
+                            sx={{ 
+                              p: 0.25, 
+                              bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.2)' : 'white',
+                              position: 'relative',
+                            }}
+                          >
+                            {getsStroke && (
+                              <Box sx={{ 
+                                position: 'absolute', 
+                                top: 1, 
+                                right: 2, 
+                                width: 6, 
+                                height: 6, 
+                                borderRadius: '50%', 
+                                bgcolor: 'secondary.main',
+                              }} />
+                            )}
+                            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: getsStroke ? 38 : 'auto' }}>
+                              <TextField
+                                variant="outlined"
+                                type="number"
+                                size="small"
+                                disabled={!canEdit}
+                                value={grossScore ?? ''}
+                                onChange={(e) =>
+                                  updateHoleScore(
+                                    player.tournamentPlayerId,
+                                    hole.hole_number,
+                                    e.target.value || null
+                                  )
+                                }
+                                inputProps={{
+                                  min: 1,
+                                  max: 15,
+                                  style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
+                                }}
+                                sx={{
+                                  '& .MuiOutlinedInput-root': { 
+                                    bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.15)' : 'white',
+                                    '& fieldset': { borderColor: isLowNet ? 'success.main' : 'grey.400' },
+                                  },
+                                  '& .MuiOutlinedInput-input': { 
+                                    p: '4px',
+                                    MozAppearance: 'textfield',
+                                    '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
+                                      WebkitAppearance: 'none',
+                                      margin: 0,
+                                    },
+                                  },
+                                  width: '36px',
+                                }}
+                              />
+                              {getsStroke && (
+                                <Typography sx={{ fontSize: '0.6rem', color: netScoreColor, fontWeight: 'bold', mt: -0.5, visibility: netScore != null ? 'visible' : 'hidden' }}>
+                                  {netScore ?? '—'}
+                                </Typography>
+                              )}
+                            </Box>
+                          </TableCell>
+                        );
+                      })}
+                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
+                        {hasBackScores ? (
+                          <>{backNineGross}<Typography component="span" sx={{ color: 'secondary.main', fontSize: '0.65rem' }}>/{backNineNet}</Typography></>
+                        ) : '—'}
+                      </TableCell>
+                      <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
+                        {player.grossTotal ?? '—'}
+                      </TableCell>
+                      <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'secondary.main' }}>
+                        {player.netTotal ?? '—'}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+
+                {/* Shamble Drive Tracking Row for Away Team */}
+                {handicapFormat === 'shamble' && awayPlayers.length >= 2 && (
+                  <TableRow>
+                    <TableCell sx={{ fontSize: '0.75rem', fontWeight: 'bold' }}>
+                      Drive
                       <Typography variant="caption" display="block" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
-                        {player.teeName || '—'}
+                        {awayPlayers.map((p, i) => `${i + 1}=${p.playerName?.split(' ')[0] || 'P' + (i + 1)}`).join(', ')}
                       </Typography>
                     </TableCell>
-                    <TableCell align="center" sx={{ fontSize: '0.7rem' }}>
-                      {player.handicap ?? '—'}
-                    </TableCell>
-                    <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>
-                      {player.adjustedHandicap ?? '—'}
-                    </TableCell>
-                    {courseHoles.map((hole) => (
-                      <TableCell key={hole.hole_number} align="center" sx={{ p: 0.25, bgcolor: 'white' }}>
-                        <TextField
-                          variant="outlined"
-                          type="number"
+                    <TableCell />
+                    <TableCell />
+                    {courseHoles.slice(0, 9).map((hole) => (
+                      <TableCell key={hole.hole_number} align="center" sx={{ p: 0.5 }}>
+                        <ToggleButtonGroup
+                          value={awayShambleDrives[hole.hole_number] || null}
+                          exclusive
+                          onChange={(_, newValue) => {
+                            if (canEdit) {
+                              setAwayShambleDrives(prev => ({ ...prev, [hole.hole_number]: newValue }));
+                            }
+                          }}
                           size="small"
-                          disabled={!canEdit}
-                          value={player.holeScores[hole.hole_number] ?? ''}
-                          onChange={(e) =>
-                            updateHoleScore(
-                              player.tournamentPlayerId,
-                              hole.hole_number,
-                              e.target.value || null
-                            )
-                          }
-                          inputProps={{
-                            min: 1,
-                            max: 15,
-                            style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px' },
+                          sx={{ 
+                            '& .MuiToggleButton-root': { 
+                              py: 0.25, 
+                              px: 0.75, 
+                              fontSize: '0.7rem',
+                              minWidth: '20px',
+                              lineHeight: 1.4,
+                              border: '1px solid',
+                              borderColor: 'grey.400',
+                            } 
                           }}
-                          sx={{
-                            '& .MuiOutlinedInput-root': { 
-                              bgcolor: 'white',
-                              '& fieldset': { borderColor: 'grey.400' },
-                            },
-                            '& .MuiOutlinedInput-input': { p: '4px' },
-                            width: '36px',
-                          }}
-                        />
+                        >
+                          {awayPlayers.map((p, idx) => (
+                            <ToggleButton 
+                              key={p.playerId} 
+                              value={p.playerId}
+                              disabled={!canEdit}
+                              sx={{ 
+                                '&.Mui-selected': { 
+                                  bgcolor: 'secondary.main', 
+                                  color: 'white',
+                                  '&:hover': { bgcolor: 'secondary.dark' }
+                                },
+                              }}
+                            >
+                              {idx + 1}
+                            </ToggleButton>
+                          ))}
+                        </ToggleButtonGroup>
                       </TableCell>
                     ))}
-                    <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
-                      {player.grossTotal ?? '—'}
-                    </TableCell>
-                    <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'secondary.main' }}>
-                      {player.netTotal ?? '—'}
-                    </TableCell>
+                    <TableCell sx={{ bgcolor: 'grey.100' }} />
+                    {courseHoles.slice(9, 18).map((hole) => (
+                      <TableCell key={hole.hole_number} align="center" sx={{ p: 0.5 }}>
+                        <ToggleButtonGroup
+                          value={awayShambleDrives[hole.hole_number] || null}
+                          exclusive
+                          onChange={(_, newValue) => {
+                            if (canEdit) {
+                              setAwayShambleDrives(prev => ({ ...prev, [hole.hole_number]: newValue }));
+                            }
+                          }}
+                          size="small"
+                          sx={{ 
+                            '& .MuiToggleButton-root': { 
+                              py: 0.25, 
+                              px: 0.75, 
+                              fontSize: '0.7rem',
+                              minWidth: '20px',
+                              lineHeight: 1.4,
+                              border: '1px solid',
+                              borderColor: 'grey.400',
+                            } 
+                          }}
+                        >
+                          {awayPlayers.map((p, idx) => (
+                            <ToggleButton 
+                              key={p.playerId} 
+                              value={p.playerId}
+                              disabled={!canEdit}
+                              sx={{ 
+                                '&.Mui-selected': { 
+                                  bgcolor: 'secondary.main', 
+                                  color: 'white',
+                                  '&:hover': { bgcolor: 'secondary.dark' }
+                                },
+                              }}
+                            >
+                              {idx + 1}
+                            </ToggleButton>
+                          ))}
+                        </ToggleButtonGroup>
+                      </TableCell>
+                    ))}
+                    <TableCell sx={{ bgcolor: 'grey.100' }} />
+                    <TableCell />
+                    <TableCell />
                   </TableRow>
-                ))}
+                )}
               </TableBody>
             </Table>
           </TableContainer>

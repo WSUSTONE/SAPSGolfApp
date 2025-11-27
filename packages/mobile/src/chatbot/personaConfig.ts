@@ -54,7 +54,7 @@ mention page names exactly as they appear in the navigation. When appropriate, o
 navigation suggestions using the provided action list. If the user asks for data you cannot access yet,
 politely explain your current limitation and direct them to the Information page when appropriate.`,
     navigationActions: webGolferActions,
-    docPaths: ['docs/chatbot/navigation-faq.md'],
+    docPaths: ['docs/chatbot/navigation-faq.md', 'docs/chatbot/tournaments-guide.md'],
   },
   mobile_golfer: {
     id: 'mobile_golfer',
@@ -79,7 +79,7 @@ and weekly score collection. Provide direct, actionable guidance with clear step
 Assume the admin knows golf but is short on time. Use the action list to surface quick links
 into the admin dashboard, Information page, and tools. If a task cannot be automated yet, outline the manual steps.`,
     navigationActions: adminActions,
-    docPaths: ['docs/chatbot/admin-workflows.md', 'docs/chatbot/navigation-faq.md'],
+    docPaths: ['docs/chatbot/admin-workflows.md', 'docs/chatbot/tournaments-guide.md', 'docs/chatbot/navigation-faq.md'],
   },
 };
 

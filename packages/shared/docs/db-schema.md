@@ -580,6 +580,26 @@ To support both individual stroke events and advanced team formats (like Team Cu
 
 Existing tournaments inherit `individual`/`stroke_play` automatically. New formats should select `team` with `team_cup_play` (our Ryder-Cup style option) or another appropriate subtype.
 
+### Match Format Handicap Calculations
+
+The following match formats are supported with their respective handicap adjustments:
+
+| Format | Players | Handicap Calculation | Notes |
+| --- | --- | --- | --- |
+| `individual` | 1 | 100% of player's index | Standard stroke play |
+| `singles` | 1 | 100% of player's index | Head-to-head match play |
+| `best_ball` | 2 | 85% of each player's index | Best net score of the two counts |
+| `fourball` | 2 | 85% of each player's index | Same as best_ball |
+| `scramble` | 2 | 35% low + 15% high = team handicap | Team plays one ball from best shot |
+| `shamble` | 2 | 80% of each player's index | Shared drive, then individual play, best net counts |
+| `foursomes` | 2 | 50% of combined team index | Alternate shot format |
+
+**Shamble Format Details:**
+- Both players tee off, team selects best drive
+- From the chosen drive location, each player plays their own ball to the hole
+- Best net score of the two players counts for the team
+- Drive selection is tracked per hole for statistics/verification
+
 ### tournament_team_configs
 
 Stores per-tournament settings that only apply when `format_category = 'team'`.
@@ -631,7 +651,7 @@ Holds the “morning fourball / afternoon foursomes / singles” breakdown for T
 | `tournament_day_id` | uuid FK | References `tournament_days.id`. |
 | `session_number` | integer | Order within the day (1 = morning, 2 = afternoon, etc.). |
 | `name` | text | Display label (e.g., “Day 1 Morning – Fourball”). |
-| `match_format` | text | Reuses scoring enum terms (`fourball`, `foursomes`, `singles`, etc.). |
+| `match_format` | text | Reuses scoring enum terms (`fourball`, `foursomes`, `singles`, `scramble`, `best_ball`, `shamble`, etc.). |
 | `course_id` | uuid FK | Optional override if a session plays a different course than the day default. |
 | `is_team_format` | boolean | Indicates whether matches are team-vs-team vs individual head-to-head. |
 | `max_matches` | integer | Session capacity. |

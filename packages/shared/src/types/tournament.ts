@@ -62,7 +62,7 @@ export interface TournamentSession {
   updated_at?: string;
 }
 
-export type TournamentSessionHandicapFormat = 'individual' | 'best_ball' | 'scramble';
+export type TournamentSessionHandicapFormat = 'individual' | 'best_ball' | 'scramble' | 'shamble';
 
 export interface TournamentSessionMatchPlayerMetadata {
   tournament_player_id?: string;

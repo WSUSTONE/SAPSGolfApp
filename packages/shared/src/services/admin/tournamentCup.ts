@@ -252,6 +252,7 @@ export class TournamentCupService {
       case 'fourball':
       case 'scramble':
       case 'best_ball':
+      case 'shamble':
         return 2;
       default:
         return 2;
