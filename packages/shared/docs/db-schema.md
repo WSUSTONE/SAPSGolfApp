@@ -613,6 +613,10 @@ Stores per-tournament settings that only apply when `format_category = 'team'`.
 | `points_rule` | jsonb | Structured description of how points are awarded per match/session. |
 | `allow_substitutions` | boolean | Enables alternate players between sessions. |
 | `notes` | text | Optional description for admins. |
+| `total_points_available` | numeric(5,2) | Total points available across all matches (e.g., 28). |
+| `default_points_to_win` | numeric(5,2) | Points needed to win for challenger (e.g., 15). |
+| `defending_champion_advantage` | numeric(5,2) | Points fewer needed by defending champion (e.g., 1 = needs 14). |
+| `last_champion` | text | Name of last year's champion team (for reference). |
 | `created_at/updated_at` | timestamptz | Audit timestamps maintained automatically. |
 
 ### tournament_individual_configs
@@ -712,7 +716,7 @@ Tracks cumulative points for each player within a tournament, broken down by ses
 | --- | --- | --- |
 | `id` | uuid PK |
 | `tournament_id` | uuid FK | References `tournaments.id`. |
-| `team_id` | uuid FK nullable | Player’s team (if applicable). |
+| `team_id` | uuid FK nullable | Player’s team (if applicable). References `tournament_teams.id` (not `teams`). |
 | `player_id` | uuid FK | References `players.id`. |
 | `tournament_session_id` | uuid FK nullable | Session in which the points were earned. |
 | `session_match_id` | uuid FK nullable | Specific matchup entry if available. |
@@ -2357,6 +2361,7 @@ Stores information about golf tournaments.
 | status | text | NO | 'upcoming'::text | Tournament status (upcoming/in_progress/completed/canceled) |
 | course_id | uuid | NO | | Foreign key to courses.id |
 | season_id | uuid | NO | | Foreign key to seasons.id |
+| is_test | boolean | NO | false | Flag to mark test tournaments (hidden from regular users) |
 
 **Relationships:**
 - Belongs to `courses` (via `course_id`)
@@ -2378,11 +2383,18 @@ Stores information about teams participating in tournaments.
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
 | score | numeric | YES | 0 | Team's total score |
 | points | numeric | YES | 0 | Team's total points |
+| points_to_win | numeric(5,2) | YES | | Points needed for this team to win (e.g., 15 for challenger, 14 for defending champ) |
+| is_defending_champion | boolean | YES | false | True if this team won the previous year |
+| current_points | numeric(6,2) | YES | 0 | Running total of points earned in this tournament |
 
 **Relationships:**
 - Belongs to `tournaments` (via `tournament_id`)
 - Belongs to `teams` (via `team_id`)
 - Has many `tournament_players`
+
+**Notes:**
+- For Team Cup events, `points_to_win` allows different targets per team (defending champion advantage)
+- `current_points` is automatically updated via trigger when match results are saved
 
 ### tournament_players
 
@@ -2392,19 +2404,19 @@ Stores information about players participating in tournaments.
 |--------|------|----------|---------|-------------|
 | id | uuid | NO | gen_random_uuid() | Primary key |
 | tournament_id | uuid | NO | | Foreign key to tournaments.id |
-| tournament_team_id | uuid | YES | | Foreign key to tournament_teams.id |
+| team_id | uuid | YES | | Foreign key to tournament_teams.id |
 | player_id | uuid | NO | | Foreign key to players.id |
 | position | integer | YES | | Player's position/seed in the tournament |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
 | total_score | integer | YES | 0 | Player's total tournament score |
 | total_points | numeric | YES | 0 | Player's total tournament points |
-| handicap | numeric | YES | | Player's tournament handicap override |
+| index_override | numeric | YES | | Player's 18-hole tournament handicap override |
 | is_active | boolean | NO | true | Whether the player is active for the tournament |
 
 **Relationships:**
 - Belongs to `tournaments` (via `tournament_id`)
-- Belongs to `tournament_teams` (via `tournament_team_id`)
+- Belongs to `tournament_teams` (via `team_id`)
 - Belongs to `players` (via `player_id`)
 - Has many `tournament_scores`
 

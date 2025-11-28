@@ -51,6 +51,11 @@ type TeamConfigState = {
   points_rule?: string;
   allow_substitutions?: boolean;
   notes?: string;
+  // Points-to-win configuration
+  total_points_available?: string;
+  default_points_to_win?: string;
+  defending_champion_advantage?: string;
+  last_champion?: string;
 };
 
 type IndividualConfigState = {
@@ -204,7 +209,7 @@ const TournamentForm = () => {
           season_id: data.season_id ?? undefined,
           description: data.description ?? undefined,
           course_id: data.course_id ?? undefined,
-          team_size: (data.team_size as 2 | 4 | null) ?? undefined,
+          team_size: data.team_size ?? undefined,
           status: (data.status as Tournament['status']) ?? 'scheduled',
           scoring_type: (data.scoring_type as Tournament['scoring_type']) ?? 'net',
           format_category: (data.format_category as TournamentFormatCategory) || 'individual',
@@ -216,8 +221,10 @@ const TournamentForm = () => {
 
         if (!adminService) return;
         const configResult = await adminService.getTournamentFormatConfig(id);
+        console.log('Loaded tournament format config:', configResult.data);
         if (configResult.success && configResult.data) {
           const { team_config, individual_config } = configResult.data;
+          console.log('Team config from DB:', team_config);
           if (team_config) {
             setTeamConfig({
               team_size: team_config.team_size ?? normalized.team_size,
@@ -226,6 +233,10 @@ const TournamentForm = () => {
               allow_substitutions: team_config.allow_substitutions ?? false,
               points_rule: team_config.points_rule ? JSON.stringify(team_config.points_rule, null, 2) : '',
               notes: team_config.notes ?? '',
+              total_points_available: team_config.total_points_available?.toString() ?? '',
+              default_points_to_win: team_config.default_points_to_win?.toString() ?? '',
+              defending_champion_advantage: team_config.defending_champion_advantage?.toString() ?? '',
+              last_champion: team_config.last_champion ?? '',
             });
           }
           if (individual_config) {
@@ -293,7 +304,8 @@ const TournamentForm = () => {
       if (!tournament.scoring_type) newErrors.scoring_type = 'Scoring type is required';
       if (!tournament.format_category) newErrors.format_category = 'Format category required';
       if (!tournament.format_subtype) newErrors.format_subtype = 'Format subtype required';
-      if ((formatCategory === 'team' || ScoringTypeRequiresTeams(tournament.scoring_type as Tournament['scoring_type'])) && !tournament.team_size) {
+      // Only require tournament.team_size for non-Team Cup formats that need teams (fourball/foursomes)
+      if (formatCategory !== 'team' && ScoringTypeRequiresTeams(tournament.scoring_type as Tournament['scoring_type']) && !tournament.team_size) {
         newErrors.team_size = 'Team size is required for this format';
       }
       return { isValid: Object.keys(newErrors).length === 0, errors: newErrors };
@@ -302,8 +314,7 @@ const TournamentForm = () => {
     const configurationValidator = () => {
       const newErrors: Record<string, string> = {};
       if (formatCategory === 'team') {
-        const teamSize = teamConfig.team_size ?? tournament.team_size;
-        if (!teamSize) newErrors['team_config.team_size'] = 'Team size is required';
+        if (!teamConfig.team_size) newErrors['team_config.team_size'] = 'Roster size is required';
         if (!teamConfig.total_teams || teamConfig.total_teams < 2) {
           newErrors['team_config.total_teams'] = 'Total teams must be at least 2';
         }
@@ -469,16 +480,14 @@ const TournamentForm = () => {
   const handleTeamConfigChange = (field: keyof TeamConfigState, value: string | number | boolean) => {
     clearFieldError(`team_config.${field}`);
     setTeamConfig((prev) => ({ ...prev, [field]: value === '' ? undefined : value }));
-    if (field === 'team_size' && typeof value === 'number') {
-      setTournament((prev) => ({ ...prev, team_size: value }));
-    }
+    // Note: team_config.team_size (roster size) is separate from tournament.team_size (match pairing size)
   };
 
+  // This handler is for tournament.team_size (match pairing size for fourball/foursomes)
   const handleTeamSizeInput = (value: string) => {
     clearFieldError('team_size');
     if (value === '') {
       setTournament((prev) => ({ ...prev, team_size: undefined }));
-      setTeamConfig((prev) => ({ ...prev, team_size: undefined }));
       return;
     }
 
@@ -487,9 +496,8 @@ const TournamentForm = () => {
       return;
     }
 
-    const clamped = Math.max(2, Math.min(24, numeric));
+    const clamped = Math.max(2, Math.min(4, numeric)); // Match pairing is 2-4
     setTournament((prev) => ({ ...prev, team_size: clamped }));
-    setTeamConfig((prev) => ({ ...prev, team_size: clamped }));
   };
 
   const handleIndividualConfigChange = (field: keyof IndividualConfigState, value: string) => {
@@ -595,15 +603,18 @@ const TournamentForm = () => {
 
   const sanitizeTeamConfig = (): UpsertTournamentTeamConfigInput | undefined => {
     if (formatCategory !== 'team') return undefined;
-    const size = teamConfig.team_size ?? tournament.team_size;
-    if (!size) return undefined;
+    if (!teamConfig.team_size) return undefined;
     return {
-      team_size: size,
+      team_size: teamConfig.team_size,
       total_teams: teamConfig.total_teams ?? 2,
       roster_type: teamConfig.roster_type || 'fixed',
       allow_substitutions: teamConfig.allow_substitutions ?? false,
       points_rule: teamConfig.points_rule ? JSON.parse(teamConfig.points_rule) : undefined,
       notes: teamConfig.notes?.trim() || undefined,
+      total_points_available: teamConfig.total_points_available ? Number(teamConfig.total_points_available) : undefined,
+      default_points_to_win: teamConfig.default_points_to_win ? Number(teamConfig.default_points_to_win) : undefined,
+      defending_champion_advantage: teamConfig.defending_champion_advantage ? Number(teamConfig.defending_champion_advantage) : undefined,
+      last_champion: teamConfig.last_champion?.trim() || undefined,
     };
   };
 
@@ -668,20 +679,30 @@ const TournamentForm = () => {
     try {
       if (!adminService) throw new Error('Admin service not initialized yet.');
       if (isEditMode && id) {
-        const updatePayload: Partial<Tournament> = {
+        // Build update payload, only including defined values
+        const updatePayload: Record<string, unknown> = {
           name: tournament.name?.trim(),
-          description: tournament.description?.trim() || undefined,
-          season_id: tournament.season_id!,
-          start_date: tournament.start_date!,
-          end_date: tournament.end_date!,
+          season_id: tournament.season_id,
+          start_date: tournament.start_date,
+          end_date: tournament.end_date,
           status: tournament.status,
           scoring_type: tournament.scoring_type,
-          team_size: tournament.team_size ?? undefined,
-          course_id: tournament.course_id ?? undefined,
           format_category: formatCategory,
           format_subtype: tournament.format_subtype,
         };
+        
+        // Only include optional fields if they have values
+        if (tournament.description?.trim()) {
+          updatePayload.description = tournament.description.trim();
+        }
+        if (tournament.team_size) {
+          updatePayload.team_size = tournament.team_size;
+        }
+        if (tournament.course_id) {
+          updatePayload.course_id = tournament.course_id;
+        }
 
+        console.log('Updating tournament with payload:', updatePayload);
         const { error } = await supabase.from('tournaments').update(updatePayload).eq('id', id);
         if (error) throw error;
 
@@ -696,7 +717,7 @@ const TournamentForm = () => {
           scoring_type: tournament.scoring_type as TournamentScoringType,
           status: tournament.status,
           description: tournament.description?.trim() || undefined,
-          team_size: tournament.team_size as 2 | 4 | undefined,
+          team_size: tournament.team_size ?? undefined,
           course_id: tournament.course_id ?? undefined,
           format_category: formatCategory,
           format_subtype: tournament.format_subtype,
@@ -821,21 +842,24 @@ const TournamentForm = () => {
           {getFieldError('scoring_type') && <FormHelperText>{getFieldError('scoring_type')}</FormHelperText>}
         </FormControl>
       </Grid>
-      <Grid item xs={12} sm={6}>
-        <TextField
-          name="team_size"
-          label="Team Size"
-          type="number"
-          inputProps={{ min: 2, max: 24 }}
-          value={tournament.team_size?.toString() ?? ''}
-          onChange={(e) => handleTeamSizeInput(e.target.value)}
-          fullWidth
-          required={formatCategory === 'team' || ScoringTypeRequiresTeams(tournament.scoring_type as Tournament['scoring_type'])}
-          disabled={!(formatCategory === 'team' || ScoringTypeRequiresTeams(tournament.scoring_type as Tournament['scoring_type']))}
-          error={!!getFieldError('team_size')}
-          helperText={getFieldError('team_size') || 'Enter 2-24 players per team'}
-        />
-      </Grid>
+      {/* Only show tournament-level team_size for non-Team Cup formats (e.g., fourball/foursomes) */}
+      {formatCategory !== 'team' && (
+        <Grid item xs={12} sm={6}>
+          <TextField
+            name="team_size"
+            label="Team Size (per match)"
+            type="number"
+            inputProps={{ min: 2, max: 4 }}
+            value={tournament.team_size?.toString() ?? ''}
+            onChange={(e) => handleTeamSizeInput(e.target.value)}
+            fullWidth
+            required={ScoringTypeRequiresTeams(tournament.scoring_type as Tournament['scoring_type'])}
+            disabled={!ScoringTypeRequiresTeams(tournament.scoring_type as Tournament['scoring_type'])}
+            error={!!getFieldError('team_size')}
+            helperText={getFieldError('team_size') || 'Players per side in match (2 for fourball, 4 for foursomes)'}
+          />
+        </Grid>
+      )}
       <Grid item xs={12} sm={6}>
         <FormControl fullWidth required error={!!getFieldError('format_category')}>
           <InputLabel id="format-category-label">Format Category</InputLabel>
@@ -934,15 +958,15 @@ const TournamentForm = () => {
     <Grid container spacing={3}>
       <Grid item xs={12} sm={4}>
         <TextField
-          label="Team Size"
+          label="Roster Size"
           type="number"
-          inputProps={{ min: 2 }}
-          value={teamConfig.team_size ?? tournament.team_size ?? ''}
+          inputProps={{ min: 2, max: 24 }}
+          value={teamConfig.team_size ?? ''}
           onChange={(e) => handleTeamConfigChange('team_size', Number(e.target.value))}
           fullWidth
           required
           error={!!getFieldError('team_config.team_size')}
-          helperText={getFieldError('team_config.team_size')}
+          helperText={getFieldError('team_config.team_size') || 'Players per team roster (e.g., 12)'}
         />
       </Grid>
       <Grid item xs={12} sm={4}>
@@ -977,6 +1001,61 @@ const TournamentForm = () => {
             <FormHelperText>{getFieldError('team_config.roster_type')}</FormHelperText>
           )}
         </FormControl>
+      </Grid>
+      <Grid item xs={12}>
+        <Divider sx={{ my: 2 }} />
+        <Typography variant="subtitle1" gutterBottom sx={{ fontWeight: 'bold' }}>
+          Points to Win Configuration
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Configure the points needed to win the tournament. For Team Cup events, the defending champion may need fewer points.
+        </Typography>
+      </Grid>
+      <Grid item xs={12} sm={4}>
+        <TextField
+          label="Total Points Available"
+          type="number"
+          inputProps={{ min: 1, step: 0.5 }}
+          value={teamConfig.total_points_available || ''}
+          onChange={(e) => handleTeamConfigChange('total_points_available', e.target.value)}
+          fullWidth
+          helperText="Total points across all matches (e.g., 28)"
+        />
+      </Grid>
+      <Grid item xs={12} sm={4}>
+        <TextField
+          label="Points to Win (Challenger)"
+          type="number"
+          inputProps={{ min: 1, step: 0.5 }}
+          value={teamConfig.default_points_to_win || ''}
+          onChange={(e) => handleTeamConfigChange('default_points_to_win', e.target.value)}
+          fullWidth
+          helperText="Points needed to win (e.g., 15)"
+        />
+      </Grid>
+      <Grid item xs={12} sm={4}>
+        <TextField
+          label="Defending Champ Advantage"
+          type="number"
+          inputProps={{ min: 0, max: 2, step: 0.5 }}
+          value={teamConfig.defending_champion_advantage || ''}
+          onChange={(e) => handleTeamConfigChange('defending_champion_advantage', e.target.value)}
+          fullWidth
+          helperText="Points fewer needed (e.g., 1 = needs 14)"
+        />
+      </Grid>
+      <Grid item xs={12}>
+        <TextField
+          label="Last Year's Champion"
+          value={teamConfig.last_champion || ''}
+          onChange={(e) => handleTeamConfigChange('last_champion', e.target.value)}
+          fullWidth
+          helperText="Name of the defending champion team (for reference when setting up teams)"
+          placeholder="e.g., Team Alpha"
+        />
+      </Grid>
+      <Grid item xs={12}>
+        <Divider sx={{ my: 2 }} />
       </Grid>
       <Grid item xs={12}>
         <TextField

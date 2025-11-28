@@ -677,8 +677,17 @@ const TournamentDetails = () => {
                                     const metadata = (match.metadata || {}) as any;
                                     const homeTeam = teams.find(t => t.id === match.home_team_id);
                                     const awayTeam = teams.find(t => t.id === match.away_team_id);
-                                    const homePlayers = (metadata.home_players || []).map((p: any) => p.name).join(', ');
-                                    const awayPlayers = (metadata.away_players || []).map((p: any) => p.name).join(', ');
+                                    // Look up player names from metadata player_ids
+                                    const homePlayers = (metadata.home_players || []).map((p: any) => {
+                                      if (p.name) return p.name;
+                                      const tp = players.find(pl => pl.player_id === p.player_id);
+                                      return tp?.player?.name || 'Unknown';
+                                    }).join(', ');
+                                    const awayPlayers = (metadata.away_players || []).map((p: any) => {
+                                      if (p.name) return p.name;
+                                      const tp = players.find(pl => pl.player_id === p.player_id);
+                                      return tp?.player?.name || 'Unknown';
+                                    }).join(', ');
                                     
                                     return (
                                       <TableRow key={match.id} hover>

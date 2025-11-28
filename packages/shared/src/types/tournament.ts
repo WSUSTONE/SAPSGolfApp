@@ -33,6 +33,14 @@ export interface TournamentTeamConfig {
   points_rule: Record<string, unknown> | null;
   allow_substitutions: boolean;
   notes?: string | null;
+  /** Total points available across all matches in the tournament */
+  total_points_available?: number | null;
+  /** Default points needed to win (challenger target) */
+  default_points_to_win?: number | null;
+  /** Points advantage for defending champion (e.g., 0.5 means they need 0.5 fewer points) */
+  defending_champion_advantage?: number | null;
+  /** Name of last year's champion team (for reference) */
+  last_champion?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -165,6 +173,9 @@ export interface Tournament {
   /** Unique identifier for the tournament */
   id: string;
   
+  /** Flag to mark test tournaments (hidden from regular users) */
+  is_test?: boolean;
+  
   /** Name of the tournament */
   name: string;
   
@@ -268,6 +279,14 @@ export interface UpsertTournamentTeamConfigInput {
   points_rule?: Record<string, unknown> | null;
   allow_substitutions?: boolean;
   notes?: string | null;
+  /** Total points available across all matches in the tournament */
+  total_points_available?: number | null;
+  /** Default points needed to win (challenger target) */
+  default_points_to_win?: number | null;
+  /** Points advantage for defending champion (e.g., 0.5 or 1) */
+  defending_champion_advantage?: number | null;
+  /** Name of last year's champion team (for reference) */
+  last_champion?: string | null;
 }
 
 export interface UpsertTournamentIndividualConfigInput {
@@ -346,6 +365,15 @@ export interface TournamentTeam {
   
   /** Optional team description */
   description?: string;
+  
+  /** Points needed for this team to win the tournament */
+  points_to_win?: number | null;
+  
+  /** True if this team is the defending champion */
+  is_defending_champion?: boolean;
+  
+  /** Running total of points earned in this tournament */
+  current_points?: number;
   
   /** Timestamp when the record was created */
   created_at: string;

@@ -18,8 +18,6 @@ import {
   CircularProgress,
   Chip,
   Tooltip,
-  ToggleButton,
-  ToggleButtonGroup,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -178,6 +176,25 @@ const SessionMatchScorecard: React.FC = () => {
         const homePlayers: TournamentSessionMatchPlayerMetadata[] = metadata.home_players || [];
         const awayPlayers: TournamentSessionMatchPlayerMetadata[] = metadata.away_players || [];
 
+        // Fetch player names if not in metadata
+        const allPlayerIds = [...homePlayers, ...awayPlayers]
+          .map(p => p.player_id)
+          .filter(Boolean) as string[];
+        
+        let playerNamesMap: Record<string, string> = {};
+        if (allPlayerIds.length > 0) {
+          const { data: playersData } = await supabase
+            .from('players')
+            .select('id, name')
+            .in('id', allPlayerIds);
+          
+          if (playersData) {
+            for (const p of playersData) {
+              playerNamesMap[p.id] = p.name;
+            }
+          }
+        }
+
         // Load existing hole scores from database
         // Note: Using 'as any' because new tables aren't in generated types yet
         const { data: existingHoleScores } = await (supabase as any)
@@ -295,33 +312,62 @@ const SessionMatchScorecard: React.FC = () => {
         }
         setTeeData(teeDataMap);
 
+        // Calculate adjusted handicap based on match format
+        const matchFormat = matchData.match_format || '';
+        const getAdjustedHandicap = (handicap: number | null): number | null => {
+          if (handicap === null) return null;
+          let multiplier = 1.0;
+          switch (matchFormat) {
+            case 'shamble':
+              multiplier = 0.80;
+              break;
+            case 'best_ball':
+            case 'fourball':
+              multiplier = 0.85;
+              break;
+            case 'singles':
+            case 'individual':
+              multiplier = 1.0;
+              break;
+            default:
+              multiplier = 1.0;
+          }
+          return Math.round(handicap * multiplier);
+        };
+
         const initialScores: MatchPlayerScore[] = [
-          ...homePlayers.map((p) => ({
-            tournamentPlayerId: p.tournament_player_id || '',
-            playerId: p.player_id || '',
-            playerName: p.name || 'Player',
-            teamSide: 'home' as const,
-            handicap: p.index ?? null,
-            adjustedHandicap: p.adjusted_index ?? null,
-            teeId: p.tee_id || null,
-            teeName: p.tee_name || null,
-            holeScores: holeScoresByPlayer[p.player_id || ''] || {},
-            grossTotal: playerTotalsByPlayer[p.player_id || '']?.gross ?? null,
-            netTotal: playerTotalsByPlayer[p.player_id || '']?.net ?? null,
-          })),
-          ...awayPlayers.map((p) => ({
-            tournamentPlayerId: p.tournament_player_id || '',
-            playerId: p.player_id || '',
-            playerName: p.name || 'Player',
-            teamSide: 'away' as const,
-            handicap: p.index ?? null,
-            adjustedHandicap: p.adjusted_index ?? null,
-            teeId: p.tee_id || null,
-            teeName: p.tee_name || null,
-            holeScores: holeScoresByPlayer[p.player_id || ''] || {},
-            grossTotal: playerTotalsByPlayer[p.player_id || '']?.gross ?? null,
-            netTotal: playerTotalsByPlayer[p.player_id || '']?.net ?? null,
-          })),
+          ...homePlayers.map((p) => {
+            const handicap = p.handicap ?? p.index ?? null;
+            return {
+              tournamentPlayerId: p.tournament_player_id || '',
+              playerId: p.player_id || '',
+              playerName: p.name || playerNamesMap[p.player_id || ''] || 'Player',
+              teamSide: 'home' as const,
+              handicap,
+              adjustedHandicap: p.adjusted_index ?? getAdjustedHandicap(handicap),
+              teeId: p.tee_id || null,
+              teeName: p.tee_name || (p.tee_id ? teeDataMap[p.tee_id]?.name : null) || null,
+              holeScores: holeScoresByPlayer[p.player_id || ''] || {},
+              grossTotal: playerTotalsByPlayer[p.player_id || '']?.gross ?? null,
+              netTotal: playerTotalsByPlayer[p.player_id || '']?.net ?? null,
+            };
+          }),
+          ...awayPlayers.map((p) => {
+            const handicap = p.handicap ?? p.index ?? null;
+            return {
+              tournamentPlayerId: p.tournament_player_id || '',
+              playerId: p.player_id || '',
+              playerName: p.name || playerNamesMap[p.player_id || ''] || 'Player',
+              teamSide: 'away' as const,
+              handicap,
+              adjustedHandicap: p.adjusted_index ?? getAdjustedHandicap(handicap),
+              teeId: p.tee_id || null,
+              teeName: p.tee_name || (p.tee_id ? teeDataMap[p.tee_id]?.name : null) || null,
+              holeScores: holeScoresByPlayer[p.player_id || ''] || {},
+              grossTotal: playerTotalsByPlayer[p.player_id || '']?.gross ?? null,
+              netTotal: playerTotalsByPlayer[p.player_id || '']?.net ?? null,
+            };
+          }),
         ];
 
         setPlayerScores(initialScores);
@@ -350,10 +396,30 @@ const SessionMatchScorecard: React.FC = () => {
         prev.map((ps) => {
           if (ps.tournamentPlayerId !== tournamentPlayerId) return ps;
 
-          const scoreValue = value === null || value === '' ? null : parseInt(value, 10);
+          let scoreValue = value === null || value === '' ? null : parseInt(value, 10);
+          
+          // Validate score - reject obviously wrong values (double-tap like 44, 55, etc.)
+          // Max reasonable score per hole is 15 (even for a very bad hole)
+          const MAX_SCORE_PER_HOLE = 15;
+          if (scoreValue !== null && (isNaN(scoreValue) || scoreValue < 1 || scoreValue > MAX_SCORE_PER_HOLE)) {
+            // If it looks like a double-tap (e.g., 44, 55, 66), extract single digit
+            if (scoreValue >= 11 && scoreValue <= 99) {
+              const str = String(scoreValue);
+              if (str.length === 2 && str[0] === str[1]) {
+                // Double-tap detected (44 -> 4, 55 -> 5, etc.)
+                scoreValue = parseInt(str[0], 10);
+              } else if (scoreValue > MAX_SCORE_PER_HOLE) {
+                // Other invalid high score - keep previous value
+                return ps;
+              }
+            } else if (scoreValue < 1 || scoreValue > MAX_SCORE_PER_HOLE) {
+              return ps; // Invalid score, don't update
+            }
+          }
+          
           const updatedHoleScores = {
             ...ps.holeScores,
-            [holeNumber]: isNaN(scoreValue as number) ? null : scoreValue,
+            [holeNumber]: scoreValue,
           };
 
           // Calculate gross total
@@ -587,6 +653,40 @@ const SessionMatchScorecard: React.FC = () => {
         throw resultError;
       }
 
+      // Save player points for this match
+      // Each player on the winning/tying team gets the team's points recorded
+      for (const player of playerScores) {
+        if (!player.playerId) continue;
+        
+        const isHomeTeam = player.teamSide === 'home';
+        const teamId = isHomeTeam ? sessionMatch.home_team_id : sessionMatch.away_team_id;
+        const playerPoints = isHomeTeam ? homePoints : awayPoints;
+
+        const { error: pointsError } = await (supabase as any)
+          .from('tournament_player_points')
+          .upsert(
+            {
+              tournament_id: tournamentId,
+              team_id: teamId,
+              player_id: player.playerId,
+              session_match_id: sessionMatchId,
+              points_source: 'team',
+              points: playerPoints,
+              metadata: {
+                match_format: sessionMatch.match_format,
+                gross_total: player.grossTotal,
+                net_total: player.netTotal,
+              },
+            },
+            { onConflict: 'tournament_id,player_id,session_match_id,points_source' }
+          );
+
+        if (pointsError) {
+          console.error('Error saving player points:', pointsError);
+          // Don't throw - points tracking is secondary to score saving
+        }
+      }
+
       showSnackbar('Scores saved successfully', 'success');
     } catch (error) {
       console.error('Error saving scores:', error);
@@ -621,6 +721,71 @@ const SessionMatchScorecard: React.FC = () => {
     const teeIds = [...new Set(playerScores.map(p => p.teeId).filter(Boolean))] as string[];
     return teeIds.map(id => teeData[id]).filter(Boolean);
   }, [playerScores, teeData]);
+
+  // Calculate team net scores based on match format (best ball for shamble/best_ball)
+  const teamNetScores = useMemo(() => {
+    const matchFormat = sessionMatch?.match_format || '';
+    const isBestBallFormat = ['shamble', 'best_ball', 'fourball'].includes(matchFormat);
+    
+    if (isBestBallFormat && courseHoles.length > 0) {
+      // For best ball formats, take best net score per hole
+      let homeNet = 0;
+      let awayNet = 0;
+      let homeHolesPlayed = 0;
+      let awayHolesPlayed = 0;
+      
+      for (const hole of courseHoles) {
+        const holeNum = hole.hole_number;
+        
+        // Home team best net for this hole
+        let bestHomeNet: number | null = null;
+        for (const p of homePlayers) {
+          const gross = p.holeScores[holeNum];
+          if (gross == null) continue;
+          const adjHcp = p.adjustedHandicap ?? 0;
+          const getsStroke = adjHcp >= hole.stroke_index;
+          const net = gross - (getsStroke ? 1 : 0);
+          if (bestHomeNet === null || net < bestHomeNet) {
+            bestHomeNet = net;
+          }
+        }
+        if (bestHomeNet !== null) {
+          homeNet += bestHomeNet;
+          homeHolesPlayed++;
+        }
+        
+        // Away team best net for this hole
+        let bestAwayNet: number | null = null;
+        for (const p of awayPlayers) {
+          const gross = p.holeScores[holeNum];
+          if (gross == null) continue;
+          const adjHcp = p.adjustedHandicap ?? 0;
+          const getsStroke = adjHcp >= hole.stroke_index;
+          const net = gross - (getsStroke ? 1 : 0);
+          if (bestAwayNet === null || net < bestAwayNet) {
+            bestAwayNet = net;
+          }
+        }
+        if (bestAwayNet !== null) {
+          awayNet += bestAwayNet;
+          awayHolesPlayed++;
+        }
+      }
+      
+      return {
+        homeNet: homeHolesPlayed > 0 ? homeNet : null,
+        awayNet: awayHolesPlayed > 0 ? awayNet : null,
+      };
+    } else {
+      // Standard: sum all player net totals
+      const homeNet = homePlayers.reduce((sum, p) => sum + (p.netTotal ?? 0), 0);
+      const awayNet = awayPlayers.reduce((sum, p) => sum + (p.netTotal ?? 0), 0);
+      return {
+        homeNet: homePlayers.some(p => p.netTotal !== null) ? homeNet : null,
+        awayNet: awayPlayers.some(p => p.netTotal !== null) ? awayNet : null,
+      };
+    }
+  }, [sessionMatch?.match_format, courseHoles, homePlayers, awayPlayers]);
 
   if (loading) {
     return (
@@ -767,8 +932,7 @@ const SessionMatchScorecard: React.FC = () => {
                       {hole.hole_number}
                     </TableCell>
                   ))}
-                  <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem' }}>Tot</TableCell>
-                  <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem' }}>Net</TableCell>
+                  <TableCell align="center" sx={{ minWidth: 50, fontWeight: 'bold', fontSize: '0.75rem' }}>Tot</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -976,9 +1140,9 @@ const SessionMatchScorecard: React.FC = () => {
             <Table size="small" sx={{ '& td, & th': { py: 0.25, px: 0.5 } }}>
               <TableHead>
                 <TableRow sx={{ bgcolor: 'grey.200' }}>
-                  <TableCell sx={{ minWidth: 120, fontWeight: 'bold', fontSize: '0.75rem' }}>Hole</TableCell>
-                  <TableCell align="center" sx={{ minWidth: 30, fontWeight: 'bold', fontSize: '0.7rem' }}>Idx</TableCell>
-                  <TableCell align="center" sx={{ minWidth: 30, fontWeight: 'bold', fontSize: '0.7rem' }}>Adj</TableCell>
+                  <TableCell sx={{ minWidth: 80, fontWeight: 'bold', fontSize: '0.75rem', p: 0.25 }}>Hole</TableCell>
+                  <TableCell align="center" sx={{ minWidth: 24, fontWeight: 'bold', fontSize: '0.65rem', p: 0.25 }}>Idx</TableCell>
+                  <TableCell align="center" sx={{ minWidth: 24, fontWeight: 'bold', fontSize: '0.65rem', p: 0.25 }}>Adj</TableCell>
                   {courseHoles.slice(0, 9).map((hole) => (
                     <TableCell key={hole.hole_number} align="center" sx={{ minWidth: 32, fontWeight: 'bold', fontSize: '0.75rem' }}>
                       {hole.hole_number}
@@ -991,8 +1155,7 @@ const SessionMatchScorecard: React.FC = () => {
                     </TableCell>
                   ))}
                   <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem', bgcolor: 'grey.300' }}>OUT</TableCell>
-                  <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem' }}>Tot</TableCell>
-                  <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem' }}>Net</TableCell>
+                  <TableCell align="center" sx={{ minWidth: 50, fontWeight: 'bold', fontSize: '0.75rem' }}>Tot</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -1018,7 +1181,6 @@ const SessionMatchScorecard: React.FC = () => {
                     {courseHoles.slice(9, 18).reduce((sum, h) => sum + h.par, 0)}
                   </TableCell>
                   <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>{getCoursePar()}</TableCell>
-                  <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
                 </TableRow>
                 {/* Yardage row */}
                 {uniqueTees.slice(0, 1).map((tee) => {
@@ -1048,7 +1210,6 @@ const SessionMatchScorecard: React.FC = () => {
                       })}
                       <TableCell align="center" sx={{ fontSize: '0.65rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>{backYardage}</TableCell>
                       <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>{tee.totalYardage}</TableCell>
-                      <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
                     </TableRow>
                   );
                 })}
@@ -1077,37 +1238,31 @@ const SessionMatchScorecard: React.FC = () => {
                     })}
                     <TableCell sx={{ bgcolor: 'grey.100' }} />
                     <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
-                    <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
                   </TableRow>
                 ))}
 
                 {/* Home Team Header */}
-                <TableRow sx={{ bgcolor: 'primary.main' }}>
+                <TableRow sx={{ bgcolor: 'grey.50' }}>
                   <TableCell 
-                    colSpan={courseHoles.length + 7} 
+                    colSpan={courseHoles.length + 6} 
                     sx={{ 
-                      color: 'primary.contrastText', 
-                      fontWeight: 'bold', 
+                      color: 'primary.main', 
+                      fontWeight: 600, 
                       fontSize: '0.8rem',
-                      py: 0.75
+                      py: 0.5,
+                      borderLeft: '4px solid',
+                      borderLeftColor: 'primary.main',
                     }}
                   >
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span>{metadata.home_team_name || 'Home Team'}</span>
-                      {(handicapFormat === 'best_ball' || handicapFormat === 'shamble') && homeTeamHandicap !== null && homeTeamHandicap !== undefined && (
-                        <Chip 
-                          label={`Team HCP: ${homeTeamHandicap}`} 
-                          size="small"
-                          sx={{ bgcolor: 'primary.light', color: 'primary.contrastText', fontWeight: 'bold', height: 20, fontSize: '0.7rem' }}
-                        />
-                      )}
-                      {handicapFormat === 'shamble' && (
-                        <Chip 
-                          label="Shamble (80% HCP)" 
-                          size="small"
-                          sx={{ bgcolor: 'warning.main', color: 'warning.contrastText', fontWeight: 'bold', height: 20, fontSize: '0.65rem', ml: 1 }}
-                        />
-                      )}
+                      <Box sx={{ display: 'flex', gap: 0.5 }}>
+                        {(handicapFormat === 'best_ball' || handicapFormat === 'shamble') && homeTeamHandicap !== null && homeTeamHandicap !== undefined && (
+                          <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
+                            Team HCP: {homeTeamHandicap}
+                          </Typography>
+                        )}
+                      </Box>
                     </Box>
                   </TableCell>
                 </TableRow>
@@ -1155,16 +1310,18 @@ const SessionMatchScorecard: React.FC = () => {
                   
                   return (
                     <TableRow key={player.tournamentPlayerId} hover sx={{ bgcolor: 'rgba(25, 118, 210, 0.04)' }}>
-                      <TableCell sx={{ fontSize: '0.8rem' }}>
-                        {player.playerName}
-                        <Typography variant="caption" display="block" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+                      <TableCell sx={{ fontSize: '0.75rem', p: 0.25, maxWidth: 90 }}>
+                        <Box sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {player.playerName}
+                        </Box>
+                        <Typography variant="caption" display="block" color="text.secondary" sx={{ fontSize: '0.6rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {player.teeName || '—'}
                         </Typography>
                       </TableCell>
-                      <TableCell align="center" sx={{ fontSize: '0.7rem' }}>
+                      <TableCell align="center" sx={{ fontSize: '0.65rem', p: 0.25 }}>
                         {player.handicap ?? '—'}
                       </TableCell>
-                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>
+                      <TableCell align="center" sx={{ fontSize: '0.65rem', fontWeight: 'bold', p: 0.25 }}>
                         {player.adjustedHandicap ?? '—'}
                       </TableCell>
                       {courseHoles.slice(0, 9).map((hole) => {
@@ -1182,62 +1339,61 @@ const SessionMatchScorecard: React.FC = () => {
                             align="center" 
                             sx={{ 
                               p: 0.25, 
-                              bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.2)' : 'white',
                               position: 'relative',
                             }}
                           >
-                            {getsStroke && (
-                              <Box sx={{ 
-                                position: 'absolute', 
-                                top: 1, 
-                                right: 2, 
-                                width: 6, 
-                                height: 6, 
-                                borderRadius: '50%', 
-                                bgcolor: 'primary.main',
-                              }} />
+                            <TextField
+                              variant="outlined"
+                              type="number"
+                              size="small"
+                              disabled={!canEdit}
+                              value={grossScore ?? ''}
+                              onChange={(e) =>
+                                updateHoleScore(
+                                  player.tournamentPlayerId,
+                                  hole.hole_number,
+                                  e.target.value || null
+                                )
+                              }
+                              inputProps={{
+                                min: 1,
+                                max: 15,
+                                style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
+                              }}
+                              sx={{
+                                '& .MuiOutlinedInput-root': { 
+                                  bgcolor: 'white',
+                                  '& fieldset': { borderColor: isLowNet ? 'grey.500' : 'grey.300', borderWidth: isLowNet ? 2 : 1 },
+                                },
+                                '& .MuiOutlinedInput-input': { 
+                                  p: '4px',
+                                  MozAppearance: 'textfield',
+                                  '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
+                                    WebkitAppearance: 'none',
+                                    margin: 0,
+                                  },
+                                },
+                                width: '36px',
+                              }}
+                            />
+                            {getsStroke && netScore != null && (
+                              <Typography 
+                                component="sub" 
+                                sx={{ 
+                                  fontSize: '0.55rem', 
+                                  color: netScoreColor, 
+                                  fontWeight: 'bold',
+                                  position: 'absolute',
+                                  bottom: 4,
+                                  right: 5,
+                                  bgcolor: 'white',
+                                  px: 0.25,
+                                  lineHeight: 1,
+                                }}
+                              >
+                                {netScore}
+                              </Typography>
                             )}
-                            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: getsStroke ? 38 : 'auto' }}>
-                              <TextField
-                                variant="outlined"
-                                type="number"
-                                size="small"
-                                disabled={!canEdit}
-                                value={grossScore ?? ''}
-                                onChange={(e) =>
-                                  updateHoleScore(
-                                    player.tournamentPlayerId,
-                                    hole.hole_number,
-                                    e.target.value || null
-                                  )
-                                }
-                                inputProps={{
-                                  min: 1,
-                                  max: 15,
-                                  style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
-                                }}
-                                sx={{
-                                  '& .MuiOutlinedInput-root': { 
-                                    bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.15)' : 'white',
-                                    '& fieldset': { borderColor: isLowNet ? 'success.main' : 'grey.400' },
-                                  },
-                                  '& .MuiOutlinedInput-input': { 
-                                    p: '4px',
-                                    MozAppearance: 'textfield',
-                                    '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
-                                      WebkitAppearance: 'none',
-                                      margin: 0,
-                                    },
-                                  },
-                                  width: '36px',
-                                }}
-                              />
-                              {getsStroke && (
-                                <Typography sx={{ fontSize: '0.6rem', color: netScoreColor, fontWeight: 'bold', mt: -0.5, visibility: netScore != null ? 'visible' : 'hidden' }}>
-                                  {netScore ?? '—'}
-                                </Typography>
-                              )}
-                            </Box>
                           </TableCell>
                         );
                       })}
@@ -1260,62 +1416,61 @@ const SessionMatchScorecard: React.FC = () => {
                             align="center" 
                             sx={{ 
                               p: 0.25, 
-                              bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.2)' : 'white',
                               position: 'relative',
                             }}
                           >
-                            {getsStroke && (
-                              <Box sx={{ 
-                                position: 'absolute', 
-                                top: 1, 
-                                right: 2, 
-                                width: 6, 
-                                height: 6, 
-                                borderRadius: '50%', 
-                                bgcolor: 'primary.main',
-                              }} />
+                            <TextField
+                              variant="outlined"
+                              type="number"
+                              size="small"
+                              disabled={!canEdit}
+                              value={grossScore ?? ''}
+                              onChange={(e) =>
+                                updateHoleScore(
+                                  player.tournamentPlayerId,
+                                  hole.hole_number,
+                                  e.target.value || null
+                                )
+                              }
+                              inputProps={{
+                                min: 1,
+                                max: 15,
+                                style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
+                              }}
+                              sx={{
+                                '& .MuiOutlinedInput-root': { 
+                                  bgcolor: 'white',
+                                  '& fieldset': { borderColor: isLowNet ? 'grey.500' : 'grey.300', borderWidth: isLowNet ? 2 : 1 },
+                                },
+                                '& .MuiOutlinedInput-input': { 
+                                  p: '4px',
+                                  MozAppearance: 'textfield',
+                                  '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
+                                    WebkitAppearance: 'none',
+                                    margin: 0,
+                                  },
+                                },
+                                width: '36px',
+                              }}
+                            />
+                            {getsStroke && netScore != null && (
+                              <Typography 
+                                component="sub" 
+                                sx={{ 
+                                  fontSize: '0.55rem', 
+                                  color: netScoreColor, 
+                                  fontWeight: 'bold',
+                                  position: 'absolute',
+                                  bottom: 4,
+                                  right: 5,
+                                  bgcolor: 'white',
+                                  px: 0.25,
+                                  lineHeight: 1,
+                                }}
+                              >
+                                {netScore}
+                              </Typography>
                             )}
-                            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: getsStroke ? 38 : 'auto' }}>
-                              <TextField
-                                variant="outlined"
-                                type="number"
-                                size="small"
-                                disabled={!canEdit}
-                                value={grossScore ?? ''}
-                                onChange={(e) =>
-                                  updateHoleScore(
-                                    player.tournamentPlayerId,
-                                    hole.hole_number,
-                                    e.target.value || null
-                                  )
-                                }
-                                inputProps={{
-                                  min: 1,
-                                  max: 15,
-                                  style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
-                                }}
-                                sx={{
-                                  '& .MuiOutlinedInput-root': { 
-                                    bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.15)' : 'white',
-                                    '& fieldset': { borderColor: isLowNet ? 'success.main' : 'grey.400' },
-                                  },
-                                  '& .MuiOutlinedInput-input': { 
-                                    p: '4px',
-                                    MozAppearance: 'textfield',
-                                    '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
-                                      WebkitAppearance: 'none',
-                                      margin: 0,
-                                    },
-                                  },
-                                  width: '36px',
-                                }}
-                              />
-                              {getsStroke && (
-                                <Typography sx={{ fontSize: '0.6rem', color: netScoreColor, fontWeight: 'bold', mt: -0.5, visibility: netScore != null ? 'visible' : 'hidden' }}>
-                                  {netScore ?? '—'}
-                                </Typography>
-                              )}
-                            </Box>
                           </TableCell>
                         );
                       })}
@@ -1325,10 +1480,9 @@ const SessionMatchScorecard: React.FC = () => {
                         ) : '—'}
                       </TableCell>
                       <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
-                        {player.grossTotal ?? '—'}
-                      </TableCell>
-                      <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'primary.main' }}>
-                        {player.netTotal ?? '—'}
+                        {player.grossTotal != null ? (
+                          <>{player.grossTotal}<Typography component="span" sx={{ color: 'primary.main', fontSize: '0.7rem' }}>/{player.netTotal ?? '—'}</Typography></>
+                        ) : '—'}
                       </TableCell>
                     </TableRow>
                   );
@@ -1337,132 +1491,96 @@ const SessionMatchScorecard: React.FC = () => {
                 {/* Shamble Drive Tracking Row for Home Team */}
                 {handicapFormat === 'shamble' && homePlayers.length >= 2 && (
                   <TableRow>
-                    <TableCell sx={{ fontSize: '0.75rem', fontWeight: 'bold' }}>
-                      Drives
-                      <Typography variant="caption" display="block" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
-                        {homePlayers.map((p, i) => `${i + 1}=${p.playerName?.split(' ')[0] || 'P' + (i + 1)}`).join(', ')}
-                      </Typography>
+                    <TableCell sx={{ fontSize: '0.7rem', p: 0.25 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        <Typography sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>Drive</Typography>
+                        <Typography sx={{ fontSize: '0.6rem', color: 'text.secondary' }}>
+                          ({homePlayers.map((p, i) => `${i + 1}=${p.playerName?.split(' ')[0] || 'P' + (i + 1)}`).join(', ')})
+                        </Typography>
+                      </Box>
                     </TableCell>
                     <TableCell />
                     <TableCell />
-                    {courseHoles.slice(0, 9).map((hole) => (
-                      <TableCell key={hole.hole_number} align="center" sx={{ p: 0.5 }}>
-                        <ToggleButtonGroup
-                          value={homeShambleDrives[hole.hole_number] || null}
-                          exclusive
-                          onChange={(_, newValue) => {
-                            if (canEdit) {
-                              setHomeShambleDrives(prev => ({ ...prev, [hole.hole_number]: newValue }));
-                            }
-                          }}
-                          size="small"
-                          sx={{ 
-                            '& .MuiToggleButton-root': { 
-                              py: 0.25, 
-                              px: 0.75, 
+                    {courseHoles.slice(0, 9).map((hole) => {
+                      const currentValue = homeShambleDrives[hole.hole_number];
+                      const currentIdx = currentValue ? homePlayers.findIndex(p => p.playerId === currentValue) : -1;
+                      return (
+                        <TableCell key={hole.hole_number} align="center" sx={{ p: 0.25 }}>
+                          <Box
+                            onClick={() => {
+                              if (!canEdit) return;
+                              const nextIdx = (currentIdx + 1) % (homePlayers.length + 1);
+                              const nextValue = nextIdx < homePlayers.length ? homePlayers[nextIdx].playerId : null;
+                              setHomeShambleDrives(prev => ({ ...prev, [hole.hole_number]: nextValue }));
+                            }}
+                            sx={{ 
+                              cursor: canEdit ? 'pointer' : 'default',
                               fontSize: '0.7rem',
-                              minWidth: '20px',
-                              lineHeight: 1.4,
-                              border: '1px solid',
-                              borderColor: 'grey.400',
-                            } 
-                          }}
-                        >
-                          {homePlayers.map((p, idx) => (
-                            <ToggleButton 
-                              key={p.playerId} 
-                              value={p.playerId}
-                              disabled={!canEdit}
-                              sx={{ 
-                                '&.Mui-selected': { 
-                                  bgcolor: 'primary.main', 
-                                  color: 'white',
-                                  '&:hover': { bgcolor: 'primary.dark' }
-                                },
-                              }}
-                            >
-                              {idx + 1}
-                            </ToggleButton>
-                          ))}
-                        </ToggleButtonGroup>
-                      </TableCell>
-                    ))}
+                              fontWeight: 'bold',
+                              color: currentIdx >= 0 ? 'primary.main' : 'grey.400',
+                              userSelect: 'none',
+                              '&:hover': canEdit ? { color: 'primary.dark' } : {},
+                            }}
+                          >
+                            {currentIdx >= 0 ? currentIdx + 1 : '—'}
+                          </Box>
+                        </TableCell>
+                      );
+                    })}
                     <TableCell sx={{ bgcolor: 'grey.100' }} />
-                    {courseHoles.slice(9, 18).map((hole) => (
-                      <TableCell key={hole.hole_number} align="center" sx={{ p: 0.5 }}>
-                        <ToggleButtonGroup
-                          value={homeShambleDrives[hole.hole_number] || null}
-                          exclusive
-                          onChange={(_, newValue) => {
-                            if (canEdit) {
-                              setHomeShambleDrives(prev => ({ ...prev, [hole.hole_number]: newValue }));
-                            }
-                          }}
-                          size="small"
-                          sx={{ 
-                            '& .MuiToggleButton-root': { 
-                              py: 0.25, 
-                              px: 0.75, 
+                    {courseHoles.slice(9, 18).map((hole) => {
+                      const currentValue = homeShambleDrives[hole.hole_number];
+                      const currentIdx = currentValue ? homePlayers.findIndex(p => p.playerId === currentValue) : -1;
+                      return (
+                        <TableCell key={hole.hole_number} align="center" sx={{ p: 0.25 }}>
+                          <Box
+                            onClick={() => {
+                              if (!canEdit) return;
+                              const nextIdx = (currentIdx + 1) % (homePlayers.length + 1);
+                              const nextValue = nextIdx < homePlayers.length ? homePlayers[nextIdx].playerId : null;
+                              setHomeShambleDrives(prev => ({ ...prev, [hole.hole_number]: nextValue }));
+                            }}
+                            sx={{ 
+                              cursor: canEdit ? 'pointer' : 'default',
                               fontSize: '0.7rem',
-                              minWidth: '20px',
-                              lineHeight: 1.4,
-                              border: '1px solid',
-                              borderColor: 'grey.400',
-                            } 
-                          }}
-                        >
-                          {homePlayers.map((p, idx) => (
-                            <ToggleButton 
-                              key={p.playerId} 
-                              value={p.playerId}
-                              disabled={!canEdit}
-                              sx={{ 
-                                '&.Mui-selected': { 
-                                  bgcolor: 'primary.main', 
-                                  color: 'white',
-                                  '&:hover': { bgcolor: 'primary.dark' }
-                                },
-                              }}
-                            >
-                              {idx + 1}
-                            </ToggleButton>
-                          ))}
-                        </ToggleButtonGroup>
-                      </TableCell>
-                    ))}
+                              fontWeight: 'bold',
+                              color: currentIdx >= 0 ? 'primary.main' : 'grey.400',
+                              userSelect: 'none',
+                              '&:hover': canEdit ? { color: 'primary.dark' } : {},
+                            }}
+                          >
+                            {currentIdx >= 0 ? currentIdx + 1 : '—'}
+                          </Box>
+                        </TableCell>
+                      );
+                    })}
                     <TableCell sx={{ bgcolor: 'grey.100' }} />
-                    <TableCell />
                     <TableCell />
                   </TableRow>
                 )}
 
                 {/* Away Team Header */}
-                <TableRow sx={{ bgcolor: 'secondary.main' }}>
+                <TableRow sx={{ bgcolor: 'grey.50' }}>
                   <TableCell 
-                    colSpan={courseHoles.length + 7} 
+                    colSpan={courseHoles.length + 6} 
                     sx={{ 
-                      color: 'secondary.contrastText', 
-                      fontWeight: 'bold', 
+                      color: 'secondary.main', 
+                      fontWeight: 600, 
                       fontSize: '0.8rem',
-                      py: 0.75
+                      py: 0.5,
+                      borderLeft: '4px solid',
+                      borderLeftColor: 'secondary.main',
                     }}
                   >
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span>{metadata.away_team_name || 'Away Team'}</span>
-                      {(handicapFormat === 'best_ball' || handicapFormat === 'shamble') && awayTeamHandicap !== null && awayTeamHandicap !== undefined && (
-                        <Chip 
-                          label={`Team HCP: ${awayTeamHandicap}`} 
-                          size="small"
-                          sx={{ bgcolor: 'secondary.light', color: 'secondary.contrastText', fontWeight: 'bold', height: 20, fontSize: '0.7rem' }}
-                        />
-                      )}
-                      {handicapFormat === 'shamble' && (
-                        <Chip 
-                          label="Shamble (80% HCP)" 
-                          size="small"
-                          sx={{ bgcolor: 'warning.main', color: 'warning.contrastText', fontWeight: 'bold', height: 20, fontSize: '0.65rem', ml: 1 }}
-                        />
-                      )}
+                      <Box sx={{ display: 'flex', gap: 0.5 }}>
+                        {(handicapFormat === 'best_ball' || handicapFormat === 'shamble') && awayTeamHandicap !== null && awayTeamHandicap !== undefined && (
+                          <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
+                            Team HCP: {awayTeamHandicap}
+                          </Typography>
+                        )}
+                      </Box>
                     </Box>
                   </TableCell>
                 </TableRow>
@@ -1510,16 +1628,18 @@ const SessionMatchScorecard: React.FC = () => {
                   
                   return (
                     <TableRow key={player.tournamentPlayerId} hover sx={{ bgcolor: 'rgba(156, 39, 176, 0.04)' }}>
-                      <TableCell sx={{ fontSize: '0.8rem' }}>
-                        {player.playerName}
-                        <Typography variant="caption" display="block" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+                      <TableCell sx={{ fontSize: '0.75rem', p: 0.25, maxWidth: 90 }}>
+                        <Box sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {player.playerName}
+                        </Box>
+                        <Typography variant="caption" display="block" color="text.secondary" sx={{ fontSize: '0.6rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {player.teeName || '—'}
                         </Typography>
                       </TableCell>
-                      <TableCell align="center" sx={{ fontSize: '0.7rem' }}>
+                      <TableCell align="center" sx={{ fontSize: '0.65rem', p: 0.25 }}>
                         {player.handicap ?? '—'}
                       </TableCell>
-                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>
+                      <TableCell align="center" sx={{ fontSize: '0.65rem', fontWeight: 'bold', p: 0.25 }}>
                         {player.adjustedHandicap ?? '—'}
                       </TableCell>
                       {courseHoles.slice(0, 9).map((hole) => {
@@ -1536,62 +1656,61 @@ const SessionMatchScorecard: React.FC = () => {
                             align="center" 
                             sx={{ 
                               p: 0.25, 
-                              bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.2)' : 'white',
                               position: 'relative',
                             }}
                           >
-                            {getsStroke && (
-                              <Box sx={{ 
-                                position: 'absolute', 
-                                top: 1, 
-                                right: 2, 
-                                width: 6, 
-                                height: 6, 
-                                borderRadius: '50%', 
-                                bgcolor: 'secondary.main',
-                              }} />
+                            <TextField
+                              variant="outlined"
+                              type="number"
+                              size="small"
+                              disabled={!canEdit}
+                              value={grossScore ?? ''}
+                              onChange={(e) =>
+                                updateHoleScore(
+                                  player.tournamentPlayerId,
+                                  hole.hole_number,
+                                  e.target.value || null
+                                )
+                              }
+                              inputProps={{
+                                min: 1,
+                                max: 15,
+                                style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
+                              }}
+                              sx={{
+                                '& .MuiOutlinedInput-root': { 
+                                  bgcolor: 'white',
+                                  '& fieldset': { borderColor: isLowNet ? 'grey.500' : 'grey.300', borderWidth: isLowNet ? 2 : 1 },
+                                },
+                                '& .MuiOutlinedInput-input': { 
+                                  p: '4px',
+                                  MozAppearance: 'textfield',
+                                  '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
+                                    WebkitAppearance: 'none',
+                                    margin: 0,
+                                  },
+                                },
+                                width: '36px',
+                              }}
+                            />
+                            {getsStroke && netScore != null && (
+                              <Typography 
+                                component="sub" 
+                                sx={{ 
+                                  fontSize: '0.55rem', 
+                                  color: netScoreColor, 
+                                  fontWeight: 'bold',
+                                  position: 'absolute',
+                                  bottom: 4,
+                                  right: 5,
+                                  bgcolor: 'white',
+                                  px: 0.25,
+                                  lineHeight: 1,
+                                }}
+                              >
+                                {netScore}
+                              </Typography>
                             )}
-                            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: getsStroke ? 38 : 'auto' }}>
-                              <TextField
-                                variant="outlined"
-                                type="number"
-                                size="small"
-                                disabled={!canEdit}
-                                value={grossScore ?? ''}
-                                onChange={(e) =>
-                                  updateHoleScore(
-                                    player.tournamentPlayerId,
-                                    hole.hole_number,
-                                    e.target.value || null
-                                  )
-                                }
-                                inputProps={{
-                                  min: 1,
-                                  max: 15,
-                                  style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
-                                }}
-                                sx={{
-                                  '& .MuiOutlinedInput-root': { 
-                                    bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.15)' : 'white',
-                                    '& fieldset': { borderColor: isLowNet ? 'success.main' : 'grey.400' },
-                                  },
-                                  '& .MuiOutlinedInput-input': { 
-                                    p: '4px',
-                                    MozAppearance: 'textfield',
-                                    '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
-                                      WebkitAppearance: 'none',
-                                      margin: 0,
-                                    },
-                                  },
-                                  width: '36px',
-                                }}
-                              />
-                              {getsStroke && (
-                                <Typography sx={{ fontSize: '0.6rem', color: netScoreColor, fontWeight: 'bold', mt: -0.5, visibility: netScore != null ? 'visible' : 'hidden' }}>
-                                  {netScore ?? '—'}
-                                </Typography>
-                              )}
-                            </Box>
                           </TableCell>
                         );
                       })}
@@ -1614,62 +1733,61 @@ const SessionMatchScorecard: React.FC = () => {
                             align="center" 
                             sx={{ 
                               p: 0.25, 
-                              bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.2)' : 'white',
                               position: 'relative',
                             }}
                           >
-                            {getsStroke && (
-                              <Box sx={{ 
-                                position: 'absolute', 
-                                top: 1, 
-                                right: 2, 
-                                width: 6, 
-                                height: 6, 
-                                borderRadius: '50%', 
-                                bgcolor: 'secondary.main',
-                              }} />
+                            <TextField
+                              variant="outlined"
+                              type="number"
+                              size="small"
+                              disabled={!canEdit}
+                              value={grossScore ?? ''}
+                              onChange={(e) =>
+                                updateHoleScore(
+                                  player.tournamentPlayerId,
+                                  hole.hole_number,
+                                  e.target.value || null
+                                )
+                              }
+                              inputProps={{
+                                min: 1,
+                                max: 15,
+                                style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
+                              }}
+                              sx={{
+                                '& .MuiOutlinedInput-root': { 
+                                  bgcolor: 'white',
+                                  '& fieldset': { borderColor: isLowNet ? 'grey.500' : 'grey.300', borderWidth: isLowNet ? 2 : 1 },
+                                },
+                                '& .MuiOutlinedInput-input': { 
+                                  p: '4px',
+                                  MozAppearance: 'textfield',
+                                  '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
+                                    WebkitAppearance: 'none',
+                                    margin: 0,
+                                  },
+                                },
+                                width: '36px',
+                              }}
+                            />
+                            {getsStroke && netScore != null && (
+                              <Typography 
+                                component="sub" 
+                                sx={{ 
+                                  fontSize: '0.55rem', 
+                                  color: netScoreColor, 
+                                  fontWeight: 'bold',
+                                  position: 'absolute',
+                                  bottom: 4,
+                                  right: 5,
+                                  bgcolor: 'white',
+                                  px: 0.25,
+                                  lineHeight: 1,
+                                }}
+                              >
+                                {netScore}
+                              </Typography>
                             )}
-                            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: getsStroke ? 38 : 'auto' }}>
-                              <TextField
-                                variant="outlined"
-                                type="number"
-                                size="small"
-                                disabled={!canEdit}
-                                value={grossScore ?? ''}
-                                onChange={(e) =>
-                                  updateHoleScore(
-                                    player.tournamentPlayerId,
-                                    hole.hole_number,
-                                    e.target.value || null
-                                  )
-                                }
-                                inputProps={{
-                                  min: 1,
-                                  max: 15,
-                                  style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
-                                }}
-                                sx={{
-                                  '& .MuiOutlinedInput-root': { 
-                                    bgcolor: isLowNet ? 'rgba(76, 175, 80, 0.15)' : 'white',
-                                    '& fieldset': { borderColor: isLowNet ? 'success.main' : 'grey.400' },
-                                  },
-                                  '& .MuiOutlinedInput-input': { 
-                                    p: '4px',
-                                    MozAppearance: 'textfield',
-                                    '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
-                                      WebkitAppearance: 'none',
-                                      margin: 0,
-                                    },
-                                  },
-                                  width: '36px',
-                                }}
-                              />
-                              {getsStroke && (
-                                <Typography sx={{ fontSize: '0.6rem', color: netScoreColor, fontWeight: 'bold', mt: -0.5, visibility: netScore != null ? 'visible' : 'hidden' }}>
-                                  {netScore ?? '—'}
-                                </Typography>
-                              )}
-                            </Box>
                           </TableCell>
                         );
                       })}
@@ -1679,10 +1797,9 @@ const SessionMatchScorecard: React.FC = () => {
                         ) : '—'}
                       </TableCell>
                       <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
-                        {player.grossTotal ?? '—'}
-                      </TableCell>
-                      <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'secondary.main' }}>
-                        {player.netTotal ?? '—'}
+                        {player.grossTotal != null ? (
+                          <>{player.grossTotal}<Typography component="span" sx={{ color: 'secondary.main', fontSize: '0.7rem' }}>/{player.netTotal ?? '—'}</Typography></>
+                        ) : '—'}
                       </TableCell>
                     </TableRow>
                   );
@@ -1691,101 +1808,70 @@ const SessionMatchScorecard: React.FC = () => {
                 {/* Shamble Drive Tracking Row for Away Team */}
                 {handicapFormat === 'shamble' && awayPlayers.length >= 2 && (
                   <TableRow>
-                    <TableCell sx={{ fontSize: '0.75rem', fontWeight: 'bold' }}>
-                      Drive
-                      <Typography variant="caption" display="block" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
-                        {awayPlayers.map((p, i) => `${i + 1}=${p.playerName?.split(' ')[0] || 'P' + (i + 1)}`).join(', ')}
-                      </Typography>
+                    <TableCell sx={{ fontSize: '0.7rem', p: 0.25 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        <Typography sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>Drive</Typography>
+                        <Typography sx={{ fontSize: '0.6rem', color: 'text.secondary' }}>
+                          ({awayPlayers.map((p, i) => `${i + 1}=${p.playerName?.split(' ')[0] || 'P' + (i + 1)}`).join(', ')})
+                        </Typography>
+                      </Box>
                     </TableCell>
                     <TableCell />
                     <TableCell />
-                    {courseHoles.slice(0, 9).map((hole) => (
-                      <TableCell key={hole.hole_number} align="center" sx={{ p: 0.5 }}>
-                        <ToggleButtonGroup
-                          value={awayShambleDrives[hole.hole_number] || null}
-                          exclusive
-                          onChange={(_, newValue) => {
-                            if (canEdit) {
-                              setAwayShambleDrives(prev => ({ ...prev, [hole.hole_number]: newValue }));
-                            }
-                          }}
-                          size="small"
-                          sx={{ 
-                            '& .MuiToggleButton-root': { 
-                              py: 0.25, 
-                              px: 0.75, 
+                    {courseHoles.slice(0, 9).map((hole) => {
+                      const currentValue = awayShambleDrives[hole.hole_number];
+                      const currentIdx = currentValue ? awayPlayers.findIndex(p => p.playerId === currentValue) : -1;
+                      return (
+                        <TableCell key={hole.hole_number} align="center" sx={{ p: 0.25 }}>
+                          <Box
+                            onClick={() => {
+                              if (!canEdit) return;
+                              const nextIdx = (currentIdx + 1) % (awayPlayers.length + 1);
+                              const nextValue = nextIdx < awayPlayers.length ? awayPlayers[nextIdx].playerId : null;
+                              setAwayShambleDrives(prev => ({ ...prev, [hole.hole_number]: nextValue }));
+                            }}
+                            sx={{ 
+                              cursor: canEdit ? 'pointer' : 'default',
                               fontSize: '0.7rem',
-                              minWidth: '20px',
-                              lineHeight: 1.4,
-                              border: '1px solid',
-                              borderColor: 'grey.400',
-                            } 
-                          }}
-                        >
-                          {awayPlayers.map((p, idx) => (
-                            <ToggleButton 
-                              key={p.playerId} 
-                              value={p.playerId}
-                              disabled={!canEdit}
-                              sx={{ 
-                                '&.Mui-selected': { 
-                                  bgcolor: 'secondary.main', 
-                                  color: 'white',
-                                  '&:hover': { bgcolor: 'secondary.dark' }
-                                },
-                              }}
-                            >
-                              {idx + 1}
-                            </ToggleButton>
-                          ))}
-                        </ToggleButtonGroup>
-                      </TableCell>
-                    ))}
+                              fontWeight: 'bold',
+                              color: currentIdx >= 0 ? 'secondary.main' : 'grey.400',
+                              userSelect: 'none',
+                              '&:hover': canEdit ? { color: 'secondary.dark' } : {},
+                            }}
+                          >
+                            {currentIdx >= 0 ? currentIdx + 1 : '—'}
+                          </Box>
+                        </TableCell>
+                      );
+                    })}
                     <TableCell sx={{ bgcolor: 'grey.100' }} />
-                    {courseHoles.slice(9, 18).map((hole) => (
-                      <TableCell key={hole.hole_number} align="center" sx={{ p: 0.5 }}>
-                        <ToggleButtonGroup
-                          value={awayShambleDrives[hole.hole_number] || null}
-                          exclusive
-                          onChange={(_, newValue) => {
-                            if (canEdit) {
-                              setAwayShambleDrives(prev => ({ ...prev, [hole.hole_number]: newValue }));
-                            }
-                          }}
-                          size="small"
-                          sx={{ 
-                            '& .MuiToggleButton-root': { 
-                              py: 0.25, 
-                              px: 0.75, 
+                    {courseHoles.slice(9, 18).map((hole) => {
+                      const currentValue = awayShambleDrives[hole.hole_number];
+                      const currentIdx = currentValue ? awayPlayers.findIndex(p => p.playerId === currentValue) : -1;
+                      return (
+                        <TableCell key={hole.hole_number} align="center" sx={{ p: 0.25 }}>
+                          <Box
+                            onClick={() => {
+                              if (!canEdit) return;
+                              const nextIdx = (currentIdx + 1) % (awayPlayers.length + 1);
+                              const nextValue = nextIdx < awayPlayers.length ? awayPlayers[nextIdx].playerId : null;
+                              setAwayShambleDrives(prev => ({ ...prev, [hole.hole_number]: nextValue }));
+                            }}
+                            sx={{ 
+                              cursor: canEdit ? 'pointer' : 'default',
                               fontSize: '0.7rem',
-                              minWidth: '20px',
-                              lineHeight: 1.4,
-                              border: '1px solid',
-                              borderColor: 'grey.400',
-                            } 
-                          }}
-                        >
-                          {awayPlayers.map((p, idx) => (
-                            <ToggleButton 
-                              key={p.playerId} 
-                              value={p.playerId}
-                              disabled={!canEdit}
-                              sx={{ 
-                                '&.Mui-selected': { 
-                                  bgcolor: 'secondary.main', 
-                                  color: 'white',
-                                  '&:hover': { bgcolor: 'secondary.dark' }
-                                },
-                              }}
-                            >
-                              {idx + 1}
-                            </ToggleButton>
-                          ))}
-                        </ToggleButtonGroup>
-                      </TableCell>
-                    ))}
+                              fontWeight: 'bold',
+                              color: currentIdx >= 0 ? 'secondary.main' : 'grey.400',
+                              userSelect: 'none',
+                              '&:hover': canEdit ? { color: 'secondary.dark' } : {},
+                            }}
+                          >
+                            {currentIdx >= 0 ? currentIdx + 1 : '—'}
+                          </Box>
+                        </TableCell>
+                      );
+                    })}
                     <TableCell sx={{ bgcolor: 'grey.100' }} />
-                    <TableCell />
                     <TableCell />
                   </TableRow>
                 )}
@@ -1800,7 +1886,7 @@ const SessionMatchScorecard: React.FC = () => {
         <Grid container spacing={1} alignItems="center">
           <Grid item xs={5} textAlign="center">
             <Typography variant="h5" color="primary.main" fontWeight="bold">
-              {homePlayers.reduce((sum, p) => sum + (p.netTotal ?? 0), 0) || '—'}
+              {teamNetScores.homeNet ?? '—'}
             </Typography>
             <Typography variant="caption" color="text.secondary">
               {metadata.home_team_name || 'Home'} (Net)
@@ -1811,7 +1897,7 @@ const SessionMatchScorecard: React.FC = () => {
           </Grid>
           <Grid item xs={5} textAlign="center">
             <Typography variant="h5" color="secondary.main" fontWeight="bold">
-              {awayPlayers.reduce((sum, p) => sum + (p.netTotal ?? 0), 0) || '—'}
+              {teamNetScores.awayNet ?? '—'}
             </Typography>
             <Typography variant="caption" color="text.secondary">
               {metadata.away_team_name || 'Away'} (Net)

@@ -96,6 +96,8 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
   // Form state
   const [teamName, setTeamName] = useState('');
   const [teamDescription, setTeamDescription] = useState('');
+  const [teamPointsToWin, setTeamPointsToWin] = useState<string>('');
+  const [teamIsDefendingChampion, setTeamIsDefendingChampion] = useState(false);
   const [currentTeam, setCurrentTeam] = useState<TournamentTeam | null>(null);
   const [openTeamDialog, setOpenTeamDialog] = useState(false);
   const [openPlayerDialog, setOpenPlayerDialog] = useState(false);
@@ -433,13 +435,19 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
     setSavingTeam(true);
 
     try {
+      const pointsToWin = teamPointsToWin ? Number(teamPointsToWin) : null;
+      
       const result = currentTeam
         ? await adminService.updateTournamentTeam(currentTeam.id, {
             name: trimmedName,
             position: currentTeam.position ?? null,
+            points_to_win: pointsToWin,
+            is_defending_champion: teamIsDefendingChampion,
           })
         : await adminService.createTournamentTeam(id, {
             name: trimmedName,
+            points_to_win: pointsToWin,
+            is_defending_champion: teamIsDefendingChampion,
           });
 
       if (!result.success || !result.data) {
@@ -451,6 +459,8 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
       setOpenTeamDialog(false);
       setTeamName('');
       setTeamDescription('');
+      setTeamPointsToWin('');
+      setTeamIsDefendingChampion(false);
       setCurrentTeam(null);
       showNotification?.(`Team ${currentTeam ? 'updated' : 'created'} successfully`, 'success');
     } catch (error) {
@@ -552,6 +562,8 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
             setCurrentTeam(null);
             setTeamName('');
             setTeamDescription('');
+            setTeamPointsToWin('');
+            setTeamIsDefendingChampion(false);
             setOpenTeamDialog(true);
           }}
         >
@@ -668,6 +680,8 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
                           setCurrentTeam(team);
                           setTeamName(team.name);
                           setTeamDescription(team.description || '');
+                          setTeamPointsToWin(team.points_to_win?.toString() || '');
+                          setTeamIsDefendingChampion(team.is_defending_champion || false);
                           setOpenTeamDialog(true);
                         }}
                       >
@@ -730,6 +744,33 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
               multiline
               rows={3}
             />
+            <Divider sx={{ my: 2 }} />
+            <Typography variant="subtitle2" gutterBottom>
+              Points Configuration
+            </Typography>
+            <TextField
+              fullWidth
+              label="Points to Win"
+              type="number"
+              inputProps={{ min: 1, step: 0.5 }}
+              value={teamPointsToWin}
+              onChange={(e) => setTeamPointsToWin(e.target.value)}
+              margin="normal"
+              helperText="Points this team needs to win the tournament"
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={teamIsDefendingChampion}
+                  onChange={(e) => setTeamIsDefendingChampion(e.target.checked)}
+                />
+              }
+              label="Defending Champion"
+              sx={{ mt: 1 }}
+            />
+            <Typography variant="caption" color="text.secondary" display="block">
+              Defending champions may need fewer points to retain the cup
+            </Typography>
           </Box>
         </DialogContent>
         <DialogActions>

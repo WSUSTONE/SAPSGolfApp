@@ -11,6 +11,7 @@ import {
   ScoreboardOutlined as ScoreIcon,
   Tune as TuneIcon,
   EmojiEvents as EmojiEventsIcon,
+  Visibility as VisibilityIcon,
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -29,6 +30,7 @@ import TestDataTools from '../components/admin/TestDataTools';
 import DocumentsManagement from '../components/admin/modules/documents/DocumentsManagement';
 import SystemSettings from '../components/admin/modules/system/SystemSettings';
 import AdminTournaments from './admin/Tournaments';
+import ActiveUsersPanel from '../components/admin/ActiveUsersPanel';
 
 const Admin = () => {
   // Define tabs configuration
@@ -104,6 +106,12 @@ const Admin = () => {
       icon: <TuneIcon />,
       component: <SystemSettings />,
       slug: 'system-settings',
+    },
+    {
+      label: 'Active Users',
+      icon: <VisibilityIcon />,
+      component: <ActiveUsersPanel />,
+      slug: 'active-users',
     },
   ]), []);
 
