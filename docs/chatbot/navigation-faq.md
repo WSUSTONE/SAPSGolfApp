@@ -20,6 +20,11 @@
 - Breakdown of optional side games with buy-in status and payouts.
 - Key actions: Review rules, track pot standings, see weekly winners.
 
+## Tournaments
+- Lists upcoming and past tournaments with registration status.
+- Key actions: View tournament details, check team assignments, access scorecards.
+- For Team Cup events: See session schedule, match pairings, and live scores.
+
 ## Information
 - Manage profile details, set preferred tees if old enough, view handicap card and change password
 - Key actions: Update contact info, review handicap history.

@@ -659,14 +659,24 @@ async cleanupOrphanedPlayers() {
 
   async createTournamentTeam(
     tournamentId: string,
-    input: { name: string; position?: number | null }
+    input: { 
+      name: string; 
+      position?: number | null;
+      points_to_win?: number | null;
+      is_defending_champion?: boolean;
+    }
   ): Promise<AdminOperationResult<SharedTournamentTeam>> {
     return this.tournamentService.createTournamentTeam(tournamentId, input);
   }
 
   async updateTournamentTeam(
     teamId: string,
-    input: { name?: string; position?: number | null }
+    input: { 
+      name?: string; 
+      position?: number | null;
+      points_to_win?: number | null;
+      is_defending_champion?: boolean;
+    }
   ): Promise<AdminOperationResult<SharedTournamentTeam>> {
     return this.tournamentService.updateTournamentTeam(teamId, input);
   }

@@ -534,7 +534,7 @@ export function calculateTournamentNetScore(
 
 // ==================== TOURNAMENT SESSION HANDICAP HELPERS ====================
 
-export type SessionHandicapFormat = 'individual' | 'best_ball' | 'scramble';
+export type SessionHandicapFormat = 'individual' | 'best_ball' | 'scramble' | 'shamble';
 
 export interface SessionHandicapConfig {
   format: SessionHandicapFormat;
@@ -544,6 +544,8 @@ export interface SessionHandicapConfig {
   scrambleLowPct?: number;
   /** For scramble: percentage applied to high handicap player (default 0.15) */
   scrambleHighPct?: number;
+  /** For shamble: percentage applied to each player's index (default 0.80) */
+  shamblePct?: number;
 }
 
 export interface PlayerIndexInput {
@@ -579,6 +581,7 @@ export interface TeamHandicapResult {
  * - Individual: 100% of each player's index
  * - Best Ball: 85% of each player's index (configurable)
  * - Scramble: 35% of low index + 15% of high index (configurable)
+ * - Shamble: 80% of each player's index (configurable) - 2-man net best ball with shared drive
  *
  * @param players Array of player index inputs (must have at least 1 player)
  * @param config Session handicap configuration
@@ -588,7 +591,7 @@ export function calculateSessionHandicaps(
   players: PlayerIndexInput[],
   config: SessionHandicapConfig
 ): TeamHandicapResult {
-  const { format, bestBallPct = 0.85, scrambleLowPct = 0.35, scrambleHighPct = 0.15 } = config;
+  const { format, bestBallPct = 0.85, scrambleLowPct = 0.35, scrambleHighPct = 0.15, shamblePct = 0.80 } = config;
 
   if (!players.length) {
     return { format, teamHandicap: null, players: [] };
@@ -646,6 +649,19 @@ export function calculateSessionHandicaps(
       return { format, teamHandicap, players: adjusted };
     }
 
+    case 'shamble': {
+      // Shamble: 80% of each player's index (2-man net best ball with shared drive)
+      // Each player plays their own ball after the shared drive, best net score counts
+      const adjusted: AdjustedPlayerHandicap[] = players.map((p) => ({
+        playerId: p.playerId,
+        name: p.name,
+        index: p.index,
+        adjustmentPct: shamblePct,
+        adjustedIndex: Math.round(p.index * shamblePct),
+      }));
+      return { format, teamHandicap: null, players: adjusted };
+    }
+
     default:
       return { format, teamHandicap: null, players: [] };
   }
@@ -657,6 +673,7 @@ export function calculateSessionHandicaps(
  */
 export function getHandicapFormatFromMatchFormat(matchFormat: string): SessionHandicapFormat {
   const lower = matchFormat.toLowerCase();
+  if (lower === 'shamble') return 'shamble';
   if (lower.includes('scramble')) return 'scramble';
   if (lower.includes('best_ball') || lower.includes('fourball')) return 'best_ball';
   // singles, foursomes, stroke_play, etc. default to individual

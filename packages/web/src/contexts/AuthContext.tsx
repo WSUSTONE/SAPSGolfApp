@@ -16,6 +16,12 @@ interface AuthContextType {
   // Admin mode toggle - separate from isAdmin role
   adminModeEnabled: boolean;
   toggleAdminMode: () => void;
+  // Impersonation - allows admins to view as another player
+  isImpersonating: boolean;
+  impersonatedPlayer: Player | null;
+  originalPlayer: Player | null;
+  impersonatePlayer: (playerId: string) => Promise<void>;
+  stopImpersonating: () => void;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signUp: (email: string, password: string, playerData: Partial<Player>) => Promise<AuthResult>;
   signOut: () => Promise<{ error: Error | null }>;
@@ -50,6 +56,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
     return false;
   });
+
+  // Impersonation state
+  const [isImpersonating, setIsImpersonating] = useState(false);
+  const [impersonatedPlayer, setImpersonatedPlayer] = useState<Player | null>(null);
+  const [originalPlayer, setOriginalPlayer] = useState<Player | null>(null);
 
   const toggleAdminMode = useCallback(() => {
     setAdminModeEnabled(prev => {
@@ -169,6 +180,41 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     await updateAuthState(currentSession);
   }, [authService, updateAuthState]);
 
+  // Impersonate another player (admin only)
+  const impersonatePlayer = useCallback(async (playerId: string) => {
+    if (!isAdmin) {
+      console.error('Only admins can impersonate players');
+      return;
+    }
+    
+    try {
+      const targetPlayer = await playerRepository.getPlayerById(playerId);
+      if (targetPlayer) {
+        // Store original player before impersonating
+        setOriginalPlayer(player);
+        setImpersonatedPlayer(targetPlayer);
+        setPlayer(targetPlayer);
+        setIsImpersonating(true);
+        console.log(`🎭 Now impersonating: ${targetPlayer.name}`);
+      } else {
+        console.error('Player not found:', playerId);
+      }
+    } catch (error) {
+      console.error('Failed to impersonate player:', error);
+    }
+  }, [isAdmin, player, playerRepository]);
+
+  // Stop impersonating and restore original player
+  const stopImpersonating = useCallback(() => {
+    if (originalPlayer) {
+      setPlayer(originalPlayer);
+      console.log(`🎭 Stopped impersonating, restored: ${originalPlayer.name}`);
+    }
+    setImpersonatedPlayer(null);
+    setOriginalPlayer(null);
+    setIsImpersonating(false);
+  }, [originalPlayer]);
+
   const value = useMemo(() => ({
     user,
     player,
@@ -178,13 +224,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     isLinked,
     adminModeEnabled,
     toggleAdminMode,
+    isImpersonating,
+    impersonatedPlayer,
+    originalPlayer,
+    impersonatePlayer,
+    stopImpersonating,
     signIn,
     signUp,
     signOut,
     resetPassword,
     updatePassword,
     refreshUser,
-  }), [user, player, session, isLoading, isAdmin, isLinked, adminModeEnabled, toggleAdminMode, signIn, signUp, signOut, resetPassword, updatePassword, refreshUser]);
+  }), [user, player, session, isLoading, isAdmin, isLinked, adminModeEnabled, toggleAdminMode, isImpersonating, impersonatedPlayer, originalPlayer, impersonatePlayer, stopImpersonating, signIn, signUp, signOut, resetPassword, updatePassword, refreshUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
