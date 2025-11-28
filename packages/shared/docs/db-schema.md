@@ -716,7 +716,7 @@ Tracks cumulative points for each player within a tournament, broken down by ses
 | --- | --- | --- |
 | `id` | uuid PK |
 | `tournament_id` | uuid FK | References `tournaments.id`. |
-| `team_id` | uuid FK nullable | Player’s team (if applicable). |
+| `team_id` | uuid FK nullable | Player’s team (if applicable). References `tournament_teams.id` (not `teams`). |
 | `player_id` | uuid FK | References `players.id`. |
 | `tournament_session_id` | uuid FK nullable | Session in which the points were earned. |
 | `session_match_id` | uuid FK nullable | Specific matchup entry if available. |
@@ -2361,6 +2361,7 @@ Stores information about golf tournaments.
 | status | text | NO | 'upcoming'::text | Tournament status (upcoming/in_progress/completed/canceled) |
 | course_id | uuid | NO | | Foreign key to courses.id |
 | season_id | uuid | NO | | Foreign key to seasons.id |
+| is_test | boolean | NO | false | Flag to mark test tournaments (hidden from regular users) |
 
 **Relationships:**
 - Belongs to `courses` (via `course_id`)
@@ -2403,19 +2404,19 @@ Stores information about players participating in tournaments.
 |--------|------|----------|---------|-------------|
 | id | uuid | NO | gen_random_uuid() | Primary key |
 | tournament_id | uuid | NO | | Foreign key to tournaments.id |
-| tournament_team_id | uuid | YES | | Foreign key to tournament_teams.id |
+| team_id | uuid | YES | | Foreign key to tournament_teams.id |
 | player_id | uuid | NO | | Foreign key to players.id |
 | position | integer | YES | | Player's position/seed in the tournament |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
 | total_score | integer | YES | 0 | Player's total tournament score |
 | total_points | numeric | YES | 0 | Player's total tournament points |
-| handicap | numeric | YES | | Player's tournament handicap override |
+| index_override | numeric | YES | | Player's 18-hole tournament handicap override |
 | is_active | boolean | NO | true | Whether the player is active for the tournament |
 
 **Relationships:**
 - Belongs to `tournaments` (via `tournament_id`)
-- Belongs to `tournament_teams` (via `tournament_team_id`)
+- Belongs to `tournament_teams` (via `team_id`)
 - Belongs to `players` (via `player_id`)
 - Has many `tournament_scores`
 

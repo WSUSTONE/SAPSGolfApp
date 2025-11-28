@@ -258,9 +258,12 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
                 tournaments.map((tournament) => (
                   <TableRow key={tournament.id} hover>
                     <TableCell>
-                      <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                        <EventIcon sx={{ mr: 1, color: 'primary.main' }} />
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <EventIcon sx={{ color: 'primary.main' }} />
                         <Typography>{tournament.name}</Typography>
+                        {tournament.is_test && (
+                          <Chip label="TEST" size="small" color="secondary" variant="outlined" />
+                        )}
                       </Box>
                     </TableCell>
                     <TableCell>{tournament.season?.name || 'Unknown Season'}</TableCell>

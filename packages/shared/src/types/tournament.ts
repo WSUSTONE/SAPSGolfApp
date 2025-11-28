@@ -173,6 +173,9 @@ export interface Tournament {
   /** Unique identifier for the tournament */
   id: string;
   
+  /** Flag to mark test tournaments (hidden from regular users) */
+  is_test?: boolean;
+  
   /** Name of the tournament */
   name: string;
   
