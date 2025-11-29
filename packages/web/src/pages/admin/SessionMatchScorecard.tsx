@@ -24,8 +24,13 @@ import {
   Save as SaveIcon,
   SportsGolf as GolfIcon,
   Lock as LockIcon,
+  CloudOff as CloudOffIcon,
+  CloudDone as CloudDoneIcon,
+  CheckCircle as CheckCircleIcon,
+  HourglassEmpty as HourglassEmptyIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
+import { cacheScores, isOnline, onConnectivityChange, markAsSynced, markSyncFailed, getPendingCount } from '../../services/scoreCache';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   Tournament,
@@ -66,6 +71,8 @@ interface TeeHoleData {
 interface TeeInfo {
   id: string;
   name: string;
+  slope: number;
+  rating: number;
   holes: TeeHoleData[];
   totalYardage: number;
 }
@@ -95,6 +102,51 @@ const SessionMatchScorecard: React.FC = () => {
     message: string;
     severity: 'success' | 'error' | 'info';
   }>({ open: false, message: '', severity: 'info' });
+  const [online, setOnline] = useState(isOnline());
+  const [pendingSync, setPendingSync] = useState(0);
+  const [isDirty, setIsDirty] = useState(false);
+  const [lastSavedScores, setLastSavedScores] = useState<string>('');
+  const [matchResult, setMatchResult] = useState<any>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  // Track online/offline status
+  useEffect(() => {
+    const unsubscribe = onConnectivityChange((isOnlineNow) => {
+      setOnline(isOnlineNow);
+      if (isOnlineNow) {
+        // Could trigger sync of pending scores here
+        getPendingCount().then(setPendingSync);
+      }
+    });
+    // Initial pending count
+    getPendingCount().then(setPendingSync);
+    return unsubscribe;
+  }, []);
+
+  // Warn user before leaving with unsaved changes (browser close/refresh)
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (isDirty) {
+        e.preventDefault();
+        e.returnValue = 'You have unsaved changes. Are you sure you want to leave?';
+        return e.returnValue;
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
+  // Check if scores or drives have changed from last saved state
+  useEffect(() => {
+    if (!playerScores.length || !lastSavedScores) return;
+    const currentState = JSON.stringify({
+      scores: playerScores.map(p => p.holeScores),
+      homeDrives: homeShambleDrives,
+      awayDrives: awayShambleDrives,
+    });
+    setIsDirty(currentState !== lastSavedScores);
+  }, [playerScores, homeShambleDrives, awayShambleDrives, lastSavedScores]);
 
   const serviceFactory = useMemo(() => ServiceFactory.create(supabase), [supabase]);
 
@@ -148,17 +200,79 @@ const SessionMatchScorecard: React.FC = () => {
           setDaySchedule(dayData as TournamentDaySchedule);
         }
 
-        // Fetch course holes if course_id exists
-        // We need unique holes (one per hole number) for the header row
+        // Fetch match result for confirmation status (may not exist yet)
+        const { data: resultData } = await (supabase as any)
+          .from('tournament_match_results')
+          .select('*')
+          .eq('session_match_id', sessionMatchId)
+          .maybeSingle();  // Use maybeSingle to avoid error when no result exists
+        if (resultData) {
+          setMatchResult(resultData);
+        }
+
+        // Initialize player scores from metadata
+        const metadata = (matchData.metadata || {}) as TournamentSessionMatchMetadata;
+        const homePlayers: TournamentSessionMatchPlayerMetadata[] = metadata.home_players || [];
+        const awayPlayers: TournamentSessionMatchPlayerMetadata[] = metadata.away_players || [];
+        const allMatchPlayers: TournamentSessionMatchPlayerMetadata[] = [...homePlayers, ...awayPlayers];
+
+        // Determine format multiplier for adjusted index
+        const matchFormat = matchData.match_format || '';
+        const multiplier = (() => {
+          switch (matchFormat) {
+            case 'shamble': return 0.75;
+            case 'best_ball': return 0.85;
+            case 'scramble': return 0.35;
+            default: return 1.0;
+          }
+        })();
+
+        // Helper to compute adjusted index (raw × multiplier)
+        const getAdjustedIndex = (rawIndex: number | null): number | null => {
+          if (rawIndex === null) return null;
+          return Math.round((rawIndex * multiplier + Number.EPSILON) * 10) / 10;
+        };
+
+        // Determine primary tee for displaying course par (use first assigned tee)
+        const playerTeeIds = allMatchPlayers
+          .map((p) => p.tee_id)
+          .filter(Boolean) as string[];
+        const primaryTeeId = playerTeeIds[0] || null;
         const courseId = matchData.course_id || dayData?.course_id;
-        if (courseId) {
+
+        if (primaryTeeId) {
+          const { data: teeHolesData } = await supabase
+            .from('course_data')
+            .select('*')
+            .eq('tee_id', primaryTeeId)
+            .order('hole_number');
+          if (teeHolesData && teeHolesData.length > 0) {
+            setCourseHoles(teeHolesData as CourseHole[]);
+          } else if (courseId) {
+            const { data: holesData } = await supabase
+              .from('course_data')
+              .select('*')
+              .eq('course_id', courseId)
+              .order('hole_number');
+            if (holesData) {
+              const uniqueHoles: CourseHole[] = [];
+              const seenHoles = new Set<number>();
+              for (const hole of holesData as CourseHole[]) {
+                if (!seenHoles.has(hole.hole_number)) {
+                  seenHoles.add(hole.hole_number);
+                  uniqueHoles.push(hole);
+                }
+              }
+              setCourseHoles(uniqueHoles);
+            }
+          }
+        } else if (courseId) {
           const { data: holesData } = await supabase
             .from('course_data')
             .select('*')
             .eq('course_id', courseId)
             .order('hole_number');
           if (holesData) {
-            // Deduplicate by hole_number (take first occurrence which has par info)
             const uniqueHoles: CourseHole[] = [];
             const seenHoles = new Set<number>();
             for (const hole of holesData as CourseHole[]) {
@@ -171,17 +285,20 @@ const SessionMatchScorecard: React.FC = () => {
           }
         }
 
-        // Initialize player scores from metadata
-        const metadata = (matchData.metadata || {}) as TournamentSessionMatchMetadata;
-        const homePlayers: TournamentSessionMatchPlayerMetadata[] = metadata.home_players || [];
-        const awayPlayers: TournamentSessionMatchPlayerMetadata[] = metadata.away_players || [];
-
-        // Fetch player names if not in metadata
-        const allPlayerIds = [...homePlayers, ...awayPlayers]
+        // Fetch player names from players table
+        const allPlayerIds = allMatchPlayers
           .map(p => p.player_id)
           .filter(Boolean) as string[];
         
+        // Get tournament_player_ids to fetch tournament-specific indexes
+        const allTournamentPlayerIds = allMatchPlayers
+          .map(p => p.tournament_player_id)
+          .filter(Boolean) as string[];
+        
         let playerNamesMap: Record<string, string> = {};
+        let playerRawIndexMap: Record<string, number> = {};  // Tournament handicap index (18-hole snapshot)
+        
+        // Fetch player names
         if (allPlayerIds.length > 0) {
           const { data: playersData } = await supabase
             .from('players')
@@ -191,6 +308,23 @@ const SessionMatchScorecard: React.FC = () => {
           if (playersData) {
             for (const p of playersData) {
               playerNamesMap[p.id] = p.name;
+            }
+          }
+        }
+        
+        // Fetch tournament-specific handicap indexes from tournament_players
+        // This is the 18-hole index snapshot taken at tournament registration
+        if (allTournamentPlayerIds.length > 0) {
+          const { data: tournamentPlayersData } = await supabase
+            .from('tournament_players')
+            .select('id, player_id, index_override')
+            .in('id', allTournamentPlayerIds);
+          
+          if (tournamentPlayersData) {
+            for (const tp of tournamentPlayersData) {
+              if (tp.index_override != null && tp.player_id) {
+                playerRawIndexMap[tp.player_id] = Number(tp.index_override);
+              }
             }
           }
         }
@@ -255,25 +389,41 @@ const SessionMatchScorecard: React.FC = () => {
 
         // Fetch tee-specific hole data for each tee
         const teeDataMap: Record<string, TeeInfo> = {};
-        if (uniqueTeeIds.length > 0 && courseId) {
-          // Fetch hole data filtered by course AND tee
+        if (uniqueTeeIds.length > 0) {
+          // Fetch hole data by tee_id (tees are already course-specific)
           const { data: teeHolesData } = await supabase
             .from('course_data')
             .select('*')
-            .eq('course_id', courseId)
             .in('tee_id', uniqueTeeIds)
             .order('hole_number');
 
-          // Also fetch tee names from tees table
-          const { data: teesData } = await supabase
+          // Also fetch tee names, slope, rating, and par from tees table
+          const { data: teesData, error: teesError } = await supabase
             .from('tees')
-            .select('id, name')
+            .select('id, name, slope, rating, par_total')
             .in('id', uniqueTeeIds);
 
-          const teeNames: Record<string, string> = {};
+          if (teesError) {
+            console.error('[Scorecard HCP] Error fetching tees', teesError);
+          } else if (teesData) {
+            console.log('[Scorecard HCP] Loaded tees', teesData.map((tee) => ({
+              id: tee.id,
+              name: tee.name,
+              slope: tee.slope,
+              rating: tee.rating,
+              par_total: tee.par_total,
+            })));
+          }
+
+          const teeInfo: Record<string, { name: string; slope: number | null; rating: number | null; par?: number | null }> = {};
           if (teesData) {
             for (const tee of teesData) {
-              teeNames[tee.id] = tee.name;
+              teeInfo[tee.id] = {
+                name: tee.name,
+                slope: tee.slope != null ? Number(tee.slope) : null,
+                rating: tee.rating != null ? Number(tee.rating) : null,
+                par: tee.par_total != null ? Number(tee.par_total) : null,
+              };
             }
           }
 
@@ -281,15 +431,19 @@ const SessionMatchScorecard: React.FC = () => {
             for (const hole of teeHolesData as any[]) {
               const teeId = hole.tee_id;
               if (!teeId) continue;
-              
+
               if (!teeDataMap[teeId]) {
+                const fallbackPlayer = allPlayers.find((player) => player.tee_id === teeId);
                 teeDataMap[teeId] = {
                   id: teeId,
-                  name: teeNames[teeId] || teeNamesFromMetadata[teeId] || 'Unknown Tee',
+                  name: teeInfo[teeId]?.name || teeNamesFromMetadata[teeId] || 'Unknown Tee',
+                  slope: teeInfo[teeId]?.slope ?? fallbackPlayer?.tee_slope ?? 113,
+                  rating: teeInfo[teeId]?.rating ?? fallbackPlayer?.tee_rating ?? 72,
                   holes: [],
                   totalYardage: 0,
                 };
               }
+
               teeDataMap[teeId].holes.push({
                 hole_number: hole.hole_number,
                 par: hole.par,
@@ -299,70 +453,132 @@ const SessionMatchScorecard: React.FC = () => {
               teeDataMap[teeId].totalYardage += hole.yardage || 0;
             }
           } else {
-            // Fallback: If no tee-specific data, create entries from metadata
-            for (const teeId of uniqueTeeIds) {
-              teeDataMap[teeId] = {
-                id: teeId,
-                name: teeNames[teeId] || teeNamesFromMetadata[teeId] || 'Unknown Tee',
-                holes: [],
-                totalYardage: 0,
-              };
-            }
+            console.warn('[Scorecard HCP] No tee hole data found for tee IDs', uniqueTeeIds);
           }
+
+          console.log('[Scorecard HCP] teeDataMap summary', Object.values(teeDataMap).map((tee) => ({
+            id: tee.id,
+            name: tee.name,
+            slope: tee.slope,
+            rating: tee.rating,
+            totalYardage: tee.totalYardage,
+            holeCount: tee.holes.length,
+          })));
         }
         setTeeData(teeDataMap);
 
-        // Calculate adjusted handicap based on match format
-        const matchFormat = matchData.match_format || '';
-        const getAdjustedHandicap = (handicap: number | null): number | null => {
-          if (handicap === null) return null;
-          let multiplier = 1.0;
-          switch (matchFormat) {
-            case 'shamble':
-              multiplier = 0.80;
-              break;
-            case 'best_ball':
-            case 'fourball':
-              multiplier = 0.85;
-              break;
-            case 'singles':
-            case 'individual':
-              multiplier = 1.0;
-              break;
-            default:
-              multiplier = 1.0;
+        interface CourseHandicapOverrides {
+          teeId?: string | null;
+          slope?: number | null;
+          rating?: number | null;
+          par?: number | null;
+        }
+
+        const getCourseHandicap = (
+          adjustedIndex: number | null,
+          overrides: CourseHandicapOverrides = {}
+        ): number | null => {
+          if (adjustedIndex === null) return null;
+
+          const tee = overrides.teeId ? teeDataMap[overrides.teeId] : null;
+          const slope = overrides.slope ?? tee?.slope;
+          const rating = overrides.rating ?? tee?.rating;
+
+          if (!slope || !rating) {
+            return Math.round(adjustedIndex);
           }
-          return Math.round(handicap * multiplier);
+
+          const teeParFromHoles = tee?.holes?.reduce?.((sum, h) => sum + h.par, 0) || null;
+          const par = overrides.par ?? (teeParFromHoles && teeParFromHoles > 0 ? teeParFromHoles : 72);
+
+          const courseHcp = (adjustedIndex * slope) / 113 + (rating - par);
+          return Math.round(courseHcp);
         };
 
         const initialScores: MatchPlayerScore[] = [
           ...homePlayers.map((p) => {
-            const handicap = p.handicap ?? p.index ?? null;
+            const rawIndex = playerRawIndexMap[p.player_id || ''] ?? p.index ?? null;
+            const adjustedIndex = getAdjustedIndex(rawIndex);
+            const teeId = p.tee_id || null;
+            const teeInfoEntry = teeId ? teeDataMap[teeId] : null;
+            const playerName = p.name || playerNamesMap[p.player_id || ''] || 'Player';
+            const teeSlopeUsed = teeInfoEntry?.slope ?? p.tee_slope ?? null;
+            const teeRatingUsed = teeInfoEntry?.rating ?? p.tee_rating ?? null;
+            const parFromTee = teeInfoEntry?.holes?.reduce?.((sum, h) => sum + h.par, 0) || null;
+            const parUsed = parFromTee && parFromTee > 0 ? parFromTee : 72;
+            const courseHandicap = getCourseHandicap(adjustedIndex, {
+              teeId,
+              slope: teeSlopeUsed,
+              rating: teeRatingUsed,
+              par: parUsed,
+            });
+
+            console.log('[Scorecard HCP] Home player', {
+              playerName,
+              rawIndex,
+              adjustedIndex,
+              multiplier,
+              teeId,
+              teeName: teeInfoEntry?.name || p.tee_name || null,
+              teeSlope: teeSlopeUsed,
+              teeRating: teeRatingUsed,
+              par: parUsed,
+              courseHandicap,
+            });
+
             return {
               tournamentPlayerId: p.tournament_player_id || '',
               playerId: p.player_id || '',
-              playerName: p.name || playerNamesMap[p.player_id || ''] || 'Player',
+              playerName,
               teamSide: 'home' as const,
-              handicap,
-              adjustedHandicap: p.adjusted_index ?? getAdjustedHandicap(handicap),
-              teeId: p.tee_id || null,
-              teeName: p.tee_name || (p.tee_id ? teeDataMap[p.tee_id]?.name : null) || null,
+              handicap: adjustedIndex,
+              adjustedHandicap: courseHandicap,
+              teeId,
+              teeName: p.tee_name || (teeId ? teeDataMap[teeId]?.name : null) || null,
               holeScores: holeScoresByPlayer[p.player_id || ''] || {},
               grossTotal: playerTotalsByPlayer[p.player_id || '']?.gross ?? null,
               netTotal: playerTotalsByPlayer[p.player_id || '']?.net ?? null,
             };
           }),
           ...awayPlayers.map((p) => {
-            const handicap = p.handicap ?? p.index ?? null;
+            const rawIndex = playerRawIndexMap[p.player_id || ''] ?? p.index ?? null;
+            const adjustedIndex = getAdjustedIndex(rawIndex);
+            const teeId = p.tee_id || null;
+            const teeInfoEntry = teeId ? teeDataMap[teeId] : null;
+            const playerName = p.name || playerNamesMap[p.player_id || ''] || 'Player';
+            const teeSlopeUsed = teeInfoEntry?.slope ?? p.tee_slope ?? null;
+            const teeRatingUsed = teeInfoEntry?.rating ?? p.tee_rating ?? null;
+            const parFromTee = teeInfoEntry?.holes?.reduce?.((sum, h) => sum + h.par, 0) || null;
+            const parUsed = parFromTee && parFromTee > 0 ? parFromTee : 72;
+            const courseHandicap = getCourseHandicap(adjustedIndex, {
+              teeId,
+              slope: teeSlopeUsed,
+              rating: teeRatingUsed,
+              par: parUsed,
+            });
+
+            console.log('[Scorecard HCP] Away player', {
+              playerName,
+              rawIndex,
+              adjustedIndex,
+              multiplier,
+              teeId,
+              teeName: teeInfoEntry?.name || p.tee_name || null,
+              teeSlope: teeSlopeUsed,
+              teeRating: teeRatingUsed,
+              par: parUsed,
+              courseHandicap,
+            });
+
             return {
               tournamentPlayerId: p.tournament_player_id || '',
               playerId: p.player_id || '',
-              playerName: p.name || playerNamesMap[p.player_id || ''] || 'Player',
+              playerName,
               teamSide: 'away' as const,
-              handicap,
-              adjustedHandicap: p.adjusted_index ?? getAdjustedHandicap(handicap),
-              teeId: p.tee_id || null,
-              teeName: p.tee_name || (p.tee_id ? teeDataMap[p.tee_id]?.name : null) || null,
+              handicap: adjustedIndex,
+              adjustedHandicap: courseHandicap,
+              teeId,
+              teeName: p.tee_name || (teeId ? teeDataMap[teeId]?.name : null) || null,
               holeScores: holeScoresByPlayer[p.player_id || ''] || {},
               grossTotal: playerTotalsByPlayer[p.player_id || '']?.gross ?? null,
               netTotal: playerTotalsByPlayer[p.player_id || '']?.net ?? null,
@@ -371,6 +587,20 @@ const SessionMatchScorecard: React.FC = () => {
         ];
 
         setPlayerScores(initialScores);
+        
+        // Load saved shamble drives from metadata if available
+        const savedHomeDrives = (metadata as any).home_shamble_drives || {};
+        const savedAwayDrives = (metadata as any).away_shamble_drives || {};
+        setHomeShambleDrives(savedHomeDrives);
+        setAwayShambleDrives(savedAwayDrives);
+        
+        // Store initial state for dirty checking (includes drives)
+        setLastSavedScores(JSON.stringify({
+          scores: initialScores.map(p => p.holeScores),
+          homeDrives: savedHomeDrives,
+          awayDrives: savedAwayDrives,
+        }));
+        setIsDirty(false);
       } catch (error) {
         console.error('Error fetching session match data:', error);
         showSnackbar('Error loading session match data', 'error');
@@ -460,234 +690,187 @@ const SessionMatchScorecard: React.FC = () => {
         switch (format) {
           case 'best_ball': return 0.85;
           case 'shamble': return 0.80;
-          case 'scramble': return 0.35; // Low player gets 35%, high gets 15%
+          case 'scramble': return 0.35;
           default: return 1.0;
         }
       };
 
-      // Save each player's scores
-      for (const player of playerScores) {
-        if (!player.playerId) continue;
-
-        // Find the player's metadata for tee info
+      // Build player scores array for batch insert
+      const playerScoresData = playerScores.filter(p => p.playerId).map(player => {
         const playerMeta = allMetadataPlayers.find(p => p.player_id === player.playerId);
         const teamId = player.teamSide === 'home' ? sessionMatch.home_team_id : sessionMatch.away_team_id;
+        return {
+          player_id: player.playerId,
+          tournament_player_id: player.tournamentPlayerId || null,
+          team_id: teamId,
+          team_side: player.teamSide,
+          handicap_index: player.handicap,
+          adjusted_handicap: player.adjustedHandicap,
+          adjustment_percentage: playerMeta?.adjustment_percentage ?? getAdjustmentPercentage(handicapFormat),
+          course_handicap: player.adjustedHandicap,
+          tee_id: player.teeId,
+          tee_name: player.teeName || playerMeta?.tee_name,
+          tee_slope: playerMeta?.tee_slope,
+          tee_rating: playerMeta?.tee_rating,
+          gross_total: player.grossTotal,
+          net_total: player.netTotal,
+        };
+      });
 
-        // Upsert player match score summary with full handicap/tee snapshot
-        const { error: playerError } = await (supabase as any)
-          .from('tournament_player_match_scores')
-          .upsert(
-            {
-              session_match_id: sessionMatchId,
-              tournament_id: tournamentId,
-              player_id: player.playerId,
-              tournament_player_id: player.tournamentPlayerId || null,
-              team_id: teamId,
-              team_side: player.teamSide,
-              // Handicap snapshot
-              handicap_index: player.handicap,
-              adjusted_handicap: player.adjustedHandicap,
-              adjustment_percentage: playerMeta?.adjustment_percentage ?? getAdjustmentPercentage(handicapFormat),
-              course_handicap: player.adjustedHandicap, // For now, adjusted = course handicap
-              // Tee snapshot
-              tee_id: player.teeId,
-              tee_name: player.teeName || playerMeta?.tee_name,
-              tee_slope: playerMeta?.tee_slope,
-              tee_rating: playerMeta?.tee_rating,
-              // Scores
-              gross_total: player.grossTotal,
-              net_total: player.netTotal,
-            },
-            { onConflict: 'session_match_id,player_id' }
-          );
-
-        if (playerError) {
-          console.error('Error saving player score:', playerError);
-          throw playerError;
-        }
-
-        // Upsert hole-by-hole scores with net score calculation
+      // Build hole scores array for batch insert
+      const holeScoresData: any[] = [];
+      for (const player of playerScores) {
+        if (!player.playerId) continue;
+        const teamId = player.teamSide === 'home' ? sessionMatch.home_team_id : sessionMatch.away_team_id;
         const adjHcp = player.adjustedHandicap ?? 0;
+        
         for (const [holeNum, score] of Object.entries(player.holeScores)) {
           if (score === null) continue;
-
           const holeNumber = parseInt(holeNum, 10);
-          // Find the hole's stroke index to determine if player gets a stroke
           const hole = courseHoles.find(h => h.hole_number === holeNumber);
           const strokeIndex = hole?.stroke_index ?? holeNumber;
           const getsStroke = adjHcp >= strokeIndex;
           const strokesReceived = getsStroke ? 1 : 0;
-          const netScore = score - strokesReceived;
-
-          const { error: holeError } = await (supabase as any)
-            .from('tournament_hole_scores')
-            .upsert(
-              {
-                tournament_id: tournamentId,
-                session_match_id: sessionMatchId,
-                player_id: player.playerId,
-                tournament_player_id: player.tournamentPlayerId || null,
-                team_id: teamId,
-                team_side: player.teamSide,
-                hole_number: holeNumber,
-                gross_score: score,
-                net_score: netScore,
-                strokes_received: strokesReceived,
-                is_team_score: false,
-              },
-              { onConflict: 'session_match_id,player_id,hole_number,is_team_score' }
-            );
-
-          if (holeError) {
-            console.error('Error saving hole score:', holeError);
-            throw holeError;
-          }
+          
+          holeScoresData.push({
+            player_id: player.playerId,
+            tournament_player_id: player.tournamentPlayerId || null,
+            team_id: teamId,
+            team_side: player.teamSide,
+            hole_number: holeNumber,
+            gross_score: score,
+            net_score: score - strokesReceived,
+            strokes_received: strokesReceived,
+            is_team_score: false,
+          });
         }
       }
 
-      // Calculate team totals and save match result
+      // Calculate team totals
       const homePlayers = playerScores.filter((p) => p.teamSide === 'home');
       const awayPlayers = playerScores.filter((p) => p.teamSide === 'away');
-
-      // For best_ball/shamble formats, use best net score per hole
-      // For other formats, sum all player scores
-      let homeGross = 0;
-      let homeNet = 0;
-      let awayGross = 0;
-      let awayNet = 0;
+      let homeGross = 0, homeNet = 0, awayGross = 0, awayNet = 0;
 
       if (handicapFormat === 'best_ball' || handicapFormat === 'shamble') {
-        // Best ball: take lowest net score per hole for each team
         for (const hole of courseHoles) {
           const holeNum = hole.hole_number;
-          
-          // Home team best net
-          let bestHomeGross: number | null = null;
-          let bestHomeNet: number | null = null;
+          let bestHomeGross: number | null = null, bestHomeNet: number | null = null;
           for (const p of homePlayers) {
             const gross = p.holeScores[holeNum];
             if (gross == null) continue;
-            const adjHcp = p.adjustedHandicap ?? 0;
-            const getsStroke = adjHcp >= hole.stroke_index;
-            const net = gross - (getsStroke ? 1 : 0);
-            if (bestHomeNet === null || net < bestHomeNet) {
-              bestHomeNet = net;
-              bestHomeGross = gross;
-            }
+            const net = gross - ((p.adjustedHandicap ?? 0) >= hole.stroke_index ? 1 : 0);
+            if (bestHomeNet === null || net < bestHomeNet) { bestHomeNet = net; bestHomeGross = gross; }
           }
           if (bestHomeGross !== null) homeGross += bestHomeGross;
           if (bestHomeNet !== null) homeNet += bestHomeNet;
           
-          // Away team best net
-          let bestAwayGross: number | null = null;
-          let bestAwayNet: number | null = null;
+          let bestAwayGross: number | null = null, bestAwayNet: number | null = null;
           for (const p of awayPlayers) {
             const gross = p.holeScores[holeNum];
             if (gross == null) continue;
-            const adjHcp = p.adjustedHandicap ?? 0;
-            const getsStroke = adjHcp >= hole.stroke_index;
-            const net = gross - (getsStroke ? 1 : 0);
-            if (bestAwayNet === null || net < bestAwayNet) {
-              bestAwayNet = net;
-              bestAwayGross = gross;
-            }
+            const net = gross - ((p.adjustedHandicap ?? 0) >= hole.stroke_index ? 1 : 0);
+            if (bestAwayNet === null || net < bestAwayNet) { bestAwayNet = net; bestAwayGross = gross; }
           }
           if (bestAwayGross !== null) awayGross += bestAwayGross;
           if (bestAwayNet !== null) awayNet += bestAwayNet;
         }
       } else {
-        // Standard: sum all player totals
         homeGross = homePlayers.reduce((sum, p) => sum + (p.grossTotal ?? 0), 0);
         homeNet = homePlayers.reduce((sum, p) => sum + (p.netTotal ?? 0), 0);
         awayGross = awayPlayers.reduce((sum, p) => sum + (p.grossTotal ?? 0), 0);
         awayNet = awayPlayers.reduce((sum, p) => sum + (p.netTotal ?? 0), 0);
       }
 
-      // Determine winner (lower net wins)
-      let winningTeamId: string | null = null;
-      let homePoints = 0;
-      let awayPoints = 0;
+      // Determine winner
       const pointsAvailable = sessionMatch.points_per_match || 1;
+      let winningTeamId: string | null = null;
+      let homePoints = 0, awayPoints = 0;
+      if (homeNet < awayNet) { winningTeamId = sessionMatch.home_team_id; homePoints = pointsAvailable; }
+      else if (awayNet < homeNet) { winningTeamId = sessionMatch.away_team_id; awayPoints = pointsAvailable; }
+      else { homePoints = pointsAvailable / 2; awayPoints = pointsAvailable / 2; }
 
-      if (homeNet < awayNet) {
-        winningTeamId = sessionMatch.home_team_id;
-        homePoints = pointsAvailable;
-      } else if (awayNet < homeNet) {
-        winningTeamId = sessionMatch.away_team_id;
-        awayPoints = pointsAvailable;
-      } else {
-        // Tie - split points
-        homePoints = pointsAvailable / 2;
-        awayPoints = pointsAvailable / 2;
-      }
+      // Build match result object
+      const matchResult = {
+        home_team_gross: homeGross || null,
+        home_team_net: homeNet || null,
+        home_team_handicap: metadata.scoring?.home_team_handicap ?? null,
+        away_team_gross: awayGross || null,
+        away_team_net: awayNet || null,
+        away_team_handicap: metadata.scoring?.away_team_handicap ?? null,
+        winning_team_id: winningTeamId,
+        home_team_points: homePoints,
+        away_team_points: awayPoints,
+        points_available: pointsAvailable,
+      };
 
-      // Upsert match result
-      const { error: resultError } = await (supabase as any)
-        .from('tournament_match_results')
-        .upsert(
-          {
-            session_match_id: sessionMatchId,
-            tournament_id: tournamentId,
-            match_format: sessionMatch.match_format,
-            handicap_format: handicapFormat,
-            home_team_id: sessionMatch.home_team_id,
-            home_team_gross: homeGross || null,
-            home_team_net: homeNet || null,
-            home_team_handicap: metadata.scoring?.home_team_handicap ?? null,
-            away_team_id: sessionMatch.away_team_id,
-            away_team_gross: awayGross || null,
-            away_team_net: awayNet || null,
-            away_team_handicap: metadata.scoring?.away_team_handicap ?? null,
-            winning_team_id: winningTeamId,
-            home_team_points: homePoints,
-            away_team_points: awayPoints,
-            points_available: pointsAvailable,
-            status: 'completed',
-            completed_at: new Date().toISOString(),
-          },
-          { onConflict: 'session_match_id' }
-        );
+      // Cache locally first for offline support
+      await cacheScores({
+        tournamentId,
+        sessionMatchId,
+        playerScores: playerScoresData,
+        holeScores: holeScoresData,
+        matchResult,
+      });
 
-      if (resultError) {
-        console.error('Error saving match result:', resultError);
-        throw resultError;
-      }
+      // Try batch RPC call (single database round-trip)
+      if (online) {
+        const { data, error } = await (supabase as any).rpc('save_match_scores', {
+          p_session_match_id: sessionMatchId,
+          p_tournament_id: tournamentId,
+          p_match_format: sessionMatch.match_format,
+          p_handicap_format: handicapFormat,
+          p_home_team_id: sessionMatch.home_team_id,
+          p_away_team_id: sessionMatch.away_team_id,
+          p_player_scores: playerScoresData,
+          p_hole_scores: holeScoresData,
+          p_match_result: matchResult,
+        });
 
-      // Save player points for this match
-      // Each player on the winning/tying team gets the team's points recorded
-      for (const player of playerScores) {
-        if (!player.playerId) continue;
-        
-        const isHomeTeam = player.teamSide === 'home';
-        const teamId = isHomeTeam ? sessionMatch.home_team_id : sessionMatch.away_team_id;
-        const playerPoints = isHomeTeam ? homePoints : awayPoints;
-
-        const { error: pointsError } = await (supabase as any)
-          .from('tournament_player_points')
-          .upsert(
-            {
-              tournament_id: tournamentId,
-              team_id: teamId,
-              player_id: player.playerId,
-              session_match_id: sessionMatchId,
-              points_source: 'team',
-              points: playerPoints,
-              metadata: {
-                match_format: sessionMatch.match_format,
-                gross_total: player.grossTotal,
-                net_total: player.netTotal,
-              },
-            },
-            { onConflict: 'tournament_id,player_id,session_match_id,points_source' }
-          );
-
-        if (pointsError) {
-          console.error('Error saving player points:', pointsError);
-          // Don't throw - points tracking is secondary to score saving
+        // Also save shamble drives to session match metadata
+        if (handicapFormat === 'shamble') {
+          const updatedMetadata = {
+            ...metadata,
+            home_shamble_drives: homeShambleDrives,
+            away_shamble_drives: awayShambleDrives,
+          };
+          await (supabase as any)
+            .from('tournament_session_matches')
+            .update({ metadata: updatedMetadata })
+            .eq('id', sessionMatchId);
         }
+
+        if (error) {
+          console.error('Batch save RPC error:', error);
+          await markSyncFailed(sessionMatchId, error.message);
+          showSnackbar('Scores cached locally - will sync when possible', 'info');
+        } else if (data?.success === false) {
+          console.error('Batch save failed:', data.error);
+          await markSyncFailed(sessionMatchId, data.error);
+          showSnackbar('Scores cached locally - will sync when possible', 'info');
+        } else {
+          await markAsSynced(sessionMatchId);
+          // Update saved state to mark as clean (includes drives)
+          setLastSavedScores(JSON.stringify({
+            scores: playerScores.map(p => p.holeScores),
+            homeDrives: homeShambleDrives,
+            awayDrives: awayShambleDrives,
+          }));
+          setIsDirty(false);
+          showSnackbar('Scores saved successfully', 'success');
+        }
+      } else {
+        // Offline - scores cached, will sync later
+        setLastSavedScores(JSON.stringify({
+          scores: playerScores.map(p => p.holeScores),
+          homeDrives: homeShambleDrives,
+          awayDrives: awayShambleDrives,
+        }));
+        setIsDirty(false);
+        showSnackbar('Offline - scores saved locally', 'info');
       }
 
-      showSnackbar('Scores saved successfully', 'success');
+      // Update pending count
+      getPendingCount().then(setPendingSync);
     } catch (error) {
       console.error('Error saving scores:', error);
       showSnackbar('Error saving scores', 'error');
@@ -699,6 +882,62 @@ const SessionMatchScorecard: React.FC = () => {
   const getCoursePar = (): number => {
     if (!courseHoles.length) return 0;
     return courseHoles.reduce((sum, hole) => sum + hole.par, 0);
+  };
+
+  // Determine which team the current player can confirm for
+  const canConfirmForTeam = useMemo(() => {
+    if (!currentPlayer?.id || !sessionMatch) return null;
+    const homePlayerIds = playerScores.filter(p => p.teamSide === 'home').map(p => p.playerId);
+    const awayPlayerIds = playerScores.filter(p => p.teamSide === 'away').map(p => p.playerId);
+    if (homePlayerIds.includes(currentPlayer.id)) return 'home';
+    if (awayPlayerIds.includes(currentPlayer.id)) return 'away';
+    // Admins can confirm for either team
+    if (isAdmin && adminModeEnabled) return 'both';
+    return null;
+  }, [currentPlayer, sessionMatch, playerScores, isAdmin, adminModeEnabled]);
+
+  const handleConfirmScorecard = async (teamSide: 'home' | 'away') => {
+    if (!sessionMatchId || !currentPlayer?.id) return;
+    
+    setConfirming(true);
+    try {
+      const { data, error } = await (supabase as any).rpc('confirm_match_scorecard', {
+        p_session_match_id: sessionMatchId,
+        p_team_side: teamSide,
+        p_confirmed_by: currentPlayer.id,
+      });
+
+      if (error) {
+        console.error('Confirmation error:', error);
+        showSnackbar('Error confirming scorecard', 'error');
+        return;
+      }
+
+      if (data?.success) {
+        // Refresh match result to get updated confirmation status
+        const { data: resultData } = await (supabase as any)
+          .from('tournament_match_results')
+          .select('*')
+          .eq('session_match_id', sessionMatchId)
+          .maybeSingle();
+        if (resultData) {
+          setMatchResult(resultData);
+        }
+
+        if (data.match_completed) {
+          showSnackbar('Match completed! Both teams have confirmed.', 'success');
+        } else {
+          showSnackbar(`${teamSide === 'home' ? 'Home' : 'Away'} team scorecard confirmed. Waiting for other team.`, 'success');
+        }
+      } else {
+        showSnackbar(data?.error || 'Confirmation failed', 'error');
+      }
+    } catch (error) {
+      console.error('Error confirming scorecard:', error);
+      showSnackbar('Error confirming scorecard', 'error');
+    } finally {
+      setConfirming(false);
+    }
   };
 
   const handicapFormat = useMemo(() => {
@@ -840,15 +1079,37 @@ const SessionMatchScorecard: React.FC = () => {
           )}
         </Box>
         {canEdit && (
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<SaveIcon />}
-            onClick={handleSaveScores}
-            disabled={saving}
-          >
-            {saving ? 'Saving...' : 'Save Scores'}
-          </Button>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            {/* Unsaved changes indicator */}
+            {isDirty && (
+              <Chip
+                label="Unsaved changes"
+                size="small"
+                color="warning"
+                variant="filled"
+                sx={{ animation: 'pulse 2s infinite', '@keyframes pulse': { '0%, 100%': { opacity: 1 }, '50%': { opacity: 0.6 } } }}
+              />
+            )}
+            {/* Online/Offline indicator */}
+            <Tooltip title={online ? 'Online - scores will sync immediately' : `Offline - ${pendingSync} scores pending sync`}>
+              <Chip
+                icon={online ? <CloudDoneIcon /> : <CloudOffIcon />}
+                label={online ? 'Online' : `Offline (${pendingSync})`}
+                size="small"
+                color={online ? 'success' : 'warning'}
+                variant="outlined"
+              />
+            </Tooltip>
+            <Button
+              variant="contained"
+              color={isDirty ? 'warning' : 'primary'}
+              startIcon={<SaveIcon />}
+              onClick={handleSaveScores}
+              disabled={saving}
+            >
+              {saving ? 'Saving...' : isDirty ? 'Save Changes' : 'Save Scores'}
+            </Button>
+          </Box>
         )}
       </Box>
 
@@ -889,7 +1150,13 @@ const SessionMatchScorecard: React.FC = () => {
               Day / Session
             </Typography>
             <Typography variant="body1">
-              {(daySchedule as any)?.day_name || 'Day'} - Match #{sessionMatch.sequence_number}
+              {(() => {
+                const dayNum = (daySchedule as any)?.day_number;
+                const sessions = (daySchedule as any)?.sessions || [];
+                const currentSession = sessions.find((s: any) => s.id === sessionMatch.tournament_session_id);
+                const sessionName = currentSession?.name || `Day ${dayNum || '?'} Session ${currentSession?.session_number || '?'}`;
+                return `${sessionName} - Match #${sessionMatch.sequence_number || 1}`;
+              })()}
             </Typography>
           </Grid>
         </Grid>
@@ -1319,7 +1586,7 @@ const SessionMatchScorecard: React.FC = () => {
                         </Typography>
                       </TableCell>
                       <TableCell align="center" sx={{ fontSize: '0.65rem', p: 0.25 }}>
-                        {player.handicap ?? '—'}
+                        {player.handicap != null ? player.handicap.toFixed(1) : '—'}
                       </TableCell>
                       <TableCell align="center" sx={{ fontSize: '0.65rem', fontWeight: 'bold', p: 0.25 }}>
                         {player.adjustedHandicap ?? '—'}
@@ -1637,7 +1904,7 @@ const SessionMatchScorecard: React.FC = () => {
                         </Typography>
                       </TableCell>
                       <TableCell align="center" sx={{ fontSize: '0.65rem', p: 0.25 }}>
-                        {player.handicap ?? '—'}
+                        {player.handicap != null ? player.handicap.toFixed(1) : '—'}
                       </TableCell>
                       <TableCell align="center" sx={{ fontSize: '0.65rem', fontWeight: 'bold', p: 0.25 }}>
                         {player.adjustedHandicap ?? '—'}
@@ -1906,6 +2173,124 @@ const SessionMatchScorecard: React.FC = () => {
         </Grid>
       </Paper>
 
+      {/* Scorecard Confirmation Section */}
+      {matchResult && (
+        <Paper elevation={2} sx={{ p: 3, mt: 2 }}>
+          <Typography variant="h6" gutterBottom>
+            Scorecard Confirmation
+          </Typography>
+          
+          {matchResult.status === 'completed' ? (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'success.main' }}>
+              <CheckCircleIcon />
+              <Typography>Match completed - Both teams have confirmed</Typography>
+            </Box>
+          ) : (
+            <Grid container spacing={3}>
+              {/* Home Team Confirmation */}
+              <Grid item xs={12} md={6}>
+                <Box sx={{ 
+                  p: 2, 
+                  border: '1px solid', 
+                  borderColor: matchResult.home_confirmed_at ? 'success.main' : 'divider',
+                  borderRadius: 1,
+                  bgcolor: matchResult.home_confirmed_at ? 'success.light' : 'background.paper',
+                }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                    {matchResult.home_confirmed_at ? (
+                      <CheckCircleIcon color="success" />
+                    ) : (
+                      <HourglassEmptyIcon color="action" />
+                    )}
+                    <Typography variant="subtitle1" fontWeight="bold">
+                      {metadata.home_team_name || 'Home Team'}
+                    </Typography>
+                  </Box>
+                  {matchResult.home_confirmed_at ? (
+                    <Typography variant="body2" color="text.secondary">
+                      Confirmed {new Date(matchResult.home_confirmed_at).toLocaleString()}
+                    </Typography>
+                  ) : (
+                    <>
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                        Awaiting confirmation
+                      </Typography>
+                      {(canConfirmForTeam === 'home' || canConfirmForTeam === 'both') && !isDirty && (
+                        <Button
+                          variant="contained"
+                          color="primary"
+                          size="small"
+                          onClick={() => handleConfirmScorecard('home')}
+                          disabled={confirming}
+                          startIcon={<CheckCircleIcon />}
+                        >
+                          {confirming ? 'Confirming...' : 'Confirm Home Scorecard'}
+                        </Button>
+                      )}
+                      {isDirty && (canConfirmForTeam === 'home' || canConfirmForTeam === 'both') && (
+                        <Typography variant="caption" color="warning.main">
+                          Save changes before confirming
+                        </Typography>
+                      )}
+                    </>
+                  )}
+                </Box>
+              </Grid>
+
+              {/* Away Team Confirmation */}
+              <Grid item xs={12} md={6}>
+                <Box sx={{ 
+                  p: 2, 
+                  border: '1px solid', 
+                  borderColor: matchResult.away_confirmed_at ? 'success.main' : 'divider',
+                  borderRadius: 1,
+                  bgcolor: matchResult.away_confirmed_at ? 'success.light' : 'background.paper',
+                }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                    {matchResult.away_confirmed_at ? (
+                      <CheckCircleIcon color="success" />
+                    ) : (
+                      <HourglassEmptyIcon color="action" />
+                    )}
+                    <Typography variant="subtitle1" fontWeight="bold">
+                      {metadata.away_team_name || 'Away Team'}
+                    </Typography>
+                  </Box>
+                  {matchResult.away_confirmed_at ? (
+                    <Typography variant="body2" color="text.secondary">
+                      Confirmed {new Date(matchResult.away_confirmed_at).toLocaleString()}
+                    </Typography>
+                  ) : (
+                    <>
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                        Awaiting confirmation
+                      </Typography>
+                      {(canConfirmForTeam === 'away' || canConfirmForTeam === 'both') && !isDirty && (
+                        <Button
+                          variant="contained"
+                          color="secondary"
+                          size="small"
+                          onClick={() => handleConfirmScorecard('away')}
+                          disabled={confirming}
+                          startIcon={<CheckCircleIcon />}
+                        >
+                          {confirming ? 'Confirming...' : 'Confirm Away Scorecard'}
+                        </Button>
+                      )}
+                      {isDirty && (canConfirmForTeam === 'away' || canConfirmForTeam === 'both') && (
+                        <Typography variant="caption" color="warning.main">
+                          Save changes before confirming
+                        </Typography>
+                      )}
+                    </>
+                  )}
+                </Box>
+              </Grid>
+            </Grid>
+          )}
+        </Paper>
+      )}
+
       {/* Snackbar */}
       <Snackbar
         open={snackbar.open}
@@ -1917,7 +2302,8 @@ const SessionMatchScorecard: React.FC = () => {
           {snackbar.message}
         </Alert>
       </Snackbar>
-    </Box>
+
+      </Box>
   );
 };
 

@@ -216,6 +216,10 @@ Stores outcomes for Team Cup session matches (which team won, points awarded).
 | points_available | numeric(5,2) | NO | 1 | Total points available for this match |
 | status | text | NO | 'pending' | pending, in_progress, completed, cancelled |
 | completed_at | timestamptz | YES | | When match was completed |
+| home_confirmed_at | timestamptz | YES | | When home team confirmed scorecard |
+| home_confirmed_by | uuid | YES | | Player who confirmed for home team (FK to players.id) |
+| away_confirmed_at | timestamptz | YES | | When away team confirmed scorecard |
+| away_confirmed_by | uuid | YES | | Player who confirmed for away team (FK to players.id) |
 | notes | text | YES | | Additional notes |
 | metadata | jsonb | YES | '{}' | Format-specific details |
 | created_at | timestamptz | NO | now() | When the record was created |
