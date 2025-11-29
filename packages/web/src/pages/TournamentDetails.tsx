@@ -83,8 +83,8 @@ const TournamentDetails = () => {
   const [sessionMatches, setSessionMatches] = useState<Record<string, TournamentSessionMatch[]>>({});
   const [courseTees, setCourseTees] = useState<Record<string, { slope: number; rating: number; par_total: number; name: string; courseName: string }>>({});
   const [allCourseTees, setAllCourseTees] = useState<Record<string, Array<{ slope: number; rating: number; par_total: number; name: string; courseName: string }>>>({});
-  // Map: "courseId-teeName" -> { par_total } for looking up par by tee name
-  const [teeParMap, setTeeParMap] = useState<Record<string, number>>({});
+  // Map: teeId -> { slope, rating, par_total, name } for looking up tee by ID
+  const [teesById, setTeesById] = useState<Record<string, { slope: number; rating: number; par_total: number; name: string }>>({});
   const [tabValue, setTabValue] = useState(0);
   
   // Check if this is a Team Cup tournament (has sessions)
@@ -185,23 +185,26 @@ const TournamentDetails = () => {
                 if (teesData) {
                   // Build map: courseId -> all tees for that course
                   const teesByCourse: Record<string, any[]> = {};
+                  // Build map: teeId -> tee data (for looking up current values by ID)
+                  const teeByIdMap: Record<string, { slope: number; rating: number; par_total: number; name: string }> = {};
+                  
                   for (const tee of teesData) {
                     if (!teesByCourse[tee.course_id]) teesByCourse[tee.course_id] = [];
                     teesByCourse[tee.course_id].push(tee);
+                    // Store by tee ID for direct lookup
+                    teeByIdMap[tee.id] = {
+                      slope: tee.slope,
+                      rating: Number(tee.rating),
+                      par_total: tee.par_total ?? 72,
+                      name: tee.name,
+                    };
                   }
                   
                   // Store all Green and Gold tees per course
                   const allTeesMap: Record<string, Array<{ slope: number; rating: number; par_total: number; name: string; courseName: string }>> = {};
                   const teeMap: Record<string, { slope: number; rating: number; par_total: number; name: string; courseName: string }> = {};
-                  const parMap: Record<string, number> = {}; // "courseId-TEENAME" -> par_total
                   
                   for (const [courseId, tees] of Object.entries(teesByCourse)) {
-                    // Build par map for all tees (keyed by courseId-teeName uppercase)
-                    for (const t of tees) {
-                      const key = `${courseId}-${(t.name || '').toUpperCase()}`;
-                      parMap[key] = t.par_total ?? 72;
-                    }
-                    
                     // Filter to only Green and Gold tees, sorted by name
                     const relevantTees = tees
                       .filter((t: any) => ['green', 'gold'].includes(t.name?.toLowerCase()))
@@ -233,8 +236,8 @@ const TournamentDetails = () => {
                   }
                   setAllCourseTees(allTeesMap);
                   setCourseTees(teeMap);
-                  setTeeParMap(parMap);
-                  console.log('[TournamentDetails] Loaded tees by course', teeMap, allTeesMap, parMap);
+                  setTeesById(teeByIdMap);
+                  console.log('[TournamentDetails] Loaded tees by course', teeMap, allTeesMap, teeByIdMap);
                 }
               }
 
@@ -365,9 +368,10 @@ const TournamentDetails = () => {
   }, [schedule, courseTees]);
 
   // Build a map of player tee assignments from session match metadata
-  // Structure: { sessionId -> { playerId -> { slope, rating, par, teeName } } }
+  // Structure: { sessionId -> { playerId -> { slope, rating, par, teeName, teeId } } }
+  // Uses tee_id to look up CURRENT values from teesById (not cached metadata values)
   const playerTeeAssignments = useMemo(() => {
-    const assignments: Record<string, Record<string, { slope: number; rating: number; par: number; teeName: string }>> = {};
+    const assignments: Record<string, Record<string, { slope: number; rating: number; par: number; teeName: string; teeId: string | null }>> = {};
     
     for (const [sessionId, matches] of Object.entries(sessionMatches)) {
       if (!assignments[sessionId]) {
@@ -378,27 +382,37 @@ const TournamentDetails = () => {
         const metadata = match.metadata as any;
         if (!metadata) continue;
         
-        // Process home players
+        // Process home players - look up tee data from teesById using tee_id
         for (const p of metadata.home_players || []) {
-          if (p.player_id && p.tee_slope != null && p.tee_rating != null) {
-            assignments[sessionId][p.player_id] = {
-              slope: p.tee_slope,
-              rating: Number(p.tee_rating),
-              par: 72, // Default, we'll look up from tees table if needed
-              teeName: p.tee_name || 'Unknown',
-            };
+          if (p.player_id && p.tee_id) {
+            const currentTee = teesById[p.tee_id];
+            if (currentTee) {
+              assignments[sessionId][p.player_id] = {
+                slope: currentTee.slope,
+                rating: currentTee.rating,
+                par: currentTee.par_total,
+                teeName: currentTee.name,
+                teeId: p.tee_id,
+              };
+            }
+            // If tee not found in teesById, player will use session default
           }
         }
         
-        // Process away players
+        // Process away players - look up tee data from teesById using tee_id
         for (const p of metadata.away_players || []) {
-          if (p.player_id && p.tee_slope != null && p.tee_rating != null) {
-            assignments[sessionId][p.player_id] = {
-              slope: p.tee_slope,
-              rating: Number(p.tee_rating),
-              par: 72,
-              teeName: p.tee_name || 'Unknown',
-            };
+          if (p.player_id && p.tee_id) {
+            const currentTee = teesById[p.tee_id];
+            if (currentTee) {
+              assignments[sessionId][p.player_id] = {
+                slope: currentTee.slope,
+                rating: currentTee.rating,
+                par: currentTee.par_total,
+                teeName: currentTee.name,
+                teeId: p.tee_id,
+              };
+            }
+            // If tee not found in teesById, player will use session default
           }
         }
       }
@@ -406,7 +420,7 @@ const TournamentDetails = () => {
     
     console.log('[Projection HCP] Player tee assignments:', assignments);
     return assignments;
-  }, [sessionMatches]);
+  }, [sessionMatches, teesById]);
 
   // Also build a map to look up session ID by day/session number
   const sessionIdMap = useMemo(() => {
@@ -878,11 +892,8 @@ const TournamentDetails = () => {
                               // Use player's assigned tee if available, otherwise fall back to session default
                               const useSlope = playerTee?.slope ?? session.slope;
                               const useRating = playerTee?.rating ?? session.rating;
-                              // Look up par from teeParMap using courseId and tee name
-                              const teeNameKey = session.courseId && playerTee?.teeName 
-                                ? `${session.courseId}-${playerTee.teeName.toUpperCase()}` 
-                                : null;
-                              const usePar = teeNameKey ? (teeParMap[teeNameKey] ?? session.par) : session.par;
+                              // Use par directly from playerTee (looked up from teesById) or fall back to session default
+                              const usePar = playerTee?.par ?? session.par;
                               const useTeeName = playerTee?.teeName ?? null;
                               
                               // USGA Course Handicap: (AdjustedIndex × Slope / 113) + (Rating − Par)
@@ -908,17 +919,15 @@ const TournamentDetails = () => {
                               const tooltipContent = rawIndex != null && useSlope != null && useRating != null ? (
                                 <Box sx={{ p: 0.5 }}>
                                   <Typography variant="caption" sx={{ fontWeight: 'bold', display: 'block' }}>
-                                    Course Handicap Formula:
+                                    {session.courseName}
                                   </Typography>
-                                  <Typography variant="caption" sx={{ display: 'block', fontFamily: 'monospace' }}>
+                                  <Typography variant="caption" sx={{ display: 'block', color: 'info.main' }}>
+                                    {useTeeName || 'Green'} Tee: {useSlope} / {useRating} / Par {usePar}
+                                  </Typography>
+                                  <Divider sx={{ my: 0.5 }} />
+                                  <Typography variant="caption" sx={{ display: 'block', fontFamily: 'monospace', fontSize: '0.65rem' }}>
                                     (AdjIndex × Slope ÷ 113) + (Rating − Par)
                                   </Typography>
-                                  {useTeeName && (
-                                    <Typography variant="caption" sx={{ display: 'block', color: 'warning.main' }}>
-                                      Tee: {useTeeName}
-                                    </Typography>
-                                  )}
-                                  <Divider sx={{ my: 0.5 }} />
                                   <Typography variant="caption" sx={{ display: 'block' }}>
                                     Index: {Number(rawIndex).toFixed(1)} × {(session.multiplier * 100).toFixed(0)}% = {adjustedIndex?.toFixed(2)}
                                   </Typography>

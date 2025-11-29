@@ -76,10 +76,9 @@ export interface TournamentSessionMatchPlayerMetadata {
   tournament_player_id?: string;
   player_id?: string;
   name?: string;
+  /** Tee ID - slope/rating/par looked up from tees table at display time */
   tee_id?: string;
   tee_name?: string;
-  tee_slope?: number | null;
-  tee_rating?: number | null;
   handicap?: number | null;
   /** Source index (override -> player.index) used prior to percentage adjustments */
   index?: number | null;

@@ -433,12 +433,11 @@ const SessionMatchScorecard: React.FC = () => {
               if (!teeId) continue;
 
               if (!teeDataMap[teeId]) {
-                const fallbackPlayer = allPlayers.find((player) => player.tee_id === teeId);
                 teeDataMap[teeId] = {
                   id: teeId,
                   name: teeInfo[teeId]?.name || teeNamesFromMetadata[teeId] || 'Unknown Tee',
-                  slope: teeInfo[teeId]?.slope ?? fallbackPlayer?.tee_slope ?? 113,
-                  rating: teeInfo[teeId]?.rating ?? fallbackPlayer?.tee_rating ?? 72,
+                  slope: teeInfo[teeId]?.slope ?? 113,
+                  rating: teeInfo[teeId]?.rating ?? 72,
                   holes: [],
                   totalYardage: 0,
                 };
@@ -502,8 +501,8 @@ const SessionMatchScorecard: React.FC = () => {
             const teeId = p.tee_id || null;
             const teeInfoEntry = teeId ? teeDataMap[teeId] : null;
             const playerName = p.name || playerNamesMap[p.player_id || ''] || 'Player';
-            const teeSlopeUsed = teeInfoEntry?.slope ?? p.tee_slope ?? null;
-            const teeRatingUsed = teeInfoEntry?.rating ?? p.tee_rating ?? null;
+            const teeSlopeUsed = teeInfoEntry?.slope ?? null;
+            const teeRatingUsed = teeInfoEntry?.rating ?? null;
             const parFromTee = teeInfoEntry?.holes?.reduce?.((sum, h) => sum + h.par, 0) || null;
             const parUsed = parFromTee && parFromTee > 0 ? parFromTee : 72;
             const courseHandicap = getCourseHandicap(adjustedIndex, {
@@ -546,8 +545,8 @@ const SessionMatchScorecard: React.FC = () => {
             const teeId = p.tee_id || null;
             const teeInfoEntry = teeId ? teeDataMap[teeId] : null;
             const playerName = p.name || playerNamesMap[p.player_id || ''] || 'Player';
-            const teeSlopeUsed = teeInfoEntry?.slope ?? p.tee_slope ?? null;
-            const teeRatingUsed = teeInfoEntry?.rating ?? p.tee_rating ?? null;
+            const teeSlopeUsed = teeInfoEntry?.slope ?? null;
+            const teeRatingUsed = teeInfoEntry?.rating ?? null;
             const parFromTee = teeInfoEntry?.holes?.reduce?.((sum, h) => sum + h.par, 0) || null;
             const parUsed = parFromTee && parFromTee > 0 ? parFromTee : 72;
             const courseHandicap = getCourseHandicap(adjustedIndex, {
@@ -710,8 +709,7 @@ const SessionMatchScorecard: React.FC = () => {
           course_handicap: player.adjustedHandicap,
           tee_id: player.teeId,
           tee_name: player.teeName || playerMeta?.tee_name,
-          tee_slope: playerMeta?.tee_slope,
-          tee_rating: playerMeta?.tee_rating,
+          // Slope/rating looked up from tees table by tee_id
           gross_total: player.grossTotal,
           net_total: player.netTotal,
         };

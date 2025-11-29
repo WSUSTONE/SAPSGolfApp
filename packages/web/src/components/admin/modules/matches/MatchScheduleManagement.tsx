@@ -270,9 +270,7 @@ const MatchScheduleManagement: React.FC = () => {
           </Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
             {homePlayers.map((player) => {
-              const teeDescription = player.tee_name
-                ? `${player.tee_name}${player.tee_rating ? ` (${player.tee_rating}/${player.tee_slope ?? '—'})` : ''}`
-                : 'No tee selected';
+              const teeDescription = player.tee_name || 'No tee selected';
               const handicapLabel = typeof player.handicap === 'number' ? `Hcp ${player.handicap}` : 'Hcp —';
               return (
                 <Tooltip
@@ -292,9 +290,7 @@ const MatchScheduleManagement: React.FC = () => {
           </Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
             {awayPlayers.map((player) => {
-              const teeDescription = player.tee_name
-                ? `${player.tee_name}${player.tee_rating ? ` (${player.tee_rating}/${player.tee_slope ?? '—'})` : ''}`
-                : 'No tee selected';
+              const teeDescription = player.tee_name || 'No tee selected';
               const handicapLabel = typeof player.handicap === 'number' ? `Hcp ${player.handicap}` : 'Hcp —';
               return (
                 <Tooltip
@@ -913,8 +909,8 @@ const MatchScheduleManagement: React.FC = () => {
       initialTeeSelections[key] = {
         teeId: playerMeta.tee_id,
         teeName: playerMeta.tee_name ?? null,
-        teeSlope: playerMeta.tee_slope ?? null,
-        teeRating: playerMeta.tee_rating ?? null,
+        teeSlope: null, // Slope/rating now looked up from tees table by tee_id
+        teeRating: null,
         handicap: playerMeta.handicap ?? null,
       };
     });
@@ -1034,8 +1030,7 @@ const MatchScheduleManagement: React.FC = () => {
             name: player?.player?.name,
             tee_id: teeDetails?.id,
             tee_name: teeDetails?.name,
-            tee_slope: teeDetails?.slope ?? null,
-            tee_rating: teeDetails?.rating ?? null,
+            // Slope/rating looked up from tees table by tee_id at display time
             handicap: teeSelection?.handicap ?? null,
             index: adjusted?.index ?? null,
             adjusted_index: adjusted?.adjustedIndex ?? null,
@@ -1053,8 +1048,7 @@ const MatchScheduleManagement: React.FC = () => {
             name: player?.player?.name,
             tee_id: teeDetails?.id,
             tee_name: teeDetails?.name,
-            tee_slope: teeDetails?.slope ?? null,
-            tee_rating: teeDetails?.rating ?? null,
+            // Slope/rating looked up from tees table by tee_id at display time
             handicap: teeSelection?.handicap ?? null,
             index: adjusted?.index ?? null,
             adjusted_index: adjusted?.adjustedIndex ?? null,
