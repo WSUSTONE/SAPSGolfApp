@@ -20,6 +20,8 @@ import LoginScreen from './src/components/LoginScreen';
 import { notificationService } from './src/services/notificationService';
 import { HorizontalScorecardView } from './src/components/golf/HorizontalScorecardView';
 import DashboardScreen from './src/screens/DashboardScreen';
+import RulesAndBylawsScreen from './src/screens/RulesAndBylawsScreen';
+import DocumentDetailScreen from './src/screens/DocumentDetailScreen';
 import LeaderboardScreen from './src/screens/LeaderboardScreen';
 import PotGamesScreen from './src/screens/PotGamesScreen';
 import TeamScreen from './src/screens/TeamScreen';
@@ -255,6 +257,22 @@ function AppContent() {
             component={InformationScreen} 
             options={{ 
               title: 'Information',
+              animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen
+            name="RulesAndBylaws"
+            component={RulesAndBylawsScreen}
+            options={{
+              title: 'Rules & Bylaws',
+              animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen
+            name="DocumentDetail"
+            component={DocumentDetailScreen}
+            options={{
+              title: 'Document',
               animation: 'slide_from_right'
             }}
           />

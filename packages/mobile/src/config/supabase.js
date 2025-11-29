@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 // Supabase configuration with correct fallback values
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://sqqpnlotyyootgdjzqkz.supabase.co';
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNxcXBubG90eXlvb3RnZGp6cWt6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDYyMTY3MzcsImV4cCI6MjA2MTc5MjczN30.4g4gbBqK_s4X5SwAMbhw4XAXsW5_eWFDQ7Gp7dgfshI';
+const DOCUMENTS_BUCKET = 'documents';
 
 // Create mobile-only Supabase client
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
@@ -45,6 +46,77 @@ export const authService = {
 
   onAuthStateChange(callback) {
     return supabase.auth.onAuthStateChange(callback);
+  },
+};
+
+// Mobile-only documents service for official PDFs
+const deserializeDocumentMetadata = (row) => {
+  if (!row) return null;
+  return {
+    id: row.id,
+    storagePath: row.storage_path,
+    docType: row.doc_type,
+    version: row.version,
+    title: row.title,
+    uploadedAt: row.uploaded_at ? new Date(row.uploaded_at) : null,
+  };
+};
+
+export const documentsService = {
+  async fetchLatestDocument(docType) {
+    try {
+      const { data, error } = await supabase.rpc('get_latest_document', {
+        p_doc_type: docType,
+      });
+
+      if (error) {
+        console.error('Documents service failed to fetch metadata:', error);
+        return null;
+      }
+
+      const row = Array.isArray(data) ? data[0] : data;
+      return deserializeDocumentMetadata(row);
+    } catch (err) {
+      console.error('Documents service error:', err);
+      return null;
+    }
+  },
+
+  async fetchLatestDocuments(docTypes = []) {
+    const results = await Promise.all(docTypes.map((type) => this.fetchLatestDocument(type)));
+    const map = {};
+    docTypes.forEach((type, index) => {
+      map[type] = results[index];
+    });
+    return map;
+  },
+
+  async createSignedUrl(storagePath, expiresIn = 60 * 60) {
+    if (!storagePath) return null;
+    const { data, error } = await supabase.storage
+      .from(DOCUMENTS_BUCKET)
+      .createSignedUrl(storagePath, expiresIn);
+
+    if (error || !data?.signedUrl) {
+      console.error('Documents service failed to create signed URL:', error);
+      return null;
+    }
+
+    return data.signedUrl;
+  },
+
+  async downloadBlob(storagePath) {
+    if (!storagePath) return null;
+    const { data, error } = await supabase.storage
+      .from(DOCUMENTS_BUCKET)
+      .download(storagePath);
+
+    if (error || !data) {
+      console.error('Documents service failed to download blob:', error);
+      return null;
+    }
+
+    return data;
   },
 };
 
@@ -986,6 +1058,10 @@ export const serviceFactory = {
   
   getHandicapService() {
     return handicapService;
+  },
+
+  getDocumentsService() {
+    return documentsService;
   },
 
   getHistoricalDataService() {
