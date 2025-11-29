@@ -80,6 +80,7 @@ const TournamentDetails = () => {
   const [rounds, setRounds] = useState<SharedTournamentRound[]>([]);
   const [schedule, setSchedule] = useState<TournamentDaySchedule[]>([]);
   const [sessionMatches, setSessionMatches] = useState<Record<string, TournamentSessionMatch[]>>({});
+  const [courseTees, setCourseTees] = useState<Record<string, { slope: number; rating: number; par_total: number; name: string; courseName: string }>>({});
   const [tabValue, setTabValue] = useState(0);
   
   // Check if this is a Team Cup tournament (has sessions)
@@ -141,8 +142,68 @@ const TournamentDetails = () => {
               .order('day_number');
             
             if (daysData) {
+              console.log('[TournamentDetails] Raw daysData:', daysData);
               setSchedule(daysData as TournamentDaySchedule[]);
               
+              // Collect all unique course IDs from days and sessions
+              const courseIds = new Set<string>();
+              for (const day of daysData as any[]) {
+                console.log('[TournamentDetails] Day course:', day.course, 'course_id:', day.course_id);
+                if (day.course?.id) courseIds.add(day.course.id);
+                // Also check direct course_id field
+                if (day.course_id) courseIds.add(day.course_id);
+                for (const session of day.sessions || []) {
+                  console.log('[TournamentDetails] Session course:', session.course, 'course_id:', session.course_id);
+                  if (session.course?.id) courseIds.add(session.course.id);
+                  // Also check direct course_id field
+                  if (session.course_id) courseIds.add(session.course_id);
+                }
+              }
+              console.log('[TournamentDetails] Collected courseIds:', Array.from(courseIds));
+
+              // Fetch tees and course names for all courses
+              if (courseIds.size > 0) {
+                // Fetch course names
+                const { data: coursesData } = await supabase
+                  .from('courses')
+                  .select('id, name')
+                  .in('id', Array.from(courseIds));
+                const courseNameMap: Record<string, string> = {};
+                for (const c of coursesData || []) {
+                  courseNameMap[c.id] = c.name;
+                }
+
+                // Fetch tees via RPC (bypasses RLS)
+                const { data: teesData, error: teesError } = await supabase
+                  .rpc('get_tees_by_course_ids', { p_course_ids: Array.from(courseIds) });
+                console.log('[TournamentDetails] Tees query result:', { teesData, teesError, courseIds: Array.from(courseIds) });
+                
+                if (teesData) {
+                  // Build map: courseId -> preferred tee (Green if available, else first)
+                  const teesByCourse: Record<string, any[]> = {};
+                  for (const tee of teesData) {
+                    if (!teesByCourse[tee.course_id]) teesByCourse[tee.course_id] = [];
+                    teesByCourse[tee.course_id].push(tee);
+                  }
+                  const teeMap: Record<string, { slope: number; rating: number; par_total: number; name: string; courseName: string }> = {};
+                  for (const [courseId, tees] of Object.entries(teesByCourse)) {
+                    const greenTee = tees.find((t: any) => t.name?.toLowerCase() === 'green');
+                    const defaultTee = greenTee || tees[0];
+                    if (defaultTee) {
+                      teeMap[courseId] = {
+                        slope: defaultTee.slope,
+                        rating: Number(defaultTee.rating),
+                        par_total: defaultTee.par_total ?? 72,
+                        name: defaultTee.name,
+                        courseName: courseNameMap[courseId] || 'Unknown',
+                      };
+                    }
+                  }
+                  setCourseTees(teeMap);
+                  console.log('[TournamentDetails] Loaded tees by course', teeMap);
+                }
+              }
+
               // Fetch session matches for all sessions
               const sessionIds = daysData.flatMap((day: any) => 
                 (day.sessions || []).map((s: any) => s.id)
@@ -220,6 +281,27 @@ const TournamentDetails = () => {
       sessionName: string;
       matchFormat: string;
       courseName: string;
+      courseId: string | null;
+      multiplier: number;
+      slope: number | null;
+      rating: number | null;
+      par: number;
+    }> = [];
+
+    console.log('[Projection HCP] courseTees state:', courseTees);
+    schedule.forEach((day) => {
+      day.sessions?.forEach((session) => {
+        const multiplier = getFormatMultiplier(session.match_format || 'individual');
+        // Get course_id from session or fall back to day's course_id
+        const courseId = (session as any).course_id || (day as any).course_id || null;
+        // Look up tee data from courseTees map
+        const teeInfo = courseId ? courseTees[courseId] : null;
+        const courseName = teeInfo?.courseName || 'TBD';
+        const slope = teeInfo?.slope ?? null;
+        const rating = teeInfo?.rating ?? null;
+        const par = teeInfo?.par_total ?? 72;
+        console.log('[Projection HCP] Session course lookup:', { courseId, courseName, hasTeeInfo: !!teeInfo, slope, rating });
+
       multiplier: number;
     }> = [];
 
@@ -231,8 +313,12 @@ const TournamentDetails = () => {
           sessionNumber: session.session_number,
           sessionName: session.name || `Day ${day.day_number} Session ${session.session_number}`,
           matchFormat: session.match_format || 'individual',
-          courseName: (session as any).course?.name || (day as any).course?.name || 'TBD',
+          courseId,
           multiplier,
+          slope,
+          rating,
+          par,
+          courseName: (session as any).course?.name || (day as any).course?.name || 'TBD',
         });
       });
     });
@@ -243,9 +329,12 @@ const TournamentDetails = () => {
       format: p.matchFormat,
       course: p.courseName,
       multiplier: p.multiplier,
+      slope: p.slope,
+      rating: p.rating,
+      par: p.par,
     })));
     return projections;
-  }, [schedule]);
+  }, [schedule, courseTees]);
 
   const getStatusChipColor = (status: SharedTournament['status']) => {
     switch (status) {
@@ -653,6 +742,19 @@ const TournamentDetails = () => {
                               </Typography>
                             </TableCell>
                             {sessionProjections.map((session, idx) => {
+                              // USGA Course Handicap: (AdjustedIndex × Slope / 113) + (Rating − Par)
+                              let courseHcp: number | null = null;
+                              if (rawIndex != null) {
+                                const adjustedIndex = Number(rawIndex) * session.multiplier;
+                                if (session.slope != null && session.rating != null) {
+                                  courseHcp = Math.round(
+                                    (adjustedIndex * session.slope) / 113 + (session.rating - session.par)
+                                  );
+                                } else {
+                                  // Fallback: just round the adjusted index
+                                  courseHcp = Math.round(adjustedIndex);
+                                }
+                              }
                               const projectedHcp = rawIndex != null 
                                 ? Math.round(Number(rawIndex) * session.multiplier)
                                 : null;
@@ -662,6 +764,11 @@ const TournamentDetails = () => {
                                   course: session.courseName,
                                   format: session.matchFormat,
                                   multiplier: session.multiplier,
+                                  slope: session.slope,
+                                  rating: session.rating,
+                                  par: session.par,
+                                  rawIndex,
+                                  courseHcp,
                                   rawIndex,
                                   projected: projectedHcp,
                                 });
@@ -680,6 +787,7 @@ const TournamentDetails = () => {
                                       color: session.multiplier < 1 ? 'primary.main' : 'text.primary'
                                     }}
                                   >
+                                    {courseHcp != null ? courseHcp : '—'}
                                     {projectedHcp != null ? projectedHcp : '—'}
                                   </Typography>
                                 </TableCell>
