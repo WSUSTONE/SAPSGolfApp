@@ -581,17 +581,38 @@ export interface TeamHandicapResult {
  * - Individual: 100% of each player's index
  * - Best Ball: 85% of each player's index (configurable)
  * - Scramble: 35% of low index + 15% of high index (configurable)
- * - Shamble: 80% of each player's index (configurable) - 2-man net best ball with shared drive
+ * - Shamble: 75% of each player's index (configurable) - 2-man net best ball with shared drive
  *
  * @param players Array of player index inputs (must have at least 1 player)
  * @param config Session handicap configuration
  * @returns TeamHandicapResult with adjusted values
  */
+export interface CourseHandicapOptions {
+  /** Tee slope rating */
+  slope: number;
+  /** Course rating for the selected tee */
+  rating: number;
+  /** Course par (defaults to 72 for 18 holes) */
+  par?: number;
+  /** Optional percentage multiplier applied before course conversion (e.g., 0.75 for shamble) */
+  multiplier?: number;
+}
+
+/**
+ * Convert a handicap index (optionally multiplied by a format percentage) into a course handicap
+ * using the USGA formula: (Index × Slope / 113) + (Rating − Par)
+ */
+export function calculateCourseHandicapFromIndex(index: number, options: CourseHandicapOptions): number {
+  const { slope, rating, par = 72, multiplier = 1 } = options;
+  const adjustedIndex = index * multiplier;
+  return Math.round((adjustedIndex * slope) / 113 + (rating - par));
+}
+
 export function calculateSessionHandicaps(
   players: PlayerIndexInput[],
   config: SessionHandicapConfig
 ): TeamHandicapResult {
-  const { format, bestBallPct = 0.85, scrambleLowPct = 0.35, scrambleHighPct = 0.15, shamblePct = 0.80 } = config;
+  const { format, bestBallPct = 0.85, scrambleLowPct = 0.35, scrambleHighPct = 0.15, shamblePct = 0.75 } = config;
 
   if (!players.length) {
     return { format, teamHandicap: null, players: [] };
@@ -602,13 +623,13 @@ export function calculateSessionHandicaps(
 
   switch (format) {
     case 'individual': {
-      // 100% of each player's index
+      // 100% of each player's index - keep decimal for display, round for strokes
       const adjusted: AdjustedPlayerHandicap[] = players.map((p) => ({
         playerId: p.playerId,
         name: p.name,
         index: p.index,
         adjustmentPct: 1,
-        adjustedIndex: Math.round(p.index),
+        adjustedIndex: p.index,  // Keep decimal - rounding happens at stroke allocation
       }));
       return { format, teamHandicap: null, players: adjusted };
     }
@@ -620,7 +641,7 @@ export function calculateSessionHandicaps(
         name: p.name,
         index: p.index,
         adjustmentPct: bestBallPct,
-        adjustedIndex: Math.round(p.index * bestBallPct),
+        adjustedIndex: p.index * bestBallPct,  // Keep decimal - rounding happens at stroke allocation
       }));
       return { format, teamHandicap: null, players: adjusted };
     }
@@ -632,7 +653,7 @@ export function calculateSessionHandicaps(
 
       const lowAdjusted = lowPlayer.index * scrambleLowPct;
       const highAdjusted = highPlayer.index * scrambleHighPct;
-      const teamHandicap = Math.round(lowAdjusted + highAdjusted);
+      const teamHandicap = Math.round(lowAdjusted + highAdjusted);  // Team handicap is rounded
 
       const adjusted: AdjustedPlayerHandicap[] = players.map((p) => {
         const isLow = p.playerId === lowPlayer.playerId;
@@ -642,7 +663,7 @@ export function calculateSessionHandicaps(
           name: p.name,
           index: p.index,
           adjustmentPct: pct,
-          adjustedIndex: Math.round(p.index * pct),
+          adjustedIndex: p.index * pct,  // Keep decimal - rounding happens at stroke allocation
         };
       });
 
@@ -650,14 +671,14 @@ export function calculateSessionHandicaps(
     }
 
     case 'shamble': {
-      // Shamble: 80% of each player's index (2-man net best ball with shared drive)
+      // Shamble: 75% of each player's index (2-man net best ball with shared drive)
       // Each player plays their own ball after the shared drive, best net score counts
       const adjusted: AdjustedPlayerHandicap[] = players.map((p) => ({
         playerId: p.playerId,
         name: p.name,
         index: p.index,
         adjustmentPct: shamblePct,
-        adjustedIndex: Math.round(p.index * shamblePct),
+        adjustedIndex: p.index * shamblePct,  // Keep decimal - rounding happens at stroke allocation
       }));
       return { format, teamHandicap: null, players: adjusted };
     }

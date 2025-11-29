@@ -71,7 +71,7 @@ const TournamentDetails = () => {
   const supabase = useSupabase();
   const adminService = useMemo(() => new AdminService(supabase), [supabase]);
   const { id } = useParams<{ id: string }>();
-  const { player: authPlayer, isLinked, isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
+  const { isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
   const logger = useDebugLogger('teams', 'TournamentDetails');
   const [loading, setLoading] = useState(true);
   const [tournament, setTournament] = useState<SharedTournament | null>(null);
@@ -80,6 +80,7 @@ const TournamentDetails = () => {
   const [rounds, setRounds] = useState<SharedTournamentRound[]>([]);
   const [schedule, setSchedule] = useState<TournamentDaySchedule[]>([]);
   const [sessionMatches, setSessionMatches] = useState<Record<string, TournamentSessionMatch[]>>({});
+  const [courseTees, setCourseTees] = useState<Record<string, { slope: number; rating: number; par_total: number; name: string; courseName: string }>>({});
   const [tabValue, setTabValue] = useState(0);
   
   // Check if this is a Team Cup tournament (has sessions)
@@ -133,7 +134,7 @@ const TournamentDetails = () => {
 
           // For Team Cup tournaments, fetch schedule (days/sessions) and session matches
           if (tournamentResult.data.format_subtype === 'team_cup_play') {
-            // Fetch tournament days with sessions
+            // Fetch tournament days with sessions and course info
             const { data: daysData } = await supabase
               .from('tournament_days')
               .select('*, sessions:tournament_sessions(*)')
@@ -141,8 +142,68 @@ const TournamentDetails = () => {
               .order('day_number');
             
             if (daysData) {
+              console.log('[TournamentDetails] Raw daysData:', daysData);
               setSchedule(daysData as TournamentDaySchedule[]);
               
+              // Collect all unique course IDs from days and sessions
+              const courseIds = new Set<string>();
+              for (const day of daysData as any[]) {
+                console.log('[TournamentDetails] Day course:', day.course, 'course_id:', day.course_id);
+                if (day.course?.id) courseIds.add(day.course.id);
+                // Also check direct course_id field
+                if (day.course_id) courseIds.add(day.course_id);
+                for (const session of day.sessions || []) {
+                  console.log('[TournamentDetails] Session course:', session.course, 'course_id:', session.course_id);
+                  if (session.course?.id) courseIds.add(session.course.id);
+                  // Also check direct course_id field
+                  if (session.course_id) courseIds.add(session.course_id);
+                }
+              }
+              console.log('[TournamentDetails] Collected courseIds:', Array.from(courseIds));
+
+              // Fetch tees and course names for all courses
+              if (courseIds.size > 0) {
+                // Fetch course names
+                const { data: coursesData } = await supabase
+                  .from('courses')
+                  .select('id, name')
+                  .in('id', Array.from(courseIds));
+                const courseNameMap: Record<string, string> = {};
+                for (const c of coursesData || []) {
+                  courseNameMap[c.id] = c.name;
+                }
+
+                // Fetch tees via RPC (bypasses RLS)
+                const { data: teesData, error: teesError } = await supabase
+                  .rpc('get_tees_by_course_ids', { p_course_ids: Array.from(courseIds) });
+                console.log('[TournamentDetails] Tees query result:', { teesData, teesError, courseIds: Array.from(courseIds) });
+                
+                if (teesData) {
+                  // Build map: courseId -> preferred tee (Green if available, else first)
+                  const teesByCourse: Record<string, any[]> = {};
+                  for (const tee of teesData) {
+                    if (!teesByCourse[tee.course_id]) teesByCourse[tee.course_id] = [];
+                    teesByCourse[tee.course_id].push(tee);
+                  }
+                  const teeMap: Record<string, { slope: number; rating: number; par_total: number; name: string; courseName: string }> = {};
+                  for (const [courseId, tees] of Object.entries(teesByCourse)) {
+                    const greenTee = tees.find((t: any) => t.name?.toLowerCase() === 'green');
+                    const defaultTee = greenTee || tees[0];
+                    if (defaultTee) {
+                      teeMap[courseId] = {
+                        slope: defaultTee.slope,
+                        rating: Number(defaultTee.rating),
+                        par_total: defaultTee.par_total ?? 72,
+                        name: defaultTee.name,
+                        courseName: courseNameMap[courseId] || 'Unknown',
+                      };
+                    }
+                  }
+                  setCourseTees(teeMap);
+                  console.log('[TournamentDetails] Loaded tees by course', teeMap);
+                }
+              }
+
               // Fetch session matches for all sessions
               const sessionIds = daysData.flatMap((day: any) => 
                 (day.sessions || []).map((s: any) => s.id)
@@ -192,6 +253,82 @@ const TournamentDetails = () => {
       day: 'numeric'
     });
   };
+
+  // Get format multiplier for handicap calculation
+  const getFormatMultiplier = (matchFormat: string): number => {
+    switch (matchFormat) {
+      case 'shamble':
+        return 0.75;
+      case 'best_ball':
+      case 'fourball':
+        return 0.85;
+      case 'scramble':
+        return 0.35; // Low player gets 35%, but we show individual
+      case 'singles':
+      case 'individual':
+      default:
+        return 1.0;
+    }
+  };
+
+  // Build session info for handicap projection table
+  const sessionProjections = useMemo(() => {
+    if (!schedule.length) return [];
+    
+    const projections: Array<{
+      dayNumber: number;
+      sessionNumber: number;
+      sessionName: string;
+      matchFormat: string;
+      courseName: string;
+      courseId: string | null;
+      multiplier: number;
+      slope: number | null;
+      rating: number | null;
+      par: number;
+    }> = [];
+
+    console.log('[Projection HCP] courseTees state:', courseTees);
+    schedule.forEach((day) => {
+      day.sessions?.forEach((session) => {
+        const multiplier = getFormatMultiplier(session.match_format || 'individual');
+        // Get course_id from session or fall back to day's course_id
+        const courseId = (session as any).course_id || (day as any).course_id || null;
+        // Look up tee data from courseTees map
+        const teeInfo = courseId ? courseTees[courseId] : null;
+        const courseName = teeInfo?.courseName || 'TBD';
+        const slope = teeInfo?.slope ?? null;
+        const rating = teeInfo?.rating ?? null;
+        const par = teeInfo?.par_total ?? 72;
+        console.log('[Projection HCP] Session course lookup:', { courseId, courseName, hasTeeInfo: !!teeInfo, slope, rating });
+
+        projections.push({
+          dayNumber: day.day_number,
+          sessionNumber: session.session_number,
+          sessionName: session.name || `Day ${day.day_number} Session ${session.session_number}`,
+          matchFormat: session.match_format || 'individual',
+          courseName,
+          courseId,
+          multiplier,
+          slope,
+          rating,
+          par,
+        });
+      });
+    });
+
+    console.log('[Projection HCP] Session summary', projections.map((p) => ({
+      day: p.dayNumber,
+      session: p.sessionNumber,
+      format: p.matchFormat,
+      course: p.courseName,
+      multiplier: p.multiplier,
+      slope: p.slope,
+      rating: p.rating,
+      par: p.par,
+    })));
+    return projections;
+  }, [schedule, courseTees]);
 
   const getStatusChipColor = (status: SharedTournament['status']) => {
     switch (status) {
@@ -514,66 +651,189 @@ const TournamentDetails = () => {
         </TabPanel>
 
         <TabPanel value={tabValue} index={1}>
-          <Typography variant="h6" gutterBottom>Participants</Typography>
-          
-          <TableContainer>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell>Player</TableCell>
-                  <TableCell>Handicap</TableCell>
-                  {(tournament.scoring_type !== 'net' && tournament.scoring_type !== 'gross') && (
-                    <TableCell>Team</TableCell>
-                  )}
-                  {(tournament.status === 'in_progress' || tournament.status === 'completed') && (
-                    <>
-                      <TableCell align="right">Total Score</TableCell>
-                      <TableCell align="right">Position</TableCell>
-                    </>
-                  )}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {players.length > 0 ? (
-                  players.map((player) => {
-                    const playerTeam = teams.find(team => team.id === player.team_id);
-                    
-                    return (
-                      <TableRow key={player.id} hover>
-                        <TableCell>
-                          <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                            <Avatar sx={{ width: 30, height: 30, mr: 1 }}>
-                              <PersonIcon fontSize="small" />
-                            </Avatar>
-                            <Box>
-                              <Typography variant="body2">{player.player?.name || 'Unknown Player'}</Typography>
-                              {isLinked && player.player_id === authPlayer?.id && (
-                                <Chip size="small" label="You" color="primary" sx={{ ml: 1 }} />
-                              )}
-                            </Box>
+          {/* For Team Cup tournaments with sessions, show the projection table */}
+          {isTeamCupTournament && sessionProjections.length > 0 && players.length > 0 ? (
+            <Box>
+              <Typography variant="h6" gutterBottom>Handicap Projections by Session</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                Projected playing handicaps based on each session's format and course.
+              </Typography>
+              
+              <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: 'bold', minWidth: 150, position: 'sticky', left: 0, bgcolor: 'background.paper', zIndex: 1 }}>
+                        Player
+                      </TableCell>
+                      <TableCell align="center" sx={{ fontWeight: 'bold', minWidth: 60 }}>
+                        Index
+                      </TableCell>
+                      {sessionProjections.map((session, idx) => (
+                        <TableCell 
+                          key={idx} 
+                          align="center" 
+                          sx={{ 
+                            fontWeight: 'bold', 
+                            minWidth: 80,
+                            borderLeft: '1px solid',
+                            borderColor: 'divider'
+                          }}
+                        >
+                          <Box>
+                            <Typography variant="caption" display="block" sx={{ fontWeight: 'bold' }}>
+                              Day {session.dayNumber}
+                            </Typography>
+                            <Typography variant="caption" display="block" color="text.secondary">
+                              {session.sessionName.includes('Morning') ? 'AM' : session.sessionName.includes('Afternoon') ? 'PM' : `S${session.sessionNumber}`}
+                            </Typography>
+                            <Chip 
+                              label={session.matchFormat} 
+                              size="small" 
+                              sx={{ fontSize: '0.6rem', height: 18, mt: 0.5 }}
+                            />
                           </Box>
                         </TableCell>
-                        <TableCell>{player.index_override?.toFixed(1) || player.player?.index?.toFixed(1) || 'N/A'}</TableCell>
-                        {(tournament.scoring_type !== 'net' && tournament.scoring_type !== 'gross') && (
-                          <TableCell>{playerTeam?.name || 'Not Assigned'}</TableCell>
-                        )}
-                        {(tournament.status === 'in_progress' || tournament.status === 'completed') && (
-                          <>
-                            <TableCell align="right">{player.total_score !== undefined ? player.total_score : 'N/A'}</TableCell>
-                            <TableCell align="right">{player.position !== undefined ? player.position : 'N/A'}</TableCell>
-                          </>
-                        )}
+                      ))}
+                    </TableRow>
+                    {/* Course row */}
+                    <TableRow sx={{ bgcolor: 'grey.50' }}>
+                      <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'grey.50', zIndex: 1 }}>
+                        <Typography variant="caption" color="text.secondary">Course</Typography>
+                      </TableCell>
+                      <TableCell />
+                      {sessionProjections.map((session, idx) => (
+                        <TableCell 
+                          key={idx} 
+                          align="center"
+                          sx={{ borderLeft: '1px solid', borderColor: 'divider' }}
+                        >
+                          <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+                            {session.courseName}
+                          </Typography>
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {players
+                      .sort((a, b) => {
+                        const aIndex = a.index_override ?? (a.player as any)?.index ?? 99;
+                        const bIndex = b.index_override ?? (b.player as any)?.index ?? 99;
+                        return Number(aIndex) - Number(bIndex);
+                      })
+                      .map((player) => {
+                        const rawIndex = player.index_override ?? (player.player as any)?.index ?? null;
+                        
+                        return (
+                          <TableRow key={player.id} hover>
+                            <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'background.paper', zIndex: 1 }}>
+                              <Typography variant="body2">{player.player?.name || 'Unknown'}</Typography>
+                            </TableCell>
+                            <TableCell align="center">
+                              <Typography variant="body2" sx={{ fontWeight: 'bold' }}>
+                                {rawIndex != null ? Number(rawIndex).toFixed(1) : '—'}
+                              </Typography>
+                            </TableCell>
+                            {sessionProjections.map((session, idx) => {
+                              // USGA Course Handicap: (AdjustedIndex × Slope / 113) + (Rating − Par)
+                              let courseHcp: number | null = null;
+                              if (rawIndex != null) {
+                                const adjustedIndex = Number(rawIndex) * session.multiplier;
+                                if (session.slope != null && session.rating != null) {
+                                  courseHcp = Math.round(
+                                    (adjustedIndex * session.slope) / 113 + (session.rating - session.par)
+                                  );
+                                } else {
+                                  // Fallback: just round the adjusted index
+                                  courseHcp = Math.round(adjustedIndex);
+                                }
+                              }
+                              if (player.player?.name?.includes('Nick Wampach')) {
+                                console.log('[Projection HCP] Nick', {
+                                  session: `${session.dayNumber}-${session.sessionNumber}`,
+                                  course: session.courseName,
+                                  format: session.matchFormat,
+                                  multiplier: session.multiplier,
+                                  slope: session.slope,
+                                  rating: session.rating,
+                                  par: session.par,
+                                  rawIndex,
+                                  courseHcp,
+                                });
+                              }
+                              
+                              return (
+                                <TableCell 
+                                  key={idx} 
+                                  align="center"
+                                  sx={{ borderLeft: '1px solid', borderColor: 'divider' }}
+                                >
+                                  <Typography 
+                                    variant="body2" 
+                                    sx={{ 
+                                      fontWeight: session.multiplier < 1 ? 'bold' : 'normal',
+                                      color: session.multiplier < 1 ? 'primary.main' : 'text.primary'
+                                    }}
+                                  >
+                                    {courseHcp != null ? courseHcp : '—'}
+                                  </Typography>
+                                </TableCell>
+                              );
+                            })}
+                          </TableRow>
+                        );
+                      })}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Box>
+          ) : (
+            /* Fallback simple player list for non-Team Cup tournaments */
+            <Box>
+              <Typography variant="h6" gutterBottom>Participants</Typography>
+              <TableContainer>
+                <Table>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Player</TableCell>
+                      <TableCell>Handicap</TableCell>
+                      {(tournament.scoring_type !== 'net' && tournament.scoring_type !== 'gross') && (
+                        <TableCell>Team</TableCell>
+                      )}
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {players.length > 0 ? (
+                      players.map((player) => {
+                        const playerTeam = teams.find(team => team.id === player.team_id);
+                        return (
+                          <TableRow key={player.id} hover>
+                            <TableCell>
+                              <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                                <Avatar sx={{ width: 30, height: 30, mr: 1 }}>
+                                  <PersonIcon fontSize="small" />
+                                </Avatar>
+                                <Typography variant="body2">{player.player?.name || 'Unknown Player'}</Typography>
+                              </Box>
+                            </TableCell>
+                            <TableCell>{player.index_override?.toFixed(1) || player.player?.index?.toFixed(1) || 'N/A'}</TableCell>
+                            {(tournament.scoring_type !== 'net' && tournament.scoring_type !== 'gross') && (
+                              <TableCell>{playerTeam?.name || 'Not Assigned'}</TableCell>
+                            )}
+                          </TableRow>
+                        );
+                      })
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={3} align="center">No players have been added to this tournament yet</TableCell>
                       </TableRow>
-                    );
-                  })
-                ) : (
-                  <TableRow>
-                    <TableCell colSpan={5} align="center">No players have been added to this tournament yet</TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Box>
+          )}
         </TabPanel>
 
         {teams.length > 0 && (
