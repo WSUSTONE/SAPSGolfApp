@@ -83,6 +83,8 @@ const TournamentDetails = () => {
   const [sessionMatches, setSessionMatches] = useState<Record<string, TournamentSessionMatch[]>>({});
   const [courseTees, setCourseTees] = useState<Record<string, { slope: number; rating: number; par_total: number; name: string; courseName: string }>>({});
   const [allCourseTees, setAllCourseTees] = useState<Record<string, Array<{ slope: number; rating: number; par_total: number; name: string; courseName: string }>>>({});
+  // Map: "courseId-teeName" -> { par_total } for looking up par by tee name
+  const [teeParMap, setTeeParMap] = useState<Record<string, number>>({});
   const [tabValue, setTabValue] = useState(0);
   
   // Check if this is a Team Cup tournament (has sessions)
@@ -191,8 +193,15 @@ const TournamentDetails = () => {
                   // Store all Green and Gold tees per course
                   const allTeesMap: Record<string, Array<{ slope: number; rating: number; par_total: number; name: string; courseName: string }>> = {};
                   const teeMap: Record<string, { slope: number; rating: number; par_total: number; name: string; courseName: string }> = {};
+                  const parMap: Record<string, number> = {}; // "courseId-TEENAME" -> par_total
                   
                   for (const [courseId, tees] of Object.entries(teesByCourse)) {
+                    // Build par map for all tees (keyed by courseId-teeName uppercase)
+                    for (const t of tees) {
+                      const key = `${courseId}-${(t.name || '').toUpperCase()}`;
+                      parMap[key] = t.par_total ?? 72;
+                    }
+                    
                     // Filter to only Green and Gold tees, sorted by name
                     const relevantTees = tees
                       .filter((t: any) => ['green', 'gold'].includes(t.name?.toLowerCase()))
@@ -224,7 +233,8 @@ const TournamentDetails = () => {
                   }
                   setAllCourseTees(allTeesMap);
                   setCourseTees(teeMap);
-                  console.log('[TournamentDetails] Loaded tees by course', teeMap, allTeesMap);
+                  setTeeParMap(parMap);
+                  console.log('[TournamentDetails] Loaded tees by course', teeMap, allTeesMap, parMap);
                 }
               }
 
@@ -353,6 +363,61 @@ const TournamentDetails = () => {
 
     return projections;
   }, [schedule, courseTees]);
+
+  // Build a map of player tee assignments from session match metadata
+  // Structure: { sessionId -> { playerId -> { slope, rating, par, teeName } } }
+  const playerTeeAssignments = useMemo(() => {
+    const assignments: Record<string, Record<string, { slope: number; rating: number; par: number; teeName: string }>> = {};
+    
+    for (const [sessionId, matches] of Object.entries(sessionMatches)) {
+      if (!assignments[sessionId]) {
+        assignments[sessionId] = {};
+      }
+      
+      for (const match of matches) {
+        const metadata = match.metadata as any;
+        if (!metadata) continue;
+        
+        // Process home players
+        for (const p of metadata.home_players || []) {
+          if (p.player_id && p.tee_slope != null && p.tee_rating != null) {
+            assignments[sessionId][p.player_id] = {
+              slope: p.tee_slope,
+              rating: Number(p.tee_rating),
+              par: 72, // Default, we'll look up from tees table if needed
+              teeName: p.tee_name || 'Unknown',
+            };
+          }
+        }
+        
+        // Process away players
+        for (const p of metadata.away_players || []) {
+          if (p.player_id && p.tee_slope != null && p.tee_rating != null) {
+            assignments[sessionId][p.player_id] = {
+              slope: p.tee_slope,
+              rating: Number(p.tee_rating),
+              par: 72,
+              teeName: p.tee_name || 'Unknown',
+            };
+          }
+        }
+      }
+    }
+    
+    console.log('[Projection HCP] Player tee assignments:', assignments);
+    return assignments;
+  }, [sessionMatches]);
+
+  // Also build a map to look up session ID by day/session number
+  const sessionIdMap = useMemo(() => {
+    const map: Record<string, string> = {}; // "dayNum-sessionNum" -> sessionId
+    for (const day of schedule) {
+      for (const session of day.sessions || []) {
+        map[`${day.day_number}-${session.session_number}`] = session.id;
+      }
+    }
+    return map;
+  }, [schedule]);
 
   const getStatusChipColor = (status: SharedTournament['status']) => {
     switch (status) {
@@ -804,6 +869,22 @@ const TournamentDetails = () => {
                               </Typography>
                             </TableCell>
                             {sessionProjections.map((session, idx) => {
+                              // Look up player's assigned tee for this session
+                              const sessionKey = `${session.dayNumber}-${session.sessionNumber}`;
+                              const sessionId = sessionIdMap[sessionKey];
+                              const playerId = player.player_id;
+                              const playerTee = sessionId && playerId ? playerTeeAssignments[sessionId]?.[playerId] : null;
+                              
+                              // Use player's assigned tee if available, otherwise fall back to session default
+                              const useSlope = playerTee?.slope ?? session.slope;
+                              const useRating = playerTee?.rating ?? session.rating;
+                              // Look up par from teeParMap using courseId and tee name
+                              const teeNameKey = session.courseId && playerTee?.teeName 
+                                ? `${session.courseId}-${playerTee.teeName.toUpperCase()}` 
+                                : null;
+                              const usePar = teeNameKey ? (teeParMap[teeNameKey] ?? session.par) : session.par;
+                              const useTeeName = playerTee?.teeName ?? null;
+                              
                               // USGA Course Handicap: (AdjustedIndex × Slope / 113) + (Rating − Par)
                               let courseHcp: number | null = null;
                               let adjustedIndex: number | null = null;
@@ -811,8 +892,8 @@ const TournamentDetails = () => {
                               
                               if (rawIndex != null) {
                                 adjustedIndex = Number(rawIndex) * session.multiplier;
-                                if (session.slope != null && session.rating != null) {
-                                  rawCalc = (adjustedIndex * session.slope) / 113 + (session.rating - session.par);
+                                if (useSlope != null && useRating != null) {
+                                  rawCalc = (adjustedIndex * useSlope) / 113 + (useRating - usePar);
                                   courseHcp = Math.round(rawCalc);
                                 } else {
                                   // Fallback: just round the adjusted index
@@ -824,7 +905,7 @@ const TournamentDetails = () => {
                                 : null;
                               
                               // Build tooltip showing the calculation
-                              const tooltipContent = rawIndex != null && session.slope != null && session.rating != null ? (
+                              const tooltipContent = rawIndex != null && useSlope != null && useRating != null ? (
                                 <Box sx={{ p: 0.5 }}>
                                   <Typography variant="caption" sx={{ fontWeight: 'bold', display: 'block' }}>
                                     Course Handicap Formula:
@@ -832,12 +913,17 @@ const TournamentDetails = () => {
                                   <Typography variant="caption" sx={{ display: 'block', fontFamily: 'monospace' }}>
                                     (AdjIndex × Slope ÷ 113) + (Rating − Par)
                                   </Typography>
+                                  {useTeeName && (
+                                    <Typography variant="caption" sx={{ display: 'block', color: 'warning.main' }}>
+                                      Tee: {useTeeName}
+                                    </Typography>
+                                  )}
                                   <Divider sx={{ my: 0.5 }} />
                                   <Typography variant="caption" sx={{ display: 'block' }}>
                                     Index: {Number(rawIndex).toFixed(1)} × {(session.multiplier * 100).toFixed(0)}% = {adjustedIndex?.toFixed(2)}
                                   </Typography>
                                   <Typography variant="caption" sx={{ display: 'block' }}>
-                                    ({adjustedIndex?.toFixed(2)} × {session.slope} ÷ 113) + ({session.rating} − {session.par})
+                                    ({adjustedIndex?.toFixed(2)} × {useSlope} ÷ 113) + ({useRating} − {usePar})
                                   </Typography>
                                   <Typography variant="caption" sx={{ display: 'block' }}>
                                     = {rawCalc?.toFixed(2)} → <strong>{courseHcp}</strong>
