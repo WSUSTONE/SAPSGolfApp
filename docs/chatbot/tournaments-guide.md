@@ -54,7 +54,7 @@ SAPS Golf supports two types of tournaments:
 - Choose tees for each player (based on age eligibility).
 - System calculates adjusted handicaps based on match format:
   - Best Ball: 85% of index
-  - Shamble: 80% of index
+  - Shamble: 75% of index
   - Scramble: 35% low + 15% high = team handicap
 
 ### Entering Scores
