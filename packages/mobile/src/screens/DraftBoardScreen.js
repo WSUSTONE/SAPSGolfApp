@@ -12,6 +12,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import StatusBadge from '../components/ui/StatusBadge';
+import { serviceFactory } from '../config/supabase';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const TEAM_CARD_WIDTH = SCREEN_WIDTH * 0.75;
@@ -34,7 +35,6 @@ export default function DraftBoardScreen({ navigation, route }) {
     try {
       if (!isRefresh) setLoading(true);
       
-      const { serviceFactory } = await import('../config/supabase');
       const draftService = serviceFactory.getDraftService();
       
       const result = await draftService.getDraftState(draftId);

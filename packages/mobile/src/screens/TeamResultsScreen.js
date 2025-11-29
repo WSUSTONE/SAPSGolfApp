@@ -17,6 +17,7 @@ import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
 import { SkeletonCard } from '../components/ui/SkeletonLoader';
+import { supabase } from '../config/supabase';
 
 // Team Results Screen Component - Shows team vs team match details
 export default function TeamResultsScreen({ navigation, route }) {
@@ -57,9 +58,7 @@ export default function TeamResultsScreen({ navigation, route }) {
         throw new Error('No team ID available');
       }
 
-      // Import the supabase client directly
-      const { default: supabase } = await import('../config/supabase');
-
+      
       console.log('Loading team matches for team ID:', teamId);
 
       // Get team matches by querying the matches table directly
@@ -127,9 +126,7 @@ export default function TeamResultsScreen({ navigation, route }) {
       
       setError(null);
 
-      // Import the supabase client directly
-      const { default: supabase } = await import('../config/supabase');
-
+      
       // Step 1: Get basic match information using RPC
       const { data: matchData, error: matchError } = await supabase
         .rpc('get_match_details', { p_match_id: matchId });

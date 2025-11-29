@@ -22,6 +22,7 @@ import GlobalMenu from '../components/ui/GlobalMenu';
 import StatusBadge from '../components/ui/StatusBadge';
 import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 import { PlayerLink } from '../components/PlayerLink';
+import { supabase, serviceFactory } from '../config/supabase';
 
 // Leaderboard Screen Component
 export default function LeaderboardScreen({ navigation }) {
@@ -38,12 +39,8 @@ export default function LeaderboardScreen({ navigation }) {
     try {
       setIsLoadingLeaderboard(true);
       
-      // Import the services
-      const { serviceFactory } = await import('../config/supabase');
+      // Get the services
       const leaderboardService = serviceFactory.getLeaderboardService();
-      
-      // Load all seasons for the selector using direct query
-      const { supabase } = await import('../config/supabase');
       const { data: allSeasons, error: seasonsError } = await supabase
         .from('seasons')
         .select('*')
@@ -83,7 +80,6 @@ export default function LeaderboardScreen({ navigation }) {
         if (isHistoricalSeason) {
           console.log('Loading historical/recap data for season:', targetSeasonId);
           // Use direct RPC call to get historical player data
-          const { supabase } = await import('../config/supabase');
           const { data: historicalPlayers, error: historicalError } = await supabase
             .from('player_season_recap')
             .select('*')
@@ -128,7 +124,6 @@ export default function LeaderboardScreen({ navigation }) {
         } else {
           console.log('Loading current season data using RPC function (same as web)');
           // Use get_player_leaderboard RPC (same as web app)
-          const { supabase } = await import('../config/supabase');
           
           // Try with season_id_param first, then fall back to p_season_id
           let leaderboardData = null;
@@ -236,7 +231,6 @@ export default function LeaderboardScreen({ navigation }) {
       } else {
         // Load current season data as fallback using RPC
         console.log('Loading fallback current season data using RPC');
-        const { supabase } = await import('../config/supabase');
         const { data: leaderboardData, error: leaderboardError } = await supabase
           .rpc('get_player_leaderboard', { season_id_param: targetSeasonId });
         

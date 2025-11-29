@@ -420,6 +420,552 @@ export const historicalDataService = {
   }
 };
 
+// Mobile-only tournament service using direct Supabase queries
+export const tournamentService = {
+  async getTournaments() {
+    try {
+      const { data, error } = await supabase
+        .from('tournaments')
+        .select('*, season:seasons(id, name), course:courses(id, name)')
+        .eq('is_test', false)
+        .order('start_date', { ascending: false });
+      
+      if (error) {
+        console.error('Error fetching tournaments:', error);
+        return { data: [], error };
+      }
+      return { data: data || [], error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: [], error };
+    }
+  },
+
+  async getTournamentById(id) {
+    try {
+      const { data, error } = await supabase
+        .from('tournaments')
+        .select('*, season:seasons(*), course:courses(*)')
+        .eq('id', id)
+        .single();
+      
+      if (error) {
+        console.error('Error fetching tournament:', error);
+        return { data: null, error };
+      }
+      return { data, error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: null, error };
+    }
+  },
+
+  async getTournamentPlayers(tournamentId) {
+    try {
+      const { data, error } = await supabase
+        .from('tournament_players')
+        .select('*, player:players(*)')
+        .eq('tournament_id', tournamentId)
+        .eq('is_active', true);
+      
+      if (error) {
+        console.error('Error fetching tournament players:', error);
+        return { data: [], error };
+      }
+      return { data: data || [], error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: [], error };
+    }
+  },
+
+  async getTournamentTeams(tournamentId) {
+    try {
+      const { data, error } = await supabase
+        .from('tournament_teams')
+        .select('*')
+        .eq('tournament_id', tournamentId)
+        .order('name');
+      
+      if (error) {
+        console.error('Error fetching tournament teams:', error);
+        return { data: [], error };
+      }
+      return { data: data || [], error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: [], error };
+    }
+  },
+
+  async getTournamentRounds(tournamentId) {
+    try {
+      const { data, error } = await supabase
+        .from('tournament_rounds')
+        .select('*, course:courses(id, name)')
+        .eq('tournament_id', tournamentId)
+        .order('round_number');
+      
+      if (error) {
+        console.error('Error fetching tournament rounds:', error);
+        return { data: [], error };
+      }
+      return { data: data || [], error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: [], error };
+    }
+  },
+
+  async getTournamentSchedule(tournamentId) {
+    try {
+      const { data, error } = await supabase
+        .from('tournament_days')
+        .select('*, sessions:tournament_sessions(*)')
+        .eq('tournament_id', tournamentId)
+        .order('day_number');
+      
+      if (error) {
+        console.error('Error fetching tournament schedule:', error);
+        return { data: [], error };
+      }
+      return { data: data || [], error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: [], error };
+    }
+  },
+
+  async getSessionMatches(sessionId) {
+    try {
+      const { data, error } = await supabase
+        .from('tournament_session_matches')
+        .select('*')
+        .eq('tournament_session_id', sessionId)
+        .order('sequence_number');
+      
+      if (error) {
+        console.error('Error fetching session matches:', error);
+        return { data: [], error };
+      }
+      return { data: data || [], error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: [], error };
+    }
+  },
+
+  async getSessionMatchById(matchId) {
+    try {
+      const { data, error } = await supabase
+        .from('tournament_session_matches')
+        .select('*')
+        .eq('id', matchId)
+        .single();
+      
+      if (error) {
+        console.error('Error fetching session match:', error);
+        return { data: null, error };
+      }
+      return { data, error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: null, error };
+    }
+  },
+
+  async getMatchHoleScores(sessionMatchId) {
+    try {
+      const { data, error } = await supabase
+        .from('tournament_hole_scores')
+        .select('*')
+        .eq('session_match_id', sessionMatchId)
+        .order('hole_number');
+      
+      if (error) {
+        console.error('Error fetching match hole scores:', error);
+        return { data: [], error };
+      }
+      return { data: data || [], error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: [], error };
+    }
+  },
+
+  async getMatchPlayerScores(sessionMatchId) {
+    try {
+      const { data, error } = await supabase
+        .from('tournament_player_match_scores')
+        .select('*')
+        .eq('session_match_id', sessionMatchId);
+      
+      if (error) {
+        console.error('Error fetching match player scores:', error);
+        return { data: [], error };
+      }
+      return { data: data || [], error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: [], error };
+    }
+  },
+
+  async getCourseHoles(courseId) {
+    try {
+      const { data, error } = await supabase
+        .from('course_data')
+        .select('*')
+        .eq('course_id', courseId)
+        .order('hole_number');
+      
+      if (error) {
+        console.error('Error fetching course holes:', error);
+        return { data: [], error };
+      }
+      
+      // Deduplicate by hole_number (take first occurrence)
+      const uniqueHoles = [];
+      const seenHoles = new Set();
+      for (const hole of data || []) {
+        if (!seenHoles.has(hole.hole_number)) {
+          seenHoles.add(hole.hole_number);
+          uniqueHoles.push(hole);
+        }
+      }
+      return { data: uniqueHoles, error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: [], error };
+    }
+  },
+
+  // Get player's tournament registrations (for dashboard)
+  async getPlayerTournaments(playerId) {
+    try {
+      const { data, error } = await supabase
+        .from('tournament_players')
+        .select(`
+          *,
+          tournament:tournaments(*, season:seasons(id, name), course:courses(id, name))
+        `)
+        .eq('player_id', playerId)
+        .eq('is_active', true);
+      
+      if (error) {
+        console.error('Error fetching player tournaments:', error);
+        return { data: [], error };
+      }
+      return { data: data || [], error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: [], error };
+    }
+  },
+
+  // Get player's upcoming tournament matches
+  async getPlayerTournamentMatches(playerId) {
+    try {
+      // First get tournaments the player is registered for
+      const { data: registrations, error: regError } = await supabase
+        .from('tournament_players')
+        .select('tournament_id, team_id')
+        .eq('player_id', playerId)
+        .eq('is_active', true);
+      
+      if (regError || !registrations?.length) {
+        return { data: [], error: regError };
+      }
+
+      const tournamentIds = registrations.map(r => r.tournament_id);
+      const teamIds = registrations.map(r => r.team_id).filter(Boolean);
+
+      // Get session matches where player's team is participating
+      // and tournament is in_progress or scheduled
+      const { data: matches, error: matchError } = await supabase
+        .from('tournament_session_matches')
+        .select(`
+          *,
+          tournament:tournaments!inner(id, name, status, course_id, course:courses(id, name)),
+          day:tournament_days(id, day_number, date),
+          session:tournament_sessions(id, session_number, name, match_format, tee_time)
+        `)
+        .in('tournament_id', tournamentIds)
+        .in('tournament.status', ['scheduled', 'in_progress'])
+        .or(`home_team_id.in.(${teamIds.join(',')}),away_team_id.in.(${teamIds.join(',')})`)
+        .order('created_at', { ascending: true });
+
+      if (matchError) {
+        console.error('Error fetching tournament matches:', matchError);
+        return { data: [], error: matchError };
+      }
+
+      // Enrich with team names
+      if (matches?.length) {
+        const allTeamIds = [...new Set(matches.flatMap(m => [m.home_team_id, m.away_team_id]))];
+        const { data: teams } = await supabase
+          .from('tournament_teams')
+          .select('id, name')
+          .in('id', allTeamIds);
+
+        const teamMap = {};
+        teams?.forEach(t => { teamMap[t.id] = t.name; });
+
+        matches.forEach(m => {
+          m.home_team_name = teamMap[m.home_team_id] || 'Home Team';
+          m.away_team_name = teamMap[m.away_team_id] || 'Away Team';
+          m.is_home = teamIds.includes(m.home_team_id);
+        });
+      }
+
+      return { data: matches || [], error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: [], error };
+    }
+  },
+
+  // Get a single session match by ID
+  async getSessionMatchById(sessionMatchId) {
+    try {
+      const { data, error } = await supabase
+        .from('tournament_session_matches')
+        .select('*')
+        .eq('id', sessionMatchId)
+        .single();
+      
+      if (error) {
+        console.error('Error fetching session match:', error);
+        return { data: null, error };
+      }
+      return { data, error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: null, error };
+    }
+  },
+
+  // Get hole scores for a session match
+  async getMatchHoleScores(sessionMatchId) {
+    try {
+      const { data, error } = await supabase
+        .from('tournament_hole_scores')
+        .select('*')
+        .eq('session_match_id', sessionMatchId)
+        .order('hole_number');
+      
+      if (error) {
+        console.error('Error fetching hole scores:', error);
+        return { data: [], error };
+      }
+      return { data: data || [], error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: [], error };
+    }
+  },
+
+  // Batch save hole scores (more efficient than individual saves)
+  async saveHoleScoresBatch(scores) {
+    try {
+      const { data, error } = await supabase
+        .from('tournament_hole_scores')
+        .upsert(scores, { 
+          onConflict: 'session_match_id,player_id,hole_number,is_team_score',
+          ignoreDuplicates: false
+        });
+      
+      if (error) {
+        console.error('Error saving hole scores:', error);
+        return { data: null, error };
+      }
+      return { data, error: null };
+    } catch (error) {
+      console.error('Tournament service error:', error);
+      return { data: null, error };
+    }
+  },
+
+  // Subscribe to real-time score updates for a match
+  subscribeToMatchScores(sessionMatchId, onScoreUpdate) {
+    const channel = supabase
+      .channel(`match-scores-${sessionMatchId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'tournament_hole_scores',
+          filter: `session_match_id=eq.${sessionMatchId}`,
+        },
+        (payload) => {
+          console.log('Score update received:', payload);
+          onScoreUpdate(payload);
+        }
+      )
+      .subscribe();
+    
+    return channel;
+  },
+
+  // Unsubscribe from real-time updates
+  unsubscribeFromMatch(channel) {
+    if (channel) {
+      supabase.removeChannel(channel);
+    }
+  },
+
+  // ============ CACHING METHODS ============
+  
+  // Cache keys
+  CACHE_KEYS: {
+    TOURNAMENTS: 'cache_tournaments',
+    TOURNAMENT_DETAILS: 'cache_tournament_',
+    TOURNAMENT_PLAYERS: 'cache_tournament_players_',
+    TOURNAMENT_SCHEDULE: 'cache_tournament_schedule_',
+    MATCH_SCORES: 'cache_match_scores_',
+    PENDING_SCORES: 'pending_scores',
+  },
+
+  // Cache tournament list
+  async cacheTournaments(tournaments) {
+    try {
+      await AsyncStorage.setItem(
+        this.CACHE_KEYS.TOURNAMENTS,
+        JSON.stringify({ data: tournaments, timestamp: Date.now() })
+      );
+    } catch (error) {
+      console.error('Error caching tournaments:', error);
+    }
+  },
+
+  // Get cached tournaments
+  async getCachedTournaments(maxAgeMs = 5 * 60 * 1000) { // 5 minutes default
+    try {
+      const cached = await AsyncStorage.getItem(this.CACHE_KEYS.TOURNAMENTS);
+      if (cached) {
+        const { data, timestamp } = JSON.parse(cached);
+        if (Date.now() - timestamp < maxAgeMs) {
+          return data;
+        }
+      }
+      return null;
+    } catch (error) {
+      console.error('Error getting cached tournaments:', error);
+      return null;
+    }
+  },
+
+  // Cache tournament details
+  async cacheTournamentDetails(tournamentId, details) {
+    try {
+      await AsyncStorage.setItem(
+        this.CACHE_KEYS.TOURNAMENT_DETAILS + tournamentId,
+        JSON.stringify({ data: details, timestamp: Date.now() })
+      );
+    } catch (error) {
+      console.error('Error caching tournament details:', error);
+    }
+  },
+
+  // Get cached tournament details
+  async getCachedTournamentDetails(tournamentId, maxAgeMs = 5 * 60 * 1000) {
+    try {
+      const cached = await AsyncStorage.getItem(this.CACHE_KEYS.TOURNAMENT_DETAILS + tournamentId);
+      if (cached) {
+        const { data, timestamp } = JSON.parse(cached);
+        if (Date.now() - timestamp < maxAgeMs) {
+          return data;
+        }
+      }
+      return null;
+    } catch (error) {
+      console.error('Error getting cached tournament details:', error);
+      return null;
+    }
+  },
+
+  // Store pending scores for offline sync
+  async storePendingScores(sessionMatchId, scores) {
+    try {
+      const pendingKey = this.CACHE_KEYS.PENDING_SCORES;
+      const existing = await AsyncStorage.getItem(pendingKey);
+      const pending = existing ? JSON.parse(existing) : {};
+      
+      pending[sessionMatchId] = {
+        scores,
+        timestamp: Date.now(),
+      };
+      
+      await AsyncStorage.setItem(pendingKey, JSON.stringify(pending));
+      return true;
+    } catch (error) {
+      console.error('Error storing pending scores:', error);
+      return false;
+    }
+  },
+
+  // Get pending scores for sync
+  async getPendingScores() {
+    try {
+      const pending = await AsyncStorage.getItem(this.CACHE_KEYS.PENDING_SCORES);
+      return pending ? JSON.parse(pending) : {};
+    } catch (error) {
+      console.error('Error getting pending scores:', error);
+      return {};
+    }
+  },
+
+  // Clear pending scores after successful sync
+  async clearPendingScores(sessionMatchId) {
+    try {
+      const pendingKey = this.CACHE_KEYS.PENDING_SCORES;
+      const existing = await AsyncStorage.getItem(pendingKey);
+      if (existing) {
+        const pending = JSON.parse(existing);
+        delete pending[sessionMatchId];
+        await AsyncStorage.setItem(pendingKey, JSON.stringify(pending));
+      }
+    } catch (error) {
+      console.error('Error clearing pending scores:', error);
+    }
+  },
+
+  // Sync all pending scores (call when coming back online)
+  async syncPendingScores() {
+    try {
+      const pending = await this.getPendingScores();
+      const results = [];
+      
+      for (const [sessionMatchId, { scores }] of Object.entries(pending)) {
+        const { error } = await this.saveHoleScoresBatch(scores);
+        if (!error) {
+          await this.clearPendingScores(sessionMatchId);
+          results.push({ sessionMatchId, success: true });
+        } else {
+          results.push({ sessionMatchId, success: false, error });
+        }
+      }
+      
+      return results;
+    } catch (error) {
+      console.error('Error syncing pending scores:', error);
+      return [];
+    }
+  },
+
+  // Clear all tournament caches
+  async clearCache() {
+    try {
+      const keys = await AsyncStorage.getAllKeys();
+      const cacheKeys = keys.filter(k => k.startsWith('cache_'));
+      await AsyncStorage.multiRemove(cacheKeys);
+    } catch (error) {
+      console.error('Error clearing cache:', error);
+    }
+  },
+};
+
 // Service factory with all required services
 export const serviceFactory = {
   getPlayerService() {
@@ -444,6 +990,10 @@ export const serviceFactory = {
 
   getHistoricalDataService() {
     return historicalDataService;
+  },
+
+  getTournamentService() {
+    return tournamentService;
   },
   
   getDraftService() {

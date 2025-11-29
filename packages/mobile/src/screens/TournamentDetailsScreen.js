@@ -1,0 +1,1072 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  RefreshControl,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { serviceFactory } from '../config/supabase';
+import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
+import TournamentLeaderboard from '../components/golf/TournamentLeaderboard';
+import { useAuth } from '../contexts/AuthContext';
+
+// Scoring type labels
+const ScoringTypeLabels = {
+  'net': 'Individual Net',
+  'gross': 'Individual Gross',
+  'best_ball_2': '2-Person Best Ball',
+  'best_ball_4': '4-Person Best Ball',
+  'scramble_2': '2-Person Scramble',
+  'scramble_4': '4-Person Scramble',
+  'step_away_scramble': 'Step Away Scramble',
+  'stableford_2': '2-Person Stableford',
+  'stableford_4': '4-Person Stableford'
+};
+
+// Status badge configuration
+const getStatusConfig = (status) => {
+  switch (status) {
+    case 'scheduled':
+      return { label: 'Scheduled', color: Colors.info, bgColor: Colors.infoLight };
+    case 'in_progress':
+      return { label: 'In Progress', color: Colors.warning, bgColor: Colors.warningLight };
+    case 'completed':
+      return { label: 'Completed', color: Colors.success, bgColor: Colors.successLight };
+    default:
+      return { label: status, color: Colors.gray600, bgColor: Colors.gray200 };
+  }
+};
+
+// Format date
+const formatDate = (dateString) => {
+  if (!dateString) return '';
+  const date = new Date(dateString);
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  });
+};
+
+// Tab definitions
+const TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'leaderboard', label: 'Leaderboard' },
+  { key: 'players', label: 'Players' },
+  { key: 'teams', label: 'Teams' },
+  { key: 'schedule', label: 'Schedule' },
+];
+
+/**
+ * TournamentDetailsScreen - Displays detailed tournament information with tabs
+ */
+export default function TournamentDetailsScreen({ route, navigation }) {
+  const { tournamentId, tournamentName } = route.params;
+  const insets = useSafeAreaInsets();
+  const { player } = useAuth();
+  
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [activeTab, setActiveTab] = useState('overview');
+  const [error, setError] = useState(null);
+  
+  // Data states
+  const [tournament, setTournament] = useState(null);
+  const [players, setPlayers] = useState([]);
+  const [teams, setTeams] = useState([]);
+  const [schedule, setSchedule] = useState([]);
+  const [rounds, setRounds] = useState([]);
+
+  // Check if this is a Team Cup tournament
+  const isTeamCupTournament = tournament?.format_subtype === 'team_cup_play';
+
+  // Fetch all tournament data
+  const fetchTournamentData = useCallback(async () => {
+    try {
+      setError(null);
+      const tournamentService = serviceFactory.getTournamentService();
+      
+      // Fetch tournament details
+      const { data: tournamentData, error: tournamentError } = 
+        await tournamentService.getTournamentById(tournamentId);
+      
+      if (tournamentError || !tournamentData) {
+        setError('Tournament not found');
+        return;
+      }
+      setTournament(tournamentData);
+
+      // Fetch players
+      const { data: playersData } = await tournamentService.getTournamentPlayers(tournamentId);
+      setPlayers(playersData || []);
+
+      // Fetch teams
+      const { data: teamsData } = await tournamentService.getTournamentTeams(tournamentId);
+      setTeams(teamsData || []);
+
+      // Fetch schedule (for Team Cup) or rounds (for regular tournaments)
+      if (tournamentData.format_subtype === 'team_cup_play') {
+        const { data: scheduleData } = await tournamentService.getTournamentSchedule(tournamentId);
+        setSchedule(scheduleData || []);
+      } else {
+        const { data: roundsData } = await tournamentService.getTournamentRounds(tournamentId);
+        setRounds(roundsData || []);
+      }
+
+    } catch (err) {
+      console.error('Tournament fetch error:', err);
+      setError('Failed to load tournament');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [tournamentId]);
+
+  // Initial load
+  useEffect(() => {
+    fetchTournamentData();
+  }, [fetchTournamentData]);
+
+  // Update header title
+  useEffect(() => {
+    if (tournament?.name) {
+      navigation.setOptions({ title: tournament.name });
+    }
+  }, [tournament?.name, navigation]);
+
+  // Handle refresh
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    fetchTournamentData();
+  }, [fetchTournamentData]);
+
+  // Get available tabs based on tournament data
+  const getAvailableTabs = () => {
+    const tabs = [{ key: 'overview', label: 'Overview' }];
+    tabs.push({ key: 'players', label: `Players (${players.length})` });
+    if (teams.length > 0) {
+      tabs.push({ key: 'teams', label: `Teams (${teams.length})` });
+    }
+    if (isTeamCupTournament) {
+      tabs.push({ key: 'schedule', label: 'Schedule' });
+    } else if (rounds.length > 0) {
+      tabs.push({ key: 'rounds', label: `Rounds (${rounds.length})` });
+    }
+    return tabs;
+  };
+
+  // Render loading state
+  if (loading) {
+    return (
+      <View style={[styles.container, styles.centerContent]}>
+        <ActivityIndicator size="large" color={Colors.primary} />
+        <Text style={styles.loadingText}>Loading tournament...</Text>
+      </View>
+    );
+  }
+
+  // Render error state
+  if (error || !tournament) {
+    return (
+      <View style={[styles.container, styles.centerContent]}>
+        <Text style={styles.errorIcon}>⚠️</Text>
+        <Text style={styles.errorText}>{error || 'Tournament not found'}</Text>
+        <TouchableOpacity style={styles.retryButton} onPress={() => navigation.goBack()}>
+          <Text style={styles.retryButtonText}>Go Back</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const statusConfig = getStatusConfig(tournament.status);
+  const availableTabs = getAvailableTabs();
+
+  return (
+    <View style={styles.container}>
+      {/* Tournament Header */}
+      <View style={styles.header}>
+        <View style={styles.headerTop}>
+          <Text style={styles.headerIcon}>🏆</Text>
+          <View style={styles.headerTitleContainer}>
+            <Text style={styles.headerTitle} numberOfLines={2}>{tournament.name}</Text>
+            {tournament.season?.name && (
+              <Text style={styles.headerSubtitle}>{tournament.season.name}</Text>
+            )}
+          </View>
+          <View style={[styles.statusBadge, { backgroundColor: statusConfig.bgColor }]}>
+            <Text style={[styles.statusText, { color: statusConfig.color }]}>
+              {statusConfig.label}
+            </Text>
+          </View>
+        </View>
+        
+        <View style={styles.headerDetails}>
+          <View style={styles.headerDetailItem}>
+            <Text style={styles.headerDetailIcon}>📅</Text>
+            <Text style={styles.headerDetailText}>
+              {formatDate(tournament.start_date)} – {formatDate(tournament.end_date)}
+            </Text>
+          </View>
+          <View style={styles.headerDetailItem}>
+            <Text style={styles.headerDetailIcon}>🎯</Text>
+            <Text style={styles.headerDetailText}>
+              {ScoringTypeLabels[tournament.scoring_type] || tournament.scoring_type}
+            </Text>
+          </View>
+          {tournament.course?.name && (
+            <View style={styles.headerDetailItem}>
+              <Text style={styles.headerDetailIcon}>📍</Text>
+              <Text style={styles.headerDetailText}>{tournament.course.name}</Text>
+            </View>
+          )}
+        </View>
+      </View>
+
+      {/* Tab Bar */}
+      <View style={styles.tabBar}>
+        <ScrollView 
+          horizontal 
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabScrollContent}
+        >
+          {availableTabs.map((tab) => (
+            <TouchableOpacity
+              key={tab.key}
+              style={[styles.tab, activeTab === tab.key && styles.tabActive]}
+              onPress={() => setActiveTab(tab.key)}
+            >
+              <Text style={[styles.tabText, activeTab === tab.key && styles.tabTextActive]}>
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+
+      {/* Tab Content */}
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={styles.contentContainer}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[Colors.primary]}
+            tintColor={Colors.primary}
+          />
+        }
+      >
+        {activeTab === 'overview' && (
+          <OverviewTab tournament={tournament} players={players} teams={teams} />
+        )}
+        {activeTab === 'leaderboard' && (
+          <LeaderboardTab 
+            tournament={tournament} 
+            players={players} 
+            teams={teams} 
+            rounds={rounds}
+            currentPlayerId={player?.id}
+          />
+        )}
+        {activeTab === 'players' && (
+          <PlayersTab players={players} teams={teams} tournament={tournament} />
+        )}
+        {activeTab === 'teams' && (
+          <TeamsTab teams={teams} players={players} tournament={tournament} />
+        )}
+        {activeTab === 'schedule' && (
+          <ScheduleTab schedule={schedule} teams={teams} players={players} navigation={navigation} tournament={tournament} />
+        )}
+        {activeTab === 'rounds' && (
+          <RoundsTab rounds={rounds} tournament={tournament} />
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+// Leaderboard Tab Component
+function LeaderboardTab({ tournament, players, teams, rounds, currentPlayerId }) {
+  return (
+    <View style={styles.card}>
+      <TournamentLeaderboard
+        tournament={tournament}
+        players={players}
+        teams={teams}
+        rounds={rounds}
+        currentPlayerId={currentPlayerId}
+      />
+    </View>
+  );
+}
+
+// Overview Tab Component
+function OverviewTab({ tournament, players, teams }) {
+  const statusConfig = getStatusConfig(tournament.status);
+  
+  return (
+    <View>
+      {/* Description */}
+      {tournament.description && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>About</Text>
+          <Text style={styles.cardText}>{tournament.description}</Text>
+        </View>
+      )}
+
+      {/* Quick Stats */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Quick Stats</Text>
+        <View style={styles.statsGrid}>
+          <View style={styles.statItem}>
+            <Text style={styles.statValue}>{players.length}</Text>
+            <Text style={styles.statLabel}>Players</Text>
+          </View>
+          {teams.length > 0 && (
+            <View style={styles.statItem}>
+              <Text style={styles.statValue}>{teams.length}</Text>
+              <Text style={styles.statLabel}>Teams</Text>
+            </View>
+          )}
+          <View style={styles.statItem}>
+            <Text style={[styles.statValue, { color: statusConfig.color }]}>
+              {statusConfig.label}
+            </Text>
+            <Text style={styles.statLabel}>Status</Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Status Message */}
+      <View style={styles.card}>
+        {tournament.status === 'scheduled' && (
+          <View style={styles.statusMessage}>
+            <Text style={styles.statusMessageIcon}>📅</Text>
+            <Text style={styles.statusMessageText}>
+              This tournament is scheduled to start on {formatDate(tournament.start_date)}.
+            </Text>
+          </View>
+        )}
+        {tournament.status === 'in_progress' && (
+          <View style={styles.statusMessage}>
+            <Text style={styles.statusMessageIcon}>⛳</Text>
+            <Text style={styles.statusMessageText}>
+              Tournament is currently in progress. Check the schedule for match details.
+            </Text>
+          </View>
+        )}
+        {tournament.status === 'completed' && (
+          <View style={styles.statusMessage}>
+            <Text style={styles.statusMessageIcon}>🏆</Text>
+            <Text style={styles.statusMessageText}>
+              This tournament has been completed.
+            </Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+// Players Tab Component
+function PlayersTab({ players, teams, tournament }) {
+  if (players.length === 0) {
+    return (
+      <View style={styles.emptyTab}>
+        <Text style={styles.emptyIcon}>👥</Text>
+        <Text style={styles.emptyText}>No players registered yet</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View>
+      {players.map((tp) => {
+        const playerTeam = teams.find(t => t.id === tp.team_id);
+        return (
+          <View key={tp.id} style={styles.playerRow}>
+            <View style={styles.playerInfo}>
+              <Text style={styles.playerName}>{tp.player?.name || 'Unknown Player'}</Text>
+              <Text style={styles.playerDetail}>
+                HCP: {tp.index_override?.toFixed(1) || tp.player?.index?.toFixed(1) || 'N/A'}
+                {playerTeam && ` • ${playerTeam.name}`}
+              </Text>
+            </View>
+            {tp.position && (
+              <View style={styles.positionBadge}>
+                <Text style={styles.positionText}>#{tp.position}</Text>
+              </View>
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+// Teams Tab Component
+function TeamsTab({ teams, players, tournament }) {
+  if (teams.length === 0) {
+    return (
+      <View style={styles.emptyTab}>
+        <Text style={styles.emptyIcon}>🛡️</Text>
+        <Text style={styles.emptyText}>No teams in this tournament</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View>
+      {teams.map((team) => {
+        const teamPlayers = players.filter(p => p.team_id === team.id);
+        return (
+          <View key={team.id} style={styles.teamCard}>
+            <View style={styles.teamHeader}>
+              <Text style={styles.teamName}>{team.name}</Text>
+              {team.position && (
+                <View style={styles.positionBadge}>
+                  <Text style={styles.positionText}>#{team.position}</Text>
+                </View>
+              )}
+            </View>
+            {team.current_points !== undefined && (
+              <Text style={styles.teamPoints}>{team.current_points} points</Text>
+            )}
+            <View style={styles.teamPlayers}>
+              {teamPlayers.length > 0 ? (
+                teamPlayers.map((tp, idx) => (
+                  <Text key={tp.id} style={styles.teamPlayerName}>
+                    {tp.player?.name || 'Unknown'}
+                    {idx < teamPlayers.length - 1 ? ', ' : ''}
+                  </Text>
+                ))
+              ) : (
+                <Text style={styles.noPlayersText}>No players assigned</Text>
+              )}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+// Schedule Tab Component (for Team Cup tournaments)
+function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
+  const [sessionMatches, setSessionMatches] = React.useState({});
+  const [loadingMatches, setLoadingMatches] = React.useState({});
+
+  // Load matches for a session
+  const loadSessionMatches = async (sessionId) => {
+    if (sessionMatches[sessionId] || loadingMatches[sessionId]) return;
+    
+    setLoadingMatches(prev => ({ ...prev, [sessionId]: true }));
+    try {
+      const tournamentService = serviceFactory.getTournamentService();
+      const { data } = await tournamentService.getSessionMatches(sessionId);
+      setSessionMatches(prev => ({ ...prev, [sessionId]: data || [] }));
+    } catch (err) {
+      console.error('Error loading session matches:', err);
+    } finally {
+      setLoadingMatches(prev => ({ ...prev, [sessionId]: false }));
+    }
+  };
+
+  // Get team name by ID (fallback)
+  const getTeamName = (teamId) => {
+    const team = teams.find(t => t.id === teamId);
+    return team?.name || 'Unknown Team';
+  };
+
+  // Get player name - check metadata first, then look up from players list
+  const getPlayerName = (playerMeta) => {
+    // First check if name is directly in metadata
+    if (playerMeta.name) return playerMeta.name;
+    if (playerMeta.player_name) return playerMeta.player_name;
+    
+    // Look up from players list using player_id or tournament_player_id
+    const playerId = playerMeta.player_id;
+    const tournamentPlayerId = playerMeta.tournament_player_id;
+    
+    if (playerId) {
+      const tp = players.find(p => p.player_id === playerId);
+      if (tp?.player?.name) return tp.player.name;
+    }
+    
+    if (tournamentPlayerId) {
+      const tp = players.find(p => p.id === tournamentPlayerId);
+      if (tp?.player?.name) return tp.player.name;
+    }
+    
+    return null;
+  };
+
+  // Get display name for a match side - prefer player names over team names
+  const getMatchDisplayName = (match, isHome) => {
+    const metadata = match.metadata || {};
+    const playersList = isHome ? metadata.home_players : metadata.away_players;
+    
+    // If we have players in metadata, show their names
+    if (playersList && playersList.length > 0) {
+      if (playersList.length === 1) {
+        const playerName = getPlayerName(playersList[0]);
+        return playerName || getTeamName(isHome ? match.home_team_id : match.away_team_id);
+      } else {
+        // Multiple players - show first names joined with &
+        const names = playersList.map(p => {
+          const fullName = getPlayerName(p);
+          if (!fullName) return null;
+          return fullName.split(' ')[0];
+        }).filter(Boolean);
+        
+        if (names.length > 0) {
+          return names.join(' & ');
+        }
+      }
+    }
+    
+    // Fallback to team name
+    const teamId = isHome ? match.home_team_id : match.away_team_id;
+    return getTeamName(teamId);
+  };
+
+  if (schedule.length === 0) {
+    return (
+      <View style={styles.emptyTab}>
+        <Text style={styles.emptyIcon}>📅</Text>
+        <Text style={styles.emptyText}>No schedule configured yet</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View>
+      {schedule.map((day) => (
+        <View key={day.id} style={styles.dayCard}>
+          <Text style={styles.dayTitle}>
+            Day {day.day_number} {day.date && `- ${formatDate(day.date)}`}
+          </Text>
+          
+          {(day.sessions || []).map((session) => {
+            const matches = sessionMatches[session.id] || [];
+            const isLoading = loadingMatches[session.id];
+            const isExpanded = matches.length > 0 || isLoading;
+
+            return (
+              <View key={session.id} style={styles.sessionContainer}>
+                <View style={styles.sessionHeader}>
+                  <Text style={styles.sessionName}>
+                    Session {session.session_number}: {session.name}
+                  </Text>
+                  <Text style={styles.sessionFormat}>
+                    {session.match_format} • {session.points_per_match} pts
+                  </Text>
+                </View>
+                
+                {/* Load/Show Matches Button */}
+                {!isExpanded && (
+                  <TouchableOpacity 
+                    style={styles.viewMatchesButton}
+                    onPress={() => loadSessionMatches(session.id)}
+                  >
+                    <Text style={styles.viewMatchesText}>View Matches →</Text>
+                  </TouchableOpacity>
+                )}
+
+                {/* Loading indicator */}
+                {isLoading && (
+                  <View style={styles.matchLoadingContainer}>
+                    <ActivityIndicator size="small" color={Colors.primary} />
+                    <Text style={styles.matchLoadingText}>Loading matches...</Text>
+                  </View>
+                )}
+
+                {/* Matches list */}
+                {matches.length > 0 && (
+                  <View style={styles.matchesList}>
+                    {matches.map((match, idx) => (
+                      <TouchableOpacity
+                        key={match.id}
+                        style={styles.matchRow}
+                        onPress={() => {
+                          navigation.navigate('TournamentScorecard', {
+                            sessionMatchId: match.id,
+                            tournamentId: tournament.id,
+                            tournamentName: tournament.name,
+                          });
+                        }}
+                      >
+                        <View style={styles.matchTeams}>
+                          <Text style={styles.matchTeamName} numberOfLines={1}>
+                            {getMatchDisplayName(match, true)}
+                          </Text>
+                          <Text style={styles.matchVs}>vs</Text>
+                          <Text style={styles.matchTeamName} numberOfLines={1}>
+                            {getMatchDisplayName(match, false)}
+                          </Text>
+                        </View>
+                        <Text style={styles.matchArrow}>→</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// Rounds Tab Component (for regular tournaments)
+function RoundsTab({ rounds, tournament }) {
+  if (rounds.length === 0) {
+    return (
+      <View style={styles.emptyTab}>
+        <Text style={styles.emptyIcon}>⛳</Text>
+        <Text style={styles.emptyText}>No rounds configured yet</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View>
+      {rounds.map((round) => {
+        const statusConfig = getStatusConfig(round.status);
+        return (
+          <View key={round.id} style={styles.roundCard}>
+            <View style={styles.roundHeader}>
+              <Text style={styles.roundTitle}>Round {round.round_number}</Text>
+              <View style={[styles.statusBadgeSmall, { backgroundColor: statusConfig.bgColor }]}>
+                <Text style={[styles.statusTextSmall, { color: statusConfig.color }]}>
+                  {statusConfig.label}
+                </Text>
+              </View>
+            </View>
+            {round.date && (
+              <Text style={styles.roundDate}>📅 {formatDate(round.date)}</Text>
+            )}
+            {round.course?.name && (
+              <Text style={styles.roundCourse}>📍 {round.course.name}</Text>
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  centerContent: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.xl,
+  },
+  loadingText: {
+    marginTop: Spacing.md,
+    fontSize: Typography.md,
+    color: Colors.textSecondary,
+  },
+  errorIcon: {
+    fontSize: 48,
+    marginBottom: Spacing.md,
+  },
+  errorText: {
+    fontSize: Typography.md,
+    color: Colors.error,
+    textAlign: 'center',
+    marginBottom: Spacing.lg,
+  },
+  retryButton: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.md,
+    borderRadius: BorderRadius.md,
+  },
+  retryButtonText: {
+    color: Colors.textOnPrimary,
+    fontSize: Typography.md,
+    fontWeight: '600',
+  },
+  
+  // Header
+  header: {
+    backgroundColor: Colors.cardBackground,
+    padding: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  headerTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: Spacing.sm,
+  },
+  headerIcon: {
+    fontSize: 28,
+    marginRight: Spacing.sm,
+  },
+  headerTitleContainer: {
+    flex: 1,
+    marginRight: Spacing.sm,
+  },
+  headerTitle: {
+    fontSize: Typography.xl,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  headerSubtitle: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  statusBadge: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
+  },
+  statusText: {
+    fontSize: Typography.xs,
+    fontWeight: '600',
+  },
+  headerDetails: {
+    marginTop: Spacing.sm,
+  },
+  headerDetailItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  headerDetailIcon: {
+    fontSize: 14,
+    marginRight: Spacing.sm,
+    width: 20,
+  },
+  headerDetailText: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+  },
+
+  // Tab Bar
+  tabBar: {
+    backgroundColor: Colors.cardBackground,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  tabScrollContent: {
+    paddingHorizontal: Spacing.sm,
+  },
+  tab: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
+    marginRight: Spacing.xs,
+  },
+  tabActive: {
+    borderBottomWidth: 2,
+    borderBottomColor: Colors.primary,
+  },
+  tabText: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  tabTextActive: {
+    color: Colors.primary,
+    fontWeight: '600',
+  },
+
+  // Content
+  content: {
+    flex: 1,
+  },
+  contentContainer: {
+    padding: Spacing.md,
+    paddingBottom: Spacing.xxxl,
+  },
+
+  // Cards
+  card: {
+    backgroundColor: Colors.cardBackground,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  cardTitle: {
+    fontSize: Typography.md,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+    marginBottom: Spacing.sm,
+  },
+  cardText: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+    lineHeight: 20,
+  },
+
+  // Stats Grid
+  statsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+  },
+  statItem: {
+    alignItems: 'center',
+  },
+  statValue: {
+    fontSize: Typography.xl,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  statLabel: {
+    fontSize: Typography.xs,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+
+  // Status Message
+  statusMessage: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  statusMessageIcon: {
+    fontSize: 24,
+    marginRight: Spacing.sm,
+  },
+  statusMessageText: {
+    flex: 1,
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+  },
+
+  // Empty Tab
+  emptyTab: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.xxxl,
+  },
+  emptyIcon: {
+    fontSize: 48,
+    marginBottom: Spacing.md,
+  },
+  emptyText: {
+    fontSize: Typography.md,
+    color: Colors.textSecondary,
+  },
+
+  // Player Row
+  playerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.cardBackground,
+    padding: Spacing.md,
+    marginBottom: Spacing.sm,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  playerInfo: {
+    flex: 1,
+  },
+  playerName: {
+    fontSize: Typography.md,
+    fontWeight: '500',
+    color: Colors.textPrimary,
+  },
+  playerDetail: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  positionBadge: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
+  },
+  positionText: {
+    color: Colors.textOnPrimary,
+    fontSize: Typography.xs,
+    fontWeight: '600',
+  },
+
+  // Team Card
+  teamCard: {
+    backgroundColor: Colors.cardBackground,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  teamHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.xs,
+  },
+  teamName: {
+    fontSize: Typography.lg,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+  },
+  teamPoints: {
+    fontSize: Typography.sm,
+    color: Colors.primary,
+    fontWeight: '500',
+    marginBottom: Spacing.sm,
+  },
+  teamPlayers: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  teamPlayerName: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+  },
+  noPlayersText: {
+    fontSize: Typography.sm,
+    color: Colors.textTertiary,
+    fontStyle: 'italic',
+  },
+
+  // Day/Session Cards
+  dayCard: {
+    backgroundColor: Colors.cardBackground,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  dayTitle: {
+    fontSize: Typography.lg,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+    marginBottom: Spacing.md,
+  },
+  sessionContainer: {
+    backgroundColor: Colors.backgroundSecondary,
+    padding: Spacing.md,
+    borderRadius: BorderRadius.md,
+    marginBottom: Spacing.sm,
+  },
+  sessionHeader: {
+    marginBottom: Spacing.sm,
+  },
+  sessionName: {
+    fontSize: Typography.md,
+    fontWeight: '500',
+    color: Colors.primary,
+  },
+  sessionFormat: {
+    fontSize: Typography.xs,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  viewMatchesButton: {
+    alignSelf: 'flex-end',
+  },
+  viewMatchesText: {
+    fontSize: Typography.sm,
+    color: Colors.info,
+    fontWeight: '500',
+  },
+
+  // Match loading
+  matchLoadingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.sm,
+    gap: Spacing.sm,
+  },
+  matchLoadingText: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+  },
+
+  // Matches list
+  matchesList: {
+    marginTop: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  matchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.cardBackground,
+    padding: Spacing.sm,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  matchTeams: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  matchTeamName: {
+    fontSize: Typography.sm,
+    fontWeight: '500',
+    color: Colors.textPrimary,
+    flex: 1,
+  },
+  matchVs: {
+    fontSize: Typography.xs,
+    color: Colors.textSecondary,
+  },
+  matchArrow: {
+    fontSize: Typography.md,
+    color: Colors.primary,
+    marginLeft: Spacing.sm,
+  },
+
+  // Round Card
+  roundCard: {
+    backgroundColor: Colors.cardBackground,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  roundHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.sm,
+  },
+  roundTitle: {
+    fontSize: Typography.lg,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+  },
+  statusBadgeSmall: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.xs,
+  },
+  statusTextSmall: {
+    fontSize: Typography.xs,
+    fontWeight: '500',
+  },
+  roundDate: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+    marginBottom: 2,
+  },
+  roundCourse: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+  },
+});

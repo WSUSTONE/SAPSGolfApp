@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { useMenu } from '../contexts/MenuContext';
 import { serviceFactory } from '../config/supabase';
+import { notificationService } from '../services/notificationService';
 import { CommonStyles, Colors, Spacing } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
@@ -23,6 +24,7 @@ import StatusBadge, { MATCH_STATUS, getStatusBadgeProps } from '../components/ui
 import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 import DraftCard from '../components/DraftCard';
 import { AdminModeToggle } from '../components/common/AdminModeToggle';
+import TournamentMatchCard from '../components/golf/TournamentMatchCard';
 
 // Dashboard Screen Component
 export default function DashboardScreen({ navigation }) {
@@ -32,6 +34,36 @@ export default function DashboardScreen({ navigation }) {
   const [showScorecardResults, setShowScorecardResults] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState(null);
   const [isStartingMatch, setIsStartingMatch] = useState(false);
+  const [tournamentMatches, setTournamentMatches] = useState([]);
+  const [loadingTournamentMatches, setLoadingTournamentMatches] = useState(false);
+
+  // Load tournament matches when player is available
+  useEffect(() => {
+    const loadTournamentMatches = async () => {
+      if (!player?.id) return;
+      
+      setLoadingTournamentMatches(true);
+      try {
+        const tournamentService = serviceFactory.getTournamentService();
+        const { data, error } = await tournamentService.getPlayerTournamentMatches(player.id);
+        if (!error && data) {
+          setTournamentMatches(data);
+          
+          // Schedule notifications for upcoming matches
+          const prefs = await notificationService.getPreferences();
+          if (prefs.matchReminders) {
+            await notificationService.scheduleAllMatchReminders(data, prefs.reminderMinutes);
+          }
+        }
+      } catch (err) {
+        console.log('Error loading tournament matches:', err);
+      } finally {
+        setLoadingTournamentMatches(false);
+      }
+    };
+
+    loadTournamentMatches();
+  }, [player?.id]);
 
   const handleNextMatchPress = (match) => {
     if (match.status === MATCH_STATUS.IN_PROGRESS) {
@@ -60,7 +92,6 @@ export default function DashboardScreen({ navigation }) {
           if (!match.opponent_id) return;
           setLoadingContact(true);
           console.log('Loading opponent contact for:', match.opponent_name);
-          const { serviceFactory } = await import('../config/supabase');
           const playerService = serviceFactory.getPlayerService();
           if (!playerService) return;
           const { data, error } = await playerService.getPlayerByUserId(match.opponent_id);
@@ -465,6 +496,48 @@ export default function DashboardScreen({ navigation }) {
           </EnhancedCard>
         )}
         
+        {/* Tournament Matches Section */}
+        {(tournamentMatches.length > 0 || loadingTournamentMatches) && (
+          <EnhancedCard
+            title="🏆 Tournament Matches"
+            priority={true}
+            size="md"
+          >
+            {loadingTournamentMatches ? (
+              <View style={{ alignItems: 'center', paddingVertical: Spacing.md }}>
+                <ActivityIndicator size="small" color={Colors.primary} />
+                <Text style={[CommonStyles.cardDetail, { marginTop: Spacing.xs }]}>
+                  Loading tournament matches...
+                </Text>
+              </View>
+            ) : tournamentMatches.length > 0 ? (
+              <View>
+                {tournamentMatches.slice(0, 3).map((match) => (
+                  <TournamentMatchCard
+                    key={match.id}
+                    match={match}
+                    onPress={() => {
+                      navigation.navigate('TournamentScorecard', {
+                        sessionMatchId: match.id,
+                        tournamentId: match.tournament_id,
+                        tournamentName: match.tournament?.name,
+                      });
+                    }}
+                  />
+                ))}
+                {tournamentMatches.length > 3 && (
+                  <EnhancedButton
+                    title={`View All ${tournamentMatches.length} Matches`}
+                    onPress={() => navigation.navigate('Tournaments')}
+                    variant="secondary"
+                    fullWidth={true}
+                  />
+                )}
+              </View>
+            ) : null}
+          </EnhancedCard>
+        )}
+
         {/* Draft Card - Load draft info and show compact version if completed */}
         <DraftCard navigation={navigation} />
         

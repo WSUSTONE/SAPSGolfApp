@@ -10,6 +10,7 @@ import {
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
+import { supabase, serviceFactory } from '../config/supabase';
 
 export default function PotGamesScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
@@ -41,8 +42,6 @@ export default function PotGamesScreen({ navigation }) {
   const loadData = async () => {
     try {
       setLoading(true);
-      const { supabase } = await import('../config/supabase');
-      const { serviceFactory } = await import('../config/supabase');
       const leaderboardService = serviceFactory.getLeaderboardService();
 
       // Load seasons
@@ -67,8 +66,7 @@ export default function PotGamesScreen({ navigation }) {
 
   const loadPotGameData = async () => {
     try {
-      const { supabase } = await import('../config/supabase');
-
+      
       // Load pot game players using RPC
       const { data: sideGames, error: sideGamesError } = await supabase.rpc('get_player_side_games', {});
       
@@ -143,7 +141,6 @@ export default function PotGamesScreen({ navigation }) {
 
   const loadWeeklyScores = async () => {
     try {
-      const { serviceFactory } = await import('../config/supabase');
       const matchesService = serviceFactory.getMatchesService();
 
       // Get matches for the week

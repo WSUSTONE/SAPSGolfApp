@@ -13,6 +13,7 @@ import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyle
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import StatusBadge from '../components/ui/StatusBadge';
+import { serviceFactory } from '../config/supabase';
 
 export default function DraftStatusScreen({ route, navigation }) {
   const { draftId } = route.params;
@@ -36,7 +37,6 @@ export default function DraftStatusScreen({ route, navigation }) {
 
     try {
       
-      const { serviceFactory } = await import('../config/supabase');
       const draftService = serviceFactory.getDraftService();
       
       const result = await draftService.getDraftState(draftId);
@@ -117,7 +117,6 @@ export default function DraftStatusScreen({ route, navigation }) {
     if (!selectedPlayer || !myTeam || !player) return;
 
     try {
-      const { serviceFactory } = await import('../config/supabase');
       const draftService = serviceFactory.getDraftService();
       
       const result = await draftService.makeDraftPick(

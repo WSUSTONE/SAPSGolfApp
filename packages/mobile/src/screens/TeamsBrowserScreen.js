@@ -12,7 +12,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
-import { supabase } from '../config/supabase';
+import { supabase, serviceFactory } from '../config/supabase';
 
 // Teams Browser Screen Component - Shows all teams in the season for selection
 export default function TeamsBrowserScreen({ navigation, route }) {
@@ -38,7 +38,6 @@ export default function TeamsBrowserScreen({ navigation, route }) {
   // Load seasons for the selector
   const loadSeasons = async () => {
     try {
-      const { serviceFactory, supabase } = await import('../config/supabase');
       const leaderboardService = serviceFactory.getLeaderboardService();
       
       // Load all seasons using direct query

@@ -17,6 +17,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { VerticalHoleView } from '../components/golf/VerticalHoleView';
 import { HorizontalScorecardView } from '../components/golf/HorizontalScorecardView';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import { supabase } from '../config/supabase';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import HamburgerButton from '../components/ui/HamburgerButton';
@@ -186,7 +187,6 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   const flushQueue = async () => {
     if (!queueRef.current.length) return;
     try {
-      const { supabase } = await import('../config/supabase');
       const pending = [...queueRef.current];
       const remaining = [];
       for (const item of pending) {
@@ -224,9 +224,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     try {
       setIsLoading(true);
       console.log(' Starting loadMatchData...');
-      console.log(' Step 1: Importing supabase config...');
-      const { supabase } = await import('../config/supabase');
-      console.log(' Step 1: Supabase config imported');
+      console.log(' Step 1: Using supabase config...');
       
       console.log(' Step 2: Loading match data for:', match);
       console.log('Course ID:', match.course_id);
@@ -301,7 +299,6 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       // Load scores using mobile RPC pattern (same as TeamResultsScreen)
       try {
         console.log(`Loading scores for player_match_id: ${match.id}`);
-        const { default: supabase } = await import('../config/supabase');
         
         // Primary method: Use get_player_match_scores RPC function (mobile pattern)
         console.log('🔄 Loading scores using get_player_match_scores RPC...');
@@ -443,8 +440,6 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         try {
           const { holeNumber, playerId, strokes } = lastSaveArgsRef.current || {};
           if (!holeNumber || !playerId) return;
-
-          const { supabase } = await import('../config/supabase');
           const isPlayer = playerId === players[0]?.id;
           if (!isOnline) {
             await enqueueSave({ holeNumber, playerId, strokes, isPlayer });
