@@ -274,7 +274,7 @@ const TournamentDetails = () => {
   // Build session info for handicap projection table
   const sessionProjections = useMemo(() => {
     if (!schedule.length) return [];
-    
+
     const projections: Array<{
       dayNumber: number;
       sessionNumber: number;
@@ -292,33 +292,26 @@ const TournamentDetails = () => {
     schedule.forEach((day) => {
       day.sessions?.forEach((session) => {
         const multiplier = getFormatMultiplier(session.match_format || 'individual');
-        // Get course_id from session or fall back to day's course_id
         const courseId = (session as any).course_id || (day as any).course_id || null;
-        // Look up tee data from courseTees map
         const teeInfo = courseId ? courseTees[courseId] : null;
-        const courseName = teeInfo?.courseName || 'TBD';
+        const courseName = teeInfo?.courseName || (session as any).course?.name || (day as any).course?.name || 'TBD';
         const slope = teeInfo?.slope ?? null;
         const rating = teeInfo?.rating ?? null;
         const par = teeInfo?.par_total ?? 72;
+
         console.log('[Projection HCP] Session course lookup:', { courseId, courseName, hasTeeInfo: !!teeInfo, slope, rating });
 
-      multiplier: number;
-    }> = [];
-
-    schedule.forEach((day) => {
-      day.sessions?.forEach((session) => {
-        const multiplier = getFormatMultiplier(session.match_format || 'individual');
         projections.push({
           dayNumber: day.day_number,
           sessionNumber: session.session_number,
           sessionName: session.name || `Day ${day.day_number} Session ${session.session_number}`,
           matchFormat: session.match_format || 'individual',
+          courseName,
           courseId,
           multiplier,
           slope,
           rating,
           par,
-          courseName: (session as any).course?.name || (day as any).course?.name || 'TBD',
         });
       });
     });
@@ -333,6 +326,7 @@ const TournamentDetails = () => {
       rating: p.rating,
       par: p.par,
     })));
+
     return projections;
   }, [schedule, courseTees]);
 
@@ -769,11 +763,12 @@ const TournamentDetails = () => {
                                   par: session.par,
                                   rawIndex,
                                   courseHcp,
-                                  rawIndex,
                                   projected: projectedHcp,
                                 });
                               }
                               
+                              const displayValue = courseHcp ?? projectedHcp;
+
                               return (
                                 <TableCell 
                                   key={idx} 
@@ -787,9 +782,13 @@ const TournamentDetails = () => {
                                       color: session.multiplier < 1 ? 'primary.main' : 'text.primary'
                                     }}
                                   >
-                                    {courseHcp != null ? courseHcp : '—'}
-                                    {projectedHcp != null ? projectedHcp : '—'}
+                                    {displayValue != null ? displayValue : '—'}
                                   </Typography>
+                                  {projectedHcp != null && courseHcp == null && (
+                                    <Typography variant="caption" color="text.secondary">
+                                      Adj: {projectedHcp}
+                                    </Typography>
+                                  )}
                                 </TableCell>
                               );
                             })}
