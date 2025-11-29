@@ -37,6 +37,7 @@ interface TournamentMatch {
   teammates: string[];
   opponents: string[];
   course_name?: string;
+  tee_time?: string;
 }
 
 export const PlayerTournamentMatches: React.FC = () => {
@@ -68,6 +69,7 @@ export const PlayerTournamentMatches: React.FC = () => {
             match_format,
             metadata,
             course_id,
+            tee_time,
             tournaments (
               id,
               name,
@@ -136,6 +138,7 @@ export const PlayerTournamentMatches: React.FC = () => {
             teammates,
             opponents,
             course_name: match.tournament_days?.courses?.name,
+            tee_time: match.tee_time,
           };
         });
 
@@ -172,6 +175,18 @@ export const PlayerTournamentMatches: React.FC = () => {
       'foursomes': 'Foursomes',
     };
     return labels[format] || format;
+  };
+
+  const formatTeeTime = (time: string | undefined) => {
+    if (!time) return null;
+    try {
+      const [hours, minutes] = time.split(':').map(Number);
+      const period = hours >= 12 ? 'PM' : 'AM';
+      const displayHours = hours % 12 || 12;
+      return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+    } catch {
+      return time;
+    }
   };
 
   const handleMatchClick = (match: TournamentMatch) => {
@@ -243,6 +258,7 @@ export const PlayerTournamentMatches: React.FC = () => {
                       <Typography variant="caption" color="text.secondary" component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <CalendarToday sx={{ fontSize: 12 }} />
                         {formatDate(match.day_date)}
+                        {formatTeeTime(match.tee_time) && ` @ ${formatTeeTime(match.tee_time)}`}
                         {match.session_name && ` • ${match.session_name}`}
                         {match.course_name && ` • ${match.course_name}`}
                       </Typography>

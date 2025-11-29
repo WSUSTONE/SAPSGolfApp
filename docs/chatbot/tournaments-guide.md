@@ -10,7 +10,7 @@ SAPS Golf supports two types of tournaments:
 ### Viewing Tournaments
 - Navigate to the **Tournaments** section from the main menu.
 - See upcoming tournaments, registration status, and your participation.
-- View your team assignment and match schedule for Team Cup events.
+- View your team assignment, match schedule, and **tee times** for Team Cup events.
 
 ### Tournament Scorecards
 - Access your scorecard from the tournament match list.
@@ -52,6 +52,7 @@ SAPS Golf supports two types of tournaments:
 ### Session Match Setup
 - Select players for each team from the tournament roster.
 - Choose tees for each player (based on age eligibility).
+- **Set tee times** for each match (e.g., 8:00 AM, 8:12 AM).
 - System calculates adjusted handicaps based on match format:
   - Best Ball: 85% of index
   - Shamble: 75% of index

@@ -16,7 +16,8 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Avatar
+  Avatar,
+  Tooltip
 } from '@mui/material';
 import {
   Event as EventIcon,
@@ -81,6 +82,7 @@ const TournamentDetails = () => {
   const [schedule, setSchedule] = useState<TournamentDaySchedule[]>([]);
   const [sessionMatches, setSessionMatches] = useState<Record<string, TournamentSessionMatch[]>>({});
   const [courseTees, setCourseTees] = useState<Record<string, { slope: number; rating: number; par_total: number; name: string; courseName: string }>>({});
+  const [allCourseTees, setAllCourseTees] = useState<Record<string, Array<{ slope: number; rating: number; par_total: number; name: string; courseName: string }>>>({});
   const [tabValue, setTabValue] = useState(0);
   
   // Check if this is a Team Cup tournament (has sessions)
@@ -179,14 +181,35 @@ const TournamentDetails = () => {
                 console.log('[TournamentDetails] Tees query result:', { teesData, teesError, courseIds: Array.from(courseIds) });
                 
                 if (teesData) {
-                  // Build map: courseId -> preferred tee (Green if available, else first)
+                  // Build map: courseId -> all tees for that course
                   const teesByCourse: Record<string, any[]> = {};
                   for (const tee of teesData) {
                     if (!teesByCourse[tee.course_id]) teesByCourse[tee.course_id] = [];
                     teesByCourse[tee.course_id].push(tee);
                   }
+                  
+                  // Store all Green and Gold tees per course
+                  const allTeesMap: Record<string, Array<{ slope: number; rating: number; par_total: number; name: string; courseName: string }>> = {};
                   const teeMap: Record<string, { slope: number; rating: number; par_total: number; name: string; courseName: string }> = {};
+                  
                   for (const [courseId, tees] of Object.entries(teesByCourse)) {
+                    // Filter to only Green and Gold tees, sorted by name
+                    const relevantTees = tees
+                      .filter((t: any) => ['green', 'gold'].includes(t.name?.toLowerCase()))
+                      .sort((a: any, b: any) => a.name.localeCompare(b.name))
+                      .map((t: any) => ({
+                        slope: t.slope,
+                        rating: Number(t.rating),
+                        par_total: t.par_total ?? 72,
+                        name: t.name,
+                        courseName: courseNameMap[courseId] || 'Unknown',
+                      }));
+                    
+                    if (relevantTees.length > 0) {
+                      allTeesMap[courseId] = relevantTees;
+                    }
+                    
+                    // Default tee for calculations (Green preferred)
                     const greenTee = tees.find((t: any) => t.name?.toLowerCase() === 'green');
                     const defaultTee = greenTee || tees[0];
                     if (defaultTee) {
@@ -199,8 +222,9 @@ const TournamentDetails = () => {
                       };
                     }
                   }
+                  setAllCourseTees(allTeesMap);
                   setCourseTees(teeMap);
-                  console.log('[TournamentDetails] Loaded tees by course', teeMap);
+                  console.log('[TournamentDetails] Loaded tees by course', teeMap, allTeesMap);
                 }
               }
 
@@ -714,6 +738,50 @@ const TournamentDetails = () => {
                         </TableCell>
                       ))}
                     </TableRow>
+                    {/* Green tee row */}
+                    <TableRow sx={{ bgcolor: 'grey.100' }}>
+                      <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'grey.100', zIndex: 1 }}>
+                        <Typography variant="caption" color="text.secondary">Green (S/R/P)</Typography>
+                      </TableCell>
+                      <TableCell />
+                      {sessionProjections.map((session, idx) => {
+                        const tees = session.courseId ? allCourseTees[session.courseId] : null;
+                        const greenTee = tees?.find(t => t.name?.toLowerCase() === 'green');
+                        return (
+                          <TableCell 
+                            key={idx} 
+                            align="center"
+                            sx={{ borderLeft: '1px solid', borderColor: 'divider' }}
+                          >
+                            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+                              {greenTee ? `${greenTee.slope} / ${greenTee.rating} / ${greenTee.par_total}` : '—'}
+                            </Typography>
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                    {/* Gold tee row */}
+                    <TableRow sx={{ bgcolor: 'grey.50' }}>
+                      <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'grey.50', zIndex: 1 }}>
+                        <Typography variant="caption" color="text.secondary">Gold (S/R/P)</Typography>
+                      </TableCell>
+                      <TableCell />
+                      {sessionProjections.map((session, idx) => {
+                        const tees = session.courseId ? allCourseTees[session.courseId] : null;
+                        const goldTee = tees?.find(t => t.name?.toLowerCase() === 'gold');
+                        return (
+                          <TableCell 
+                            key={idx} 
+                            align="center"
+                            sx={{ borderLeft: '1px solid', borderColor: 'divider' }}
+                          >
+                            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+                              {goldTee ? `${goldTee.slope} / ${goldTee.rating} / ${goldTee.par_total}` : '—'}
+                            </Typography>
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
                   </TableHead>
                   <TableBody>
                     {players
@@ -738,12 +806,14 @@ const TournamentDetails = () => {
                             {sessionProjections.map((session, idx) => {
                               // USGA Course Handicap: (AdjustedIndex × Slope / 113) + (Rating − Par)
                               let courseHcp: number | null = null;
+                              let adjustedIndex: number | null = null;
+                              let rawCalc: number | null = null;
+                              
                               if (rawIndex != null) {
-                                const adjustedIndex = Number(rawIndex) * session.multiplier;
+                                adjustedIndex = Number(rawIndex) * session.multiplier;
                                 if (session.slope != null && session.rating != null) {
-                                  courseHcp = Math.round(
-                                    (adjustedIndex * session.slope) / 113 + (session.rating - session.par)
-                                  );
+                                  rawCalc = (adjustedIndex * session.slope) / 113 + (session.rating - session.par);
+                                  courseHcp = Math.round(rawCalc);
                                 } else {
                                   // Fallback: just round the adjusted index
                                   courseHcp = Math.round(adjustedIndex);
@@ -752,20 +822,28 @@ const TournamentDetails = () => {
                               const projectedHcp = rawIndex != null 
                                 ? Math.round(Number(rawIndex) * session.multiplier)
                                 : null;
-                              if (player.player?.name?.includes('Nick Wampach')) {
-                                console.log('[Projection HCP] Nick', {
-                                  session: `${session.dayNumber}-${session.sessionNumber}`,
-                                  course: session.courseName,
-                                  format: session.matchFormat,
-                                  multiplier: session.multiplier,
-                                  slope: session.slope,
-                                  rating: session.rating,
-                                  par: session.par,
-                                  rawIndex,
-                                  courseHcp,
-                                  projected: projectedHcp,
-                                });
-                              }
+                              
+                              // Build tooltip showing the calculation
+                              const tooltipContent = rawIndex != null && session.slope != null && session.rating != null ? (
+                                <Box sx={{ p: 0.5 }}>
+                                  <Typography variant="caption" sx={{ fontWeight: 'bold', display: 'block' }}>
+                                    Course Handicap Formula:
+                                  </Typography>
+                                  <Typography variant="caption" sx={{ display: 'block', fontFamily: 'monospace' }}>
+                                    (AdjIndex × Slope ÷ 113) + (Rating − Par)
+                                  </Typography>
+                                  <Divider sx={{ my: 0.5 }} />
+                                  <Typography variant="caption" sx={{ display: 'block' }}>
+                                    Index: {Number(rawIndex).toFixed(1)} × {(session.multiplier * 100).toFixed(0)}% = {adjustedIndex?.toFixed(2)}
+                                  </Typography>
+                                  <Typography variant="caption" sx={{ display: 'block' }}>
+                                    ({adjustedIndex?.toFixed(2)} × {session.slope} ÷ 113) + ({session.rating} − {session.par})
+                                  </Typography>
+                                  <Typography variant="caption" sx={{ display: 'block' }}>
+                                    = {rawCalc?.toFixed(2)} → <strong>{courseHcp}</strong>
+                                  </Typography>
+                                </Box>
+                              ) : 'Missing tee data';
                               
                               const displayValue = courseHcp ?? projectedHcp;
 
@@ -775,15 +853,18 @@ const TournamentDetails = () => {
                                   align="center"
                                   sx={{ borderLeft: '1px solid', borderColor: 'divider' }}
                                 >
-                                  <Typography 
-                                    variant="body2" 
-                                    sx={{ 
-                                      fontWeight: session.multiplier < 1 ? 'bold' : 'normal',
-                                      color: session.multiplier < 1 ? 'primary.main' : 'text.primary'
-                                    }}
-                                  >
-                                    {displayValue != null ? displayValue : '—'}
-                                  </Typography>
+                                  <Tooltip title={tooltipContent} arrow placement="top">
+                                    <Typography 
+                                      variant="body2" 
+                                      sx={{ 
+                                        fontWeight: session.multiplier < 1 ? 'bold' : 'normal',
+                                        color: session.multiplier < 1 ? 'primary.main' : 'text.primary',
+                                        cursor: 'help'
+                                      }}
+                                    >
+                                      {displayValue != null ? displayValue : '—'}
+                                    </Typography>
+                                  </Tooltip>
                                   {projectedHcp != null && courseHcp == null && (
                                     <Typography variant="caption" color="text.secondary">
                                       Adj: {projectedHcp}
@@ -938,6 +1019,7 @@ const TournamentDetails = () => {
                                 <TableHead>
                                   <TableRow>
                                     <TableCell>#</TableCell>
+                                    <TableCell>Tee Time</TableCell>
                                     <TableCell>Match</TableCell>
                                     <TableCell>Players</TableCell>
                                     <TableCell align="right">Actions</TableCell>
@@ -960,9 +1042,28 @@ const TournamentDetails = () => {
                                       return tp?.player?.name || 'Unknown';
                                     }).join(', ');
                                     
+                                    // Format tee time for display (e.g., "8:30 AM")
+                                    const formatTeeTime = (time: string | null) => {
+                                      if (!time) return '—';
+                                      try {
+                                        // Parse time string (HH:MM:SS or HH:MM)
+                                        const [hours, minutes] = time.split(':').map(Number);
+                                        const period = hours >= 12 ? 'PM' : 'AM';
+                                        const displayHours = hours % 12 || 12;
+                                        return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+                                      } catch {
+                                        return time;
+                                      }
+                                    };
+                                    
                                     return (
                                       <TableRow key={match.id} hover>
                                         <TableCell>{match.sequence_number}</TableCell>
+                                        <TableCell>
+                                          <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
+                                            {formatTeeTime((match as any).tee_time)}
+                                          </Typography>
+                                        </TableCell>
                                         <TableCell>
                                           <Typography variant="body2">
                                             {homeTeam?.name || 'Home'} vs {awayTeam?.name || 'Away'}

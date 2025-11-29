@@ -682,6 +682,7 @@ Stores the generated pairings for each session in a Team Cup event (e.g., which 
 | `home_team_id` / `away_team_id` | uuid FK | References `tournament_teams.id` (capturing Cup-specific rosters). |
 | `match_format` | text | Copy of the session format for quick filtering (`fourball`, `scramble`, etc.). |
 | `course_id` | uuid FK | Optional override if this matchup uses a unique course. |
+| `tee_time` | time | Scheduled tee time for this match (e.g., 08:30). |
 | `points_per_match` | numeric | Allows custom point weights per matchup. |
 | `metadata` | jsonb | Structured payload for per-player tee/handicap details (see below). |
 | `created_at/updated_at` | timestamptz | Audit timestamps. |
