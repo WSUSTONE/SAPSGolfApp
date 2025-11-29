@@ -595,7 +595,7 @@ The following match formats are supported with their respective handicap adjustm
 | `best_ball` | 2 | 85% of each player's index | Best net score of the two counts |
 | `fourball` | 2 | 85% of each player's index | Same as best_ball |
 | `scramble` | 2 | 35% low + 15% high = team handicap | Team plays one ball from best shot |
-| `shamble` | 2 | 80% of each player's index | Shared drive, then individual play, best net counts |
+| `shamble` | 2 | 75% of each player's index | Shared drive, then individual play, best net counts |
 | `foursomes` | 2 | 50% of combined team index | Alternate shot format |
 
 **Shamble Format Details:**
