@@ -14,6 +14,7 @@ import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
+import { serviceFactory } from '../config/supabase';
 
 // PlayerDetails Screen Component
 export default function PlayerDetailsScreen({ route, navigation }) {
@@ -29,8 +30,6 @@ export default function PlayerDetailsScreen({ route, navigation }) {
         setIsLoading(true);
         setError(null);
         
-        // Import the service factory
-        const { serviceFactory } = await import('../config/supabase');
         const playerService = serviceFactory.getPlayerService();
         
         // Fetch player data using mobile service method
@@ -124,7 +123,6 @@ export default function PlayerDetailsScreen({ route, navigation }) {
               // Trigger reload
               const loadPlayerData = async () => {
                 try {
-                  const { serviceFactory } = await import('../config/supabase');
                   const playerService = serviceFactory.getPlayerService();
                   const { data: player, error: playerError } = await playerService.getPlayerByUserId(playerId);
                   if (playerError) {

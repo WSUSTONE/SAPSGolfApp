@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -17,6 +17,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import LoginScreen from './src/components/LoginScreen';
+import { notificationService } from './src/services/notificationService';
 import { HorizontalScorecardView } from './src/components/golf/HorizontalScorecardView';
 import DashboardScreen from './src/screens/DashboardScreen';
 import LeaderboardScreen from './src/screens/LeaderboardScreen';
@@ -30,6 +31,9 @@ import InformationScreen from './src/screens/InformationScreen';
 import DraftStatusScreen from './src/screens/DraftStatusScreen';
 import DraftPickerScreen from './src/screens/DraftPickerScreen';
 import DraftBoardScreen from './src/screens/DraftBoardScreen';
+import TournamentsScreen from './src/screens/TournamentsScreen';
+import TournamentDetailsScreen from './src/screens/TournamentDetailsScreen';
+import TournamentScorecardScreen from './src/screens/TournamentScorecardScreen';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
 import { MenuProvider } from './src/contexts/MenuContext';
 import GlobalMenu from './src/components/ui/GlobalMenu';
@@ -62,12 +66,62 @@ function ScoringScreenWrapper({ route, navigation }) {
 
 // Main App component that handles authentication state
 function AppContent() {
-  const { user, isLoading, isAdmin, adminModeEnabled } = useAuth();
+  const { user, playerData, isLoading, isAdmin, adminModeEnabled } = useAuth();
   const insets = useSafeAreaInsets();
   console.log('WATERMARK status', { isLoading, isAuthenticated: !!user });
   const [chatVisible, setChatVisible] = useState(false);
+  const notificationListenerRef = useRef(null);
+  const responseListenerRef = useRef(null);
 
   const activePersona = isAdmin && adminModeEnabled ? 'admin' : 'mobile_golfer';
+
+  // Initialize push notifications when user is authenticated
+  useEffect(() => {
+    if (!user) return;
+
+    const setupNotifications = async () => {
+      // Register for push notifications
+      const token = await notificationService.registerForPushNotifications();
+      
+      // Save token to user profile if we have player data
+      if (token && playerData?.id) {
+        await notificationService.savePushTokenToProfile(playerData.id, token);
+      }
+
+      // Handle notification taps (when app is in background/closed)
+      responseListenerRef.current = notificationService.addNotificationResponseListener(
+        (response) => {
+          const data = response.notification.request.content.data;
+          console.log('Notification tapped:', data);
+          
+          // Navigate based on notification type
+          if (data.type === 'tournament_match' && data.matchId) {
+            // Navigate to tournament scorecard
+            // Note: Navigation will be handled by the NavigationContainer
+          }
+        }
+      );
+
+      // Handle notifications received while app is in foreground
+      notificationListenerRef.current = notificationService.addNotificationReceivedListener(
+        (notification) => {
+          console.log('Notification received:', notification);
+        }
+      );
+    };
+
+    setupNotifications();
+
+    // Cleanup listeners on unmount
+    return () => {
+      if (notificationListenerRef.current) {
+        notificationListenerRef.current.remove();
+      }
+      if (responseListenerRef.current) {
+        responseListenerRef.current.remove();
+      }
+    };
+  }, [user, playerData]);
 
   // Tablet detection for watermark scaling (approximate threshold)
   const isTablet = Math.min(Dimensions.get('window').width, Dimensions.get('window').height) >= 600;
@@ -225,6 +279,30 @@ function AppContent() {
             component={DraftBoardScreen} 
             options={{ 
               title: 'Draft Board',
+              animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen 
+            name="Tournaments" 
+            component={TournamentsScreen} 
+            options={{ 
+              title: 'Tournaments',
+              animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen 
+            name="TournamentDetails" 
+            component={TournamentDetailsScreen} 
+            options={{ 
+              title: 'Tournament',
+              animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen 
+            name="TournamentScorecard" 
+            component={TournamentScorecardScreen} 
+            options={{ 
+              title: 'Match Scorecard',
               animation: 'slide_from_right'
             }}
           />

@@ -13,6 +13,7 @@ import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyle
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import StatusBadge from '../components/ui/StatusBadge';
+import { serviceFactory } from '../config/supabase';
 
 export default function DraftPickerScreen({ navigation, route }) {
   const { user, player } = useAuth();
@@ -28,7 +29,6 @@ export default function DraftPickerScreen({ navigation, route }) {
   useEffect(() => {
     const loadDraftState = async () => {
       try {
-        const { serviceFactory } = await import('../config/supabase');
         const draftService = serviceFactory.getDraftService();
         
         const result = await draftService.getDraftState(draftId);

@@ -137,7 +137,7 @@ const TournamentDetails = () => {
             // Fetch tournament days with sessions and course info
             const { data: daysData } = await supabase
               .from('tournament_days')
-              .select('*, sessions:tournament_sessions(*)')
+              .select('*, course:courses(id, name), sessions:tournament_sessions(*, course:courses(id, name))')
               .eq('tournament_id', id)
               .order('day_number');
             
@@ -302,17 +302,23 @@ const TournamentDetails = () => {
         const par = teeInfo?.par_total ?? 72;
         console.log('[Projection HCP] Session course lookup:', { courseId, courseName, hasTeeInfo: !!teeInfo, slope, rating });
 
+      multiplier: number;
+    }> = [];
+
+    schedule.forEach((day) => {
+      day.sessions?.forEach((session) => {
+        const multiplier = getFormatMultiplier(session.match_format || 'individual');
         projections.push({
           dayNumber: day.day_number,
           sessionNumber: session.session_number,
           sessionName: session.name || `Day ${day.day_number} Session ${session.session_number}`,
           matchFormat: session.match_format || 'individual',
-          courseName,
           courseId,
           multiplier,
           slope,
           rating,
           par,
+          courseName: (session as any).course?.name || (day as any).course?.name || 'TBD',
         });
       });
     });
@@ -749,6 +755,9 @@ const TournamentDetails = () => {
                                   courseHcp = Math.round(adjustedIndex);
                                 }
                               }
+                              const projectedHcp = rawIndex != null 
+                                ? Math.round(Number(rawIndex) * session.multiplier)
+                                : null;
                               if (player.player?.name?.includes('Nick Wampach')) {
                                 console.log('[Projection HCP] Nick', {
                                   session: `${session.dayNumber}-${session.sessionNumber}`,
@@ -760,6 +769,8 @@ const TournamentDetails = () => {
                                   par: session.par,
                                   rawIndex,
                                   courseHcp,
+                                  rawIndex,
+                                  projected: projectedHcp,
                                 });
                               }
                               
@@ -777,6 +788,7 @@ const TournamentDetails = () => {
                                     }}
                                   >
                                     {courseHcp != null ? courseHcp : '—'}
+                                    {projectedHcp != null ? projectedHcp : '—'}
                                   </Typography>
                                 </TableCell>
                               );

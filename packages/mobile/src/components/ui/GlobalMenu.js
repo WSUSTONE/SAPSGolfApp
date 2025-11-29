@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, Animated, Easing, StyleSheet, Dimensions, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMenu } from '../../contexts/MenuContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { CommonStyles, Colors, Spacing, Typography } from '../../styles/CommonStyles';
 import { navigate, resetTo } from '../../navigation/navigationRef';
+import { supabase } from '../../config/supabase';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -14,6 +15,30 @@ export default function GlobalMenu() {
   const insets = useSafeAreaInsets();
 
   const [anim] = React.useState(new Animated.Value(0));
+  const [activeTournamentCount, setActiveTournamentCount] = useState(0);
+
+  // Fetch active tournament count
+  useEffect(() => {
+    const fetchActiveTournaments = async () => {
+      try {
+        const { count, error } = await supabase
+          .from('tournaments')
+          .select('*', { count: 'exact', head: true })
+          .eq('status', 'in_progress')
+          .eq('is_test', false);
+        
+        if (!error && count !== null) {
+          setActiveTournamentCount(count);
+        }
+      } catch (err) {
+        console.log('Error fetching active tournaments:', err);
+      }
+    };
+
+    if (isOpen) {
+      fetchActiveTournaments();
+    }
+  }, [isOpen]);
 
   React.useEffect(() => {
     Animated.timing(anim, {
@@ -85,6 +110,17 @@ export default function GlobalMenu() {
           <Text style={styles.itemText}>👥 Teams</Text>
         </TouchableOpacity>
 
+        <TouchableOpacity style={styles.item} onPress={() => go('Tournaments')}>
+          <View style={styles.itemWithBadge}>
+            <Text style={styles.itemText}>🏆 Tournaments</Text>
+            {activeTournamentCount > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{activeTournamentCount}</Text>
+              </View>
+            )}
+          </View>
+        </TouchableOpacity>
+
         <TouchableOpacity style={styles.item} onPress={() => go('Information')}>
           <Text style={styles.itemText}>ℹ️ Information</Text>
         </TouchableOpacity>
@@ -152,5 +188,24 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: Colors.border,
     marginVertical: Spacing.md,
+  },
+  itemWithBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  badge: {
+    backgroundColor: Colors.primary,
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  badgeText: {
+    color: Colors.white,
+    fontSize: 12,
+    fontWeight: '700',
   },
 });
