@@ -2259,6 +2259,8 @@ export type Database = {
       }
       tournament_match_results: {
         Row: {
+          away_confirmed_at: string | null
+          away_confirmed_by: string | null
           away_team_gross: number | null
           away_team_handicap: number | null
           away_team_id: string
@@ -2267,6 +2269,8 @@ export type Database = {
           completed_at: string | null
           created_at: string
           handicap_format: string
+          home_confirmed_at: string | null
+          home_confirmed_by: string | null
           home_team_gross: number | null
           home_team_handicap: number | null
           home_team_id: string
@@ -2284,6 +2288,8 @@ export type Database = {
           winning_team_id: string | null
         }
         Insert: {
+          away_confirmed_at?: string | null
+          away_confirmed_by?: string | null
           away_team_gross?: number | null
           away_team_handicap?: number | null
           away_team_id: string
@@ -2292,6 +2298,8 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           handicap_format: string
+          home_confirmed_at?: string | null
+          home_confirmed_by?: string | null
           home_team_gross?: number | null
           home_team_handicap?: number | null
           home_team_id: string
@@ -2309,6 +2317,8 @@ export type Database = {
           winning_team_id?: string | null
         }
         Update: {
+          away_confirmed_at?: string | null
+          away_confirmed_by?: string | null
           away_team_gross?: number | null
           away_team_handicap?: number | null
           away_team_id?: string
@@ -2317,6 +2327,8 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           handicap_format?: string
+          home_confirmed_at?: string | null
+          home_confirmed_by?: string | null
           home_team_gross?: number | null
           home_team_handicap?: number | null
           home_team_id?: string
@@ -2335,10 +2347,66 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "tournament_match_results_away_confirmed_by_fkey"
+            columns: ["away_confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "linked_players"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "tournament_match_results_away_confirmed_by_fkey"
+            columns: ["away_confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tournament_match_results_away_confirmed_by_fkey"
+            columns: ["away_confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "tournament_match_results_away_confirmed_by_fkey"
+            columns: ["away_confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "unlinked_players"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "tournament_match_results_away_team_id_fkey"
             columns: ["away_team_id"]
             isOneToOne: false
             referencedRelation: "tournament_teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tournament_match_results_home_confirmed_by_fkey"
+            columns: ["home_confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "linked_players"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "tournament_match_results_home_confirmed_by_fkey"
+            columns: ["home_confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tournament_match_results_home_confirmed_by_fkey"
+            columns: ["home_confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "tournament_match_results_home_confirmed_by_fkey"
+            columns: ["home_confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "unlinked_players"
             referencedColumns: ["id"]
           },
           {
@@ -3790,6 +3858,14 @@ export type Database = {
         Args: { p_player_id: string }
         Returns: number
       }
+      confirm_match_scorecard: {
+        Args: {
+          p_confirmed_by: string
+          p_session_match_id: string
+          p_team_side: string
+        }
+        Returns: Json
+      }
       create_individual_match: {
         Args: {
           p_course_id: string
@@ -4801,6 +4877,17 @@ export type Database = {
           color: string
           course_id: string
           id: string
+          rating: number
+          slope: number
+        }[]
+      }
+      get_tees_by_course_ids: {
+        Args: { p_course_ids: string[] }
+        Returns: {
+          course_id: string
+          id: string
+          name: string
+          par_total: number
           rating: number
           slope: number
         }[]
