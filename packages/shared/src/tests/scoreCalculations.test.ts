@@ -3,6 +3,8 @@ import {
   calculateNineHoleHandicapSlopeAndRating,
   calculateHolePoints,
   maxScore,
+  calculateCourseHandicapFromIndex,
+  calculateSessionHandicaps,
 } from '../utils/scoreCalculations';
 
 describe('scoreCalculations', () => {
@@ -73,6 +75,69 @@ describe('scoreCalculations', () => {
       const handicap = calculateNineHoleHandicapSlopeAndRating(10.4, 36.5, 130, 36);
       // Calculation: Math.round((10.4 * 130) / 113 + (36.5 - 36)) = 12.46 => 12
       expect(handicap).toBe(12);
+    });
+  });
+
+  describe('calculateCourseHandicapFromIndex', () => {
+    const nickIndex = 11.3;
+    const tees = {
+      bandonDunes: {
+        green: { slope: 133, rating: 71.4, par: 72 },
+        gold: { slope: 124, rating: 69.1, par: 72 },
+      },
+      pacificDunes: {
+        green: { slope: 135, rating: 70.8, par: 71 },
+        gold: { slope: 131, rating: 68.9, par: 71 },
+      },
+    } as const;
+
+    it('should convert Nick\'s index to course handicap for each tee and log results', () => {
+      const expectations = [
+        { label: 'Bandon Dunes (Green)', tee: tees.bandonDunes.green, expected: 13 },
+        { label: 'Bandon Dunes (Gold)', tee: tees.bandonDunes.gold, expected: 9 },
+        { label: 'Pacific Dunes (Green)', tee: tees.pacificDunes.green, expected: 13 },
+        { label: 'Pacific Dunes (Gold)', tee: tees.pacificDunes.gold, expected: 11 },
+      ];
+
+      expectations.forEach(({ label, tee, expected }) => {
+        const actual = calculateCourseHandicapFromIndex(nickIndex, tee);
+        console.log(`[Nick Course HCP] ${label}: expected ${expected}, calculated ${actual}`);
+        expect(actual).toBe(expected);
+      });
+    });
+
+    it('should apply format multipliers before course conversion (best ball & shamble)', () => {
+      const nick = { playerId: 'nick', name: 'Nick Wampach', index: nickIndex };
+      const teammate = { playerId: 'ian', name: 'Ian Borman', index: 9.1 };
+
+      const bestBall = calculateSessionHandicaps([nick, teammate], { format: 'best_ball' });
+      const nickBestBall = bestBall.players.find((p) => p.playerId === 'nick');
+      expect(nickBestBall).toBeDefined();
+      const bestBallHcp = calculateCourseHandicapFromIndex(
+        nickBestBall!.adjustedIndex,
+        tees.bandonDunes.green
+      );
+      console.log('[Nick Course HCP] Best Ball (Green): expected 11, calculated', bestBallHcp);
+      expect(bestBallHcp).toBe(11);
+
+      const shamble = calculateSessionHandicaps([nick, teammate], { format: 'shamble' });
+      const nickShamble = shamble.players.find((p) => p.playerId === 'nick');
+      expect(nickShamble).toBeDefined();
+      const shambleHcp = calculateCourseHandicapFromIndex(
+        nickShamble!.adjustedIndex,
+        tees.bandonDunes.green
+      );
+      console.log('[Nick Course HCP] Shamble (Green): expected 9, calculated', shambleHcp);
+      expect(shambleHcp).toBe(9);
+    });
+
+    it('should calculate scramble team handicap for Nick and teammate', () => {
+      const nick = { playerId: 'nick', name: 'Nick Wampach', index: nickIndex };
+      const teammate = { playerId: 'ian', name: 'Ian Borman', index: 9.1 };
+
+      const scramble = calculateSessionHandicaps([nick, teammate], { format: 'scramble' });
+      console.log('[Nick Course HCP] Scramble team handicap expected 5, calculated', scramble.teamHandicap);
+      expect(scramble.teamHandicap).toBe(5); // Math.round(9.1 * 0.35 + 11.3 * 0.15)
     });
   });
 
