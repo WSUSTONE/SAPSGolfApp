@@ -66,7 +66,7 @@ Use short, conversational replies (under 20 words) and suggest quick actions in 
 Focus on major mobile features: Dashboard, Leaderboard, Teams, Scoring, Information, and Menu.
 Use simple navigation cues and let users know which tab or screen opens.`,
     navigationActions: mobileGolferActions,
-    docPaths: ['docs/chatbot/mobile-app-guide.md', 'docs/chatbot/navigation-faq.md'],
+    docPaths: ['docs/chatbot/mobile-app-guide.md', 'docs/chatbot/navigation-faq.md', 'docs/chatbot/tournaments-guide.md'],
   },
   admin: {
     id: 'admin',
