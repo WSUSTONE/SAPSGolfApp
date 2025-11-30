@@ -26,6 +26,30 @@ const MatchFormatLabels = {
   'foursome': 'Foursome',
 };
 
+// Get format multiplier for handicap calculation
+const getFormatMultiplier = (matchFormat) => {
+  switch ((matchFormat || '').toLowerCase()) {
+    case 'shamble':
+      return 0.75;
+    case 'best_ball':
+    case 'fourball':
+      return 0.85;
+    case 'scramble':
+      return 0.35;
+    case 'singles':
+    case 'individual':
+    default:
+      return 1.0;
+  }
+};
+
+// Calculate course handicap using USGA formula
+const calculateCourseHandicap = (indexOverride, multiplier, slope, rating, par = 72) => {
+  if (indexOverride == null || slope == null || rating == null) return null;
+  const adjustedIndex = indexOverride * multiplier;
+  return Math.round((adjustedIndex * slope) / 113 + (rating - par));
+};
+
 /**
  * TournamentScorecardScreen - Displays and allows editing of tournament match scores
  */
@@ -51,6 +75,10 @@ export default function TournamentScorecardScreen({ route, navigation }) {
   const [hasChanges, setHasChanges] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [hasPendingSync, setHasPendingSync] = useState(false);
+  
+  // Match result and confirmation states
+  const [matchResult, setMatchResult] = useState(null);
+  const [confirming, setConfirming] = useState(false);
   
   // Real-time subscription ref
   const subscriptionRef = useRef(null);
@@ -126,6 +154,32 @@ export default function TournamentScorecardScreen({ route, navigation }) {
           .eq('tournament_id', matchData.tournament_id)
           .in('player_id', allPlayerIds);
 
+        // Collect unique tee IDs from metadata to fetch fresh tee data
+        const allPlayerMetas = [...homePlayers, ...awayPlayers];
+        const teeIds = [...new Set(allPlayerMetas.map(p => p.tee_id).filter(Boolean))];
+        
+        // Fetch fresh tee data using RPC (metadata snapshots may be stale)
+        let teeLookup = {};
+        if (teeIds.length > 0) {
+          // Get course IDs for the tees
+          const courseId = matchData.course_id || tournamentData?.course_id;
+          if (courseId) {
+            const { data: teesData, error: teesError } = await supabase
+              .rpc('get_tees_by_course_ids', { p_course_ids: [courseId] });
+            
+            if (!teesError && teesData) {
+              teesData.forEach(tee => {
+                teeLookup[tee.id] = tee;
+              });
+              console.log('[Scorecard] Fresh tees loaded:', teesData.map(t => ({ id: t.id, name: t.name, slope: t.slope, rating: t.rating })));
+            }
+          }
+        }
+
+        // Get match format multiplier for handicap calculation
+        const matchFormat = matchData.match_format || 'singles';
+        const multiplier = getFormatMultiplier(matchFormat);
+
         // Build player objects
         allPlayerIds.forEach(playerId => {
           const player = playersData?.find(p => p.id === playerId);
@@ -138,11 +192,39 @@ export default function TournamentScorecardScreen({ route, navigation }) {
             : awayPlayers.find(p => p.player_id === playerId);
           
           if (player) {
+            // Get handicap index (prefer tournament override)
+            const handicapIndex = tp?.index_override ?? player.index ?? 0;
+            
+            // Get tee data - prefer fresh data from RPC over stale metadata
+            let slope, rating, par, teeName;
+            const freshTee = playerMeta?.tee_id ? teeLookup[playerMeta.tee_id] : null;
+            
+            if (freshTee) {
+              slope = freshTee.slope;
+              rating = Number(freshTee.rating);
+              par = freshTee.par_total || 72;
+              teeName = freshTee.name;
+              console.log(`[Scorecard] Using FRESH tee for ${player.name}: ${teeName}, slope=${slope}, rating=${rating}, par=${par}`);
+            } else {
+              // Fall back to metadata (may be stale)
+              slope = playerMeta?.tee_slope;
+              rating = playerMeta?.tee_rating;
+              par = 72;
+              teeName = playerMeta?.tee_name;
+              console.log(`[Scorecard] Using METADATA tee for ${player.name}: ${teeName}, slope=${slope}, rating=${rating}`);
+            }
+            
+            // Calculate course handicap
+            const courseHandicap = calculateCourseHandicap(handicapIndex, multiplier, slope, rating, par);
+
+            console.log(`[Scorecard] Player ${player.name}: index=${handicapIndex}, multiplier=${multiplier}, slope=${slope}, rating=${rating}, par=${par}, courseHcp=${courseHandicap}`);
+            
             matchPlayers.push({
               playerId: player.id,
-              name: playerMeta?.player_name || player.name,
-              handicapIndex: playerMeta?.handicap_index || tp?.index_override || player.index || 0,
-              courseHandicap: playerMeta?.course_handicap || tp?.course_handicap || Math.round(player.index || 0),
+              name: playerMeta?.name || player.name,
+              handicapIndex,
+              courseHandicap: courseHandicap ?? Math.round(handicapIndex * multiplier),
+              teeName,
               teamId: isHome ? matchData.home_team_id : matchData.away_team_id,
               teamName: isHome ? homeTeam?.name : awayTeam?.name,
               isHome,
@@ -153,6 +235,9 @@ export default function TournamentScorecardScreen({ route, navigation }) {
       } else {
         // Fallback: If no players in metadata, try to get from tournament_players by team
         console.log('No players in metadata, fetching from tournament_players');
+        const matchFormat = matchData.match_format || 'singles';
+        const multiplier = getFormatMultiplier(matchFormat);
+        
         const { data: tpData } = await supabase
           .from('tournament_players')
           .select('*, player:players(*)')
@@ -162,11 +247,15 @@ export default function TournamentScorecardScreen({ route, navigation }) {
         tpData?.forEach(tp => {
           if (tp.player) {
             const isHome = tp.team_id === matchData.home_team_id;
+            const handicapIndex = tp.index_override ?? tp.player.index ?? 0;
+            // Apply format multiplier for fallback calculation
+            const courseHandicap = Math.round(handicapIndex * multiplier);
+            
             matchPlayers.push({
               playerId: tp.player_id,
               name: tp.player.name,
-              handicapIndex: tp.index_override || tp.player.index || 0,
-              courseHandicap: tp.course_handicap || Math.round(tp.player.index || 0),
+              handicapIndex,
+              courseHandicap,
               teamId: tp.team_id,
               teamName: isHome ? homeTeam?.name : awayTeam?.name,
               isHome,
@@ -198,6 +287,14 @@ export default function TournamentScorecardScreen({ route, navigation }) {
 
       setPlayers(matchPlayers);
       setScores(scoresMap);
+
+      // Fetch match result for confirmation status
+      const { data: resultData } = await supabase
+        .from('tournament_match_results')
+        .select('*')
+        .eq('session_match_id', sessionMatchId)
+        .maybeSingle();
+      setMatchResult(resultData);
 
     } catch (err) {
       console.error('Scorecard fetch error:', err);
@@ -300,6 +397,82 @@ export default function TournamentScorecardScreen({ route, navigation }) {
       });
     }
   }, [teams, navigation]);
+
+  // Determine which team the current user can confirm for
+  const canConfirmForTeam = (() => {
+    if (!playerData?.id) return null;
+    
+    // Admin can confirm for both teams
+    if (isAdmin && adminModeEnabled) return 'both';
+    
+    // Check if player is on home or away team
+    const isOnHomeTeam = players.some(p => p.playerId === playerData.id && p.isHome);
+    const isOnAwayTeam = players.some(p => p.playerId === playerData.id && !p.isHome);
+    
+    if (isOnHomeTeam && isOnAwayTeam) return 'both';
+    if (isOnHomeTeam) return 'home';
+    if (isOnAwayTeam) return 'away';
+    return null;
+  })();
+
+  // Handle scorecard confirmation
+  const handleConfirmScorecard = async (teamSide) => {
+    if (!sessionMatchId || !playerData?.id) return;
+    
+    // Confirm with user
+    Alert.alert(
+      'Confirm Scorecard',
+      `Are you sure you want to confirm the ${teamSide === 'home' ? teams.home?.name || 'Home' : teams.away?.name || 'Away'} team scorecard? This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Confirm',
+          onPress: async () => {
+            setConfirming(true);
+            try {
+              const { data, error } = await supabase.rpc('confirm_match_scorecard', {
+                p_session_match_id: sessionMatchId,
+                p_team_side: teamSide,
+                p_confirmed_by: playerData.id,
+              });
+
+              if (error) {
+                console.error('Confirmation error:', error);
+                Alert.alert('Error', 'Failed to confirm scorecard. Please try again.');
+                return;
+              }
+
+              if (data?.success) {
+                // Refresh match result to get updated confirmation status
+                const { data: resultData } = await supabase
+                  .from('tournament_match_results')
+                  .select('*')
+                  .eq('session_match_id', sessionMatchId)
+                  .maybeSingle();
+                
+                if (resultData) {
+                  setMatchResult(resultData);
+                }
+
+                if (data.match_completed) {
+                  Alert.alert('Match Complete!', 'Both teams have confirmed. The match is now complete.');
+                } else {
+                  Alert.alert('Confirmed', `${teamSide === 'home' ? 'Home' : 'Away'} team scorecard confirmed. Waiting for other team.`);
+                }
+              } else {
+                Alert.alert('Error', data?.error || 'Confirmation failed');
+              }
+            } catch (error) {
+              console.error('Error confirming scorecard:', error);
+              Alert.alert('Error', 'Failed to confirm scorecard. Please try again.');
+            } finally {
+              setConfirming(false);
+            }
+          },
+        },
+      ]
+    );
+  };
 
   // Handle refresh
   const onRefresh = useCallback(() => {
@@ -528,6 +701,13 @@ export default function TournamentScorecardScreen({ route, navigation }) {
     );
   }
 
+  // Format tee time for display
+  const formatTeeTime = (teeTime) => {
+    if (!teeTime) return null;
+    const date = new Date(teeTime);
+    return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  };
+
   // Offline/Pending sync banner
   const renderStatusBanner = () => {
     if (!isOnline) {
@@ -547,11 +727,136 @@ export default function TournamentScorecardScreen({ route, navigation }) {
     return null;
   };
 
+  // Render tee time banner
+  const renderTeeTimeBanner = () => {
+    const teeTime = sessionMatch?.tee_time;
+    if (!teeTime) return null;
+    
+    return (
+      <View style={styles.teeTimeBanner}>
+        <Text style={styles.teeTimeText}>⏰ Tee Time: {formatTeeTime(teeTime)}</Text>
+      </View>
+    );
+  };
+
+  // Render confirmation section
+  const renderConfirmationSection = () => {
+    // Don't show if match is already completed or no result exists yet
+    if (!matchResult) return null;
+    
+    const isMatchCompleted = matchResult.status === 'completed';
+    const homeConfirmed = !!matchResult.home_confirmed_at;
+    const awayConfirmed = !!matchResult.away_confirmed_at;
+    
+    // If match is completed, show completion status
+    if (isMatchCompleted) {
+      return (
+        <View style={styles.confirmationSection}>
+          <View style={styles.confirmationCompleted}>
+            <Text style={styles.confirmationCompletedIcon}>✅</Text>
+            <Text style={styles.confirmationCompletedText}>Match Complete - Both teams confirmed</Text>
+          </View>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.confirmationSection}>
+        <Text style={styles.confirmationTitle}>Scorecard Confirmation</Text>
+        
+        <View style={styles.confirmationTeams}>
+          {/* Home Team Confirmation */}
+          <View style={[
+            styles.confirmationTeamBox,
+            homeConfirmed && styles.confirmationTeamBoxConfirmed
+          ]}>
+            <View style={styles.confirmationTeamHeader}>
+              <Text style={styles.confirmationTeamIcon}>
+                {homeConfirmed ? '✅' : '⏳'}
+              </Text>
+              <Text style={styles.confirmationTeamName}>
+                {teams.home?.name || 'Home'}
+              </Text>
+            </View>
+            
+            {homeConfirmed ? (
+              <Text style={styles.confirmationTimestamp}>
+                Confirmed {new Date(matchResult.home_confirmed_at).toLocaleString()}
+              </Text>
+            ) : (
+              <>
+                <Text style={styles.confirmationPending}>Awaiting confirmation</Text>
+                {(canConfirmForTeam === 'home' || canConfirmForTeam === 'both') && !hasChanges && (
+                  <TouchableOpacity
+                    style={styles.confirmButton}
+                    onPress={() => handleConfirmScorecard('home')}
+                    disabled={confirming}
+                  >
+                    {confirming ? (
+                      <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+                    ) : (
+                      <Text style={styles.confirmButtonText}>Confirm Home</Text>
+                    )}
+                  </TouchableOpacity>
+                )}
+                {hasChanges && (canConfirmForTeam === 'home' || canConfirmForTeam === 'both') && (
+                  <Text style={styles.confirmationWarning}>Save changes first</Text>
+                )}
+              </>
+            )}
+          </View>
+
+          {/* Away Team Confirmation */}
+          <View style={[
+            styles.confirmationTeamBox,
+            awayConfirmed && styles.confirmationTeamBoxConfirmed
+          ]}>
+            <View style={styles.confirmationTeamHeader}>
+              <Text style={styles.confirmationTeamIcon}>
+                {awayConfirmed ? '✅' : '⏳'}
+              </Text>
+              <Text style={styles.confirmationTeamName}>
+                {teams.away?.name || 'Away'}
+              </Text>
+            </View>
+            
+            {awayConfirmed ? (
+              <Text style={styles.confirmationTimestamp}>
+                Confirmed {new Date(matchResult.away_confirmed_at).toLocaleString()}
+              </Text>
+            ) : (
+              <>
+                <Text style={styles.confirmationPending}>Awaiting confirmation</Text>
+                {(canConfirmForTeam === 'away' || canConfirmForTeam === 'both') && !hasChanges && (
+                  <TouchableOpacity
+                    style={[styles.confirmButton, styles.confirmButtonAway]}
+                    onPress={() => handleConfirmScorecard('away')}
+                    disabled={confirming}
+                  >
+                    {confirming ? (
+                      <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+                    ) : (
+                      <Text style={styles.confirmButtonText}>Confirm Away</Text>
+                    )}
+                  </TouchableOpacity>
+                )}
+                {hasChanges && (canConfirmForTeam === 'away' || canConfirmForTeam === 'both') && (
+                  <Text style={styles.confirmationWarning}>Save changes first</Text>
+                )}
+              </>
+            )}
+          </View>
+        </View>
+      </View>
+    );
+  };
+
   // Vertical (hole-by-hole) view
   if (viewMode === 'vertical') {
     return (
       <View style={styles.container}>
         {renderStatusBanner()}
+        {renderTeeTimeBanner()}
         <TournamentHoleView
           currentHole={currentHole}
           holes={courseHoles}
@@ -564,6 +869,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
           matchFormat={sessionMatch.match_format}
           teams={teams}
           readOnly={!canEdit}
+          renderFooter={renderConfirmationSection}
         />
         
         {/* Save Button */}
@@ -590,6 +896,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
   return (
     <View style={styles.container}>
       {renderStatusBanner()}
+      {renderTeeTimeBanner()}
       <TournamentHorizontalView
         holes={courseHoles}
         players={players}
@@ -599,6 +906,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
         matchFormat={sessionMatch.match_format}
         teams={teams}
         readOnly={!canEdit}
+        renderFooter={renderConfirmationSection}
       />
       
       {/* Save Button */}
@@ -801,5 +1109,112 @@ const styles = StyleSheet.create({
     color: Colors.white,
     fontSize: Typography.sm,
     fontWeight: '500',
+  },
+
+  // Tee time banner
+  teeTimeBanner: {
+    backgroundColor: Colors.primaryLight || '#e3f2fd',
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  teeTimeText: {
+    color: Colors.primary,
+    fontSize: Typography.sm,
+    fontWeight: '600',
+  },
+
+  // Confirmation section
+  confirmationSection: {
+    backgroundColor: Colors.cardBackground,
+    padding: Spacing.md,
+    marginTop: Spacing.md,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  confirmationTitle: {
+    fontSize: Typography.md,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+    marginBottom: Spacing.md,
+    textAlign: 'center',
+  },
+  confirmationTeams: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  confirmationTeamBox: {
+    flex: 1,
+    padding: Spacing.md,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+    backgroundColor: Colors.background,
+  },
+  confirmationTeamBoxConfirmed: {
+    borderColor: Colors.success,
+    backgroundColor: Colors.successLight || '#e8f5e9',
+  },
+  confirmationTeamHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Spacing.xs,
+  },
+  confirmationTeamIcon: {
+    fontSize: 16,
+    marginRight: Spacing.xs,
+  },
+  confirmationTeamName: {
+    fontSize: Typography.sm,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+    flex: 1,
+  },
+  confirmationTimestamp: {
+    fontSize: Typography.xs,
+    color: Colors.textSecondary,
+  },
+  confirmationPending: {
+    fontSize: Typography.xs,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.sm,
+  },
+  confirmButton: {
+    backgroundColor: Colors.primary,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.sm,
+    alignItems: 'center',
+  },
+  confirmButtonAway: {
+    backgroundColor: Colors.secondary || Colors.primary,
+  },
+  confirmButtonText: {
+    color: Colors.textOnPrimary,
+    fontSize: Typography.sm,
+    fontWeight: '600',
+  },
+  confirmationWarning: {
+    fontSize: Typography.xs,
+    color: Colors.warning,
+    fontStyle: 'italic',
+  },
+  confirmationCompleted: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.md,
+  },
+  confirmationCompletedIcon: {
+    fontSize: 20,
+    marginRight: Spacing.sm,
+  },
+  confirmationCompletedText: {
+    fontSize: Typography.md,
+    color: Colors.success,
+    fontWeight: '600',
   },
 });

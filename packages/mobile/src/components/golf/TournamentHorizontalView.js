@@ -74,6 +74,7 @@ export default function TournamentHorizontalView({
   matchFormat = 'singles',
   teams = {},
   readOnly = false,
+  renderFooter,
 }) {
   const [selectedCell, setSelectedCell] = useState(null); // { playerId, holeNumber }
   const [scorePadVisible, setScorePadVisible] = useState(false);
@@ -449,6 +450,13 @@ export default function TournamentHorizontalView({
         </View>
       </ScrollView>
 
+      {/* Footer (e.g., confirmation section) */}
+      {renderFooter && (
+        <ScrollView style={styles.footerContainer} contentContainerStyle={styles.footerContent}>
+          {renderFooter()}
+        </ScrollView>
+      )}
+
       {/* ScorePad Modal */}
       <ScorePad
         visible={scorePadVisible}
@@ -742,5 +750,14 @@ const styles = StyleSheet.create({
   },
   teamBestTotalCompact: {
     fontSize: 13,
+  },
+  footerContainer: {
+    maxHeight: 200,
+    borderTopWidth: 1,
+    borderTopColor: Colors.borderLight,
+  },
+  footerContent: {
+    padding: Spacing.md,
+    paddingBottom: Spacing.xxxl,
   },
 });

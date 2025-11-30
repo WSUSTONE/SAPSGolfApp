@@ -84,6 +84,7 @@ export default function TournamentHoleView({
   matchFormat = 'singles',
   teams = {},
   readOnly = false,
+  renderFooter,
 }) {
   const insets = useSafeAreaInsets();
   const [selectedPlayerId, setSelectedPlayerId] = useState(null);
@@ -400,12 +401,15 @@ export default function TournamentHoleView({
       </View>
 
       {/* Teams & Players */}
-      <ScrollView style={styles.teamsContainer}>
+      <ScrollView style={styles.teamsContainer} contentContainerStyle={styles.teamsContent}>
         {renderTeamSection(homePlayers, true)}
         <View style={styles.vsDivider}>
           <Text style={styles.vsText}>VS</Text>
         </View>
         {renderTeamSection(awayPlayers, false)}
+        
+        {/* Footer (e.g., confirmation section) */}
+        {renderFooter && renderFooter()}
       </ScrollView>
 
       {/* ScorePad Modal */}
@@ -546,6 +550,9 @@ const styles = StyleSheet.create({
   teamsContainer: {
     flex: 1,
     padding: Spacing.md,
+  },
+  teamsContent: {
+    paddingBottom: Spacing.xxxl,
   },
   teamSection: {
     backgroundColor: Colors.cardBackground,

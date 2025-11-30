@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { serviceFactory } from '../config/supabase';
+import { serviceFactory, supabase } from '../config/supabase';
 import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
 import TournamentLeaderboard from '../components/golf/TournamentLeaderboard';
 import { useAuth } from '../contexts/AuthContext';
@@ -273,7 +273,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
           />
         )}
         {activeTab === 'players' && (
-          <PlayersTab players={players} teams={teams} tournament={tournament} />
+          <PlayersTab players={players} teams={teams} tournament={tournament} schedule={schedule} />
         )}
         {activeTab === 'teams' && (
           <TeamsTab teams={teams} players={players} tournament={tournament} />
@@ -372,8 +372,219 @@ function OverviewTab({ tournament, players, teams }) {
   );
 }
 
-// Players Tab Component
-function PlayersTab({ players, teams, tournament }) {
+// Format match format for display
+const formatMatchFormat = (format) => {
+  if (!format) return '';
+  const formatMap = {
+    'singles': 'Singles',
+    'best_ball': 'Best Ball',
+    'fourball': 'Best Ball',
+    'shamble': 'Shamble',
+    'scramble': 'Scramble',
+    'foursomes': 'Foursomes',
+    'alternate_shot': 'Alt Shot',
+  };
+  return formatMap[format.toLowerCase()] || format;
+};
+
+// Get format multiplier for handicap calculation
+const getFormatMultiplier = (matchFormat) => {
+  switch ((matchFormat || '').toLowerCase()) {
+    case 'shamble':
+      return 0.75;
+    case 'best_ball':
+    case 'fourball':
+      return 0.85;
+    case 'scramble':
+      return 0.35;
+    case 'singles':
+    case 'individual':
+    default:
+      return 1.0;
+  }
+};
+
+// Calculate course handicap using USGA formula
+const calculateCourseHandicap = (indexOverride, multiplier, slope, rating, par = 72) => {
+  if (indexOverride == null || slope == null || rating == null) return null;
+  const adjustedIndex = indexOverride * multiplier;
+  return Math.round((adjustedIndex * slope) / 113 + (rating - par));
+};
+
+// Players Tab Component with Course Handicap Projection Table
+function PlayersTab({ players, teams, tournament, schedule }) {
+  const [sessionData, setSessionData] = useState([]); // [{ sessionId, courseName, courseId, matchFormat, multiplier }]
+  const [playerTeeData, setPlayerTeeData] = useState({}); // { playerId: { courseId: { tee_name, tee_slope, tee_rating, par_total } } }
+  const [loading, setLoading] = useState(true);
+
+  // Get session info and player tee assignments from session matches
+  useEffect(() => {
+    const loadProjectionData = async () => {
+      setLoading(true);
+      try {
+        // Build session info from schedule
+        const sessions = [];
+        const courseIds = new Set();
+        const sessionIds = [];
+
+        console.log('[PlayersTab] Schedule data:', schedule);
+
+        schedule?.forEach(day => {
+          // Course can be on day level or session level
+          const dayCourseId = day.course_id;
+          
+          day.sessions?.forEach(session => {
+            // Use session course_id, fall back to day course_id
+            const courseId = session.course_id || dayCourseId;
+            
+            if (courseId) {
+              courseIds.add(courseId);
+              sessionIds.push(session.id);
+              sessions.push({
+                sessionId: session.id,
+                courseId: courseId,
+                matchFormat: session.match_format || session.format,
+                multiplier: getFormatMultiplier(session.match_format || session.format),
+                dayNumber: day.day_number,
+                sessionNumber: session.session_number,
+                sessionName: session.name,
+              });
+            }
+          });
+        });
+
+        console.log('[PlayersTab] Sessions found:', sessions);
+        console.log('[PlayersTab] Course IDs:', Array.from(courseIds));
+
+        if (courseIds.size === 0) {
+          console.log('[PlayersTab] No course IDs found, showing fallback');
+          setLoading(false);
+          return;
+        }
+
+        // Fetch course names
+        const { data: coursesData, error: coursesError } = await supabase
+          .from('courses')
+          .select('id, name')
+          .in('id', Array.from(courseIds));
+
+        if (coursesError) {
+          console.error('Error fetching courses:', coursesError);
+          setLoading(false);
+          return;
+        }
+
+        const courseIdToName = {};
+        coursesData?.forEach(c => {
+          courseIdToName[c.id] = c.name;
+        });
+
+        // Add course names to sessions
+        const sessionsWithNames = sessions.map(s => ({
+          ...s,
+          courseName: courseIdToName[s.courseId] || 'Unknown',
+        }));
+        setSessionData(sessionsWithNames);
+
+        // Fetch session matches to get player tee assignments from metadata
+        const { data: matchesData, error: matchesError } = await supabase
+          .from('tournament_session_matches')
+          .select('id, tournament_session_id, metadata')
+          .in('tournament_session_id', sessionIds);
+
+        if (matchesError) {
+          console.error('Error fetching session matches:', matchesError);
+          setLoading(false);
+          return;
+        }
+
+        // Build session ID to course ID map
+        const sessionToCourse = {};
+        sessions.forEach(s => {
+          sessionToCourse[s.sessionId] = s.courseId;
+        });
+
+        // Fetch tees for all courses using RPC
+        const { data: teesData, error: teesError } = await supabase
+          .rpc('get_tees_by_course_ids', { p_course_ids: Array.from(courseIds) });
+
+        console.log('[PlayersTab] Tees RPC result:', { teesData, teesError, courseIds: Array.from(courseIds) });
+
+        if (teesError) {
+          console.error('Error fetching tees:', teesError);
+        }
+
+        // Build tee lookup: { teeId: teeData }
+        const teeLookup = {};
+        teesData?.forEach(tee => {
+          teeLookup[tee.id] = tee;
+        });
+        console.log('[PlayersTab] Tee lookup keys:', Object.keys(teeLookup));
+
+        // Extract player tee assignments from match metadata
+        // { playerId: { courseId: { tee_name, tee_slope, tee_rating, par_total } } }
+        const playerTees = {};
+
+        matchesData?.forEach(match => {
+          const courseId = sessionToCourse[match.tournament_session_id];
+          const metadata = match.metadata || {};
+          
+          // Process home and away players
+          const allPlayers = [
+            ...(metadata.home_players || []),
+            ...(metadata.away_players || []),
+          ];
+
+          allPlayers.forEach(p => {
+            const playerId = p.player_id;
+            if (!playerId) return;
+
+            if (!playerTees[playerId]) {
+              playerTees[playerId] = {};
+            }
+
+            // Only set if not already set for this course
+            if (!playerTees[playerId][courseId]) {
+              // Get tee data - prefer fresh data from tees table if we have tee_id
+              let teeData;
+              
+              if (p.tee_id && teeLookup[p.tee_id]) {
+                // Use fresh tee data from RPC
+                const freshTee = teeLookup[p.tee_id];
+                teeData = {
+                  tee_name: freshTee.name,
+                  tee_slope: freshTee.slope,
+                  tee_rating: Number(freshTee.rating),
+                  par_total: freshTee.par_total || 72,
+                };
+                console.log(`[PlayersTab] Using fresh tee for player ${p.name || playerId}: ${freshTee.name}, slope=${freshTee.slope}, rating=${freshTee.rating}`);
+              } else {
+                // Fall back to metadata snapshot
+                teeData = {
+                  tee_name: p.tee_name,
+                  tee_slope: p.tee_slope,
+                  tee_rating: p.tee_rating,
+                  par_total: 72,
+                };
+                console.log(`[PlayersTab] Using metadata tee for player ${p.name || playerId}: ${p.tee_name}, slope=${p.tee_slope}, rating=${p.tee_rating}, tee_id=${p.tee_id}`);
+              }
+
+              playerTees[playerId][courseId] = teeData;
+            }
+          });
+        });
+
+        setPlayerTeeData(playerTees);
+      } catch (error) {
+        console.error('Error loading projection data:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadProjectionData();
+  }, [tournament, schedule]);
+
   if (players.length === 0) {
     return (
       <View style={styles.emptyTab}>
@@ -385,25 +596,116 @@ function PlayersTab({ players, teams, tournament }) {
 
   return (
     <View>
-      {players.map((tp) => {
-        const playerTeam = teams.find(t => t.id === tp.team_id);
-        return (
-          <View key={tp.id} style={styles.playerRow}>
-            <View style={styles.playerInfo}>
-              <Text style={styles.playerName}>{tp.player?.name || 'Unknown Player'}</Text>
-              <Text style={styles.playerDetail}>
-                HCP: {tp.index_override?.toFixed(1) || tp.player?.index?.toFixed(1) || 'N/A'}
-                {playerTeam && ` • ${playerTeam.name}`}
-              </Text>
-            </View>
-            {tp.position && (
-              <View style={styles.positionBadge}>
-                <Text style={styles.positionText}>#{tp.position}</Text>
+      {/* Handicap Projection Table */}
+      {loading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="small" color={Colors.primary} />
+          <Text style={styles.loadingText}>Loading projection data...</Text>
+        </View>
+      ) : sessionData.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={true}>
+          <View style={styles.handicapTable}>
+            {/* Header Row */}
+            <View style={styles.tableHeaderRow}>
+              <View style={styles.tableNameCell}>
+                <Text style={styles.tableHeaderText}>Player</Text>
               </View>
-            )}
+              <View style={styles.tableIndexCell}>
+                <Text style={styles.tableHeaderText}>Index</Text>
+              </View>
+              {sessionData.map((session, idx) => (
+                <View key={`${session.courseId}-${idx}`} style={styles.tableCourseCell}>
+                  <Text style={styles.tableHeaderText} numberOfLines={2}>
+                    {session.courseName.replace(' Golf Course', '').replace(' Course', '')}
+                  </Text>
+                  {session.matchFormat && (
+                    <Text style={styles.tableFormatText}>
+                      {formatMatchFormat(session.matchFormat)}
+                    </Text>
+                  )}
+                </View>
+              ))}
+            </View>
+
+            {/* Player Rows */}
+            {players.map((tp, idx) => {
+              const playerTeam = teams.find(t => t.id === tp.team_id);
+              const indexOverride = tp.index_override ?? tp.player?.index ?? 0;
+              const playerId = tp.player_id || tp.player?.id;
+              const playerTees = playerTeeData[playerId] || {};
+
+              return (
+                <View 
+                  key={tp.id} 
+                  style={[styles.tableRow, idx % 2 === 1 && styles.tableRowAlt]}
+                >
+                  <View style={styles.tableNameCell}>
+                    <Text style={styles.tablePlayerName} numberOfLines={1}>
+                      {tp.player?.name || 'Unknown'}
+                    </Text>
+                    {playerTeam && (
+                      <Text style={styles.tableTeamName} numberOfLines={1}>
+                        {playerTeam.name}
+                      </Text>
+                    )}
+                  </View>
+                  <View style={styles.tableIndexCell}>
+                    <Text style={styles.tableIndexText}>
+                      {indexOverride?.toFixed(1) || '-'}
+                    </Text>
+                  </View>
+                  {sessionData.map((session, sIdx) => {
+                    const teeData = playerTees[session.courseId];
+                    // Calculate projected course handicap
+                    const projectedHcp = calculateCourseHandicap(
+                      indexOverride,
+                      session.multiplier,
+                      teeData?.tee_slope,
+                      teeData?.tee_rating,
+                      teeData?.par_total || 72
+                    );
+                    const teeName = teeData?.tee_name;
+
+                    return (
+                      <View key={`${session.courseId}-${sIdx}`} style={styles.tableCourseCell}>
+                        <Text style={styles.tableCourseHcp}>
+                          {projectedHcp !== null ? projectedHcp : '-'}
+                        </Text>
+                        {teeName && (
+                          <Text style={styles.tableTeeLabel}>{teeName}</Text>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              );
+            })}
           </View>
-        );
-      })}
+        </ScrollView>
+      ) : (
+        // Fallback to simple list if no course data
+        <View>
+          {players.map((tp) => {
+            const playerTeam = teams.find(t => t.id === tp.team_id);
+            return (
+              <View key={tp.id} style={styles.playerRow}>
+                <View style={styles.playerInfo}>
+                  <Text style={styles.playerName}>{tp.player?.name || 'Unknown Player'}</Text>
+                  <Text style={styles.playerDetail}>
+                    HCP: {tp.index_override?.toFixed(1) || tp.player?.index?.toFixed(1) || 'N/A'}
+                    {playerTeam && ` • ${playerTeam.name}`}
+                  </Text>
+                </View>
+                {tp.position && (
+                  <View style={styles.positionBadge}>
+                    <Text style={styles.positionText}>#{tp.position}</Text>
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      )}
     </View>
   );
 }
@@ -1068,5 +1370,96 @@ const styles = StyleSheet.create({
   roundCourse: {
     fontSize: Typography.sm,
     color: Colors.textSecondary,
+  },
+
+  // Handicap Table
+  handicapTable: {
+    backgroundColor: Colors.cardBackground,
+    borderRadius: BorderRadius.lg,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+    overflow: 'hidden',
+  },
+  tableHeaderRow: {
+    flexDirection: 'row',
+    backgroundColor: Colors.primary,
+    paddingVertical: Spacing.sm,
+  },
+  tableRow: {
+    flexDirection: 'row',
+    paddingVertical: Spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderLight,
+  },
+  tableRowAlt: {
+    backgroundColor: Colors.gray50,
+  },
+  tableNameCell: {
+    width: 120,
+    paddingHorizontal: Spacing.sm,
+    justifyContent: 'center',
+  },
+  tableIndexCell: {
+    width: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderLeftWidth: 1,
+    borderLeftColor: Colors.borderLight,
+  },
+  tableCourseCell: {
+    width: 90,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.xs,
+    borderLeftWidth: 1,
+    borderLeftColor: Colors.borderLight,
+  },
+  tableHeaderText: {
+    fontSize: Typography.xs,
+    fontWeight: '600',
+    color: Colors.white,
+    textAlign: 'center',
+  },
+  tableFormatText: {
+    fontSize: 9,
+    color: Colors.white,
+    opacity: 0.85,
+    textAlign: 'center',
+    marginTop: 2,
+    fontStyle: 'italic',
+  },
+  tablePlayerName: {
+    fontSize: Typography.sm,
+    fontWeight: '500',
+    color: Colors.textPrimary,
+  },
+  tableTeamName: {
+    fontSize: Typography.xs,
+    color: Colors.textSecondary,
+    marginTop: 1,
+  },
+  tableIndexText: {
+    fontSize: Typography.sm,
+    fontWeight: '600',
+    color: Colors.primary,
+  },
+  tableCourseHcp: {
+    fontSize: Typography.md,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  tableTeeLabel: {
+    fontSize: 9,
+    color: Colors.textSecondary,
+    marginTop: 1,
+  },
+  loadingContainer: {
+    alignItems: 'center',
+    paddingVertical: Spacing.xl,
+  },
+  loadingText: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+    marginTop: Spacing.sm,
   },
 });
