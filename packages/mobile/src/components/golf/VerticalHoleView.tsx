@@ -10,6 +10,7 @@ import { Colors, Spacing } from '../../styles/theme';
 import { createTextStyle } from '../../styles/styleUtils';
 import ScorePad from './ScorePad';
 import { CommonStyles } from '../../styles/CommonStyles';
+import { formatDateLocal } from '../../utils/dateUtils';
 
 interface Player {
   id: string;
@@ -297,7 +298,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
           </View>
           <View style={CommonStyles.infoRow}>
             <Text style={CommonStyles.infoText}>
-              📅 {match.tee_time ? new Date(match.tee_time).toLocaleDateString() : (match.match_date ? new Date(match.match_date).toLocaleDateString() : 'Unknown date')}
+              📅 {match.tee_time ? new Date(match.tee_time).toLocaleDateString() : (match.match_date ? formatDateLocal(match.match_date) : 'Unknown date')}
               {' '}at{' '}
               {match.tee_time ? new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : (match.match_time ? match.match_time : '')}
             </Text>

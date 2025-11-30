@@ -10,6 +10,7 @@
 - **Leaderboard**: Standings with filters for division and season.
 - **Teams**: View team roster, ranks, and contact info.
 - **Scoring**: Enter hole-by-hole scores when authorized; shows handicap strokes.
+- **Tournaments**: View tournament details, schedule, team standings, and enter match scores.
 - **Menu**: Settings, notifications, help, and logout.
 
 ## Entering Scores
@@ -30,7 +31,23 @@
 - Handicaps automatically update after each SAPS round once scores sync.  
 - Full handicap history lives on the **Information** page (web) and **Menu > Information** (mobile).
 
+## Tournaments (Team Cup)
+- Access tournaments from the **Home** tab or **Menu > Tournaments**.
+- **Overview**: Shows Team Standings with current points for each team.
+- **Players**: Lists all tournament players with handicap projections.
+- **Teams**: Displays team rosters and total points.
+- **Schedule**: Shows days, sessions, and matches with tee times.
+- Tap a match to open the scorecard and enter hole-by-hole scores.
+- **Rotate your phone** to switch between hole-by-hole and full scorecard views.
+
+### Tournament Scoring
+- Scores are color-coded: red (under par), blue (par), black (over par).
+- Blue dots indicate holes where you receive handicap strokes.
+- Net scores display below gross scores on stroke holes.
+- Team formats (Best Ball, Shamble) highlight the counting score.
+
 ## Troubleshooting
-- **Can’t log in**: Verify network connection and reset password on the web app.
-- **Missing match**: Pull-to-refresh or confirm you’re rostered for the week.
+- **Can't log in**: Verify network connection and reset password on the web app.
+- **Missing match**: Pull-to-refresh or confirm you're rostered for the week.
 - **Stuck submission**: Retry with a stable connection; contact an admin if scores fail twice.
+- **Tournament not showing**: Check that you're registered as a tournament player.

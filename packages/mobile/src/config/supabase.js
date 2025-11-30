@@ -593,7 +593,7 @@ export const tournamentService = {
     try {
       const { data, error } = await supabase
         .from('tournament_days')
-        .select('*, sessions:tournament_sessions(*)')
+        .select('*, course:courses(id, name), sessions:tournament_sessions(*, course:courses(id, name))')
         .eq('tournament_id', tournamentId)
         .order('day_number');
       
@@ -760,8 +760,9 @@ export const tournamentService = {
         .select(`
           *,
           tournament:tournaments!inner(id, name, status, course_id, course:courses(id, name)),
-          day:tournament_days(id, day_number, date),
-          session:tournament_sessions(id, session_number, name, match_format),
+          day:tournament_days(id, day_number, date, course_id, course:courses(id, name)),
+          session:tournament_sessions(id, session_number, name, match_format, course_id, course:courses(id, name)),
+          match_course:courses(id, name),
           result:tournament_match_results(status, home_confirmed_at, away_confirmed_at)
         `)
         .in('tournament_id', tournamentIds)

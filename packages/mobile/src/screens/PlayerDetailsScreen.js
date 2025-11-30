@@ -15,6 +15,7 @@ import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
 import { serviceFactory } from '../config/supabase';
+import { formatDateLocal } from '../utils/dateUtils';
 
 // PlayerDetails Screen Component
 export default function PlayerDetailsScreen({ route, navigation }) {
@@ -252,7 +253,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                 <View style={[CommonStyles.row, CommonStyles.spaceBetween]}>
                   <Text style={CommonStyles.cardDetail}>Date of Birth:</Text>
                   <Text style={CommonStyles.cardValue}>
-                    {new Date(playerData.date_of_birth).toLocaleDateString()}
+                    {formatDateLocal(playerData.date_of_birth)}
                   </Text>
                 </View>
               )}

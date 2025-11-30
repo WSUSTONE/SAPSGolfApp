@@ -62,6 +62,23 @@ const getHandicapStrokes = (strokeIndex, courseHandicap) => {
 };
 
 /**
+ * Format tee time for display
+ */
+const formatTeeTime = (teeTime) => {
+  if (!teeTime) return null;
+  if (typeof teeTime === 'string' && teeTime.match(/^\d{1,2}:\d{2}/)) {
+    const [hours, minutes] = teeTime.split(':');
+    const hour = parseInt(hours, 10);
+    const ampm = hour >= 12 ? 'PM' : 'AM';
+    const hour12 = hour % 12 || 12;
+    return `${hour12}:${minutes} ${ampm}`;
+  }
+  const date = new Date(teeTime);
+  if (isNaN(date.getTime())) return teeTime;
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+};
+
+/**
  * TournamentHorizontalView - Traditional horizontal scorecard for tournament matches
  * Supports multiple players per team and various match formats
  */
@@ -75,6 +92,7 @@ export default function TournamentHorizontalView({
   teams = {},
   readOnly = false,
   renderFooter,
+  teeTime,
 }) {
   const [selectedCell, setSelectedCell] = useState(null); // { playerId, holeNumber }
   const [scorePadVisible, setScorePadVisible] = useState(false);
@@ -359,35 +377,23 @@ export default function TournamentHorizontalView({
     );
   };
 
+  const formattedTeeTime = formatTeeTime(teeTime);
+
   return (
     <View style={styles.container}>
-      {/* Header - compact in landscape */}
+      {/* Header - compact with tee time, match info, and rotate hint */}
       <View style={[styles.header, isLandscape && styles.headerCompact, { paddingLeft: insets.left + Spacing.md, paddingRight: insets.right + Spacing.md }]}>
-        {/* Toggle to Hole View */}
-        {onToggleView && (
-          <TouchableOpacity onPress={onToggleView} style={styles.toggleButton}>
-            <Text style={styles.toggleButtonText}>⛳ Hole</Text>
-          </TouchableOpacity>
+        {formattedTeeTime ? (
+          <Text style={styles.teeTimeText}>⏰ {formattedTeeTime}</Text>
+        ) : (
+          <View style={styles.headerSpacer} />
         )}
-        
         <Text style={[styles.headerTitle, isLandscape && styles.headerTitleCompact, { flex: 1, textAlign: 'center' }]} numberOfLines={1}>
           {homeDisplayName} vs {awayDisplayName}
           {isTeamFormat && holeResults && ` (${holeResults.homeWins}-${holeResults.awayWins})`}
         </Text>
-        
-        <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-          <Text style={styles.closeButtonText}>Done</Text>
-        </TouchableOpacity>
+        <Text style={styles.rotateHintText}>📱↔️</Text>
       </View>
-
-      {/* Match Status - hide in landscape, shown in header */}
-      {!isLandscape && isTeamFormat && holeResults && (
-        <View style={styles.matchStatus}>
-          <Text style={styles.matchStatusText}>
-            Holes: {holeResults.homeWins} - {holeResults.awayWins}
-          </Text>
-        </View>
-      )}
 
       <ScrollView 
         horizontal={!isLandscape} 
@@ -489,37 +495,17 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.white,
   },
-  closeButton: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
+  teeTimeText: {
+    fontSize: Typography.xs,
+    color: 'rgba(255,255,255,0.8)',
+    fontWeight: '500',
   },
-  closeButtonText: {
-    fontSize: Typography.md,
-    color: Colors.white,
-    fontWeight: '600',
+  headerSpacer: {
+    width: 70,
   },
-  toggleButton: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: BorderRadius.sm,
-  },
-  toggleButtonText: {
-    fontSize: Typography.sm,
-    color: Colors.white,
-    fontWeight: '600',
-  },
-  matchStatus: {
-    backgroundColor: Colors.cardBackground,
-    paddingVertical: Spacing.xs,
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
-  },
-  matchStatusText: {
-    fontSize: Typography.sm,
-    fontWeight: '600',
-    color: Colors.textPrimary,
+  rotateHintText: {
+    fontSize: 14,
+    opacity: 0.6,
   },
   holeRow: {
     flexDirection: 'row',

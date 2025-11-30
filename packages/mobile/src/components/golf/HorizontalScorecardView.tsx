@@ -10,6 +10,7 @@ import {
 import { Colors, Spacing } from '../../styles/theme';
 import ScorePad from './ScorePad';
 import { CommonStyles } from '../../styles/CommonStyles';
+import { formatDateLocal } from '../../utils/dateUtils';
 
 // SAPS Scoring Utility Functions - USGA-compliant implementation
 // Based on shared/src/utils/scoreCalculations.ts
@@ -379,7 +380,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
             <Text style={CommonStyles.infoText} numberOfLines={1} ellipsizeMode="tail">
               📍{(match.nine_played === 'back' ? 'Back 9' : 'Front 9')} {match.course_name || match.course || 'Course'}
               {' '}
-              📅 {match.tee_time ? new Date(match.tee_time).toLocaleDateString() : (match.match_date ? new Date(match.match_date).toLocaleDateString() : 'Unknown date')}
+              📅 {match.tee_time ? new Date(match.tee_time).toLocaleDateString() : (match.match_date ? formatDateLocal(match.match_date) : 'Unknown date')}
               {' '}at{' '}
               {match.tee_time ? new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : (match.match_time ? match.match_time : '')}
             </Text>

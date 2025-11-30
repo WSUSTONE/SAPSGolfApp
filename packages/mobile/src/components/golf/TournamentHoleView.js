@@ -58,6 +58,23 @@ const getHandicapStrokes = (strokeIndex, courseHandicap) => {
 };
 
 /**
+ * Format tee time for display
+ */
+const formatTeeTime = (teeTime) => {
+  if (!teeTime) return null;
+  if (typeof teeTime === 'string' && teeTime.match(/^\d{1,2}:\d{2}/)) {
+    const [hours, minutes] = teeTime.split(':');
+    const hour = parseInt(hours, 10);
+    const ampm = hour >= 12 ? 'PM' : 'AM';
+    const hour12 = hour % 12 || 12;
+    return `${hour12}:${minutes} ${ampm}`;
+  }
+  const date = new Date(teeTime);
+  if (isNaN(date.getTime())) return teeTime;
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+};
+
+/**
  * TournamentHoleView - Hole-by-hole scoring for tournament matches
  * Supports multiple players per team and various match formats
  * 
@@ -85,6 +102,7 @@ export default function TournamentHoleView({
   teams = {},
   readOnly = false,
   renderFooter,
+  teeTime,
 }) {
   const insets = useSafeAreaInsets();
   const [selectedPlayerId, setSelectedPlayerId] = useState(null);
@@ -332,29 +350,19 @@ export default function TournamentHoleView({
     );
   };
 
+  const formattedTeeTime = formatTeeTime(teeTime);
+
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <View style={styles.headerLeft} />
-        <Text style={styles.headerTitle}>
-          {readOnly ? 'Match Scorecard' : 'Enter Scores'}
-        </Text>
-        <View style={styles.headerButtons}>
-          {onToggleView && (
-            <TouchableOpacity onPress={onToggleView} style={styles.toggleButton}>
-              <Text style={styles.toggleButtonText}>📊</Text>
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-            <Text style={styles.closeButtonText}>Done</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Format Label */}
-      <View style={styles.formatBar}>
-        <Text style={styles.formatText}>{getFormatLabel(matchFormat)}</Text>
+      {/* Compact info bar: tee time | format | rotate hint */}
+      <View style={[styles.infoBar, { paddingTop: insets.top + Spacing.xs }]}>
+        {formattedTeeTime ? (
+          <Text style={styles.teeTimeText}>⏰ {formattedTeeTime}</Text>
+        ) : (
+          <View style={styles.infoBarSpacer} />
+        )}
+        <Text style={styles.formatText} numberOfLines={1}>{getFormatLabel(matchFormat)}</Text>
+        <Text style={styles.rotateHintText}>📱↔️</Text>
       </View>
 
       {/* Hole Info */}
@@ -428,55 +436,34 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  header: {
+  infoBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.sm,
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: Colors.gray100,
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderLight,
   },
-  headerLeft: {
-    width: 60,
+  infoBarSpacer: {
+    width: 70,
   },
-  headerTitle: {
-    fontSize: Typography.lg,
-    fontWeight: '600',
-    color: Colors.textPrimary,
-  },
-  closeButton: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-  },
-  closeButtonText: {
-    fontSize: Typography.md,
-    color: Colors.primary,
-    fontWeight: '600',
-  },
-  headerButtons: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  toggleButton: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    marginRight: Spacing.xs,
-  },
-  toggleButtonText: {
-    fontSize: 20,
-  },
-  formatBar: {
-    backgroundColor: Colors.primaryLight,
-    paddingVertical: Spacing.xs,
-    paddingHorizontal: Spacing.md,
+  teeTimeText: {
+    fontSize: Typography.xs,
+    color: Colors.textSecondary,
+    fontWeight: '500',
   },
   formatText: {
-    fontSize: Typography.sm,
-    color: Colors.primary,
+    fontSize: Typography.xs,
+    color: Colors.textSecondary,
     textAlign: 'center',
     fontWeight: '500',
+    flex: 1,
+  },
+  rotateHintText: {
+    fontSize: 14,
+    opacity: 0.5,
   },
   holeHeader: {
     flexDirection: 'row',

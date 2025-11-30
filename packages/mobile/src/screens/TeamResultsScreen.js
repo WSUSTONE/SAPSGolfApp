@@ -18,6 +18,7 @@ import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
 import { SkeletonCard } from '../components/ui/SkeletonLoader';
 import { supabase } from '../config/supabase';
+import { formatDateLocal } from '../utils/dateUtils';
 
 // Team Results Screen Component - Shows team vs team match details
 export default function TeamResultsScreen({ navigation, route }) {
@@ -336,7 +337,7 @@ export default function TeamResultsScreen({ navigation, route }) {
                 size="sm"
               />
               <Text style={[CommonStyles.cardDetail, { textAlign: 'center', marginTop: Spacing.xs }]}>
-                {matchDetails.date ? new Date(matchDetails.date).toLocaleDateString() : 'TBD'}
+                {matchDetails.date ? formatDateLocal(matchDetails.date) : 'TBD'}
               </Text>
             </View>
             <View style={{ flex: 1, alignItems: 'center' }}>

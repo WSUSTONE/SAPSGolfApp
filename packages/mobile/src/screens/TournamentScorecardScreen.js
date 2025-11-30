@@ -8,6 +8,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
+  Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Network from 'expo-network';
@@ -62,8 +63,13 @@ export default function TournamentScorecardScreen({ route, navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  const [viewMode, setViewMode] = useState('vertical'); // 'vertical' or 'horizontal'
   const [currentHoleIndex, setCurrentHoleIndex] = useState(0);
+  
+  // Orientation detection - auto-switch to horizontal in landscape
+  const [isLandscape, setIsLandscape] = useState(() => {
+    const { width, height } = Dimensions.get('window');
+    return width > height;
+  });
   
   // Data states
   const [sessionMatch, setSessionMatch] = useState(null);
@@ -82,6 +88,19 @@ export default function TournamentScorecardScreen({ route, navigation }) {
   
   // Real-time subscription ref
   const subscriptionRef = useRef(null);
+
+  // Orientation detection - listen for dimension changes
+  useEffect(() => {
+    const updateOrientation = ({ window }) => {
+      const newIsLandscape = window.width > window.height;
+      if (newIsLandscape !== isLandscape) {
+        setIsLandscape(newIsLandscape);
+      }
+    };
+    
+    const subscription = Dimensions.addEventListener('change', updateOrientation);
+    return () => subscription?.remove();
+  }, [isLandscape]);
 
   // Check if current user can edit
   const canEdit = isAdmin && adminModeEnabled || 
@@ -704,7 +723,17 @@ export default function TournamentScorecardScreen({ route, navigation }) {
   // Format tee time for display
   const formatTeeTime = (teeTime) => {
     if (!teeTime) return null;
+    // Handle time-only format (HH:MM:SS or HH:MM)
+    if (typeof teeTime === 'string' && teeTime.match(/^\d{1,2}:\d{2}/)) {
+      const [hours, minutes] = teeTime.split(':');
+      const hour = parseInt(hours, 10);
+      const ampm = hour >= 12 ? 'PM' : 'AM';
+      const hour12 = hour % 12 || 12;
+      return `${hour12}:${minutes} ${ampm}`;
+    }
+    // Handle full datetime
     const date = new Date(teeTime);
+    if (isNaN(date.getTime())) return teeTime;
     return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   };
 
@@ -851,12 +880,12 @@ export default function TournamentScorecardScreen({ route, navigation }) {
     );
   };
 
-  // Vertical (hole-by-hole) view
-  if (viewMode === 'vertical') {
+  // Portrait: Vertical (hole-by-hole) view
+  // Landscape: Horizontal (full scorecard) view - auto-switches on rotation
+  if (!isLandscape) {
     return (
       <View style={styles.container}>
         {renderStatusBanner()}
-        {renderTeeTimeBanner()}
         <TournamentHoleView
           currentHole={currentHole}
           holes={courseHoles}
@@ -865,11 +894,12 @@ export default function TournamentScorecardScreen({ route, navigation }) {
           onNextHole={handleNextHole}
           onPreviousHole={handlePreviousHole}
           onClose={handleClose}
-          onToggleView={() => setViewMode('horizontal')}
+          onToggleView={() => setIsLandscape(true)}
           matchFormat={sessionMatch.match_format}
           teams={teams}
           readOnly={!canEdit}
           renderFooter={renderConfirmationSection}
+          teeTime={sessionMatch?.tee_time}
         />
         
         {/* Save Button */}
@@ -892,21 +922,21 @@ export default function TournamentScorecardScreen({ route, navigation }) {
     );
   }
 
-  // Horizontal (full scorecard) view
+  // Landscape: Horizontal (full scorecard) view
   return (
     <View style={styles.container}>
       {renderStatusBanner()}
-      {renderTeeTimeBanner()}
       <TournamentHorizontalView
         holes={courseHoles}
         players={players}
         onScoreChange={handleScoreChange}
         onClose={handleClose}
-        onToggleView={() => setViewMode('vertical')}
+        onToggleView={() => setIsLandscape(false)}
         matchFormat={sessionMatch.match_format}
         teams={teams}
         readOnly={!canEdit}
         renderFooter={renderConfirmationSection}
+        teeTime={sessionMatch?.tee_time}
       />
       
       {/* Save Button */}
@@ -1113,15 +1143,15 @@ const styles = StyleSheet.create({
 
   // Tee time banner
   teeTimeBanner: {
-    backgroundColor: Colors.primaryLight || '#e3f2fd',
-    paddingVertical: Spacing.xs,
+    backgroundColor: Colors.gray100,
+    paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.md,
     alignItems: 'center',
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderLight,
   },
   teeTimeText: {
-    color: Colors.primary,
+    color: Colors.textPrimary,
     fontSize: Typography.sm,
     fontWeight: '600',
   },
