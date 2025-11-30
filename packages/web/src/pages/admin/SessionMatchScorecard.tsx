@@ -228,9 +228,10 @@ const SessionMatchScorecard: React.FC = () => {
         })();
 
         // Helper to compute adjusted index (raw × multiplier)
+        // Keep full precision for course handicap calculation (matches projections)
         const getAdjustedIndex = (rawIndex: number | null): number | null => {
           if (rawIndex === null) return null;
-          return Math.round((rawIndex * multiplier + Number.EPSILON) * 10) / 10;
+          return rawIndex * multiplier;
         };
 
         // Determine primary tee for displaying course par (use first assigned tee)
@@ -397,16 +398,15 @@ const SessionMatchScorecard: React.FC = () => {
             .in('tee_id', uniqueTeeIds)
             .order('hole_number');
 
-          // Also fetch tee names, slope, rating, and par from tees table
-          const { data: teesData, error: teesError } = await supabase
-            .from('tees')
-            .select('id, name, slope, rating, par_total')
-            .in('id', uniqueTeeIds);
+          // Fetch tee data via RPC (bypasses RLS) using course ID
+          const { data: teesData, error: teesError } = courseId
+            ? await supabase.rpc('get_tees_by_course_ids', { p_course_ids: [courseId] })
+            : { data: null, error: null };
 
           if (teesError) {
-            console.error('[Scorecard HCP] Error fetching tees', teesError);
+            console.error('[Scorecard HCP] Error fetching tees via RPC', teesError);
           } else if (teesData) {
-            console.log('[Scorecard HCP] Loaded tees', teesData.map((tee) => ({
+            console.log('[Scorecard HCP] Loaded tees via RPC', teesData.map((tee: any) => ({
               id: tee.id,
               name: tee.name,
               slope: tee.slope,
@@ -424,9 +424,19 @@ const SessionMatchScorecard: React.FC = () => {
                 rating: tee.rating != null ? Number(tee.rating) : null,
                 par: tee.par_total != null ? Number(tee.par_total) : null,
               };
+              // Initialize teeDataMap from tees table data (ensures we have slope/rating even without hole data)
+              teeDataMap[tee.id] = {
+                id: tee.id,
+                name: tee.name,
+                slope: tee.slope != null ? Number(tee.slope) : 113,
+                rating: tee.rating != null ? Number(tee.rating) : 72,
+                holes: [],
+                totalYardage: 0,
+              };
             }
           }
 
+          // Add hole data if available
           if (teeHolesData && teeHolesData.length > 0) {
             for (const hole of teeHolesData as any[]) {
               const teeId = hole.tee_id;
