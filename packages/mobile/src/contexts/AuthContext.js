@@ -71,6 +71,12 @@ export const AuthProvider = ({ children }) => {
   // Admin mode toggle state - persisted in AsyncStorage
   const [adminModeEnabled, setAdminModeEnabled] = useState(false);
   
+  // Impersonation state
+  const [isImpersonating, setIsImpersonating] = useState(false);
+  const [impersonatedPlayer, setImpersonatedPlayer] = useState(null);
+  const [originalPlayer, setOriginalPlayer] = useState(null);
+  const [originalPlayerData, setOriginalPlayerData] = useState(null);
+  
   // Load admin mode from storage on init
   useEffect(() => {
     const loadAdminMode = async () => {
@@ -279,6 +285,8 @@ export const AuthProvider = ({ children }) => {
               // For individual seasons, don't require a completed draft
               const isIndividualSeason = activeSeason.season_type === 'individual';
               
+              let shouldLoadTeamInfo = isIndividualSeason;
+              
               if (!isIndividualSeason) {
                 // For team-based seasons, check if there's a completed draft
                 const { data: completedDraft, error: draftError } = await supabase
@@ -290,37 +298,41 @@ export const AuthProvider = ({ children }) => {
 
                 if (draftError || !completedDraft) {
                   console.log('No completed draft found for team-based season, not loading team info');
-                  return;
+                  shouldLoadTeamInfo = false;
+                } else {
+                  shouldLoadTeamInfo = true;
                 }
               }
               
-              // Get player's team info for the active season
-              const { data: teamPlayerData, error: teamError } = await supabase
-                .from('team_players')
-                .select(`
-                  team_id,
-                  position,
-                  teams!inner (
-                    id,
-                    name,
-                    season_id
-                  )
-                `)
-                .eq('player_id', linkedPlayer.id)
-                .eq('teams.season_id', activeSeason.id)
-                .single();
-                
-              if (!teamError && teamPlayerData) {
-                teamInfo = {
-                  team_id: teamPlayerData.team_id,
-                  team_name: teamPlayerData.teams.name,
-                  player_position: teamPlayerData.position,
-                  season_id: activeSeason.id,
-                  season_type: activeSeason.season_type
-                };
-                console.log('Team info loaded from team_players for active season:', teamInfo);
-              } else {
-                console.log('No team info found in active season. Error:', teamError?.message || 'No records');
+              // Get player's team info for the active season (only if appropriate)
+              if (shouldLoadTeamInfo) {
+                const { data: teamPlayerData, error: teamError } = await supabase
+                  .from('team_players')
+                  .select(`
+                    team_id,
+                    position,
+                    teams!inner (
+                      id,
+                      name,
+                      season_id
+                    )
+                  `)
+                  .eq('player_id', linkedPlayer.id)
+                  .eq('teams.season_id', activeSeason.id)
+                  .single();
+                  
+                if (!teamError && teamPlayerData) {
+                  teamInfo = {
+                    team_id: teamPlayerData.team_id,
+                    team_name: teamPlayerData.teams.name,
+                    player_position: teamPlayerData.position,
+                    season_id: activeSeason.id,
+                    season_type: activeSeason.season_type
+                  };
+                  console.log('Team info loaded from team_players for active season:', teamInfo);
+                } else {
+                  console.log('No team info found in active season. Error:', teamError?.message || 'No records');
+                }
               }
             }
           } catch (teamError) {
@@ -340,20 +352,22 @@ export const AuthProvider = ({ children }) => {
         console.log('Comprehensive player data loaded successfully:', dashboardData.player.name);
         
         // Check admin status using the same RPC function as web app
-        console.log('🔄 Step 5: Checking admin status...');
+        console.log('🔄 Step 5: Checking admin status for player:', linkedPlayer.id, linkedPlayer.name);
         try {
           const { data: adminStatus, error: adminError } = await supabase
             .rpc('is_admin', { p_player_id: linkedPlayer.id });
           
+          console.log('🔧 is_admin RPC result:', { adminStatus, adminError, playerId: linkedPlayer.id });
+          
           if (adminError) {
-            console.warn('Failed to check admin status:', adminError);
+            console.warn('❌ Failed to check admin status:', adminError);
             setIsAdmin(false);
           } else {
-            console.log('✅ Step 5 complete: Admin status:', adminStatus);
+            console.log('✅ Step 5 complete: Admin status:', adminStatus, '- Setting isAdmin to:', adminStatus || false);
             setIsAdmin(adminStatus || false);
           }
         } catch (error) {
-          console.warn('Error checking admin status:', error);
+          console.warn('❌ Error checking admin status:', error);
           setIsAdmin(false);
         }
       } else {
@@ -471,6 +485,48 @@ export const AuthProvider = ({ children }) => {
 
   // Admin status is now managed via state and checked properly in loadPlayerData
 
+  // Impersonate another player (admin only)
+  const impersonatePlayer = async (targetPlayer) => {
+    if (!isAdmin) {
+      console.error('Only admins can impersonate players');
+      return;
+    }
+    
+    try {
+      if (targetPlayer) {
+        // Store original player before impersonating
+        setOriginalPlayer(player);
+        setOriginalPlayerData(playerData);
+        setImpersonatedPlayer(targetPlayer);
+        setPlayer(targetPlayer);
+        // Clear player data - it will show limited info for impersonated player
+        setPlayerData({
+          ...playerData,
+          player: targetPlayer,
+        });
+        setIsImpersonating(true);
+        console.log(`🎭 Now impersonating: ${targetPlayer.name}`);
+      } else {
+        console.error('Player not found');
+      }
+    } catch (error) {
+      console.error('Failed to impersonate player:', error);
+    }
+  };
+
+  // Stop impersonating and restore original player
+  const stopImpersonating = () => {
+    if (originalPlayer) {
+      setPlayer(originalPlayer);
+      setPlayerData(originalPlayerData);
+      console.log(`🎭 Stopped impersonating, restored: ${originalPlayer.name}`);
+    }
+    setImpersonatedPlayer(null);
+    setOriginalPlayer(null);
+    setOriginalPlayerData(null);
+    setIsImpersonating(false);
+  };
+
   const value = {
     user,
     session,
@@ -481,6 +537,12 @@ export const AuthProvider = ({ children }) => {
     isAdmin,
     adminModeEnabled,
     toggleAdminMode,
+    // Impersonation
+    isImpersonating,
+    impersonatedPlayer,
+    originalPlayer,
+    impersonatePlayer,
+    stopImpersonating,
     signIn,
     signUp,
     signOut,
