@@ -36,7 +36,7 @@ import {
   ArrowBack as ArrowBackIcon,
   Score as ScoreIcon
 } from '@mui/icons-material';
-import { Tournament, TournamentRound, Course } from '@saps-golf/shared';
+import { Tournament, TournamentRound, Course, formatDateForDB } from '@saps-golf/shared';
 import { useSupabase } from '../../contexts/SupabaseContext';
 
 const TournamentRounds = () => {
@@ -178,7 +178,7 @@ const TournamentRounds = () => {
           .from('tournament_rounds')
           .update({ 
             name: roundName,
-            date: roundDate?.toISOString().split('T')[0],
+            date: formatDateForDB(roundDate),
             round_number: roundNumber,
             course_id: courseId
           })
@@ -192,7 +192,7 @@ const TournamentRounds = () => {
             ? { 
                 ...round, 
                 name: roundName,
-                date: roundDate?.toISOString().split('T')[0] || null,
+                date: formatDateForDB(roundDate) || null,
                 round_number: roundNumber,
                 course_id: courseId,
                 course: courses.find(c => c.id === courseId) 
@@ -206,7 +206,7 @@ const TournamentRounds = () => {
           .insert([{ 
             tournament_id: id, 
             name: roundName,
-            date: roundDate?.toISOString().split('T')[0],
+            date: formatDateForDB(roundDate),
             round_number: roundNumber,
             course_id: courseId
           }])

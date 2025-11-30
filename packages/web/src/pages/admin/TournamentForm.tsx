@@ -41,6 +41,8 @@ import {
   UpsertTournamentDayInput,
   UpsertTournamentTeamConfigInput,
   UpsertTournamentIndividualConfigInput,
+  formatDateForDB,
+  parseDateLocal,
 } from '@saps-golf/shared';
 import { SelectChangeEvent } from '@mui/material/Select';
 
@@ -250,6 +252,7 @@ const TournamentForm = () => {
         }
 
         const scheduleResult = await adminService.getTournamentSchedule(id);
+        console.log('[TournamentForm] Loaded schedule:', JSON.stringify(scheduleResult.data, null, 2));
         if (scheduleResult.success && scheduleResult.data) {
           setSchedule(
             scheduleResult.data.map((day) => ({
@@ -474,7 +477,7 @@ const TournamentForm = () => {
   const handleDateChange = (name: string, date: Date | null) => {
     if (!date) return;
     clearFieldError(name);
-    setTournament((prev) => ({ ...prev, [name]: date.toISOString().split('T')[0] }));
+    setTournament((prev) => ({ ...prev, [name]: formatDateForDB(date) || '' }));
   };
 
   const handleTeamConfigChange = (field: keyof TeamConfigState, value: string | number | boolean) => {
@@ -510,7 +513,7 @@ const TournamentForm = () => {
       ...prev,
       {
         day_number: prev.length + 1,
-        date: tournament.start_date || new Date().toISOString().split('T')[0],
+        date: tournament.start_date || formatDateForDB(new Date()) || '',
         course_id: tournament.course_id || '',
         sessions: [],
       },
@@ -524,13 +527,19 @@ const TournamentForm = () => {
   const updateDayField = (index: number, field: keyof ScheduleDayState, value: string | number | Date | null) => {
     const errorField = field === 'date' ? `schedule.day_${index}.date` : `schedule.day_${index}.${field}`;
     clearFieldError(errorField);
+    if (field === 'date' && value instanceof Date) {
+      console.log('[updateDayField] Date selected:', value.toString());
+      console.log('[updateDayField] formatDateForDB result:', formatDateForDB(value));
+    }
     setSchedule((prev) =>
       prev.map((day, idx) => {
         if (idx !== index) return day;
         if (field === 'date') {
+          const formattedDate = value && value instanceof Date ? formatDateForDB(value) || '' : '';
+          console.log('[updateDayField] Setting date to:', formattedDate);
           return {
             ...day,
-            date: value && value instanceof Date ? value.toISOString().split('T')[0] : '',
+            date: formattedDate,
           };
         }
         return {
@@ -656,7 +665,9 @@ const TournamentForm = () => {
         if (!result.success) throw result.error || new Error('Failed to save team config');
       }
       const schedulePayload = sanitizeSchedule();
+      console.log('[TournamentForm] Saving schedule:', JSON.stringify(schedulePayload, null, 2));
       for (const day of schedulePayload) {
+        console.log('[TournamentForm] Saving day:', day.day_number, 'date:', day.date);
         const result = await adminService.upsertTournamentDay(tournamentId, day);
         if (!result.success) throw result.error || new Error('Failed to save schedule');
       }
@@ -905,7 +916,7 @@ const TournamentForm = () => {
         <LocalizationProvider dateAdapter={AdapterDateFns}>
           <DatePicker
             label="Start Date"
-            value={tournament.start_date ? new Date(tournament.start_date) : null}
+            value={parseDateLocal(tournament.start_date)}
             onChange={(date) => handleDateChange('start_date', date)}
             slotProps={{
               textField: {
@@ -922,7 +933,7 @@ const TournamentForm = () => {
         <LocalizationProvider dateAdapter={AdapterDateFns}>
           <DatePicker
             label="End Date"
-            value={tournament.end_date ? new Date(tournament.end_date) : null}
+            value={parseDateLocal(tournament.end_date)}
             onChange={(date) => handleDateChange('end_date', date)}
             slotProps={{
               textField: {
@@ -1180,7 +1191,7 @@ const TournamentForm = () => {
                 <LocalizationProvider dateAdapter={AdapterDateFns}>
                   <DatePicker
                     label="Date"
-                    value={day.date ? new Date(day.date) : null}
+                    value={parseDateLocal(day.date)}
                     onChange={(date) => updateDayField(dayIndex, 'date', date)}
                     slotProps={{
                       textField: {

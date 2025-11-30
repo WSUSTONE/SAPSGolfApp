@@ -21,6 +21,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { format } from 'date-fns';
+import { parseDateLocal } from '@saps-golf/shared';
 import { useNavigate } from 'react-router-dom';
 
 interface TournamentMatch {
@@ -142,7 +143,7 @@ export const PlayerTournamentMatches: React.FC = () => {
           };
         });
 
-        transformed.sort((a, b) => new Date(a.day_date).getTime() - new Date(b.day_date).getTime());
+        transformed.sort((a, b) => (parseDateLocal(a.day_date)?.getTime() || 0) - (parseDateLocal(b.day_date)?.getTime() || 0));
         setMatches(transformed);
       } catch (err: any) {
         console.error('Error fetching tournament matches:', err);
@@ -158,7 +159,8 @@ export const PlayerTournamentMatches: React.FC = () => {
   const formatDate = (dateString: string) => {
     try {
       if (!dateString) return 'TBD';
-      const date = new Date(dateString);
+      const date = parseDateLocal(dateString);
+      if (!date) return 'TBD';
       return format(date, 'EEE, MMM d');
     } catch {
       return dateString;
