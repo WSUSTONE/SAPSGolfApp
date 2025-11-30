@@ -81,6 +81,7 @@ const TournamentDetails = () => {
   const [rounds, setRounds] = useState<SharedTournamentRound[]>([]);
   const [schedule, setSchedule] = useState<TournamentDaySchedule[]>([]);
   const [sessionMatches, setSessionMatches] = useState<Record<string, TournamentSessionMatch[]>>({});
+  const [teamPoints, setTeamPoints] = useState<Record<string, number>>({});
   const [courseTees, setCourseTees] = useState<Record<string, { slope: number; rating: number; par_total: number; name: string; courseName: string }>>({});
   const [allCourseTees, setAllCourseTees] = useState<Record<string, Array<{ slope: number; rating: number; par_total: number; name: string; courseName: string }>>>({});
   // Map: teeId -> { slope, rating, par_total, name } for looking up tee by ID
@@ -118,8 +119,9 @@ const TournamentDetails = () => {
             logger('Error fetching tournament players', playersResult.error);
           }
 
-          // Get tournament teams if this is a team tournament
-          if (tournamentResult.data.scoring_type !== 'net' && tournamentResult.data.scoring_type !== 'gross') {
+          // Get tournament teams if this is a team tournament or Team Cup
+          if (tournamentResult.data.format_subtype === 'team_cup_play' || 
+              (tournamentResult.data.scoring_type !== 'net' && tournamentResult.data.scoring_type !== 'gross')) {
             const teamsResult = await adminService.getTournamentTeams(id);
             if (teamsResult.success) {
               setTeams(teamsResult.data || []);
@@ -265,6 +267,23 @@ const TournamentDetails = () => {
                   }
                   setSessionMatches(matchesBySession);
                 }
+              }
+
+              // Fetch team points from tournament_player_points
+              const { data: pointsData } = await supabase
+                .from('tournament_player_points')
+                .select('team_id, points')
+                .eq('tournament_id', id);
+              
+              if (pointsData) {
+                // Sum points by team
+                const pointsByTeam: Record<string, number> = {};
+                for (const row of pointsData) {
+                  if (row.team_id) {
+                    pointsByTeam[row.team_id] = (pointsByTeam[row.team_id] || 0) + (row.points || 0);
+                  }
+                }
+                setTeamPoints(pointsByTeam);
               }
             }
           }
@@ -568,6 +587,29 @@ const TournamentDetails = () => {
         <TabPanel value={tabValue} index={0}>
           <Typography variant="h6" gutterBottom>Tournament Overview</Typography>
           
+          {/* Team Standings for Team Cup tournaments */}
+          {isTeamCupTournament && teams.length === 2 && (
+            <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
+              <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1, justifyContent: 'center' }}>
+                <TrophyIcon color="primary" />
+                Team Standings
+              </Typography>
+              <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 4, py: 2 }}>
+                {[...teams].sort((a, b) => (teamPoints[b.id] || 0) - (teamPoints[a.id] || 0)).map((team, idx) => (
+                  <Box key={team.id} sx={{ textAlign: 'center', minWidth: 120 }}>
+                    <Avatar sx={{ width: 50, height: 50, mx: 'auto', mb: 1, bgcolor: idx === 0 ? 'primary.main' : 'grey.500' }}>
+                      <GroupsIcon />
+                    </Avatar>
+                    <Typography variant="h6" fontWeight="bold">{team.name}</Typography>
+                    <Typography variant="h3" color={idx === 0 ? 'primary.main' : 'text.primary'} fontWeight="bold">
+                      {teamPoints[team.id]?.toFixed(1) || '0'}
+                    </Typography>
+                  </Box>
+                ))}
+              </Box>
+            </Paper>
+          )}
+
           {tournament.status === 'scheduled' ? (
             <Box sx={{ textAlign: 'center', py: 3 }}>
               <Typography variant="body1">
@@ -1033,16 +1075,11 @@ const TournamentDetails = () => {
                   <TableRow>
                     <TableCell>Team</TableCell>
                     <TableCell>Players</TableCell>
-                    {(tournament.status === 'in_progress' || tournament.status === 'completed') && (
-                      <>
-                        <TableCell align="right">Total Score</TableCell>
-                        <TableCell align="right">Position</TableCell>
-                      </>
-                    )}
+                    <TableCell align="right">Points</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {teams.map((team) => {
+                  {[...teams].sort((a, b) => (teamPoints[b.id] || 0) - (teamPoints[a.id] || 0)).map((team) => {
                     const teamPlayers = players.filter(player => player.team_id === team.id);
                     
                     return (
@@ -1069,12 +1106,11 @@ const TournamentDetails = () => {
                             'No players assigned'
                           )}
                         </TableCell>
-                        {(tournament.status === 'in_progress' || tournament.status === 'completed') && (
-                          <>
-                            <TableCell align="right">{team.total_score !== undefined ? team.total_score : 'N/A'}</TableCell>
-                            <TableCell align="right">{team.position !== undefined ? team.position : 'N/A'}</TableCell>
-                          </>
-                        )}
+                        <TableCell align="right">
+                          <Typography variant="body1" fontWeight="bold">
+                            {teamPoints[team.id]?.toFixed(1) || '0'}
+                          </Typography>
+                        </TableCell>
                       </TableRow>
                     );
                   })}
