@@ -25,6 +25,7 @@ import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 import DraftCard from '../components/DraftCard';
 import { AdminModeToggle } from '../components/common/AdminModeToggle';
 import TournamentMatchCard from '../components/golf/TournamentMatchCard';
+import { formatDateLocal } from '../utils/dateUtils';
 
 // Dashboard Screen Component
 export default function DashboardScreen({ navigation }) {
@@ -354,7 +355,7 @@ export default function DashboardScreen({ navigation }) {
                       <Text style={CommonStyles.infoText}>
                         📅 {match.tee_time
                           ? new Date(match.tee_time).toLocaleDateString()
-                          : (match.match_date ? new Date(match.match_date).toLocaleDateString() : '-')}
+                          : (match.match_date ? formatDateLocal(match.match_date) : '-')}
                         {" "}at{" "}
                         {match.tee_time
                           ? new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
@@ -446,7 +447,7 @@ export default function DashboardScreen({ navigation }) {
                 📅 {playerData.lastCompletedMatch.tee_time
                   ? new Date(playerData.lastCompletedMatch.tee_time).toLocaleDateString()
                   : (playerData.lastCompletedMatch.match_date
-                      ? new Date(playerData.lastCompletedMatch.match_date).toLocaleDateString()
+                      ? formatDateLocal(playerData.lastCompletedMatch.match_date)
                       : '-')}
                 {" "}at{" "}
                 {playerData.lastCompletedMatch.tee_time

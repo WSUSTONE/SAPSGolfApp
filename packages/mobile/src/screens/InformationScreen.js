@@ -6,6 +6,7 @@ import { serviceFactory } from '../config/supabase';
 import { CommonStyles, Colors, Spacing, Typography, BorderRadius } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
+import { formatDateLocal } from '../utils/dateUtils';
 
 export default function InformationScreen({ navigation }) {
   const { user, player, isLinked } = useAuth();
@@ -129,7 +130,7 @@ export default function InformationScreen({ navigation }) {
                           {row?.tee_name || ''}
                         </Text>
                         <Text style={styles.dateText} numberOfLines={1}>
-                          {row?.round_date ? new Date(row.round_date).toLocaleDateString() : ''}
+                          {row?.round_date ? formatDateLocal(row.round_date) : ''}
                         </Text>
                       </>
                     )}

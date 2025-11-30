@@ -13,6 +13,18 @@ import { serviceFactory, supabase } from '../config/supabase';
 import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
 import TournamentLeaderboard from '../components/golf/TournamentLeaderboard';
 import { useAuth } from '../contexts/AuthContext';
+import { formatDateLocal, parseDateLocal } from '../utils/dateUtils';
+
+// Format date with weekday for schedule display (e.g., "Wed, Dec 3")
+const formatDateWithWeekday = (dateString) => {
+  if (!dateString) return '';
+  const date = parseDateLocal(dateString);
+  return date.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric'
+  });
+};
 
 // Scoring type labels
 const ScoringTypeLabels = {
@@ -25,6 +37,18 @@ const ScoringTypeLabels = {
   'step_away_scramble': 'Step Away Scramble',
   'stableford_2': '2-Person Stableford',
   'stableford_4': '4-Person Stableford'
+};
+
+// Match format labels for display
+const MatchFormatLabels = {
+  'singles': 'Singles',
+  'best_ball': 'Best Ball',
+  'shamble': 'Shamble',
+  'alternate_shot': 'Alternate Shot',
+  'foursome': 'Foursome',
+  'foursomes': 'Foursomes',
+  'fourball': 'Fourball',
+  'scramble': 'Scramble',
 };
 
 // Status badge configuration
@@ -41,16 +65,6 @@ const getStatusConfig = (status) => {
   }
 };
 
-// Format date
-const formatDate = (dateString) => {
-  if (!dateString) return '';
-  const date = new Date(dateString);
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric'
-  });
-};
 
 // Tab definitions
 const TABS = [
@@ -80,6 +94,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
   const [teams, setTeams] = useState([]);
   const [schedule, setSchedule] = useState([]);
   const [rounds, setRounds] = useState([]);
+  const [teamPoints, setTeamPoints] = useState({}); // { teamId: points }
 
   // Check if this is a Team Cup tournament
   const isTeamCupTournament = tournament?.format_subtype === 'team_cup_play';
@@ -107,6 +122,24 @@ export default function TournamentDetailsScreen({ route, navigation }) {
       // Fetch teams
       const { data: teamsData } = await tournamentService.getTournamentTeams(tournamentId);
       setTeams(teamsData || []);
+
+      // Fetch team points from tournament_player_points (for Team Cup tournaments)
+      if (tournamentData.format_subtype === 'team_cup_play') {
+        const { data: pointsData } = await supabase
+          .from('tournament_player_points')
+          .select('team_id, points')
+          .eq('tournament_id', tournamentId);
+        
+        if (pointsData) {
+          const pointsByTeam = {};
+          for (const row of pointsData) {
+            if (row.team_id) {
+              pointsByTeam[row.team_id] = (pointsByTeam[row.team_id] || 0) + (row.points || 0);
+            }
+          }
+          setTeamPoints(pointsByTeam);
+        }
+      }
 
       // Fetch schedule (for Team Cup) or rounds (for regular tournaments)
       if (tournamentData.format_subtype === 'team_cup_play') {
@@ -208,7 +241,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
           <View style={styles.headerDetailItem}>
             <Text style={styles.headerDetailIcon}>📅</Text>
             <Text style={styles.headerDetailText}>
-              {formatDate(tournament.start_date)} – {formatDate(tournament.end_date)}
+              {formatDateLocal(tournament.start_date)} – {formatDateLocal(tournament.end_date)}
             </Text>
           </View>
           <View style={styles.headerDetailItem}>
@@ -261,7 +294,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
         }
       >
         {activeTab === 'overview' && (
-          <OverviewTab tournament={tournament} players={players} teams={teams} />
+          <OverviewTab tournament={tournament} players={players} teams={teams} teamPoints={teamPoints} />
         )}
         {activeTab === 'leaderboard' && (
           <LeaderboardTab 
@@ -276,7 +309,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
           <PlayersTab players={players} teams={teams} tournament={tournament} schedule={schedule} />
         )}
         {activeTab === 'teams' && (
-          <TeamsTab teams={teams} players={players} tournament={tournament} />
+          <TeamsTab teams={teams} players={players} tournament={tournament} teamPoints={teamPoints} />
         )}
         {activeTab === 'schedule' && (
           <ScheduleTab schedule={schedule} teams={teams} players={players} navigation={navigation} tournament={tournament} />
@@ -305,11 +338,46 @@ function LeaderboardTab({ tournament, players, teams, rounds, currentPlayerId })
 }
 
 // Overview Tab Component
-function OverviewTab({ tournament, players, teams }) {
+function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
   const statusConfig = getStatusConfig(tournament.status);
+  const isTeamCup = tournament.format_subtype === 'team_cup_play';
+  
+  // Sort teams by points (descending)
+  const sortedTeams = [...teams].sort((a, b) => 
+    (teamPoints[b.id] || 0) - (teamPoints[a.id] || 0)
+  );
   
   return (
     <View>
+      {/* Team Standings for Team Cup tournaments */}
+      {isTeamCup && teams.length === 2 && (
+        <View style={styles.card}>
+          <View style={styles.teamStandingsHeader}>
+            <Text style={styles.teamStandingsIcon}>🏆</Text>
+            <Text style={styles.teamStandingsTitle}>Team Standings</Text>
+          </View>
+          <View style={styles.teamStandingsRow}>
+            {sortedTeams.map((team, idx) => (
+              <View key={team.id} style={styles.teamStandingItem}>
+                <View style={[
+                  styles.teamAvatar,
+                  { backgroundColor: idx === 0 ? Colors.primary : Colors.gray400 }
+                ]}>
+                  <Text style={styles.teamAvatarText}>👥</Text>
+                </View>
+                <Text style={styles.teamStandingName}>{team.name}</Text>
+                <Text style={[
+                  styles.teamStandingPoints,
+                  { color: idx === 0 ? Colors.primary : Colors.textPrimary }
+                ]}>
+                  {teamPoints[team.id] || 0}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+
       {/* Description */}
       {tournament.description && (
         <View style={styles.card}>
@@ -347,7 +415,7 @@ function OverviewTab({ tournament, players, teams }) {
           <View style={styles.statusMessage}>
             <Text style={styles.statusMessageIcon}>📅</Text>
             <Text style={styles.statusMessageText}>
-              This tournament is scheduled to start on {formatDate(tournament.start_date)}.
+              This tournament is scheduled to start on {formatDateLocal(tournament.start_date)}.
             </Text>
           </View>
         )}
@@ -711,7 +779,7 @@ function PlayersTab({ players, teams, tournament, schedule }) {
 }
 
 // Teams Tab Component
-function TeamsTab({ teams, players, tournament }) {
+function TeamsTab({ teams, players, tournament, teamPoints = {} }) {
   if (teams.length === 0) {
     return (
       <View style={styles.emptyTab}>
@@ -721,10 +789,16 @@ function TeamsTab({ teams, players, tournament }) {
     );
   }
 
+  // Sort teams by points (descending)
+  const sortedTeams = [...teams].sort((a, b) => 
+    (teamPoints[b.id] || 0) - (teamPoints[a.id] || 0)
+  );
+
   return (
     <View>
-      {teams.map((team) => {
+      {sortedTeams.map((team) => {
         const teamPlayers = players.filter(p => p.team_id === team.id);
+        const points = teamPoints[team.id] || 0;
         return (
           <View key={team.id} style={styles.teamCard}>
             <View style={styles.teamHeader}>
@@ -735,9 +809,7 @@ function TeamsTab({ teams, players, tournament }) {
                 </View>
               )}
             </View>
-            {team.current_points !== undefined && (
-              <Text style={styles.teamPoints}>{team.current_points} points</Text>
-            )}
+            <Text style={styles.teamPoints}>{points} points</Text>
             <View style={styles.teamPlayers}>
               {teamPlayers.length > 0 ? (
                 teamPlayers.map((tp, idx) => (
@@ -850,23 +922,26 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
       {schedule.map((day) => (
         <View key={day.id} style={styles.dayCard}>
           <Text style={styles.dayTitle}>
-            Day {day.day_number} {day.date && `- ${formatDate(day.date)}`}
+            {day.date ? formatDateWithWeekday(day.date) : `Day ${day.day_number}`}
           </Text>
           
           {(day.sessions || []).map((session) => {
             const matches = sessionMatches[session.id] || [];
             const isLoading = loadingMatches[session.id];
             const isExpanded = matches.length > 0 || isLoading;
+            const formatLabel = MatchFormatLabels[session.match_format] || session.match_format;
+            // Get course name - session course overrides day course overrides tournament course
+            const courseName = session.course?.name || day.course?.name || tournament.course?.name;
 
             return (
               <View key={session.id} style={styles.sessionContainer}>
                 <View style={styles.sessionHeader}>
-                  <Text style={styles.sessionName}>
-                    Session {session.session_number}: {session.name}
-                  </Text>
-                  <Text style={styles.sessionFormat}>
-                    {session.match_format} • {session.points_per_match} pts
-                  </Text>
+                  <View style={styles.formatBadge}>
+                    <Text style={styles.formatBadgeText}>{formatLabel}</Text>
+                  </View>
+                  {courseName && (
+                    <Text style={styles.sessionCourse}>📍 {courseName}</Text>
+                  )}
                 </View>
                 
                 {/* Load/Show Matches Button */}
@@ -951,7 +1026,7 @@ function RoundsTab({ rounds, tournament }) {
               </View>
             </View>
             {round.date && (
-              <Text style={styles.roundDate}>📅 {formatDate(round.date)}</Text>
+              <Text style={styles.roundDate}>📅 {formatDateLocal(round.date)}</Text>
             )}
             {round.course?.name && (
               <Text style={styles.roundCourse}>📍 {round.course.name}</Text>
@@ -1115,6 +1190,53 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
 
+  // Team Standings
+  teamStandingsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.md,
+  },
+  teamStandingsIcon: {
+    fontSize: 20,
+    marginRight: Spacing.xs,
+  },
+  teamStandingsTitle: {
+    fontSize: Typography.md,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+  },
+  teamStandingsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: Spacing.xl,
+  },
+  teamStandingItem: {
+    alignItems: 'center',
+    minWidth: 100,
+  },
+  teamAvatar: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.xs,
+  },
+  teamAvatarText: {
+    fontSize: 24,
+  },
+  teamStandingName: {
+    fontSize: Typography.md,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+    marginBottom: Spacing.xs,
+  },
+  teamStandingPoints: {
+    fontSize: 36,
+    fontWeight: '700',
+  },
+
   // Stats Grid
   statsGrid: {
     flexDirection: 'row',
@@ -1262,17 +1384,28 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   sessionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
     marginBottom: Spacing.sm,
+    gap: Spacing.sm,
   },
-  sessionName: {
-    fontSize: Typography.md,
+  formatBadge: {
+    backgroundColor: Colors.gray200,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    borderColor: Colors.gray300,
+  },
+  formatBadgeText: {
+    fontSize: Typography.sm,
     fontWeight: '500',
-    color: Colors.primary,
-  },
-  sessionFormat: {
-    fontSize: Typography.xs,
     color: Colors.textSecondary,
-    marginTop: 2,
+  },
+  sessionCourse: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+    flex: 1,
   },
   viewMatchesButton: {
     alignSelf: 'flex-end',

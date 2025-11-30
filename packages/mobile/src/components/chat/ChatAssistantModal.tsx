@@ -12,6 +12,7 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { personaConfig, defaultPersonaId, ChatbotPersonaId } from '../../chatbot/personaConfig';
 import { useChatAssistant } from '../../hooks/useChatAssistant';
 import { Colors } from '../../styles/CommonStyles';
@@ -45,6 +46,7 @@ export const ChatAssistantModal: React.FC<ChatAssistantModalProps> = ({
   persona = 'mobile_golfer',
   onDismiss,
 }) => {
+  const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -175,7 +177,7 @@ export const ChatAssistantModal: React.FC<ChatAssistantModalProps> = ({
         style={styles.modalContainer}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.header}>
+        <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
           <Text style={styles.title}>{personaDefinition.displayName} Assistant</Text>
           <TouchableOpacity style={styles.closeButton} onPress={onDismiss}>
             <Text style={styles.closeText}>Close</Text>
@@ -221,7 +223,6 @@ const styles = StyleSheet.create({
   modalContainer: {
     flex: 1,
     backgroundColor: '#f9fafb',
-    paddingTop: Platform.OS === 'android' ? 24 : 0,
   },
   header: {
     flexDirection: 'row',

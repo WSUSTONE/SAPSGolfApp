@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonStyles';
+import { formatDateLocal } from '../../utils/dateUtils';
 
 // Scoring type labels matching web app
 const ScoringTypeLabels = {
@@ -27,17 +28,6 @@ const getStatusConfig = (status) => {
     default:
       return { label: status, color: Colors.gray600, bgColor: Colors.gray200 };
   }
-};
-
-// Format date for display
-const formatDate = (dateString) => {
-  if (!dateString) return '';
-  const date = new Date(dateString);
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric'
-  });
 };
 
 /**
@@ -88,7 +78,7 @@ export default function TournamentCard({ tournament, onPress }) {
         <View style={styles.detailRow}>
           <Text style={styles.detailIcon}>📅</Text>
           <Text style={styles.detailText}>
-            {formatDate(tournament.start_date)} – {formatDate(tournament.end_date)}
+            {formatDateLocal(tournament.start_date)} – {formatDateLocal(tournament.end_date)}
           </Text>
         </View>
 

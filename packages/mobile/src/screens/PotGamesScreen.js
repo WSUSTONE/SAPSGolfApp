@@ -11,6 +11,7 @@ import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyle
 import EnhancedCard from '../components/ui/EnhancedCard';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { supabase, serviceFactory } from '../config/supabase';
+import { formatDateLocal } from '../utils/dateUtils';
 
 export default function PotGamesScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
@@ -188,12 +189,7 @@ export default function PotGamesScreen({ navigation }) {
     }
   };
 
-  const formatDate = (dateString) => {
-    if (!dateString) return '-';
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  };
-
+  
   if (loading) {
     return (
       <View style={[CommonStyles.container, CommonStyles.centerContent]}>
@@ -304,7 +300,7 @@ export default function PotGamesScreen({ navigation }) {
                 <EnhancedCard key={entry.player_id} style={styles.scoreCard}>
                   <View style={styles.scoreHeader}>
                     <Text style={styles.playerName}>{entry.player_name}</Text>
-                    <Text style={styles.dateText}>{formatDate(entry.match_date)}</Text>
+                    <Text style={styles.dateText}>{formatDateLocal(entry.match_date, { month: 'short', day: 'numeric' })}</Text>
                   </View>
                   <View style={styles.scoreDetails}>
                     <Text style={styles.courseText}>{entry.course_name || 'TBD'}</Text>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonStyles';
+import { parseDateLocal } from '../../utils/dateUtils';
 
 // Match format labels
 const MatchFormatLabels = {
@@ -12,24 +13,10 @@ const MatchFormatLabels = {
 };
 
 /**
- * Format date for display
- */
-const formatDate = (dateString) => {
-  if (!dateString) return '';
-  const date = new Date(dateString);
-  return date.toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
-};
-
-/**
- * Format time for display
+ * Format time for display (e.g., "10:30 AM")
  */
 const formatTime = (timeString) => {
   if (!timeString) return '';
-  // Handle both "HH:MM:SS" and "HH:MM" formats
   const [hours, minutes] = timeString.split(':');
   const hour = parseInt(hours, 10);
   const ampm = hour >= 12 ? 'PM' : 'AM';
@@ -38,10 +25,66 @@ const formatTime = (timeString) => {
 };
 
 /**
+ * Format date with weekday (e.g., "Wed, Dec 3")
+ */
+const formatDateShort = (dateString) => {
+  if (!dateString) return '';
+  const date = parseDateLocal(dateString);
+  return date.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric'
+  });
+};
+
+/**
+ * Get opponent names from match metadata
+ */
+const getOpponentNames = (match) => {
+  const isHome = match.is_home;
+  const opponentPlayers = isHome ? match.metadata?.away_players : match.metadata?.home_players;
+  
+  if (!opponentPlayers || opponentPlayers.length === 0) {
+    return isHome ? match.away_team_name : match.home_team_name;
+  }
+  
+  // Get first names for cleaner display
+  const names = opponentPlayers.map(p => {
+    const fullName = p.player_name || p.name || '';
+    const firstName = fullName.split(' ')[0];
+    return firstName;
+  });
+  
+  if (names.length === 1) {
+    return opponentPlayers[0].player_name || opponentPlayers[0].name;
+  }
+  return names.join(' & ');
+};
+
+/**
+ * Get partner names (for team formats)
+ */
+const getPartnerNames = (match) => {
+  const isHome = match.is_home;
+  const teamPlayers = isHome ? match.metadata?.home_players : match.metadata?.away_players;
+  
+  if (!teamPlayers || teamPlayers.length <= 1) {
+    return null;
+  }
+  
+  // Get partner names (excluding the current player would require player ID)
+  const names = teamPlayers.map(p => {
+    const fullName = p.player_name || p.name || '';
+    const firstName = fullName.split(' ')[0];
+    return firstName;
+  });
+  
+  return names.join(' & ');
+};
+
+/**
  * TournamentMatchCard - Displays a tournament match for the dashboard
- * 
- * @param {Object} match - The tournament session match data
- * @param {Function} onPress - Callback when card is pressed
+ * Matches web design: Tournament name, format badge, date/time, course, opponent info
  */
 export default function TournamentMatchCard({ match, onPress }) {
   if (!match) return null;
@@ -51,10 +94,17 @@ export default function TournamentMatchCard({ match, onPress }) {
   const session = match.session;
   const matchFormat = MatchFormatLabels[match.match_format || session?.match_format] || match.match_format;
   
-  // Determine opponent based on whether player is home or away
-  const isHome = match.is_home;
-  const opponentName = isHome ? match.away_team_name : match.home_team_name;
-  const yourTeamName = isHome ? match.home_team_name : match.away_team_name;
+  // Get course name - check match override first, then session, then day, then tournament
+  const courseName = match.match_course?.name || session?.course?.name || day?.course?.name || tournament?.course?.name;
+  
+  // Build date/time string - tee_time is on the match itself, not the session
+  const dateStr = day?.date ? formatDateShort(day.date) : '';
+  const timeStr = match.tee_time ? formatTime(match.tee_time) : '';
+  const dateTimeStr = dateStr && timeStr ? `${dateStr} @ ${timeStr}` : dateStr || timeStr;
+  
+  // Get opponent info
+  const opponentNames = getOpponentNames(match);
+  const partnerNames = getPartnerNames(match);
 
   return (
     <TouchableOpacity 
@@ -62,63 +112,35 @@ export default function TournamentMatchCard({ match, onPress }) {
       onPress={onPress}
       activeOpacity={0.7}
     >
-      {/* Tournament badge */}
-      <View style={styles.tournamentBadge}>
-        <Text style={styles.tournamentIcon}>🏆</Text>
-        <Text style={styles.tournamentName} numberOfLines={1}>
-          {tournament?.name || 'Tournament'}
-        </Text>
-      </View>
-
-      {/* Match info */}
-      <View style={styles.matchInfo}>
-        <View style={styles.teamsContainer}>
-          <Text style={styles.yourTeam}>{yourTeamName}</Text>
-          <Text style={styles.vsText}>vs</Text>
-          <Text style={styles.opponentTeam}>{opponentName}</Text>
+      {/* Header row: Tournament name + Format badge */}
+      <View style={styles.headerRow}>
+        <View style={styles.tournamentInfo}>
+          <Text style={styles.tournamentName} numberOfLines={1}>
+            {tournament?.name || 'Tournament'}
+          </Text>
         </View>
-
-        {/* Match details */}
-        <View style={styles.detailsRow}>
-          {day?.date && (
-            <View style={styles.detailItem}>
-              <Text style={styles.detailIcon}>📅</Text>
-              <Text style={styles.detailText}>
-                Day {day.day_number} • {formatDate(day.date)}
-              </Text>
-            </View>
-          )}
-          {session?.tee_time && (
-            <View style={styles.detailItem}>
-              <Text style={styles.detailIcon}>⏰</Text>
-              <Text style={styles.detailText}>{formatTime(session.tee_time)}</Text>
-            </View>
-          )}
-        </View>
-
-        <View style={styles.detailsRow}>
-          {matchFormat && (
-            <View style={styles.formatBadge}>
-              <Text style={styles.formatText}>{matchFormat}</Text>
-            </View>
-          )}
-          {session?.name && (
-            <Text style={styles.sessionName}>{session.name}</Text>
-          )}
-        </View>
-
-        {/* Course info */}
-        {tournament?.course?.name && (
-          <View style={styles.courseRow}>
-            <Text style={styles.detailIcon}>📍</Text>
-            <Text style={styles.courseText}>{tournament.course.name}</Text>
+        {matchFormat && (
+          <View style={styles.formatBadge}>
+            <Text style={styles.formatText}>{matchFormat}</Text>
           </View>
         )}
       </View>
 
-      {/* Arrow indicator */}
-      <View style={styles.arrowContainer}>
-        <Text style={styles.arrow}>→</Text>
+      {/* Date/Time and Course row */}
+      <View style={styles.detailRow}>
+        <Text style={styles.detailIcon}>📅</Text>
+        <Text style={styles.detailText}>
+          {dateTimeStr}{courseName ? ` • ${courseName}` : ''}
+        </Text>
+      </View>
+
+      {/* Opponent info */}
+      <View style={styles.opponentRow}>
+        <Text style={styles.opponentIcon}>⛳</Text>
+        <Text style={styles.opponentText}>
+          vs {opponentNames}
+          {partnerNames ? ` (with ${partnerNames})` : ''}
+        </Text>
       </View>
     </TouchableOpacity>
   );
@@ -133,116 +155,67 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.borderLight,
     borderLeftWidth: 4,
-    borderLeftColor: Colors.warning, // Gold/yellow for tournament matches
-    flexDirection: 'row',
-    alignItems: 'center',
+    borderLeftColor: Colors.warning,
   },
   
-  // Tournament badge
-  tournamentBadge: {
-    position: 'absolute',
-    top: -8,
-    left: Spacing.md,
+  // Header row with tournament name and format badge
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.warningLight,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    borderRadius: BorderRadius.sm,
-    gap: 4,
+    justifyContent: 'space-between',
+    marginBottom: Spacing.xs,
   },
-  tournamentIcon: {
-    fontSize: 10,
+  tournamentInfo: {
+    flex: 1,
+    marginRight: Spacing.sm,
   },
   tournamentName: {
-    fontSize: Typography.xs,
-    fontWeight: '600',
-    color: Colors.warning,
-    maxWidth: 150,
-  },
-
-  // Match info
-  matchInfo: {
-    flex: 1,
-    marginTop: Spacing.sm,
-  },
-  teamsContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: Spacing.xs,
-    flexWrap: 'wrap',
-    gap: Spacing.xs,
-  },
-  yourTeam: {
-    fontSize: Typography.md,
-    fontWeight: '600',
-    color: Colors.primary,
-  },
-  vsText: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-  },
-  opponentTeam: {
     fontSize: Typography.md,
     fontWeight: '600',
     color: Colors.textPrimary,
   },
-
-  // Details
-  detailsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-    flexWrap: 'wrap',
-    gap: Spacing.sm,
-  },
-  detailItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  detailIcon: {
-    fontSize: 12,
-  },
-  detailText: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-  },
   formatBadge: {
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: Colors.gray200,
     paddingHorizontal: Spacing.sm,
     paddingVertical: 2,
-    borderRadius: BorderRadius.xs,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    borderColor: Colors.gray300,
   },
   formatText: {
     fontSize: Typography.xs,
     fontWeight: '500',
-    color: Colors.primary,
-  },
-  sessionName: {
-    fontSize: Typography.sm,
     color: Colors.textSecondary,
-    fontStyle: 'italic',
   },
 
-  // Course
-  courseRow: {
+  // Detail row (date/time/course)
+  detailRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 4,
-    gap: 4,
+    marginBottom: 4,
   },
-  courseText: {
+  detailIcon: {
+    fontSize: 12,
+    marginRight: 4,
+  },
+  detailText: {
     fontSize: Typography.sm,
     color: Colors.textSecondary,
+    flex: 1,
   },
 
-  // Arrow
-  arrowContainer: {
-    paddingLeft: Spacing.sm,
+  // Opponent row
+  opponentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  arrow: {
-    fontSize: Typography.xl,
-    color: Colors.primary,
+  opponentIcon: {
+    fontSize: 12,
+    marginRight: 4,
+  },
+  opponentText: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+    flex: 1,
   },
 });
