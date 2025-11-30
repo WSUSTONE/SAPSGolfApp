@@ -162,9 +162,15 @@ export default function Matches() {
   }
 
   return (
-    <Box>
-      <Box mb={3}>
-        <Typography variant="h4" gutterBottom>My Matches</Typography>
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      <Box mb={{ xs: 2, sm: 3 }}>
+        <Typography 
+          variant="h4" 
+          gutterBottom
+          sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}
+        >
+          My Matches
+        </Typography>
         
         {/* Season Selector */}
         <FormControl fullWidth sx={{ mb: 2 }}>
@@ -174,6 +180,7 @@ export default function Matches() {
             label="Season"
             onChange={(e) => setSelectedSeasonId(e.target.value)}
             disabled={seasonsLoading}
+            size="small"
           >
             {seasons.map((season) => (
               <MenuItem key={season.id} value={season.id}>
@@ -190,7 +197,8 @@ export default function Matches() {
           placeholder="Search matches by team or course..."
           value={searchQuery}
           onChange={handleSearchChange}
-          sx={{ mb: 3 }}
+          sx={{ mb: { xs: 2, sm: 3 } }}
+          size="small"
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
@@ -200,36 +208,41 @@ export default function Matches() {
           }}
         />
 
-        <Tabs value={tabValue} onChange={handleTabChange} sx={{ mb: 2 }}>
-          <Tab label={`Upcoming (${filteredUpcomingMatches.length})`} />
-          <Tab label={`Completed (${filteredCompletedMatches.length})`} />
+        <Tabs 
+          value={tabValue} 
+          onChange={handleTabChange} 
+          sx={{ mb: 2 }}
+          variant="fullWidth"
+        >
+          <Tab label={`Upcoming (${filteredUpcomingMatches.length})`} sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }} />
+          <Tab label={`Completed (${filteredCompletedMatches.length})`} sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }} />
         </Tabs>
 
         <TabPanel value={tabValue} index={0}>
           {filteredUpcomingMatches.length > 0 ? (
-            <Grid container spacing={3}>
+            <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
               {filteredUpcomingMatches.map((match: TransformedMatch) => (
-                <Grid item xs={12} key={match.id}>
+                <Grid item xs={12} sm={6} lg={4} key={match.id}>
                   <MatchCard match={match} />
                 </Grid>
               ))}
             </Grid>
           ) : (
-            <Typography>No upcoming matches found</Typography>
+            <Typography variant="body2" color="text.secondary">No upcoming matches found</Typography>
           )}
         </TabPanel>
 
         <TabPanel value={tabValue} index={1}>
           {filteredCompletedMatches.length > 0 ? (
-            <Grid container spacing={3}>
+            <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
               {filteredCompletedMatches.map((match: TransformedMatch) => (
-                <Grid item xs={12} key={match.id}>
+                <Grid item xs={12} sm={6} lg={4} key={match.id}>
                   <MatchCard match={match} />
                 </Grid>
               ))}
             </Grid>
           ) : (
-            <Typography>No completed matches found</Typography>
+            <Typography variant="body2" color="text.secondary">No completed matches found</Typography>
           )}
         </TabPanel>
       </Box>

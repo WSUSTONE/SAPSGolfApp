@@ -4,7 +4,6 @@ import {
   Typography,
   Box,
   Paper,
-  Grid,
   Select,
   MenuItem,
   FormControl,
@@ -323,45 +322,43 @@ const Schedule = () => {
   }
 
   return (
-    <Box>
-      <Typography variant="h4" gutterBottom>Season Schedule</Typography>
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      <Typography variant="h4" gutterBottom sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}>
+        Season Schedule
+      </Typography>
       
-      <Box sx={{ mb: 3 }}>
-        <Grid container spacing={2} alignItems="center">
-          <Grid sx={{ gridColumn: { xs: 'span 12', md: 'span 4' } }}>
-            <FormControl fullWidth size="small">
-              <InputLabel>Season</InputLabel>
-              <Select
-                value={selectedSeason}
-                onChange={handleSeasonChange as any}
-                label="Season"
-              >
-                {seasons.map(season => (
-                  <MenuItem key={season.id} value={season.id}>
-                    {season.name} {season.is_active && '(Active)'}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Grid>
-        </Grid>
+      <Box sx={{ mb: { xs: 2, sm: 3 } }}>
+        <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 200 } }}>
+          <InputLabel>Season</InputLabel>
+          <Select
+            value={selectedSeason}
+            onChange={handleSeasonChange as any}
+            label="Season"
+          >
+            {seasons.map(season => (
+              <MenuItem key={season.id} value={season.id}>
+                {season.name} {season.is_active && '(Active)'}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
       </Box>
       
       {weeklySchedule.length > 0 ? (
         weeklySchedule.map(week => (
-          <Paper key={week.week} sx={{ mb: 3, overflow: 'hidden' }}>
-            <Box sx={{ p: 2, bgcolor: 'primary.main', color: 'white' }}>
-              <Typography variant="h6">
+          <Paper key={week.week} sx={{ mb: { xs: 2, sm: 3 }, overflow: 'hidden' }}>
+            <Box sx={{ p: { xs: 1.5, sm: 2 }, bgcolor: 'primary.main', color: 'white' }}>
+              <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
                 {week.weekDisplay}
               </Typography>
             </Box>
-            <TableContainer>
+            <TableContainer sx={{ overflowX: 'auto' }}>
               <Table size="small">
                 <TableHead>
                   <TableRow>
                     <TableCell>Date</TableCell>
                     <TableCell>Teams</TableCell>
-                    <TableCell>Course</TableCell>
+                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Course</TableCell>
                     <TableCell align="center">Status</TableCell>
                   </TableRow>
                 </TableHead>
@@ -376,33 +373,35 @@ const Schedule = () => {
                         cursor: 'pointer'
                       }}
                     >
-                      <TableCell>
-                        {format(new Date(match.date), 'MMM dd, yyyy')}
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        {format(new Date(match.date), 'MMM d')}
                       </TableCell>
                       <TableCell>
-                        <Box display="flex" alignItems="center">
+                        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'flex-start', sm: 'center' } }}>
                           <Typography 
                             variant="body2" 
                             sx={{ 
                               fontWeight: match.home_team_id === playerTeam?.id ? 'bold' : 'normal',
-                              color: match.home_team_id === playerTeam?.id ? 'primary.main' : 'inherit'
+                              color: match.home_team_id === playerTeam?.id ? 'primary.main' : 'inherit',
+                              fontSize: { xs: '0.75rem', sm: '0.875rem' }
                             }}
                           >
                             {match.home_team?.name || `Team ${match.home_team_id?.substring(0, 8)}`}
                           </Typography>
-                          <Typography variant="body2" sx={{ mx: 1 }}>vs</Typography>
+                          <Typography variant="body2" sx={{ mx: { xs: 0, sm: 1 }, display: { xs: 'none', sm: 'block' } }}>vs</Typography>
                           <Typography 
                             variant="body2"
                             sx={{ 
                               fontWeight: match.away_team_id === playerTeam?.id ? 'bold' : 'normal',
-                              color: match.away_team_id === playerTeam?.id ? 'primary.main' : 'inherit'
+                              color: match.away_team_id === playerTeam?.id ? 'primary.main' : 'inherit',
+                              fontSize: { xs: '0.75rem', sm: '0.875rem' }
                             }}
                           >
                             {match.away_team?.name || `Team ${match.away_team_id?.substring(0, 8)}`}
                           </Typography>
                         </Box>
                       </TableCell>
-                      <TableCell>{match.course?.name || 'TBD'}</TableCell>
+                      <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{match.course?.name || 'TBD'}</TableCell>
                       <TableCell align="center">{getStatusChip(match.status)}</TableCell>
                     </TableRow>
                   ))}
@@ -412,7 +411,7 @@ const Schedule = () => {
           </Paper>
         ))
       ) : (
-        <Paper sx={{ p: 3, textAlign: 'center' }}>
+        <Paper sx={{ p: { xs: 2, sm: 3 }, textAlign: 'center' }}>
           <Typography variant="body1">
             No schedule available for this season yet.
           </Typography>

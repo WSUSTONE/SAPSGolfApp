@@ -17,7 +17,9 @@ import {
   TableHead,
   TableRow,
   Avatar,
-  Tooltip
+  Tooltip,
+  useMediaQuery,
+  useTheme
 } from '@mui/material';
 import {
   Event as EventIcon,
@@ -60,7 +62,7 @@ function TabPanel(props: TabPanelProps) {
       {...other}
     >
       {value === index && (
-        <Box sx={{ p: 3 }}>
+        <Box sx={{ p: { xs: 1.5, sm: 2, md: 3 } }}>
           {children}
         </Box>
       )}
@@ -69,6 +71,8 @@ function TabPanel(props: TabPanelProps) {
 }
 
 const TournamentDetails = () => {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const supabase = useSupabase();
   const adminService = useMemo(() => new AdminService(supabase), [supabase]);
   const { id } = useParams<{ id: string }>();
@@ -500,20 +504,36 @@ const TournamentDetails = () => {
   }
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', mb: 3 }}>
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      <Box sx={{ 
+        display: 'flex', 
+        flexDirection: { xs: 'column', sm: 'row' },
+        justifyContent: 'space-between', 
+        alignItems: { xs: 'flex-start', sm: 'center' }, 
+        gap: { xs: 1, sm: 2 },
+        mb: { xs: 2, sm: 3 } 
+      }}>
         <Box>
-          <Typography variant="h5" component="h1" sx={{ display: 'flex', alignItems: 'center' }}>
-            <EventIcon sx={{ mr: 1 }} />
+          <Typography 
+            variant="h5" 
+            component="h1" 
+            sx={{ 
+              display: 'flex', 
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 1,
+              fontSize: { xs: '1.25rem', sm: '1.5rem' }
+            }}
+          >
+            <EventIcon sx={{ mr: 0.5, fontSize: { xs: '1.25rem', sm: '1.5rem' } }} />
             {tournament.name}
             <Chip
               label={getStatusLabel(tournament.status)}
               color={getStatusChipColor(tournament.status) as any}
               size="small"
-              sx={{ ml: 1 }}
             />
           </Typography>
-          <Typography variant="subtitle1" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Typography variant="subtitle1" color="text.secondary" sx={{ mt: 0.5, fontSize: { xs: '0.875rem', sm: '1rem' } }}>
             {tournament.season?.name}
           </Typography>
         </Box>
@@ -522,40 +542,47 @@ const TournamentDetails = () => {
             variant="outlined"
             component={Link}
             to={`/admin/tournaments/edit/${tournament.id}`}
-            sx={{ mt: { xs: 2, sm: 0 } }}
+            size={isMobile ? 'small' : 'medium'}
+            fullWidth={isMobile}
           >
             Edit Tournament
           </Button>
         )}
       </Box>
 
-      <Paper elevation={2} sx={{ mb: 3 }}>
-        <Box sx={{ p: 3 }}>
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3, mb: 2 }}>
+      <Paper elevation={2} sx={{ mb: { xs: 2, sm: 3 } }}>
+        <Box sx={{ p: { xs: 1.5, sm: 2, md: 3 } }}>
+          <Box sx={{ 
+            display: 'flex', 
+            flexDirection: { xs: 'column', sm: 'row' },
+            flexWrap: 'wrap', 
+            gap: { xs: 1.5, sm: 3 }, 
+            mb: 2 
+          }}>
             <Box sx={{ display: 'flex', alignItems: 'center' }}>
-              <DateIcon sx={{ mr: 1, color: 'primary.main' }} />
+              <DateIcon sx={{ mr: 1, color: 'primary.main', fontSize: { xs: '1.25rem', sm: '1.5rem' } }} />
               <Box>
                 <Typography variant="body2" color="text.secondary">Dates</Typography>
-                <Typography variant="body1">
+                <Typography variant="body1" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>
                   {formatDate(tournament.start_date)} - {formatDate(tournament.end_date)}
                 </Typography>
               </Box>
             </Box>
             
             <Box sx={{ display: 'flex', alignItems: 'center' }}>
-              <TrophyIcon sx={{ mr: 1, color: 'primary.main' }} />
+              <TrophyIcon sx={{ mr: 1, color: 'primary.main', fontSize: { xs: '1.25rem', sm: '1.5rem' } }} />
               <Box>
                 <Typography variant="body2" color="text.secondary">Scoring Type</Typography>
-                <Typography variant="body1">{ScoringTypeLabels[tournament.scoring_type]}</Typography>
+                <Typography variant="body1" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>{ScoringTypeLabels[tournament.scoring_type]}</Typography>
               </Box>
             </Box>
             
             {tournament.course && (
               <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                <PlaceIcon sx={{ mr: 1, color: 'primary.main' }} />
+                <PlaceIcon sx={{ mr: 1, color: 'primary.main', fontSize: { xs: '1.25rem', sm: '1.5rem' } }} />
                 <Box>
                   <Typography variant="body2" color="text.secondary">Course</Typography>
-                  <Typography variant="body1">{tournament.course.name}</Typography>
+                  <Typography variant="body1" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>{tournament.course.name}</Typography>
                 </Box>
               </Box>
             )}
@@ -564,7 +591,7 @@ const TournamentDetails = () => {
           {tournament.description && (
             <>
               <Divider sx={{ my: 2 }} />
-              <Typography variant="body1">{tournament.description}</Typography>
+              <Typography variant="body1" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>{tournament.description}</Typography>
             </>
           )}
         </Box>
@@ -572,7 +599,14 @@ const TournamentDetails = () => {
 
       <Paper elevation={2}>
         <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
-          <Tabs value={tabValue} onChange={handleTabChange} aria-label="tournament tabs">
+          <Tabs 
+            value={tabValue} 
+            onChange={handleTabChange} 
+            aria-label="tournament tabs"
+            variant="scrollable"
+            scrollButtons="auto"
+            allowScrollButtonsMobile
+          >
             <Tab label="Overview" id="tournament-tab-0" />
             <Tab label="Players" id="tournament-tab-1" />
             {teams.length > 0 && <Tab label="Teams" id="tournament-tab-2" />}
@@ -585,23 +619,54 @@ const TournamentDetails = () => {
         </Box>
 
         <TabPanel value={tabValue} index={0}>
-          <Typography variant="h6" gutterBottom>Tournament Overview</Typography>
+          <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
+            Tournament Overview
+          </Typography>
           
           {/* Team Standings for Team Cup tournaments */}
           {isTeamCupTournament && teams.length === 2 && (
-            <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
-              <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1, justifyContent: 'center' }}>
-                <TrophyIcon color="primary" />
+            <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
+              <Typography 
+                variant="h6" 
+                gutterBottom 
+                sx={{ 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: 1, 
+                  justifyContent: 'center',
+                  fontSize: { xs: '1rem', sm: '1.25rem' }
+                }}
+              >
+                <TrophyIcon color="primary" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }} />
                 Team Standings
               </Typography>
-              <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 4, py: 2 }}>
+              <Box sx={{ 
+                display: 'flex', 
+                justifyContent: 'center', 
+                alignItems: 'center', 
+                gap: { xs: 2, sm: 4 }, 
+                py: { xs: 1, sm: 2 } 
+              }}>
                 {[...teams].sort((a, b) => (teamPoints[b.id] || 0) - (teamPoints[a.id] || 0)).map((team, idx) => (
-                  <Box key={team.id} sx={{ textAlign: 'center', minWidth: 120 }}>
-                    <Avatar sx={{ width: 50, height: 50, mx: 'auto', mb: 1, bgcolor: idx === 0 ? 'primary.main' : 'grey.500' }}>
-                      <GroupsIcon />
+                  <Box key={team.id} sx={{ textAlign: 'center', minWidth: { xs: 80, sm: 120 } }}>
+                    <Avatar sx={{ 
+                      width: { xs: 40, sm: 50 }, 
+                      height: { xs: 40, sm: 50 }, 
+                      mx: 'auto', 
+                      mb: 1, 
+                      bgcolor: idx === 0 ? 'primary.main' : 'grey.500' 
+                    }}>
+                      <GroupsIcon sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }} />
                     </Avatar>
-                    <Typography variant="h6" fontWeight="bold">{team.name}</Typography>
-                    <Typography variant="h3" color={idx === 0 ? 'primary.main' : 'text.primary'} fontWeight="bold">
+                    <Typography variant="h6" fontWeight="bold" sx={{ fontSize: { xs: '0.875rem', sm: '1.25rem' } }}>
+                      {team.name}
+                    </Typography>
+                    <Typography 
+                      variant="h3" 
+                      color={idx === 0 ? 'primary.main' : 'text.primary'} 
+                      fontWeight="bold"
+                      sx={{ fontSize: { xs: '1.75rem', sm: '3rem' } }}
+                    >
                       {teamPoints[team.id]?.toFixed(1) || '0'}
                     </Typography>
                   </Box>
@@ -625,8 +690,8 @@ const TournamentDetails = () => {
               {/* Render current standings based on tournament type */}
               {/* This would be different for individual vs team tournaments */}
               {tournament.scoring_type === 'net' || tournament.scoring_type === 'gross' ? (
-                <TableContainer>
-                  <Table size="small">
+                <TableContainer sx={{ maxWidth: '100%', overflowX: 'auto' }}>
+                  <Table size="small" sx={{ minWidth: { xs: 300, sm: 'auto' } }}>
                     <TableHead>
                       <TableRow>
                         <TableCell>Position</TableCell>
@@ -659,8 +724,8 @@ const TournamentDetails = () => {
                   </Table>
                 </TableContainer>
               ) : (
-                <TableContainer>
-                  <Table size="small">
+                <TableContainer sx={{ maxWidth: '100%', overflowX: 'auto' }}>
+                  <Table size="small" sx={{ minWidth: { xs: 300, sm: 'auto' } }}>
                     <TableHead>
                       <TableRow>
                         <TableCell>Position</TableCell>
@@ -699,8 +764,8 @@ const TournamentDetails = () => {
               <Typography variant="subtitle1" gutterBottom>Final Results</Typography>
               {/* Similar to in_progress but with final results */}
               {tournament.scoring_type === 'net' || tournament.scoring_type === 'gross' ? (
-                <TableContainer>
-                  <Table size="small">
+                <TableContainer sx={{ maxWidth: '100%', overflowX: 'auto' }}>
+                  <Table size="small" sx={{ minWidth: { xs: 300, sm: 'auto' } }}>
                     <TableHead>
                       <TableRow>
                         <TableCell>Position</TableCell>
@@ -745,8 +810,8 @@ const TournamentDetails = () => {
                   </Table>
                 </TableContainer>
               ) : (
-                <TableContainer>
-                  <Table size="small">
+                <TableContainer sx={{ maxWidth: '100%', overflowX: 'auto' }}>
+                  <Table size="small" sx={{ minWidth: { xs: 300, sm: 'auto' } }}>
                     <TableHead>
                       <TableRow>
                         <TableCell>Position</TableCell>
@@ -1020,9 +1085,9 @@ const TournamentDetails = () => {
           ) : (
             /* Fallback simple player list for non-Team Cup tournaments */
             <Box>
-              <Typography variant="h6" gutterBottom>Participants</Typography>
-              <TableContainer>
-                <Table>
+              <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>Participants</Typography>
+              <TableContainer sx={{ maxWidth: '100%', overflowX: 'auto' }}>
+                <Table sx={{ minWidth: { xs: 300, sm: 'auto' } }}>
                   <TableHead>
                     <TableRow>
                       <TableCell>Player</TableCell>
@@ -1067,10 +1132,10 @@ const TournamentDetails = () => {
 
         {teams.length > 0 && (
           <TabPanel value={tabValue} index={2}>
-            <Typography variant="h6" gutterBottom>Teams</Typography>
+            <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>Teams</Typography>
             
-            <TableContainer>
-              <Table>
+            <TableContainer sx={{ maxWidth: '100%', overflowX: 'auto' }}>
+              <Table sx={{ minWidth: { xs: 350, sm: 'auto' } }}>
                 <TableHead>
                   <TableRow>
                     <TableCell>Team</TableCell>
@@ -1123,12 +1188,14 @@ const TournamentDetails = () => {
         <TabPanel value={tabValue} index={teams.length > 0 ? 3 : 2}>
           {isTeamCupTournament ? (
             <>
-              <Typography variant="h6" gutterBottom>Match Schedule</Typography>
+              <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
+                Match Schedule
+              </Typography>
               
               {schedule.length > 0 ? (
                 schedule.map((day) => (
-                  <Paper key={day.id} variant="outlined" sx={{ mb: 3, p: 2 }}>
-                    <Typography variant="subtitle1" fontWeight="bold" gutterBottom>
+                  <Paper key={day.id} variant="outlined" sx={{ mb: { xs: 2, sm: 3 }, p: { xs: 1.5, sm: 2 } }}>
+                    <Typography variant="subtitle1" fontWeight="bold" gutterBottom sx={{ fontSize: { xs: '0.9rem', sm: '1rem' } }}>
                       Day {(day as any).day_number} - {(day as any).date && formatDate((day as any).date)}
                     </Typography>
                     <Divider sx={{ mb: 2 }} />
@@ -1137,7 +1204,7 @@ const TournamentDetails = () => {
                       const matches = sessionMatches[session.id] || [];
                       return (
                         <Box key={session.id} sx={{ mb: 2 }}>
-                          <Typography variant="subtitle2" color="primary" gutterBottom>
+                          <Typography variant="subtitle2" color="primary" gutterBottom sx={{ fontSize: { xs: '0.85rem', sm: '0.875rem' } }}>
                             Session {session.session_number}: {session.name}
                           </Typography>
                           <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
@@ -1145,14 +1212,14 @@ const TournamentDetails = () => {
                           </Typography>
                           
                           {matches.length > 0 ? (
-                            <TableContainer>
-                              <Table size="small">
+                            <TableContainer sx={{ maxWidth: '100%', overflowX: 'auto' }}>
+                              <Table size="small" sx={{ minWidth: { xs: 500, sm: 'auto' } }}>
                                 <TableHead>
                                   <TableRow>
-                                    <TableCell>#</TableCell>
+                                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>#</TableCell>
                                     <TableCell>Tee Time</TableCell>
                                     <TableCell>Match</TableCell>
-                                    <TableCell>Players</TableCell>
+                                    <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Players</TableCell>
                                     <TableCell align="right">Actions</TableCell>
                                   </TableRow>
                                 </TableHead>
@@ -1189,18 +1256,18 @@ const TournamentDetails = () => {
                                     
                                     return (
                                       <TableRow key={match.id} hover>
-                                        <TableCell>{match.sequence_number}</TableCell>
+                                        <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{match.sequence_number}</TableCell>
                                         <TableCell>
-                                          <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
+                                          <Typography variant="body2" sx={{ fontWeight: 'medium', fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
                                             {formatTeeTime((match as any).tee_time)}
                                           </Typography>
                                         </TableCell>
                                         <TableCell>
-                                          <Typography variant="body2">
+                                          <Typography variant="body2" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
                                             {homeTeam?.name || 'Home'} vs {awayTeam?.name || 'Away'}
                                           </Typography>
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
                                           <Typography variant="caption" display="block">
                                             {homePlayers || 'TBD'}
                                           </Typography>
@@ -1212,11 +1279,12 @@ const TournamentDetails = () => {
                                           <Button
                                             size="small"
                                             variant="outlined"
-                                            startIcon={<ScorecardIcon />}
+                                            startIcon={isMobile ? undefined : <ScorecardIcon />}
                                             component={Link}
                                             to={`/admin/tournaments/${tournament!.id}/session-match/${match.id}/scorecard`}
+                                            sx={{ fontSize: { xs: '0.7rem', sm: '0.8125rem' } }}
                                           >
-                                            Scorecard
+                                            {isMobile ? 'View' : 'Scorecard'}
                                           </Button>
                                         </TableCell>
                                       </TableRow>

@@ -318,7 +318,7 @@ const Settings = () => {
 
   if (!isLinked) {
     return (
-      <Box sx={{ p: 3 }}>
+      <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
         <Alert severity="warning">
           Your account is not linked to a player profile. Please contact an administrator to link your account.
         </Alert>
@@ -327,14 +327,14 @@ const Settings = () => {
   }
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Typography variant="h4" gutterBottom>Settings</Typography>
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      <Typography variant="h4" gutterBottom sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}>Settings</Typography>
       
       {/* Profile Section */}
-      <Paper sx={{ p: 3, mb: 3 }}>
-        <Typography variant="h6" gutterBottom>Profile Information</Typography>
+      <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
+        <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>Profile Information</Typography>
         <Box component="form" onSubmit={handleProfileSubmit}>
-          <Grid container spacing={2}>
+          <Grid container spacing={{ xs: 1.5, sm: 2 }}>
             <Grid item xs={12} sm={6}>
               <TextField
                 fullWidth
@@ -443,13 +443,13 @@ const Settings = () => {
       
       {/* Handicap Card Section */}
       {handicapCard && (
-        <Paper sx={{ p: 3, mb: 3 }}>
+        <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
         
           {/* Current 9 Hole Handicap Index Display */}
           {playerProfile && (
-            <Box sx={{ mb: 2, p: 2, bgcolor: 'primary.light', borderRadius: 1 }}>
-              <Typography variant="h5" color="primary.contrastText" align="center">
-                Current 9 HoleHandicap Index: {playerProfile.index?.toFixed(1) || 'Not Set'}
+            <Box sx={{ mb: 2, p: { xs: 1.5, sm: 2 }, bgcolor: 'primary.light', borderRadius: 1 }}>
+              <Typography variant="h5" color="primary.contrastText" align="center" sx={{ fontSize: { xs: '1.1rem', sm: '1.5rem' } }}>
+                Current 9 Hole Handicap Index: {playerProfile.index?.toFixed(1) || 'Not Set'}
               </Typography>
             </Box>
           )}
@@ -477,15 +477,15 @@ const Settings = () => {
                 </Typography>
               </Box>
 
-              <Table>
+              <Table size="small">
                 <TableHead>
                   <TableRow>
                     <TableCell>Date</TableCell>
-                    <TableCell>Course</TableCell>
-                    <TableCell>Tee</TableCell>
+                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Course</TableCell>
+                    <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Tee</TableCell>
                     <TableCell>Gross</TableCell>
-                    <TableCell>Adj Gross</TableCell>
-                    <TableCell>Differential</TableCell>
+                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Adj</TableCell>
+                    <TableCell>Diff</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -518,13 +518,13 @@ const Settings = () => {
                             }
                           }}
                         >
-                          <TableCell>
-                            {row.round_date ? new Date(row.round_date).toLocaleDateString() : 'N/A'}
+                          <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                            {row.round_date ? new Date(row.round_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'N/A'}
                           </TableCell>
-                          <TableCell>{row.course_name || 'N/A'}</TableCell>
-                          <TableCell>{row.tee_name || 'N/A'}</TableCell>
+                          <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{row.course_name || 'N/A'}</TableCell>
+                          <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{row.tee_name || 'N/A'}</TableCell>
                           <TableCell>{row.gross_total || 'N/A'}</TableCell>
-                          <TableCell>{row.adjusted_gross_total || 'N/A'}</TableCell>
+                          <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{row.adjusted_gross_total || 'N/A'}</TableCell>
                           <TableCell>
                             <strong>{row.differential?.toFixed(1) || 'N/A'}</strong>
                           </TableCell>
@@ -552,10 +552,10 @@ const Settings = () => {
       )}
 
       {/* Password Section */}
-      <Paper sx={{ p: 3, mb: 3 }}>
-        <Typography variant="h6" gutterBottom>Change Password</Typography>
+      <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
+        <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>Change Password</Typography>
         <Box component="form" onSubmit={handlePasswordUpdate}>
-          <Grid container spacing={2}>
+          <Grid container spacing={{ xs: 1.5, sm: 2 }}>
             <Grid item xs={12}>
               <TextField
                 fullWidth
@@ -616,8 +616,8 @@ const Settings = () => {
       </Paper>
 
       {/* Delete Account Section */}
-      <Paper sx={{ p: 3, mb: 3 }}>
-        <Typography variant="h6" gutterBottom color="error">Danger Zone</Typography>
+      <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
+        <Typography variant="h6" gutterBottom color="error" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>Danger Zone</Typography>
         <Typography variant="body2" sx={{ mb: 2 }}>
           Deleting your account will remove your authentication but preserve your player data.
         </Typography>

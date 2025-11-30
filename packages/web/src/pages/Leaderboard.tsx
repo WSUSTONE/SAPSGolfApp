@@ -47,7 +47,7 @@ function TabPanel(props: TabPanelProps) {
   const { children, value, index, ...other } = props;
   return (
     <div role="tabpanel" hidden={value !== index} id={`leaderboard-tabpanel-${index}`} aria-labelledby={`leaderboard-tab-${index}`} {...other}>
-      {value === index && <Box sx={{ p: 3 }}>{children}</Box>}
+      {value === index && <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>{children}</Box>}
     </div>
   );
 }
@@ -376,23 +376,31 @@ const Leaderboard: React.FC = () => {
   ];
 
   return (
-    <Box sx={{ width: '100%' }}>
+    <Box sx={{ width: '100%', p: { xs: 1, sm: 2, md: 3 } }}>
       {/* Header */}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Typography variant="h4" component="h1">
+      <Box sx={{ 
+        display: 'flex', 
+        flexDirection: { xs: 'column', sm: 'row' },
+        justifyContent: 'space-between', 
+        alignItems: { xs: 'flex-start', sm: 'center' }, 
+        gap: { xs: 1, sm: 2 },
+        mb: 2 
+      }}>
+        <Typography variant="h4" component="h1" sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}>
           Leaderboard
         </Typography>
         <Button
           variant="outlined"
           startIcon={<HistoryIcon />}
           onClick={() => navigate('/historical-stats')}
+          size="small"
         >
           View Historical Stats
         </Button>
       </Box>
 
       <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap' }}>
-        <FormControl variant="outlined" sx={{ minWidth: 200 }}>
+        <FormControl variant="outlined" size="small" sx={{ minWidth: { xs: '100%', sm: 200 } }}>
           <InputLabel>Season</InputLabel>
           <Select value={selectedSeasonId} onChange={e => handleSeasonChange(e.target.value)} label="Season">
             {allSeasons.map(season => (
@@ -405,7 +413,13 @@ const Leaderboard: React.FC = () => {
       </Box>
 
       <Paper sx={{ borderRadius: 2, overflow: 'hidden' }}>
-        <Tabs value={tabValue} onChange={(_, v) => setTabValue(v)} variant="fullWidth">
+        <Tabs 
+          value={tabValue} 
+          onChange={(_, v) => setTabValue(v)} 
+          variant="scrollable"
+          scrollButtons="auto"
+          allowScrollButtonsMobile
+        >
           <Tab icon={<PersonIcon />} label="Players" />
           <Tab icon={<PaidIcon />} label="Pot Games" />
           {currentSeason?.season_type !== 'individual' && <Tab icon={<GroupIcon />} label="Teams" />}
@@ -413,11 +427,11 @@ const Leaderboard: React.FC = () => {
       </Paper>
 
       <TabPanel value={tabValue} index={0}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: 2 }}>
-          <TextField label="Search Players" variant="outlined" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} sx={{ flexGrow: 1, minWidth: '200px' }} />
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: { xs: 1, sm: 2 } }}>
+          <TextField label="Search Players" variant="outlined" size="small" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} sx={{ flexGrow: 1, minWidth: { xs: '100%', sm: '200px' } }} />
           {currentSeason?.season_type !== 'individual' && (
             <>
-              <FormControl variant="outlined" sx={{ minWidth: 200, flexGrow: 1 }}>
+              <FormControl variant="outlined" size="small" sx={{ minWidth: { xs: '48%', sm: 200 }, flexGrow: 1 }}>
                 <InputLabel>Team</InputLabel>
                 <Select value={selectedTeam} onChange={e => setSelectedTeam(e.target.value)} label="Team">
                   <MenuItem value="">All</MenuItem>
@@ -428,7 +442,7 @@ const Leaderboard: React.FC = () => {
                   ))}
                 </Select>
               </FormControl>
-              <FormControl variant="outlined" sx={{ minWidth: 150, flexGrow: 1 }}>
+              <FormControl variant="outlined" size="small" sx={{ minWidth: { xs: '48%', sm: 150 }, flexGrow: 1 }}>
                 <InputLabel>Position</InputLabel>
                 <Select value={selectedPosition} onChange={e => setSelectedPosition(e.target.value)} label="Position">
                   <MenuItem value="">All</MenuItem>
@@ -448,8 +462,8 @@ const Leaderboard: React.FC = () => {
             </IconButton>
           </Tooltip>
         </Box>
-        <TableContainer component={Paper}>
-          <Table>
+        <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
+          <Table size="small">
             <TableHead>
               <TableRow>
                 {playerSortableColumns.map(column => (
@@ -497,8 +511,8 @@ const Leaderboard: React.FC = () => {
 
         {/* Overview Sub-Tab: Pot Game Participants */}
         <TabPanel value={potGameSubTab} index={0}>
-          <TableContainer component={Paper}>
-            <Table>
+          <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
+            <Table size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>Player</TableCell>
@@ -531,8 +545,8 @@ const Leaderboard: React.FC = () => {
 
         {/* Weekly Scores Sub-Tab */}
         <TabPanel value={potGameSubTab} index={1}>
-          <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
-            <FormControl variant="outlined" sx={{ minWidth: 180 }} disabled={seasonWeeks.length === 0}>
+          <Box sx={{ display: 'flex', gap: { xs: 1, sm: 2 }, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
+            <FormControl variant="outlined" size="small" sx={{ minWidth: { xs: '100%', sm: 180 } }} disabled={seasonWeeks.length === 0}>
               <InputLabel>Week</InputLabel>
               <Select
                 value={selectedWeekNumber === '' ? '' : selectedWeekNumber.toString()}
@@ -549,13 +563,13 @@ const Leaderboard: React.FC = () => {
             </FormControl>
           </Box>
 
-          <TableContainer component={Paper}>
-            <Table>
+          <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
+            <Table size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>Player</TableCell>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Course</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Date</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Course</TableCell>
                   <TableCell align="right">Gross</TableCell>
                   <TableCell align="right">Net</TableCell>
                 </TableRow>
@@ -571,8 +585,8 @@ const Leaderboard: React.FC = () => {
                   sortedPotGameWeekEntries.map(entry => (
                     <TableRow key={`${entry.match_id}-${entry.player_id}`} hover>
                       <TableCell>{entry.player_name}</TableCell>
-                      <TableCell>{formatDate(entry.match_date)}</TableCell>
-                      <TableCell>{entry.course_name ?? 'TBD'}</TableCell>
+                      <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{formatDate(entry.match_date)}</TableCell>
+                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{entry.course_name ?? 'TBD'}</TableCell>
                       <TableCell align="right">{entry.gross_score ?? '-'}</TableCell>
                       <TableCell align="right">{entry.net_score ?? '-'}</TableCell>
                     </TableRow>
@@ -586,8 +600,8 @@ const Leaderboard: React.FC = () => {
 
       {currentSeason?.season_type !== 'individual' && (
         <TabPanel value={tabValue} index={2}>
-        <TableContainer component={Paper}>
-          <Table>
+        <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
+          <Table size="small">
             <TableHead>
               <TableRow>
                 {teamSortableColumns.map(column => (

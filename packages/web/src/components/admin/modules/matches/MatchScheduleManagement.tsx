@@ -1191,7 +1191,14 @@ const MatchScheduleManagement: React.FC = () => {
         </FormControl>
 
         {/* Tabs */}
-        <Tabs value={tabValue} onChange={(_, newValue) => setTabValue(newValue)} sx={{ mb: 3 }}>
+        <Tabs 
+          value={tabValue} 
+          onChange={(_, newValue) => setTabValue(newValue)} 
+          sx={{ mb: 3 }}
+          variant="scrollable"
+          scrollButtons="auto"
+          allowScrollButtonsMobile
+        >
           <Tab label="Season Schedule" icon={<ScheduleIcon />} iconPosition="start" />
           <Tab label="Match Editor" icon={<EditIcon />} iconPosition="start" />
           <Tab label="Player Assignments" icon={<PeopleIcon />} iconPosition="start" />

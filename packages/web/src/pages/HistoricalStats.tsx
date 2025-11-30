@@ -45,7 +45,7 @@ function TabPanel(props: TabPanelProps) {
   const { children, value, index, ...other } = props;
   return (
     <div role="tabpanel" hidden={value !== index} id={`historical-tabpanel-${index}`} aria-labelledby={`historical-tab-${index}`} {...other}>
-      {value === index && <Box sx={{ p: 3 }}>{children}</Box>}
+      {value === index && <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>{children}</Box>}
     </div>
   );
 }
@@ -134,27 +134,36 @@ const HistoricalStats: React.FC = () => {
   const selectedSeason = allSeasons.find(s => s.id === selectedSeasonId);
 
   return (
-    <Box sx={{ width: '100%' }}>
+    <Box sx={{ width: '100%', p: { xs: 1, sm: 2, md: 3 } }}>
       {/* Header */}
-      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', gap: 2 }}>
+      <Box sx={{ 
+        mb: { xs: 2, sm: 3 }, 
+        display: 'flex', 
+        flexDirection: { xs: 'column', sm: 'row' },
+        alignItems: { xs: 'flex-start', sm: 'center' }, 
+        gap: { xs: 1, sm: 2 } 
+      }}>
         <Button
           startIcon={<ArrowBackIcon />}
           onClick={() => navigate('/leaderboard')}
           variant="outlined"
+          size="small"
         >
-          Back to Leaderboard
+          Back
         </Button>
-        <HistoryIcon sx={{ fontSize: 32, color: 'primary.main' }} />
-        <Typography variant="h4" component="h1">
-          Historical Statistics
-        </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <HistoryIcon sx={{ fontSize: { xs: 24, sm: 32 }, color: 'primary.main' }} />
+          <Typography variant="h4" component="h1" sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}>
+            Historical Statistics
+          </Typography>
+        </Box>
       </Box>
 
       {/* Season Selector */}
-      <Paper sx={{ p: 2, mb: 3 }}>
-        <Grid container spacing={2} alignItems="center">
-          <Grid item xs={12} md={4}>
-            <FormControl fullWidth variant="outlined">
+      <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
+        <Grid container spacing={{ xs: 1, sm: 2 }} alignItems="center">
+          <Grid item xs={12} sm={6} md={4}>
+            <FormControl fullWidth variant="outlined" size="small">
               <InputLabel>Season</InputLabel>
               <Select 
                 value={selectedSeasonId} 
@@ -169,9 +178,10 @@ const HistoricalStats: React.FC = () => {
               </Select>
             </FormControl>
           </Grid>
-          <Grid item xs={12} md={8}>
+          <Grid item xs={12} sm={6} md={8}>
             <TextField 
               fullWidth
+              size="small"
               label="Search Players or Teams" 
               variant="outlined" 
               value={searchQuery} 
@@ -183,53 +193,53 @@ const HistoricalStats: React.FC = () => {
 
       {/* Season Summary Cards */}
       {seasonSummary && (
-        <Grid container spacing={3} sx={{ mb: 3 }}>
-          <Grid item xs={12} md={3}>
+        <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }} sx={{ mb: { xs: 2, sm: 3 } }}>
+          <Grid item xs={6} sm={6} md={3}>
             <Card>
-              <CardContent>
-                <Typography color="textSecondary" gutterBottom>
+              <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
+                <Typography color="textSecondary" gutterBottom sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
                   Season
                 </Typography>
-                <Typography variant="h6">
+                <Typography variant="h6" sx={{ fontSize: { xs: '0.9rem', sm: '1.25rem' } }}>
                   {selectedSeason?.name}
                 </Typography>
-                <Typography variant="body2">
+                <Typography variant="body2" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>
                   {selectedSeason?.start_date} - {selectedSeason?.end_date}
                 </Typography>
               </CardContent>
             </Card>
           </Grid>
-          <Grid item xs={12} md={3}>
+          <Grid item xs={6} sm={6} md={3}>
             <Card>
-              <CardContent>
-                <Typography color="textSecondary" gutterBottom>
+              <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
+                <Typography color="textSecondary" gutterBottom sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
                   Players
                 </Typography>
-                <Typography variant="h4">
+                <Typography variant="h4" sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}>
                   {seasonSummary.player_count}
                 </Typography>
               </CardContent>
             </Card>
           </Grid>
-          <Grid item xs={12} md={3}>
+          <Grid item xs={6} sm={6} md={3}>
             <Card>
-              <CardContent>
-                <Typography color="textSecondary" gutterBottom>
+              <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
+                <Typography color="textSecondary" gutterBottom sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
                   Teams
                 </Typography>
-                <Typography variant="h4">
+                <Typography variant="h4" sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}>
                   {seasonSummary.team_count}
                 </Typography>
               </CardContent>
             </Card>
           </Grid>
-          <Grid item xs={12} md={3}>
+          <Grid item xs={6} sm={6} md={3}>
             <Card>
-              <CardContent>
-                <Typography color="textSecondary" gutterBottom>
-                  Total Matches
+              <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
+                <Typography color="textSecondary" gutterBottom sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
+                  Matches
                 </Typography>
-                <Typography variant="h4">
+                <Typography variant="h4" sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}>
                   {seasonSummary.total_matches}
                 </Typography>
               </CardContent>
@@ -240,27 +250,27 @@ const HistoricalStats: React.FC = () => {
 
       {/* Champions Section */}
       {seasonSummary?.top_player && seasonSummary?.top_team && (
-        <Grid container spacing={3} sx={{ mb: 3 }}>
-          <Grid item xs={12} md={6}>
+        <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }} sx={{ mb: { xs: 2, sm: 3 } }}>
+          <Grid item xs={12} sm={6}>
             <Card>
-              <CardContent>
-                <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-                  <TrophyIcon sx={{ mr: 1, color: 'gold' }} />
-                  <Typography variant="h6">Season Champion</Typography>
+              <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', mb: { xs: 1, sm: 2 } }}>
+                  <TrophyIcon sx={{ mr: 1, color: 'gold', fontSize: { xs: 20, sm: 24 } }} />
+                  <Typography variant="h6" sx={{ fontSize: { xs: '0.9rem', sm: '1.25rem' } }}>Season Champion</Typography>
                 </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                  <Avatar sx={{ bgcolor: 'primary.main' }}>
-                    <PersonIcon />
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 2 } }}>
+                  <Avatar sx={{ bgcolor: 'primary.main', width: { xs: 32, sm: 40 }, height: { xs: 32, sm: 40 } }}>
+                    <PersonIcon sx={{ fontSize: { xs: 18, sm: 24 } }} />
                   </Avatar>
                   <Box>
-                    <Typography variant="h6">
+                    <Typography variant="h6" sx={{ fontSize: { xs: '0.9rem', sm: '1.25rem' } }}>
                       {seasonSummary.top_player.player_name}
                     </Typography>
-                    <Typography color="textSecondary">
+                    <Typography color="textSecondary" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
                       {seasonSummary.top_player.team_name}
                     </Typography>
                     <Chip 
-                      label={`${seasonSummary.top_player.total_points} points`}
+                      label={`${seasonSummary.top_player.total_points} pts`}
                       color="primary"
                       size="small"
                     />
@@ -269,26 +279,26 @@ const HistoricalStats: React.FC = () => {
               </CardContent>
             </Card>
           </Grid>
-          <Grid item xs={12} md={6}>
+          <Grid item xs={12} sm={6}>
             <Card>
-              <CardContent>
-                <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-                  <TrophyIcon sx={{ mr: 1, color: 'gold' }} />
-                  <Typography variant="h6">Team Champion</Typography>
+              <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', mb: { xs: 1, sm: 2 } }}>
+                  <TrophyIcon sx={{ mr: 1, color: 'gold', fontSize: { xs: 20, sm: 24 } }} />
+                  <Typography variant="h6" sx={{ fontSize: { xs: '0.9rem', sm: '1.25rem' } }}>Team Champion</Typography>
                 </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                  <Avatar sx={{ bgcolor: 'secondary.main' }}>
-                    <GroupIcon />
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 2 } }}>
+                  <Avatar sx={{ bgcolor: 'secondary.main', width: { xs: 32, sm: 40 }, height: { xs: 32, sm: 40 } }}>
+                    <GroupIcon sx={{ fontSize: { xs: 18, sm: 24 } }} />
                   </Avatar>
                   <Box>
-                    <Typography variant="h6">
+                    <Typography variant="h6" sx={{ fontSize: { xs: '0.9rem', sm: '1.25rem' } }}>
                       {seasonSummary.top_team.team_name}
                     </Typography>
-                    <Typography color="textSecondary">
+                    <Typography color="textSecondary" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
                       {seasonSummary.top_team.roster?.length || 0} players
                     </Typography>
                     <Chip 
-                      label={`${seasonSummary.top_team.total_points} points`}
+                      label={`${seasonSummary.top_team.total_points} pts`}
                       color="secondary"
                       size="small"
                     />
@@ -302,7 +312,13 @@ const HistoricalStats: React.FC = () => {
 
       {/* Tabs for detailed data */}
       <Paper sx={{ borderRadius: 2, overflow: 'hidden' }}>
-        <Tabs value={tabValue} onChange={(_, v) => setTabValue(v)} variant="fullWidth">
+        <Tabs 
+          value={tabValue} 
+          onChange={(_, v) => setTabValue(v)} 
+          variant="scrollable"
+          scrollButtons="auto"
+          allowScrollButtonsMobile
+        >
           <Tab icon={<PersonIcon />} label={`Players (${filteredPlayers.length})`} />
           <Tab icon={<GroupIcon />} label={`Teams (${filteredTeams.length})`} />
         </Tabs>
@@ -310,18 +326,18 @@ const HistoricalStats: React.FC = () => {
 
       {/* Player Stats Tab */}
       <TabPanel value={tabValue} index={0}>
-        <TableContainer component={Paper}>
-          <Table>
+        <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
+          <Table size="small">
             <TableHead>
               <TableRow>
                 <TableCell>Rank</TableCell>
                 <TableCell>Player</TableCell>
-                <TableCell>Team</TableCell>
-                <TableCell>Matches</TableCell>
-                <TableCell>W-L-T</TableCell>
-                <TableCell>Total Points</TableCell>
-                <TableCell>Avg Points</TableCell>
-                <TableCell>Avg Score</TableCell>
+                <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Team</TableCell>
+                <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Matches</TableCell>
+                <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>W-L-T</TableCell>
+                <TableCell>Points</TableCell>
+                <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Avg Pts</TableCell>
+                <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>Avg Score</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -336,9 +352,9 @@ const HistoricalStats: React.FC = () => {
                       color="primary"
                     />
                   </TableCell>
-                  <TableCell>{player.team_name}</TableCell>
-                  <TableCell>{player.matches_played}</TableCell>
-                  <TableCell>
+                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{player.team_name}</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{player.matches_played}</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
                     <Chip 
                       label={`${player.wins}-${player.losses}-${player.ties}`}
                       size="small"
@@ -348,8 +364,8 @@ const HistoricalStats: React.FC = () => {
                   <TableCell>
                     <strong>{player.total_points}</strong>
                   </TableCell>
-                  <TableCell>{player.points_per_match?.toFixed(1)}</TableCell>
-                  <TableCell>{player.avg_gross?.toFixed(1)}</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{player.points_per_match?.toFixed(1)}</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{player.avg_gross?.toFixed(1)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -359,16 +375,16 @@ const HistoricalStats: React.FC = () => {
 
       {/* Team Stats Tab */}
       <TabPanel value={tabValue} index={1}>
-        <TableContainer component={Paper}>
-          <Table>
+        <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
+          <Table size="small">
             <TableHead>
               <TableRow>
                 <TableCell>Rank</TableCell>
                 <TableCell>Team</TableCell>
-                <TableCell>Players</TableCell>
-                <TableCell>Total Points</TableCell>
-                <TableCell>1st Half</TableCell>
-                <TableCell>2nd Half</TableCell>
+                <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Players</TableCell>
+                <TableCell>Points</TableCell>
+                <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>1st Half</TableCell>
+                <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>2nd Half</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -378,12 +394,12 @@ const HistoricalStats: React.FC = () => {
                   <TableCell>
                     <strong>{team.team_name}</strong>
                   </TableCell>
-                  <TableCell>{team.roster?.length || 0}</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{team.roster?.length || 0}</TableCell>
                   <TableCell>
                     <strong>{team.total_points}</strong>
                   </TableCell>
-                  <TableCell>{team.first_half_points}</TableCell>
-                  <TableCell>{team.second_half_points}</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{team.first_half_points}</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{team.second_half_points}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
