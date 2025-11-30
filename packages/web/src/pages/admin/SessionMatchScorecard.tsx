@@ -18,6 +18,10 @@ import {
   CircularProgress,
   Chip,
   Tooltip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -108,6 +112,10 @@ const SessionMatchScorecard: React.FC = () => {
   const [lastSavedScores, setLastSavedScores] = useState<string>('');
   const [matchResult, setMatchResult] = useState<any>(null);
   const [confirming, setConfirming] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; team: 'home' | 'away' | null }>({
+    open: false,
+    team: null
+  });
 
   // Track online/offline status
   useEffect(() => {
@@ -163,6 +171,20 @@ const SessionMatchScorecard: React.FC = () => {
     return matchPlayerIds.includes(currentPlayer.id);
   }, [isAdmin, adminModeEnabled, currentPlayer, playerScores]);
 
+  const refreshMatchResult = useCallback(async () => {
+    if (!sessionMatchId) return;
+    const { data: resultData } = await (supabase as any)
+      .from('tournament_match_results')
+      .select('*')
+      .eq('session_match_id', sessionMatchId)
+      .maybeSingle();
+    if (resultData) {
+      setMatchResult(resultData);
+    } else {
+      setMatchResult(null);
+    }
+  }, [sessionMatchId, supabase]);
+
   // Load tournament and session match data
   useEffect(() => {
     const fetchData = async () => {
@@ -201,14 +223,7 @@ const SessionMatchScorecard: React.FC = () => {
         }
 
         // Fetch match result for confirmation status (may not exist yet)
-        const { data: resultData } = await (supabase as any)
-          .from('tournament_match_results')
-          .select('*')
-          .eq('session_match_id', sessionMatchId)
-          .maybeSingle();  // Use maybeSingle to avoid error when no result exists
-        if (resultData) {
-          setMatchResult(resultData);
-        }
+        await refreshMatchResult();
 
         // Initialize player scores from metadata
         const metadata = (matchData.metadata || {}) as TournamentSessionMatchMetadata;
@@ -619,7 +634,7 @@ const SessionMatchScorecard: React.FC = () => {
     };
 
     fetchData();
-  }, [tournamentId, sessionMatchId, supabase, serviceFactory]);
+  }, [tournamentId, sessionMatchId, supabase, serviceFactory, refreshMatchResult]);
 
   const showSnackbar = (message: string, severity: 'success' | 'error' | 'info') => {
     setSnackbar({ open: true, message, severity });
@@ -865,6 +880,7 @@ const SessionMatchScorecard: React.FC = () => {
           }));
           setIsDirty(false);
           showSnackbar('Scores saved successfully', 'success');
+          await refreshMatchResult();
         }
       } else {
         // Offline - scores cached, will sync later
@@ -904,9 +920,19 @@ const SessionMatchScorecard: React.FC = () => {
     return null;
   }, [currentPlayer, sessionMatch, playerScores, isAdmin, adminModeEnabled]);
 
-  const handleConfirmScorecard = async (teamSide: 'home' | 'away') => {
-    if (!sessionMatchId || !currentPlayer?.id) return;
-    
+  const confirmScorecard = async (teamSide: 'home' | 'away') => {
+    if (!sessionMatchId) return;
+
+    if (!(canConfirmForTeam === 'both' || canConfirmForTeam === teamSide)) {
+      showSnackbar('You are not authorized to confirm this scorecard.', 'error');
+      return;
+    }
+
+    if (!currentPlayer?.id) {
+      showSnackbar('You must be linked to a player profile to confirm.', 'error');
+      return;
+    }
+
     setConfirming(true);
     try {
       const { data, error } = await (supabase as any).rpc('confirm_match_scorecard', {
@@ -922,15 +948,7 @@ const SessionMatchScorecard: React.FC = () => {
       }
 
       if (data?.success) {
-        // Refresh match result to get updated confirmation status
-        const { data: resultData } = await (supabase as any)
-          .from('tournament_match_results')
-          .select('*')
-          .eq('session_match_id', sessionMatchId)
-          .maybeSingle();
-        if (resultData) {
-          setMatchResult(resultData);
-        }
+        await refreshMatchResult();
 
         if (data.match_completed) {
           showSnackbar('Match completed! Both teams have confirmed.', 'success');
@@ -945,6 +963,25 @@ const SessionMatchScorecard: React.FC = () => {
       showSnackbar('Error confirming scorecard', 'error');
     } finally {
       setConfirming(false);
+      setConfirmDialog({ open: false, team: null });
+    }
+  };
+
+  const handleConfirmRequest = (teamSide: 'home' | 'away') => {
+    if (!(canConfirmForTeam === 'both' || canConfirmForTeam === teamSide)) {
+      showSnackbar('You are not authorized to confirm this scorecard.', 'error');
+      return;
+    }
+    if (isDirty) {
+      showSnackbar('Save score changes before confirming.', 'info');
+      return;
+    }
+    setConfirmDialog({ open: true, team: teamSide });
+  };
+
+  const closeConfirmDialog = () => {
+    if (!confirming) {
+      setConfirmDialog({ open: false, team: null });
     }
   };
 
@@ -2228,7 +2265,7 @@ const SessionMatchScorecard: React.FC = () => {
                           variant="contained"
                           color="primary"
                           size="small"
-                          onClick={() => handleConfirmScorecard('home')}
+                          onClick={() => handleConfirmRequest('home')}
                           disabled={confirming}
                           startIcon={<CheckCircleIcon />}
                         >
@@ -2278,7 +2315,7 @@ const SessionMatchScorecard: React.FC = () => {
                           variant="contained"
                           color="secondary"
                           size="small"
-                          onClick={() => handleConfirmScorecard('away')}
+                          onClick={() => handleConfirmRequest('away')}
                           disabled={confirming}
                           startIcon={<CheckCircleIcon />}
                         >
@@ -2310,6 +2347,28 @@ const SessionMatchScorecard: React.FC = () => {
           {snackbar.message}
         </Alert>
       </Snackbar>
+
+      <Dialog open={confirmDialog.open} onClose={closeConfirmDialog} disableEscapeKeyDown={confirming}>
+        <DialogTitle>Confirm Scorecard</DialogTitle>
+        <DialogContent>
+          <Typography>
+            Are you sure you want to confirm the{' '}
+            {confirmDialog.team === 'home' ? metadata.home_team_name || 'Home Team' : metadata.away_team_name || 'Away Team'}
+            {' '}scorecard? This cannot be undone.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={closeConfirmDialog} disabled={confirming}>Cancel</Button>
+          <Button
+            onClick={() => confirmDialog.team && confirmScorecard(confirmDialog.team)}
+            variant="contained"
+            color="primary"
+            disabled={confirming || !confirmDialog.team}
+          >
+            {confirming ? 'Confirming...' : 'Confirm'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       </Box>
   );

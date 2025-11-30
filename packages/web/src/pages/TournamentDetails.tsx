@@ -86,6 +86,7 @@ const TournamentDetails = () => {
   const [schedule, setSchedule] = useState<TournamentDaySchedule[]>([]);
   const [sessionMatches, setSessionMatches] = useState<Record<string, TournamentSessionMatch[]>>({});
   const [teamPoints, setTeamPoints] = useState<Record<string, number>>({});
+  const [matchResults, setMatchResults] = useState<Record<string, any>>({});
   const [courseTees, setCourseTees] = useState<Record<string, { slope: number; rating: number; par_total: number; name: string; courseName: string }>>({});
   const [allCourseTees, setAllCourseTees] = useState<Record<string, Array<{ slope: number; rating: number; par_total: number; name: string; courseName: string }>>>({});
   // Map: teeId -> { slope, rating, par_total, name } for looking up tee by ID
@@ -270,6 +271,21 @@ const TournamentDetails = () => {
                     matchesBySession[sessionId].push(match);
                   }
                   setSessionMatches(matchesBySession);
+
+                  const matchIds = (matchesData as TournamentSessionMatch[]).map((m) => m.id);
+                  if (matchIds.length > 0) {
+                    const { data: resultsData } = await supabase
+                      .from('tournament_match_results')
+                      .select('session_match_id, home_team_points, away_team_points, winning_team_id, status, points_available')
+                      .in('session_match_id', matchIds);
+                    if (resultsData) {
+                      const resultMap: Record<string, any> = {};
+                      resultsData.forEach((result) => {
+                        resultMap[result.session_match_id] = result;
+                      });
+                      setMatchResults(resultMap);
+                    }
+                  }
                 }
               }
 
@@ -329,6 +345,30 @@ const TournamentDetails = () => {
       default:
         return 1.0;
     }
+  };
+
+  const renderSessionMatchResult = (matchId: string, homeName: string, awayName: string) => {
+    const result = matchResults[matchId];
+    if (!result) return null;
+
+    const { home_team_points, away_team_points, status } = result;
+    const hasPoints = typeof home_team_points === 'number' && typeof away_team_points === 'number';
+    if (!hasPoints) return null;
+
+    let label = `Tied ${home_team_points}-${away_team_points}`;
+    if (home_team_points > away_team_points) {
+      label = `${homeName || 'Home'} won ${home_team_points}-${away_team_points}`;
+    } else if (away_team_points > home_team_points) {
+      label = `${awayName || 'Away'} won ${away_team_points}-${home_team_points}`;
+    }
+
+    const statusPrefix = status === 'pending_confirmation' ? 'Pending confirmation • ' : '';
+
+    return (
+      <Typography variant="caption" sx={{ display: 'block', mt: 0.5, fontWeight: 600, color: status === 'pending_confirmation' ? 'warning.main' : 'success.main' }}>
+        {statusPrefix}{label}
+      </Typography>
+    );
   };
 
   // Build session info for handicap projection table
@@ -1276,13 +1316,14 @@ const TournamentDetails = () => {
                                           </Typography>
                                         </TableCell>
                                         <TableCell align="right">
+                                          {renderSessionMatchResult(match.id, homeTeam?.name || 'Home', awayTeam?.name || 'Away')}
                                           <Button
                                             size="small"
                                             variant="outlined"
                                             startIcon={isMobile ? undefined : <ScorecardIcon />}
                                             component={Link}
                                             to={`/admin/tournaments/${tournament!.id}/session-match/${match.id}/scorecard`}
-                                            sx={{ fontSize: { xs: '0.7rem', sm: '0.8125rem' } }}
+                                            sx={{ fontSize: { xs: '0.7rem', sm: '0.8125rem' }, mt: 0.5 }}
                                           >
                                             {isMobile ? 'View' : 'Scorecard'}
                                           </Button>
