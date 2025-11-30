@@ -754,18 +754,57 @@ export const tournamentService = {
 
       // Get session matches where player's team is participating
       // and tournament is in_progress or scheduled
+      // Include match result to check completion status
       const { data: matches, error: matchError } = await supabase
         .from('tournament_session_matches')
         .select(`
           *,
           tournament:tournaments!inner(id, name, status, course_id, course:courses(id, name)),
           day:tournament_days(id, day_number, date),
-          session:tournament_sessions(id, session_number, name, match_format, tee_time)
+          session:tournament_sessions(id, session_number, name, match_format),
+          result:tournament_match_results(status, home_confirmed_at, away_confirmed_at)
         `)
         .in('tournament_id', tournamentIds)
         .in('tournament.status', ['scheduled', 'in_progress'])
         .or(`home_team_id.in.(${teamIds.join(',')}),away_team_id.in.(${teamIds.join(',')})`)
+        .order('tee_time', { ascending: true, nullsFirst: false })
         .order('created_at', { ascending: true });
+      
+      // Filter matches client-side:
+      // 1. Only show matches where this specific player is assigned (in metadata)
+      // 2. Exclude completed matches
+      const filteredMatches = (matches || []).filter(m => {
+        // Check if player is in this match's metadata
+        const metadata = m.metadata || {};
+        const homePlayers = metadata.home_players || [];
+        const awayPlayers = metadata.away_players || [];
+        const allPlayerIds = [
+          ...homePlayers.map(p => p.player_id),
+          ...awayPlayers.map(p => p.player_id)
+        ];
+        const playerInMatch = allPlayerIds.includes(playerId);
+        
+        if (!playerInMatch) {
+          return false;
+        }
+        
+        // If no result exists or result status is not 'completed', show the match
+        const result = m.result?.[0] || m.result;
+        return !result || result.status !== 'completed';
+      });
+      
+      // Sort by day date, then by tee_time
+      filteredMatches.sort((a, b) => {
+        const dateA = a.day?.date || '';
+        const dateB = b.day?.date || '';
+        if (dateA !== dateB) {
+          return dateA.localeCompare(dateB);
+        }
+        // Same day, sort by tee_time
+        const timeA = a.tee_time || '';
+        const timeB = b.tee_time || '';
+        return timeA.localeCompare(timeB);
+      });
 
       if (matchError) {
         console.error('Error fetching tournament matches:', matchError);
@@ -773,8 +812,8 @@ export const tournamentService = {
       }
 
       // Enrich with team names
-      if (matches?.length) {
-        const allTeamIds = [...new Set(matches.flatMap(m => [m.home_team_id, m.away_team_id]))];
+      if (filteredMatches?.length) {
+        const allTeamIds = [...new Set(filteredMatches.flatMap(m => [m.home_team_id, m.away_team_id]))];
         const { data: teams } = await supabase
           .from('tournament_teams')
           .select('id, name')
@@ -783,14 +822,14 @@ export const tournamentService = {
         const teamMap = {};
         teams?.forEach(t => { teamMap[t.id] = t.name; });
 
-        matches.forEach(m => {
+        filteredMatches.forEach(m => {
           m.home_team_name = teamMap[m.home_team_id] || 'Home Team';
           m.away_team_name = teamMap[m.away_team_id] || 'Away Team';
           m.is_home = teamIds.includes(m.home_team_id);
         });
       }
 
-      return { data: matches || [], error: null };
+      return { data: filteredMatches, error: null };
     } catch (error) {
       console.error('Tournament service error:', error);
       return { data: [], error };

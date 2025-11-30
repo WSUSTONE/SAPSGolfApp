@@ -528,7 +528,19 @@ export default function DashboardScreen({ navigation }) {
                 {tournamentMatches.length > 3 && (
                   <EnhancedButton
                     title={`View All ${tournamentMatches.length} Matches`}
-                    onPress={() => navigation.navigate('Tournaments')}
+                    onPress={() => {
+                      // Navigate to the tournament details with schedule tab
+                      const firstMatch = tournamentMatches[0];
+                      if (firstMatch?.tournament_id) {
+                        navigation.navigate('TournamentDetails', {
+                          tournamentId: firstMatch.tournament_id,
+                          tournamentName: firstMatch.tournament?.name,
+                          initialTab: 'schedule',
+                        });
+                      } else {
+                        navigation.navigate('Tournaments');
+                      }
+                    }}
                     variant="secondary"
                     fullWidth={true}
                   />
