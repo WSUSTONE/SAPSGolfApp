@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Typography,
@@ -112,10 +112,16 @@ const SessionMatchScorecard: React.FC = () => {
   const [lastSavedScores, setLastSavedScores] = useState<string>('');
   const [matchResult, setMatchResult] = useState<any>(null);
   const [confirming, setConfirming] = useState(false);
+  const [playerNameLookup, setPlayerNameLookup] = useState<Record<string, string>>({});
+  const playerNameLookupRef = useRef<Record<string, string>>({});
   const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; team: 'home' | 'away' | null }>({
     open: false,
     team: null
   });
+
+  useEffect(() => {
+    playerNameLookupRef.current = playerNameLookup;
+  }, [playerNameLookup]);
 
   // Track online/offline status
   useEffect(() => {
@@ -171,6 +177,49 @@ const SessionMatchScorecard: React.FC = () => {
     return matchPlayerIds.includes(currentPlayer.id);
   }, [isAdmin, adminModeEnabled, currentPlayer, playerScores]);
 
+  const mergePlayerNames = useCallback((entries: Record<string, string>) => {
+    setPlayerNameLookup((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const [id, name] of Object.entries(entries)) {
+        if (id && !next[id]) {
+          next[id] = name;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
+
+  const fetchPlayerNames = useCallback(async (playerIds: Array<string | null | undefined>) => {
+    if (!playerIds?.length) return;
+    const currentLookup = playerNameLookupRef.current;
+    const missing = playerIds.filter((id): id is string => typeof id === 'string' && !currentLookup[id]);
+    if (!missing.length) return;
+
+    const { data, error } = await supabase
+      .from('players')
+      .select('id, name')
+      .in('id', missing);
+
+    if (error) {
+      console.error('Failed to fetch confirmer names:', error);
+      return;
+    }
+
+    if (data) {
+      const newEntries: Record<string, string> = {};
+      data.forEach((row: { id: string; name: string }) => {
+        if (row.id && row.name) {
+          newEntries[row.id] = row.name;
+        }
+      });
+      if (Object.keys(newEntries).length) {
+        mergePlayerNames(newEntries);
+      }
+    }
+  }, [supabase, mergePlayerNames]);
+
   const refreshMatchResult = useCallback(async () => {
     if (!sessionMatchId) return;
     const { data: resultData } = await (supabase as any)
@@ -179,11 +228,12 @@ const SessionMatchScorecard: React.FC = () => {
       .eq('session_match_id', sessionMatchId)
       .maybeSingle();
     if (resultData) {
+      await fetchPlayerNames([resultData.home_confirmed_by, resultData.away_confirmed_by]);
       setMatchResult(resultData);
     } else {
       setMatchResult(null);
     }
-  }, [sessionMatchId, supabase]);
+  }, [sessionMatchId, supabase, fetchPlayerNames]);
 
   // Load tournament and session match data
   useEffect(() => {
@@ -611,6 +661,9 @@ const SessionMatchScorecard: React.FC = () => {
         ];
 
         setPlayerScores(initialScores);
+        if (Object.keys(playerNamesMap).length) {
+          mergePlayerNames(playerNamesMap);
+        }
         
         // Load saved shamble drives from metadata if available
         const savedHomeDrives = (metadata as any).home_shamble_drives || {};
@@ -993,6 +1046,27 @@ const SessionMatchScorecard: React.FC = () => {
   const metadata = useMemo(() => {
     return (sessionMatch?.metadata || {}) as TournamentSessionMatchMetadata;
   }, [sessionMatch?.metadata]);
+
+  const getTeamLabel = useCallback((teamSide: 'home' | 'away') => {
+    return teamSide === 'home'
+      ? (metadata.home_team_name || 'Home Team')
+      : (metadata.away_team_name || 'Away Team');
+  }, [metadata.home_team_name, metadata.away_team_name]);
+
+  const getConfirmationDetails = useCallback((teamSide: 'home' | 'away') => {
+    if (!matchResult) return null;
+    const confirmedAt = matchResult?.[`${teamSide}_confirmed_at`];
+    if (!confirmedAt) return null;
+    const confirmerId = matchResult?.[`${teamSide}_confirmed_by`];
+    const confirmerName = confirmerId ? playerNameLookup[confirmerId] : undefined;
+    return {
+      confirmedAt: new Date(confirmedAt).toLocaleString(),
+      confirmerName: confirmerName || 'Unknown Player',
+    };
+  }, [matchResult, playerNameLookup]);
+
+  const homeConfirmationDetails = getConfirmationDetails('home');
+  const awayConfirmationDetails = getConfirmationDetails('away');
 
   const homeTeamHandicap = metadata.scoring?.home_team_handicap;
   const awayTeamHandicap = metadata.scoring?.away_team_handicap;
@@ -2228,7 +2302,19 @@ const SessionMatchScorecard: React.FC = () => {
           {matchResult.status === 'completed' ? (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'success.main' }}>
               <CheckCircleIcon />
-              <Typography>Match completed - Both teams have confirmed</Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+                <Typography>Match completed - Both teams have confirmed</Typography>
+                {homeConfirmationDetails && (
+                  <Typography variant="body2" color="text.secondary">
+                    {getTeamLabel('home')}: Confirmed by {homeConfirmationDetails.confirmerName} on {homeConfirmationDetails.confirmedAt}
+                  </Typography>
+                )}
+                {awayConfirmationDetails && (
+                  <Typography variant="body2" color="text.secondary">
+                    {getTeamLabel('away')}: Confirmed by {awayConfirmationDetails.confirmerName} on {awayConfirmationDetails.confirmedAt}
+                  </Typography>
+                )}
+              </Box>
             </Box>
           ) : (
             <Grid container spacing={3}>
@@ -2253,7 +2339,9 @@ const SessionMatchScorecard: React.FC = () => {
                   </Box>
                   {matchResult.home_confirmed_at ? (
                     <Typography variant="body2" color="text.secondary">
-                      Confirmed {new Date(matchResult.home_confirmed_at).toLocaleString()}
+                      {homeConfirmationDetails
+                        ? `Confirmed by ${homeConfirmationDetails.confirmerName} on ${homeConfirmationDetails.confirmedAt}`
+                        : `Confirmed ${new Date(matchResult.home_confirmed_at).toLocaleString()}`}
                     </Typography>
                   ) : (
                     <>
@@ -2303,7 +2391,9 @@ const SessionMatchScorecard: React.FC = () => {
                   </Box>
                   {matchResult.away_confirmed_at ? (
                     <Typography variant="body2" color="text.secondary">
-                      Confirmed {new Date(matchResult.away_confirmed_at).toLocaleString()}
+                      {awayConfirmationDetails
+                        ? `Confirmed by ${awayConfirmationDetails.confirmerName} on ${awayConfirmationDetails.confirmedAt}`
+                        : `Confirmed ${new Date(matchResult.away_confirmed_at).toLocaleString()}`}
                     </Typography>
                   ) : (
                     <>
