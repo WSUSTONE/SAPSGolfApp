@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
-import { Typography, Box, Paper, Grid, useMediaQuery, useTheme } from '@mui/material';
+import { Typography, Box, Paper, Grid } from '@mui/material';
 import type { PlayerInfo, TeamInfo, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
 import { DraftService } from '@saps-golf/shared';
 import { PlayerNextMatchComponent } from '../components/PlayerNextMatch';
@@ -14,7 +14,6 @@ import { DraftCard } from '../components/DraftCard';
 // PlayerLeaderboardEntry import removed as it's not used
 
 const Dashboard = () => {
-  const theme = useTheme();
   const serviceFactory = useServiceFactory();
   const dashboardService = useMemo(() => serviceFactory.getDashboardService(), [serviceFactory]);
   const [playerInfo, setPlayerInfo] = useState<PlayerInfo | null>(null);
@@ -26,7 +25,6 @@ const Dashboard = () => {
   const [leaderboardStats, setLeaderboardStats] = useState<LeaderboardStats | null>(null);
   const [lastCompletedMatch, setLastCompletedMatch] = useState<any>(null);
   const [draftInfo, setDraftInfo] = useState<any>(null);
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const logDashboard = useDebugLogger('ui', 'Dashboard');
 
   useEffect(() => {
@@ -185,10 +183,16 @@ const Dashboard = () => {
     );
   }
   return (
-    <Box sx={{ p: isMobile ? 1 : 3 }}>
-      <Typography variant={isMobile ? 'h5' : 'h4'} gutterBottom>{playerInfo.name}</Typography>
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      <Typography 
+        variant="h4" 
+        gutterBottom
+        sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}
+      >
+        {playerInfo.name}
+      </Typography>
       
-      <Grid container spacing={isMobile ? 1 : 3}>
+      <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
         {/* Draft Card - If there's an active draft */}
         {draftInfo && (
           <Grid item xs={12} md={draftInfo.draft.status === 'completed' ? 6 : 12}>
@@ -202,8 +206,11 @@ const Dashboard = () => {
         )}
 
         {/* Profile Card - Combined Player and Team Info */}
-        <Grid item xs={12} md={draftInfo?.draft.status === 'completed' ? 6 : 6}>
-          <Paper sx={{ p: 2, height: '100%' }}>
+        <Grid item xs={12} sm={6} md={draftInfo?.draft.status === 'completed' ? 6 : 6}>
+          <Paper sx={{ p: { xs: 1.5, sm: 2 }, height: '100%' }}>
+            <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
+              Profile
+            </Typography>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
               <Typography variant="body2">
                 <strong>Email:</strong> {playerInfo.email || 'N/A'}
@@ -230,13 +237,15 @@ const Dashboard = () => {
         
         {/* Leaderboard Position - Only show if data available */} 
         {leaderboardStats && (
-          <Grid item xs={12} md={6}>
-            <Paper sx={{ p: 2 }}>
-              <Typography variant="h6" gutterBottom>Leaderboard</Typography>
-              <Typography>Overall Position: {leaderboardStats.rank} of {leaderboardStats.total_players}</Typography>
-              <Typography>Points: {leaderboardStats.points}</Typography>
+          <Grid item xs={12} sm={6}>
+            <Paper sx={{ p: { xs: 1.5, sm: 2 } }}>
+              <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
+                Leaderboard
+              </Typography>
+              <Typography variant="body2">Overall Position: {leaderboardStats.rank} of {leaderboardStats.total_players}</Typography>
+              <Typography variant="body2">Points: {leaderboardStats.points}</Typography>
               {leaderboardStats.team_rank !== undefined && (
-                <Typography>Team Standing: {leaderboardStats.team_rank}</Typography>
+                <Typography variant="body2">Team Standing: {leaderboardStats.team_rank}</Typography>
               )}
             </Paper>
           </Grid>
@@ -255,14 +264,16 @@ const Dashboard = () => {
         {/* Last Completed Match - Only show if data available */}
         {lastCompletedMatch ? (
           <Grid item xs={12}>
-            <Paper sx={{ p: 2 }}>
-              <Typography variant="h6" gutterBottom>Last Completed Match</Typography>
+            <Paper sx={{ p: { xs: 1.5, sm: 2 } }}>
+              <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
+                Last Completed Match
+              </Typography>
               <MatchCard match={lastCompletedMatch} />
             </Paper>
           </Grid>
         ) : (
           <Grid item xs={12}>
-            <Paper sx={{ p: 1.5 }}>
+            <Paper sx={{ p: { xs: 1, sm: 1.5 } }}>
               <Typography variant="body1" fontWeight="bold">No completed matches found</Typography>
               <Typography variant="body2" color="textSecondary">
                 Your match results will appear here after completion.

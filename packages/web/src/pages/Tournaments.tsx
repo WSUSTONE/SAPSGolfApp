@@ -132,13 +132,13 @@ const Tournaments = () => {
   }
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Typography variant="h5" component="h1" gutterBottom>
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      <Typography variant="h5" component="h1" gutterBottom sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>
         Tournaments
       </Typography>
 
-      <Paper elevation={2} sx={{ p: 2, mb: 3 }}>
-        <Grid container spacing={2} alignItems="center">
+      <Paper elevation={2} sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
+        <Grid container spacing={{ xs: 1, sm: 2 }} alignItems="center">
           <Grid item xs={12} sm={6} md={4}>
             <TextField
               fullWidth
@@ -165,21 +165,20 @@ const Tournaments = () => {
                 label="Status"
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
-                <MenuItem value="all">All Statuses</MenuItem>
+                <MenuItem value="all">All</MenuItem>
                 <MenuItem value="scheduled">Scheduled</MenuItem>
                 <MenuItem value="in_progress">In Progress</MenuItem>
                 <MenuItem value="completed">Completed</MenuItem>
               </Select>
             </FormControl>
           </Grid>
-          {/* Season filter removed as we're not fetching seasons */}
         </Grid>
       </Paper>
 
       {filteredTournaments.length > 0 ? (
-        <Grid container spacing={2}>
+        <Grid container spacing={{ xs: 1.5, sm: 2 }}>
           {filteredTournaments.map((tournament) => (
-            <Grid item xs={12} key={tournament.id}>
+            <Grid item xs={12} sm={6} md={4} key={tournament.id}>
               <Card
                 elevation={3}
                 sx={{
@@ -197,14 +196,14 @@ const Tournaments = () => {
                   onClick={() => handleTournamentClick(tournament.id)}
                   sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}
                 >
-                  <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
-                        <EventIcon sx={{ mr: 1, color: 'primary.main' }} />
+                  <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', gap: { xs: 1, sm: 1.5 }, p: { xs: 1.5, sm: 2 } }}>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0, flex: 1 }}>
+                        <EventIcon sx={{ mr: 0.5, color: 'primary.main', fontSize: { xs: 20, sm: 24 } }} />
                         <Typography
                           variant="h6"
                           component="h2"
-                          sx={{ fontSize: '1.1rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                          sx={{ fontSize: { xs: '0.9rem', sm: '1.1rem' }, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
                         >
                           {tournament.name}
                         </Typography>
@@ -226,17 +225,17 @@ const Tournaments = () => {
 
                     <Divider />
 
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                        <DateIcon sx={{ mr: 1, fontSize: '1rem', color: 'text.secondary' }} />
-                        <Typography variant="body2">
+                        <DateIcon sx={{ mr: 0.5, fontSize: { xs: '0.875rem', sm: '1rem' }, color: 'text.secondary' }} />
+                        <Typography variant="body2" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
                           {formatDate(tournament.start_date)} – {formatDate(tournament.end_date)}
                         </Typography>
                       </Box>
 
                       <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                        <TrophyIcon sx={{ mr: 1, fontSize: '1rem', color: 'text.secondary' }} />
-                        <Typography variant="body2">
+                        <TrophyIcon sx={{ mr: 0.5, fontSize: { xs: '0.875rem', sm: '1rem' }, color: 'text.secondary' }} />
+                        <Typography variant="body2" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
                           {tournament.scoring_type
                             ? ScoringTypeLabels[tournament.scoring_type as keyof typeof ScoringTypeLabels]
                             : 'Unknown format'}
@@ -245,8 +244,8 @@ const Tournaments = () => {
 
                       {tournament.course && (
                         <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                          <PlaceIcon sx={{ mr: 1, fontSize: '1rem', color: 'text.secondary' }} />
-                          <Typography variant="body2" noWrap>
+                          <PlaceIcon sx={{ mr: 0.5, fontSize: { xs: '0.875rem', sm: '1rem' }, color: 'text.secondary' }} />
+                          <Typography variant="body2" noWrap sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
                             {tournament.course.name}
                           </Typography>
                         </Box>
@@ -259,7 +258,7 @@ const Tournaments = () => {
           ))}
         </Grid>
       ) : (
-        <Paper elevation={2} sx={{ p: 4, textAlign: 'center' }}>
+        <Paper elevation={2} sx={{ p: { xs: 2, sm: 4 }, textAlign: 'center' }}>
           <Typography variant="body1">
             No tournaments found matching your criteria.
           </Typography>

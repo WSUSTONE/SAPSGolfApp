@@ -100,21 +100,25 @@ const Teams: React.FC = () => {
 
   if (error) {
     return (
-      <Box p={3}>
+      <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
         <Typography color="error">Error loading teams: {error.message}</Typography>
       </Box>
     );
   }
 
   return (
-    <Box p={3}>
-      <Typography variant="h4" gutterBottom>
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      <Typography 
+        variant="h4" 
+        gutterBottom
+        sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}
+      >
         Teams
       </Typography>
       
       {/* Season Selector */}
-      <Paper sx={{ p: 2, mb: 3 }}>
-        <FormControl fullWidth>
+      <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
+        <FormControl fullWidth size="small">
           <InputLabel id="season-select-label">Season</InputLabel>
           <Select
             labelId="season-select-label"
@@ -132,39 +136,43 @@ const Teams: React.FC = () => {
         </FormControl>
       </Paper>
       
-      <Paper sx={{ mb: 3 }}>
+      <Paper sx={{ mb: { xs: 2, sm: 3 } }}>
         <Tabs 
           value={activeTab} 
           onChange={handleTabChange}
           variant="fullWidth"
         >
-          <Tab label="My Team" />
-          <Tab label="All Teams" />
+          <Tab label="My Team" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }} />
+          <Tab label="All Teams" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }} />
         </Tabs>
       </Paper>
 
       {activeTab === 0 ? (
         // My Team Tab
-        <Paper sx={{ p: 3 }}>
+        <Paper sx={{ p: { xs: 2, sm: 3 } }}>
           {myTeam ? (
             <>
-              <Typography variant="h5" gutterBottom>
+              <Typography variant="h5" gutterBottom sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>
                 {myTeam?.name}
               </Typography>
-              <Grid container spacing={2}>
+              <List disablePadding>
                 {myTeam?.team_players?.sort((a, b) => a.position - b.position)?.map((member) => (
-                  <ListItem key={member.id}>
-                    <Avatar sx={{ mr: 2 }}>{member.position}</Avatar>
+                  <ListItem key={member.id} sx={{ px: { xs: 0, sm: 2 } }}>
+                    <Avatar sx={{ mr: { xs: 1, sm: 2 }, width: { xs: 32, sm: 40 }, height: { xs: 32, sm: 40 }, fontSize: { xs: '0.875rem', sm: '1rem' } }}>
+                      {member.position}
+                    </Avatar>
                     <ListItemText
                       primary={member.player_name}
                       secondary={`Position: ${member.position} | Index: ${member.player_index}`}
+                      primaryTypographyProps={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}
+                      secondaryTypographyProps={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}
                     />
                   </ListItem>
                 ))}
-              </Grid>
+              </List>
             </>
           ) : (
-            <Typography>No team assigned</Typography>
+            <Typography variant="body2" color="text.secondary">No team assigned</Typography>
           )}
         </Paper>
       ) : (
@@ -176,7 +184,8 @@ const Teams: React.FC = () => {
             placeholder="Search teams or players..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            sx={{ mb: 3 }}
+            sx={{ mb: { xs: 2, sm: 3 } }}
+            size="small"
             InputProps={{
               startAdornment: (
                 <InputAdornment position="start">
@@ -186,26 +195,32 @@ const Teams: React.FC = () => {
             }}
           />
           
-          {filteredTeams.map((team) => (
-            <Paper key={team.id} sx={{ mb: 3, p: 2 }}>
-              <Typography variant="h6" gutterBottom>
-                {team.name}
-              </Typography>
-              <List>
-                {team?.team_players?.sort((a, b) => a.position - b.position)?.map((member) => (
-                    <ListItem key={member.id} sx={{ pl: 4 }}>
-                      <Avatar sx={{ mr: 2, width: 32, height: 32, fontSize: '0.875rem' }}>
-                        {member.position}
-                      </Avatar>
-                      <ListItemText
-                        primary={member.player_name}
-                        secondary={`Index: ${member.player_index}`}
-                      />
-                    </ListItem>
-                  ))}
-              </List>
-            </Paper>
-          ))}
+          <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
+            {filteredTeams.map((team) => (
+              <Grid item xs={12} sm={6} md={4} key={team.id}>
+                <Paper sx={{ p: { xs: 1.5, sm: 2 }, height: '100%' }}>
+                  <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
+                    {team.name}
+                  </Typography>
+                  <List dense disablePadding>
+                    {team?.team_players?.sort((a, b) => a.position - b.position)?.map((member) => (
+                      <ListItem key={member.id} sx={{ px: 0 }}>
+                        <Avatar sx={{ mr: 1, width: 28, height: 28, fontSize: '0.75rem' }}>
+                          {member.position}
+                        </Avatar>
+                        <ListItemText
+                          primary={member.player_name}
+                          secondary={`Index: ${member.player_index}`}
+                          primaryTypographyProps={{ fontSize: { xs: '0.8rem', sm: '0.875rem' } }}
+                          secondaryTypographyProps={{ fontSize: { xs: '0.7rem', sm: '0.75rem' } }}
+                        />
+                      </ListItem>
+                    ))}
+                  </List>
+                </Paper>
+              </Grid>
+            ))}
+          </Grid>
         </Box>
       )}
     </Box>

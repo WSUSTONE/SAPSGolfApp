@@ -172,38 +172,38 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   };
 
   return (
-    <TableContainer component={Paper}>
+    <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
       <Table size="small">
         <TableHead>
           <TableRow sx={{ backgroundColor: 'rgba(0, 0, 0, 0.04)' }}>
             <TableCell>
-              <Typography fontWeight="medium">Home Player</Typography>
+              <Typography fontWeight="medium" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>Home</Typography>
             </TableCell>
-            <TableCell align="right">
+            <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' } }}>
               <Typography variant="body2">HCP</Typography>
             </TableCell>
-            <TableCell align="right">
+            <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
               <Typography variant="body2">Score</Typography>
             </TableCell>
             <TableCell align="right">
-              <Typography fontWeight="medium">Points</Typography>
+              <Typography fontWeight="medium" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>Pts</Typography>
             </TableCell>
             <TableCell align="center">
-              <Typography variant="body2" color="textSecondary">Pos</Typography>
+              <Typography variant="body2" color="textSecondary" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>Pos</Typography>
             </TableCell>
             <TableCell align="right">
-              <Typography fontWeight="medium">Points</Typography>
+              <Typography fontWeight="medium" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>Pts</Typography>
             </TableCell>
-            <TableCell align="right">
+            <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
               <Typography variant="body2">Score</Typography>
             </TableCell>
-            <TableCell align="right">
+            <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' } }}>
               <Typography variant="body2">HCP</Typography>
             </TableCell>
             <TableCell>
-              <Typography fontWeight="medium">Away Player</Typography>
+              <Typography fontWeight="medium" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>Away</Typography>
             </TableCell>
-            <TableCell align="center">
+            <TableCell align="center" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
               <Typography variant="body2">Actions</Typography>
             </TableCell>
           </TableRow>
@@ -238,14 +238,14 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
               <TableCell>
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>
                   {pair.player.id === highlightPlayerId ? 
-                    <Typography fontWeight="bold">{pair.player.name}</Typography> : 
-                    <Typography>{pair.player.name}</Typography>
+                    <Typography fontWeight="bold" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.player.name}</Typography> : 
+                    <Typography sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.player.name}</Typography>
                   }
                   {renderLeadingIndicator(isPlayerLeading)}
                 </Box>
               </TableCell>
-              <TableCell align="right">{pair.player.hcp}</TableCell>
-              <TableCell align="right">
+              <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' } }}>{pair.player.hcp}</TableCell>
+              <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
                 <Typography variant="body2" color={pair.player.grossScore !== '-' ? "text.primary" : "text.secondary"}>
                   {formatScore(pair.player.grossScore, pair.player.netScore)}
                 </Typography>
@@ -254,12 +254,13 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                 <Typography 
                   fontWeight={pair.player.points > 0 ? "bold" : "normal"}
                   color={pair.player.points > 0 ? "primary" : "text.secondary"}
+                  sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}
                 >
                   {pair.player.points}
                 </Typography>
               </TableCell>
               <TableCell align="center">
-                <Typography variant="body2" color="textSecondary">
+                <Typography variant="body2" color="textSecondary" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>
                   {pair.player.position}
                 </Typography>
               </TableCell>
@@ -267,16 +268,17 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                 <Typography 
                   fontWeight={pair.opponent.points > 0 ? "bold" : "normal"}
                   color={pair.opponent.points > 0 ? "primary" : "text.secondary"}
+                  sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}
                 >
                   {pair.opponent.points}
                 </Typography>
               </TableCell>
-              <TableCell align="right">
+              <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
                 <Typography variant="body2" color={pair.opponent.grossScore !== '-' ? "text.primary" : "text.secondary"}>
                   {formatScore(pair.opponent.grossScore, pair.opponent.netScore)}
                 </Typography>
               </TableCell>
-              <TableCell align="right">{pair.opponent.hcp}</TableCell>
+              <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' } }}>{pair.opponent.hcp}</TableCell>
               <TableCell>
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>
                   {pair.opponent.id === highlightPlayerId ? 
@@ -286,7 +288,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                   {renderLeadingIndicator(isOpponentLeading)}
                 </Box>
               </TableCell>
-              <TableCell align="center">
+              <TableCell align="center" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
                 {!isCompleted && match.status !== MatchStatus.InProgress && (
                   <Tooltip title="Start Match" arrow>
                     <IconButton
@@ -315,22 +317,22 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
           );
           })}
           <TableRow sx={{ '&:last-child td, &:last-child th': { border: 0 }, backgroundColor: 'rgba(0, 0, 0, 0.04)' }}>
-            <TableCell />
-            <TableCell />
-            <TableCell align="right">
-              <Typography fontWeight="bold">Total:</Typography>
+            <TableCell>
+              <Typography fontWeight="bold" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>Total</Typography>
             </TableCell>
+            <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }} />
+            <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }} />
             <TableCell align="right">
-              <Typography fontWeight="bold" color="primary">{totalHomePoints}</Typography>
-            </TableCell>
-            <TableCell />
-            <TableCell align="right">
-              <Typography fontWeight="bold" color="primary">{totalAwayPoints}</Typography>
+              <Typography fontWeight="bold" color="primary" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>{totalHomePoints}</Typography>
             </TableCell>
             <TableCell />
+            <TableCell align="right">
+              <Typography fontWeight="bold" color="primary" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>{totalAwayPoints}</Typography>
+            </TableCell>
+            <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }} />
+            <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }} />
             <TableCell />
-            <TableCell />
-            <TableCell />
+            <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }} />
           </TableRow>
         </TableBody>
       </Table>
@@ -343,20 +345,24 @@ const MatchHeader: React.FC<{ match: MatchDetails }> = ({ match }) => {
   const matchDate = new Date(match.date);
   
   return (
-    <Card elevation={3} sx={{ mb: 2 }}>
-      <CardContent sx={{ pb: 2 }}>
+    <Card elevation={3} sx={{ mb: { xs: 1, sm: 2 } }}>
+      <CardContent sx={{ pb: 2, p: { xs: 1.5, sm: 2 } }}>
         {/* Team names with vs */}
-        <Grid container justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+        <Grid container justifyContent="space-between" alignItems="center" sx={{ mb: { xs: 1, sm: 2 } }}>
           <Grid item xs={5}>
-            <Typography variant="h5" align="right" fontWeight="bold">{match.home_team_name}</Typography>
+            <Typography variant="h5" align="right" fontWeight="bold" sx={{ fontSize: { xs: '1rem', sm: '1.25rem', md: '1.5rem' } }}>
+              {match.home_team_name}
+            </Typography>
           </Grid>
           <Grid item xs={2}>
             <Box display="flex" justifyContent="center" alignItems="center">
-              <Typography variant="h5" color="text.secondary" fontWeight="bold">vs</Typography>
+              <Typography variant="h5" color="text.secondary" fontWeight="bold" sx={{ fontSize: { xs: '1rem', sm: '1.25rem', md: '1.5rem' } }}>vs</Typography>
             </Box>
           </Grid>
           <Grid item xs={5}>
-            <Typography variant="h5" align="left" fontWeight="bold">{match.away_team_name}</Typography>
+            <Typography variant="h5" align="left" fontWeight="bold" sx={{ fontSize: { xs: '1rem', sm: '1.25rem', md: '1.5rem' } }}>
+              {match.away_team_name}
+            </Typography>
           </Grid>
         </Grid>
         
@@ -368,23 +374,24 @@ const MatchHeader: React.FC<{ match: MatchDetails }> = ({ match }) => {
               bgcolor: isMatchLive ? 'success.main' : 'primary.main',
               color: 'white',
               py: 0.5,
-              px: 2,
+              px: { xs: 1, sm: 2 },
               borderRadius: 1,
-              display: 'inline-block'
+              display: 'inline-block',
+              fontSize: { xs: '0.7rem', sm: '0.875rem' }
             }}
           >
             {match.status.toUpperCase().replace('_', ' ')}
           </Typography>
         </Box>
         
-        <Divider sx={{ my: 1.5 }} />
+        <Divider sx={{ my: { xs: 1, sm: 1.5 } }} />
         
         {/* Date and location */}
         <Box>
-          <Typography variant="body1" color="text.secondary" align="center" gutterBottom>
+          <Typography variant="body1" color="text.secondary" align="center" gutterBottom sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem', md: '1rem' } }}>
             {format(matchDate, 'EEEE, MMMM do, yyyy')} 
           </Typography>
-          <Typography variant="body1" fontWeight="medium" align="center">
+          <Typography variant="body1" fontWeight="medium" align="center" sx={{ fontSize: { xs: '0.8rem', sm: '0.875rem', md: '1rem' } }}>
             {match.course_name}
           </Typography>
         </Box>
@@ -401,7 +408,7 @@ const MatchControls: React.FC<{ match: MatchDetails; onStartMatch: () => Promise
   if (!showControls) return null;
   
   return (
-    <Card elevation={1} sx={{ mb: 4 }}>
+    <Card elevation={1} sx={{ mb: { xs: 2, sm: 4 } }}>
       <CardContent sx={{ display: 'flex', justifyContent: 'center', gap: 2, py: 2 }}>
         {match.status === MatchStatus.Scheduled && (
           <Button 
@@ -497,15 +504,15 @@ const MatchDetailsPage: React.FC = () => {
   const tableTitle = isCompleted ? 'Match Results' : 'Player Matchups';
 
   return (
-    <Box p={3}>
-      <Box display="flex" alignItems="center" mb={2}>
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      <Box display="flex" alignItems="center" mb={{ xs: 1, sm: 2 }}>
         <Button
           startIcon={<ArrowBack />}
           onClick={() => navigate(`/schedule?season=${match.season_id}`)}
           variant="outlined"
-          sx={{ mr: 2 }}
+          size="small"
         >
-          Back to Schedule
+          Back
         </Button>
       </Box>
 
@@ -515,13 +522,14 @@ const MatchDetailsPage: React.FC = () => {
         </Grid>
         
         <Grid item xs={12}>
-          <Box sx={{ mt: 2, mb: 4 }}>
+          <Box sx={{ mt: { xs: 1, sm: 2 }, mb: { xs: 2, sm: 4 } }}>
             <Card variant="outlined" sx={{ mb: 1, backgroundColor: 'primary.light', py: 0.5 }}>
               <Typography 
                 variant="subtitle1" 
                 fontWeight="medium" 
                 align="center" 
                 color="primary.contrastText"
+                sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}
               >
                 {tableTitle}
               </Typography>

@@ -44,21 +44,19 @@ interface StatCardProps {
 }
 
 const StatCard = ({ title, value, icon }: StatCardProps) => (
-  <Box sx={{ p: 1 }}>
-    <Card sx={{ height: '100%' }}>
-      <CardContent>
-        <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-          {icon && <Box sx={{ mr: 1, color: 'primary.main' }}>{icon}</Box>}
-          <Typography variant="subtitle2" color="text.secondary">
-            {title}
-          </Typography>
-        </Box>
-        <Typography variant="h5" component="div">
-          {value}
+  <Card sx={{ height: '100%' }}>
+    <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
+        {icon && <Box sx={{ mr: 0.5, color: 'primary.main', fontSize: { xs: 18, sm: 24 } }}>{icon}</Box>}
+        <Typography variant="subtitle2" color="text.secondary" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>
+          {title}
         </Typography>
-      </CardContent>
-    </Card>
-  </Box>
+      </Box>
+      <Typography variant="h5" component="div" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>
+        {value}
+      </Typography>
+    </CardContent>
+  </Card>
 );
 
 const PlayerDetails: React.FC = () => {
@@ -183,42 +181,57 @@ const PlayerDetails: React.FC = () => {
   const stats = seasonStats || currentSeasonStats;
 
   return (
-    <Box sx={{ p: { xs: 1, sm: 2 } }}>
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
       {/* Header with Back Button */}
-      <Box sx={{ display: 'flex', alignItems: 'center', mb: 3 }}>
+      <Box sx={{ 
+        display: 'flex', 
+        flexDirection: { xs: 'column', sm: 'row' },
+        alignItems: { xs: 'flex-start', sm: 'center' }, 
+        gap: { xs: 1, sm: 2 },
+        mb: { xs: 2, sm: 3 } 
+      }}>
         <Button 
           startIcon={<BackIcon />} 
           variant="outlined" 
           onClick={handleBack}
-          sx={{ mr: 2 }}
+          size="small"
         >
           Back
         </Button>
-        <Typography variant="h5" component="h1">
+        <Typography variant="h5" component="h1" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>
           Player Details
         </Typography>
       </Box>
 
       {/* Player Profile Card */}
-      <Paper sx={{ p: 2, mb: 3 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-          <Avatar sx={{ width: 64, height: 64, mr: 2, bgcolor: 'primary.main' }}>
-            <PersonIcon fontSize="large" />
-          </Avatar>
-          <Box>
-            <Typography variant="h5">{profile.name}</Typography>
-            <Box sx={{ mt: 1 }}>
-              <ContactInfo 
-                email={profile.email}
-                phone={profile.phone}
-                variant="body1"
-                showIcons={true}
-                direction="column"
-                spacing={0.5}
+      <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
+        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'flex-start', sm: 'center' }, mb: 2, gap: { xs: 1, sm: 0 } }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', width: { xs: '100%', sm: 'auto' } }}>
+            <Avatar sx={{ width: { xs: 48, sm: 64 }, height: { xs: 48, sm: 64 }, mr: 2, bgcolor: 'primary.main' }}>
+              <PersonIcon sx={{ fontSize: { xs: 28, sm: 36 } }} />
+            </Avatar>
+            <Box sx={{ flex: 1 }}>
+              <Typography variant="h5" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>{profile.name}</Typography>
+              <Box sx={{ mt: 0.5 }}>
+                <ContactInfo 
+                  email={profile.email}
+                  phone={profile.phone}
+                  variant="body2"
+                  showIcons={true}
+                  direction="column"
+                  spacing={0.25}
+                />
+              </Box>
+            </Box>
+            <Box sx={{ display: { xs: 'block', sm: 'none' } }}>
+              <Chip 
+                label={profile.is_active ? 'Active' : 'Inactive'} 
+                color={profile.is_active ? 'success' : 'default'} 
+                size="small"
               />
             </Box>
           </Box>
-          <Box sx={{ ml: 'auto' }}>
+          <Box sx={{ ml: 'auto', display: { xs: 'none', sm: 'block' } }}>
             <Chip 
               label={profile.is_active ? 'Active' : 'Inactive'} 
               color={profile.is_active ? 'success' : 'default'} 
@@ -250,14 +263,14 @@ const PlayerDetails: React.FC = () => {
       </Paper>
 
       {/* Season Selector */}
-      <Paper sx={{ p: 2, mb: 3 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
-          <Typography variant="subtitle1" sx={{ mr: 2 }}>Season:</Typography>
+      <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+          <Typography variant="subtitle1" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>Season:</Typography>
           <Select
             value={selectedSeason || ''}
             onChange={handleSeasonChange}
             size="small"
-            sx={{ minWidth: 200 }}
+            sx={{ minWidth: { xs: 150, sm: 200 } }}
             disabled={refreshing || seasons.length === 0}
           >
             {seasons.map((season) => (
@@ -266,15 +279,15 @@ const PlayerDetails: React.FC = () => {
               </MenuItem>
             ))}
           </Select>
-          {refreshing && <CircularProgress size={20} sx={{ ml: 2 }} />}
+          {refreshing && <CircularProgress size={20} sx={{ ml: 1 }} />}
         </Box>
       </Paper>
 
       {/* Season Stats */}
       {stats ? (
         <>
-          <Typography variant="h6" sx={{ mb: 2 }}>Statistics</Typography>
-          <Grid container spacing={2} sx={{ mb: 3 }}>
+          <Typography variant="h6" sx={{ mb: { xs: 1, sm: 2 }, fontSize: { xs: '1rem', sm: '1.25rem' } }}>Statistics</Typography>
+          <Grid container spacing={{ xs: 1, sm: 2 }} sx={{ mb: { xs: 2, sm: 3 } }}>
             <Grid item xs={6} sm={3}>
               <StatCard title="Total Points" value={stats.total_points.toFixed(1)} icon={<TrophyIcon />} />
             </Grid>
@@ -309,31 +322,31 @@ const PlayerDetails: React.FC = () => {
       )}
 
       {/* Match History */}
-      <Typography variant="h6" sx={{ mb: 2 }}>Match History</Typography>
+      <Typography variant="h6" sx={{ mb: { xs: 1, sm: 2 }, fontSize: { xs: '1rem', sm: '1.25rem' } }}>Match History</Typography>
       {matchHistory.length > 0 ? (
-        <TableContainer component={Paper} sx={{ mb: 3 }}>
+        <TableContainer component={Paper} sx={{ mb: { xs: 2, sm: 3 }, overflowX: 'auto' }}>
           <Table size="small">
             <TableHead>
               <TableRow>
                 <TableCell>Date</TableCell>
-                <TableCell>Course</TableCell>
+                <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Course</TableCell>
                 <TableCell>Opponent</TableCell>
-                <TableCell align="right">Gross</TableCell>
-                <TableCell align="right">Net</TableCell>
-                <TableCell align="right">Points</TableCell>
-                <TableCell align="right">Actions</TableCell>
+                <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Gross</TableCell>
+                <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Net</TableCell>
+                <TableCell align="right">Pts</TableCell>
+                <TableCell align="right"></TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {matchHistory.map((match) => (
                 <TableRow key={match.match_id} hover>
-                  <TableCell>
-                    {format(new Date(match.date), 'MMM d, yyyy')}
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                    {format(new Date(match.date), 'MMM d')}
                   </TableCell>
-                  <TableCell>{match.course_name}</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{match.course_name}</TableCell>
                   <TableCell>{match.opponent_name}</TableCell>
-                  <TableCell align="right">{match.player_gross_score}</TableCell>
-                  <TableCell align="right">{match.player_net_score}</TableCell>
+                  <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{match.player_gross_score}</TableCell>
+                  <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{match.player_net_score}</TableCell>
                   <TableCell align="right">{match.player_points}</TableCell>
                   <TableCell align="right">
                     <Button 
