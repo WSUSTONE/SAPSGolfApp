@@ -81,6 +81,7 @@ export class TournamentService {
             p_match_format: input.match_format,
             p_course_id: input.course_id ?? null,
             p_points_per_match: input.points_per_match ?? 1,
+            p_tee_time: input.tee_time ?? null,
             p_metadata: input.metadata ?? {},
           });
 
@@ -149,6 +150,7 @@ export class TournamentService {
             p_match_format: input.match_format,
             p_course_id: input.course_id ?? null,
             p_points_per_match: input.points_per_match ?? 1,
+            p_tee_time: input.tee_time ?? null,
             p_metadata: input.metadata ?? {},
           });
 

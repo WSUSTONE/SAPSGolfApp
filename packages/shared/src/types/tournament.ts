@@ -116,6 +116,7 @@ export interface TournamentSessionMatch {
   match_format: string;
   course_id?: string | null;
   points_per_match: number;
+  tee_time?: string | null;
   metadata?: TournamentSessionMatchMetadata | Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
@@ -322,6 +323,7 @@ export interface InsertTournamentSessionMatchInput {
   match_format: string;
   course_id?: string | null;
   points_per_match?: number;
+  tee_time?: string | null;
   metadata?: Record<string, unknown> | null;
 }
 

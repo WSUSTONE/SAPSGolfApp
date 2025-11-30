@@ -123,6 +123,7 @@ interface SessionMatchFormState {
   matchFormat: string;
   homePlayers: string[];
   awayPlayers: string[];
+  teeTime: string;
 }
 
 const MatchScheduleManagement: React.FC = () => {
@@ -188,6 +189,7 @@ const MatchScheduleManagement: React.FC = () => {
     matchFormat: '',
     homePlayers: [],
     awayPlayers: [],
+    teeTime: '',
   });
   const [courseTees, setCourseTees] = useState<Record<string, CourseTeeInfo[]>>({});
   const [playerTeeSelections, setPlayerTeeSelections] = useState<Record<string, PlayerTeeSelection>>({});
@@ -938,6 +940,7 @@ const MatchScheduleManagement: React.FC = () => {
       matchFormat: existing?.match_format || day.match_format,
       homePlayers: initialHomePlayers,
       awayPlayers: initialAwayPlayers,
+      teeTime: existing?.tee_time ? existing.tee_time.substring(0, 5) : '',
     });
     setPlayerTeeSelections(initialTeeSelections);
     setSessionMatchDialog(true);
@@ -945,7 +948,7 @@ const MatchScheduleManagement: React.FC = () => {
 
   const handleSaveSessionMatch = async () => {
     if (!adminService || !selectedTournament) return;
-    const { sessionId, dayId, sequenceNumber, homeTeamId, awayTeamId, matchFormat, pointsPerMatch, courseId, homePlayers, awayPlayers } = sessionMatchForm;
+    const { sessionId, dayId, sequenceNumber, homeTeamId, awayTeamId, matchFormat, pointsPerMatch, courseId, homePlayers, awayPlayers, teeTime } = sessionMatchForm;
     const requiredPlayers = getPlayersPerSide(matchFormat);
     if (!homeTeamId || !awayTeamId) {
       showNotification('Select both teams for the match', 'warning');
@@ -1071,6 +1074,7 @@ const MatchScheduleManagement: React.FC = () => {
           match_format: matchFormat,
           course_id: courseId || undefined,
           points_per_match: pointsPerMatch,
+          tee_time: teeTime || null,
           metadata: metadata as Record<string, unknown>,
         });
       } else {
@@ -1085,6 +1089,7 @@ const MatchScheduleManagement: React.FC = () => {
           match_format: matchFormat,
           course_id: courseId || undefined,
           points_per_match: pointsPerMatch,
+          tee_time: teeTime || null,
           metadata: metadata as Record<string, unknown>,
         });
       }
@@ -1598,6 +1603,7 @@ const MatchScheduleManagement: React.FC = () => {
                                   <TableHead>
                                     <TableRow>
                                       <TableCell>#</TableCell>
+                                      <TableCell>Tee Time</TableCell>
                                       <TableCell>Home Team</TableCell>
                                       <TableCell>Away Team</TableCell>
                                       <TableCell>Course</TableCell>
@@ -1609,6 +1615,7 @@ const MatchScheduleManagement: React.FC = () => {
                                     {matchesForSession.map((match) => (
                                       <TableRow key={match.id}>
                                         <TableCell>{match.sequence_number}</TableCell>
+                                        <TableCell>{match.tee_time ? match.tee_time.substring(0, 5) : '-'}</TableCell>
                                         <TableCell>{tournamentTeams.find((team) => team.id === match.home_team_id)?.name || 'Home'}</TableCell>
                                         <TableCell>{tournamentTeams.find((team) => team.id === match.away_team_id)?.name || 'Away'}</TableCell>
                                         <TableCell>{match.course_id ? courses.find((course) => course.id === match.course_id)?.name : 'Session Course'}</TableCell>
@@ -1885,6 +1892,16 @@ const MatchScheduleManagement: React.FC = () => {
                   inputProps={{ min: 0.25, step: 0.25 }}
                   value={sessionMatchForm.pointsPerMatch}
                   onChange={(e) => setSessionMatchForm((prev) => ({ ...prev, pointsPerMatch: Number(e.target.value) || 1 }))}
+                />
+              </Grid>
+              <Grid item xs={12} md={6}>
+                <TextField
+                  fullWidth
+                  label="Tee Time"
+                  type="time"
+                  value={sessionMatchForm.teeTime}
+                  onChange={(e) => setSessionMatchForm((prev) => ({ ...prev, teeTime: e.target.value }))}
+                  InputLabelProps={{ shrink: true }}
                 />
               </Grid>
               <Grid item xs={12}>
