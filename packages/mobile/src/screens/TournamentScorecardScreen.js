@@ -159,7 +159,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
         const teeIds = [...new Set(allPlayerMetas.map(p => p.tee_id).filter(Boolean))];
         
         // Fetch fresh tee data using RPC (metadata snapshots may be stale)
-        let teeLookup = {};
+        const teeLookup = {};
         if (teeIds.length > 0) {
           // Get course IDs for the tees
           const courseId = matchData.course_id || tournamentData?.course_id;

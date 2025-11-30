@@ -65,13 +65,13 @@ const TABS = [
  * TournamentDetailsScreen - Displays detailed tournament information with tabs
  */
 export default function TournamentDetailsScreen({ route, navigation }) {
-  const { tournamentId, tournamentName } = route.params;
+  const { tournamentId, tournamentName, initialTab } = route.params;
   const insets = useSafeAreaInsets();
   const { player } = useAuth();
   
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState(initialTab || 'overview');
   const [error, setError] = useState(null);
   
   // Data states
