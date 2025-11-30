@@ -176,11 +176,11 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ tabs, activeSlug, onTabChange
         component="main"
         sx={{
           flexGrow: 1,
-          p: 2,
+          p: 3,
           width: '100%',
           mt: ['56px', '64px'],
           maxWidth: '100%',
-          overflow: 'hidden'
+          overflow: 'auto'
         }}
       >
         {tabs[activeTabIndex]?.component}

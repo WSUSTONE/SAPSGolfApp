@@ -147,7 +147,11 @@ function App() {
           <Route path="/admin/draft/:draftId" element={<DraftView />} />
         </Route>
         
-        {/* Admin routes */}
+        {/* Admin panel routes - Admin component has its own AdminLayout, no need for Layout wrapper */}
+        <Route path="/admin" element={<AdminRoute><Navigate to="/admin/courses" replace /></AdminRoute>} />
+        <Route path="/admin/:section" element={<AdminRoute><Admin /></AdminRoute>} />
+        
+        {/* Admin sub-pages that need the regular Layout */}
         <Route element={(
           <AdminRoute>
             <AdminProvider>
@@ -155,8 +159,6 @@ function App() {
             </AdminProvider>
           </AdminRoute>
         )}>
-          <Route path="/admin" element={<Navigate to="/admin/courses" replace />} />
-          <Route path="/admin/:section" element={<Admin />} />
           <Route path="/admin/meeting-minutes" element={<MeetingMinutesPage />} />
           <Route path="/admin/tournaments/new" element={<TournamentForm />} />
           <Route path="/admin/tournaments/edit/:id" element={<TournamentForm />} />
