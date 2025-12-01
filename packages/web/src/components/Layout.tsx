@@ -31,6 +31,7 @@ import {
   Description as DescriptionIcon,
   Gavel as GavelIcon,
   PersonSearch as PersonSearchIcon,
+  MenuBook as MenuBookIcon,
 } from '@mui/icons-material';
 import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate, Outlet } from 'react-router-dom';
@@ -74,6 +75,7 @@ export default function Layout() {
     { text: 'Tournaments', icon: <EventIcon />, path: '/tournaments' },
     { text: 'Leaderboard', icon: <EmojiEventsIcon />, path: '/leaderboard' },
     { text: 'Historical Stats', icon: <HistoryIcon />, path: '/historical-stats' },
+    { text: 'How-Tos', icon: <MenuBookIcon />, path: '/how-tos' },
     { text: 'Rules & Bylaws', icon: <GavelIcon />, path: '/rulesandbylaws' },
     { text: 'Information', icon: <SettingsIcon />, path: '/settings' },
   ];
