@@ -114,12 +114,12 @@ const FORMAT_SUBTYPE_OPTIONS: Record<TournamentFormatCategory, { value: Tourname
 };
 
 const MATCH_FORMAT_OPTIONS = [
-  { value: 'fourball', label: 'Fourball' },
+  { value: 'fourball', label: 'Four-Ball' },
   { value: 'foursomes', label: 'Foursomes' },
   { value: 'singles', label: 'Singles' },
   { value: 'scramble', label: 'Scramble' },
   { value: 'best_ball', label: 'Best Ball' },
-  { value: 'shamble', label: 'Shamble (2-Man Net Best Ball)' },
+  { value: 'shamble', label: 'Shamble' },
 ];
 
 const ROSTER_TYPES = [
@@ -157,6 +157,7 @@ const TournamentForm = () => {
   const isEditMode = !!id;
 
   const formatCategory = (tournament.format_category || 'individual') as TournamentFormatCategory;
+  const isTeamCup = tournament.format_subtype === 'team_cup_play';
   const steps = useMemo(
     () => (formatCategory === 'team' ? ['Basics & Format', 'Configuration', 'Schedule'] : ['Basics & Format', 'Configuration']),
     [formatCategory]
@@ -304,7 +305,10 @@ const TournamentForm = () => {
       } else if (tournament.start_date && new Date(tournament.end_date) < new Date(tournament.start_date)) {
         newErrors.end_date = 'End date must be after start date';
       }
-      if (!tournament.scoring_type) newErrors.scoring_type = 'Scoring type is required';
+      // Scoring type not required for Team Cup (scoring is per session match)
+      if (!tournament.scoring_type && tournament.format_subtype !== 'team_cup_play') {
+        newErrors.scoring_type = 'Scoring type is required';
+      }
       if (!tournament.format_category) newErrors.format_category = 'Format category required';
       if (!tournament.format_subtype) newErrors.format_subtype = 'Format subtype required';
       // Only require tournament.team_size for non-Team Cup formats that need teams (fourball/foursomes)
@@ -807,52 +811,58 @@ const TournamentForm = () => {
           {getFieldError('season_id') && <FormHelperText>{getFieldError('season_id')}</FormHelperText>}
         </FormControl>
       </Grid>
-      <Grid item xs={12} sm={6}>
-        <FormControl fullWidth>
-          <InputLabel id="course-label">Course</InputLabel>
-          <Select
-            labelId="course-label"
-            name="course_id"
-            value={tournament.course_id || ''}
-            onChange={handleInputChange}
-            label="Course"
-          >
-            <MenuItem value="">
-              <em>None (TBD)</em>
-            </MenuItem>
-            {courses.map((course) => (
-              <MenuItem key={course.id} value={course.id}>
-                {course.name}
+      {/* Hide tournament-level course for Team Cup - courses are set per day/session */}
+      {!isTeamCup && (
+        <Grid item xs={12} sm={6}>
+          <FormControl fullWidth>
+            <InputLabel id="course-label">Course</InputLabel>
+            <Select
+              labelId="course-label"
+              name="course_id"
+              value={tournament.course_id || ''}
+              onChange={handleInputChange}
+              label="Course"
+            >
+              <MenuItem value="">
+                <em>None (TBD)</em>
               </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-      </Grid>
+              {courses.map((course) => (
+                <MenuItem key={course.id} value={course.id}>
+                  {course.name}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        </Grid>
+      )}
       <Grid item xs={12}>
         <Divider sx={{ my: 1 }} />
         <Typography variant="subtitle1" sx={{ mb: 2 }}>
           Format & Scoring
         </Typography>
       </Grid>
-      <Grid item xs={12} sm={6}>
-        <FormControl fullWidth required error={!!getFieldError('scoring_type')}>
-          <InputLabel id="scoring-type-label">Scoring Type</InputLabel>
-          <Select
-            labelId="scoring-type-label"
-            name="scoring_type"
-            value={tournament.scoring_type || 'net'}
-            onChange={handleInputChange}
-            label="Scoring Type"
-          >
-            {Object.entries(ScoringTypeLabels).map(([value, label]) => (
-              <MenuItem key={value} value={value}>
-                {label}
-              </MenuItem>
-            ))}
-          </Select>
-          {getFieldError('scoring_type') && <FormHelperText>{getFieldError('scoring_type')}</FormHelperText>}
-        </FormControl>
-      </Grid>
+      {/* Hide scoring type for Team Cup - scoring is determined per session match */}
+      {!isTeamCup && (
+        <Grid item xs={12} sm={6}>
+          <FormControl fullWidth required error={!!getFieldError('scoring_type')}>
+            <InputLabel id="scoring-type-label">Scoring Type</InputLabel>
+            <Select
+              labelId="scoring-type-label"
+              name="scoring_type"
+              value={tournament.scoring_type || 'net'}
+              onChange={handleInputChange}
+              label="Scoring Type"
+            >
+              {Object.entries(ScoringTypeLabels).map(([value, label]) => (
+                <MenuItem key={value} value={value}>
+                  {label}
+                </MenuItem>
+              ))}
+            </Select>
+            {getFieldError('scoring_type') && <FormHelperText>{getFieldError('scoring_type')}</FormHelperText>}
+          </FormControl>
+        </Grid>
+      )}
       {/* Only show tournament-level team_size for non-Team Cup formats (e.g., fourball/foursomes) */}
       {formatCategory !== 'team' && (
         <Grid item xs={12} sm={6}>

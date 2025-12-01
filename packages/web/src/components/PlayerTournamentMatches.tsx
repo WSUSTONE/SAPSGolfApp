@@ -21,7 +21,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { format } from 'date-fns';
-import { parseDateLocal } from '@saps-golf/shared';
+import { parseDateLocal, getMatchFormatLabel } from '@saps-golf/shared';
 import { useNavigate } from 'react-router-dom';
 
 interface TournamentMatch {
@@ -167,17 +167,6 @@ export const PlayerTournamentMatches: React.FC = () => {
     }
   };
 
-  const getFormatLabel = (format: string) => {
-    const labels: Record<string, string> = {
-      'scramble': 'Scramble',
-      'best_ball': 'Best Ball',
-      'fourball': 'Four Ball',
-      'singles': 'Singles',
-      'shamble': 'Shamble',
-      'foursomes': 'Foursomes',
-    };
-    return labels[format] || format;
-  };
 
   const formatTeeTime = (time: string | undefined) => {
     if (!time) return null;
@@ -248,7 +237,7 @@ export const PlayerTournamentMatches: React.FC = () => {
                         {match.tournament_name}
                       </Typography>
                       <Chip 
-                        label={getFormatLabel(match.match_format)} 
+                        label={getMatchFormatLabel(match.match_format)} 
                         size="small" 
                         variant="outlined"
                         sx={{ height: 20, fontSize: '0.7rem' }}

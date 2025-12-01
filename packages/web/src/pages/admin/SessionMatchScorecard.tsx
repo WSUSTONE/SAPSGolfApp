@@ -45,6 +45,7 @@ import {
   ServiceFactory,
   CourseHole,
   getHandicapFormatFromMatchFormat,
+  getMatchFormatLabel,
 } from '@saps-golf/shared';
 
 interface PlayerHoleScores {
@@ -1246,14 +1247,11 @@ const SessionMatchScorecard: React.FC = () => {
               Format
             </Typography>
             <Chip
-              label={sessionMatch.match_format}
+              label={getMatchFormatLabel(sessionMatch.match_format)}
               size="small"
               color="primary"
               variant="outlined"
             />
-            <Typography variant="caption" display="block" color="text.secondary">
-              Handicap: {handicapFormat}
-            </Typography>
           </Grid>
           <Grid item xs={12} md={3}>
             <Typography variant="subtitle2" color="text.secondary">

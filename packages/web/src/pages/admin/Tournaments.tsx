@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Typography,
@@ -20,7 +20,8 @@ import {
   DialogContentText,
   DialogTitle,
   Alert,
-  AlertTitle
+  AlertTitle,
+  TextField
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -31,7 +32,7 @@ import {
   Person as PersonIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../contexts/AuthContext';
-import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams } from '@saps-golf/shared';
+import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams, ServiceFactory } from '@saps-golf/shared';
 import { useSupabase } from '../../contexts/SupabaseContext';
 
 // Use any for the tournaments prop to allow for both interfaces
@@ -56,8 +57,11 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
   const [tournaments, setTournaments] = useState<Tournament[]>(propTournaments || []);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [tournamentToDelete, setTournamentToDelete] = useState<Tournament | null>(null);
+  const [deleteConfirmName, setDeleteConfirmName] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const supabase = useSupabase();
+  const serviceFactory = useMemo(() => ServiceFactory.create(supabase), [supabase]);
   const fetchTournaments = async () => {
     // If we received tournaments as props, use those instead of fetching
     if (propTournaments && propTournaments.length > 0) {
@@ -117,44 +121,50 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
   const closeDeleteDialog = () => {
     setDeleteDialogOpen(false);
     setTournamentToDelete(null);
+    setDeleteConfirmName('');
   };
 
   const handleDelete = async () => {
     if (!tournamentToDelete) return;
     
-    // If onDeleteConfirm prop exists, use that instead
-    if (onDeleteConfirm) {
-      onDeleteConfirm('tournaments', tournamentToDelete.id, tournamentToDelete.name);
-      setDeleteDialogOpen(false);
-      setTournamentToDelete(null);
+    // Require exact name match
+    if (deleteConfirmName !== tournamentToDelete.name) {
       return;
     }
     
-    setLoading(true);
+    // If onDeleteConfirm prop exists, use that instead
+    if (onDeleteConfirm) {
+      onDeleteConfirm('tournaments', tournamentToDelete.id, tournamentToDelete.name);
+      closeDeleteDialog();
+      return;
+    }
+    
+    setDeleting(true);
     try {
-      // Delete tournament
-      const { error } = await supabase
-        .from('tournaments')
-        .delete()
-        .eq('id', tournamentToDelete.id);
+      // Use cascade delete RPC
+      const adminService = await serviceFactory.getAdminService();
+      const result = await adminService.deleteTournament(tournamentToDelete.id);
       
-      if (error) throw error;
+      if (!result.success) {
+        throw result.error || new Error('Failed to delete tournament');
+      }
       
       // Remove from local state
       setTournaments(tournaments.filter(t => t.id !== tournamentToDelete.id));
       
+      const deletedName = tournamentToDelete.name;
+      
       // Close dialog
-      setDeleteDialogOpen(false);
-      setTournamentToDelete(null);
+      closeDeleteDialog();
       
       // Show success message
       if (setNotification) {
         setNotification({
-          message: `Tournament ${tournamentToDelete.name} deleted successfully`,
+          message: `Tournament "${deletedName}" and all related data deleted successfully`,
           severity: 'success'
         });
       } else {
-        alert(`Tournament ${tournamentToDelete.name} deleted successfully`);
+        alert(`Tournament "${deletedName}" and all related data deleted successfully`);
       }
     } catch (err) {
       const error = err instanceof Error ? err : new Error('An unknown error occurred');
@@ -168,7 +178,7 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
         alert(`Error deleting tournament: ${error.message}`);
       }
     } finally {
-      setLoading(false);
+      setDeleting(false);
     }
   };
 
@@ -270,7 +280,9 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
                     <TableCell>
                       {formatDate(tournament.start_date)} - {formatDate(tournament.end_date)}
                     </TableCell>
-                    <TableCell>{tournament.course?.name || 'N/A'}</TableCell>
+                    <TableCell>
+                      {(tournament as any).format_subtype === 'team_cup_play' ? '—' : (tournament.course?.name || 'N/A')}
+                    </TableCell>
                     <TableCell>
                       <Chip 
                         label={getStatusLabel(tournament.status)} 
@@ -278,7 +290,9 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
                         size="small"
                       />
                     </TableCell>
-                    <TableCell>{ScoringTypeLabels[tournament.scoring_type]}</TableCell>
+                    <TableCell>
+                      {(tournament as any).format_subtype === 'team_cup_play' ? '—' : ScoringTypeLabels[tournament.scoring_type]}
+                    </TableCell>
                     <TableCell align="right">
                       <IconButton 
                         aria-label="view" 
@@ -337,24 +351,56 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
       {/* Delete Confirmation Dialog */}
       <Dialog
         open={deleteDialogOpen}
-        onClose={closeDeleteDialog}
+        onClose={deleting ? undefined : closeDeleteDialog}
         aria-labelledby="alert-dialog-title"
         aria-describedby="alert-dialog-description"
+        disableEscapeKeyDown={deleting}
       >
-        <DialogTitle id="alert-dialog-title">
-          {"Delete Tournament?"}
+        <DialogTitle id="alert-dialog-title" sx={{ color: 'error.main' }}>
+          Delete Tournament Permanently
         </DialogTitle>
         <DialogContent>
-          <DialogContentText id="alert-dialog-description">
-            Are you sure you want to delete the tournament "{tournamentToDelete?.name}"? 
-            This action cannot be undone and will remove all associated data including teams, 
-            players, rounds, and scores.
+          <DialogContentText id="alert-dialog-description" sx={{ mb: 2 }}>
+            <strong>Warning:</strong> This action cannot be undone. Deleting the tournament 
+            <strong> "{tournamentToDelete?.name}"</strong> will permanently remove:
           </DialogContentText>
+          <Box component="ul" sx={{ pl: 2, mb: 2, color: 'text.secondary' }}>
+            <li>All session matches and scores</li>
+            <li>All hole-by-hole score data</li>
+            <li>All player match scores and handicap snapshots</li>
+            <li>All player points earned</li>
+            <li>All tournament teams and player assignments</li>
+            <li>All tournament days and sessions</li>
+            <li>The tournament record itself</li>
+          </Box>
+          <DialogContentText sx={{ mb: 2 }}>
+            To confirm deletion, type the exact tournament name below:
+          </DialogContentText>
+          <TextField
+            autoFocus
+            fullWidth
+            label="Tournament Name"
+            placeholder={tournamentToDelete?.name}
+            value={deleteConfirmName}
+            onChange={(e) => setDeleteConfirmName(e.target.value)}
+            disabled={deleting}
+            error={deleteConfirmName.length > 0 && deleteConfirmName !== tournamentToDelete?.name}
+            helperText={
+              deleteConfirmName.length > 0 && deleteConfirmName !== tournamentToDelete?.name
+                ? 'Name does not match'
+                : `Type "${tournamentToDelete?.name}" to confirm`
+            }
+          />
         </DialogContent>
         <DialogActions>
-          <Button onClick={closeDeleteDialog}>Cancel</Button>
-          <Button onClick={handleDelete} color="error" autoFocus>
-            Delete
+          <Button onClick={closeDeleteDialog} disabled={deleting}>Cancel</Button>
+          <Button 
+            onClick={handleDelete} 
+            color="error" 
+            variant="contained"
+            disabled={deleting || deleteConfirmName !== tournamentToDelete?.name}
+          >
+            {deleting ? 'Deleting...' : 'Delete Tournament'}
           </Button>
         </DialogActions>
       </Dialog>

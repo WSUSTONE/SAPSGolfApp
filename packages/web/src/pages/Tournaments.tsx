@@ -26,7 +26,7 @@ import {
   EmojiEvents as TrophyIcon
 } from '@mui/icons-material';
 import { AdminService } from '@saps-golf/shared/services/adminService';
-import { Tournament, ScoringTypeLabels } from '@saps-golf/shared';
+import { Tournament, ScoringTypeLabels, parseDateLocal } from '@saps-golf/shared';
 import { useSupabase } from '../contexts/SupabaseContext';
 
 const Tournaments = () => {
@@ -90,7 +90,9 @@ const Tournaments = () => {
   };
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString(undefined, {
+    const date = parseDateLocal(dateString);
+    if (!date) return dateString;
+    return date.toLocaleDateString(undefined, {
       year: 'numeric',
       month: 'short',
       day: 'numeric'
@@ -233,16 +235,18 @@ const Tournaments = () => {
                         </Typography>
                       </Box>
 
-                      <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                        <TrophyIcon sx={{ mr: 0.5, fontSize: { xs: '0.875rem', sm: '1rem' }, color: 'text.secondary' }} />
-                        <Typography variant="body2" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
-                          {tournament.scoring_type
-                            ? ScoringTypeLabels[tournament.scoring_type as keyof typeof ScoringTypeLabels]
-                            : 'Unknown format'}
-                        </Typography>
-                      </Box>
+                      {(tournament as any).format_subtype !== 'team_cup_play' && (
+                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                          <TrophyIcon sx={{ mr: 0.5, fontSize: { xs: '0.875rem', sm: '1rem' }, color: 'text.secondary' }} />
+                          <Typography variant="body2" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
+                            {tournament.scoring_type
+                              ? ScoringTypeLabels[tournament.scoring_type as keyof typeof ScoringTypeLabels]
+                              : 'Unknown format'}
+                          </Typography>
+                        </Box>
+                      )}
 
-                      {tournament.course && (
+                      {tournament.course && (tournament as any).format_subtype !== 'team_cup_play' && (
                         <Box sx={{ display: 'flex', alignItems: 'center' }}>
                           <PlaceIcon sx={{ mr: 0.5, fontSize: { xs: '0.875rem', sm: '1rem' }, color: 'text.secondary' }} />
                           <Typography variant="body2" noWrap sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
