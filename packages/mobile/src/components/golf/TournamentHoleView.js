@@ -89,6 +89,9 @@ const formatTeeTime = (teeTime) => {
  * @param {Object} teams - { home: { name }, away: { name } }
  * @param {boolean} readOnly - If true, scores cannot be edited
  * @param {string} [courseName] - Optional course name for header display
+ * @param {Object} [homeShambleDrives] - Map of holeNumber -> playerId for home team drives (shamble only)
+ * @param {Object} [awayShambleDrives] - Map of holeNumber -> playerId for away team drives (shamble only)
+ * @param {Function} [onShambleDriveChange] - Callback (teamSide, holeNumber, playerIdOrNull)
  */
 export default function TournamentHoleView({
   currentHole,
@@ -101,10 +104,14 @@ export default function TournamentHoleView({
   onToggleView,
   matchFormat = 'singles',
   teams = {},
+  teamColors = null,
   readOnly = false,
   renderFooter,
   teeTime,
   courseName,
+  homeShambleDrives = {},
+  awayShambleDrives = {},
+  onShambleDriveChange,
 }) {
   const insets = useSafeAreaInsets();
   const [selectedPlayerId, setSelectedPlayerId] = useState(null);
@@ -113,6 +120,7 @@ export default function TournamentHoleView({
   const handicapFormat = getHandicapFormat(matchFormat);
   const isTeamFormat = handicapFormat !== 'individual';
   const isScramble = handicapFormat === 'scramble';
+  const isShamble = handicapFormat === 'shamble';
 
   // Split players by team
   const homePlayers = players.filter(p => p.isHome);
@@ -280,33 +288,70 @@ export default function TournamentHoleView({
     const teamBestNet = isTeamFormat ? getTeamBestNet(isHome) : null;
     const isWinning = holeResult === (isHome ? 'home' : 'away');
     const isTied = holeResult === 'tie';
+    const currentDrivesMap = isHome ? homeShambleDrives : awayShambleDrives;
+    const currentDrivePlayerId = currentDrivesMap?.[currentHole.hole_number] || null;
+
+    // Team-specific colors (from database or defaults)
+    const teamColor = isHome 
+      ? (teamColors?.home?.primary || Colors.teamHome) 
+      : (teamColors?.away?.primary || Colors.teamAway);
+    const teamColorLight = isHome 
+      ? (teamColors?.home?.light || Colors.teamHomeLight) 
+      : (teamColors?.away?.light || Colors.teamAwayLight);
 
     return (
-      <View style={[styles.teamSection, isWinning && styles.teamWinning]}>
+      <View style={[
+        styles.teamSection,
+        { borderColor: teamColor, backgroundColor: teamColorLight },
+        isWinning && styles.teamWinning,
+      ]}>
         <View style={styles.teamHeader}>
-          <Text style={styles.teamName} numberOfLines={1}>{displayName}</Text>
+          <Text style={[styles.teamName, { color: teamColor }]} numberOfLines={1}>{displayName}</Text>
           {isTeamFormat && teamBestNet !== null && (
             <View style={[styles.teamBestBadge, isWinning && styles.teamBestWinning]}>
-              <Text style={styles.teamBestText}>Best: {teamBestNet}</Text>
+              <Text style={[styles.teamBestText, isWinning && styles.teamBestTextWinning]}>
+                Best: {teamBestNet}
+              </Text>
             </View>
-          )}
-          {holeResult && (
-            <Text style={[
-              styles.holeResultText,
-              isWinning && styles.holeResultWin,
-              isTied && styles.holeResultTie,
-            ]}>
-              {isWinning ? '●' : isTied ? '○' : ''}
-            </Text>
           )}
         </View>
 
-        {teamPlayers.map(player => {
+        {/* Shamble drive selection row (only for shamble rounds with 2+ players on the side) */}
+        {isShamble && teamPlayers.length >= 2 && (
+          <View style={styles.shambleDriveRow}>
+            <Text style={styles.shambleDriveLabel}>Drive:</Text>
+            {teamPlayers.map((player, index) => {
+              const isSelected = currentDrivePlayerId === player.playerId;
+              const handlePress = () => {
+                if (readOnly || !onShambleDriveChange) return;
+                // Toggle selection: tap again to clear
+                const nextValue = isSelected ? null : player.playerId;
+                onShambleDriveChange(isHome ? 'home' : 'away', currentHole.hole_number, nextValue);
+              };
+              return (
+                <TouchableOpacity
+                  key={player.playerId}
+                  style={[styles.shambleDriveChip, isSelected && styles.shambleDriveChipSelected]}
+                  onPress={handlePress}
+                  disabled={readOnly}
+                >
+                  <Text style={[styles.shambleDriveChipText, isSelected && styles.shambleDriveChipTextSelected]}>
+                    {index + 1}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        {teamPlayers.map((player, index) => {
           const score = getScore(player.playerId);
           const netScore = getNetScore(player.playerId);
           const strokes = getHandicapStrokes(currentHole.stroke_index, player.courseHandicap);
           const getsStroke = strokes > 0;
-          const isBestScore = isTeamFormat && netScore === teamBestNet && netScore !== null;
+          // Only highlight best score if this team is winning (not tied)
+          const isBestScore = isTeamFormat && netScore === teamBestNet && netScore !== null && isWinning;
+          const showIndexChip = isShamble && teamPlayers.length >= 2;
 
           return (
             <TouchableOpacity
@@ -321,7 +366,14 @@ export default function TournamentHoleView({
               disabled={readOnly}
             >
               <View style={styles.playerInfo}>
-                <Text style={styles.playerName}>{player.name}</Text>
+                <View style={styles.playerNameRow}>
+                  <Text style={styles.playerName}>{player.name}</Text>
+                  {showIndexChip && (
+                    <View style={styles.playerIndexChip}>
+                      <Text style={styles.playerIndexChipText}>{index + 1}</Text>
+                    </View>
+                  )}
+                </View>
                 <View style={styles.playerMeta}>
                   <Text style={styles.playerHandicap}>HCP: {player.courseHandicap ?? '-'}</Text>
                   {getsStroke && (
@@ -337,8 +389,15 @@ export default function TournamentHoleView({
                     <Text style={[styles.scoreDisplay, { color: getScoreColor(score, currentHole.par) }]}>
                       {score}
                     </Text>
-                    {netScore !== null && netScore !== score && (
-                      <Text style={styles.netScore}>Net: {netScore}</Text>
+                    {getsStroke && netScore !== null && netScore !== score && (
+                      <Text
+                        style={[
+                          styles.netCornerText,
+                          { color: getScoreColor(netScore, currentHole.par) },
+                        ]}
+                      >
+                        {netScore}
+                      </Text>
                     )}
                   </>
                 ) : (
@@ -357,7 +416,7 @@ export default function TournamentHoleView({
   return (
     <View style={styles.container}>
       {/* Compact info bar: tee time | format | rotate hint */}
-      <View style={[styles.infoBar, { paddingTop: insets.top + Spacing.xs }]}>
+      <View style={styles.infoBar}>
         {formattedTeeTime ? (
           <Text style={styles.teeTimeText}>⏰ {formattedTeeTime}</Text>
         ) : (
@@ -401,11 +460,26 @@ export default function TournamentHoleView({
         </TouchableOpacity>
 
         <View style={styles.runningScore}>
-          <Text style={styles.runningScoreText}>
-            {totals.homeWins} - {totals.awayWins}
-            {totals.ties > 0 && ` (${totals.ties} tied)`}
-          </Text>
-          <Text style={styles.runningScoreLabel}>Holes Won</Text>
+          <Text style={styles.runningScoreLabel}>Match</Text>
+          {(() => {
+            const diff = totals.homeWins - totals.awayWins;
+            if (diff === 0) {
+              return <Text style={styles.runningScoreText}>All Square</Text>;
+            }
+            // Use team name and color (from database or defaults)
+            const isHomeLeading = diff > 0;
+            const teamName = isHomeLeading
+              ? (teams.home?.name || 'Home')
+              : (teams.away?.name || 'Away');
+            const leadingTeamColor = isHomeLeading 
+              ? (teamColors?.home?.primary || Colors.teamHome) 
+              : (teamColors?.away?.primary || Colors.teamAway);
+            return (
+              <Text style={[styles.runningScoreText, { color: leadingTeamColor }]}>
+                {teamName} +{Math.abs(diff)}
+              </Text>
+            );
+          })()}
         </View>
 
         <TouchableOpacity
@@ -422,9 +496,6 @@ export default function TournamentHoleView({
       {/* Teams & Players */}
       <ScrollView style={styles.teamsContainer} contentContainerStyle={styles.teamsContent}>
         {renderTeamSection(homePlayers, true)}
-        <View style={styles.vsDivider}>
-          <Text style={styles.vsText}>VS</Text>
-        </View>
         {renderTeamSection(awayPlayers, false)}
         
         {/* Footer (e.g., confirmation section) */}
@@ -457,6 +528,64 @@ const styles = StyleSheet.create({
   courseText: {
     ...Typography.caption,
     color: Colors.textSecondary,
+  },
+  playerNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  playerIndexChip: {
+    marginLeft: Spacing.xs,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.cardBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  playerIndexChipText: {
+    ...Typography.caption,
+    fontSize: 10,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+  },
+  shambleDriveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: Spacing.xs,
+    marginBottom: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+  },
+  shambleDriveLabel: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginRight: Spacing.xs,
+  },
+  shambleDriveChip: {
+    minWidth: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginHorizontal: 2,
+    paddingHorizontal: 4,
+    backgroundColor: Colors.cardBackground,
+  },
+  shambleDriveChipSelected: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  shambleDriveChipText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+  },
+  shambleDriveChipTextSelected: {
+    color: Colors.textOnPrimary,
   },
   infoBar: {
     flexDirection: 'row',
@@ -573,7 +702,7 @@ const styles = StyleSheet.create({
   },
   teamWinning: {
     borderColor: Colors.success,
-    backgroundColor: Colors.successLight,
+    backgroundColor: Colors.cardBackground,
   },
   teamHeader: {
     flexDirection: 'row',
@@ -594,22 +723,17 @@ const styles = StyleSheet.create({
     marginRight: Spacing.sm,
   },
   teamBestWinning: {
-    backgroundColor: Colors.success,
+    backgroundColor: Colors.backgroundSecondary,
+    borderWidth: 1,
+    borderColor: Colors.success,
   },
   teamBestText: {
     fontSize: Typography.xs,
     fontWeight: '600',
     color: Colors.textSecondary,
   },
-  holeResultText: {
-    fontSize: 20,
-    color: Colors.textSecondary,
-  },
-  holeResultWin: {
+  teamBestTextWinning: {
     color: Colors.success,
-  },
-  holeResultTie: {
-    color: Colors.warning,
   },
   playerCard: {
     flexDirection: 'row',
@@ -664,11 +788,20 @@ const styles = StyleSheet.create({
   },
   scoreContainer: {
     alignItems: 'center',
+    justifyContent: 'center',
     minWidth: 50,
+    height: 40,
+    position: 'relative',
   },
   scoreDisplay: {
     fontSize: 24,
     fontWeight: '700',
+  },
+  netCornerText: {
+    fontSize: Typography.xs,
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
   },
   netScore: {
     fontSize: Typography.xs,

@@ -14,6 +14,7 @@ import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyle
 import TournamentLeaderboard from '../components/golf/TournamentLeaderboard';
 import { useAuth } from '../contexts/AuthContext';
 import { formatDateLocal, parseDateLocal } from '../utils/dateUtils';
+import { lightenColor } from '../services/teamColorService';
 
 // Format date with weekday for schedule display (e.g., "Wed, Dec 3")
 const formatDateWithWeekday = (dateString) => {
@@ -362,19 +363,36 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
           <View style={styles.teamStandingsRow}>
             {sortedTeams.map((team, idx) => (
               <View key={team.id} style={styles.teamStandingItem}>
-                <View style={[
-                  styles.teamAvatar,
-                  { backgroundColor: idx === 0 ? Colors.primary : Colors.gray400 }
-                ]}>
-                  <Text style={styles.teamAvatarText}>👥</Text>
-                </View>
-                <Text style={styles.teamStandingName}>{team.name}</Text>
-                <Text style={[
-                  styles.teamStandingPoints,
-                  { color: idx === 0 ? Colors.primary : Colors.textPrimary }
-                ]}>
-                  {teamPoints[team.id] || 0}
-                </Text>
+                {(() => {
+                  // Use team color from database when available, fallback to home/away theme colors
+                  const baseColor = team.color
+                    ? team.color
+                    : (idx === 0 ? Colors.teamHome : Colors.teamAway);
+                  const lightColor = lightenColor(baseColor) || (idx === 0 ? Colors.teamHomeLight : Colors.teamAwayLight);
+                  const textColor = baseColor;
+
+                  return (
+                    <>
+                      <View
+                        style={[
+                          styles.teamAvatar,
+                          { backgroundColor: lightColor, borderColor: baseColor, borderWidth: 2 },
+                        ]}
+                      >
+                        <Text style={styles.teamAvatarText}>👥</Text>
+                      </View>
+                      <Text style={[styles.teamStandingName, { color: textColor }]}>{team.name}</Text>
+                      <Text
+                        style={[
+                          styles.teamStandingPoints,
+                          { color: textColor },
+                        ]}
+                      >
+                        {teamPoints[team.id] || 0}
+                      </Text>
+                    </>
+                  );
+                })()}
               </View>
             ))}
           </View>

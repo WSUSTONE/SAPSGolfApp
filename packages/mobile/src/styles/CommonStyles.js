@@ -69,6 +69,12 @@ export const Colors = {
   sandTrap: '#D7CCC8',
   water: ThemeColors.info,
   teeBox: '#8BC34A',
+
+  // Team colors (matching web: primary = blue for home, secondary = purple for away)
+  teamHome: '#1976D2',        // MUI primary.main (blue)
+  teamHomeLight: '#BBDEFB',   // MUI primary.light
+  teamAway: '#9C27B0',        // MUI secondary.main (purple)
+  teamAwayLight: '#E1BEE7',   // MUI secondary.light
 };
 
 // Enhanced Spacing System - 8pt Grid

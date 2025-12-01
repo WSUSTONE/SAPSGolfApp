@@ -17,6 +17,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
 import TournamentHoleView from '../components/golf/TournamentHoleView';
 import TournamentHorizontalView from '../components/golf/TournamentHorizontalView';
+import { getTeamColors, getDefaultTeamColors } from '../services/teamColorService';
 
 // Match format labels
 const MatchFormatLabels = {
@@ -79,6 +80,9 @@ export default function TournamentScorecardScreen({ route, navigation }) {
   const [players, setPlayers] = useState([]);
   const [teams, setTeams] = useState({ home: null, away: null });
   const [scores, setScores] = useState({}); // { playerId: { holeNumber: score } }
+  const [homeShambleDrives, setHomeShambleDrives] = useState({}); // { [holeNumber]: playerId | null }
+  const [awayShambleDrives, setAwayShambleDrives] = useState({}); // { [holeNumber]: playerId | null }
+  const [teamColors, setTeamColors] = useState(getDefaultTeamColors()); // { home: { primary, light }, away: { primary, light } }
   const [hasChanges, setHasChanges] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [hasPendingSync, setHasPendingSync] = useState(false);
@@ -144,6 +148,12 @@ export default function TournamentScorecardScreen({ route, navigation }) {
       // Get player metadata for tee info
       const metadata = matchData.metadata || {};
       const allMatchPlayers = [...(metadata.home_players || []), ...(metadata.away_players || [])];
+
+      // Load saved shamble drives from metadata if present
+      const savedHomeDrives = metadata.home_shamble_drives || {};
+      const savedAwayDrives = metadata.away_shamble_drives || {};
+      setHomeShambleDrives(savedHomeDrives);
+      setAwayShambleDrives(savedAwayDrives);
       
       // Determine primary tee for displaying course par (use first assigned tee, same as web)
       const playerTeeIds = allMatchPlayers
@@ -189,6 +199,11 @@ export default function TournamentScorecardScreen({ route, navigation }) {
       const homeTeam = teamsData?.find(t => t.id === matchData.home_team_id);
       const awayTeam = teamsData?.find(t => t.id === matchData.away_team_id);
       setTeams({ home: homeTeam, away: awayTeam });
+
+      // Fetch team colors from database
+      const colors = await getTeamColors(sessionMatchId);
+      setTeamColors(colors);
+      console.log('[Scorecard] Team colors loaded:', colors);
 
       // Fetch players for this match from metadata or tournament_players
       const matchPlayers = [];
@@ -464,7 +479,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
   useEffect(() => {
     if (teams.home && teams.away) {
       navigation.setOptions({ 
-        title: `${teams.home.name} vs ${teams.away.name}` 
+        title: `${teams.home.name} vs ${teams.away.name}`,
       });
     }
   }, [teams, navigation]);
@@ -579,6 +594,22 @@ export default function TournamentScorecardScreen({ route, navigation }) {
       return p;
     }));
     
+    setHasChanges(true);
+  };
+
+  // Handle shamble drive selection (per team, per hole)
+  const handleShambleDriveChange = (teamSide, holeNumber, playerIdOrNull) => {
+    if (teamSide === 'home') {
+      setHomeShambleDrives(prev => ({
+        ...prev,
+        [holeNumber]: playerIdOrNull || null,
+      }));
+    } else if (teamSide === 'away') {
+      setAwayShambleDrives(prev => ({
+        ...prev,
+        [holeNumber]: playerIdOrNull || null,
+      }));
+    }
     setHasChanges(true);
   };
 
@@ -781,6 +812,25 @@ export default function TournamentScorecardScreen({ route, navigation }) {
         console.error('Save failed:', data.error);
         Alert.alert('Error', data.error || 'Failed to save scores');
       } else {
+        // Save shamble drive selections into session match metadata (online only)
+        if (handicapFormat === 'shamble') {
+          const existingMetadata = sessionMatch.metadata || {};
+          const updatedMetadata = {
+            ...existingMetadata,
+            home_shamble_drives: homeShambleDrives,
+            away_shamble_drives: awayShambleDrives,
+          };
+          try {
+            await supabase
+              .from('tournament_session_matches')
+              .update({ metadata: updatedMetadata })
+              .eq('id', sessionMatchId);
+            setSessionMatch(prev => prev ? { ...prev, metadata: updatedMetadata } : prev);
+          } catch (metaError) {
+            console.error('Error saving shamble drives metadata:', metaError);
+          }
+        }
+
         setHasChanges(false);
         // Refresh match result to show confirmation section
         const { data: resultData } = await supabase
@@ -1112,10 +1162,14 @@ export default function TournamentScorecardScreen({ route, navigation }) {
           onToggleView={() => setIsLandscape(true)}
           matchFormat={sessionMatch.match_format}
           teams={teams}
+          teamColors={teamColors}
           readOnly={!canEdit}
           renderFooter={renderConfirmationSection}
           teeTime={sessionMatch?.tee_time}
           courseName={courseName}
+          homeShambleDrives={homeShambleDrives}
+          awayShambleDrives={awayShambleDrives}
+          onShambleDriveChange={handleShambleDriveChange}
         />
         
         {/* Save Button */}
@@ -1150,28 +1204,18 @@ export default function TournamentScorecardScreen({ route, navigation }) {
         onToggleView={() => setIsLandscape(false)}
         matchFormat={sessionMatch.match_format}
         teams={teams}
+        teamColors={teamColors}
         readOnly={!canEdit}
         renderFooter={renderConfirmationSection}
         teeTime={sessionMatch?.tee_time}
         courseName={courseName}
+        homeShambleDrives={homeShambleDrives}
+        awayShambleDrives={awayShambleDrives}
+        onShambleDriveChange={handleShambleDriveChange}
+        showSaveButton={canEdit && hasChanges}
+        onSave={handleSaveScores}
+        saving={saving}
       />
-      
-      {/* Save Button */}
-      {canEdit && hasChanges && (
-        <View style={[styles.saveContainer, { paddingBottom: insets.bottom + Spacing.md }]}>
-          <TouchableOpacity
-            style={[styles.saveButton, saving && styles.saveButtonDisabled]}
-            onPress={handleSaveScores}
-            disabled={saving}
-          >
-            {saving ? (
-              <ActivityIndicator size="small" color={Colors.textOnPrimary} />
-            ) : (
-              <Text style={styles.saveButtonText}>Save Scores</Text>
-            )}
-          </TouchableOpacity>
-        </View>
-      )}
     </View>
   );
 }
@@ -1320,7 +1364,8 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   saveButton: {
-    backgroundColor: Colors.primary,
+    // Use warning color when there are unsaved scores, to indicate action needed
+    backgroundColor: Colors.warning,
     paddingVertical: Spacing.md,
     borderRadius: BorderRadius.md,
     alignItems: 'center',
@@ -1332,6 +1377,32 @@ const styles = StyleSheet.create({
     color: Colors.textOnPrimary,
     fontSize: Typography.md,
     fontWeight: '600',
+  },
+  // Landscape floating save button (left side, vertical text)
+  saveContainerLandscape: {
+    position: 'absolute',
+    top: '40%',
+    zIndex: 100,
+  },
+  saveButtonLandscape: {
+    backgroundColor: Colors.warning,
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: Colors.black,
+    shadowOffset: { width: 2, height: 0 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  saveButtonTextLandscape: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textOnPrimary,
+    textAlign: 'center',
+    lineHeight: 13,
   },
 
   // Status banners
