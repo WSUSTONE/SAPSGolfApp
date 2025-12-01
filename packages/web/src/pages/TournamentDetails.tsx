@@ -41,7 +41,9 @@ import {
   TournamentRound as SharedTournamentRound,
   TournamentDaySchedule,
   TournamentSessionMatch,
-  ScoringTypeLabels
+  ScoringTypeLabels,
+  parseDateLocal,
+  getMatchFormatLabel
 } from '@saps-golf/shared';
 
 interface TabPanelProps {
@@ -86,6 +88,7 @@ const TournamentDetails = () => {
   const [schedule, setSchedule] = useState<TournamentDaySchedule[]>([]);
   const [sessionMatches, setSessionMatches] = useState<Record<string, TournamentSessionMatch[]>>({});
   const [teamPoints, setTeamPoints] = useState<Record<string, number>>({});
+  const [playerPoints, setPlayerPoints] = useState<Record<string, { points: number; teamId: string | null }>>({});
   const [matchResults, setMatchResults] = useState<Record<string, any>>({});
   const [courseTees, setCourseTees] = useState<Record<string, { slope: number; rating: number; par_total: number; name: string; courseName: string }>>({});
   const [allCourseTees, setAllCourseTees] = useState<Record<string, Array<{ slope: number; rating: number; par_total: number; name: string; courseName: string }>>>({});
@@ -289,21 +292,31 @@ const TournamentDetails = () => {
                 }
               }
 
-              // Fetch team points from tournament_player_points
+              // Fetch team and player points from tournament_player_points
               const { data: pointsData } = await supabase
                 .from('tournament_player_points')
-                .select('team_id, points')
+                .select('team_id, player_id, points')
                 .eq('tournament_id', id);
               
               if (pointsData) {
                 // Sum points by team
                 const pointsByTeam: Record<string, number> = {};
+                // Sum points by player
+                const pointsByPlayer: Record<string, { points: number; teamId: string | null }> = {};
+                
                 for (const row of pointsData) {
                   if (row.team_id) {
                     pointsByTeam[row.team_id] = (pointsByTeam[row.team_id] || 0) + (row.points || 0);
                   }
+                  if (row.player_id) {
+                    if (!pointsByPlayer[row.player_id]) {
+                      pointsByPlayer[row.player_id] = { points: 0, teamId: row.team_id };
+                    }
+                    pointsByPlayer[row.player_id].points += (row.points || 0);
+                  }
                 }
                 setTeamPoints(pointsByTeam);
+                setPlayerPoints(pointsByPlayer);
               }
             }
           }
@@ -323,7 +336,9 @@ const TournamentDetails = () => {
   }, [id, adminService]);
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString(undefined, {
+    const date = parseDateLocal(dateString);
+    if (!date) return dateString;
+    return date.toLocaleDateString(undefined, {
       year: 'numeric',
       month: 'short',
       day: 'numeric'
@@ -609,15 +624,17 @@ const TournamentDetails = () => {
               </Box>
             </Box>
             
-            <Box sx={{ display: 'flex', alignItems: 'center' }}>
-              <TrophyIcon sx={{ mr: 1, color: 'primary.main', fontSize: { xs: '1.25rem', sm: '1.5rem' } }} />
-              <Box>
-                <Typography variant="body2" color="text.secondary">Scoring Type</Typography>
-                <Typography variant="body1" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>{ScoringTypeLabels[tournament.scoring_type]}</Typography>
+            {!isTeamCupTournament && (
+              <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                <TrophyIcon sx={{ mr: 1, color: 'primary.main', fontSize: { xs: '1.25rem', sm: '1.5rem' } }} />
+                <Box>
+                  <Typography variant="body2" color="text.secondary">Scoring Type</Typography>
+                  <Typography variant="body1" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>{ScoringTypeLabels[tournament.scoring_type]}</Typography>
+                </Box>
               </Box>
-            </Box>
+            )}
             
-            {tournament.course && (
+            {tournament.course && !isTeamCupTournament && (
               <Box sx={{ display: 'flex', alignItems: 'center' }}>
                 <PlaceIcon sx={{ mr: 1, color: 'primary.main', fontSize: { xs: '1.25rem', sm: '1.5rem' } }} />
                 <Box>
@@ -712,6 +729,93 @@ const TournamentDetails = () => {
                   </Box>
                 ))}
               </Box>
+            </Paper>
+          )}
+
+          {/* Player Points Leaderboard for Team Cup tournaments */}
+          {isTeamCupTournament && Object.keys(playerPoints).length > 0 && (
+            <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
+              <Typography 
+                variant="h6" 
+                gutterBottom 
+                sx={{ 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: 1,
+                  fontSize: { xs: '1rem', sm: '1.25rem' }
+                }}
+              >
+                <PersonIcon color="primary" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }} />
+                Top Scorers
+              </Typography>
+              <TableContainer sx={{ maxWidth: '100%', overflowX: 'auto' }}>
+                <Table size="small" sx={{ minWidth: { xs: 300, sm: 'auto' } }}>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell sx={{ width: 50 }}>#</TableCell>
+                      <TableCell>Player</TableCell>
+                      <TableCell>Team</TableCell>
+                      <TableCell align="right">Points</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {Object.entries(playerPoints)
+                      .map(([playerId, data]) => {
+                        const tournamentPlayer = players.find(p => p.player_id === playerId);
+                        const team = teams.find(t => t.id === data.teamId);
+                        return {
+                          playerId,
+                          playerName: tournamentPlayer?.player?.name || 'Unknown',
+                          teamName: team?.name || '',
+                          teamId: data.teamId,
+                          points: data.points
+                        };
+                      })
+                      .sort((a, b) => b.points - a.points)
+                      .map((entry, idx) => (
+                        <TableRow key={entry.playerId} hover>
+                          <TableCell>
+                            {idx < 3 ? (
+                              <Avatar sx={{ 
+                                bgcolor: idx === 0 ? 'gold' : idx === 1 ? 'silver' : '#cd7f32',
+                                width: 28,
+                                height: 28,
+                                fontSize: '0.875rem'
+                              }}>
+                                {idx + 1}
+                              </Avatar>
+                            ) : (
+                              idx + 1
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Typography variant="body2" sx={{ fontSize: { xs: '0.8rem', sm: '0.875rem' } }}>
+                              {entry.playerName}
+                            </Typography>
+                          </TableCell>
+                          <TableCell>
+                            <Chip 
+                              label={entry.teamName} 
+                              size="small" 
+                              variant="outlined"
+                              sx={{ fontSize: { xs: '0.7rem', sm: '0.75rem' } }}
+                            />
+                          </TableCell>
+                          <TableCell align="right">
+                            <Typography 
+                              variant="body2" 
+                              fontWeight="bold"
+                              sx={{ fontSize: { xs: '0.8rem', sm: '0.875rem' } }}
+                            >
+                              {entry.points.toFixed(1)}
+                            </Typography>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    }
+                  </TableBody>
+                </Table>
+              </TableContainer>
             </Paper>
           )}
 
@@ -938,7 +1042,7 @@ const TournamentDetails = () => {
                               {session.sessionName.includes('Morning') ? 'AM' : session.sessionName.includes('Afternoon') ? 'PM' : `S${session.sessionNumber}`}
                             </Typography>
                             <Chip 
-                              label={session.matchFormat} 
+                              label={getMatchFormatLabel(session.matchFormat)} 
                               size="small" 
                               sx={{ fontSize: '0.6rem', height: 18, mt: 0.5 }}
                             />
@@ -1233,117 +1337,110 @@ const TournamentDetails = () => {
               </Typography>
               
               {schedule.length > 0 ? (
-                schedule.map((day) => (
-                  <Paper key={day.id} variant="outlined" sx={{ mb: { xs: 2, sm: 3 }, p: { xs: 1.5, sm: 2 } }}>
-                    <Typography variant="subtitle1" fontWeight="bold" gutterBottom sx={{ fontSize: { xs: '0.9rem', sm: '1rem' } }}>
-                      Day {(day as any).day_number} - {(day as any).date && formatDate((day as any).date)}
-                    </Typography>
-                    <Divider sx={{ mb: 2 }} />
-                    
-                    {((day as any).sessions || []).map((session: any) => {
-                      const matches = sessionMatches[session.id] || [];
-                      return (
-                        <Box key={session.id} sx={{ mb: 2 }}>
-                          <Typography variant="subtitle2" color="primary" gutterBottom sx={{ fontSize: { xs: '0.85rem', sm: '0.875rem' } }}>
-                            Session {session.session_number}: {session.name}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-                            Format: {session.match_format} • Points: {session.points_per_match}
-                          </Typography>
-                          
-                          {matches.length > 0 ? (
-                            <TableContainer sx={{ maxWidth: '100%', overflowX: 'auto' }}>
-                              <Table size="small" sx={{ minWidth: { xs: 500, sm: 'auto' } }}>
-                                <TableHead>
-                                  <TableRow>
-                                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>#</TableCell>
-                                    <TableCell>Tee Time</TableCell>
-                                    <TableCell>Match</TableCell>
-                                    <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Players</TableCell>
-                                    <TableCell align="right">Actions</TableCell>
-                                  </TableRow>
-                                </TableHead>
-                                <TableBody>
-                                  {matches.map((match) => {
-                                    const metadata = (match.metadata || {}) as any;
-                                    const homeTeam = teams.find(t => t.id === match.home_team_id);
-                                    const awayTeam = teams.find(t => t.id === match.away_team_id);
-                                    // Look up player names from metadata player_ids
-                                    const homePlayers = (metadata.home_players || []).map((p: any) => {
-                                      if (p.name) return p.name;
-                                      const tp = players.find(pl => pl.player_id === p.player_id);
-                                      return tp?.player?.name || 'Unknown';
-                                    }).join(', ');
-                                    const awayPlayers = (metadata.away_players || []).map((p: any) => {
-                                      if (p.name) return p.name;
-                                      const tp = players.find(pl => pl.player_id === p.player_id);
-                                      return tp?.player?.name || 'Unknown';
-                                    }).join(', ');
-                                    
-                                    // Format tee time for display (e.g., "8:30 AM")
-                                    const formatTeeTime = (time: string | null) => {
-                                      if (!time) return '—';
-                                      try {
-                                        // Parse time string (HH:MM:SS or HH:MM)
-                                        const [hours, minutes] = time.split(':').map(Number);
-                                        const period = hours >= 12 ? 'PM' : 'AM';
-                                        const displayHours = hours % 12 || 12;
-                                        return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
-                                      } catch {
-                                        return time;
-                                      }
-                                    };
-                                    
-                                    return (
-                                      <TableRow key={match.id} hover>
-                                        <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{match.sequence_number}</TableCell>
-                                        <TableCell>
-                                          <Typography variant="body2" sx={{ fontWeight: 'medium', fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
-                                            {formatTeeTime((match as any).tee_time)}
-                                          </Typography>
-                                        </TableCell>
-                                        <TableCell>
-                                          <Typography variant="body2" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
-                                            {homeTeam?.name || 'Home'} vs {awayTeam?.name || 'Away'}
-                                          </Typography>
-                                        </TableCell>
-                                        <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
-                                          <Typography variant="caption" display="block">
-                                            {homePlayers || 'TBD'}
-                                          </Typography>
-                                          <Typography variant="caption" display="block" color="text.secondary">
-                                            vs {awayPlayers || 'TBD'}
-                                          </Typography>
-                                        </TableCell>
-                                        <TableCell align="right">
-                                          {renderSessionMatchResult(match.id, homeTeam?.name || 'Home', awayTeam?.name || 'Away')}
-                                          <Button
-                                            size="small"
-                                            variant="outlined"
-                                            startIcon={isMobile ? undefined : <ScorecardIcon />}
-                                            component={Link}
-                                            to={`/admin/tournaments/${tournament!.id}/session-match/${match.id}/scorecard`}
-                                            sx={{ fontSize: { xs: '0.7rem', sm: '0.8125rem' }, mt: 0.5 }}
-                                          >
-                                            {isMobile ? 'View' : 'Scorecard'}
-                                          </Button>
-                                        </TableCell>
-                                      </TableRow>
-                                    );
-                                  })}
-                                </TableBody>
-                              </Table>
-                            </TableContainer>
-                          ) : (
-                            <Typography variant="body2" color="text.secondary">
-                              No matches configured for this session yet.
-                            </Typography>
-                          )}
-                        </Box>
-                      );
-                    })}
-                  </Paper>
-                ))
+                schedule.map((day) => {
+                  // Collect all matches from all sessions for this day
+                  const dayMatches = ((day as any).sessions || []).flatMap((session: any) => 
+                    (sessionMatches[session.id] || []).map((match: any) => ({
+                      ...match,
+                      sessionFormat: session.match_format,
+                      sessionPoints: session.points_per_match
+                    }))
+                  );
+                  
+                  if (dayMatches.length === 0) return null;
+                  
+                  return (
+                    <Paper key={day.id} variant="outlined" sx={{ mb: { xs: 2, sm: 3 }, p: { xs: 1.5, sm: 2 } }}>
+                      <Typography variant="subtitle1" fontWeight="bold" gutterBottom sx={{ fontSize: { xs: '0.9rem', sm: '1rem' } }}>
+                        {(day as any).date && formatDate((day as any).date)}
+                      </Typography>
+                      <Divider sx={{ mb: 2 }} />
+                      
+                      <TableContainer sx={{ maxWidth: '100%', overflowX: 'auto' }}>
+                        <Table size="small" sx={{ minWidth: { xs: 500, sm: 'auto' } }}>
+                          <TableHead>
+                            <TableRow>
+                              <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>#</TableCell>
+                              <TableCell>Tee Time</TableCell>
+                              <TableCell>Match</TableCell>
+                              <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Players</TableCell>
+                              <TableCell align="right">Actions</TableCell>
+                            </TableRow>
+                          </TableHead>
+                          <TableBody>
+                            {dayMatches.map((match: any) => {
+                              const metadata = (match.metadata || {}) as any;
+                              const homeTeam = teams.find(t => t.id === match.home_team_id);
+                              const awayTeam = teams.find(t => t.id === match.away_team_id);
+                              // Look up player names from metadata player_ids
+                              const homePlayers = (metadata.home_players || []).map((p: any) => {
+                                if (p.name) return p.name;
+                                const tp = players.find(pl => pl.player_id === p.player_id);
+                                return tp?.player?.name || 'Unknown';
+                              }).join(', ');
+                              const awayPlayers = (metadata.away_players || []).map((p: any) => {
+                                if (p.name) return p.name;
+                                const tp = players.find(pl => pl.player_id === p.player_id);
+                                return tp?.player?.name || 'Unknown';
+                              }).join(', ');
+                              
+                              // Format tee time for display (e.g., "8:30 AM")
+                              const formatTeeTime = (time: string | null) => {
+                                if (!time) return '—';
+                                try {
+                                  // Parse time string (HH:MM:SS or HH:MM)
+                                  const [hours, minutes] = time.split(':').map(Number);
+                                  const period = hours >= 12 ? 'PM' : 'AM';
+                                  const displayHours = hours % 12 || 12;
+                                  return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+                                } catch {
+                                  return time;
+                                }
+                              };
+                              
+                              return (
+                                <TableRow key={match.id} hover>
+                                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{match.sequence_number}</TableCell>
+                                  <TableCell>
+                                    <Typography variant="body2" sx={{ fontWeight: 'medium', fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
+                                      {formatTeeTime((match as any).tee_time)}
+                                    </Typography>
+                                  </TableCell>
+                                  <TableCell>
+                                    <Typography variant="body2" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
+                                      {homeTeam?.name || 'Home'} vs {awayTeam?.name || 'Away'}
+                                    </Typography>
+                                  </TableCell>
+                                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                                    <Typography variant="caption" display="block">
+                                      {homePlayers || 'TBD'}
+                                    </Typography>
+                                    <Typography variant="caption" display="block" color="text.secondary">
+                                      vs {awayPlayers || 'TBD'}
+                                    </Typography>
+                                  </TableCell>
+                                  <TableCell align="right">
+                                    {renderSessionMatchResult(match.id, homeTeam?.name || 'Home', awayTeam?.name || 'Away')}
+                                    <Button
+                                      size="small"
+                                      variant="outlined"
+                                      startIcon={isMobile ? undefined : <ScorecardIcon />}
+                                      component={Link}
+                                      to={`/admin/tournaments/${tournament!.id}/session-match/${match.id}/scorecard`}
+                                      sx={{ fontSize: { xs: '0.7rem', sm: '0.8125rem' }, mt: 0.5 }}
+                                    >
+                                      {isMobile ? 'View' : 'Scorecard'}
+                                    </Button>
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </TableContainer>
+                    </Paper>
+                  );
+                }).filter(Boolean)
               ) : (
                 <Box sx={{ textAlign: 'center', py: 3 }}>
                   <Typography variant="body1">

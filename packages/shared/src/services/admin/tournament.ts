@@ -859,4 +859,30 @@ export class TournamentService {
       sessions,
     };
   }
+
+  /**
+   * Cascade delete a tournament and all related data
+   */
+  async deleteTournament(tournamentId: string): Promise<AdminOperationResult<{ deleted: boolean }>> {
+    try {
+      const { error } = await (this.supabase as SupabaseClient<any>).rpc('delete_tournament_cascade', {
+        p_tournament_id: tournamentId,
+      });
+
+      if (error) throw error;
+
+      return {
+        success: true,
+        data: { deleted: true },
+        error: null,
+      };
+    } catch (error) {
+      console.error('Error deleting tournament:', error);
+      return {
+        success: false,
+        data: null,
+        error: error as PostgrestError | Error,
+      };
+    }
+  }
 }

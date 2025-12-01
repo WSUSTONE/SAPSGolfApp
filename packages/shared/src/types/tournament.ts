@@ -651,3 +651,23 @@ export const ScoringTypeTeamSize: Record<TournamentScoringType, number> = {
   'stableford_2': 2,
   'stableford_4': 4
 };
+
+/**
+ * User-friendly labels for match formats used in Team Cup tournaments
+ */
+export const MatchFormatLabels: Record<string, string> = {
+  'fourball': 'Four-Ball',
+  'foursomes': 'Foursomes',
+  'singles': 'Singles',
+  'scramble': 'Scramble',
+  'best_ball': 'Best Ball',
+  'shamble': 'Shamble',
+  'individual': 'Individual',
+};
+
+/**
+ * Get a user-friendly label for a match format
+ */
+export const getMatchFormatLabel = (format: string): string => {
+  return MatchFormatLabels[format] || format;
+};

@@ -790,6 +790,10 @@ async cleanupOrphanedPlayers() {
     return this.tournamentService.getTournamentFormatConfig(tournamentId);
   }
 
+  async deleteTournament(tournamentId: string) {
+    return this.tournamentService.deleteTournament(tournamentId);
+  }
+
   /*
    * Creates match objects from a round-robin schedule
    * @param season Season object with id and start_date
