@@ -5,7 +5,7 @@ import { personaConfig, defaultPersonaId } from "@saps-golf/shared";
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-const MAX_CONTEXT_LENGTH = 2000;
+const MAX_CONTEXT_LENGTH = 12000;
 const docCache = new Map();
 
 async function resolveDocAbsolutePath(docPath) {
