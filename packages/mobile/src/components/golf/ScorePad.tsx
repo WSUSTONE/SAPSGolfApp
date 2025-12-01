@@ -1,5 +1,6 @@
 import React from 'react';
 import { Modal, View, Text, Pressable, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing } from '../../styles/theme';
 
 interface ScorePadProps {
@@ -12,6 +13,7 @@ interface ScorePadProps {
 const digitKeys = ['1','2','3','4','5','6','7','8','9','0'];
 
 const ScorePad: React.FC<ScorePadProps> = ({ visible, initialValue, onConfirm, onCancel }) => {
+  const insets = useSafeAreaInsets();
   const [value, setValue] = React.useState<string>(initialValue ? String(initialValue) : '');
   React.useEffect(() => {
     setValue(initialValue ? String(initialValue) : '');
@@ -55,7 +57,7 @@ const ScorePad: React.FC<ScorePadProps> = ({ visible, initialValue, onConfirm, o
       presentationStyle="overFullScreen"
       supportedOrientations={["portrait", "landscape"]}
     >
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { paddingBottom: insets.bottom + Spacing.lg }]}>
         {/* An invisible full-screen Pressable to dismiss when tapping outside the sheet */}
         <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} accessibilityRole="button" accessibilityLabel="Dismiss score pad" />
         <View style={styles.sheet}>

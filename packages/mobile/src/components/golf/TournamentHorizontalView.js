@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Dimensions,
   useWindowDimensions,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonStyles';
@@ -24,16 +25,31 @@ const getHandicapFormat = (matchFormat) => {
 };
 
 /**
+ * Get format display label
+ */
+const getFormatLabel = (matchFormat) => {
+  const format = getHandicapFormat(matchFormat);
+  switch (format) {
+    case 'best_ball': return 'Best Ball (Best Net Wins)';
+    case 'shamble': return 'Shamble (Best Drive, Individual Play)';
+    case 'scramble': return 'Scramble (Team Score)';
+    default: return 'Individual Match Play';
+  }
+};
+
+/**
  * Get score color based on relation to par
+ * Standard golf colors:
+ *  - Under par: red
+ *  - Par: blue
+ *  - Over par: black
  */
 const getScoreColor = (score, par) => {
   if (!score || !par) return Colors.textPrimary;
   const diff = score - par;
-  if (diff <= -2) return Colors.info;    // Eagle or better
-  if (diff === -1) return Colors.success; // Birdie
-  if (diff === 0) return Colors.textPrimary; // Par
-  if (diff === 1) return Colors.warning; // Bogey
-  return Colors.error; // Double bogey or worse
+  if (diff < 0) return Colors.error;     // Under par = red
+  if (diff === 0) return Colors.info;    // Par = blue
+  return Colors.textPrimary;             // Over par = black
 };
 
 /**
@@ -90,10 +106,17 @@ export default function TournamentHorizontalView({
   onToggleView,
   matchFormat = 'singles',
   teams = {},
+  teamColors = null,
   readOnly = false,
   renderFooter,
   teeTime,
   courseName,
+  homeShambleDrives = {},
+  awayShambleDrives = {},
+  onShambleDriveChange,
+  showSaveButton = false,
+  onSave,
+  saving = false,
 }) {
   const [selectedCell, setSelectedCell] = useState(null); // { playerId, holeNumber }
   const [scorePadVisible, setScorePadVisible] = useState(false);
@@ -104,18 +127,21 @@ export default function TournamentHorizontalView({
   // Calculate dynamic cell widths based on screen size
   const { cellWidth, nameCellWidth, totalCellWidth } = useMemo(() => {
     const numHoles = holes.length || 9;
-    // Account for safe area insets in landscape
-    const availableWidth = screenWidth - (isLandscape ? insets.left + insets.right : 0);
+    // Account for safe area insets in landscape, plus extra padding for info bar
+    const horizontalPadding = isLandscape 
+      ? Math.max(insets.left, 16) + Math.max(insets.right, 16) + 16
+      : 0;
+    const availableWidth = screenWidth - horizontalPadding;
     
     // Reserve space for name column and total column
-    const nameWidth = isLandscape ? 70 : 80;
-    const totalWidth = isLandscape ? 40 : 50;
+    const nameWidth = isLandscape ? 50 : 80;
+    const totalWidth = isLandscape ? 36 : 50;
     const remainingWidth = availableWidth - nameWidth - totalWidth;
     
-    // Calculate cell width to fit all holes
+    // Calculate cell width to fit all holes exactly (no max cap to avoid extra space)
     const calculatedCellWidth = Math.floor(remainingWidth / numHoles);
-    // Minimum cell width of 28, maximum of 40
-    const finalCellWidth = Math.max(28, Math.min(40, calculatedCellWidth));
+    // Minimum cell width of 26
+    const finalCellWidth = Math.max(26, calculatedCellWidth);
     
     return {
       cellWidth: finalCellWidth,
@@ -276,11 +302,16 @@ export default function TournamentHorizontalView({
   const renderPlayerRow = (player, isHome) => {
     const totals = calculateTotals(player);
     const teamPlayers = isHome ? homePlayers : awayPlayers;
+    
+    // Get team color (from database or defaults)
+    const teamColor = isHome 
+      ? (teamColors?.home?.primary || Colors.teamHome) 
+      : (teamColors?.away?.primary || Colors.teamAway);
 
     return (
       <View key={player.playerId} style={styles.playerRow}>
-        {/* Player name cell */}
-        <View style={[styles.nameCell, { width: nameCellWidth }, isHome ? styles.homeBg : styles.awayBg]}>
+        {/* Player name cell - use team color */}
+        <View style={[styles.nameCell, { width: nameCellWidth, backgroundColor: teamColor + '15' }]}>
           <Text style={[styles.playerName, isLandscape && styles.playerNameCompact]} numberOfLines={1}>
             {player.name?.split(' ')[0] || 'Player'}
           </Text>
@@ -294,27 +325,43 @@ export default function TournamentHorizontalView({
           const net = score ? Math.max(1, score - strokes) : null;
           const isBest = isTeamFormat && 
             getTeamBestNetForHole(teamPlayers, hole.hole_number).bestPlayerId === player.playerId;
+          const isSelected =
+            selectedCell?.playerId === player.playerId &&
+            selectedCell?.holeNumber === hole.hole_number;
 
           return (
             <TouchableOpacity
               key={hole.hole_number}
-              style={[
-                styles.scoreCell,
-                { width: cellWidth, backgroundColor: getScoreBgColor(score, hole.par) },
-                isBest && styles.bestScoreCell,
-                selectedCell?.playerId === player.playerId && 
-                  selectedCell?.holeNumber === hole.hole_number && styles.selectedCell,
-              ]}
+              style={[styles.scoreCell, { width: cellWidth }]}
               onPress={() => handleCellPress(player.playerId, hole.hole_number)}
               disabled={readOnly}
             >
               {score ? (
-                <View style={styles.scoreCellContent}>
-                  <Text style={[styles.scoreText, isLandscape && styles.scoreTextCompact, { color: getScoreColor(score, hole.par) }]}>
+                <View
+                  style={[
+                    styles.scoreCellContent,
+                    isBest && styles.bestScoreCell,
+                    isSelected && styles.selectedCell,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.scoreText,
+                      isLandscape && styles.scoreTextCompact,
+                      { color: getScoreColor(score, hole.par) },
+                    ]}
+                  >
                     {score}
                   </Text>
-                  {strokes > 0 && (
-                    <View style={styles.strokeDot} />
+                  {strokes > 0 && net != null && (
+                    <Text
+                      style={[
+                        styles.netCornerText,
+                        { color: getScoreColor(net, hole.par) },
+                      ]}
+                    >
+                      {net}
+                    </Text>
                   )}
                 </View>
               ) : (
@@ -335,13 +382,82 @@ export default function TournamentHorizontalView({
     );
   };
 
+  // Render combined shamble drive selection row for both teams
+  const renderCombinedDrivesRow = () => {
+    if (handicapFormat !== 'shamble') return null;
+    if (homePlayers.length < 2 && awayPlayers.length < 2) return null;
+    
+    // Get team colors
+    const homeColor = teamColors?.home?.primary || Colors.teamHome;
+    const awayColor = teamColors?.away?.primary || Colors.teamAway;
+
+    return (
+      <View style={styles.driveRow}>
+        <View style={[styles.nameCell, { width: nameCellWidth }]}>
+          <Text style={styles.driveLabel}>Drive</Text>
+        </View>
+        {holes.map((hole) => {
+          const homeValue = homeShambleDrives?.[hole.hole_number];
+          const awayValue = awayShambleDrives?.[hole.hole_number];
+          const homeIdx = homeValue ? homePlayers.findIndex((p) => p.playerId === homeValue) : -1;
+          const awayIdx = awayValue ? awayPlayers.findIndex((p) => p.playerId === awayValue) : -1;
+
+          const handleHomePress = () => {
+            if (readOnly || !onShambleDriveChange || homePlayers.length < 2) return;
+            const nextIdx = (homeIdx + 1) % (homePlayers.length + 1);
+            const nextValue = nextIdx < homePlayers.length ? homePlayers[nextIdx].playerId : null;
+            onShambleDriveChange('home', hole.hole_number, nextValue);
+          };
+
+          const handleAwayPress = () => {
+            if (readOnly || !onShambleDriveChange || awayPlayers.length < 2) return;
+            const nextIdx = (awayIdx + 1) % (awayPlayers.length + 1);
+            const nextValue = nextIdx < awayPlayers.length ? awayPlayers[nextIdx].playerId : null;
+            onShambleDriveChange('away', hole.hole_number, nextValue);
+          };
+
+          return (
+            <View key={hole.hole_number} style={[styles.driveCell, { width: cellWidth }]}>
+              {/* Home drive indicator */}
+              <TouchableOpacity 
+                onPress={handleHomePress} 
+                disabled={readOnly || homePlayers.length < 2}
+                style={styles.driveHalf}
+              >
+                <Text style={[styles.driveTextCompact, { color: homeColor }]}>
+                  {homeIdx >= 0 ? homeIdx + 1 : '—'}
+                </Text>
+              </TouchableOpacity>
+              {/* Away drive indicator */}
+              <TouchableOpacity 
+                onPress={handleAwayPress} 
+                disabled={readOnly || awayPlayers.length < 2}
+                style={styles.driveHalf}
+              >
+                <Text style={[styles.driveTextCompact, { color: awayColor }]}>
+                  {awayIdx >= 0 ? awayIdx + 1 : '—'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          );
+        })}
+        <View style={[styles.totalCell, { width: totalCellWidth }]} />
+      </View>
+    );
+  };
+
   // Render team best ball row
   const renderTeamBestRow = (teamPlayers, isHome) => {
     const teamTotals = calculateTeamBestBall(teamPlayers);
     const displayName = getTeamDisplayName(teamPlayers, isHome);
+    
+    // Get team color (from database or defaults)
+    const teamColor = isHome 
+      ? (teamColors?.home?.primary || Colors.teamHome) 
+      : (teamColors?.away?.primary || Colors.teamAway);
 
     return (
-      <View style={[styles.teamBestRow, isHome ? styles.homeBg : styles.awayBg]}>
+      <View style={[styles.teamBestRow, { backgroundColor: teamColor + '15' }]}>
         <View style={[styles.nameCell, { width: nameCellWidth }]}>
           <Text style={[styles.teamBestLabel, isLandscape && styles.teamBestLabelCompact]} numberOfLines={1}>{displayName}</Text>
           <Text style={styles.teamBestSubLabel}>Best Ball</Text>
@@ -380,34 +496,62 @@ export default function TournamentHorizontalView({
 
   const formattedTeeTime = formatTeeTime(teeTime);
 
+  // Calculate match status text and color
+  const getMatchStatus = () => {
+    if (!isTeamFormat || !holeResults) return null;
+    const diff = holeResults.homeWins - holeResults.awayWins;
+    if (diff === 0) {
+      return { text: 'All Square', color: Colors.textSecondary };
+    }
+    const isHomeLeading = diff > 0;
+    const leadingTeamName = isHomeLeading 
+      ? (teams.home?.name || 'Home') 
+      : (teams.away?.name || 'Away');
+    const leadingTeamColor = isHomeLeading 
+      ? (teamColors?.home?.primary || Colors.teamHome) 
+      : (teamColors?.away?.primary || Colors.teamAway);
+    return { text: `${leadingTeamName} +${Math.abs(diff)}`, color: leadingTeamColor };
+  };
+
+  const matchStatus = getMatchStatus();
+
   return (
     <View style={styles.container}>
-      {/* Header - compact with tee time, match info, course, and rotate hint */}
-      <View
-        style={[
-          styles.header,
-          isLandscape && styles.headerCompact,
-          { paddingLeft: insets.left + Spacing.md, paddingRight: insets.right + Spacing.md },
-        ]}
-      >
-        {formattedTeeTime ? (
-          <Text style={styles.teeTimeText}>⏰ {formattedTeeTime}</Text>
-        ) : (
-          <View style={styles.headerSpacer} />
+      {/* Info bar - all on one row: tee time | course | format | match status | icons */}
+      <View style={[
+        styles.infoBar, 
+        { 
+          paddingLeft: Math.max(insets.left, Spacing.md) + Spacing.sm, 
+          paddingRight: Math.max(insets.right, Spacing.md) + Spacing.sm,
+        }
+      ]}>
+        {formattedTeeTime && (
+          <Text style={styles.infoBarText}>⏰ {formattedTeeTime}</Text>
         )}
-        <Text
-          style={[
-            styles.headerTitle,
-            isLandscape && styles.headerTitleCompact,
-            { flex: 1, textAlign: 'center' },
-          ]}
-          numberOfLines={2}
-        >
-          {homeDisplayName} vs {awayDisplayName}
-          {isTeamFormat && holeResults && ` (${holeResults.homeWins}-${holeResults.awayWins})`}
-          {courseName ? `\n📍 ${courseName}` : ''}
-        </Text>
-        <Text style={styles.rotateHintText}>📱↔️</Text>
+        {courseName && (
+          <Text style={styles.infoBarText} numberOfLines={1}>📍 {courseName}</Text>
+        )}
+        <Text style={styles.infoBarText} numberOfLines={1}>{getFormatLabel(matchFormat)}</Text>
+        {matchStatus && (
+          <Text style={[styles.infoBarMatchStatus, { color: matchStatus.color }]}>
+            {matchStatus.text}
+          </Text>
+        )}
+        {showSaveButton && onSave ? (
+          <TouchableOpacity 
+            style={[styles.infoBarSaveButton, saving && styles.infoBarSaveButtonDisabled]} 
+            onPress={onSave}
+            disabled={saving}
+          >
+            {saving ? (
+              <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+            ) : (
+              <Text style={styles.infoBarSaveText}>Save</Text>
+            )}
+          </TouchableOpacity>
+        ) : (
+          <Text style={styles.rotateHintText}>📱↔️</Text>
+        )}
       </View>
 
       <ScrollView
@@ -463,11 +607,12 @@ export default function TournamentHorizontalView({
 
           {/* Home team section */}
           {homePlayers.map((player) => renderPlayerRow(player, true))}
-          {isTeamFormat && homePlayers.length > 1 && renderTeamBestRow(homePlayers, true)}
 
           {/* Away team section */}
           {awayPlayers.map((player) => renderPlayerRow(player, false))}
-          {isTeamFormat && awayPlayers.length > 1 && renderTeamBestRow(awayPlayers, false)}
+
+          {/* Combined drive row for both teams */}
+          {renderCombinedDrivesRow()}
         </View>
       </ScrollView>
 
@@ -497,30 +642,44 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  header: {
+  // Info bar - matches hole-by-hole view
+  infoBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.gray100,
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+    gap: Spacing.sm,
   },
-  headerTitle: {
-    fontSize: Typography.md,
-    fontWeight: '600',
-    color: Colors.white,
-  },
-  teeTimeText: {
+  infoBarText: {
     fontSize: Typography.xs,
-    color: 'rgba(255,255,255,0.8)',
+    color: Colors.textSecondary,
     fontWeight: '500',
   },
-  headerSpacer: {
-    width: 70,
+  infoBarMatchStatus: {
+    fontSize: Typography.xs,
+    fontWeight: '700',
   },
   rotateHintText: {
     fontSize: 14,
-    opacity: 0.6,
+    opacity: 0.5,
+  },
+  infoBarSaveButton: {
+    backgroundColor: Colors.warning,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
+  },
+  infoBarSaveButtonDisabled: {
+    opacity: 0.7,
+  },
+  infoBarSaveText: {
+    fontSize: Typography.xs,
+    fontWeight: '700',
+    color: Colors.textOnPrimary,
   },
   holeRow: {
     flexDirection: 'row',
@@ -642,10 +801,19 @@ const styles = StyleSheet.create({
   },
   scoreCellContent: {
     alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    position: 'relative',
   },
   scoreText: {
     fontSize: Typography.md,
     fontWeight: '600',
+  },
+  netCornerText: {
+    fontSize: 9,
+    position: 'absolute',
+    right: 2,
+    bottom: 1,
   },
   strokeDot: {
     width: 4,
@@ -667,8 +835,48 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: Colors.textSecondary,
   },
+  driveRow: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  driveLabel: {
+    fontSize: Typography.xs,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  driveCell: {
+    width: CELL_WIDTH,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 2,
+    borderLeftWidth: 1,
+    borderLeftColor: Colors.borderLight,
+  },
+  driveHalf: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 2,
+  },
+  driveTextCompact: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  driveText: {
+    fontSize: Typography.xs,
+    color: Colors.textSecondary,
+  },
+  driveTextSelected: {
+    color: Colors.primary,
+    fontWeight: '700',
+  },
   bestScoreCell: {
-    backgroundColor: Colors.successLight,
+    borderWidth: 2,
+    borderColor: Colors.success,
+    borderRadius: 4,
+    marginHorizontal: 1,
   },
   selectedCell: {
     borderWidth: 2,
