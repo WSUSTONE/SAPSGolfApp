@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, Typography } from '@mui/material';
+import sapsLogo from '../assets/saps_512.png';
 
 interface SAPSLogoProps {
   size?: 'small' | 'medium' | 'large';
@@ -35,7 +36,7 @@ const SAPSLogo: React.FC<SAPSLogoProps> = ({
         }}
       >
         <img 
-          src="/saps_512.png" 
+          src={sapsLogo} 
           alt="SAPS Golf League" 
           style={{ 
             width: logoSize, 
@@ -69,7 +70,7 @@ const SAPSLogo: React.FC<SAPSLogoProps> = ({
       }}
     >
       <img 
-        src="/saps_512.png" 
+        src={sapsLogo} 
         alt="SAPS Golf League" 
         style={{ 
           width: logoSize, 
