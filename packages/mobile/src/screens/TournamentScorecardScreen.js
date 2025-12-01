@@ -128,9 +128,54 @@ export default function TournamentScorecardScreen({ route, navigation }) {
         await tournamentService.getTournamentById(matchData.tournament_id);
       setTournament(tournamentData);
 
-      // Fetch course holes
-      const courseId = matchData.course_id || tournamentData?.course_id;
-      if (courseId) {
+      // Fetch day schedule for course info (same as web)
+      const { data: dayData } = await supabase
+        .from('tournament_days')
+        .select('*, course:courses(*)')
+        .eq('id', matchData.tournament_day_id)
+        .single();
+      
+      console.log('Tournament day data:', JSON.stringify(dayData, null, 2));
+
+      // Get player metadata for tee info
+      const metadata = matchData.metadata || {};
+      const allMatchPlayers = [...(metadata.home_players || []), ...(metadata.away_players || [])];
+      
+      // Determine primary tee for displaying course par (use first assigned tee, same as web)
+      const playerTeeIds = allMatchPlayers
+        .map(p => p.tee_id)
+        .filter(Boolean);
+      const primaryTeeId = playerTeeIds[0] || null;
+      
+      // Determine course ID with proper fallback chain (same as web)
+      const courseId = matchData.course_id || dayData?.course_id || tournamentData?.course_id;
+      
+      console.log('Course selection:', {
+        matchCourseId: matchData.course_id,
+        dayCourseId: dayData?.course_id,
+        tournamentCourseId: tournamentData?.course_id,
+        selectedCourseId: courseId,
+        primaryTeeId,
+        dayCourseName: dayData?.course?.name,
+      });
+
+      // Fetch course holes - prefer tee-specific data if available (same as web)
+      if (primaryTeeId) {
+        const { data: teeHolesData } = await supabase
+          .from('course_data')
+          .select('*')
+          .eq('tee_id', primaryTeeId)
+          .order('hole_number');
+        
+        if (teeHolesData && teeHolesData.length > 0) {
+          console.log('Using tee-specific hole data for tee:', primaryTeeId);
+          setCourseHoles(teeHolesData);
+        } else if (courseId) {
+          // Fallback to course-level data
+          const { data: holesData } = await tournamentService.getCourseHoles(courseId);
+          setCourseHoles(holesData || []);
+        }
+      } else if (courseId) {
         const { data: holesData } = await tournamentService.getCourseHoles(courseId);
         setCourseHoles(holesData || []);
       }
@@ -144,11 +189,10 @@ export default function TournamentScorecardScreen({ route, navigation }) {
       // Fetch players for this match from metadata or tournament_players
       const matchPlayers = [];
       
-      // Get player data from match metadata
+      // Get player data from match metadata (already extracted above for tee info)
       // The metadata can have either:
       // - home_players/away_players (array of objects with player_id)
       // - home_player_ids/away_player_ids (array of IDs)
-      const metadata = matchData.metadata || {};
       console.log('Match metadata:', JSON.stringify(metadata, null, 2));
       
       const homePlayers = metadata.home_players || [];
@@ -307,10 +351,14 @@ export default function TournamentScorecardScreen({ route, navigation }) {
       setPlayers(matchPlayers);
       setScores(scoresMap);
 
-      // Fetch match result for confirmation status
+      // Fetch match result for confirmation status (with confirmer names)
       const { data: resultData } = await supabase
         .from('tournament_match_results')
-        .select('*')
+        .select(`
+          *,
+          home_confirmer:home_confirmed_by(id, name),
+          away_confirmer:away_confirmed_by(id, name)
+        `)
         .eq('session_match_id', sessionMatchId)
         .maybeSingle();
       setMatchResult(resultData);
@@ -462,10 +510,14 @@ export default function TournamentScorecardScreen({ route, navigation }) {
               }
 
               if (data?.success) {
-                // Refresh match result to get updated confirmation status
+                // Refresh match result to get updated confirmation status (with confirmer names)
                 const { data: resultData } = await supabase
                   .from('tournament_match_results')
-                  .select('*')
+                  .select(`
+                    *,
+                    home_confirmer:home_confirmed_by(id, name),
+                    away_confirmer:away_confirmed_by(id, name)
+                  `)
                   .eq('session_match_id', sessionMatchId)
                   .maybeSingle();
                 
@@ -526,103 +578,252 @@ export default function TournamentScorecardScreen({ route, navigation }) {
     setHasChanges(true);
   };
 
-  // Save scores (with offline support)
+  // Save scores using the same RPC as web (creates match result for confirmation)
   const handleSaveScores = async () => {
     if (!hasChanges) return;
+    if (!sessionMatch) {
+      Alert.alert('Error', 'Match data not loaded');
+      return;
+    }
     
     setSaving(true);
     try {
-      // Build score records to save
-      const scoreRecords = [];
+      const matchFormat = sessionMatch.match_format || 'singles';
+      const handicapFormat = getHandicapFormatFromMatchFormat(matchFormat);
       
-      Object.entries(scores).forEach(([playerId, playerScores]) => {
-        Object.entries(playerScores).forEach(([holeNumber, grossScore]) => {
-          if (grossScore !== null && grossScore !== undefined) {
-            const player = players.find(p => p.playerId === playerId);
-            const hole = courseHoles.find(h => h.hole_number === parseInt(holeNumber));
-            
-            // Calculate net score
-            let netScore = grossScore;
-            if (player && hole) {
-              const strokes = getHandicapStrokes(hole.stroke_index, player.courseHandicap);
-              netScore = Math.max(0, grossScore - strokes);
-            }
-            
-            scoreRecords.push({
-              session_match_id: sessionMatchId,
-              player_id: playerId,
-              hole_number: parseInt(holeNumber),
-              gross_score: grossScore,
-              net_score: netScore,
-              is_team_score: false,
-            });
+      // Build player scores data
+      const playerScoresData = players.map(player => {
+        const teamId = player.teamSide === 'home' ? sessionMatch.home_team_id : sessionMatch.away_team_id;
+        const playerHoleScores = scores[player.playerId] || {};
+        
+        // Calculate totals
+        let grossTotal = 0;
+        let netTotal = 0;
+        Object.entries(playerHoleScores).forEach(([holeNum, gross]) => {
+          if (gross !== null && gross !== undefined) {
+            grossTotal += gross;
+            const hole = courseHoles.find(h => h.hole_number === parseInt(holeNum));
+            const strokes = hole ? getHandicapStrokes(hole.stroke_index, player.courseHandicap) : 0;
+            netTotal += Math.max(0, gross - strokes);
           }
+        });
+        
+        return {
+          player_id: player.playerId,
+          tournament_player_id: player.tournamentPlayerId || null,
+          team_id: teamId,
+          team_side: player.teamSide,
+          handicap_index: player.handicapIndex,
+          adjusted_handicap: player.courseHandicap,
+          adjustment_percentage: getAdjustmentPercentage(handicapFormat),
+          course_handicap: player.courseHandicap,
+          tee_id: player.teeId || null,
+          tee_name: player.teeName || null,
+          gross_total: grossTotal || null,
+          net_total: netTotal || null,
+        };
+      });
+
+      // Build hole scores data
+      const holeScoresData = [];
+      players.forEach(player => {
+        const teamId = player.teamSide === 'home' ? sessionMatch.home_team_id : sessionMatch.away_team_id;
+        const playerHoleScores = scores[player.playerId] || {};
+        
+        Object.entries(playerHoleScores).forEach(([holeNum, grossScore]) => {
+          if (grossScore === null || grossScore === undefined) return;
+          
+          const holeNumber = parseInt(holeNum);
+          const hole = courseHoles.find(h => h.hole_number === holeNumber);
+          const strokesReceived = hole ? getHandicapStrokes(hole.stroke_index, player.courseHandicap) : 0;
+          
+          holeScoresData.push({
+            player_id: player.playerId,
+            tournament_player_id: player.tournamentPlayerId || null,
+            team_id: teamId,
+            team_side: player.teamSide,
+            hole_number: holeNumber,
+            gross_score: grossScore,
+            net_score: grossScore - strokesReceived,
+            strokes_received: strokesReceived,
+            is_team_score: false,
+          });
         });
       });
 
-      if (scoreRecords.length === 0) {
+      if (holeScoresData.length === 0) {
         Alert.alert('No Scores', 'No scores to save.');
         setSaving(false);
         return;
       }
 
+      // Calculate team totals for match result
+      const homePlayers = players.filter(p => p.teamSide === 'home');
+      const awayPlayers = players.filter(p => p.teamSide === 'away');
+      let homeGross = 0, homeNet = 0, awayGross = 0, awayNet = 0;
+
+      if (handicapFormat === 'best_ball' || handicapFormat === 'shamble') {
+        // Best ball scoring - take best net score per hole
+        courseHoles.forEach(hole => {
+          const holeNum = hole.hole_number;
+          let bestHomeNet = null, bestHomeGross = null;
+          homePlayers.forEach(p => {
+            const gross = scores[p.playerId]?.[holeNum];
+            if (gross == null) return;
+            const strokes = getHandicapStrokes(hole.stroke_index, p.courseHandicap);
+            const net = gross - strokes;
+            if (bestHomeNet === null || net < bestHomeNet) {
+              bestHomeNet = net;
+              bestHomeGross = gross;
+            }
+          });
+          if (bestHomeGross !== null) homeGross += bestHomeGross;
+          if (bestHomeNet !== null) homeNet += bestHomeNet;
+
+          let bestAwayNet = null, bestAwayGross = null;
+          awayPlayers.forEach(p => {
+            const gross = scores[p.playerId]?.[holeNum];
+            if (gross == null) return;
+            const strokes = getHandicapStrokes(hole.stroke_index, p.courseHandicap);
+            const net = gross - strokes;
+            if (bestAwayNet === null || net < bestAwayNet) {
+              bestAwayNet = net;
+              bestAwayGross = gross;
+            }
+          });
+          if (bestAwayGross !== null) awayGross += bestAwayGross;
+          if (bestAwayNet !== null) awayNet += bestAwayNet;
+        });
+      } else {
+        // Individual/singles - sum all scores
+        homePlayers.forEach(p => {
+          const pScores = playerScoresData.find(ps => ps.player_id === p.playerId);
+          if (pScores) {
+            homeGross += pScores.gross_total || 0;
+            homeNet += pScores.net_total || 0;
+          }
+        });
+        awayPlayers.forEach(p => {
+          const pScores = playerScoresData.find(ps => ps.player_id === p.playerId);
+          if (pScores) {
+            awayGross += pScores.gross_total || 0;
+            awayNet += pScores.net_total || 0;
+          }
+        });
+      }
+
+      // Determine winner and points
+      const pointsAvailable = sessionMatch.points_per_match || 1;
+      let winningTeamId = null;
+      let homePoints = 0, awayPoints = 0;
+      
+      if (homeNet && awayNet) {
+        if (homeNet < awayNet) {
+          winningTeamId = sessionMatch.home_team_id;
+          homePoints = pointsAvailable;
+        } else if (awayNet < homeNet) {
+          winningTeamId = sessionMatch.away_team_id;
+          awayPoints = pointsAvailable;
+        } else {
+          // Tie - split points
+          homePoints = pointsAvailable / 2;
+          awayPoints = pointsAvailable / 2;
+        }
+      }
+
+      // Build match result object
+      const matchResultData = {
+        home_team_gross: homeGross || null,
+        home_team_net: homeNet || null,
+        home_team_handicap: null,
+        away_team_gross: awayGross || null,
+        away_team_net: awayNet || null,
+        away_team_handicap: null,
+        winning_team_id: winningTeamId,
+        home_team_points: homePoints,
+        away_team_points: awayPoints,
+        points_available: pointsAvailable,
+      };
+
       // Check if online
       if (!isOnline) {
-        // Store scores locally for later sync
-        await tournamentService.storePendingScores(sessionMatchId, scoreRecords);
+        // Store for offline sync
+        await tournamentService.storePendingScores(sessionMatchId, holeScoresData);
         setHasPendingSync(true);
         setHasChanges(false);
-        Alert.alert(
-          'Saved Offline', 
-          'Scores saved locally. They will sync when you\'re back online.'
-        );
+        Alert.alert('Saved Offline', 'Scores saved locally. They will sync when you\'re back online.');
         return;
       }
 
-      // Use batch save for efficiency
-      const { error } = await tournamentService.saveHoleScoresBatch(scoreRecords);
-      
+      // Call the same RPC as web - this creates/updates tournament_match_results
+      const { data, error } = await supabase.rpc('save_match_scores', {
+        p_session_match_id: sessionMatchId,
+        p_tournament_id: tournamentId,
+        p_match_format: matchFormat,
+        p_handicap_format: handicapFormat,
+        p_home_team_id: sessionMatch.home_team_id,
+        p_away_team_id: sessionMatch.away_team_id,
+        p_player_scores: playerScoresData,
+        p_hole_scores: holeScoresData,
+        p_match_result: matchResultData,
+      });
+
       if (error) {
         console.error('Error saving scores:', error);
-        // Try to save offline as fallback
-        await tournamentService.storePendingScores(sessionMatchId, scoreRecords);
+        await tournamentService.storePendingScores(sessionMatchId, holeScoresData);
         setHasPendingSync(true);
-        Alert.alert(
-          'Saved Offline', 
-          'Could not save to server. Scores saved locally for later sync.'
-        );
+        Alert.alert('Saved Offline', 'Could not save to server. Scores saved locally for later sync.');
+      } else if (data?.success === false) {
+        console.error('Save failed:', data.error);
+        Alert.alert('Error', data.error || 'Failed to save scores');
       } else {
         setHasChanges(false);
+        // Refresh match result to show confirmation section
+        const { data: resultData } = await supabase
+          .from('tournament_match_results')
+          .select(`
+            *,
+            home_confirmer:home_confirmed_by(id, name),
+            away_confirmer:away_confirmed_by(id, name)
+          `)
+          .eq('session_match_id', sessionMatchId)
+          .maybeSingle();
+        if (resultData) {
+          setMatchResult(resultData);
+        }
         Alert.alert('Success', 'Scores saved successfully!');
       }
       
     } catch (err) {
       console.error('Save error:', err);
-      // Try offline save as last resort
-      try {
-        const scoreRecords = [];
-        Object.entries(scores).forEach(([playerId, playerScores]) => {
-          Object.entries(playerScores).forEach(([holeNumber, grossScore]) => {
-            if (grossScore !== null && grossScore !== undefined) {
-              scoreRecords.push({
-                session_match_id: sessionMatchId,
-                player_id: playerId,
-                hole_number: parseInt(holeNumber),
-                gross_score: grossScore,
-                net_score: grossScore,
-                is_team_score: false,
-              });
-            }
-          });
-        });
-        await tournamentService.storePendingScores(sessionMatchId, scoreRecords);
-        setHasPendingSync(true);
-        Alert.alert('Saved Offline', 'Scores saved locally for later sync.');
-      } catch (offlineErr) {
-        Alert.alert('Error', 'Failed to save scores. Please try again.');
-      }
+      Alert.alert('Error', 'Failed to save scores. Please try again.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Get handicap format from match format
+  const getHandicapFormatFromMatchFormat = (matchFormat) => {
+    switch ((matchFormat || '').toLowerCase()) {
+      case 'best_ball':
+      case 'fourball':
+        return 'best_ball';
+      case 'shamble':
+        return 'shamble';
+      case 'scramble':
+        return 'scramble';
+      default:
+        return 'individual';
+    }
+  };
+
+  // Get adjustment percentage for handicap format
+  const getAdjustmentPercentage = (format) => {
+    switch (format) {
+      case 'best_ball': return 0.85;
+      case 'shamble': return 0.80;
+      case 'scramble': return 0.35;
+      default: return 1.0;
     }
   };
 
@@ -809,9 +1010,14 @@ export default function TournamentScorecardScreen({ route, navigation }) {
             </View>
             
             {homeConfirmed ? (
-              <Text style={styles.confirmationTimestamp}>
-                Confirmed {new Date(matchResult.home_confirmed_at).toLocaleString()}
-              </Text>
+              <>
+                <Text style={styles.confirmationConfirmedBy}>
+                  by {matchResult.home_confirmer?.name || 'Unknown'}
+                </Text>
+                <Text style={styles.confirmationTimestamp}>
+                  {new Date(matchResult.home_confirmed_at).toLocaleString()}
+                </Text>
+              </>
             ) : (
               <>
                 <Text style={styles.confirmationPending}>Awaiting confirmation</Text>
@@ -850,9 +1056,14 @@ export default function TournamentScorecardScreen({ route, navigation }) {
             </View>
             
             {awayConfirmed ? (
-              <Text style={styles.confirmationTimestamp}>
-                Confirmed {new Date(matchResult.away_confirmed_at).toLocaleString()}
-              </Text>
+              <>
+                <Text style={styles.confirmationConfirmedBy}>
+                  by {matchResult.away_confirmer?.name || 'Unknown'}
+                </Text>
+                <Text style={styles.confirmationTimestamp}>
+                  {new Date(matchResult.away_confirmed_at).toLocaleString()}
+                </Text>
+              </>
             ) : (
               <>
                 <Text style={styles.confirmationPending}>Awaiting confirmation</Text>
@@ -1202,6 +1413,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.textPrimary,
     flex: 1,
+  },
+  confirmationConfirmedBy: {
+    fontSize: Typography.sm,
+    color: Colors.success,
+    fontWeight: '600',
+    marginBottom: Spacing.xs,
   },
   confirmationTimestamp: {
     fontSize: Typography.xs,
