@@ -381,6 +381,9 @@ export interface TournamentTeam {
   /** Running total of points earned in this tournament */
   current_points?: number;
   
+  /** Hex color code for team display (e.g., #1976d2) */
+  color?: string | null;
+  
   /** Timestamp when the record was created */
   created_at: string;
   

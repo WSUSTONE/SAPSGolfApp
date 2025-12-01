@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Typography,
   Box,
@@ -19,7 +19,9 @@ import {
   Avatar,
   Tooltip,
   useMediaQuery,
-  useTheme
+  useTheme,
+  IconButton,
+  Popover,
 } from '@mui/material';
 import {
   Event as EventIcon,
@@ -28,7 +30,8 @@ import {
   EmojiEvents as TrophyIcon,
   DateRange as DateIcon,
   Place as PlaceIcon,
-  SportsGolf as ScorecardIcon
+  Palette as PaletteIcon,
+  Circle as CircleIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
@@ -43,8 +46,10 @@ import {
   TournamentSessionMatch,
   ScoringTypeLabels,
   parseDateLocal,
-  getMatchFormatLabel
+  getMatchFormatLabel,
 } from '@saps-golf/shared';
+
+const DEFAULT_TEAM_COLORS = ['#1976d2', '#9c27b0', '#388e3c', '#f57c00', '#d32f2f', '#00796b'];
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -75,6 +80,7 @@ function TabPanel(props: TabPanelProps) {
 const TournamentDetails = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+  const navigate = useNavigate();
   const supabase = useSupabase();
   const adminService = useMemo(() => new AdminService(supabase), [supabase]);
   const { id } = useParams<{ id: string }>();
@@ -95,6 +101,9 @@ const TournamentDetails = () => {
   // Map: teeId -> { slope, rating, par_total, name } for looking up tee by ID
   const [teesById, setTeesById] = useState<Record<string, { slope: number; rating: number; par_total: number; name: string }>>({});
   const [tabValue, setTabValue] = useState(0);
+  const [colorPickerAnchor, setColorPickerAnchor] = useState<HTMLElement | null>(null);
+  const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
+  const [pendingColor, setPendingColor] = useState<string>('#1976d2');
   
   // Check if this is a Team Cup tournament (has sessions)
   const isTeamCupTournament = tournament?.format_subtype === 'team_cup_play';
@@ -103,6 +112,44 @@ const TournamentDetails = () => {
 
   const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
+  };
+
+  // Get team color helper
+  const getTeamColor = useCallback((team: SharedTournamentTeam | undefined, fallbackIndex = 0) => {
+    if ((team as any)?.color) return (team as any).color;
+    const teamIndex = team ? teams.findIndex((t) => t.id === team.id) : fallbackIndex;
+    const resolvedIndex = teamIndex >= 0 ? teamIndex : fallbackIndex;
+    return DEFAULT_TEAM_COLORS[resolvedIndex % DEFAULT_TEAM_COLORS.length];
+  }, [teams]);
+
+  // Handle team color update
+  const handleColorChange = async (teamId: string, color: string) => {
+    console.log('Saving team color:', { teamId, color });
+    try {
+      const { data, error } = await supabase.rpc('update_tournament_team_color', {
+        p_team_id: teamId,
+        p_color: color
+      });
+      
+      if (error) {
+        console.error('Failed to update team color:', error);
+        return;
+      }
+      
+      console.log('Team color saved successfully:', data);
+      
+      if (!(data as any)?.success) {
+        console.error('Update failed:', (data as any)?.error);
+        return;
+      }
+      
+      // Update local state
+      setTeams(prev => prev.map(t => t.id === teamId ? { ...t, color } as any : t));
+      setColorPickerAnchor(null);
+      setEditingTeamId(null);
+    } catch (err) {
+      console.error('Error updating team color:', err);
+    }
   };
 
   // Admin status is now handled by AuthContext with admin mode toggle
@@ -704,30 +751,32 @@ const TournamentDetails = () => {
                 gap: { xs: 2, sm: 4 }, 
                 py: { xs: 1, sm: 2 } 
               }}>
-                {[...teams].sort((a, b) => (teamPoints[b.id] || 0) - (teamPoints[a.id] || 0)).map((team, idx) => (
-                  <Box key={team.id} sx={{ textAlign: 'center', minWidth: { xs: 80, sm: 120 } }}>
-                    <Avatar sx={{ 
-                      width: { xs: 40, sm: 50 }, 
-                      height: { xs: 40, sm: 50 }, 
-                      mx: 'auto', 
-                      mb: 1, 
-                      bgcolor: idx === 0 ? 'primary.main' : 'grey.500' 
-                    }}>
-                      <GroupsIcon sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }} />
-                    </Avatar>
-                    <Typography variant="h6" fontWeight="bold" sx={{ fontSize: { xs: '0.875rem', sm: '1.25rem' } }}>
-                      {team.name}
-                    </Typography>
-                    <Typography 
-                      variant="h3" 
-                      color={idx === 0 ? 'primary.main' : 'text.primary'} 
-                      fontWeight="bold"
-                      sx={{ fontSize: { xs: '1.75rem', sm: '3rem' } }}
-                    >
-                      {teamPoints[team.id]?.toFixed(1) || '0'}
-                    </Typography>
-                  </Box>
-                ))}
+                {[...teams].sort((a, b) => (teamPoints[b.id] || 0) - (teamPoints[a.id] || 0)).map((team, idx) => {
+                  const teamColor = getTeamColor(team, idx);
+                  return (
+                    <Box key={team.id} sx={{ textAlign: 'center', minWidth: { xs: 80, sm: 120 } }}>
+                      <Avatar sx={{ 
+                        width: { xs: 40, sm: 50 }, 
+                        height: { xs: 40, sm: 50 }, 
+                        mx: 'auto', 
+                        mb: 1, 
+                        bgcolor: teamColor 
+                      }}>
+                        <GroupsIcon sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }} />
+                      </Avatar>
+                      <Typography variant="h6" fontWeight="bold" sx={{ fontSize: { xs: '0.875rem', sm: '1.25rem' } }}>
+                        {team.name}
+                      </Typography>
+                      <Typography 
+                        variant="h3" 
+                        fontWeight="bold"
+                        sx={{ color: teamColor, fontSize: { xs: '1.75rem', sm: '3rem' } }}
+                      >
+                        {teamPoints[team.id]?.toFixed(1) || '0'}
+                      </Typography>
+                    </Box>
+                  );
+                })}
               </Box>
             </Paper>
           )}
@@ -763,11 +812,13 @@ const TournamentDetails = () => {
                       .map(([playerId, data]) => {
                         const tournamentPlayer = players.find(p => p.player_id === playerId);
                         const team = teams.find(t => t.id === data.teamId);
+                        const teamColor = getTeamColor(team);
                         return {
                           playerId,
                           playerName: tournamentPlayer?.player?.name || 'Unknown',
                           teamName: team?.name || '',
                           teamId: data.teamId,
+                          teamColor,
                           points: data.points
                         };
                       })
@@ -794,12 +845,12 @@ const TournamentDetails = () => {
                             </Typography>
                           </TableCell>
                           <TableCell>
-                            <Chip 
-                              label={entry.teamName} 
-                              size="small" 
-                              variant="outlined"
-                              sx={{ fontSize: { xs: '0.7rem', sm: '0.75rem' } }}
-                            />
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <CircleIcon sx={{ fontSize: '0.75rem', color: entry.teamColor }} />
+                              <Typography variant="body2" sx={{ fontSize: { xs: '0.75rem', sm: '0.85rem' } }}>
+                                {entry.teamName}
+                              </Typography>
+                            </Box>
                           </TableCell>
                           <TableCell align="right">
                             <Typography 
@@ -1285,17 +1336,19 @@ const TournamentDetails = () => {
                     <TableCell>Team</TableCell>
                     <TableCell>Players</TableCell>
                     <TableCell align="right">Points</TableCell>
+                    {isAdmin && <TableCell align="center">Color</TableCell>}
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {[...teams].sort((a, b) => (teamPoints[b.id] || 0) - (teamPoints[a.id] || 0)).map((team) => {
+                  {[...teams].sort((a, b) => (teamPoints[b.id] || 0) - (teamPoints[a.id] || 0)).map((team, index) => {
                     const teamPlayers = players.filter(player => player.team_id === team.id);
+                    const teamColor = getTeamColor(team, index);
                     
                     return (
                       <TableRow key={team.id} hover>
                         <TableCell>
                           <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                            <Avatar sx={{ width: 30, height: 30, mr: 1 }}>
+                            <Avatar sx={{ width: 30, height: 30, mr: 1, bgcolor: teamColor }}>
                               <GroupsIcon fontSize="small" />
                             </Avatar>
                             {team.name}
@@ -1320,12 +1373,79 @@ const TournamentDetails = () => {
                             {teamPoints[team.id]?.toFixed(1) || '0'}
                           </Typography>
                         </TableCell>
+                        {isAdmin && (
+                          <TableCell align="center">
+                            <IconButton
+                              size="small"
+                              onClick={(e) => {
+                                setEditingTeamId(team.id);
+                                setPendingColor(teamColor);
+                                setColorPickerAnchor(e.currentTarget);
+                              }}
+                              sx={{ 
+                                bgcolor: teamColor, 
+                                color: 'white',
+                                '&:hover': { bgcolor: teamColor, opacity: 0.8 }
+                              }}
+                            >
+                              <PaletteIcon fontSize="small" />
+                            </IconButton>
+                          </TableCell>
+                        )}
                       </TableRow>
                     );
                   })}
                 </TableBody>
               </Table>
             </TableContainer>
+
+            {/* Color Picker Popover */}
+            <Popover
+              open={Boolean(colorPickerAnchor)}
+              anchorEl={colorPickerAnchor}
+              onClose={() => {
+                setColorPickerAnchor(null);
+                setEditingTeamId(null);
+              }}
+              anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+              transformOrigin={{ vertical: 'top', horizontal: 'center' }}
+            >
+              <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                <Typography variant="subtitle2">Select Team Color</Typography>
+                <input
+                  type="color"
+                  value={pendingColor}
+                  onChange={(e) => setPendingColor(e.target.value)}
+                  style={{
+                    width: 80,
+                    height: 80,
+                    border: 'none',
+                    borderRadius: 8,
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                />
+                <Box sx={{ display: 'flex', gap: 1 }}>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => {
+                      setColorPickerAnchor(null);
+                      setEditingTeamId(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    onClick={() => editingTeamId && handleColorChange(editingTeamId, pendingColor)}
+                  >
+                    Save
+                  </Button>
+                </Box>
+              </Box>
+            </Popover>
           </TabPanel>
         )}
 
@@ -1357,14 +1477,13 @@ const TournamentDetails = () => {
                       <Divider sx={{ mb: 2 }} />
                       
                       <TableContainer sx={{ maxWidth: '100%', overflowX: 'auto' }}>
-                        <Table size="small" sx={{ minWidth: { xs: 500, sm: 'auto' } }}>
+                        <Table size="small" sx={{ minWidth: { xs: 300, sm: 'auto' } }}>
                           <TableHead>
                             <TableRow>
                               <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>#</TableCell>
                               <TableCell>Tee Time</TableCell>
-                              <TableCell>Match</TableCell>
-                              <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Players</TableCell>
-                              <TableCell align="right">Actions</TableCell>
+                              <TableCell>Players</TableCell>
+                              <TableCell align="right">Result</TableCell>
                             </TableRow>
                           </TableHead>
                           <TableBody>
@@ -1372,6 +1491,8 @@ const TournamentDetails = () => {
                               const metadata = (match.metadata || {}) as any;
                               const homeTeam = teams.find(t => t.id === match.home_team_id);
                               const awayTeam = teams.find(t => t.id === match.away_team_id);
+                              const homeColor = getTeamColor(homeTeam, 0);
+                              const awayColor = getTeamColor(awayTeam, 1);
                               // Look up player names from metadata player_ids
                               const homePlayers = (metadata.home_players || []).map((p: any) => {
                                 if (p.name) return p.name;
@@ -1399,7 +1520,12 @@ const TournamentDetails = () => {
                               };
                               
                               return (
-                                <TableRow key={match.id} hover>
+                                <TableRow 
+                                  key={match.id} 
+                                  hover
+                                  onClick={() => navigate(`/admin/tournaments/${tournament!.id}/session-match/${match.id}/scorecard`)}
+                                  sx={{ cursor: 'pointer' }}
+                                >
                                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{match.sequence_number}</TableCell>
                                   <TableCell>
                                     <Typography variant="body2" sx={{ fontWeight: 'medium', fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
@@ -1407,30 +1533,21 @@ const TournamentDetails = () => {
                                     </Typography>
                                   </TableCell>
                                   <TableCell>
-                                    <Typography variant="body2" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
-                                      {homeTeam?.name || 'Home'} vs {awayTeam?.name || 'Away'}
-                                    </Typography>
-                                  </TableCell>
-                                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
-                                    <Typography variant="caption" display="block">
-                                      {homePlayers || 'TBD'}
-                                    </Typography>
-                                    <Typography variant="caption" display="block" color="text.secondary">
-                                      vs {awayPlayers || 'TBD'}
-                                    </Typography>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                      <CircleIcon sx={{ fontSize: '0.6rem', color: homeColor }} />
+                                      <Typography variant="body2" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
+                                        {homePlayers || 'TBD'}
+                                      </Typography>
+                                    </Box>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
+                                      <CircleIcon sx={{ fontSize: '0.6rem', color: awayColor }} />
+                                      <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
+                                        {awayPlayers || 'TBD'}
+                                      </Typography>
+                                    </Box>
                                   </TableCell>
                                   <TableCell align="right">
                                     {renderSessionMatchResult(match.id, homeTeam?.name || 'Home', awayTeam?.name || 'Away')}
-                                    <Button
-                                      size="small"
-                                      variant="outlined"
-                                      startIcon={isMobile ? undefined : <ScorecardIcon />}
-                                      component={Link}
-                                      to={`/admin/tournaments/${tournament!.id}/session-match/${match.id}/scorecard`}
-                                      sx={{ fontSize: { xs: '0.7rem', sm: '0.8125rem' }, mt: 0.5 }}
-                                    >
-                                      {isMobile ? 'View' : 'Scorecard'}
-                                    </Button>
                                   </TableCell>
                                 </TableRow>
                               );

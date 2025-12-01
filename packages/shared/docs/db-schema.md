@@ -2138,6 +2138,40 @@ $$;
 SELECT * FROM public.get_tournament_teams_with_players('your_tournament_id_here');
 ```
 
+### get_session_match_team_colors()
+
+Returns team IDs, names, and colors for a session match. Uses default colors if not set.
+
+```sql
+CREATE OR REPLACE FUNCTION public.get_session_match_team_colors(p_session_match_id uuid)
+RETURNS TABLE (
+  home_team_id uuid,
+  home_team_name text,
+  home_team_color text,
+  away_team_id uuid,
+  away_team_name text,
+  away_team_color text
+)
+```
+
+**Parameters:**
+- `p_session_match_id` - UUID of the session match
+
+**Returns:**
+| Column | Type | Description |
+|--------|------|-------------|
+| home_team_id | uuid | ID of the home team |
+| home_team_name | text | Name of the home team |
+| home_team_color | text | Hex color code (defaults to #1976d2 if not set) |
+| away_team_id | uuid | ID of the away team |
+| away_team_name | text | Name of the away team |
+| away_team_color | text | Hex color code (defaults to #9c27b0 if not set) |
+
+**Usage:**
+```sql
+SELECT * FROM public.get_session_match_team_colors('session_match_id_here');
+```
+
 ### populate_player_matches_for_week()
 
 Enhanced function that populates player matches for a specific week, automatically adapting to different season types.
@@ -2391,6 +2425,7 @@ Stores information about teams participating in tournaments.
 | points_to_win | numeric(5,2) | YES | | Points needed for this team to win (e.g., 15 for challenger, 14 for defending champ) |
 | is_defending_champion | boolean | YES | false | True if this team won the previous year |
 | current_points | numeric(6,2) | YES | 0 | Running total of points earned in this tournament |
+| color | text | YES | | Hex color code for team display (e.g., #1976d2 for blue) |
 
 **Relationships:**
 - Belongs to `tournaments` (via `tournament_id`)
