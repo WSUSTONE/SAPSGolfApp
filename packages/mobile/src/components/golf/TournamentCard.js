@@ -82,11 +82,13 @@ export default function TournamentCard({ tournament, onPress }) {
           </Text>
         </View>
 
-        {/* Scoring Type */}
-        <View style={styles.detailRow}>
-          <Text style={styles.detailIcon}>🎯</Text>
-          <Text style={styles.detailText}>{scoringLabel}</Text>
-        </View>
+        {/* Scoring Type - hide for Team Cup tournaments (scoring is per match, not tournament-level) */}
+        {tournament.format_subtype !== 'team_cup_play' && (
+          <View style={styles.detailRow}>
+            <Text style={styles.detailIcon}>🎯</Text>
+            <Text style={styles.detailText}>{scoringLabel}</Text>
+          </View>
+        )}
 
         {/* Course */}
         {tournament.course?.name && (

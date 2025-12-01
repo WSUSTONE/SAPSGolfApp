@@ -113,12 +113,25 @@ export const AuthProvider = ({ children }) => {
     const { data: { subscription } } = authService.onAuthStateChange(
       async (event, session) => {
         console.log('Auth state changed:', event, session?.user?.email);
+        
+        // Set loading true at start of auth change processing
+        setIsLoading(true);
+        
         setSession(session);
         setUser(session?.user ?? null);
         
         if (session?.user) {
-          // Load player data when user signs in
-          await loadPlayerData(session.user.id);
+          // Load player data when user signs in with timeout protection
+          try {
+            const loadPromise = loadPlayerData(session.user.id);
+            const timeoutPromise = new Promise((_, reject) => 
+              setTimeout(() => reject(new Error('Player data load timeout in auth listener')), 15000)
+            );
+            await Promise.race([loadPromise, timeoutPromise]);
+          } catch (error) {
+            console.error('Error loading player data after auth change:', error);
+            // Don't leave user stuck - they can retry or data will load on next screen
+          }
         } else {
           // Clear player data when user signs out
           setPlayer(null);
@@ -437,32 +450,39 @@ export const AuthProvider = ({ children }) => {
   const signIn = async (email, password) => {
     setIsLoading(true);
     try {
+      console.log('🔐 Attempting sign in for:', email);
       const result = await authService.signIn(email, password);
       if (result.error) {
         throw result.error;
       }
+      console.log('✅ Sign in successful, waiting for auth state change...');
+      // Don't set isLoading = false here - the auth state change listener will handle it
+      // after player data is loaded
       return { data: result.data, error: null };
     } catch (error) {
       console.error('Sign in error:', error);
-      return { data: null, error };
-    } finally {
+      // Only set loading false on error since auth listener won't fire
       setIsLoading(false);
+      return { data: null, error };
     }
   };
 
   const signUp = async (email, password, playerData = {}) => {
     setIsLoading(true);
     try {
+      console.log('📝 Attempting sign up for:', email);
       const result = await authService.signUp(email, password, playerData);
       if (result.error) {
         throw result.error;
       }
+      console.log('✅ Sign up successful, waiting for auth state change...');
+      // Don't set isLoading = false here - the auth state change listener will handle it
       return { data: result.data, error: null };
     } catch (error) {
       console.error('Sign up error:', error);
-      return { data: null, error };
-    } finally {
+      // Only set loading false on error since auth listener won't fire
       setIsLoading(false);
+      return { data: null, error };
     }
   };
 

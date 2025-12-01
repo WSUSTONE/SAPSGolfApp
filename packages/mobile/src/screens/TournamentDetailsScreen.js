@@ -244,12 +244,15 @@ export default function TournamentDetailsScreen({ route, navigation }) {
               {formatDateLocal(tournament.start_date)} – {formatDateLocal(tournament.end_date)}
             </Text>
           </View>
-          <View style={styles.headerDetailItem}>
-            <Text style={styles.headerDetailIcon}>🎯</Text>
-            <Text style={styles.headerDetailText}>
-              {ScoringTypeLabels[tournament.scoring_type] || tournament.scoring_type}
-            </Text>
-          </View>
+          {/* Scoring Type - hide for Team Cup tournaments (scoring is per match, not tournament-level) */}
+          {!isTeamCupTournament && (
+            <View style={styles.headerDetailItem}>
+              <Text style={styles.headerDetailIcon}>🎯</Text>
+              <Text style={styles.headerDetailText}>
+                {ScoringTypeLabels[tournament.scoring_type] || tournament.scoring_type}
+              </Text>
+            </View>
+          )}
           {tournament.course?.name && (
             <View style={styles.headerDetailItem}>
               <Text style={styles.headerDetailIcon}>📍</Text>
