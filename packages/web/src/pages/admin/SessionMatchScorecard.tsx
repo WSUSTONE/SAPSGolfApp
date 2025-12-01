@@ -446,13 +446,6 @@ const SessionMatchScorecard: React.FC = () => {
         const allPlayers = [...homePlayers, ...awayPlayers];
         const uniqueTeeIds = [...new Set(allPlayers.map(p => p.tee_id).filter(Boolean))] as string[];
         
-        // Build a map of tee names from player metadata as fallback
-        const teeNamesFromMetadata: Record<string, string> = {};
-        for (const p of allPlayers) {
-          if (p.tee_id && p.tee_name) {
-            teeNamesFromMetadata[p.tee_id] = p.tee_name;
-          }
-        }
 
         // Fetch tee-specific hole data for each tee
         const teeDataMap: Record<string, TeeInfo> = {};
@@ -511,7 +504,7 @@ const SessionMatchScorecard: React.FC = () => {
               if (!teeDataMap[teeId]) {
                 teeDataMap[teeId] = {
                   id: teeId,
-                  name: teeInfo[teeId]?.name || teeNamesFromMetadata[teeId] || 'Unknown Tee',
+                  name: teeInfo[teeId]?.name || 'Unknown Tee',
                   slope: teeInfo[teeId]?.slope ?? 113,
                   rating: teeInfo[teeId]?.rating ?? 72,
                   holes: [],
@@ -572,7 +565,7 @@ const SessionMatchScorecard: React.FC = () => {
 
         const initialScores: MatchPlayerScore[] = [
           ...homePlayers.map((p) => {
-            const rawIndex = playerRawIndexMap[p.player_id || ''] ?? p.index ?? null;
+            const rawIndex = playerRawIndexMap[p.player_id || ''] ?? null;
             const adjustedIndex = getAdjustedIndex(rawIndex);
             const teeId = p.tee_id || null;
             const teeInfoEntry = teeId ? teeDataMap[teeId] : null;
@@ -594,7 +587,7 @@ const SessionMatchScorecard: React.FC = () => {
               adjustedIndex,
               multiplier,
               teeId,
-              teeName: teeInfoEntry?.name || p.tee_name || null,
+              teeName: teeInfoEntry?.name || null,
               teeSlope: teeSlopeUsed,
               teeRating: teeRatingUsed,
               par: parUsed,
@@ -609,14 +602,14 @@ const SessionMatchScorecard: React.FC = () => {
               handicap: adjustedIndex,
               adjustedHandicap: courseHandicap,
               teeId,
-              teeName: p.tee_name || (teeId ? teeDataMap[teeId]?.name : null) || null,
+              teeName: (teeId ? teeDataMap[teeId]?.name : null) || null,
               holeScores: holeScoresByPlayer[p.player_id || ''] || {},
               grossTotal: playerTotalsByPlayer[p.player_id || '']?.gross ?? null,
               netTotal: playerTotalsByPlayer[p.player_id || '']?.net ?? null,
             };
           }),
           ...awayPlayers.map((p) => {
-            const rawIndex = playerRawIndexMap[p.player_id || ''] ?? p.index ?? null;
+            const rawIndex = playerRawIndexMap[p.player_id || ''] ?? null;
             const adjustedIndex = getAdjustedIndex(rawIndex);
             const teeId = p.tee_id || null;
             const teeInfoEntry = teeId ? teeDataMap[teeId] : null;
@@ -638,7 +631,7 @@ const SessionMatchScorecard: React.FC = () => {
               adjustedIndex,
               multiplier,
               teeId,
-              teeName: teeInfoEntry?.name || p.tee_name || null,
+              teeName: teeInfoEntry?.name || null,
               teeSlope: teeSlopeUsed,
               teeRating: teeRatingUsed,
               par: parUsed,
@@ -653,7 +646,7 @@ const SessionMatchScorecard: React.FC = () => {
               handicap: adjustedIndex,
               adjustedHandicap: courseHandicap,
               teeId,
-              teeName: p.tee_name || (teeId ? teeDataMap[teeId]?.name : null) || null,
+              teeName: (teeId ? teeDataMap[teeId]?.name : null) || null,
               holeScores: holeScoresByPlayer[p.player_id || ''] || {},
               grossTotal: playerTotalsByPlayer[p.player_id || '']?.gross ?? null,
               netTotal: playerTotalsByPlayer[p.player_id || '']?.net ?? null,
