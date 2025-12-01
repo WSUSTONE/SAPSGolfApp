@@ -23,6 +23,7 @@ import {
   DialogContent,
   DialogActions,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import {
   ArrowBack as ArrowBackIcon,
   Save as SaveIcon,
@@ -119,6 +120,12 @@ const SessionMatchScorecard: React.FC = () => {
     open: false,
     team: null
   });
+  const [teamColors, setTeamColors] = useState<{ home: string; away: string }>({
+    home: '#1976d2', // Default blue
+    away: '#9c27b0', // Default purple
+  });
+  const homeColor = teamColors.home || '#1976d2';
+  const awayColor = teamColors.away || '#9c27b0';
 
   useEffect(() => {
     playerNameLookupRef.current = playerNameLookup;
@@ -261,6 +268,24 @@ const SessionMatchScorecard: React.FC = () => {
 
         if (matchError || !matchData) throw new Error('Session match not found');
         setSessionMatch(matchData as TournamentSessionMatch);
+
+        // Fetch team colors using RPC
+        const { data: teamColorsData, error: teamColorsError } = await supabase.rpc('get_session_match_team_colors', {
+          p_session_match_id: sessionMatchId
+        });
+        
+        console.log('Team colors RPC response:', { teamColorsData, teamColorsError });
+        
+        if (teamColorsData && teamColorsData.length > 0) {
+          console.log('Setting team colors:', {
+            home: teamColorsData[0].home_team_color,
+            away: teamColorsData[0].away_team_color,
+          });
+          setTeamColors({
+            home: teamColorsData[0].home_team_color || '#1976d2',
+            away: teamColorsData[0].away_team_color || '#9c27b0',
+          });
+        }
 
         // Fetch day schedule for context (include course info)
         const { data: dayData } = await supabase
@@ -1279,7 +1304,7 @@ const SessionMatchScorecard: React.FC = () => {
                 <Typography variant="subtitle2" color="text.secondary">
                   Home Team Handicap
                 </Typography>
-                <Typography variant="h6" color="primary">
+                <Typography variant="h6" sx={{ color: homeColor }}>
                   {homeTeamHandicap ?? '—'}
                 </Typography>
               </Grid>
@@ -1287,7 +1312,7 @@ const SessionMatchScorecard: React.FC = () => {
                 <Typography variant="subtitle2" color="text.secondary">
                   Away Team Handicap
                 </Typography>
-                <Typography variant="h6" color="secondary">
+                <Typography variant="h6" sx={{ color: awayColor }}>
                   {awayTeamHandicap ?? '—'}
                 </Typography>
               </Grid>
@@ -1358,14 +1383,14 @@ const SessionMatchScorecard: React.FC = () => {
                 ))}
 
                 {/* Home Team - 2 rows for players, 1 score row */}
-                <TableRow sx={{ bgcolor: 'primary.light' }}>
+                <TableRow sx={{ bgcolor: alpha(homeColor, 0.13) }}>
                   <TableCell 
                     rowSpan={2} 
                     sx={{ 
                       fontSize: '0.75rem', 
                       fontWeight: 'bold',
-                      bgcolor: 'primary.main',
-                      color: 'primary.contrastText',
+                      bgcolor: homeColor,
+                      color: 'white',
                       verticalAlign: 'top',
                       pt: 1
                     }}
@@ -1416,31 +1441,31 @@ const SessionMatchScorecard: React.FC = () => {
                   <TableCell rowSpan={2} align="center" sx={{ fontSize: '0.85rem', fontWeight: 'bold', verticalAlign: 'middle', bgcolor: 'white' }}>
                     {homePlayers[0]?.grossTotal ?? '—'}
                   </TableCell>
-                  <TableCell rowSpan={2} align="center" sx={{ fontSize: '0.85rem', fontWeight: 'bold', color: 'primary.main', verticalAlign: 'middle', bgcolor: 'white' }}>
+                  <TableCell rowSpan={2} align="center" sx={{ fontSize: '0.85rem', fontWeight: 'bold', color: homeColor, verticalAlign: 'middle', bgcolor: 'white' }}>
                     {homePlayers[0]?.grossTotal && homeTeamHandicap 
                       ? homePlayers[0].grossTotal - homeTeamHandicap 
                       : '—'}
                   </TableCell>
                 </TableRow>
-                <TableRow sx={{ bgcolor: 'primary.light' }}>
+                <TableRow sx={{ bgcolor: alpha(homeColor, 0.13) }}>
                   {/* Player names shown in first cell via rowSpan, scores via rowSpan */}
                 </TableRow>
                 {/* Player names sub-row */}
-                <TableRow sx={{ bgcolor: 'rgba(25, 118, 210, 0.08)' }}>
+                <TableRow sx={{ bgcolor: alpha(homeColor, 0.08) }}>
                   <TableCell colSpan={courseHoles.length + 3} sx={{ fontSize: '0.7rem', color: 'text.secondary', py: 0.5 }}>
                     {homePlayers.map(p => p.playerName).join(' & ')}
                   </TableCell>
                 </TableRow>
 
                 {/* Away Team - 2 rows for players, 1 score row */}
-                <TableRow sx={{ bgcolor: 'secondary.light' }}>
+                <TableRow sx={{ bgcolor: alpha(awayColor, 0.13) }}>
                   <TableCell 
                     rowSpan={2} 
                     sx={{ 
                       fontSize: '0.75rem', 
                       fontWeight: 'bold',
-                      bgcolor: 'secondary.main',
-                      color: 'secondary.contrastText',
+                      bgcolor: teamColors.away,
+                      color: 'white',
                       verticalAlign: 'top',
                       pt: 1
                     }}
@@ -1491,17 +1516,17 @@ const SessionMatchScorecard: React.FC = () => {
                   <TableCell rowSpan={2} align="center" sx={{ fontSize: '0.85rem', fontWeight: 'bold', verticalAlign: 'middle', bgcolor: 'white' }}>
                     {awayPlayers[0]?.grossTotal ?? '—'}
                   </TableCell>
-                  <TableCell rowSpan={2} align="center" sx={{ fontSize: '0.85rem', fontWeight: 'bold', color: 'secondary.main', verticalAlign: 'middle', bgcolor: 'white' }}>
+                  <TableCell rowSpan={2} align="center" sx={{ fontSize: '0.85rem', fontWeight: 'bold', color: awayColor, verticalAlign: 'middle', bgcolor: 'white' }}>
                     {awayPlayers[0]?.grossTotal && awayTeamHandicap 
                       ? awayPlayers[0].grossTotal - awayTeamHandicap 
                       : '—'}
                   </TableCell>
                 </TableRow>
-                <TableRow sx={{ bgcolor: 'secondary.light' }}>
+                <TableRow sx={{ bgcolor: alpha(teamColors.away, 0.13) }}>
                   {/* Player names shown in first cell via rowSpan, scores via rowSpan */}
                 </TableRow>
                 {/* Player names sub-row */}
-                <TableRow sx={{ bgcolor: 'rgba(156, 39, 176, 0.08)' }}>
+                <TableRow sx={{ bgcolor: alpha(awayColor, 0.08) }}>
                   <TableCell colSpan={courseHoles.length + 3} sx={{ fontSize: '0.7rem', color: 'text.secondary', py: 0.5 }}>
                     {awayPlayers.map(p => p.playerName).join(' & ')}
                   </TableCell>
@@ -2451,7 +2476,7 @@ const SessionMatchScorecard: React.FC = () => {
         </DialogActions>
       </Dialog>
 
-      </Box>
+    </Box>
   );
 };
 
