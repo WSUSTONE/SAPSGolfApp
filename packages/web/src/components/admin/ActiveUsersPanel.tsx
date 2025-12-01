@@ -9,7 +9,6 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Chip,
   CircularProgress,
   IconButton,
   Tooltip,
@@ -175,9 +174,11 @@ export const ActiveUsersPanel: React.FC = () => {
           </Select>
         </FormControl>
         <Tooltip title="Refresh">
-          <IconButton onClick={fetchActiveUsers} disabled={loading}>
-            <RefreshIcon />
-          </IconButton>
+          <span>
+            <IconButton onClick={fetchActiveUsers} disabled={loading}>
+              <RefreshIcon />
+            </IconButton>
+          </span>
         </Tooltip>
         {loading && <CircularProgress size={20} />}
       </Box>
@@ -190,7 +191,6 @@ export const ActiveUsersPanel: React.FC = () => {
               <TableCell>Status</TableCell>
               <TableCell>Player</TableCell>
               <TableCell>Email</TableCell>
-              <TableCell>Team</TableCell>
               <TableCell>Last Sign In</TableCell>
               <TableCell>Session Started</TableCell>
             </TableRow>
@@ -229,15 +229,6 @@ export const ActiveUsersPanel: React.FC = () => {
                   </TableCell>
                   <TableCell>
                     <Typography variant="body2">{user.email}</Typography>
-                  </TableCell>
-                  <TableCell>
-                    {user.team_name ? (
-                      <Chip label={user.team_name} size="small" variant="outlined" />
-                    ) : (
-                      <Typography color="text.secondary" variant="body2">
-                        —
-                      </Typography>
-                    )}
                   </TableCell>
                   <TableCell>
                     <Typography variant="body2">

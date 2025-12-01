@@ -908,12 +908,13 @@ const MatchScheduleManagement: React.FC = () => {
     allPlayers.forEach((playerMeta) => {
       const key = playerMeta.tournament_player_id || playerMeta.player_id;
       if (!key) return;
+      // Only restore tee_id - all other data (name, slope, rating, handicap) is looked up at runtime
       initialTeeSelections[key] = {
         teeId: playerMeta.tee_id,
-        teeName: playerMeta.tee_name ?? null,
-        teeSlope: null, // Slope/rating now looked up from tees table by tee_id
+        teeName: null, // Looked up from tees table by tee_id
+        teeSlope: null,
         teeRating: null,
-        handicap: playerMeta.handicap ?? null,
+        handicap: null, // Calculated from tournament_players.index_override
       };
     });
     const slots = getPlayersPerSide(day.match_format);
@@ -1003,13 +1004,9 @@ const MatchScheduleManagement: React.FC = () => {
       const homeInputs = buildPlayerInputs(homePlayers);
       const awayInputs = buildPlayerInputs(awayPlayers);
 
-      // Calculate adjusted handicaps per format
+      // Calculate team handicaps for the scoring summary
       const homeHandicapResult = calculateSessionHandicaps(homeInputs, { format: handicapFormat });
       const awayHandicapResult = calculateSessionHandicaps(awayInputs, { format: handicapFormat });
-
-      // Map adjusted handicaps by playerId for quick lookup
-      const homeAdjustedMap = new Map(homeHandicapResult.players.map((p) => [p.playerId, p]));
-      const awayAdjustedMap = new Map(awayHandicapResult.players.map((p) => [p.playerId, p]));
 
       const metadata: TournamentSessionMatchMetadata = {
         home_team_id: homeTeamId,
@@ -1022,40 +1019,28 @@ const MatchScheduleManagement: React.FC = () => {
           home_team_handicap: homeHandicapResult.teamHandicap,
           away_team_handicap: awayHandicapResult.teamHandicap,
         },
+        // Only store identification and tee selection - handicap data is calculated at runtime
+        // from tournament_players.index_override and tee slope/rating
         home_players: homePlayers.map((playerId) => {
           const player = tournamentPlayers.find((tp) => tp.id === playerId);
           const teeSelection = playerTeeSelections[playerId];
           const teeDetails = teeSelection?.teeId ? currentCourseTees.find((tee) => tee.id === teeSelection.teeId) : undefined;
-          const adjusted = homeAdjustedMap.get(playerId);
           return {
             tournament_player_id: player?.id,
             player_id: player?.player_id,
             name: player?.player?.name,
             tee_id: teeDetails?.id,
-            tee_name: teeDetails?.name,
-            // Slope/rating looked up from tees table by tee_id at display time
-            handicap: teeSelection?.handicap ?? null,
-            index: adjusted?.index ?? null,
-            adjusted_index: adjusted?.adjustedIndex ?? null,
-            adjustment_percentage: adjusted?.adjustmentPct ?? null,
           };
         }),
         away_players: awayPlayers.map((playerId) => {
           const player = tournamentPlayers.find((tp) => tp.id === playerId);
           const teeSelection = playerTeeSelections[playerId];
           const teeDetails = teeSelection?.teeId ? currentCourseTees.find((tee) => tee.id === teeSelection.teeId) : undefined;
-          const adjusted = awayAdjustedMap.get(playerId);
           return {
             tournament_player_id: player?.id,
             player_id: player?.player_id,
             name: player?.player?.name,
             tee_id: teeDetails?.id,
-            tee_name: teeDetails?.name,
-            // Slope/rating looked up from tees table by tee_id at display time
-            handicap: teeSelection?.handicap ?? null,
-            index: adjusted?.index ?? null,
-            adjusted_index: adjusted?.adjustedIndex ?? null,
-            adjustment_percentage: adjusted?.adjustmentPct ?? null,
           };
         }),
       };

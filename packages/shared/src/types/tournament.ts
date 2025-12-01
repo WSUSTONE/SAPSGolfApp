@@ -78,13 +78,18 @@ export interface TournamentSessionMatchPlayerMetadata {
   name?: string;
   /** Tee ID - slope/rating/par looked up from tees table at display time */
   tee_id?: string;
+  // DEPRECATED: The following fields are no longer written to metadata.
+  // Handicap data is now calculated at runtime from tournament_players.index_override
+  // and tee slope/rating. These fields may still exist in legacy data.
+  /** @deprecated - looked up from tees table by tee_id */
   tee_name?: string;
+  /** @deprecated - calculated at runtime */
   handicap?: number | null;
-  /** Source index (override -> player.index) used prior to percentage adjustments */
+  /** @deprecated - fetched from tournament_players.index_override */
   index?: number | null;
-  /** Adjusted index after applying the selected percentage */
+  /** @deprecated - calculated at runtime from index and match format */
   adjusted_index?: number | null;
-  /** Percentage multiplier expressed as a decimal (e.g., 0.85 for 85%) */
+  /** @deprecated - determined by match format */
   adjustment_percentage?: number | null;
 }
 
