@@ -75,6 +75,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
   const [sessionMatch, setSessionMatch] = useState(null);
   const [tournament, setTournament] = useState(null);
   const [courseHoles, setCourseHoles] = useState([]);
+  const [courseName, setCourseName] = useState(null);
   const [players, setPlayers] = useState([]);
   const [teams, setTeams] = useState({ home: null, away: null });
   const [scores, setScores] = useState({}); // { playerId: { holeNumber: score } }
@@ -136,6 +137,9 @@ export default function TournamentScorecardScreen({ route, navigation }) {
         .single();
       
       console.log('Tournament day data:', JSON.stringify(dayData, null, 2));
+
+      const selectedCourseName = dayData?.course?.name || tournamentData?.course?.name || null;
+      setCourseName(selectedCourseName);
 
       // Get player metadata for tee info
       const metadata = matchData.metadata || {};
@@ -1111,6 +1115,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
           readOnly={!canEdit}
           renderFooter={renderConfirmationSection}
           teeTime={sessionMatch?.tee_time}
+          courseName={courseName}
         />
         
         {/* Save Button */}
@@ -1148,6 +1153,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
         readOnly={!canEdit}
         renderFooter={renderConfirmationSection}
         teeTime={sessionMatch?.tee_time}
+        courseName={courseName}
       />
       
       {/* Save Button */}

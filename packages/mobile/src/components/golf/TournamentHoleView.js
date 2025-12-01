@@ -88,6 +88,7 @@ const formatTeeTime = (teeTime) => {
  * @param {string} matchFormat - Match format (best_ball, shamble, scramble, singles)
  * @param {Object} teams - { home: { name }, away: { name } }
  * @param {boolean} readOnly - If true, scores cannot be edited
+ * @param {string} [courseName] - Optional course name for header display
  */
 export default function TournamentHoleView({
   currentHole,
@@ -103,6 +104,7 @@ export default function TournamentHoleView({
   readOnly = false,
   renderFooter,
   teeTime,
+  courseName,
 }) {
   const insets = useSafeAreaInsets();
   const [selectedPlayerId, setSelectedPlayerId] = useState(null);
@@ -365,6 +367,15 @@ export default function TournamentHoleView({
         <Text style={styles.rotateHintText}>📱↔️</Text>
       </View>
 
+      {/* Course name banner */}
+      {courseName && (
+        <View style={styles.courseBanner}>
+          <Text style={styles.courseText} numberOfLines={1} ellipsizeMode="tail">
+            📍 {courseName}
+          </Text>
+        </View>
+      )}
+
       {/* Hole Info */}
       <View style={styles.holeHeader}>
         <View style={styles.holeInfo}>
@@ -435,6 +446,17 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  courseBanner: {
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.xs,
+    backgroundColor: Colors.cardBackground,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  courseText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
   },
   infoBar: {
     flexDirection: 'row',

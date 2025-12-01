@@ -93,6 +93,7 @@ export default function TournamentHorizontalView({
   readOnly = false,
   renderFooter,
   teeTime,
+  courseName,
 }) {
   const [selectedCell, setSelectedCell] = useState(null); // { playerId, holeNumber }
   const [scorePadVisible, setScorePadVisible] = useState(false);
@@ -381,22 +382,36 @@ export default function TournamentHorizontalView({
 
   return (
     <View style={styles.container}>
-      {/* Header - compact with tee time, match info, and rotate hint */}
-      <View style={[styles.header, isLandscape && styles.headerCompact, { paddingLeft: insets.left + Spacing.md, paddingRight: insets.right + Spacing.md }]}>
+      {/* Header - compact with tee time, match info, course, and rotate hint */}
+      <View
+        style={[
+          styles.header,
+          isLandscape && styles.headerCompact,
+          { paddingLeft: insets.left + Spacing.md, paddingRight: insets.right + Spacing.md },
+        ]}
+      >
         {formattedTeeTime ? (
           <Text style={styles.teeTimeText}>⏰ {formattedTeeTime}</Text>
         ) : (
           <View style={styles.headerSpacer} />
         )}
-        <Text style={[styles.headerTitle, isLandscape && styles.headerTitleCompact, { flex: 1, textAlign: 'center' }]} numberOfLines={1}>
+        <Text
+          style={[
+            styles.headerTitle,
+            isLandscape && styles.headerTitleCompact,
+            { flex: 1, textAlign: 'center' },
+          ]}
+          numberOfLines={2}
+        >
           {homeDisplayName} vs {awayDisplayName}
           {isTeamFormat && holeResults && ` (${holeResults.homeWins}-${holeResults.awayWins})`}
+          {courseName ? `\n📍 ${courseName}` : ''}
         </Text>
         <Text style={styles.rotateHintText}>📱↔️</Text>
       </View>
 
-      <ScrollView 
-        horizontal={!isLandscape} 
+      <ScrollView
+        horizontal={!isLandscape}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={isLandscape && styles.landscapeContent}
       >
@@ -406,9 +421,11 @@ export default function TournamentHorizontalView({
             <View style={[styles.nameCell, { width: nameCellWidth }]}>
               <Text style={styles.headerLabel}>Hole</Text>
             </View>
-            {holes.map(hole => (
+            {holes.map((hole) => (
               <View key={hole.hole_number} style={[styles.holeCell, { width: cellWidth }]}>
-                <Text style={[styles.holeNumber, isLandscape && styles.holeNumberCompact]}>{hole.hole_number}</Text>
+                <Text style={[styles.holeNumber, isLandscape && styles.holeNumberCompact]}>
+                  {hole.hole_number}
+                </Text>
               </View>
             ))}
             <View style={[styles.totalCell, { width: totalCellWidth }]}>
@@ -421,7 +438,7 @@ export default function TournamentHorizontalView({
             <View style={[styles.nameCell, { width: nameCellWidth }]}>
               <Text style={styles.parLabel}>Par</Text>
             </View>
-            {holes.map(hole => (
+            {holes.map((hole) => (
               <View key={hole.hole_number} style={[styles.parCell, { width: cellWidth }]}>
                 <Text style={[styles.parText, isLandscape && styles.parTextCompact]}>{hole.par}</Text>
               </View>
@@ -431,27 +448,25 @@ export default function TournamentHorizontalView({
             </View>
           </View>
 
-          {/* SI row - hide in landscape to save space */}
-          
+          {/* SI row */}
           <View style={styles.siRow}>
             <View style={[styles.nameCell, { width: nameCellWidth }]}>
               <Text style={styles.siLabel}>SI</Text>
             </View>
-            {holes.map(hole => (
+            {holes.map((hole) => (
               <View key={hole.hole_number} style={[styles.siCell, { width: cellWidth }]}>
                 <Text style={styles.siText}>{hole.stroke_index}</Text>
               </View>
             ))}
             <View style={[styles.totalCell, { width: totalCellWidth }]} />
           </View>
-        
 
           {/* Home team section */}
-          {homePlayers.map(player => renderPlayerRow(player, true))}
+          {homePlayers.map((player) => renderPlayerRow(player, true))}
           {isTeamFormat && homePlayers.length > 1 && renderTeamBestRow(homePlayers, true)}
 
           {/* Away team section */}
-          {awayPlayers.map(player => renderPlayerRow(player, false))}
+          {awayPlayers.map((player) => renderPlayerRow(player, false))}
           {isTeamFormat && awayPlayers.length > 1 && renderTeamBestRow(awayPlayers, false)}
         </View>
       </ScrollView>
