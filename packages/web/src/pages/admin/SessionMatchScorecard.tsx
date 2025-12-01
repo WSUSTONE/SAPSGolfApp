@@ -172,18 +172,29 @@ const SessionMatchScorecard: React.FC = () => {
 
   const serviceFactory = useMemo(() => ServiceFactory.create(supabase), [supabase]);
 
+  const metadata = useMemo(() => {
+    return (sessionMatch?.metadata || {}) as TournamentSessionMatchMetadata;
+  }, [sessionMatch?.metadata]);
+
   // Check if current user can edit scores (admin mode enabled or player in the match)
   const canEdit = useMemo(() => {
-    // Admin mode enabled (user is admin AND has toggled admin mode on)
+    const currentPlayerId = currentPlayer?.id;
+
+    // Admin override requires explicit toggle
     if (isAdmin && adminModeEnabled) return true;
-    
-    // If no current player linked, can't edit
-    if (!currentPlayer?.id) return false;
-    
-    // Check if current player is in this match
-    const matchPlayerIds = playerScores.map(ps => ps.playerId);
-    return matchPlayerIds.includes(currentPlayer.id);
-  }, [isAdmin, adminModeEnabled, currentPlayer, playerScores]);
+
+    if (!currentPlayerId) return false;
+
+    const matchPlayerIds = playerScores.map(ps => ps.playerId).filter(Boolean);
+    if (matchPlayerIds.includes(currentPlayerId)) return true;
+
+    const metadataPlayerIds = [
+      ...((metadata.home_players ?? []).map((p) => p.player_id).filter(Boolean) as string[]),
+      ...((metadata.away_players ?? []).map((p) => p.player_id).filter(Boolean) as string[]),
+    ];
+
+    return metadataPlayerIds.includes(currentPlayerId);
+  }, [isAdmin, adminModeEnabled, currentPlayer?.id, playerScores, metadata.home_players, metadata.away_players]);
 
   const mergePlayerNames = useCallback((entries: Record<string, string>) => {
     setPlayerNameLookup((prev) => {
@@ -1061,10 +1072,6 @@ const SessionMatchScorecard: React.FC = () => {
     if (!sessionMatch?.match_format) return 'individual';
     return getHandicapFormatFromMatchFormat(sessionMatch.match_format);
   }, [sessionMatch?.match_format]);
-
-  const metadata = useMemo(() => {
-    return (sessionMatch?.metadata || {}) as TournamentSessionMatchMetadata;
-  }, [sessionMatch?.metadata]);
 
   const getTeamLabel = useCallback((teamSide: 'home' | 'away') => {
     return teamSide === 'home'
