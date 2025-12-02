@@ -28,9 +28,13 @@ npm run build:test:ios     # iOS testing build only
 
 ### Production Builds
 ```bash
-npm run build:prod         # Production build for both platforms
+npm run build:prod         # Production build for both platforms (runs EAS profiles)
 npm run build:prod:android # Android production build only
 npm run build:prod:ios     # iOS production build only
+
+# Direct Expo/EAS equivalents
+npx expo run:ios --configuration Release              # Local release build via Xcode
+eas build --platform ios --profile production         # Cloud build artifact for App Store/TestFlight
 ```
 
 ## 🚀 Publishing to Stores
@@ -61,7 +65,7 @@ npm run update:test         # Push update to testing branch
 npm run update:prod         # Push update to production branch
 ```
 
-## 🛠️ Build Scripts
+## 🛠️ Build Scripts & Direct Commands
 
 ### Windows (PowerShell)
 ```powershell
@@ -70,6 +74,15 @@ npm run update:prod         # Push update to production branch
 
 # Production build
 .\scripts\build-production.ps1
+
+# Direct iOS production build
+npx expo run:ios --configuration Release
+```
+
+### Universal (EAS CLI)
+```powershell
+# Trigger cloud build artifact for App Store/TestFlight
+eas build --platform ios --profile production
 ```
 
 ### macOS/Linux (Bash)
@@ -79,6 +92,9 @@ npm run update:prod         # Push update to production branch
 
 # Production build
 ./scripts/build-production.sh
+
+# Direct iOS production build
+npx expo run:ios --configuration Release
 ```
 
 ## 🏗️ Build Profiles Explained

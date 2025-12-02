@@ -22,6 +22,7 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
+  useTheme,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import {
@@ -83,6 +84,7 @@ interface TeeInfo {
   totalYardage: number;
 }
 
+
 const SessionMatchScorecard: React.FC = () => {
   const { tournamentId, sessionMatchId } = useParams<{
     tournamentId: string;
@@ -91,6 +93,14 @@ const SessionMatchScorecard: React.FC = () => {
   const navigate = useNavigate();
   const supabase = useSupabase();
   const { player: currentPlayer, isAdmin, adminModeEnabled } = useAuth();
+  const theme = useTheme();
+  const defaultTeamColors = useMemo(
+    () => ({
+      home: theme.palette.primary.main,
+      away: theme.palette.secondary.main,
+    }),
+    [theme]
+  );
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -120,12 +130,9 @@ const SessionMatchScorecard: React.FC = () => {
     open: false,
     team: null
   });
-  const [teamColors, setTeamColors] = useState<{ home: string; away: string }>({
-    home: '#1976d2', // Default blue
-    away: '#9c27b0', // Default purple
-  });
-  const homeColor = teamColors.home || '#1976d2';
-  const awayColor = teamColors.away || '#9c27b0';
+  const [teamColors, setTeamColors] = useState<{ home: string; away: string }>(defaultTeamColors);
+  const homeColor = teamColors.home || defaultTeamColors.home;
+  const awayColor = teamColors.away || defaultTeamColors.away;
 
   useEffect(() => {
     playerNameLookupRef.current = playerNameLookup;
@@ -293,8 +300,8 @@ const SessionMatchScorecard: React.FC = () => {
             away: teamColorsData[0].away_team_color,
           });
           setTeamColors({
-            home: teamColorsData[0].home_team_color || '#1976d2',
-            away: teamColorsData[0].away_team_color || '#9c27b0',
+            home: teamColorsData[0].home_team_color || defaultTeamColors.home,
+            away: teamColorsData[0].away_team_color || defaultTeamColors.away,
           });
         }
 
@@ -764,7 +771,6 @@ const SessionMatchScorecard: React.FC = () => {
             (sum, score) => (score !== null ? (sum ?? 0) + score : sum),
             null
           );
-
           // Calculate net total (gross - adjusted handicap)
           const netTotal =
             grossTotal !== null && ps.adjustedHandicap !== null
@@ -783,9 +789,24 @@ const SessionMatchScorecard: React.FC = () => {
     []
   );
 
+  const focusScoreInput = useCallback(
+    (event: React.SyntheticEvent<HTMLTableCellElement>) => {
+      if (!canEdit) return;
+      const input = event.currentTarget.querySelector('input');
+      if (input instanceof HTMLInputElement) {
+        requestAnimationFrame(() => {
+          input.focus();
+          input.select();
+        });
+      }
+    },
+    [canEdit]
+  );
+
   const handleSaveScores = async () => {
     if (!sessionMatchId || !tournamentId || !sessionMatch) return;
 
+// ...
     setSaving(true);
     try {
       const metadata = (sessionMatch.metadata || {}) as TournamentSessionMatchMetadata;
@@ -1274,7 +1295,11 @@ const SessionMatchScorecard: React.FC = () => {
             <Chip
               label={getMatchFormatLabel(sessionMatch.match_format)}
               size="small"
-              color="primary"
+              sx={{
+                borderColor: homeColor,
+                color: homeColor,
+                fontWeight: 600,
+              }}
               variant="outlined"
             />
           </Grid>
@@ -1334,7 +1359,7 @@ const SessionMatchScorecard: React.FC = () => {
           <TableContainer>
             <Table size="small" sx={{ '& td, & th': { py: 0.25, px: 0.5 } }}>
               <TableHead>
-                <TableRow sx={{ bgcolor: 'grey.200' }}>
+                <TableRow sx={{ bgcolor: `${homeColor}1A` }}>
                   <TableCell sx={{ minWidth: 120, fontWeight: 'bold', fontSize: '0.75rem' }}>Hole</TableCell>
                   {courseHoles.map((hole) => (
                     <TableCell key={hole.hole_number} align="center" sx={{ minWidth: 32, fontWeight: 'bold', fontSize: '0.75rem' }}>
@@ -1415,6 +1440,8 @@ const SessionMatchScorecard: React.FC = () => {
                       rowSpan={2} 
                       align="center" 
                       sx={{ p: 0.25, verticalAlign: 'middle', bgcolor: 'white' }}
+                      onMouseDown={focusScoreInput}
+                      onTouchStart={focusScoreInput}
                     >
                       <TextField
                         variant="outlined"
@@ -1651,16 +1678,16 @@ const SessionMatchScorecard: React.FC = () => {
                 ))}
 
                 {/* Home Team Header */}
-                <TableRow sx={{ bgcolor: 'grey.50' }}>
+                <TableRow sx={{ bgcolor: `${homeColor}14` }}>
                   <TableCell 
                     colSpan={courseHoles.length + 6} 
                     sx={{ 
-                      color: 'primary.main', 
+                      color: homeColor,
                       fontWeight: 600, 
                       fontSize: '0.8rem',
                       py: 0.5,
                       borderLeft: '4px solid',
-                      borderLeftColor: 'primary.main',
+                      borderLeftColor: homeColor,
                     }}
                   >
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1718,7 +1745,7 @@ const SessionMatchScorecard: React.FC = () => {
                   };
                   
                   return (
-                    <TableRow key={player.tournamentPlayerId} hover sx={{ bgcolor: 'rgba(25, 118, 210, 0.04)' }}>
+                    <TableRow key={player.tournamentPlayerId} hover sx={{ bgcolor: alpha(homeColor, 0.06) }}>
                       <TableCell sx={{ fontSize: '0.75rem', p: 0.25, maxWidth: 90 }}>
                         <Box sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {player.playerName}
@@ -1738,9 +1765,12 @@ const SessionMatchScorecard: React.FC = () => {
                         const isLowNet = isLowNetOnHole(hole.hole_number, hole.stroke_index);
                         const grossScore = player.holeScores[hole.hole_number];
                         const netScore = grossScore != null && getsStroke ? grossScore - 1 : null;
-                        // Color coding: red = under par, blue = par, black = over par
-                        const netScoreColor = netScore != null 
-                          ? netScore < hole.par ? 'error.main' : netScore === hole.par ? 'primary.main' : 'text.primary'
+                        const netScoreColor = netScore != null
+                          ? netScore < hole.par
+                            ? 'error.main'
+                            : netScore === hole.par
+                              ? homeColor
+                              : 'text.primary'
                           : 'text.primary';
                         return (
                           <TableCell 
@@ -1750,6 +1780,8 @@ const SessionMatchScorecard: React.FC = () => {
                               p: 0.25, 
                               position: 'relative',
                             }}
+                            onMouseDown={focusScoreInput}
+                            onTouchStart={focusScoreInput}
                           >
                             <TextField
                               variant="outlined"
@@ -1767,84 +1799,7 @@ const SessionMatchScorecard: React.FC = () => {
                               inputProps={{
                                 min: 1,
                                 max: 15,
-                                style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
-                              }}
-                              sx={{
-                                '& .MuiOutlinedInput-root': { 
-                                  bgcolor: 'white',
-                                  '& fieldset': { borderColor: isLowNet ? 'grey.500' : 'grey.300', borderWidth: isLowNet ? 2 : 1 },
-                                },
-                                '& .MuiOutlinedInput-input': { 
-                                  p: '4px',
-                                  MozAppearance: 'textfield',
-                                  '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
-                                    WebkitAppearance: 'none',
-                                    margin: 0,
-                                  },
-                                },
-                                width: '36px',
-                              }}
-                            />
-                            {getsStroke && netScore != null && (
-                              <Typography 
-                                component="sub" 
-                                sx={{ 
-                                  fontSize: '0.55rem', 
-                                  color: netScoreColor, 
-                                  fontWeight: 'bold',
-                                  position: 'absolute',
-                                  bottom: 4,
-                                  right: 5,
-                                  bgcolor: 'white',
-                                  px: 0.25,
-                                  lineHeight: 1,
-                                }}
-                              >
-                                {netScore}
-                              </Typography>
-                            )}
-                          </TableCell>
-                        );
-                      })}
-                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
-                        {hasFrontScores ? (
-                          <>{frontNineGross}<Typography component="span" sx={{ color: 'primary.main', fontSize: '0.65rem' }}>/{frontNineNet}</Typography></>
-                        ) : '—'}
-                      </TableCell>
-                      {courseHoles.slice(9, 18).map((hole) => {
-                        const getsStroke = getsStrokeOnHole(hole.stroke_index);
-                        const isLowNet = isLowNetOnHole(hole.hole_number, hole.stroke_index);
-                        const grossScore = player.holeScores[hole.hole_number];
-                        const netScore = grossScore != null && getsStroke ? grossScore - 1 : null;
-                        const netScoreColor = netScore != null 
-                          ? netScore < hole.par ? 'error.main' : netScore === hole.par ? 'primary.main' : 'text.primary'
-                          : 'text.primary';
-                        return (
-                          <TableCell 
-                            key={hole.hole_number} 
-                            align="center" 
-                            sx={{ 
-                              p: 0.25, 
-                              position: 'relative',
-                            }}
-                          >
-                            <TextField
-                              variant="outlined"
-                              type="number"
-                              size="small"
-                              disabled={!canEdit}
-                              value={grossScore ?? ''}
-                              onChange={(e) =>
-                                updateHoleScore(
-                                  player.tournamentPlayerId,
-                                  hole.hole_number,
-                                  e.target.value || null
-                                )
-                              }
-                              inputProps={{
-                                min: 1,
-                                max: 15,
-                                style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
+                                style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? awayColor : '#000') : '#000' },
                               }}
                               sx={{
                                 '& .MuiOutlinedInput-root': { 
@@ -1885,12 +1840,12 @@ const SessionMatchScorecard: React.FC = () => {
                       })}
                       <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
                         {hasBackScores ? (
-                          <>{backNineGross}<Typography component="span" sx={{ color: 'primary.main', fontSize: '0.65rem' }}>/{backNineNet}</Typography></>
+                          <>{backNineGross}<Typography component="span" sx={{ color: homeColor, fontSize: '0.65rem' }}>/{backNineNet}</Typography></>
                         ) : '—'}
                       </TableCell>
                       <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
                         {player.grossTotal != null ? (
-                          <>{player.grossTotal}<Typography component="span" sx={{ color: 'primary.main', fontSize: '0.7rem' }}>/{player.netTotal ?? '—'}</Typography></>
+                          <>{player.grossTotal}<Typography component="span" sx={{ color: homeColor, fontSize: '0.7rem' }}>/{player.netTotal ?? '—'}</Typography></>
                         ) : '—'}
                       </TableCell>
                     </TableRow>
@@ -1926,9 +1881,9 @@ const SessionMatchScorecard: React.FC = () => {
                               cursor: canEdit ? 'pointer' : 'default',
                               fontSize: '0.7rem',
                               fontWeight: 'bold',
-                              color: currentIdx >= 0 ? 'primary.main' : 'grey.400',
+                              color: currentIdx >= 0 ? homeColor : 'grey.400',
                               userSelect: 'none',
-                              '&:hover': canEdit ? { color: 'primary.dark' } : {},
+                              '&:hover': canEdit ? { color: homeColor } : {},
                             }}
                           >
                             {currentIdx >= 0 ? currentIdx + 1 : '—'}
@@ -1969,16 +1924,16 @@ const SessionMatchScorecard: React.FC = () => {
                 )}
 
                 {/* Away Team Header */}
-                <TableRow sx={{ bgcolor: 'grey.50' }}>
+                <TableRow sx={{ bgcolor: `${awayColor}14` }}>
                   <TableCell 
                     colSpan={courseHoles.length + 6} 
                     sx={{ 
-                      color: 'secondary.main', 
+                      color: awayColor, 
                       fontWeight: 600, 
                       fontSize: '0.8rem',
                       py: 0.5,
                       borderLeft: '4px solid',
-                      borderLeftColor: 'secondary.main',
+                      borderLeftColor: awayColor,
                     }}
                   >
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -2036,7 +1991,7 @@ const SessionMatchScorecard: React.FC = () => {
                   };
                   
                   return (
-                    <TableRow key={player.tournamentPlayerId} hover sx={{ bgcolor: 'rgba(156, 39, 176, 0.04)' }}>
+                    <TableRow key={player.tournamentPlayerId} hover sx={{ bgcolor: alpha(awayColor, 0.06) }}>
                       <TableCell sx={{ fontSize: '0.75rem', p: 0.25, maxWidth: 90 }}>
                         <Box sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {player.playerName}
@@ -2057,7 +2012,7 @@ const SessionMatchScorecard: React.FC = () => {
                         const grossScore = player.holeScores[hole.hole_number];
                         const netScore = grossScore != null && getsStroke ? grossScore - 1 : null;
                         const netScoreColor = netScore != null 
-                          ? netScore < hole.par ? 'error.main' : netScore === hole.par ? 'primary.main' : 'text.primary'
+                          ? netScore < hole.par ? 'error.main' : netScore === hole.par ? awayColor : 'text.primary'
                           : 'text.primary';
                         return (
                           <TableCell 
@@ -2067,6 +2022,8 @@ const SessionMatchScorecard: React.FC = () => {
                               p: 0.25, 
                               position: 'relative',
                             }}
+                            onMouseDown={focusScoreInput}
+                            onTouchStart={focusScoreInput}
                           >
                             <TextField
                               variant="outlined"
@@ -2084,7 +2041,7 @@ const SessionMatchScorecard: React.FC = () => {
                               inputProps={{
                                 min: 1,
                                 max: 15,
-                                style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? '#1976d2' : '#000') : '#000' },
+                                style: { textAlign: 'center', width: '28px', fontSize: '0.8rem', padding: '4px', color: grossScore != null ? (grossScore < hole.par ? '#d32f2f' : grossScore === hole.par ? awayColor : '#000') : '#000' },
                               }}
                               sx={{
                                 '& .MuiOutlinedInput-root': { 
@@ -2125,7 +2082,7 @@ const SessionMatchScorecard: React.FC = () => {
                       })}
                       <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
                         {hasFrontScores ? (
-                          <>{frontNineGross}<Typography component="span" sx={{ color: 'secondary.main', fontSize: '0.65rem' }}>/{frontNineNet}</Typography></>
+                          <>{frontNineGross}<Typography component="span" sx={{ color: awayColor, fontSize: '0.65rem' }}>/{frontNineNet}</Typography></>
                         ) : '—'}
                       </TableCell>
                       {courseHoles.slice(9, 18).map((hole) => {
@@ -2202,12 +2159,12 @@ const SessionMatchScorecard: React.FC = () => {
                       })}
                       <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
                         {hasBackScores ? (
-                          <>{backNineGross}<Typography component="span" sx={{ color: 'secondary.main', fontSize: '0.65rem' }}>/{backNineNet}</Typography></>
+                          <>{backNineGross}<Typography component="span" sx={{ color: awayColor, fontSize: '0.65rem' }}>/{backNineNet}</Typography></>
                         ) : '—'}
                       </TableCell>
                       <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
                         {player.grossTotal != null ? (
-                          <>{player.grossTotal}<Typography component="span" sx={{ color: 'secondary.main', fontSize: '0.7rem' }}>/{player.netTotal ?? '—'}</Typography></>
+                          <>{player.grossTotal}<Typography component="span" sx={{ color: awayColor, fontSize: '0.7rem' }}>/{player.netTotal ?? '—'}</Typography></>
                         ) : '—'}
                       </TableCell>
                     </TableRow>
@@ -2243,9 +2200,9 @@ const SessionMatchScorecard: React.FC = () => {
                               cursor: canEdit ? 'pointer' : 'default',
                               fontSize: '0.7rem',
                               fontWeight: 'bold',
-                              color: currentIdx >= 0 ? 'secondary.main' : 'grey.400',
+                              color: currentIdx >= 0 ? awayColor : 'grey.400',
                               userSelect: 'none',
-                              '&:hover': canEdit ? { color: 'secondary.dark' } : {},
+                              '&:hover': canEdit ? { color: awayColor } : {},
                             }}
                           >
                             {currentIdx >= 0 ? currentIdx + 1 : '—'}
@@ -2294,7 +2251,7 @@ const SessionMatchScorecard: React.FC = () => {
       <Paper elevation={1} sx={{ p: 2, mt: 2 }}>
         <Grid container spacing={1} alignItems="center">
           <Grid item xs={5} textAlign="center">
-            <Typography variant="h5" color="primary.main" fontWeight="bold">
+            <Typography variant="h5" sx={{ color: homeColor, fontWeight: 'bold' }}>
               {teamNetScores.homeNet ?? '—'}
             </Typography>
             <Typography variant="caption" color="text.secondary">
@@ -2305,7 +2262,7 @@ const SessionMatchScorecard: React.FC = () => {
             <Typography variant="body1" color="text.secondary">vs</Typography>
           </Grid>
           <Grid item xs={5} textAlign="center">
-            <Typography variant="h5" color="secondary.main" fontWeight="bold">
+            <Typography variant="h5" sx={{ color: awayColor, fontWeight: 'bold' }}>
               {teamNetScores.awayNet ?? '—'}
             </Typography>
             <Typography variant="caption" color="text.secondary">

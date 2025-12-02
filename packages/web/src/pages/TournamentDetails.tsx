@@ -49,8 +49,6 @@ import {
   getMatchFormatLabel,
 } from '@saps-golf/shared';
 
-const DEFAULT_TEAM_COLORS = ['#1976d2', '#9c27b0', '#388e3c', '#f57c00', '#d32f2f', '#00796b'];
-
 interface TabPanelProps {
   children?: React.ReactNode;
   index: number;
@@ -79,6 +77,17 @@ function TabPanel(props: TabPanelProps) {
 
 const TournamentDetails = () => {
   const theme = useTheme();
+  const fallbackTeamColors = useMemo(
+    () => [
+      theme.palette.primary.main,
+      theme.palette.secondary.main,
+      theme.palette.success.main,
+      theme.palette.warning.main,
+      theme.palette.error.main,
+      theme.palette.info.main,
+    ],
+    [theme]
+  );
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const navigate = useNavigate();
   const supabase = useSupabase();
@@ -103,7 +112,7 @@ const TournamentDetails = () => {
   const [tabValue, setTabValue] = useState(0);
   const [colorPickerAnchor, setColorPickerAnchor] = useState<HTMLElement | null>(null);
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
-  const [pendingColor, setPendingColor] = useState<string>('#1976d2');
+  const [pendingColor, setPendingColor] = useState<string>(fallbackTeamColors[0]);
   
   // Check if this is a Team Cup tournament (has sessions)
   const isTeamCupTournament = tournament?.format_subtype === 'team_cup_play';
@@ -115,12 +124,15 @@ const TournamentDetails = () => {
   };
 
   // Get team color helper
-  const getTeamColor = useCallback((team: SharedTournamentTeam | undefined, fallbackIndex = 0) => {
-    if ((team as any)?.color) return (team as any).color;
-    const teamIndex = team ? teams.findIndex((t) => t.id === team.id) : fallbackIndex;
-    const resolvedIndex = teamIndex >= 0 ? teamIndex : fallbackIndex;
-    return DEFAULT_TEAM_COLORS[resolvedIndex % DEFAULT_TEAM_COLORS.length];
-  }, [teams]);
+  const getTeamColor = useCallback(
+    (team: SharedTournamentTeam | undefined, fallbackIndex = 0) => {
+      if ((team as any)?.color) return (team as any).color;
+      const teamIndex = team ? teams.findIndex((t) => t.id === team.id) : fallbackIndex;
+      const resolvedIndex = teamIndex >= 0 ? teamIndex : fallbackIndex;
+      return fallbackTeamColors[resolvedIndex % fallbackTeamColors.length];
+    },
+    [teams, fallbackTeamColors]
+  );
 
   // Handle team color update
   const handleColorChange = async (teamId: string, color: string) => {
