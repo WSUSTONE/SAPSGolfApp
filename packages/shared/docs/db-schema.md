@@ -13,6 +13,7 @@ The database consists of the following main tables:
 - **historical_scorecards** - Historical scorecard data for handicap calculations
 - **matches** - Match information and scheduling
 - **player_auth_mappings** - Maps historical player records to auth user accounts (NEW)
+- **player_merge_audit** - Audit trail for player merge operations (NEW)
 - **player_matches** - Player-specific match data including scores
 - **players** - Player information
 - **scores** - Individual hole scores for players in matches
@@ -2884,3 +2885,113 @@ $$ LANGUAGE plpgsql;
 SELECT refresh_player_statistics_base('player-uuid-here');
 
 -- Refresh season statistics for a player
+
+### player_merge_audit
+
+Stores an audit trail for player merge operations, capturing snapshots of both players before merge and tracking all changes made.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| source_player_id | uuid | NO | | The player ID that was merged and deleted |
+| target_player_id | uuid | NO | | The player ID that was kept |
+| source_player_snapshot | jsonb | NO | | Full snapshot of source player before merge |
+| target_player_snapshot | jsonb | NO | | Full snapshot of target player before merge |
+| field_overrides | jsonb | NO | '{}' | Field overrides applied during merge |
+| table_counts | jsonb | NO | '{}' | Count of rows updated per table |
+| auth_action | jsonb | YES | | Details of auth mapping changes |
+| performed_by | uuid | YES | | References `auth.users(id)` - admin who performed merge |
+| notes | text | YES | | Warnings or additional notes |
+| created_at | timestamptz | NO | now() | When the merge was performed |
+
+**RLS:**
+- Enabled
+- SELECT: Admins only
+
+### merge_players
+
+Merges two player records, updating all foreign key references across the database. Supports field-by-field selection of personal information and dry-run mode for previewing changes.
+
+```sql
+CREATE OR REPLACE FUNCTION public.merge_players(
+  p_source_player_id uuid,      -- Player to merge and delete
+  p_target_player_id uuid,      -- Player to keep
+  p_field_overrides jsonb DEFAULT '{}'::jsonb,  -- Field-by-field overrides
+  p_preferred_auth_user_id uuid DEFAULT NULL,   -- Which auth user to keep if both have mappings
+  p_dry_run boolean DEFAULT false               -- Preview mode (rollback changes)
+)
+RETURNS jsonb
+```
+
+**Parameters:**
+- `p_source_player_id`: The player ID that will be merged into the target and deleted
+- `p_target_player_id`: The player ID that will be kept
+- `p_field_overrides`: JSON object with field names as keys to override on target (e.g., `{"name": "John Doe", "email": "john@example.com"}`)
+- `p_preferred_auth_user_id`: If both players have auth mappings, specify which auth user to keep
+- `p_dry_run`: When true, performs all operations but rolls back, returning counts of what would change
+
+**Returns:** JSON object with:
+- `success`: boolean
+- `dry_run`: boolean
+- `source_player_id`: uuid
+- `target_player_id`: uuid
+- `field_overrides_applied`: jsonb
+- `table_updates`: jsonb (counts per table)
+- `warnings`: array of warning messages
+
+**Tables Updated:**
+- `scores` (player_id, opponent_id)
+- `players_match_scores`
+- `player_matches` (player_id, opponent_id)
+- `player_statistics_base`
+- `player_season_recap`
+- `player_season_tee_preferences`
+- `team_players`
+- `tournament_players`
+- `tournament_scores`
+- `tournament_hole_scores`
+- `tournament_player_match_scores`
+- `tournament_player_points`
+- `tournament_match_results` (confirmation fields)
+- `historical_scorecards`
+- `player_side_games`
+- `player_auth_mappings`
+- `tournament_session_matches` (metadata JSON)
+
+**Usage Examples:**
+```sql
+-- Dry run to preview merge
+SELECT merge_players(
+  'source-player-uuid',
+  'target-player-uuid',
+  '{"name": "Preferred Name", "email": "preferred@email.com"}'::jsonb,
+  NULL,
+  true  -- dry_run
+);
+
+-- Execute merge with field overrides
+SELECT merge_players(
+  'source-player-uuid',
+  'target-player-uuid',
+  '{"name": "John Smith", "phone": "555-1234"}'::jsonb
+);
+
+-- Merge with preferred auth user
+SELECT merge_players(
+  'source-player-uuid',
+  'target-player-uuid',
+  '{}'::jsonb,
+  'preferred-auth-user-uuid'
+);
+```
+
+### get_player_reference_counts
+
+Returns counts of references to a player across all tables. Useful for merge preview UI.
+
+```sql
+CREATE OR REPLACE FUNCTION public.get_player_reference_counts(p_player_id uuid)
+RETURNS jsonb
+```
+
+**Returns:** JSON object with table names as keys and reference counts as values

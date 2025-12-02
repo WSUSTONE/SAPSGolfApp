@@ -231,4 +231,125 @@ export class PlayerService {
           };
         }
       }
+
+    /**
+     * Get reference counts for a player across all tables
+     * Useful for merge preview
+     */
+    async getPlayerReferenceCounts(playerId: string): Promise<AdminOperationResult<PlayerReferenceCounts>> {
+        try {
+            // Note: RPC type will be available after running migration and regenerating types
+            const { data, error } = await (this.supabase as any).rpc('get_player_reference_counts', {
+                p_player_id: playerId
+            });
+
+            if (error) throw error;
+
+            return {
+                data: data as PlayerReferenceCounts,
+                error: null,
+                success: true
+            };
+        } catch (error) {
+            console.error(`Error getting reference counts for player ${playerId}:`, error);
+            return {
+                data: null,
+                error: error as PostgrestError | Error,
+                success: false
+            };
+        }
+    }
+
+    /**
+     * Merge two players, updating all foreign key references
+     * @param sourcePlayerId - Player to merge and delete
+     * @param targetPlayerId - Player to keep
+     * @param fieldOverrides - Field-by-field overrides (e.g., { name: "John", email: "john@example.com" })
+     * @param preferredAuthUserId - If both players have auth mappings, which auth user to keep
+     * @param dryRun - If true, preview changes without committing
+     */
+    async mergePlayers(
+        sourcePlayerId: string,
+        targetPlayerId: string,
+        fieldOverrides: PlayerMergeFieldOverrides = {},
+        preferredAuthUserId?: string,
+        dryRun: boolean = false
+    ): Promise<AdminOperationResult<PlayerMergeResult>> {
+        try {
+            // Note: RPC type will be available after running migration and regenerating types
+            const { data, error } = await (this.supabase as any).rpc('merge_players', {
+                p_source_player_id: sourcePlayerId,
+                p_target_player_id: targetPlayerId,
+                p_field_overrides: fieldOverrides,
+                p_preferred_auth_user_id: preferredAuthUserId ?? null,
+                p_dry_run: dryRun
+            });
+
+            if (error) throw error;
+
+            const result = data as unknown as PlayerMergeResult;
+            
+            if (!result.success) {
+                return {
+                    data: null,
+                    error: new Error(result.error || 'Merge failed'),
+                    success: false
+                };
+            }
+
+            return {
+                data: result,
+                error: null,
+                success: true
+            };
+        } catch (error) {
+            console.error(`Error merging players ${sourcePlayerId} -> ${targetPlayerId}:`, error);
+            return {
+                data: null,
+                error: error as PostgrestError | Error,
+                success: false
+            };
+        }
+    }
+}
+
+/**
+ * Field overrides for player merge
+ */
+export interface PlayerMergeFieldOverrides {
+    name?: string;
+    email?: string | null;
+    phone?: string | null;
+    handicap_index?: number | null;
+    date_of_birth?: string | null;
+}
+
+/**
+ * Reference counts for a player across tables
+ */
+export interface PlayerReferenceCounts {
+    scores?: number;
+    players_match_scores?: number;
+    player_matches?: number;
+    team_players?: number;
+    tournament_players?: number;
+    player_auth_mappings?: number;
+    player_season_recap?: number;
+    tournament_player_points?: number;
+    [key: string]: number | undefined;
+}
+
+/**
+ * Result of a player merge operation
+ */
+export interface PlayerMergeResult {
+    success: boolean;
+    dry_run: boolean;
+    source_player_id?: string;
+    target_player_id?: string;
+    field_overrides_applied?: PlayerMergeFieldOverrides;
+    table_updates?: Record<string, number | Record<string, unknown>>;
+    warnings?: string[];
+    error?: string;
+    detail?: string;
 }

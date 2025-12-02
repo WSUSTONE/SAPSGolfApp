@@ -501,6 +501,38 @@ export class AdminService {
   }
 
   /**
+   * Get reference counts for a player across all tables
+   * Useful for merge preview
+   */
+  async getPlayerReferenceCounts(playerId: string) {
+    return this.playerService.getPlayerReferenceCounts(playerId);
+  }
+
+  /**
+   * Merge two players, updating all foreign key references
+   * @param sourcePlayerId - Player to merge and delete
+   * @param targetPlayerId - Player to keep
+   * @param fieldOverrides - Field-by-field overrides
+   * @param preferredAuthUserId - If both players have auth mappings, which auth user to keep
+   * @param dryRun - If true, preview changes without committing
+   */
+  async mergePlayers(
+    sourcePlayerId: string,
+    targetPlayerId: string,
+    fieldOverrides: Record<string, any> = {},
+    preferredAuthUserId?: string,
+    dryRun: boolean = false
+  ) {
+    return this.playerService.mergePlayers(
+      sourcePlayerId,
+      targetPlayerId,
+      fieldOverrides,
+      preferredAuthUserId,
+      dryRun
+    );
+  }
+
+  /**
    * Get all teams
    */
   async getTeams(): Promise<{ success: boolean; data: Team[] | null; error: any }> {

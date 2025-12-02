@@ -21,7 +21,9 @@ import {
   Cancel as CancelIcon,
   Timeline as TimelineIcon,
   GolfCourse as GolfCourseIcon,
+  MergeType as MergeIcon,
 } from '@mui/icons-material';
+import { useNavigate } from 'react-router-dom';
 import ResponsiveTable, { TableColumn } from '../../common/ResponsiveTable';
 import TableActions, { createEditAction, createDeleteAction } from '../../common/TableActions';
 import ResponsiveDialog from '../../common/ResponsiveDialog';
@@ -73,6 +75,7 @@ const defaultSideGamesState: SideGamesState = {
 const PlayerManagement: React.FC = () => {
   const { adminService, players, seasons, playerSideGames, fetchData, showNotification, showConfirmDialog, handleDeleteItem } = useAdmin();
   const supabase = useSupabase();
+  const navigate = useNavigate();
   
   const [openDialog, setOpenDialog] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -416,14 +419,24 @@ const PlayerManagement: React.FC = () => {
     <Box>
       <Box sx={{ mb: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Typography variant="h5">Player Management</Typography>
-        <Button
-          variant="contained"
-          color="primary"
-          startIcon={<AddIcon />}
-          onClick={() => handleOpenDialog()}
-        >
-          Add Player
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <Button
+            variant="outlined"
+            color="secondary"
+            startIcon={<MergeIcon />}
+            onClick={() => navigate('/admin/players/merge')}
+          >
+            Merge Players
+          </Button>
+          <Button
+            variant="contained"
+            color="primary"
+            startIcon={<AddIcon />}
+            onClick={() => handleOpenDialog()}
+          >
+            Add Player
+          </Button>
+        </Box>
       </Box>
 
       {/* Stats Cards */}
