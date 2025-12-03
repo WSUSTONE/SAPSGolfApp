@@ -39,6 +39,8 @@ export default function DashboardScreen({ navigation }) {
   const [loadingTournamentMatches, setLoadingTournamentMatches] = useState(false);
 
   // Load tournament matches when player is available
+  const notificationsEnabled = false;
+
   useEffect(() => {
     const loadTournamentMatches = async () => {
       if (!player?.id) return;
@@ -50,10 +52,12 @@ export default function DashboardScreen({ navigation }) {
         if (!error && data) {
           setTournamentMatches(data);
           
-          // Schedule notifications for upcoming matches
-          const prefs = await notificationService.getPreferences();
-          if (prefs.matchReminders) {
-            await notificationService.scheduleAllMatchReminders(data, prefs.reminderMinutes);
+          // Temporarily disable automatic match reminders until push support returns
+          if (notificationsEnabled) {
+            const prefs = await notificationService.getPreferences();
+            if (prefs.matchReminders) {
+              await notificationService.scheduleAllMatchReminders(data, prefs.reminderMinutes);
+            }
           }
         }
       } catch (err) {
@@ -64,7 +68,7 @@ export default function DashboardScreen({ navigation }) {
     };
 
     loadTournamentMatches();
-  }, [player?.id]);
+  }, [player?.id, notificationsEnabled]);
 
   const handleNextMatchPress = (match) => {
     if (match.status === MATCH_STATUS.IN_PROGRESS) {

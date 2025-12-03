@@ -77,44 +77,32 @@ function AppContent() {
 
   const activePersona = isAdmin && adminModeEnabled ? 'admin' : 'mobile_golfer';
 
+  const notificationsEnabled = false;
+
   // Initialize push notifications when user is authenticated
   useEffect(() => {
-    if (!user) return;
+    if (!user || !notificationsEnabled) {
+      return;
+    }
 
     const setupNotifications = async () => {
-      // Register for push notifications
       const token = await notificationService.registerForPushNotifications();
-      
-      // Save token to user profile if we have player data
       if (token && playerData?.id) {
         await notificationService.savePushTokenToProfile(playerData.id, token);
       }
 
-      // Handle notification taps (when app is in background/closed)
-      responseListenerRef.current = notificationService.addNotificationResponseListener(
-        (response) => {
-          const data = response.notification.request.content.data;
-          console.log('Notification tapped:', data);
-          
-          // Navigate based on notification type
-          if (data.type === 'tournament_match' && data.matchId) {
-            // Navigate to tournament scorecard
-            // Note: Navigation will be handled by the NavigationContainer
-          }
-        }
-      );
+      responseListenerRef.current = notificationService.addNotificationResponseListener((response) => {
+        const data = response.notification.request.content.data;
+        console.log('Notification tapped:', data);
+      });
 
-      // Handle notifications received while app is in foreground
-      notificationListenerRef.current = notificationService.addNotificationReceivedListener(
-        (notification) => {
-          console.log('Notification received:', notification);
-        }
-      );
+      notificationListenerRef.current = notificationService.addNotificationReceivedListener((notification) => {
+        console.log('Notification received:', notification);
+      });
     };
 
     setupNotifications();
 
-    // Cleanup listeners on unmount
     return () => {
       if (notificationListenerRef.current) {
         notificationListenerRef.current.remove();
@@ -123,7 +111,7 @@ function AppContent() {
         responseListenerRef.current.remove();
       }
     };
-  }, [user, playerData]);
+  }, [user, playerData, notificationsEnabled]);
 
   // Tablet detection for watermark scaling (approximate threshold)
   const isTablet = Math.min(Dimensions.get('window').width, Dimensions.get('window').height) >= 600;
