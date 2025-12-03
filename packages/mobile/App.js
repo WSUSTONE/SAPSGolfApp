@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -17,7 +17,6 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import LoginScreen from './src/components/LoginScreen';
-import { notificationService } from './src/services/notificationService';
 import { HorizontalScorecardView } from './src/components/golf/HorizontalScorecardView';
 import DashboardScreen from './src/screens/DashboardScreen';
 import RulesAndBylawsScreen from './src/screens/RulesAndBylawsScreen';
@@ -72,46 +71,13 @@ function AppContent() {
   const insets = useSafeAreaInsets();
   console.log('WATERMARK status', { isLoading, isAuthenticated: !!user });
   const [chatVisible, setChatVisible] = useState(false);
-  const notificationListenerRef = useRef(null);
-  const responseListenerRef = useRef(null);
 
   const activePersona = isAdmin && adminModeEnabled ? 'admin' : 'mobile_golfer';
 
-  const notificationsEnabled = false;
-
-  // Initialize push notifications when user is authenticated
+  // Push notifications disabled until infrastructure is re-enabled
   useEffect(() => {
-    if (!user || !notificationsEnabled) {
-      return;
-    }
-
-    const setupNotifications = async () => {
-      const token = await notificationService.registerForPushNotifications();
-      if (token && playerData?.id) {
-        await notificationService.savePushTokenToProfile(playerData.id, token);
-      }
-
-      responseListenerRef.current = notificationService.addNotificationResponseListener((response) => {
-        const data = response.notification.request.content.data;
-        console.log('Notification tapped:', data);
-      });
-
-      notificationListenerRef.current = notificationService.addNotificationReceivedListener((notification) => {
-        console.log('Notification received:', notification);
-      });
-    };
-
-    setupNotifications();
-
-    return () => {
-      if (notificationListenerRef.current) {
-        notificationListenerRef.current.remove();
-      }
-      if (responseListenerRef.current) {
-        responseListenerRef.current.remove();
-      }
-    };
-  }, [user, playerData, notificationsEnabled]);
+    return undefined;
+  }, [user, playerData]);
 
   // Tablet detection for watermark scaling (approximate threshold)
   const isTablet = Math.min(Dimensions.get('window').width, Dimensions.get('window').height) >= 600;

@@ -15,7 +15,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { useMenu } from '../contexts/MenuContext';
 import { serviceFactory } from '../config/supabase';
-import { notificationService } from '../services/notificationService';
 import { CommonStyles, Colors, Spacing } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
@@ -39,8 +38,6 @@ export default function DashboardScreen({ navigation }) {
   const [loadingTournamentMatches, setLoadingTournamentMatches] = useState(false);
 
   // Load tournament matches when player is available
-  const notificationsEnabled = false;
-
   useEffect(() => {
     const loadTournamentMatches = async () => {
       if (!player?.id) return;
@@ -51,14 +48,6 @@ export default function DashboardScreen({ navigation }) {
         const { data, error } = await tournamentService.getPlayerTournamentMatches(player.id);
         if (!error && data) {
           setTournamentMatches(data);
-          
-          // Temporarily disable automatic match reminders until push support returns
-          if (notificationsEnabled) {
-            const prefs = await notificationService.getPreferences();
-            if (prefs.matchReminders) {
-              await notificationService.scheduleAllMatchReminders(data, prefs.reminderMinutes);
-            }
-          }
         }
       } catch (err) {
         console.log('Error loading tournament matches:', err);
@@ -68,7 +57,7 @@ export default function DashboardScreen({ navigation }) {
     };
 
     loadTournamentMatches();
-  }, [player?.id, notificationsEnabled]);
+  }, [player?.id]);
 
   const handleNextMatchPress = (match) => {
     if (match.status === MATCH_STATUS.IN_PROGRESS) {
