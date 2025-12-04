@@ -1535,7 +1535,15 @@ const TournamentDetails = () => {
                                 <TableRow 
                                   key={match.id} 
                                   hover
-                                  onClick={() => navigate(`/admin/tournaments/${tournament!.id}/session-match/${match.id}/scorecard`)}
+                                  onClick={() => {
+                                    if (isAdmin) {
+                                      // Admin mode: go to admin session match scorecard
+                                      navigate(`/admin/tournaments/${tournament!.id}/session-match/${match.id}/scorecard`);
+                                    } else {
+                                      // User mode (including admins with toggle off): go to tournament session match view
+                                      navigate(`/tournaments/${tournament!.id}/session-match/${match.id}`);
+                                    }
+                                  }}
                                   sx={{ cursor: 'pointer' }}
                                 >
                                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{match.sequence_number}</TableCell>

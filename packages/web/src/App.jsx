@@ -32,6 +32,7 @@ const MeetingMinutesPage = React.lazy(() => import('./pages/MeetingMinutes'));
 // Tournament-related pages
 const Tournaments = React.lazy(() => import('./pages/Tournaments'));
 const TournamentDetails = React.lazy(() => import('./pages/TournamentDetails'));
+const TournamentSessionMatch = React.lazy(() => import('./pages/TournamentSessionMatch'));
 const TournamentForm = React.lazy(() => import('./pages/admin/TournamentForm'));
 const TournamentTeams = React.lazy(() => import('./pages/admin/TournamentTeams'));
 const TournamentRounds = React.lazy(() => import('./pages/admin/TournamentRounds'));
@@ -149,6 +150,7 @@ function App() {
           <Route path="/bylaws" element={<BylawsPage />} />
           <Route path="/tournaments" element={<Tournaments />} />
           <Route path="/tournaments/:id" element={<TournamentDetails />} />
+          <Route path="/tournaments/:tournamentId/session-match/:sessionMatchId" element={<TournamentSessionMatch />} />
           <Route path="/how-tos" element={<HowTos />} />
           <Route path="/how-tos/player-quick-start" element={<PlayerQuickStart />} />
           <Route path="/admin/draft/:draftId" element={<DraftView />} />
