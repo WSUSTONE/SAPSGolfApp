@@ -693,11 +693,19 @@ export function calculateSessionHandicaps(
  * Maps common session match formats to their handicap calculation style.
  */
 export function getHandicapFormatFromMatchFormat(matchFormat: string): SessionHandicapFormat {
-  const lower = matchFormat.toLowerCase();
-  if (lower === 'shamble') return 'shamble';
-  if (lower.includes('scramble')) return 'scramble';
-  if (lower.includes('best_ball') || lower.includes('fourball')) return 'best_ball';
+  // Normalize to lower-case and treat spaces / hyphens as underscores so that
+  // values like "Best Ball", "best-ball", "four ball" all map consistently.
+  const normalized = (matchFormat || '').toLowerCase().replace(/[\s-]+/g, '_');
+  if (normalized === 'shamble') return 'shamble';
+  if (normalized.includes('scramble')) return 'scramble';
+  if (
+    normalized.includes('best_ball') ||
+    normalized.includes('bestball') ||
+    normalized.includes('fourball') ||
+    normalized.includes('four_ball')
+  ) {
+    return 'best_ball';
+  }
   // singles, foursomes, stroke_play, etc. default to individual
   return 'individual';
 }
-

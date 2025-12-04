@@ -167,8 +167,8 @@ const SessionMatchScorecard: React.FC = () => {
           }}
           sx={{
             '& .MuiOutlinedInput-root': {
-              bgcolor: 'white',
-              '& fieldset': { borderColor: isLowNet ? 'grey.500' : 'grey.300', borderWidth: isLowNet ? 2 : 1 },
+              bgcolor: isLowNet ? 'rgba(255, 249, 196, 0.9)' : 'white',
+              '& fieldset': { borderColor: isLowNet ? 'warning.main' : 'grey.300', borderWidth: isLowNet ? 2 : 1 },
             },
             '& .MuiOutlinedInput-input': {
               p: '4px',
