@@ -45,7 +45,7 @@ export const PlayerTournamentMatches: React.FC = () => {
   const [matches, setMatches] = useState<TournamentMatch[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const { player, isLinked } = useAuth();
+  const { player, isLinked, isAdmin, adminModeEnabled } = useAuth();
   const supabase = useSupabase();
   const navigate = useNavigate();
 
@@ -181,7 +181,11 @@ export const PlayerTournamentMatches: React.FC = () => {
   };
 
   const handleMatchClick = (match: TournamentMatch) => {
-    navigate(`/admin/tournaments/${match.tournament_id}/session-match/${match.id}/scorecard`);
+    if (isAdmin && adminModeEnabled) {
+      navigate(`/admin/tournaments/${match.tournament_id}/session-match/${match.id}/scorecard`);
+    } else {
+      navigate(`/tournaments/${match.tournament_id}/session-match/${match.id}`);
+    }
   };
 
   if (loading) {
