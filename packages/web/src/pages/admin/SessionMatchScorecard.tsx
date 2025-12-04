@@ -17,6 +17,7 @@ import {
   Alert,
   CircularProgress,
   Chip,
+  
   Tooltip,
   Dialog,
   DialogTitle,
@@ -84,6 +85,96 @@ interface TeeInfo {
   totalYardage: number;
 }
 
+// Shared scoring helpers for per-hole net and best-ball/shamble calculations
+export const getStrokesForHole = (player: MatchPlayerScore, hole: CourseHole): number => {
+  const adjHcp = player.adjustedHandicap ?? 0;
+  const strokeIndex = hole.stroke_index;
+  if (!strokeIndex || adjHcp <= 0) return 0;
+  return adjHcp >= strokeIndex ? 1 : 0;
+};
+
+export const getNetForHole = (player: MatchPlayerScore, hole: CourseHole): number | null => {
+  const gross = player.holeScores[hole.hole_number];
+  if (gross == null) return null;
+  const strokes = getStrokesForHole(player, hole);
+  return gross - strokes;
+};
+
+export const getBestNetForHoleOnTeam = (
+  players: MatchPlayerScore[],
+  hole: CourseHole
+): { bestGross: number | null; bestNet: number | null } => {
+  let bestNet: number | null = null;
+  let bestGross: number | null = null;
+
+  for (const player of players) {
+    const gross = player.holeScores[hole.hole_number];
+    if (gross == null) continue;
+    const net = getNetForHole(player, hole);
+    if (net == null) continue;
+
+    if (bestNet === null || net < bestNet) {
+      bestNet = net;
+      bestGross = gross;
+    }
+  }
+
+  return { bestGross, bestNet };
+};
+
+export const getPlayerNineHoleTotals = (
+  player: MatchPlayerScore,
+  courseHoles: CourseHole[]
+): {
+  frontGross: number;
+  backGross: number;
+  frontNet: number | null;
+  backNet: number | null;
+  hasFrontScores: boolean;
+  hasBackScores: boolean;
+} => {
+  const frontHoles = courseHoles.slice(0, 9);
+  const backHoles = courseHoles.slice(9, 18);
+
+  const frontGross = frontHoles.reduce(
+    (sum, h) => sum + (player.holeScores[h.hole_number] ?? 0),
+    0
+  );
+  const backGross = backHoles.reduce(
+    (sum, h) => sum + (player.holeScores[h.hole_number] ?? 0),
+    0
+  );
+
+  const hasFrontScores = frontHoles.some(
+    (h) => player.holeScores[h.hole_number] != null
+  );
+  const hasBackScores = backHoles.some(
+    (h) => player.holeScores[h.hole_number] != null
+  );
+
+  const frontNet = hasFrontScores
+    ? frontHoles.reduce((sum, h) => {
+        const net = getNetForHole(player, h);
+        return sum + (net ?? 0);
+      }, 0)
+    : null;
+
+  const backNet = hasBackScores
+    ? backHoles.reduce((sum, h) => {
+        const net = getNetForHole(player, h);
+        return sum + (net ?? 0);
+      }, 0)
+    : null;
+
+  return {
+    frontGross,
+    backGross,
+    frontNet,
+    backNet,
+    hasFrontScores,
+    hasBackScores,
+  };
+};
 
 const SessionMatchScorecard: React.FC = () => {
   const { tournamentId, sessionMatchId } = useParams<{
@@ -167,16 +258,37 @@ const SessionMatchScorecard: React.FC = () => {
           }}
           sx={{
             '& .MuiOutlinedInput-root': {
-              bgcolor: isLowNet ? 'rgba(255, 249, 196, 0.9)' : 'white',
-              '& fieldset': { borderColor: isLowNet ? 'warning.main' : 'grey.300', borderWidth: isLowNet ? 2 : 1 },
+              bgcolor: 'white',
+            },
+            '& .MuiOutlinedInput-root fieldset': {
+              // Explicit bright green so low-net outline is clearly visible
+              borderColor: isLowNet ? '#00c853' : 'grey.300',
+              borderWidth: isLowNet ? 3 : 1,
+            },
+            '& .MuiOutlinedInput-root.Mui-disabled fieldset': {
+              // Override disabled grey border so low-net still appears green in view-only mode
+              borderColor: isLowNet ? '#00c853' : 'grey.300',
+              borderWidth: isLowNet ? 3 : 1,
+            },
+            '& .MuiOutlinedInput-root:hover fieldset': {
+              borderColor: isLowNet ? '#00c853' : 'grey.400',
+            },
+            '& .MuiOutlinedInput-root.Mui-focused fieldset': {
+              borderColor: isLowNet ? '#00c853' : 'grey.500',
             },
             '& .MuiOutlinedInput-input': {
               p: '4px',
+              color: grossColor,
+              WebkitTextFillColor: grossColor,
               MozAppearance: 'textfield',
               '&::-webkit-outer-spin-button, &::-webkit-inner-spin-button': {
                 WebkitAppearance: 'none',
                 margin: 0,
               },
+            },
+            '& .MuiOutlinedInput-root.Mui-disabled .MuiOutlinedInput-input': {
+              color: grossColor,
+              WebkitTextFillColor: grossColor,
             },
             width: '36px',
           }}
@@ -980,24 +1092,11 @@ const SessionMatchScorecard: React.FC = () => {
 
       if (handicapFormat === 'best_ball' || handicapFormat === 'shamble') {
         for (const hole of courseHoles) {
-          const holeNum = hole.hole_number;
-          let bestHomeGross: number | null = null, bestHomeNet: number | null = null;
-          for (const p of homePlayers) {
-            const gross = p.holeScores[holeNum];
-            if (gross == null) continue;
-            const net = gross - ((p.adjustedHandicap ?? 0) >= hole.stroke_index ? 1 : 0);
-            if (bestHomeNet === null || net < bestHomeNet) { bestHomeNet = net; bestHomeGross = gross; }
-          }
+          const { bestGross: bestHomeGross, bestNet: bestHomeNet } = getBestNetForHoleOnTeam(homePlayers, hole);
           if (bestHomeGross !== null) homeGross += bestHomeGross;
           if (bestHomeNet !== null) homeNet += bestHomeNet;
-          
-          let bestAwayGross: number | null = null, bestAwayNet: number | null = null;
-          for (const p of awayPlayers) {
-            const gross = p.holeScores[holeNum];
-            if (gross == null) continue;
-            const net = gross - ((p.adjustedHandicap ?? 0) >= hole.stroke_index ? 1 : 0);
-            if (bestAwayNet === null || net < bestAwayNet) { bestAwayNet = net; bestAwayGross = gross; }
-          }
+
+          const { bestGross: bestAwayGross, bestNet: bestAwayNet } = getBestNetForHoleOnTeam(awayPlayers, hole);
           if (bestAwayGross !== null) awayGross += bestAwayGross;
           if (bestAwayNet !== null) awayNet += bestAwayNet;
         }
@@ -1221,6 +1320,67 @@ const SessionMatchScorecard: React.FC = () => {
   const homePlayers = playerScores.filter((p) => p.teamSide === 'home');
   const awayPlayers = playerScores.filter((p) => p.teamSide === 'away');
 
+  const teamBestTotals = useMemo(() => {
+    if (handicapFormat !== 'best_ball' && handicapFormat !== 'shamble') {
+      return {
+        homeGross: null as number | null,
+        homeNet: null as number | null,
+        awayGross: null as number | null,
+        awayNet: null as number | null,
+      };
+    }
+
+    if (!courseHoles.length) {
+      return {
+        homeGross: null,
+        homeNet: null,
+        awayGross: null,
+        awayNet: null,
+      };
+    }
+
+    let homeGross = 0;
+    let homeNet = 0;
+    let awayGross = 0;
+    let awayNet = 0;
+
+    for (const hole of courseHoles) {
+      const { bestGross: hg, bestNet: hn } = getBestNetForHoleOnTeam(homePlayers, hole);
+      if (hg != null) homeGross += hg;
+      if (hn != null) homeNet += hn;
+
+      const { bestGross: ag, bestNet: an } = getBestNetForHoleOnTeam(awayPlayers, hole);
+      if (ag != null) awayGross += ag;
+      if (an != null) awayNet += an;
+    }
+
+    return {
+      homeGross: homeGross || null,
+      homeNet: homeNet || null,
+      awayGross: awayGross || null,
+      awayNet: awayNet || null,
+    };
+  }, [handicapFormat, courseHoles, homePlayers, awayPlayers]);
+
+  const frontPar = useMemo(
+    () => courseHoles.slice(0, 9).reduce((sum, h) => sum + h.par, 0),
+    [courseHoles]
+  );
+  const backPar = useMemo(
+    () => courseHoles.slice(9, 18).reduce((sum, h) => sum + h.par, 0),
+    [courseHoles]
+  );
+  const coursePar = getCoursePar();
+
+  const teamHomeGrossColor =
+    teamBestTotals.homeGross != null ? getScoreTextColor(teamBestTotals.homeGross, coursePar) : neutralTextColor;
+  const teamHomeNetColor =
+    teamBestTotals.homeNet != null ? getScoreTextColor(teamBestTotals.homeNet, coursePar) : neutralTextColor;
+  const teamAwayGrossColor =
+    teamBestTotals.awayGross != null ? getScoreTextColor(teamBestTotals.awayGross, coursePar) : neutralTextColor;
+  const teamAwayNetColor =
+    teamBestTotals.awayNet != null ? getScoreTextColor(teamBestTotals.awayNet, coursePar) : neutralTextColor;
+
   // Get unique tees being used in this match
   const uniqueTees = useMemo(() => {
     const teeIds = [...new Set(playerScores.map(p => p.teeId).filter(Boolean))] as string[];
@@ -1229,23 +1389,7 @@ const SessionMatchScorecard: React.FC = () => {
 
   // Calculate team net scores based on match format (best ball for shamble/best_ball)
   const teamScoreSummary = useMemo(() => {
-    const matchFormat = sessionMatch?.match_format || '';
-    const isMatchPlayFormat = ['shamble', 'best_ball', 'fourball'].includes(matchFormat);
-
-    const getBestNetForHole = (players: MatchPlayerScore[], hole: CourseHole) => {
-      let best: number | null = null;
-      for (const p of players) {
-        const gross = p.holeScores[hole.hole_number];
-        if (gross == null) continue;
-        const adjHcp = p.adjustedHandicap ?? 0;
-        const getsStroke = adjHcp >= hole.stroke_index;
-        const net = gross - (getsStroke ? 1 : 0);
-        if (best === null || net < best) {
-          best = net;
-        }
-      }
-      return best;
-    };
+    const isMatchPlayFormat = handicapFormat === 'shamble' || handicapFormat === 'best_ball';
 
     if (isMatchPlayFormat && courseHoles.length > 0) {
       let homeWins = 0;
@@ -1253,8 +1397,8 @@ const SessionMatchScorecard: React.FC = () => {
       let holesCompared = 0;
 
       for (const hole of courseHoles) {
-        const homeBest = getBestNetForHole(homePlayers, hole);
-        const awayBest = getBestNetForHole(awayPlayers, hole);
+        const { bestNet: homeBest } = getBestNetForHoleOnTeam(homePlayers, hole);
+        const { bestNet: awayBest } = getBestNetForHoleOnTeam(awayPlayers, hole);
 
         if (homeBest == null && awayBest == null) continue;
         holesCompared++;
@@ -1287,15 +1431,7 @@ const SessionMatchScorecard: React.FC = () => {
       homeNet: homePlayers.some(p => p.netTotal !== null) ? homeNet : null,
       awayNet: awayPlayers.some(p => p.netTotal !== null) ? awayNet : null,
     };
-  }, [sessionMatch?.match_format, courseHoles, homePlayers, awayPlayers]);
-
-  if (loading) {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '80vh' }}>
-        <CircularProgress />
-      </Box>
-    );
-  }
+  }, [handicapFormat, courseHoles, homePlayers, awayPlayers]);
 
   if (!tournament || !sessionMatch) {
     return (
@@ -1552,10 +1688,10 @@ const SessionMatchScorecard: React.FC = () => {
                   </TableRow>
                 ))}
 
-                {/* Home Team - 2 rows for players, 1 score row */}
+                {/* Home Team - header row with team totals for best-ball/shamble */}
                 <TableRow sx={{ bgcolor: `${homeColor}14` }}>
                   <TableCell 
-                    colSpan={courseHoles.length + 6} 
+                    colSpan={courseHoles.length + 5} 
                     sx={{ 
                       color: homeColor,
                       fontWeight: 600, 
@@ -1576,46 +1712,65 @@ const SessionMatchScorecard: React.FC = () => {
                       </Box>
                     </Box>
                   </TableCell>
+                  <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
+                    {(handicapFormat === 'best_ball' || handicapFormat === 'shamble') && teamBestTotals.homeGross != null ? (
+                      <>
+                        <Typography component="span" sx={{ color: teamHomeGrossColor, fontSize: '0.8rem' }}>
+                          {teamBestTotals.homeGross}
+                        </Typography>
+                        <Typography component="span" sx={{ color: teamHomeNetColor, fontSize: '0.7rem', ml: 0.5 }}>
+                          /{teamBestTotals.homeNet ?? '—'}
+                        </Typography>
+                      </>
+                    ) : '—'}
+                  </TableCell>
                 </TableRow>
                 {/* Home Team Players */}
                 {homePlayers.map((player, playerIndex) => {
-                  const frontNineGross = courseHoles.slice(0, 9).reduce((sum, h) => sum + (player.holeScores[h.hole_number] ?? 0), 0);
-                  const backNineGross = courseHoles.slice(9, 18).reduce((sum, h) => sum + (player.holeScores[h.hole_number] ?? 0), 0);
-                  const hasFrontScores = courseHoles.slice(0, 9).some(h => player.holeScores[h.hole_number] != null);
-                  const hasBackScores = courseHoles.slice(9, 18).some(h => player.holeScores[h.hole_number] != null);
-                  // Calculate strokes per nine (simplified: half of adjusted handicap per nine)
-                  const adjHcp = player.adjustedHandicap ?? 0;
-                  const frontStrokes = Math.ceil(adjHcp / 2);
-                  const backStrokes = Math.floor(adjHcp / 2);
-                  const frontNineNet = hasFrontScores ? frontNineGross - frontStrokes : null;
-                  const backNineNet = hasBackScores ? backNineGross - backStrokes : null;
-                  
-                  // Determine which holes player gets strokes on (based on stroke index <= adjusted handicap)
-                  const getsStrokeOnHole = (strokeIndex: number) => adjHcp >= strokeIndex;
-                  
-                  // Calculate net score per hole
-                  const getNetScore = (holeNumber: number, strokeIndex: number) => {
-                    const gross = player.holeScores[holeNumber];
-                    if (gross == null) return null;
-                    return gross - (getsStrokeOnHole(strokeIndex) ? 1 : 0);
-                  };
-                  
-                  // For team formats, find if this player has low net on each hole
-                  const isLowNetOnHole = (holeNumber: number, strokeIndex: number) => {
+                  const {
+                    frontGross: frontNineGross,
+                    backGross: backNineGross,
+                    frontNet: frontNineNet,
+                    backNet: backNineNet,
+                    hasFrontScores,
+                    hasBackScores,
+                  } = getPlayerNineHoleTotals(player, courseHoles);
+
+                  const frontGrossColor = hasFrontScores && frontNineGross > 0
+                    ? getScoreTextColor(frontNineGross, frontPar)
+                    : neutralTextColor;
+                  const frontNetColor = hasFrontScores && frontNineNet != null
+                    ? getScoreTextColor(frontNineNet, frontPar)
+                    : neutralTextColor;
+                  const backGrossColor = hasBackScores && backNineGross > 0
+                    ? getScoreTextColor(backNineGross, backPar)
+                    : neutralTextColor;
+                  const backNetColor = hasBackScores && backNineNet != null
+                    ? getScoreTextColor(backNineNet, backPar)
+                    : neutralTextColor;
+                  const totalGrossColor = player.grossTotal != null
+                    ? getScoreTextColor(player.grossTotal, coursePar)
+                    : neutralTextColor;
+                  const totalNetColor = player.netTotal != null
+                    ? getScoreTextColor(player.netTotal, coursePar)
+                    : neutralTextColor;
+
+                  // For team formats, find if this player is the first with the best net on each hole
+                  const isLowNetOnHole = (hole: CourseHole) => {
                     if (handicapFormat !== 'best_ball' && handicapFormat !== 'shamble') return false;
-                    const myNet = getNetScore(holeNumber, strokeIndex);
-                    if (myNet == null) return false;
-                    
-                    // Compare with other home players
-                    for (const otherPlayer of homePlayers) {
-                      if (otherPlayer.tournamentPlayerId === player.tournamentPlayerId) continue;
-                      const otherAdj = otherPlayer.adjustedHandicap ?? 0;
-                      const otherGross = otherPlayer.holeScores[holeNumber];
-                      if (otherGross == null) continue;
-                      const otherNet = otherGross - (otherAdj >= strokeIndex ? 1 : 0);
-                      if (otherNet < myNet) return false;
-                    }
-                    return true;
+
+                    const { bestNet } = getBestNetForHoleOnTeam(homePlayers, hole);
+                    if (bestNet == null) return false;
+
+                    const myNet = getNetForHole(player, hole);
+                    if (myNet == null || myNet !== bestNet) return false;
+
+                    const firstIndexWithBestNet = homePlayers.findIndex((p) => {
+                      const net = getNetForHole(p, hole);
+                      return net != null && net === bestNet;
+                    });
+
+                    return firstIndexWithBestNet === playerIndex;
                   };
 
                   return (
@@ -1636,31 +1791,52 @@ const SessionMatchScorecard: React.FC = () => {
                       </TableCell>
                       {courseHoles.slice(0, 9).map((hole) =>
                         renderScoreInput(hole, player, {
-                          getsStroke: getsStrokeOnHole(hole.stroke_index),
-                          isLowNet: isLowNetOnHole(hole.hole_number, hole.stroke_index),
+                          getsStroke: getStrokesForHole(player, hole) > 0,
+                          isLowNet: isLowNetOnHole(hole),
                           allowFocus: true,
                         })
                       )}
                       <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
                         {hasFrontScores ? (
-                          <>{frontNineGross}<Typography component="span" sx={{ color: awayColor, fontSize: '0.65rem' }}>/{frontNineNet}</Typography></>
+                          <>
+                            <Typography component="span" sx={{ color: frontGrossColor, fontSize: '0.7rem' }}>
+                              {frontNineGross}
+                            </Typography>
+                            <Typography component="span" sx={{ color: frontNetColor, fontSize: '0.65rem', ml: 0.25 }}>
+                              /{frontNineNet ?? '—'}
+                            </Typography>
+                          </>
                         ) : '—'}
                       </TableCell>
                       {courseHoles.slice(9, 18).map((hole) =>
                         renderScoreInput(hole, player, {
-                          getsStroke: getsStrokeOnHole(hole.stroke_index),
-                          isLowNet: isLowNetOnHole(hole.hole_number, hole.stroke_index),
+                          getsStroke: getStrokesForHole(player, hole) > 0,
+                          isLowNet: isLowNetOnHole(hole),
                           allowFocus: false,
                         })
                       )}
                       <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
                         {hasBackScores ? (
-                          <>{backNineGross}<Typography component="span" sx={{ color: awayColor, fontSize: '0.65rem' }}>/{backNineNet}</Typography></>
+                          <>
+                            <Typography component="span" sx={{ color: backGrossColor, fontSize: '0.7rem' }}>
+                              {backNineGross}
+                            </Typography>
+                            <Typography component="span" sx={{ color: backNetColor, fontSize: '0.65rem', ml: 0.25 }}>
+                              /{backNineNet ?? '—'}
+                            </Typography>
+                          </>
                         ) : '—'}
                       </TableCell>
                       <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
                         {player.grossTotal != null ? (
-                          <>{player.grossTotal}<Typography component="span" sx={{ color: awayColor, fontSize: '0.7rem' }}>/{player.netTotal ?? '—'}</Typography></>
+                          <>
+                            <Typography component="span" sx={{ color: totalGrossColor, fontSize: '0.8rem' }}>
+                              {player.grossTotal}
+                            </Typography>
+                            <Typography component="span" sx={{ color: totalNetColor, fontSize: '0.7rem', ml: 0.25 }}>
+                              /{player.netTotal ?? '—'}
+                            </Typography>
+                          </>
                         ) : '—'}
                       </TableCell>
                     </TableRow>
@@ -1737,10 +1913,10 @@ const SessionMatchScorecard: React.FC = () => {
                     <TableCell />
                   </TableRow>
                 )}
-                {/* Away Team - 2 rows for players, 1 score row */}
+                {/* Away Team - header row with team totals for best-ball/shamble */}
                 <TableRow sx={{ bgcolor: `${awayColor}14` }}>
                   <TableCell 
-                    colSpan={courseHoles.length + 6} 
+                    colSpan={courseHoles.length + 5} 
                     sx={{ 
                       color: awayColor,
                       fontWeight: 600, 
@@ -1761,41 +1937,64 @@ const SessionMatchScorecard: React.FC = () => {
                       </Box>
                     </Box>
                   </TableCell>
+                  <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
+                    {(handicapFormat === 'best_ball' || handicapFormat === 'shamble') && teamBestTotals.awayGross != null ? (
+                      <>
+                        <Typography component="span" sx={{ color: teamAwayGrossColor, fontSize: '0.8rem' }}>
+                          {teamBestTotals.awayGross}
+                        </Typography>
+                        <Typography component="span" sx={{ color: teamAwayNetColor, fontSize: '0.7rem', ml: 0.5 }}>
+                          /{teamBestTotals.awayNet ?? '—'}
+                        </Typography>
+                      </>
+                    ) : '—'}
+                  </TableCell>
                 </TableRow>
                 {/* Away Team Players */}
                 {awayPlayers.map((player, playerIndex) => {
-                  const frontNineGross = courseHoles.slice(0, 9).reduce((sum, h) => sum + (player.holeScores[h.hole_number] ?? 0), 0);
-                  const backNineGross = courseHoles.slice(9, 18).reduce((sum, h) => sum + (player.holeScores[h.hole_number] ?? 0), 0);
-                  const hasFrontScores = courseHoles.slice(0, 9).some(h => player.holeScores[h.hole_number] != null);
-                  const hasBackScores = courseHoles.slice(9, 18).some(h => player.holeScores[h.hole_number] != null);
-                  const adjHcp = player.adjustedHandicap ?? 0;
-                  const frontStrokes = Math.ceil(adjHcp / 2);
-                  const backStrokes = Math.floor(adjHcp / 2);
-                  const frontNineNet = hasFrontScores ? frontNineGross - frontStrokes : null;
-                  const backNineNet = hasBackScores ? backNineGross - backStrokes : null;
-                  
-                  const getsStrokeOnHole = (strokeIndex: number) => adjHcp >= strokeIndex;
-                  
-                  const getNetScore = (holeNumber: number, strokeIndex: number) => {
-                    const gross = player.holeScores[holeNumber];
-                    if (gross == null) return null;
-                    return gross - (getsStrokeOnHole(strokeIndex) ? 1 : 0);
-                  };
-                  
-                  const isLowNetOnHole = (holeNumber: number, strokeIndex: number) => {
+                  const {
+                    frontGross: frontNineGross,
+                    backGross: backNineGross,
+                    frontNet: frontNineNet,
+                    backNet: backNineNet,
+                    hasFrontScores,
+                    hasBackScores,
+                  } = getPlayerNineHoleTotals(player, courseHoles);
+
+                  const frontGrossColor = hasFrontScores && frontNineGross > 0
+                    ? getScoreTextColor(frontNineGross, frontPar)
+                    : neutralTextColor;
+                  const frontNetColor = hasFrontScores && frontNineNet != null
+                    ? getScoreTextColor(frontNineNet, frontPar)
+                    : neutralTextColor;
+                  const backGrossColor = hasBackScores && backNineGross > 0
+                    ? getScoreTextColor(backNineGross, backPar)
+                    : neutralTextColor;
+                  const backNetColor = hasBackScores && backNineNet != null
+                    ? getScoreTextColor(backNineNet, backPar)
+                    : neutralTextColor;
+                  const totalGrossColor = player.grossTotal != null
+                    ? getScoreTextColor(player.grossTotal, coursePar)
+                    : neutralTextColor;
+                  const totalNetColor = player.netTotal != null
+                    ? getScoreTextColor(player.netTotal, coursePar)
+                    : neutralTextColor;
+
+                  const isLowNetOnHole = (hole: CourseHole) => {
                     if (handicapFormat !== 'best_ball' && handicapFormat !== 'shamble') return false;
-                    const myNet = getNetScore(holeNumber, strokeIndex);
-                    if (myNet == null) return false;
-                    
-                    for (const otherPlayer of awayPlayers) {
-                      if (otherPlayer.tournamentPlayerId === player.tournamentPlayerId) continue;
-                      const otherAdj = otherPlayer.adjustedHandicap ?? 0;
-                      const otherGross = otherPlayer.holeScores[holeNumber];
-                      if (otherGross == null) continue;
-                      const otherNet = otherGross - (otherAdj >= strokeIndex ? 1 : 0);
-                      if (otherNet < myNet) return false;
-                    }
-                    return true;
+
+                    const { bestNet } = getBestNetForHoleOnTeam(awayPlayers, hole);
+                    if (bestNet == null) return false;
+
+                    const myNet = getNetForHole(player, hole);
+                    if (myNet == null || myNet !== bestNet) return false;
+
+                    const firstIndexWithBestNet = awayPlayers.findIndex((p) => {
+                      const net = getNetForHole(p, hole);
+                      return net != null && net === bestNet;
+                    });
+
+                    return firstIndexWithBestNet === playerIndex;
                   };
 
                   return (
@@ -1816,31 +2015,52 @@ const SessionMatchScorecard: React.FC = () => {
                       </TableCell>
                       {courseHoles.slice(0, 9).map((hole) =>
                         renderScoreInput(hole, player, {
-                          getsStroke: getsStrokeOnHole(hole.stroke_index),
-                          isLowNet: isLowNetOnHole(hole.hole_number, hole.stroke_index),
+                          getsStroke: getStrokesForHole(player, hole) > 0,
+                          isLowNet: isLowNetOnHole(hole),
                           allowFocus: true,
                         })
                       )}
                       <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
                         {hasFrontScores ? (
-                          <>{frontNineGross}<Typography component="span" sx={{ color: awayColor, fontSize: '0.65rem' }}>/{frontNineNet}</Typography></>
+                          <>
+                            <Typography component="span" sx={{ color: frontGrossColor, fontSize: '0.7rem' }}>
+                              {frontNineGross}
+                            </Typography>
+                            <Typography component="span" sx={{ color: frontNetColor, fontSize: '0.65rem', ml: 0.25 }}>
+                              /{frontNineNet ?? '—'}
+                            </Typography>
+                          </>
                         ) : '—'}
                       </TableCell>
                       {courseHoles.slice(9, 18).map((hole) =>
                         renderScoreInput(hole, player, {
-                          getsStroke: getsStrokeOnHole(hole.stroke_index),
-                          isLowNet: isLowNetOnHole(hole.hole_number, hole.stroke_index),
+                          getsStroke: getStrokesForHole(player, hole) > 0,
+                          isLowNet: isLowNetOnHole(hole),
                           allowFocus: false,
                         })
                       )}
                       <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
                         {hasBackScores ? (
-                          <>{backNineGross}<Typography component="span" sx={{ color: awayColor, fontSize: '0.65rem' }}>/{backNineNet}</Typography></>
+                          <>
+                            <Typography component="span" sx={{ color: backGrossColor, fontSize: '0.7rem' }}>
+                              {backNineGross}
+                            </Typography>
+                            <Typography component="span" sx={{ color: backNetColor, fontSize: '0.65rem', ml: 0.25 }}>
+                              /{backNineNet ?? '—'}
+                            </Typography>
+                          </>
                         ) : '—'}
                       </TableCell>
                       <TableCell align="center" sx={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
                         {player.grossTotal != null ? (
-                          <>{player.grossTotal}<Typography component="span" sx={{ color: awayColor, fontSize: '0.7rem' }}>/{player.netTotal ?? '—'}</Typography></>
+                          <>
+                            <Typography component="span" sx={{ color: totalGrossColor, fontSize: '0.8rem' }}>
+                              {player.grossTotal}
+                            </Typography>
+                            <Typography component="span" sx={{ color: totalNetColor, fontSize: '0.7rem', ml: 0.25 }}>
+                              /{player.netTotal ?? '—'}
+                            </Typography>
+                          </>
                         ) : '—'}
                       </TableCell>
                     </TableRow>
