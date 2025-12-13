@@ -152,6 +152,7 @@ export default function TournamentHorizontalView({
 
   const handicapFormat = getHandicapFormat(matchFormat);
   const isTeamFormat = handicapFormat !== 'individual';
+  const showTeamBestRow = handicapFormat === 'best_ball' || handicapFormat === 'shamble';
 
   // Split players by team
   const homePlayers = players.filter(p => p.isHome);
@@ -606,9 +607,11 @@ export default function TournamentHorizontalView({
           </View>
 
           {/* Home team section */}
+          {showTeamBestRow && homePlayers.length > 0 && renderTeamBestRow(homePlayers, true)}
           {homePlayers.map((player) => renderPlayerRow(player, true))}
 
           {/* Away team section */}
+          {showTeamBestRow && awayPlayers.length > 0 && renderTeamBestRow(awayPlayers, false)}
           {awayPlayers.map((player) => renderPlayerRow(player, false))}
 
           {/* Combined drive row for both teams */}
