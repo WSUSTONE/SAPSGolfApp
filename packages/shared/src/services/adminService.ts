@@ -90,6 +90,10 @@ export type TeamOrBye = Team | { id: string; name: string };
 // Export types for use in other modules
 // Removed added interfaces to avoid conflicts with imported types
 
+type WebsiteFeedbackRow = Database['public']['Tables']['website_feedback']['Row'] & {
+  player_name?: string | null;
+};
+
 export class AdminService {
   private supabase: SupabaseClient<Database>;
   private scheduling: SchedulingService;
@@ -120,6 +124,59 @@ export class AdminService {
     // Accept TournamentService as an optional parameter or create it without passing ServiceFactory
     this.tournamentService = tournamentService || new TournamentService(this.supabase);
     this.tournamentCupService = tournamentCupService || new TournamentCupService(this.supabase, this.tournamentService);
+  }
+
+  async getWebsiteFeedback(limit = 200): Promise<AdminOperationResult<WebsiteFeedbackRow[]>> {
+    try {
+      const safeLimit = Math.min(Math.max(limit, 1), 1000);
+      const { data, error } = await this.supabase.rpc('get_website_feedback', {
+        p_limit: safeLimit,
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      return {
+        data: (data as WebsiteFeedbackRow[]) || [],
+        error: null,
+        success: true,
+      };
+    } catch (error) {
+      console.error('Error fetching website feedback:', error);
+      return {
+        data: null,
+        error: error as PostgrestError | Error,
+        success: false,
+      };
+    }
+  }
+
+  async getPlayerNamesForAuth(
+    authUserIds: string[],
+  ): Promise<AdminOperationResult<{ auth_user_id: string; player_name: string | null }[]>> {
+    try {
+      const { data, error } = await this.supabase.rpc('get_player_names_for_auth', {
+        p_auth_ids: authUserIds,
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      return {
+        data: (data as { auth_user_id: string; player_name: string | null }[]) || [],
+        error: null,
+        success: true,
+      };
+    } catch (error) {
+      console.error('Error fetching player names for auth IDs:', error);
+      return {
+        data: null,
+        error: error as PostgrestError | Error,
+        success: false,
+      };
+    }
   }
 
   async isAdmin(player_id: string): Promise<boolean> {

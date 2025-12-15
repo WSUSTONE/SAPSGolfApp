@@ -33,6 +33,7 @@ The database consists of the following main tables:
 - **team_season_recap** - Snapshot of team results and standings for a season
 - **player_season_recap** - Snapshot of player results and rankings for a season
 - **player_season_tee_preferences** - Player tee preferences based on age eligibility
+- **website_feedback** - Stores site feedback submitted through the public widget
 
 ## Detailed Schema
 
@@ -330,6 +331,31 @@ Stores metadata for PDFs uploaded to the shared `documents` Storage bucket. Each
 **Usage Notes:**
 - Physical files live in the Supabase Storage `documents` bucket; `storage_path` stores the key.
 - Upload workflow: store the PDF in Storage, then call the `upsert_document_metadata` RPC with metadata (type, version, title).
+
+### website_feedback
+
+Captures end-user feedback submitted from the public site along with optional contact info and anti-abuse metadata.
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| created_at | timestamptz | NO | timezone('utc', now()) | Timestamp the entry was created |
+| user_id | uuid | YES | | FK to `auth.users.id` when the submitter is signed in |
+| email | text | YES | | Optional contact email |
+| category | text | YES | | Optional tag such as `bug`, `idea`, `praise` |
+| message | text | NO | | Required feedback body (5–2,000 chars enforced via CHECK) |
+| user_agent | text | YES | | Browser user agent string for troubleshooting |
+| ip_hash | text | YES | | SHA-256 hash of submitter IP (no raw IP storage) |
+| metadata | jsonb | YES | '{}'::jsonb | Extra context such as page path or UI version |
+
+**Indexes:**
+- `idx_website_feedback_created_at` (BRIN) to scan by time.
+- Partial btree indexes on `(ip_hash, created_at DESC)` and `(user_id, created_at DESC)` to accelerate rate limiting queries.
+
+**Row Level Security:**
+- Enabled by default.
+- `website_feedback_select_admin`: allows authenticated users linked to `players` with `admin/super_admin` roles to read all rows.
+- `website_feedback_insert_authenticated`: allows any authenticated user to insert. Public submissions should go through the `submit_feedback` function to enforce server-side limits.
 
 ### player_season_tee_preferences
 

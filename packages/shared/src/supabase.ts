@@ -1046,6 +1046,48 @@ export type Database = {
           },
         ]
       }
+      player_merge_audit: {
+        Row: {
+          auth_action: Json | null
+          created_at: string
+          field_overrides: Json
+          id: string
+          notes: string | null
+          performed_by: string | null
+          source_player_id: string
+          source_player_snapshot: Json
+          table_counts: Json
+          target_player_id: string
+          target_player_snapshot: Json
+        }
+        Insert: {
+          auth_action?: Json | null
+          created_at?: string
+          field_overrides?: Json
+          id?: string
+          notes?: string | null
+          performed_by?: string | null
+          source_player_id: string
+          source_player_snapshot: Json
+          table_counts?: Json
+          target_player_id: string
+          target_player_snapshot: Json
+        }
+        Update: {
+          auth_action?: Json | null
+          created_at?: string
+          field_overrides?: Json
+          id?: string
+          notes?: string | null
+          performed_by?: string | null
+          source_player_id?: string
+          source_player_snapshot?: Json
+          table_counts?: Json
+          target_player_id?: string
+          target_player_snapshot?: Json
+        }
+        Relationships: []
+      }
       player_season_recap: {
         Row: {
           avg_gross: number | null
@@ -2888,6 +2930,7 @@ export type Database = {
           metadata: Json
           points_per_match: number
           sequence_number: number
+          tee_time: string | null
           tournament_day_id: string
           tournament_id: string
           tournament_session_id: string
@@ -2903,6 +2946,7 @@ export type Database = {
           metadata?: Json
           points_per_match?: number
           sequence_number?: number
+          tee_time?: string | null
           tournament_day_id: string
           tournament_id: string
           tournament_session_id: string
@@ -2918,6 +2962,7 @@ export type Database = {
           metadata?: Json
           points_per_match?: number
           sequence_number?: number
+          tee_time?: string | null
           tournament_day_id?: string
           tournament_id?: string
           tournament_session_id?: string
@@ -3084,6 +3129,7 @@ export type Database = {
       tournament_teams: {
         Row: {
           captain_id: string | null
+          color: string | null
           created_at: string | null
           current_points: number | null
           id: string
@@ -3097,6 +3143,7 @@ export type Database = {
         }
         Insert: {
           captain_id?: string | null
+          color?: string | null
           created_at?: string | null
           current_points?: number | null
           id?: string
@@ -3110,6 +3157,7 @@ export type Database = {
         }
         Update: {
           captain_id?: string | null
+          color?: string | null
           created_at?: string | null
           current_points?: number | null
           id?: string
@@ -3249,6 +3297,42 @@ export type Database = {
             referencedColumns: ["season_id"]
           },
         ]
+      }
+      website_feedback: {
+        Row: {
+          category: string | null
+          created_at: string
+          email: string | null
+          id: string
+          ip_hash: string | null
+          message: string
+          metadata: Json | null
+          user_agent: string | null
+          user_id: string | null
+        }
+        Insert: {
+          category?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          ip_hash?: string | null
+          message: string
+          metadata?: Json | null
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          category?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          ip_hash?: string | null
+          message?: string
+          metadata?: Json | null
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
       }
     }
     Views: {
@@ -3774,6 +3858,10 @@ export type Database = {
           years_active: number
         }[]
       }
+      apply_player_field_overrides: {
+        Args: { p_overrides: Json; p_target_id: string }
+        Returns: undefined
+      }
       assign_tournament_players_to_team: {
         Args: {
           p_team_id: string
@@ -3831,6 +3919,7 @@ export type Database = {
         Returns: number
       }
       calculate_round_differential_from_tee:
+        | { Args: { p_score: number; p_tee_id: string }; Returns: number }
         | {
             Args: {
               p_holes_played?: number
@@ -3840,7 +3929,6 @@ export type Database = {
             }
             Returns: number
           }
-        | { Args: { p_score: number; p_tee_id: string }; Returns: number }
       complete_match: {
         Args: {
           p_opponent_gross_total: number
@@ -3909,6 +3997,20 @@ export type Database = {
             Args: {
               p_course_id: string
               p_created_by?: string
+              p_notes?: string
+              p_player_id: string
+              p_round_date: string
+              p_round_type?: string
+              p_score: number
+              p_slope_rating?: number
+              p_tee_rating?: number
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              p_course_id: string
+              p_created_by?: string
               p_holes_played?: number
               p_nine_played?: string
               p_notes?: string
@@ -3917,20 +4019,6 @@ export type Database = {
               p_round_type?: string
               p_score: number
               p_tee_id: string
-            }
-            Returns: string
-          }
-        | {
-            Args: {
-              p_course_id: string
-              p_created_by?: string
-              p_notes?: string
-              p_player_id: string
-              p_round_date: string
-              p_round_type?: string
-              p_score: number
-              p_slope_rating?: number
-              p_tee_rating?: number
             }
             Returns: string
           }
@@ -3983,8 +4071,6 @@ export type Database = {
               p_description?: string
               p_end_date: string
               p_entry_fee?: number
-              p_format_category?: Database["public"]["Enums"]["tournament_format_category"]
-              p_format_subtype?: Database["public"]["Enums"]["tournament_format_subtype"]
               p_is_registration_open?: boolean
               p_max_participants?: number
               p_name: string
@@ -4030,6 +4116,8 @@ export type Database = {
               p_description?: string
               p_end_date: string
               p_entry_fee?: number
+              p_format_category?: Database["public"]["Enums"]["tournament_format_category"]
+              p_format_subtype?: Database["public"]["Enums"]["tournament_format_subtype"]
               p_is_registration_open?: boolean
               p_max_participants?: number
               p_name: string
@@ -4078,6 +4166,7 @@ export type Database = {
             }
             Returns: {
               captain_id: string | null
+              color: string | null
               created_at: string | null
               current_points: number | null
               id: string
@@ -4106,6 +4195,7 @@ export type Database = {
             }
             Returns: {
               captain_id: string | null
+              color: string | null
               created_at: string | null
               current_points: number | null
               id: string
@@ -4142,6 +4232,10 @@ export type Database = {
       delete_season_and_dependents: {
         Args: { p_force?: boolean; p_season_id: string }
         Returns: Json
+      }
+      delete_tournament_cascade: {
+        Args: { p_tournament_id: string }
+        Returns: undefined
       }
       delete_tournament_team: {
         Args: { p_team_id: string }
@@ -4320,7 +4414,7 @@ export type Database = {
       get_course_by_id: { Args: { course_id: string }; Returns: Json }
       get_course_holes:
         | {
-            Args: { p_tee_id: string }
+            Args: { p_course_id: string; p_tee_id: string }
             Returns: {
               handicap: number
               hole_number: number
@@ -4329,7 +4423,7 @@ export type Database = {
             }[]
           }
         | {
-            Args: { p_course_id: string; p_tee_id: string }
+            Args: { p_tee_id: string }
             Returns: {
               handicap: number
               hole_number: number
@@ -4764,6 +4858,13 @@ export type Database = {
           updated_at: string
         }[]
       }
+      get_player_names_for_auth: {
+        Args: { p_auth_ids: string[] }
+        Returns: {
+          auth_user_id: string
+          player_name: string
+        }[]
+      }
       get_player_next_match: {
         Args: { p_player_id: string }
         Returns: {
@@ -4788,6 +4889,10 @@ export type Database = {
           tee_id: string
           tee_time: string
         }[]
+      }
+      get_player_reference_counts: {
+        Args: { p_player_id: string }
+        Returns: Json
       }
       get_player_round: {
         Args: {
@@ -4841,6 +4946,17 @@ export type Database = {
           p_season_id: string
         }
         Returns: string
+      }
+      get_session_match_team_colors: {
+        Args: { p_session_match_id: string }
+        Returns: {
+          away_team_color: string
+          away_team_id: string
+          away_team_name: string
+          home_team_color: string
+          home_team_id: string
+          home_team_name: string
+        }[]
       }
       get_team_drafted_buckets: {
         Args: { p_draft_id: string; p_team_id: string }
@@ -4961,6 +5077,29 @@ export type Database = {
           users_online_now: number
         }[]
       }
+      get_website_feedback: {
+        Args: { p_limit?: number }
+        Returns: {
+          category: string
+          created_at: string
+          email: string
+          id: string
+          ip_hash: string
+          message: string
+          metadata: Json
+          player_name: string
+          user_agent: string
+          user_id: string
+        }[]
+      }
+      handle_player_auth_mappings_merge: {
+        Args: {
+          p_preferred_auth_user_id?: string
+          p_source_id: string
+          p_target_id: string
+        }
+        Returns: Json
+      }
       import_course_with_tees: {
         Args: {
           p_city?: string
@@ -5011,6 +5150,7 @@ export type Database = {
           p_metadata?: Json
           p_points_per_match?: number
           p_sequence_number: number
+          p_tee_time?: string
           p_tournament_day_id: string
           p_tournament_id: string
           p_tournament_session_id: string
@@ -5025,6 +5165,7 @@ export type Database = {
           metadata: Json
           points_per_match: number
           sequence_number: number
+          tee_time: string | null
           tournament_day_id: string
           tournament_id: string
           tournament_session_id: string
@@ -5038,8 +5179,8 @@ export type Database = {
         }
       }
       is_admin:
-        | { Args: { p_player_id: string }; Returns: boolean }
         | { Args: never; Returns: boolean }
+        | { Args: { p_player_id: string }; Returns: boolean }
       is_auth_admin: { Args: { p_auth_user_id: string }; Returns: boolean }
       is_player_admin: { Args: { player_id_param: string }; Returns: boolean }
       link_player_to_auth:
@@ -5075,6 +5216,16 @@ export type Database = {
         }
         Returns: Json
       }
+      merge_players: {
+        Args: {
+          p_dry_run?: boolean
+          p_field_overrides?: Json
+          p_preferred_auth_user_id?: string
+          p_source_player_id: string
+          p_target_player_id: string
+        }
+        Returns: Json
+      }
       populate_individual_matches_for_week: {
         Args: { p_pairings: Json; p_season_id: string; p_week_number: number }
         Returns: number
@@ -5084,6 +5235,7 @@ export type Database = {
         Returns: Json
       }
       populate_player_matches_for_week:
+        | { Args: { p_week_number: number }; Returns: undefined }
         | {
             Args: { p_season_id?: string; p_week_number: number }
             Returns: Json
@@ -5096,7 +5248,6 @@ export type Database = {
             }
             Returns: Json
           }
-        | { Args: { p_week_number: number }; Returns: undefined }
       preview_delete_season: { Args: { p_season_id: string }; Returns: Json }
       preview_test_season_reset: {
         Args: { p_season_id: string }
@@ -5250,6 +5401,33 @@ export type Database = {
         Args: { p_season_id?: string; p_week_number: number }
         Returns: Json
       }
+      submit_feedback: {
+        Args: {
+          p_category: string
+          p_email: string
+          p_ip_hash?: string
+          p_message: string
+          p_metadata?: Json
+          p_user_agent?: string
+        }
+        Returns: {
+          category: string | null
+          created_at: string
+          email: string | null
+          id: string
+          ip_hash: string | null
+          message: string
+          metadata: Json | null
+          user_agent: string | null
+          user_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "website_feedback"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       unlink_player_from_auth:
         | {
             Args: {
@@ -5402,6 +5580,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      update_session_match_metadata_player_ids: {
+        Args: { p_source_id: string; p_target_id: string }
+        Returns: number
+      }
       update_team_scores_for_date: {
         Args: { p_match_date: string }
         Returns: undefined
@@ -5444,6 +5626,7 @@ export type Database = {
           p_metadata?: Json
           p_points_per_match?: number
           p_sequence_number?: number
+          p_tee_time?: string
         }
         Returns: {
           away_team_id: string
@@ -5455,6 +5638,7 @@ export type Database = {
           metadata: Json
           points_per_match: number
           sequence_number: number
+          tee_time: string | null
           tournament_day_id: string
           tournament_id: string
           tournament_session_id: string
@@ -5472,6 +5656,7 @@ export type Database = {
             Args: { p_name?: string; p_position?: number; p_team_id: string }
             Returns: {
               captain_id: string | null
+              color: string | null
               created_at: string | null
               current_points: number | null
               id: string
@@ -5500,6 +5685,7 @@ export type Database = {
             }
             Returns: {
               captain_id: string | null
+              color: string | null
               created_at: string | null
               current_points: number | null
               id: string
@@ -5518,6 +5704,10 @@ export type Database = {
               isSetofReturn: false
             }
           }
+      update_tournament_team_color: {
+        Args: { p_color: string; p_team_id: string }
+        Returns: Json
+      }
       upsert_course_hole_data: {
         Args: {
           p_course_id: string
@@ -5568,6 +5758,7 @@ export type Database = {
       upsert_tournament_day_with_sessions:
         | {
             Args: {
+              p_course_id?: string
               p_date: string
               p_day_number: number
               p_sessions?: Json
@@ -5592,7 +5783,6 @@ export type Database = {
           }
         | {
             Args: {
-              p_course_id?: string
               p_date: string
               p_day_number: number
               p_sessions?: Json

@@ -12,6 +12,7 @@ import {
   Tune as TuneIcon,
   EmojiEvents as EmojiEventsIcon,
   Visibility as VisibilityIcon,
+  SupportAgent as SupportAgentIcon,
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -31,6 +32,7 @@ import DocumentsManagement from '../components/admin/modules/documents/Documents
 import SystemSettings from '../components/admin/modules/system/SystemSettings';
 import AdminTournaments from './admin/Tournaments';
 import ActiveUsersPanel from '../components/admin/ActiveUsersPanel';
+import FeedbackManagement from '../components/admin/modules/feedback/FeedbackManagement';
 
 const Admin = () => {
   // Define tabs configuration
@@ -112,6 +114,12 @@ const Admin = () => {
       icon: <VisibilityIcon />,
       component: <ActiveUsersPanel />,
       slug: 'active-users',
+    },
+    {
+      label: 'Feedback',
+      icon: <SupportAgentIcon />,
+      component: <FeedbackManagement />,
+      slug: 'feedback',
     },
   ]), []);
 

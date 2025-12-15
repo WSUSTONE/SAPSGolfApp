@@ -39,6 +39,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext.tsx';
 import { AdminModeToggle } from './common/AdminModeToggle';
 import { ChatWidget } from './ChatWidget';
+import { FeedbackWidget } from './feedback/FeedbackWidget';
 import { ImpersonationBanner } from './admin/ImpersonationBanner';
 import { PlayerImpersonationDialog } from './admin/PlayerImpersonationDialog';
 
@@ -263,6 +264,7 @@ export default function Layout() {
       
       {/* Chatbot Widget */}
       <ChatWidget persona={adminModeEnabled ? 'admin' : 'web_golfer'} />
+      <FeedbackWidget />
       
       {/* Impersonation Banner - shows when admin is viewing as another player */}
       <ImpersonationBanner />
