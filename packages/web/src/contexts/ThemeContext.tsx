@@ -1,4 +1,11 @@
-import React, { createContext, useState, useContext, ReactNode } from 'react';
+import React, {
+  createContext,
+  useState,
+  useContext,
+  ReactNode,
+  useEffect,
+  useMemo,
+} from 'react';
 import { ThemeProvider as MuiThemeProvider, createTheme, Theme } from '@mui/material/styles';
 
 type ThemeContextType = {
@@ -22,15 +29,33 @@ type ThemeProviderProps = {
   children: ReactNode;
 };
 
+const STORAGE_KEY = 'saps_theme_mode';
+
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
-  const [theme, setTheme] = useState<Theme>(lightTheme);
+  const [themeMode, setThemeMode] = useState<'light' | 'dark'>(() => {
+    if (typeof window === 'undefined') {
+      return 'light';
+    }
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    return stored === 'dark' ? 'dark' : 'light';
+  });
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(STORAGE_KEY, themeMode);
+    }
+  }, [themeMode]);
+
+  const theme = useMemo(() => (themeMode === 'light' ? lightTheme : darkTheme), [themeMode]);
 
   const toggleTheme = () => {
-    setTheme(prevTheme => (prevTheme === lightTheme ? darkTheme : lightTheme));
+    setThemeMode(prev => (prev === 'light' ? 'dark' : 'light'));
   };
 
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme, themeMode: theme.palette.mode, breakpoints: theme.breakpoints }}>
+    <ThemeContext.Provider
+      value={{ theme, toggleTheme, themeMode: theme.palette.mode, breakpoints: theme.breakpoints }}
+    >
       <MuiThemeProvider theme={theme}>
         {children}
       </MuiThemeProvider>
