@@ -5080,16 +5080,17 @@ export type Database = {
       get_website_feedback: {
         Args: { p_limit?: number }
         Returns: {
-          category: string
+          category: string | null
           created_at: string
-          email: string
+          email: string | null
           id: string
-          ip_hash: string
+          ip_hash: string | null
           message: string
-          metadata: Json
-          player_name: string
-          user_agent: string
-          user_id: string
+          metadata: Json | null
+          player_name: string | null
+          source: string
+          user_agent: string | null
+          user_id: string | null
         }[]
       }
       handle_player_auth_mappings_merge: {
@@ -5403,12 +5404,13 @@ export type Database = {
       }
       submit_feedback: {
         Args: {
-          p_category: string
-          p_email: string
-          p_ip_hash?: string
+          p_category?: string | null
+          p_email?: string | null
+          p_ip_hash?: string | null
           p_message: string
-          p_metadata?: Json
-          p_user_agent?: string
+          p_metadata?: Json | null
+          p_source?: string | null
+          p_user_agent?: string | null
         }
         Returns: {
           category: string | null
@@ -5418,6 +5420,7 @@ export type Database = {
           ip_hash: string | null
           message: string
           metadata: Json | null
+          source: string
           user_agent: string | null
           user_id: string | null
         }

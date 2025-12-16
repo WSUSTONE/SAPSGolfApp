@@ -139,6 +139,7 @@ export const useFeedbackSubmission = () => {
               ? { width: window.innerWidth, height: window.innerHeight }
               : null,
         },
+        p_source: 'web',
       };
 
       try {
