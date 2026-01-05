@@ -142,15 +142,15 @@ const RulesandBylawsPage = () => {
       content: (
         <List dense>
           {[
-            'President – Adam Railing',
+            'President – Nick Wampach',
             'Membership Chairman – Mark Wittmeyer',
             'Handicap Chairman – Bryan Asbury',
             'Treasurer – RC Mitchell',
             'Secretary – Kevin White',
             'Prize Chairman – Nick Tyler',
             'Midyear Chairman – Luke Shanahan',
-            'Year End Chairman – Nick Wampach',
-            'Hospitality Chairman – Ian Borman',
+            'Year End Chairman – Ian Borman',
+            'Hospitality Chairman – Brian Paleck',
             'HCP Chairman Assistant (non-voting) – Juston Morgan',
           ].map((role) => (
             <ListItem key={role} disableGutters>
