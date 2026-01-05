@@ -52,10 +52,19 @@ export default function FeedbackScreen() {
       }
     } catch (submissionError) {
       setSnackbarVisible(false);
+      const messageText =
+        submissionError instanceof Error
+          ? submissionError.message
+          : typeof submissionError === 'string'
+            ? submissionError
+            : 'Unable to submit feedback right now.';
+
       if (Platform.OS === 'android') {
-        ToastAndroid.show(submissionError.message, ToastAndroid.LONG);
-      } else {
-        setSnackbarVisible(false);
+        try {
+          ToastAndroid.show(messageText, ToastAndroid.LONG);
+        } catch (toastError) {
+          console.warn('[FeedbackScreen] Failed to show toast', toastError);
+        }
       }
     }
   }, [category, email, message, resetForm, submitFeedback]);
