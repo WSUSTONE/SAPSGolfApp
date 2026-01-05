@@ -139,7 +139,8 @@ export default {
       bundler: "metro"
     },
     plugins: [
-      "expo-dev-client"
+      "expo-dev-client",
+      "expo-font"
     ],
     extra: {
       supabaseUrl: process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || '',
