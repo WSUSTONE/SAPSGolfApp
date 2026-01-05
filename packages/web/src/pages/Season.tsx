@@ -17,6 +17,7 @@ import {
   InputLabel,
   Select,
   MenuItem,
+  TextField,
 } from '@mui/material';
 import { CheckCircle as CheckCircleIcon } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
@@ -60,11 +61,18 @@ const Season = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rulesAccepted, setRulesAccepted] = useState(false);
+  const [rosterSearch, setRosterSearch] = useState('');
 
   const selectedSeason = useMemo(
     () => seasons.find((s) => s.id === selectedSeasonId),
     [seasons, selectedSeasonId]
   );
+
+  const filteredSignups = useMemo(() => {
+    const q = rosterSearch.trim().toLowerCase();
+    if (!q) return signups;
+    return signups.filter((s) => (s.player_name || '').toLowerCase().includes(q));
+  }, [signups, rosterSearch]);
 
   // Fetch seasons on mount
   useEffect(() => {
@@ -107,6 +115,7 @@ const Season = () => {
       try {
         setSignupsLoading(true);
         setError(null);
+        setPlayerSignup(null);
 
         // Get all signups for this season
         const { data: signupsData, error: signupsError } = await supabase.rpc(
@@ -114,7 +123,9 @@ const Season = () => {
           { p_season_id: selectedSeasonId }
         );
 
-        if (signupsError) throw signupsError;
+        if (signupsError) {
+          throw signupsError;
+        }
         setSignups(signupsData || []);
 
         // Check if current player is signed up
@@ -126,8 +137,16 @@ const Season = () => {
 
           if (playerSignupError) {
             console.warn('Error checking player signup:', playerSignupError);
+            setPlayerSignup(null);
           } else {
-            setPlayerSignup(playerSignupData || null);
+            const maybeSignup = playerSignupData as any;
+            const isValidSignup =
+              !!maybeSignup &&
+              typeof maybeSignup === 'object' &&
+              maybeSignup.season_id === selectedSeasonId &&
+              !!maybeSignup.signed_up_at;
+
+            setPlayerSignup(isValidSignup ? (maybeSignup as PlayerSignup) : null);
           }
         } else {
           setPlayerSignup(null);
@@ -318,7 +337,7 @@ const Season = () => {
           <Typography variant="h6">
             Players Signed Up
             <Chip
-              label={signups.length}
+              label={filteredSignups.length}
               size="small"
               color="primary"
               sx={{ ml: 1 }}
@@ -326,26 +345,37 @@ const Season = () => {
           </Typography>
         </Box>
 
+        <TextField
+          value={rosterSearch}
+          onChange={(e) => setRosterSearch(e.target.value)}
+          placeholder="Search players"
+          size="small"
+          fullWidth
+          sx={{ mb: 2 }}
+        />
+
         <Divider sx={{ mb: 2 }} />
 
         {signupsLoading ? (
           <Box display="flex" justifyContent="center" p={3}>
             <CircularProgress size={32} />
           </Box>
-        ) : signups.length === 0 ? (
+        ) : filteredSignups.length === 0 ? (
           <Typography variant="body2" color="text.secondary">
-            No players have signed up yet. Be the first!
+            {rosterSearch.trim()
+              ? 'No players match your search.'
+              : 'No players have signed up yet. Be the first!'}
           </Typography>
         ) : (
           <List dense disablePadding>
-            {signups.map((signup, index) => (
+            {filteredSignups.map((signup, index) => (
               <ListItem
                 key={signup.signup_id}
                 sx={{
                   py: 1,
                   px: 0,
                   borderBottom:
-                    index < signups.length - 1 ? '1px solid' : 'none',
+                    index < filteredSignups.length - 1 ? '1px solid' : 'none',
                   borderColor: 'divider',
                 }}
               >

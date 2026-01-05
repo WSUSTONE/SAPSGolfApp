@@ -37,6 +37,7 @@ import TournamentsScreen from './src/screens/TournamentsScreen';
 import TournamentDetailsScreen from './src/screens/TournamentDetailsScreen';
 import TournamentScorecardScreen from './src/screens/TournamentScorecardScreen';
 import FeedbackScreen from './src/screens/FeedbackScreen';
+import SeasonSignupScreen from './src/screens/SeasonSignupScreen';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
 import { MenuProvider } from './src/contexts/MenuContext';
 import GlobalMenu from './src/components/ui/GlobalMenu';
@@ -301,6 +302,15 @@ function AppContent() {
             component={FeedbackScreen}
             options={{
               title: 'Send Feedback',
+              animation: 'slide_from_right',
+            }}
+          />
+
+          <Stack.Screen
+            name="SeasonSignup"
+            component={SeasonSignupScreen}
+            options={{
+              title: 'Season Signup',
               animation: 'slide_from_right',
             }}
           />
