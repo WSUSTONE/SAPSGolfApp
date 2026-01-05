@@ -129,6 +129,10 @@ export default function GlobalMenu() {
           <Text style={styles.itemText}>📚 Rules & Bylaws</Text>
         </TouchableOpacity>
 
+        <TouchableOpacity style={styles.item} onPress={() => go('Feedback')}>
+          <Text style={styles.itemText}>💬 Send Feedback</Text>
+        </TouchableOpacity>
+
         {playerData?.teamInfo?.team_id ? (
           <TouchableOpacity
             style={styles.item}

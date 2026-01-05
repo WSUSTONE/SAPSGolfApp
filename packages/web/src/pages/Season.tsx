@@ -1,0 +1,365 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Box,
+  Typography,
+  Paper,
+  Button,
+  CircularProgress,
+  Alert,
+  List,
+  ListItem,
+  ListItemText,
+  Checkbox,
+  FormControlLabel,
+  Divider,
+  Chip,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+} from '@mui/material';
+import { CheckCircle as CheckCircleIcon } from '@mui/icons-material';
+import { useAuth } from '../contexts/AuthContext';
+import { useSupabase } from '../contexts/SupabaseContext';
+
+interface Season {
+  id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  is_active: boolean | null;
+}
+
+interface SeasonSignup {
+  signup_id: string;
+  player_id: string;
+  player_name: string;
+  signed_up_at: string;
+  paid_in_full: boolean;
+}
+
+interface PlayerSignup {
+  id: string;
+  player_id: string;
+  season_id: string;
+  signed_up_at: string;
+  paid_in_full: boolean;
+  amount_paid: number;
+}
+
+const Season = () => {
+  const { user, player, isLinked } = useAuth();
+  const supabase = useSupabase();
+
+  const [seasons, setSeasons] = useState<Season[]>([]);
+  const [selectedSeasonId, setSelectedSeasonId] = useState<string>('');
+  const [signups, setSignups] = useState<SeasonSignup[]>([]);
+  const [playerSignup, setPlayerSignup] = useState<PlayerSignup | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [signupsLoading, setSignupsLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [rulesAccepted, setRulesAccepted] = useState(false);
+
+  const selectedSeason = useMemo(
+    () => seasons.find((s) => s.id === selectedSeasonId),
+    [seasons, selectedSeasonId]
+  );
+
+  // Fetch seasons on mount
+  useEffect(() => {
+    const fetchSeasons = async () => {
+      try {
+        setLoading(true);
+        const currentDate = new Date().toISOString().split('T')[0];
+
+        const { data, error: fetchError } = await supabase
+          .from('seasons')
+          .select('id, name, start_date, end_date, is_active')
+          .eq('is_active', true)
+          .gte('start_date', currentDate)
+          .order('start_date', { ascending: true });
+
+        if (fetchError) throw fetchError;
+
+        setSeasons(data || []);
+
+        // Default to active season or first in list
+        if (data && data.length > 0) {
+          setSelectedSeasonId(data[0].id);
+        }
+      } catch (err: any) {
+        console.error('Error fetching seasons:', err);
+        setError(err.message || 'Failed to load seasons');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchSeasons();
+  }, [supabase]);
+
+  // Fetch signups when season changes
+  useEffect(() => {
+    if (!selectedSeasonId) return;
+
+    const fetchSignups = async () => {
+      try {
+        setSignupsLoading(true);
+        setError(null);
+
+        // Get all signups for this season
+        const { data: signupsData, error: signupsError } = await supabase.rpc(
+          'get_season_signups',
+          { p_season_id: selectedSeasonId }
+        );
+
+        if (signupsError) throw signupsError;
+        setSignups(signupsData || []);
+
+        // Check if current player is signed up
+        if (user && isLinked && player?.id) {
+          const { data: playerSignupData, error: playerSignupError } =
+            await supabase.rpc('get_player_season_signup', {
+              p_season_id: selectedSeasonId,
+            });
+
+          if (playerSignupError) {
+            console.warn('Error checking player signup:', playerSignupError);
+          } else {
+            setPlayerSignup(playerSignupData || null);
+          }
+        } else {
+          setPlayerSignup(null);
+        }
+      } catch (err: any) {
+        console.error('Error fetching signups:', err);
+        setError(err.message || 'Failed to load signups');
+      } finally {
+        setSignupsLoading(false);
+      }
+    };
+
+    fetchSignups();
+  }, [selectedSeasonId, supabase, user, isLinked, player?.id]);
+
+  const handleSignUp = useCallback(async () => {
+    if (!selectedSeasonId || !rulesAccepted) return;
+
+    try {
+      setSubmitting(true);
+      setError(null);
+
+      const { data, error: signupError } = await supabase.rpc(
+        'sign_up_for_season',
+        { p_season_id: selectedSeasonId }
+      );
+
+      if (signupError) throw signupError;
+
+      setPlayerSignup(data);
+      setRulesAccepted(false);
+
+      // Refresh signups list
+      const { data: refreshedSignups } = await supabase.rpc(
+        'get_season_signups',
+        { p_season_id: selectedSeasonId }
+      );
+      setSignups(refreshedSignups || []);
+    } catch (err: any) {
+      console.error('Error signing up:', err);
+      setError(err.message || 'Failed to sign up for season');
+    } finally {
+      setSubmitting(false);
+    }
+  }, [selectedSeasonId, rulesAccepted, supabase]);
+
+  if (loading) {
+    return (
+      <Box display="flex" justifyContent="center" alignItems="center" minHeight="60vh">
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (seasons.length === 0) {
+    return (
+      <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+        <Typography
+          variant="h4"
+          gutterBottom
+          sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}
+        >
+          Season Signup
+        </Typography>
+        <Alert severity="info">
+          No active seasons are currently available for signup. Please check back later.
+        </Alert>
+      </Box>
+    );
+  }
+
+  return (
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      <Typography
+        variant="h4"
+        gutterBottom
+        sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}
+      >
+        Season Signup
+      </Typography>
+
+      {/* Season Selector */}
+      <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
+        <FormControl fullWidth size="small">
+          <InputLabel id="season-select-label">Season</InputLabel>
+          <Select
+            labelId="season-select-label"
+            value={selectedSeasonId}
+            label="Season"
+            onChange={(e) => setSelectedSeasonId(e.target.value)}
+          >
+            {seasons.map((season) => (
+              <MenuItem key={season.id} value={season.id}>
+                {season.name} {season.is_active ? '(Current)' : ''}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      </Paper>
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      {/* Signup Section */}
+      <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
+        <Typography variant="h6" gutterBottom>
+          Sign Up for {selectedSeason?.name || 'Season'}
+        </Typography>
+
+        {playerSignup ? (
+          <Alert severity="success" icon={<CheckCircleIcon />} sx={{ mb: 2 }}>
+            You are signed up for this season! (Signed up on{' '}
+            {new Date(playerSignup.signed_up_at).toLocaleDateString()})
+          </Alert>
+        ) : user && isLinked ? (
+          <Box>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              By signing up, you agree to follow the SAPS rules and guidelines for the
+              upcoming season. Please review the{' '}
+              <a href="/rulesandbylaws" target="_blank" rel="noopener noreferrer">
+                Rules & Bylaws
+              </a>{' '}
+              and{' '}
+              <a href="/code-of-conduct" target="_blank" rel="noopener noreferrer">
+                Code of Conduct
+              </a>{' '}
+              before proceeding.
+            </Typography>
+
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={rulesAccepted}
+                  onChange={(e) => setRulesAccepted(e.target.checked)}
+                  disabled={submitting}
+                />
+              }
+              label="I have read and agree to the SAPS rules, bylaws, and code of conduct"
+            />
+
+            <Box sx={{ mt: 2 }}>
+              <Button
+                variant="contained"
+                color="primary"
+                onClick={handleSignUp}
+                disabled={!rulesAccepted || submitting}
+              >
+                {submitting ? (
+                  <CircularProgress size={24} color="inherit" />
+                ) : (
+                  `Sign Up for ${selectedSeason?.name || 'Season'}`
+                )}
+              </Button>
+            </Box>
+          </Box>
+        ) : (
+          <Alert severity="info">
+            Please{' '}
+            <a href="/login" style={{ fontWeight: 'bold' }}>
+              log in
+            </a>{' '}
+            to sign up for this season.
+          </Alert>
+        )}
+      </Paper>
+
+      {/* Signups List */}
+      <Paper sx={{ p: { xs: 2, sm: 3 } }}>
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            mb: 2,
+          }}
+        >
+          <Typography variant="h6">
+            Players Signed Up
+            <Chip
+              label={signups.length}
+              size="small"
+              color="primary"
+              sx={{ ml: 1 }}
+            />
+          </Typography>
+        </Box>
+
+        <Divider sx={{ mb: 2 }} />
+
+        {signupsLoading ? (
+          <Box display="flex" justifyContent="center" p={3}>
+            <CircularProgress size={32} />
+          </Box>
+        ) : signups.length === 0 ? (
+          <Typography variant="body2" color="text.secondary">
+            No players have signed up yet. Be the first!
+          </Typography>
+        ) : (
+          <List dense disablePadding>
+            {signups.map((signup, index) => (
+              <ListItem
+                key={signup.signup_id}
+                sx={{
+                  py: 1,
+                  px: 0,
+                  borderBottom:
+                    index < signups.length - 1 ? '1px solid' : 'none',
+                  borderColor: 'divider',
+                }}
+              >
+                <ListItemText
+                  primary={signup.player_name}
+                  secondary={`Signed up ${new Date(
+                    signup.signed_up_at
+                  ).toLocaleDateString()}`}
+                  primaryTypographyProps={{
+                    fontWeight: player?.id === signup.player_id ? 'bold' : 'normal',
+                  }}
+                />
+                {signup.paid_in_full && (
+                  <Chip label="Paid" size="small" color="success" />
+                )}
+              </ListItem>
+            ))}
+          </List>
+        )}
+      </Paper>
+    </Box>
+  );
+};
+
+export default Season;

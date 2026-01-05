@@ -32,6 +32,7 @@ import {
   Gavel as GavelIcon,
   PersonSearch as PersonSearchIcon,
   MenuBook as MenuBookIcon,
+  HowToReg as HowToRegIcon,
 } from '@mui/icons-material';
 import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate, Outlet } from 'react-router-dom';
@@ -70,6 +71,7 @@ export default function Layout() {
 
   const menuItems = [
     { text: 'Dashboard', icon: <DashboardIcon />, path: '/' },
+    { text: 'Season Signup', icon: <HowToRegIcon />, path: '/season' },
     { text: 'Matches', icon: <SportsGolfIcon />, path: '/matches' },
     { text: 'Teams', icon: <PeopleIcon />, path: '/teams' },
     { text: 'Schedule', icon: <SportsGolfIcon />, path: '/schedule' },

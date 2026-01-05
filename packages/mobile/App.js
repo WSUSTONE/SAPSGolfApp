@@ -11,6 +11,7 @@ import {
   Image,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as useLatestCallbackModule from 'use-latest-callback';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -35,6 +36,7 @@ import DraftBoardScreen from './src/screens/DraftBoardScreen';
 import TournamentsScreen from './src/screens/TournamentsScreen';
 import TournamentDetailsScreen from './src/screens/TournamentDetailsScreen';
 import TournamentScorecardScreen from './src/screens/TournamentScorecardScreen';
+import FeedbackScreen from './src/screens/FeedbackScreen';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
 import { MenuProvider } from './src/contexts/MenuContext';
 import GlobalMenu from './src/components/ui/GlobalMenu';
@@ -43,6 +45,22 @@ import { navigationRef } from './src/navigation/navigationRef';
 import { Provider as PaperProvider } from 'react-native-paper';
 import ChatFab from './src/components/chat/ChatFab';
 import ChatAssistantModal from './src/components/chat/ChatAssistantModal';
+
+// Polyfill for react-native-paper expecting CommonJS default export from use-latest-callback
+if (useLatestCallbackModule) {
+  const isFunctionModule = typeof useLatestCallbackModule === 'function';
+  const shim =
+    useLatestCallbackModule.default ||
+    useLatestCallbackModule.useLatestCallback ||
+    useLatestCallbackModule['default_export'] ||
+    (isFunctionModule ? useLatestCallbackModule : null);
+
+  if (typeof shim === 'function' && !useLatestCallbackModule.default) {
+    // Ensure both default export and module itself point to a callable function
+    // eslint-disable-next-line no-param-reassign
+    useLatestCallbackModule.default = shim;
+  }
+}
 
 const Stack = createNativeStackNavigator();
 
@@ -276,6 +294,14 @@ function AppContent() {
             options={{ 
               title: 'Match Scorecard',
               animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen
+            name="Feedback"
+            component={FeedbackScreen}
+            options={{
+              title: 'Send Feedback',
+              animation: 'slide_from_right',
             }}
           />
         </Stack.Navigator>

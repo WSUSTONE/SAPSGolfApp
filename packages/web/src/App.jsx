@@ -40,6 +40,7 @@ const TournamentScores = React.lazy(() => import('./pages/admin/TournamentScores
 const SessionMatchScorecard = React.lazy(() => import('./pages/admin/SessionMatchScorecard'));
 const DraftView = React.lazy(() => import('./pages/admin/DraftView'));
 const PlayerMerge = React.lazy(() => import('./pages/admin/PlayerMerge'));
+const Season = React.lazy(() => import('./pages/Season'));
 
 // How-To pages
 const HowTos = React.lazy(() => import('./pages/HowTos'));
@@ -154,6 +155,7 @@ function App() {
           <Route path="/how-tos" element={<HowTos />} />
           <Route path="/how-tos/player-quick-start" element={<PlayerQuickStart />} />
           <Route path="/admin/draft/:draftId" element={<DraftView />} />
+          <Route path="/season" element={<Season />} />
         </Route>
         
         {/* Admin panel routes - Admin component has its own AdminLayout, no need for Layout wrapper */}

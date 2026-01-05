@@ -357,6 +357,45 @@ Captures end-user feedback submitted from the public site along with optional co
 - `website_feedback_select_admin`: allows authenticated users linked to `players` with `admin/super_admin` roles to read all rows.
 - `website_feedback_insert_authenticated`: allows any authenticated user to insert. Public submissions should go through the `submit_feedback` function to enforce server-side limits.
 
+### season_signups
+
+Tracks player signups for upcoming seasons, including payment status.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| player_id | uuid | NO | | Foreign key to players.id |
+| season_id | uuid | NO | | Foreign key to seasons.id |
+| signed_up_at | timestamptz | NO | now() | When the player signed up |
+| paid_in_full | boolean | NO | false | Whether dues are fully paid |
+| amount_paid | numeric(8,2) | NO | 0 | Amount paid so far |
+| created_at | timestamptz | NO | now() | When the record was created |
+| updated_at | timestamptz | NO | now() | When the record was last updated |
+
+**Relationships:**
+- `player_id` references `players(id)` ON DELETE CASCADE
+- `season_id` references `seasons(id)` ON DELETE CASCADE
+
+**Constraints:**
+- `UNIQUE(player_id, season_id)`: One signup per player per season
+
+**Indexes:**
+- Primary key on `id`
+- Index on `season_id` for listing all signups
+- Index on `player_id` for player lookups
+
+**Row Level Security:**
+- Enabled
+- SELECT: `anon`, `authenticated` (public roster)
+- INSERT: `authenticated` users can insert their own signup
+- ALL: `service_role` for admin payment updates
+
+**RPCs:**
+- `sign_up_for_season(p_season_id)`: Allows logged-in player to sign up (idempotent)
+- `get_season_signups(p_season_id)`: Returns all signups with player names (public)
+- `get_player_season_signup(p_season_id)`: Check if current user is signed up
+- `update_season_signup_payment(p_signup_id, p_amount_paid, p_paid_in_full)`: Admin-only payment update
+
 ### player_season_tee_preferences
 
 Stores player tee preferences based on age eligibility for each season. Allows players 60+ to use White tees and 70+ to use Yellow tees.
