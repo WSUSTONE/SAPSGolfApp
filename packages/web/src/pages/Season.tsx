@@ -118,7 +118,7 @@ const Season = () => {
         setSignups(signupsData || []);
 
         // Check if current player is signed up
-        if (user && isLinked && player?.id) {
+        if (user && isLinked) {
           const { data: playerSignupData, error: playerSignupError } =
             await supabase.rpc('get_player_season_signup', {
               p_season_id: selectedSeasonId,
@@ -141,7 +141,7 @@ const Season = () => {
     };
 
     fetchSignups();
-  }, [selectedSeasonId, supabase, user, isLinked, player?.id]);
+  }, [selectedSeasonId, supabase, user, isLinked]);
 
   const handleSignUp = useCallback(async () => {
     if (!selectedSeasonId || !rulesAccepted) return;
@@ -235,67 +235,75 @@ const Season = () => {
       )}
 
       {/* Signup Section */}
-      <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
-        <Typography variant="h6" gutterBottom>
-          Sign Up for {selectedSeason?.name || 'Season'}
-        </Typography>
-
-        {playerSignup ? (
-          <Alert severity="success" icon={<CheckCircleIcon />} sx={{ mb: 2 }}>
-            You are signed up for this season! (Signed up on{' '}
-            {new Date(playerSignup.signed_up_at).toLocaleDateString()})
+      {playerSignup ? (
+        <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
+          <Typography variant="h6" gutterBottom>
+            You’re all set for {selectedSeason?.name || 'this season'}
+          </Typography>
+          <Alert severity="success" icon={<CheckCircleIcon />}>
+            You signed up on{' '}
+            <strong>{new Date(playerSignup.signed_up_at).toLocaleDateString()}</strong>.
+            We’ll keep you posted with any next steps.
           </Alert>
-        ) : user && isLinked ? (
-          <Box>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              By signing up, you agree to follow the SAPS rules and guidelines for the
-              upcoming season. Please review the{' '}
-              <a href="/rulesandbylaws" target="_blank" rel="noopener noreferrer">
-                Rules & Bylaws
-              </a>{' '}
-              and{' '}
-              <a href="/code-of-conduct" target="_blank" rel="noopener noreferrer">
-                Code of Conduct
-              </a>{' '}
-              before proceeding.
-            </Typography>
+        </Paper>
+      ) : (
+        <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
+          <Typography variant="h6" gutterBottom>
+            Sign Up for {selectedSeason?.name || 'Season'}
+          </Typography>
 
-            <FormControlLabel
-              control={
-                <Checkbox
-                  checked={rulesAccepted}
-                  onChange={(e) => setRulesAccepted(e.target.checked)}
-                  disabled={submitting}
-                />
-              }
-              label="I have read and agree to the SAPS rules, bylaws, and code of conduct"
-            />
+          {user && isLinked ? (
+            <Box>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                By signing up, you agree to follow the SAPS rules and guidelines for the
+                upcoming season. Please review the{' '}
+                <a href="/rulesandbylaws" target="_blank" rel="noopener noreferrer">
+                  Rules & Bylaws
+                </a>{' '}
+                and{' '}
+                <a href="/code-of-conduct" target="_blank" rel="noopener noreferrer">
+                  Code of Conduct
+                </a>{' '}
+                before proceeding.
+              </Typography>
 
-            <Box sx={{ mt: 2 }}>
-              <Button
-                variant="contained"
-                color="primary"
-                onClick={handleSignUp}
-                disabled={!rulesAccepted || submitting}
-              >
-                {submitting ? (
-                  <CircularProgress size={24} color="inherit" />
-                ) : (
-                  `Sign Up for ${selectedSeason?.name || 'Season'}`
-                )}
-              </Button>
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={rulesAccepted}
+                    onChange={(e) => setRulesAccepted(e.target.checked)}
+                    disabled={submitting}
+                  />
+                }
+                label="I have read and agree to the SAPS rules, bylaws, and code of conduct"
+              />
+
+              <Box sx={{ mt: 2 }}>
+                <Button
+                  variant="contained"
+                  color="primary"
+                  onClick={handleSignUp}
+                  disabled={!rulesAccepted || submitting}
+                >
+                  {submitting ? (
+                    <CircularProgress size={24} color="inherit" />
+                  ) : (
+                    `Sign Up for ${selectedSeason?.name || 'Season'}`
+                  )}
+                </Button>
+              </Box>
             </Box>
-          </Box>
-        ) : (
-          <Alert severity="info">
-            Please{' '}
-            <a href="/login" style={{ fontWeight: 'bold' }}>
-              log in
-            </a>{' '}
-            to sign up for this season.
-          </Alert>
-        )}
-      </Paper>
+          ) : (
+            <Alert severity="info">
+              Please{' '}
+              <a href="/login" style={{ fontWeight: 'bold' }}>
+                log in
+              </a>{' '}
+              to sign up for this season.
+            </Alert>
+          )}
+        </Paper>
+      )}
 
       {/* Signups List */}
       <Paper sx={{ p: { xs: 2, sm: 3 } }}>
