@@ -111,6 +111,10 @@ Stores individual hole scores for players in matches. Each row represents a sing
 - Index on `match_id` for match-related queries
 - Automatically updated `updated_at` timestamp via trigger
 
+**Row Level Security:**
+- Enabled
+- SELECT/INSERT/UPDATE: authenticated users who are involved in the match (based on `player_matches`) or admins
+
 ### players_match_scores
 
 Stores individual hole scores for players in matches, including tournament rounds. This table replaces the previous approach of storing all hole scores in a single row in the player_rounds table.
@@ -326,7 +330,9 @@ Stores metadata for PDFs uploaded to the shared `documents` Storage bucket. Each
 - `documents_doc_type_version_key` UNIQUE(doc_type, version) so the RPC can upsert a specific version safely
 
 **Row Level Security:**
-- Enabled with policies that allow all authenticated users to `SELECT` and admins to `INSERT/DELETE`.
+- Enabled
+- SELECT: `anon`, `authenticated`
+- ALL write operations: admins
 
 **Usage Notes:**
 - Physical files live in the Supabase Storage `documents` bucket; `storage_path` stores the key.
@@ -336,8 +342,8 @@ Stores metadata for PDFs uploaded to the shared `documents` Storage bucket. Each
 
 Captures end-user feedback submitted from the public site along with optional contact info and anti-abuse metadata.
 
-| Column | Type | Nullable | Default | Description |
-| --- | --- | --- | --- | --- |
+| Column | Type | Notes |
+| --- | --- | --- |
 | id | uuid | NO | gen_random_uuid() | Primary key |
 | created_at | timestamptz | NO | timezone('utc', now()) | Timestamp the entry was created |
 | user_id | uuid | YES | | FK to `auth.users.id` when the submitter is signed in |
@@ -429,6 +435,10 @@ Stores player tee preferences based on age eligibility for each season. Allows p
 - **Age 70+**: Eligible for Yellow tees (regardless of position)
 - **Default**: Position-based (1-3: Blue, 4-6: White)
 - **Preference Lock**: Locked when season starts, admin-only changes after
+
+**Row Level Security:**
+- Enabled
+- SELECT/INSERT/UPDATE: player (self) or admins
 
 ### player_season_recap
 
@@ -688,6 +698,11 @@ Stores per-tournament settings that only apply when `format_category = 'team'`.
 | `defending_champion_advantage` | numeric(5,2) | Points fewer needed by defending champion (e.g., 1 = needs 14). |
 | `last_champion` | text | Name of last year's champion team (for reference). |
 | `created_at/updated_at` | timestamptz | Audit timestamps maintained automatically. |
+
+**Row Level Security:**
+- Enabled
+- SELECT: `authenticated`
+- INSERT/UPDATE/DELETE: admins
 
 ### tournament_individual_configs
 

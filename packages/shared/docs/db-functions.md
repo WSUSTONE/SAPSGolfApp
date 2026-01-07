@@ -857,6 +857,29 @@ const { data, error } = await supabase.rpc('get_available_draft_players' as any,
 **Returns:** boolean  
 **Description:** Checks if a player has admin privileges.
 
+### `current_player_id()`
+
+**Returns:** uuid  
+**Description:** Helper that maps the current authenticated Supabase user (`auth.uid()`) to the corresponding `players.id` via `player_auth_mappings`. This is used by RLS policies to scope access to the current player.
+
+**SQL Definition:**
+```sql
+CREATE OR REPLACE FUNCTION public.current_player_id()
+RETURNS uuid
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT pam.player_id
+  FROM public.player_auth_mappings pam
+  WHERE pam.auth_user_id = auth.uid()
+  LIMIT 1
+$$;
+```
+
+**Notes:**
+- Returns NULL when the signed-in user is not linked in `player_auth_mappings`.
+
 ## Usage Notes
 
 1. **RPC Access**: Most functions are accessible via Supabase RPC calls due to Row Level Security
