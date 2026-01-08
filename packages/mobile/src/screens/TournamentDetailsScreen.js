@@ -13,13 +13,14 @@ import { serviceFactory, supabase } from '../config/supabase';
 import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
 import TournamentLeaderboard from '../components/golf/TournamentLeaderboard';
 import { useAuth } from '../contexts/AuthContext';
-import { formatDateLocal, parseDateLocal } from '../utils/dateUtils';
+import { computeTournamentStatus, formatDateLocal, parseDateLocal } from '../utils/dateUtils';
 import { lightenColor } from '../services/teamColorService';
 
 // Format date with weekday for schedule display (e.g., "Wed, Dec 3")
 const formatDateWithWeekday = (dateString) => {
   if (!dateString) return '';
   const date = parseDateLocal(dateString);
+  if (!date) return '';
   return date.toLocaleDateString('en-US', {
     weekday: 'short',
     month: 'short',
@@ -216,7 +217,8 @@ export default function TournamentDetailsScreen({ route, navigation }) {
     );
   }
 
-  const statusConfig = getStatusConfig(tournament.status);
+  const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
+  const statusConfig = getStatusConfig(computedStatus);
   const availableTabs = getAvailableTabs();
 
   return (
@@ -343,7 +345,8 @@ function LeaderboardTab({ tournament, players, teams, rounds, currentPlayerId })
 
 // Overview Tab Component
 function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
-  const statusConfig = getStatusConfig(tournament.status);
+  const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
+  const statusConfig = getStatusConfig(computedStatus);
   const isTeamCup = tournament.format_subtype === 'team_cup_play';
   
   // Sort teams by points (descending)
@@ -432,7 +435,7 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
 
       {/* Status Message */}
       <View style={styles.card}>
-        {tournament.status === 'scheduled' && (
+        {computedStatus === 'scheduled' && (
           <View style={styles.statusMessage}>
             <Text style={styles.statusMessageIcon}>📅</Text>
             <Text style={styles.statusMessageText}>
@@ -440,7 +443,7 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
             </Text>
           </View>
         )}
-        {tournament.status === 'in_progress' && (
+        {computedStatus === 'in_progress' && (
           <View style={styles.statusMessage}>
             <Text style={styles.statusMessageIcon}>⛳</Text>
             <Text style={styles.statusMessageText}>
@@ -448,7 +451,7 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
             </Text>
           </View>
         )}
-        {tournament.status === 'completed' && (
+        {computedStatus === 'completed' && (
           <View style={styles.statusMessage}>
             <Text style={styles.statusMessageIcon}>🏆</Text>
             <Text style={styles.statusMessageText}>

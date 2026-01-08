@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { serviceFactory } from '../config/supabase';
 import { CommonStyles, Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
 import TournamentCard from '../components/golf/TournamentCard';
+import { computeTournamentStatus } from '../utils/dateUtils';
 
 // Status filter options
 const STATUS_FILTERS = [
@@ -69,7 +70,7 @@ export default function TournamentsScreen({ navigation }) {
     
     // Filter by status
     if (statusFilter !== 'all') {
-      result = result.filter(t => t.status === statusFilter);
+      result = result.filter(t => computeTournamentStatus(t.start_date, t.end_date) === statusFilter);
     }
     
     // Filter by search query

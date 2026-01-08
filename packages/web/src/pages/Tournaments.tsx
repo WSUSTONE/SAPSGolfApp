@@ -26,7 +26,7 @@ import {
   EmojiEvents as TrophyIcon
 } from '@mui/icons-material';
 import { AdminService } from '@saps-golf/shared/services/adminService';
-import { Tournament, ScoringTypeLabels, parseDateLocal } from '@saps-golf/shared';
+import { Tournament, ScoringTypeLabels, computeTournamentStatus, parseDateLocal } from '@saps-golf/shared';
 import { useSupabase } from '../contexts/SupabaseContext';
 
 const Tournaments = () => {
@@ -70,7 +70,7 @@ const Tournaments = () => {
     
     // Filter by status
     if (statusFilter !== 'all') {
-      result = result.filter(tournament => tournament.status === statusFilter);
+      result = result.filter(tournament => computeTournamentStatus(tournament.start_date, tournament.end_date) === statusFilter);
     }
     
     // Filter by search query
@@ -181,6 +181,9 @@ const Tournaments = () => {
         <Grid container spacing={{ xs: 1.5, sm: 2 }}>
           {filteredTournaments.map((tournament) => (
             <Grid item xs={12} sm={6} md={4} key={tournament.id}>
+              {(() => {
+                const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
+                return (
               <Card
                 elevation={3}
                 sx={{
@@ -211,8 +214,8 @@ const Tournaments = () => {
                         </Typography>
                       </Box>
                       <Chip
-                        label={getStatusLabel(tournament.status)}
-                        color={getStatusChipColor(tournament.status) as any}
+                        label={getStatusLabel(computedStatus)}
+                        color={getStatusChipColor(computedStatus) as any}
                         size="small"
                         sx={{ alignSelf: 'flex-start' }}
                       />
@@ -258,6 +261,8 @@ const Tournaments = () => {
                   </CardContent>
                 </CardActionArea>
               </Card>
+                );
+              })()}
             </Grid>
           ))}
         </Grid>

@@ -47,6 +47,7 @@ import {
   ScoringTypeLabels,
   parseDateLocal,
   getMatchFormatLabel,
+  computeTournamentStatus,
 } from '@saps-golf/shared';
 
 interface TabPanelProps {
@@ -617,6 +618,8 @@ const TournamentDetails = () => {
     );
   }
 
+  const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
+
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
       <Box sx={{ 
@@ -642,8 +645,8 @@ const TournamentDetails = () => {
             <EventIcon sx={{ mr: 0.5, fontSize: { xs: '1.25rem', sm: '1.5rem' } }} />
             {tournament.name}
             <Chip
-              label={getStatusLabel(tournament.status)}
-              color={getStatusChipColor(tournament.status) as any}
+              label={getStatusLabel(computedStatus)}
+              color={getStatusChipColor(computedStatus) as any}
               size="small"
             />
           </Typography>
@@ -882,7 +885,7 @@ const TournamentDetails = () => {
             </Paper>
           )}
 
-          {tournament.status === 'scheduled' ? (
+          {computedStatus === 'scheduled' ? (
             <Box sx={{ textAlign: 'center', py: 3 }}>
               <Typography variant="body1">
                 This tournament is scheduled to start on {formatDate(tournament.start_date)}.
@@ -891,7 +894,7 @@ const TournamentDetails = () => {
                 Check back once the tournament begins for live scores and results.
               </Typography>
             </Box>
-          ) : tournament.status === 'in_progress' ? (
+          ) : computedStatus === 'in_progress' ? (
             <Box>
               <Typography variant="subtitle1" gutterBottom>Current Standings</Typography>
               {/* Render current standings based on tournament type */}

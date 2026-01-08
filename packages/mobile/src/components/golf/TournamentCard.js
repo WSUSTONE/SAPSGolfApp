@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonStyles';
-import { formatDateLocal } from '../../utils/dateUtils';
+import { computeTournamentStatus, formatDateLocal } from '../../utils/dateUtils';
 
 // Scoring type labels matching web app
 const ScoringTypeLabels = {
@@ -37,7 +37,8 @@ const getStatusConfig = (status) => {
  * @param {Function} onPress - Callback when card is pressed
  */
 export default function TournamentCard({ tournament, onPress }) {
-  const statusConfig = getStatusConfig(tournament.status);
+  const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
+  const statusConfig = getStatusConfig(computedStatus);
   const scoringLabel = ScoringTypeLabels[tournament.scoring_type] || tournament.scoring_type;
   
   return (

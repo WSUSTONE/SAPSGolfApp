@@ -133,3 +133,55 @@ export function isDateToday(dateString) {
          date.getMonth() === today.getMonth() &&
          date.getDate() === today.getDate();
 }
+
+export function computeTournamentStatus(startDateString, endDateString, now = new Date()) {
+  if (!startDateString || !endDateString) return 'scheduled';
+
+  const startParts = startDateString.split('T')[0].split('-').map(Number);
+  const endParts = endDateString.split('T')[0].split('-').map(Number);
+  if (startParts.length !== 3 || endParts.length !== 3) return 'scheduled';
+
+  const [startYear, startMonth, startDay] = startParts;
+  const [endYear, endMonth, endDay] = endParts;
+
+  const dtf = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+
+  const parts = dtf.formatToParts(now);
+  const getPart = (type) => {
+    const value = parts.find(p => p.type === type)?.value;
+    return value ? Number(value) : NaN;
+  };
+
+  const nowYear = getPart('year');
+  const nowMonth = getPart('month');
+  const nowDay = getPart('day');
+  const nowHour = getPart('hour');
+
+  const cmpYmd = (a, b) => {
+    if (a[0] !== b[0]) return a[0] - b[0];
+    if (a[1] !== b[1]) return a[1] - b[1];
+    return a[2] - b[2];
+  };
+
+  const nowYmd = [nowYear, nowMonth, nowDay];
+  const startYmd = [startYear, startMonth, startDay];
+  const endYmd = [endYear, endMonth, endDay];
+
+  const ymdVsStart = cmpYmd(nowYmd, startYmd);
+  if (ymdVsStart < 0) return 'scheduled';
+  if (ymdVsStart === 0 && nowHour < 6) return 'scheduled';
+
+  const ymdVsEnd = cmpYmd(nowYmd, endYmd);
+  if (ymdVsEnd > 0) return 'completed';
+
+  return 'in_progress';
+}
