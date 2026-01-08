@@ -25,7 +25,6 @@ import {
   DialogActions,
   useTheme,
 } from '@mui/material';
-import { alpha } from '@mui/material/styles';
 import {
   ArrowBack as ArrowBackIcon,
   Save as SaveIcon,
@@ -193,7 +192,7 @@ const SessionMatchScorecard: React.FC = () => {
     [theme]
   );
   const parHighlightColor = theme.palette.info?.main || theme.palette.primary.main;
-  const neutralTextColor = theme.palette.text?.primary || '#000';
+  const neutralTextColor = theme.palette.text.primary;
   const errorColor = theme.palette.error?.main || '#d32f2f';
 
   const getScoreTextColor = useCallback(
@@ -258,23 +257,23 @@ const SessionMatchScorecard: React.FC = () => {
           }}
           sx={{
             '& .MuiOutlinedInput-root': {
-              bgcolor: 'white',
+              bgcolor: 'background.paper',
             },
             '& .MuiOutlinedInput-root fieldset': {
               // Explicit bright green so low-net outline is clearly visible
-              borderColor: isLowNet ? '#00c853' : 'grey.300',
+              borderColor: isLowNet ? '#00c853' : 'divider',
               borderWidth: isLowNet ? 3 : 1,
             },
             '& .MuiOutlinedInput-root.Mui-disabled fieldset': {
               // Override disabled grey border so low-net still appears green in view-only mode
-              borderColor: isLowNet ? '#00c853' : 'grey.300',
+              borderColor: isLowNet ? '#00c853' : 'divider',
               borderWidth: isLowNet ? 3 : 1,
             },
             '& .MuiOutlinedInput-root:hover fieldset': {
-              borderColor: isLowNet ? '#00c853' : 'grey.400',
+              borderColor: isLowNet ? '#00c853' : 'text.secondary',
             },
             '& .MuiOutlinedInput-root.Mui-focused fieldset': {
-              borderColor: isLowNet ? '#00c853' : 'grey.500',
+              borderColor: isLowNet ? '#00c853' : 'text.primary',
             },
             '& .MuiOutlinedInput-input': {
               p: '4px',
@@ -303,7 +302,7 @@ const SessionMatchScorecard: React.FC = () => {
               position: 'absolute',
               bottom: 1,
               right: 4,
-              bgcolor: 'white',
+              bgcolor: 'background.paper',
               px: 0.25,
               lineHeight: 1,
             }}
@@ -1450,6 +1449,14 @@ const SessionMatchScorecard: React.FC = () => {
     );
   }
 
+  if (loading) {
+    return (
+      <Box sx={{ p: 3, display: 'flex', justifyContent: 'center' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
   return (
     <Box sx={{ p: 3 }}>
       {/* Header */}
@@ -1588,105 +1595,92 @@ const SessionMatchScorecard: React.FC = () => {
 
       {/* Unified Scorecard */}
       {true && (
-        <Paper elevation={1} sx={{ mb: 2, overflow: 'auto' }}>
-          <TableContainer>
-            <Table size="small" sx={{ '& td, & th': { py: 0.25, px: 0.5 } }}>
-              <TableHead>
-                <TableRow sx={{ bgcolor: 'grey.200' }}>
-                  <TableCell sx={{ minWidth: 80, fontWeight: 'bold', fontSize: '0.75rem', p: 0.25 }}>Hole</TableCell>
-                  <TableCell align="center" sx={{ minWidth: 24, fontWeight: 'bold', fontSize: '0.65rem', p: 0.25 }}>Idx</TableCell>
-                  <TableCell align="center" sx={{ minWidth: 24, fontWeight: 'bold', fontSize: '0.65rem', p: 0.25 }}>Adj</TableCell>
-                  {courseHoles.slice(0, 9).map((hole) => (
-                    <TableCell key={hole.hole_number} align="center" sx={{ minWidth: 32, fontWeight: 'bold', fontSize: '0.75rem' }}>
-                      {hole.hole_number}
-                    </TableCell>
-                  ))}
-                  <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem', bgcolor: 'grey.300' }}>IN</TableCell>
-                  {courseHoles.slice(9, 18).map((hole) => (
-                    <TableCell key={hole.hole_number} align="center" sx={{ minWidth: 32, fontWeight: 'bold', fontSize: '0.75rem' }}>
-                      {hole.hole_number}
-                    </TableCell>
-                  ))}
-                  <TableCell align="center" sx={{ minWidth: 40, fontWeight: 'bold', fontSize: '0.75rem', bgcolor: 'grey.300' }}>OUT</TableCell>
-                  <TableCell align="center" sx={{ minWidth: 50, fontWeight: 'bold', fontSize: '0.75rem' }}>Tot</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {/* Par row */}
-                <TableRow>
-                  <TableCell sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>Par</TableCell>
-                  <TableCell />
-                  <TableCell />
-                  {courseHoles.slice(0, 9).map((hole) => (
-                    <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.7rem' }}>
-                      {hole.par}
-                    </TableCell>
-                  ))}
-                  <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
-                    {courseHoles.slice(0, 9).reduce((sum, h) => sum + h.par, 0)}
+        <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
+          <Table size="small" sx={{ '& td, & th': { py: 0.25, px: 0.5 } }}>
+            <TableHead>
+              <TableRow sx={{ backgroundColor: 'action.hover' }}>
+                <TableCell sx={{ minWidth: 80, fontWeight: 'bold', fontSize: '0.75rem', p: 0.25 }}>Hole</TableCell>
+                <TableCell align="center" sx={{ minWidth: 24, fontWeight: 'bold', fontSize: '0.65rem', p: 0.25 }}>Idx</TableCell>
+                <TableCell align="center" sx={{ minWidth: 24, fontWeight: 'bold', fontSize: '0.65rem', p: 0.25 }}>Adj</TableCell>
+                {courseHoles.slice(0, 9).map((hole) => (
+                  <TableCell key={hole.hole_number} align="center" sx={{ minWidth: 32, fontWeight: 'bold', fontSize: '0.75rem' }}>
+                    {hole.hole_number}
                   </TableCell>
-                  {courseHoles.slice(9, 18).map((hole) => (
-                    <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.7rem' }}>
-                      {hole.par}
-                    </TableCell>
-                  ))}
-                  <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
-                    {courseHoles.slice(9, 18).reduce((sum, h) => sum + h.par, 0)}
-                  </TableCell>
-                  <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>{getCoursePar()}</TableCell>
-                </TableRow>
-                {/* Yardage row */}
-                {uniqueTees.slice(0, 1).map((tee) => {
-                  const frontYardage = tee.holes.filter(h => h.hole_number <= 9).reduce((sum, h) => sum + (h.yardage || 0), 0);
-                  const backYardage = tee.holes.filter(h => h.hole_number > 9).reduce((sum, h) => sum + (h.yardage || 0), 0);
-                  return (
-                    <TableRow key={`${tee.id}-yds`}>
-                      <TableCell sx={{ fontSize: '0.7rem', color: 'text.secondary' }}>{tee.name}</TableCell>
-                      <TableCell />
-                      <TableCell />
-                      {courseHoles.slice(0, 9).map((hole) => {
-                        const yardage = tee.holes.find(h => h.hole_number === hole.hole_number)?.yardage;
-                        return (
-                          <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
-                            {yardage ?? '—'}
-                          </TableCell>
-                        );
-                      })}
-                      <TableCell align="center" sx={{ fontSize: '0.65rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>{frontYardage}</TableCell>
-                      {courseHoles.slice(9, 18).map((hole) => {
-                        const yardage = tee.holes.find(h => h.hole_number === hole.hole_number)?.yardage;
-                        return (
-                          <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
-                            {yardage ?? '—'}
-                          </TableCell>
-                        );
-                      })}
-                      <TableCell align="center" sx={{ fontSize: '0.65rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>{backYardage}</TableCell>
-                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>{tee.totalYardage}</TableCell>
-                    </TableRow>
-                  );
-                })}
-                {/* Stroke Index row */}
-                {uniqueTees.slice(0, 1).map((tee) => (
-                  <TableRow key={`${tee.id}-si`} sx={{ bgcolor: 'grey.50' }}>
-                    <TableCell sx={{ fontSize: '0.7rem', color: 'text.secondary' }}>SI</TableCell>
-                    <TableCell />
-                    <TableCell />
-                    {courseHoles.slice(0, 9).map((hole) => (
-                      <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
-                        {hole.stroke_index}
-                      </TableCell>
-                    ))}
-                    <TableCell sx={{ bgcolor: 'grey.100' }} />
-                    {courseHoles.slice(9, 18).map((hole) => (
-                      <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
-                        {hole.stroke_index}
-                      </TableCell>
-                    ))}
-                    <TableCell sx={{ bgcolor: 'grey.100' }} />
-                    <TableCell align="center" sx={{ fontSize: '0.7rem' }}>—</TableCell>
-                  </TableRow>
                 ))}
+                <TableCell
+                  align="center"
+                  sx={{
+                    minWidth: 40,
+                    fontWeight: 'bold',
+                    fontSize: '0.75rem',
+                    bgcolor: 'action.selected',
+                    color: 'text.primary',
+                  }}
+                >
+                  IN
+                </TableCell>
+                {courseHoles.slice(9, 18).map((hole) => (
+                  <TableCell key={hole.hole_number} align="center" sx={{ minWidth: 32, fontWeight: 'bold', fontSize: '0.75rem' }}>
+                    {hole.hole_number}
+                  </TableCell>
+                ))}
+                <TableCell
+                  align="center"
+                  sx={{
+                    minWidth: 40,
+                    fontWeight: 'bold',
+                    fontSize: '0.75rem',
+                    bgcolor: 'action.selected',
+                    color: 'text.primary',
+                  }}
+                >
+                  OUT
+                </TableCell>
+                <TableCell align="center" sx={{ minWidth: 50, fontWeight: 'bold', fontSize: '0.75rem' }}>Tot</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {/* Yardage row */}
+              {uniqueTees.slice(0, 1).map((tee) => {
+                const frontYardage = tee.holes.filter(h => h.hole_number <= 9).reduce((sum, h) => sum + (h.yardage || 0), 0);
+                const backYardage = tee.holes.filter(h => h.hole_number > 9).reduce((sum, h) => sum + (h.yardage || 0), 0);
+                return (
+                  <TableRow key={`${tee.id}-yds`}>
+                    <TableCell sx={{ fontSize: '0.7rem', color: 'text.secondary' }}>{tee.name}</TableCell>
+                    <TableCell />
+                    <TableCell />
+                    {courseHoles.slice(0, 9).map((hole) => {
+                      const yardage = tee.holes.find(h => h.hole_number === hole.hole_number)?.yardage;
+                      return (
+                        <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
+                          {yardage ?? '—'}
+                        </TableCell>
+                      );
+                    })}
+                    <TableCell
+                      align="center"
+                      sx={{ fontSize: '0.65rem', fontWeight: 'bold', bgcolor: 'action.selected', color: 'text.primary' }}
+                    >
+                      {frontYardage}
+                    </TableCell>
+                    {courseHoles.slice(9, 18).map((hole) => {
+                      const yardage = tee.holes.find(h => h.hole_number === hole.hole_number)?.yardage;
+                      return (
+                        <TableCell key={hole.hole_number} align="center" sx={{ fontSize: '0.65rem' }}>
+                          {yardage ?? '—'}
+                        </TableCell>
+                      );
+                    })}
+                    <TableCell
+                      align="center"
+                      sx={{ fontSize: '0.65rem', fontWeight: 'bold', bgcolor: 'action.selected', color: 'text.primary' }}
+                    >
+                      {backYardage}
+                    </TableCell>
+                    <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold' }}>{tee.totalYardage}</TableCell>
+                  </TableRow>
+                );
+              })}
 
                 {/* Home Team - header row with team totals for best-ball/shamble */}
                 <TableRow sx={{ bgcolor: `${homeColor}14` }}>
@@ -1796,7 +1790,7 @@ const SessionMatchScorecard: React.FC = () => {
                           allowFocus: true,
                         })
                       )}
-                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
+                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'action.selected' }}>
                         {hasFrontScores ? (
                           <>
                             <Typography component="span" sx={{ color: frontGrossColor, fontSize: '0.7rem' }}>
@@ -1815,7 +1809,7 @@ const SessionMatchScorecard: React.FC = () => {
                           allowFocus: false,
                         })
                       )}
-                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
+                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'action.selected' }}>
                         {hasBackScores ? (
                           <>
                             <Typography component="span" sx={{ color: backGrossColor, fontSize: '0.7rem' }}>
@@ -1872,7 +1866,7 @@ const SessionMatchScorecard: React.FC = () => {
                               cursor: canEdit ? 'pointer' : 'default',
                               fontSize: '0.7rem',
                               fontWeight: 'bold',
-                              color: currentIdx >= 0 ? awayColor : 'grey.400',
+                              color: currentIdx >= 0 ? awayColor : 'text.disabled',
                               userSelect: 'none',
                               '&:hover': canEdit ? { color: awayColor } : {},
                             }}
@@ -1882,7 +1876,7 @@ const SessionMatchScorecard: React.FC = () => {
                         </TableCell>
                       );
                     })}
-                    <TableCell sx={{ bgcolor: 'grey.100' }} />
+                    <TableCell sx={{ bgcolor: 'action.hover' }} />
                     {courseHoles.slice(9, 18).map((hole) => {
                       const currentValue = awayShambleDrives[hole.hole_number];
                       const currentIdx = currentValue ? awayPlayers.findIndex(p => p.playerId === currentValue) : -1;
@@ -1899,7 +1893,7 @@ const SessionMatchScorecard: React.FC = () => {
                               cursor: canEdit ? 'pointer' : 'default',
                               fontSize: '0.7rem',
                               fontWeight: 'bold',
-                              color: currentIdx >= 0 ? 'secondary.main' : 'grey.400',
+                              color: currentIdx >= 0 ? 'secondary.main' : 'text.disabled',
                               userSelect: 'none',
                               '&:hover': canEdit ? { color: 'secondary.dark' } : {},
                             }}
@@ -1909,17 +1903,18 @@ const SessionMatchScorecard: React.FC = () => {
                         </TableCell>
                       );
                     })}
-                    <TableCell sx={{ bgcolor: 'grey.100' }} />
+                    <TableCell sx={{ bgcolor: 'action.hover' }} />
                     <TableCell />
                   </TableRow>
                 )}
+
                 {/* Away Team - header row with team totals for best-ball/shamble */}
                 <TableRow sx={{ bgcolor: `${awayColor}14` }}>
-                  <TableCell 
-                    colSpan={courseHoles.length + 5} 
-                    sx={{ 
+                  <TableCell
+                    colSpan={courseHoles.length + 5}
+                    sx={{
                       color: awayColor,
-                      fontWeight: 600, 
+                      fontWeight: 600,
                       fontSize: '0.8rem',
                       py: 0.5,
                       borderLeft: '4px solid',
@@ -2020,7 +2015,7 @@ const SessionMatchScorecard: React.FC = () => {
                           allowFocus: true,
                         })
                       )}
-                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
+                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'action.selected' }}>
                         {hasFrontScores ? (
                           <>
                             <Typography component="span" sx={{ color: frontGrossColor, fontSize: '0.7rem' }}>
@@ -2039,7 +2034,7 @@ const SessionMatchScorecard: React.FC = () => {
                           allowFocus: false,
                         })
                       )}
-                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'grey.100' }}>
+                      <TableCell align="center" sx={{ fontSize: '0.7rem', fontWeight: 'bold', bgcolor: 'action.selected' }}>
                         {hasBackScores ? (
                           <>
                             <Typography component="span" sx={{ color: backGrossColor, fontSize: '0.7rem' }}>
@@ -2069,7 +2064,6 @@ const SessionMatchScorecard: React.FC = () => {
               </TableBody>
             </Table>
           </TableContainer>
-        </Paper>
       )}
 
       {/* Match Result Summary - Compact */}

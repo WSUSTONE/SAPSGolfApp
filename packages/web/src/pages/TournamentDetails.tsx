@@ -1114,8 +1114,8 @@ const TournamentDetails = () => {
                       ))}
                     </TableRow>
                     {/* Course row */}
-                    <TableRow sx={{ bgcolor: 'grey.50' }}>
-                      <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'grey.50', zIndex: 1 }}>
+                    <TableRow sx={{ bgcolor: theme.palette.mode === 'dark' ? 'background.default' : 'grey.50' }}>
+                      <TableCell sx={{ position: 'sticky', left: 0, bgcolor: theme.palette.mode === 'dark' ? 'background.default' : 'grey.50', zIndex: 1 }}>
                         <Typography variant="caption" color="text.secondary">Course</Typography>
                       </TableCell>
                       <TableCell />
@@ -1132,8 +1132,8 @@ const TournamentDetails = () => {
                       ))}
                     </TableRow>
                     {/* Green tee row */}
-                    <TableRow sx={{ bgcolor: 'grey.100' }}>
-                      <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'grey.100', zIndex: 1 }}>
+                    <TableRow sx={{ bgcolor: theme.palette.mode === 'dark' ? 'action.hover' : 'grey.100' }}>
+                      <TableCell sx={{ position: 'sticky', left: 0, bgcolor: theme.palette.mode === 'dark' ? 'action.hover' : 'grey.100', zIndex: 1 }}>
                         <Typography variant="caption" color="text.secondary">Green (S/R/P)</Typography>
                       </TableCell>
                       <TableCell />
@@ -1154,8 +1154,8 @@ const TournamentDetails = () => {
                       })}
                     </TableRow>
                     {/* Gold tee row */}
-                    <TableRow sx={{ bgcolor: 'grey.50' }}>
-                      <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'grey.50', zIndex: 1 }}>
+                    <TableRow sx={{ bgcolor: theme.palette.mode === 'dark' ? 'background.default' : 'grey.50' }}>
+                      <TableCell sx={{ position: 'sticky', left: 0, bgcolor: theme.palette.mode === 'dark' ? 'background.default' : 'grey.50', zIndex: 1 }}>
                         <Typography variant="caption" color="text.secondary">Gold (S/R/P)</Typography>
                       </TableCell>
                       <TableCell />
@@ -1396,7 +1396,7 @@ const TournamentDetails = () => {
                               }}
                               sx={{ 
                                 bgcolor: teamColor, 
-                                color: 'white',
+                                color: theme.palette.getContrastText(teamColor),
                                 '&:hover': { bgcolor: teamColor, opacity: 0.8 }
                               }}
                             >
