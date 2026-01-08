@@ -240,7 +240,7 @@ const Season = () => {
           >
             {seasons.map((season) => (
               <MenuItem key={season.id} value={season.id}>
-                {season.name} {season.is_active ? '(Current)' : ''}
+                {season.name}
               </MenuItem>
             ))}
           </Select>

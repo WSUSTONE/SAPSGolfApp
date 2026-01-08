@@ -275,7 +275,7 @@ const PlayerDetails: React.FC = () => {
           >
             {seasons.map((season) => (
               <MenuItem key={season.id} value={season.id}>
-                {season.name} {season.is_active && '(Current)'}
+                {season.name} {season.is_active && '(Active)'}
               </MenuItem>
             ))}
           </Select>

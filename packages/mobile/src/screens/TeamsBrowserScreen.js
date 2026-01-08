@@ -391,7 +391,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
             >
               <Text style={styles.seasonSelectorText}>
                 {selectedSeasonName}
-                {seasons.find(s => s.id === selectedSeasonId)?.is_active ? ' (Current)' : ''}
+                {seasons.find(s => s.id === selectedSeasonId)?.is_active ? ' (Active)' : ''}
               </Text>
               <Text style={styles.seasonSelectorArrow}>▼</Text>
             </TouchableOpacity>
@@ -447,7 +447,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
                     selectedSeasonId === season.id && styles.selectedSeasonOptionText
                   ]}>
                     {season.name}
-                    {season.is_active ? ' (Current)' : ''}
+                    {season.is_active ? ' (Active)' : ''}
                   </Text>
                 </TouchableOpacity>
               ))}

@@ -48,14 +48,13 @@ export default function Matches() {
         const historicalDataService = serviceFactory.getHistoricalDataService();
         const allSeasons = await historicalDataService.getSeasons();
         logMatches('Loaded seasons', allSeasons);
-        setSeasons(allSeasons);
+        const activeSeasons = (allSeasons || []).filter((s: Season) => s.is_active);
+        setSeasons(activeSeasons);
         
-        // Set active season as default
-        const activeSeason = allSeasons.find((s: Season) => s.is_active);
-        logMatches('Active season detected', activeSeason);
-        if (activeSeason) {
-          setSelectedSeasonId(activeSeason.id);
-        }
+        // Default to newest active season
+        const defaultSeason = activeSeasons[0];
+        logMatches('Default active season detected', defaultSeason);
+        if (defaultSeason) setSelectedSeasonId(defaultSeason.id);
       } catch (err) {
         logMatches('Error loading seasons', err);
       } finally {
@@ -184,7 +183,7 @@ export default function Matches() {
           >
             {seasons.map((season) => (
               <MenuItem key={season.id} value={season.id}>
-                {season.name} {season.is_active && '(Current)'}
+                {season.name}
               </MenuItem>
             ))}
           </Select>

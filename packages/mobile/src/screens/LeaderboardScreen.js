@@ -333,7 +333,7 @@ export default function LeaderboardScreen({ navigation }) {
               >
                 <Text style={styles.seasonSelectorText}>
                   {selectedSeasonName}
-                  {seasons.find(s => s.id === selectedSeasonId)?.is_active ? ' (Current)' : ''}
+                  {seasons.find(s => s.id === selectedSeasonId)?.is_active ? ' (Active)' : ''}
                 </Text>
                 <Text style={styles.seasonSelectorArrow}>▼</Text>
               </TouchableOpacity>
@@ -446,7 +446,7 @@ export default function LeaderboardScreen({ navigation }) {
                     selectedSeasonId === season.id && styles.selectedSeasonOptionText
                   ]}>
                     {season.name}
-                    {season.is_active ? ' (Current)' : ''}
+                    {season.is_active ? ' (Active)' : ''}
                   </Text>
                 </TouchableOpacity>
               ))}

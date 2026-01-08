@@ -74,7 +74,8 @@ export const PlayerTournamentMatches: React.FC = () => {
             tournaments (
               id,
               name,
-              status
+              status,
+              is_test
             ),
             tournament_days (
               id,
@@ -108,7 +109,10 @@ export const PlayerTournamentMatches: React.FC = () => {
         // Filter for active/upcoming tournaments only
         const upcomingMatches = playerMatches.filter((match: any) => {
           const tournament = match.tournaments;
-          return tournament && tournament.status !== 'completed';
+          if (!tournament) return false;
+          if (tournament.is_test) return false;
+
+          return tournament.status === 'upcoming' || tournament.status === 'in_progress';
         });
 
         const transformed: TournamentMatch[] = upcomingMatches.map((match: any) => {

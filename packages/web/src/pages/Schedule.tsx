@@ -46,6 +46,7 @@ const Schedule = () => {
         const { data: seasonsData, error: seasonsError } = await supabase
           .from('seasons')
           .select('*')
+          .eq('is_active', true)
           .order('start_date', { ascending: false });
         
         if (seasonsError) throw seasonsError;
@@ -82,12 +83,10 @@ const Schedule = () => {
         // Check if season is specified in URL params
         const seasonFromUrl = searchParams.get('season');
         
-        // Use URL season if available, otherwise get active season
-        let seasonToSelect: string | null = seasonFromUrl;
-        if (!seasonToSelect) {
-          const activeSeason = seasonsData?.find(season => season.is_active);
-          seasonToSelect = activeSeason?.id || null;
-        }
+        // Use URL season only if it's active (present in the filtered list), otherwise use the newest active season
+        const seasonsList = seasonsData || [];
+        const isUrlSeasonActive = !!seasonFromUrl && seasonsList.some(s => s.id === seasonFromUrl);
+        const seasonToSelect: string | null = isUrlSeasonActive ? seasonFromUrl : (seasonsList[0]?.id || null);
         
         if (seasonToSelect) {
           setSelectedSeason(seasonToSelect);
@@ -337,7 +336,7 @@ const Schedule = () => {
           >
             {seasons.map(season => (
               <MenuItem key={season.id} value={season.id}>
-                {season.name} {season.is_active && '(Active)'}
+                {season.name} 
               </MenuItem>
             ))}
           </Select>
