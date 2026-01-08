@@ -30,6 +30,7 @@ import { LocalizationProvider, DatePicker } from '@mui/x-date-pickers';
 import { AddCircleOutline, Delete as DeleteIcon } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useAdmin } from '../../contexts/AdminContext';
+import { useDebugLogger } from '../../contexts/DebugLoggingContext';
 import {
   Tournament,
   ScoringTypeLabels,
@@ -155,6 +156,7 @@ const TournamentForm = () => {
   const [activeStep, setActiveStep] = useState(0);
   const [cupActionLoading, setCupActionLoading] = useState(false);
   const isEditMode = !!id;
+  const logger = useDebugLogger('tournaments', 'TournamentForm');
 
   const formatCategory = (tournament.format_category || 'individual') as TournamentFormatCategory;
   const isTeamCup = tournament.format_subtype === 'team_cup_play';
@@ -224,10 +226,10 @@ const TournamentForm = () => {
 
         if (!adminService) return;
         const configResult = await adminService.getTournamentFormatConfig(id);
-        console.log('Loaded tournament format config:', configResult.data);
+        logger('Loaded tournament format config', configResult.data);
         if (configResult.success && configResult.data) {
           const { team_config, individual_config } = configResult.data;
-          console.log('Team config from DB:', team_config);
+          logger('Team config from DB', team_config);
           if (team_config) {
             setTeamConfig({
               team_size: team_config.team_size ?? normalized.team_size,
@@ -253,7 +255,7 @@ const TournamentForm = () => {
         }
 
         const scheduleResult = await adminService.getTournamentSchedule(id);
-        console.log('[TournamentForm] Loaded schedule:', JSON.stringify(scheduleResult.data, null, 2));
+        logger('[TournamentForm] Loaded schedule', scheduleResult.data);
         if (scheduleResult.success && scheduleResult.data) {
           setSchedule(
             scheduleResult.data.map((day) => ({
@@ -532,15 +534,15 @@ const TournamentForm = () => {
     const errorField = field === 'date' ? `schedule.day_${index}.date` : `schedule.day_${index}.${field}`;
     clearFieldError(errorField);
     if (field === 'date' && value instanceof Date) {
-      console.log('[updateDayField] Date selected:', value.toString());
-      console.log('[updateDayField] formatDateForDB result:', formatDateForDB(value));
+      logger('[updateDayField] Date selected', value.toString());
+      logger('[updateDayField] formatDateForDB result', formatDateForDB(value));
     }
     setSchedule((prev) =>
       prev.map((day, idx) => {
         if (idx !== index) return day;
         if (field === 'date') {
           const formattedDate = value && value instanceof Date ? formatDateForDB(value) || '' : '';
-          console.log('[updateDayField] Setting date to:', formattedDate);
+          logger('[updateDayField] Setting date to', formattedDate);
           return {
             ...day,
             date: formattedDate,
@@ -669,9 +671,9 @@ const TournamentForm = () => {
         if (!result.success) throw result.error || new Error('Failed to save team config');
       }
       const schedulePayload = sanitizeSchedule();
-      console.log('[TournamentForm] Saving schedule:', JSON.stringify(schedulePayload, null, 2));
+      logger('[TournamentForm] Saving schedule', schedulePayload);
       for (const day of schedulePayload) {
-        console.log('[TournamentForm] Saving day:', day.day_number, 'date:', day.date);
+        logger('[TournamentForm] Saving day', { day_number: day.day_number, date: day.date });
         const result = await adminService.upsertTournamentDay(tournamentId, day);
         if (!result.success) throw result.error || new Error('Failed to save schedule');
       }
@@ -717,7 +719,7 @@ const TournamentForm = () => {
           updatePayload.course_id = tournament.course_id;
         }
 
-        console.log('Updating tournament with payload:', updatePayload);
+        logger('[TournamentForm] Updating tournament with payload', updatePayload);
         const { error } = await supabase.from('tournaments').update(updatePayload).eq('id', id);
         if (error) throw error;
 

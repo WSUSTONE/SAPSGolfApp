@@ -13,6 +13,7 @@ export type DebugDomain =
   | 'core'
   | 'seasons'
   | 'matches'
+  | 'tournaments'
   | 'teams'
   | 'documents'
   | 'schedules'
@@ -24,6 +25,7 @@ export const DEBUG_DOMAIN_METADATA: Record<DebugDomain, { label: string; descrip
   core: { label: 'Core', description: 'Auth bootstrap, shared services, Supabase client wiring.' },
   seasons: { label: 'Seasons', description: 'Season creation, publishing, recap generation.' },
   matches: { label: 'Matches & Scoring', description: 'Match details, scoring updates, player match RPCs.' },
+  tournaments: { label: 'Tournaments', description: 'Tournament pages, schedules, teams, and scoring views.' },
   teams: { label: 'Teams & Draft', description: 'Team assignments, drafts, leaderboard aggregation.' },
   documents: { label: 'Documents', description: 'Uploads/downloads for Rules, Bylaws, Code of Conduct.' },
   schedules: { label: 'Schedules', description: 'Weekly schedule generation and tee-time adjustments.' },
@@ -34,6 +36,7 @@ const createDefaultSettings = (): DebugLoggingSettings => ({
   core: false,
   seasons: false,
   matches: false,
+  tournaments: false,
   teams: false,
   documents: false,
   schedules: false,

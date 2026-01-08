@@ -56,6 +56,19 @@ interface TabPanelProps {
   value: number;
 }
 
+type SessionProjection = {
+  dayNumber: number;
+  sessionNumber: number;
+  sessionName: string;
+  matchFormat: string;
+  multiplier: number;
+  courseId: string;
+  courseName: string;
+  slope: number;
+  rating: number | null;
+  par: number;
+};
+
 function TabPanel(props: TabPanelProps) {
   const { children, value, index, ...other } = props;
 
@@ -95,7 +108,7 @@ const TournamentDetails = () => {
   const adminService = useMemo(() => new AdminService(supabase), [supabase]);
   const { id } = useParams<{ id: string }>();
   const { isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
-  const logger = useDebugLogger('teams', 'TournamentDetails');
+  const logger = useDebugLogger('tournaments', 'TournamentDetails');
   const [loading, setLoading] = useState(true);
   const [tournament, setTournament] = useState<SharedTournament | null>(null);
   const [players, setPlayers] = useState<SharedTournamentPlayer[]>([]);
@@ -137,7 +150,7 @@ const TournamentDetails = () => {
 
   // Handle team color update
   const handleColorChange = async (teamId: string, color: string) => {
-    console.log('Saving team color:', { teamId, color });
+    logger('Saving team color', { teamId, color });
     try {
       const { data, error } = await supabase.rpc('update_tournament_team_color', {
         p_team_id: teamId,
@@ -149,7 +162,7 @@ const TournamentDetails = () => {
         return;
       }
       
-      console.log('Team color saved successfully:', data);
+      logger('Team color saved successfully', data);
       
       if (!(data as any)?.success) {
         console.error('Update failed:', (data as any)?.error);
@@ -216,24 +229,24 @@ const TournamentDetails = () => {
               .order('day_number');
             
             if (daysData) {
-              console.log('[TournamentDetails] Raw daysData:', daysData);
+              logger('Raw daysData', daysData);
               setSchedule(daysData as TournamentDaySchedule[]);
               
               // Collect all unique course IDs from days and sessions
               const courseIds = new Set<string>();
               for (const day of daysData as any[]) {
-                console.log('[TournamentDetails] Day course:', day.course, 'course_id:', day.course_id);
+                logger('Day course', { course: day.course, course_id: day.course_id });
                 if (day.course?.id) courseIds.add(day.course.id);
                 // Also check direct course_id field
                 if (day.course_id) courseIds.add(day.course_id);
                 for (const session of day.sessions || []) {
-                  console.log('[TournamentDetails] Session course:', session.course, 'course_id:', session.course_id);
+                  logger('Session course', { course: session.course, course_id: session.course_id });
                   if (session.course?.id) courseIds.add(session.course.id);
                   // Also check direct course_id field
                   if (session.course_id) courseIds.add(session.course_id);
                 }
               }
-              console.log('[TournamentDetails] Collected courseIds:', Array.from(courseIds));
+              logger('Collected courseIds', Array.from(courseIds));
 
               // Fetch tees and course names for all courses
               if (courseIds.size > 0) {
@@ -250,7 +263,7 @@ const TournamentDetails = () => {
                 // Fetch tees via RPC (bypasses RLS)
                 const { data: teesData, error: teesError } = await supabase
                   .rpc('get_tees_by_course_ids', { p_course_ids: Array.from(courseIds) });
-                console.log('[TournamentDetails] Tees query result:', { teesData, teesError, courseIds: Array.from(courseIds) });
+                logger('Tees query result', { teesData, teesError, courseIds: Array.from(courseIds) });
                 
                 if (teesData) {
                   // Build map: courseId -> all tees for that course
@@ -307,7 +320,7 @@ const TournamentDetails = () => {
                   setAllCourseTees(allTeesMap);
                   setCourseTees(teeMap);
                   setTeesById(teeByIdMap);
-                  console.log('[TournamentDetails] Loaded tees by course', teeMap, allTeesMap, teeByIdMap);
+                  logger('Loaded tees by course', { teeMap, allTeesMap, teeByIdMap });
                 }
               }
 
@@ -406,7 +419,7 @@ const TournamentDetails = () => {
   };
 
   // Get format multiplier for handicap calculation
-  const getFormatMultiplier = (matchFormat: string): number => {
+  const getFormatMultiplier = useCallback((matchFormat: string): number => {
     switch (matchFormat) {
       case 'shamble':
         return 0.75;
@@ -420,7 +433,7 @@ const TournamentDetails = () => {
       default:
         return 1.0;
     }
-  };
+  }, []);
 
   const renderSessionMatchResult = (matchId: string, homeName: string, awayName: string) => {
     const result = matchResults[matchId];
@@ -447,43 +460,41 @@ const TournamentDetails = () => {
   };
 
   // Build session info for handicap projection table
-  const sessionProjections = useMemo(() => {
-    if (!schedule.length) return [];
+  const sessionProjections = useMemo<SessionProjection[]>(() => {
+    const projections: SessionProjection[] = [];
 
-    const projections: Array<{
-      dayNumber: number;
-      sessionNumber: number;
-      sessionName: string;
-      matchFormat: string;
-      courseName: string;
-      courseId: string | null;
-      multiplier: number;
-      slope: number | null;
-      rating: number | null;
-      par: number;
-    }> = [];
+    logger('[Projection HCP] courseTees state', courseTees);
 
-    console.log('[Projection HCP] courseTees state:', courseTees);
     schedule.forEach((day) => {
       day.sessions?.forEach((session) => {
-        const multiplier = getFormatMultiplier(session.match_format || 'individual');
-        const courseId = (session as any).course_id || (day as any).course_id || null;
-        const teeInfo = courseId ? courseTees[courseId] : null;
-        const courseName = teeInfo?.courseName || (session as any).course?.name || (day as any).course?.name || 'TBD';
-        const slope = teeInfo?.slope ?? null;
+        const matchFormat = session.match_format || 'individual';
+        const multiplier = getFormatMultiplier(matchFormat);
+
+        const courseId = session.course_id || day.course_id || '';
+        const teeInfo = courseId ? courseTees[courseId] : undefined;
+        const courseName =
+          teeInfo?.courseName ?? (session as any).course?.name ?? (day as any).course?.name ?? 'Unknown';
+
+        const slope = teeInfo?.slope ?? 113;
         const rating = teeInfo?.rating ?? null;
         const par = teeInfo?.par_total ?? 72;
 
-        console.log('[Projection HCP] Session course lookup:', { courseId, courseName, hasTeeInfo: !!teeInfo, slope, rating });
+        logger('[Projection HCP] Session course lookup', {
+          courseId,
+          courseName,
+          hasTeeInfo: !!teeInfo,
+          slope,
+          rating,
+        });
 
         projections.push({
           dayNumber: day.day_number,
           sessionNumber: session.session_number,
-          sessionName: session.name || `Day ${day.day_number} Session ${session.session_number}`,
-          matchFormat: session.match_format || 'individual',
-          courseName,
-          courseId,
+          sessionName: session.name || `Session ${session.session_number}`,
+          matchFormat,
           multiplier,
+          courseId,
+          courseName,
           slope,
           rating,
           par,
@@ -491,19 +502,21 @@ const TournamentDetails = () => {
       });
     });
 
-    console.log('[Projection HCP] Session summary', projections.map((p) => ({
-      day: p.dayNumber,
-      session: p.sessionNumber,
-      format: p.matchFormat,
-      course: p.courseName,
-      multiplier: p.multiplier,
-      slope: p.slope,
-      rating: p.rating,
-      par: p.par,
-    })));
+    logger(
+      '[Projection HCP] Session summary',
+      projections.map((p) => ({
+        day: p.dayNumber,
+        session: p.sessionNumber,
+        format: p.matchFormat,
+        course: p.courseName,
+        slope: p.slope,
+        rating: p.rating,
+        par: p.par,
+      }))
+    );
 
     return projections;
-  }, [schedule, courseTees]);
+  }, [courseTees, getFormatMultiplier, logger, schedule]);
 
   // Build a map of player tee assignments from session match metadata
   // Structure: { sessionId -> { playerId -> { slope, rating, par, teeName, teeId } } }
@@ -556,7 +569,7 @@ const TournamentDetails = () => {
       }
     }
     
-    console.log('[Projection HCP] Player tee assignments:', assignments);
+    logger('[Projection HCP] Player tee assignments', assignments);
     return assignments;
   }, [sessionMatches, teesById]);
 
