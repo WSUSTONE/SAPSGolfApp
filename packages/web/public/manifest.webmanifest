@@ -1,0 +1,15 @@
+{
+  "name": "SAPS Golf",
+  "short_name": "SAPS",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a1f16",
+  "theme_color": "#34C759",
+  "icons": [
+    {
+      "src": "/saps_512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
