@@ -40,7 +40,7 @@ const GetMobileApp: React.FC = () => {
       `Hi Juston,\n\n${IOS_INVITE_SUBJECT}\n\nMy Apple ID email is: (fill in)\n\nThanks!`
     );
 
-    return `mailto:?to=${encodeURIComponent(IOS_INVITE_EMAIL)}&subject=${subject}&body=${body}`;
+    return `mailto:${IOS_INVITE_EMAIL}?subject=${subject}&body=${body}`;
   }, []);
 
   return (
