@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { render, RenderOptions } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import '@testing-library/jest-dom/vitest';
-import { vi } from 'vitest';
+import { vi, afterEach } from 'vitest';
 
 // Mock the AuthContext
 const mockAuthContext = {
@@ -63,6 +63,18 @@ export * from '@testing-library/react';
 
 export { customRender as render };
 export { mockAuthContext, mockServiceFactory };
+
+export const enableTestLogs = (): void => {
+  (globalThis as any).__VITEST_TEST_LOGS__ = true;
+};
+
+export const disableTestLogs = (): void => {
+  (globalThis as any).__VITEST_TEST_LOGS__ = false;
+};
+
+afterEach(() => {
+  disableTestLogs();
+});
 
 // Add custom matchers
 declare global {
