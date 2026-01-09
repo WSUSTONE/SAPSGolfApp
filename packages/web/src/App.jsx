@@ -41,6 +41,7 @@ const SessionMatchScorecard = React.lazy(() => import('./pages/admin/SessionMatc
 const DraftView = React.lazy(() => import('./pages/admin/DraftView'));
 const PlayerMerge = React.lazy(() => import('./pages/admin/PlayerMerge'));
 const Season = React.lazy(() => import('./pages/Season'));
+const GetMobileApp = React.lazy(() => import('./pages/GetMobileApp'));
 
 // How-To pages
 const HowTos = React.lazy(() => import('./pages/HowTos'));
@@ -134,6 +135,7 @@ function App() {
         <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
           {console.log('[APP] Rendering protected routes')}
           <Route path="/" element={<Dashboard />} />
+          <Route path="/get-mobile-app" element={<GetMobileApp />} />
           <Route path="/matches" element={<Matches />} />
           <Route path="/matchDetails/:id" element={<MatchDetails />} />
           <Route path="/matchDetails/:id/scorecard" element={<MatchScorecard />} />

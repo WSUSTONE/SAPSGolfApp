@@ -33,6 +33,7 @@ import {
   PersonSearch as PersonSearchIcon,
   MenuBook as MenuBookIcon,
   HowToReg as HowToRegIcon,
+  PhoneIphone as PhoneIphoneIcon,
 } from '@mui/icons-material';
 import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate, Outlet } from 'react-router-dom';
@@ -80,6 +81,7 @@ export default function Layout() {
     { text: 'Historical Stats', icon: <HistoryIcon />, path: '/historical-stats' },
     { text: 'How-Tos', icon: <MenuBookIcon />, path: '/how-tos' },
     { text: 'Rules & Bylaws', icon: <GavelIcon />, path: '/rulesandbylaws' },
+    { text: 'Get Mobile App', icon: <PhoneIphoneIcon />, path: '/get-mobile-app' },
     { text: 'Information', icon: <SettingsIcon />, path: '/settings' },
   ];
 

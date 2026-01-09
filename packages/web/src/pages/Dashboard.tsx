@@ -4,7 +4,9 @@ import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
-import { Typography, Box, Paper, Grid } from '@mui/material';
+import { Typography, Box, Paper, Grid, Button } from '@mui/material';
+import { Link as RouterLink } from 'react-router-dom';
+import PhoneIphoneIcon from '@mui/icons-material/PhoneIphone';
 import type { PlayerInfo, TeamInfo, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
 import { DraftService } from '@saps-golf/shared';
 import { PlayerNextMatchComponent } from '../components/PlayerNextMatch';
@@ -193,6 +195,29 @@ const Dashboard = () => {
       </Typography>
       
       <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
+        <Grid item xs={12}>
+          <Paper sx={{ p: { xs: 1.5, sm: 2 }, borderLeft: '6px solid', borderColor: 'primary.main' }}>
+            <Box sx={{ display: 'flex', alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between', gap: 2, flexDirection: { xs: 'column', sm: 'row' } }}>
+              <Box>
+                <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <PhoneIphoneIcon />
+                  Get the Mobile App
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Install the SAPS Golf mobile app for quicker scoring and on-the-go access.
+                </Typography>
+              </Box>
+              <Button
+                variant="contained"
+                component={RouterLink}
+                to="/get-mobile-app"
+              >
+                View Install Instructions
+              </Button>
+            </Box>
+          </Paper>
+        </Grid>
+
         {/* Draft Card - If there's an active draft */}
         {draftInfo && (
           <Grid item xs={12} md={draftInfo.draft.status === 'completed' ? 6 : 12}>
