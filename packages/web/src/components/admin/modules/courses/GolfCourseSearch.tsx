@@ -29,32 +29,6 @@ import { ArrowBack } from '@mui/icons-material';
 import { searchGolfCourses, ApiCourseResponse, ApiTeeBox, CourseImportService, ImportTeeData, ImportCourseData } from '@saps-golf/shared';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 
-// Define local interface for the Course to be saved to database
-interface GolfCourse {
-  id: number;
-  club_name: string;
-  course_name: string;
-  location: {
-    address: string;
-    city: string;
-    state: string;
-    country: string;
-    latitude: number;
-    longitude: number;
-  };
-  tees: any;
-}
-
-// Interface for selected tee data
-interface SelectedTee {
-  tee_name: string;
-  color?: string;
-  course_rating: number;
-  slope_rating: number;
-  yardage?: number;
-  par?: number;
-}
-
 interface GolfCourseSearchProps {
   open: boolean;
   onClose: () => void;

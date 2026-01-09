@@ -401,7 +401,7 @@ const MatchScheduleManagement: React.FC = () => {
     setLoading(true);
     
     try {
-      const matchesService = serviceFactory.getMatchesService();
+      const matchesService = serviceFactory.getMatchesService() as any;
       const season = { id: currentSeason.id, start_date: currentSeason.start_date };
       
       const result = await matchesService.generateSchedule(season, seasonTeams);
@@ -439,7 +439,7 @@ const MatchScheduleManagement: React.FC = () => {
 
     setLoading(true);
     try {
-      const matchesService = serviceFactory.getMatchesService();
+      const matchesService = serviceFactory.getMatchesService() as any;
       const result = await matchesService.deleteMatchesForSeason(selectedSeason);
       
       if (result.success) {
@@ -575,7 +575,7 @@ const MatchScheduleManagement: React.FC = () => {
 
     setLoading(true);
     try {
-      const matchesService = serviceFactory.getMatchesService();
+      const matchesService = serviceFactory.getMatchesService() as any;
       const result = await matchesService.trueUpPlayerMatches(matchId);
       
       if (result.success) {
@@ -601,7 +601,7 @@ const MatchScheduleManagement: React.FC = () => {
 
     setLoading(true);
     try {
-      const matchesService = serviceFactory.getMatchesService();
+      const matchesService = serviceFactory.getMatchesService() as any;
       const result = await matchesService.trueUpAllMatchesForSeason(selectedSeason);
       
       if (result.success) {

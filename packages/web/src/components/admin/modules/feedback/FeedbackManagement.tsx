@@ -32,7 +32,7 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import SearchIcon from '@mui/icons-material/Search';
 import MarkEmailReadIcon from '@mui/icons-material/MarkEmailRead';
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
-import type { Database } from '@saps-golf/shared/types/supabase';
+import type { Database } from '@saps-golf/shared';
 import { useAdmin } from '../../../../contexts/AdminContext';
 
 type WebsiteFeedbackRow = Database['public']['Tables']['website_feedback']['Row'] & {

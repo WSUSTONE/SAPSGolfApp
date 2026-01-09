@@ -68,7 +68,7 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
   onSave,
   matchId,
   playerMatchId,
-  seasonId,
+  seasonId: _seasonId,
 }) => {
   const serviceFactory = useServiceFactory();
   const logger = useDebugLogger('matches', 'PlayerMatchEditor');
