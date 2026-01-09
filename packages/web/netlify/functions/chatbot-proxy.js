@@ -95,6 +95,18 @@ export async function handler(event) {
   console.log("[CHATBOT] API Key present:", !!process.env.GROQ_API_KEY);
   console.log("[CHATBOT] API Key length:", process.env.GROQ_API_KEY?.length || 0);
   
+  if (!process.env.GROQ_API_KEY || !process.env.GROQ_API_KEY.trim()) {
+    console.error('[CHATBOT] Missing GROQ_API_KEY environment variable');
+    return {
+      statusCode: 500,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        error: 'Missing GROQ_API_KEY',
+        message: 'Server is not configured with GROQ_API_KEY. Add it to the Netlify environment variables.',
+      }),
+    };
+  }
+  
   // Only allow POST requests
   if (event.httpMethod !== "POST") {
     console.log("[CHATBOT] Method not allowed:", event.httpMethod);

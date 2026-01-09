@@ -10,6 +10,10 @@
   # - Otherwise, skip build when no changes under packages/web since last successful build.
   ignore = "bash -lc 'if [ -z \"$CACHED_COMMIT_REF\" ]; then exit 1; fi; git log -1 --pretty=%B $COMMIT_REF | grep -qi \"\\[force-deploy-web\\]\" && exit 1 || git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- packages/web'"
 
+[functions]
+  directory = "packages/web/netlify/functions"
+  node_bundler = "esbuild"
+
 [dev]
   command = "npm run web"
   port = 5227

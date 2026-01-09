@@ -88,11 +88,17 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ persona = 'web_golfer' }
         }),
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to get response');
-      }
+      const responseText = await response.text();
+      const data = responseText ? JSON.parse(responseText) : {};
 
-      const data = await response.json();
+      if (!response.ok) {
+        const details = typeof data?.message === 'string'
+          ? data.message
+          : typeof data?.error === 'string'
+            ? data.error
+            : response.statusText;
+        throw new Error(`[Chatbot] ${response.status} ${details}`);
+      }
 
       const assistantMessage: Message = {
         role: 'assistant',
@@ -104,9 +110,10 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ persona = 'web_golfer' }
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (error) {
       console.error('Chat error:', error);
+      const errorText = error instanceof Error ? error.message : 'Unknown error';
       const errorMessage: Message = {
         role: 'assistant',
-        content: 'Sorry, I encountered an error. Please try again.',
+        content: `Sorry, I encountered an error.\n\n${errorText}`,
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, errorMessage]);
@@ -189,7 +196,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ persona = 'web_golfer' }
               flex: 1,
               overflowY: 'auto',
               p: 2,
-              bgcolor: 'grey.50',
+              bgcolor: 'background.default',
               display: 'flex',
               flexDirection: 'column',
               gap: 1.5,
@@ -207,8 +214,8 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ persona = 'web_golfer' }
                   elevation={1}
                   sx={{
                     p: 1.5,
-                    bgcolor: msg.role === 'user' ? 'primary.main' : 'white',
-                    color: msg.role === 'user' ? 'white' : 'text.primary',
+                    bgcolor: msg.role === 'user' ? 'primary.main' : 'background.paper',
+                    color: msg.role === 'user' ? 'primary.contrastText' : 'text.primary',
                     borderRadius: 2,
                   }}
                 >
