@@ -1,5 +1,17 @@
 # Mobile App Quick Guide
 
+## Get the Mobile App
+
+### Android (Play Store Test App)
+- Join the testing track: https://play.google.com/apps/testing/com.wsustone.sapsgolfapp
+- Then install/update from Play Store: https://play.google.com/store/apps/details?id=com.wsustone.sapsgolfapp
+
+### iPhone / iPad (iOS via TestFlight)
+1. Send an email to justonmorgan@gmail.com with the subject: "I'd like to opt into iOS testing of SAPS app."
+2. In the email, include the address you use for your Apple ID.
+3. Install TestFlight on your phone: https://apps.apple.com/us/app/testflight/id899247664
+4. Once you're added as a tester, Apple will send you the TestFlight invite/code.
+
 ## Getting Started
 - Log in with your SAPS Golf credentials from the web app.
 - Home tab shows your next matchup, tee time, and weather snapshot.
