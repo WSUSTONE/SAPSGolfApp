@@ -8,7 +8,7 @@ interface MatchHistoryProps {
 /**
  * MatchHistory component displays a player's past matches
  */
-const MatchHistory: React.FC<MatchHistoryProps> = ({ matches }) => {
+const MatchHistory: React.FC<MatchHistoryProps> = () => {
   return (
     <div>
       <h2>Match History</h2>

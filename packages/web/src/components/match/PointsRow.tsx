@@ -14,12 +14,12 @@ interface PointsRowProps {
 }
 
 export const PointsRow: React.FC<PointsRowProps> = ({
-  playerName,
+  playerName: _playerName,
   playerScores,
   opponentScores,
   playerStrokeHoles,
   opponentStrokeHoles,
-  holes,
+  holes: _holes,
   isPlayerRow,
 }) => {
   const getStrokeCount = (holeNumber: number, strokeHoles: number[] | Set<number>): number => {

@@ -16,13 +16,15 @@ import {
   Chip
 } from '@mui/material';
 import { Upload, Download, Info } from '@mui/icons-material';
-import { CourseDataImportService, CourseDataImportResult } from '../../../../../../shared/src/services/courseDataImportService';
+import { CourseDataImportService, CourseDataImportResult } from '@saps-golf/shared/services/courseDataImportService';
+import { useSupabase } from '../../../../contexts/SupabaseContext';
 
 interface CourseDataImportProps {
   onImportComplete?: (result: CourseDataImportResult) => void;
 }
 
 export const CourseDataImport: React.FC<CourseDataImportProps> = ({ onImportComplete }) => {
+  const supabase = useSupabase();
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [csvContent, setCsvContent] = useState<string>('');
   const [importing, setImporting] = useState(false);
@@ -30,7 +32,7 @@ export const CourseDataImport: React.FC<CourseDataImportProps> = ({ onImportComp
   const [overwriteExisting, setOverwriteExisting] = useState(false);
   const [previewData, setPreviewData] = useState<any[]>([]);
 
-  const importService = new CourseDataImportService();
+  const importService = new CourseDataImportService(supabase);
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];

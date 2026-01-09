@@ -168,7 +168,7 @@ export class ScoreService {
   ): Promise<ScoreResponse<MatchScores>> {
     try {
       // First try to get the existing record
-      const { data: existingRecord, error: fetchError } = await this.supabase
+      const { data: existingRecord } = await this.supabase
         .from('match_scores')
         .select('*')
         .eq('id', matchId)

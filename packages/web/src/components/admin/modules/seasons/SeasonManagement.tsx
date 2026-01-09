@@ -156,15 +156,15 @@ const SeasonManagement: React.FC = () => {
   };
 
   // Handle delete confirmation
-  const handleDeleteSeason = (_id: string, name: string) => {
-    showConfirmDialog(
+  const handleDeleteSeason = async (_id: string, name: string) => {
+    const confirmed = await showConfirmDialog(
       'Delete Season',
-      `Are you sure you want to delete ${name}? This action cannot be undone.`,
-      () => {
-        // This would call handleDeleteItem from context if we had deleteSeason implemented
-        showNotification('Delete season functionality is not yet implemented', 'warning');
-      }
+      `Are you sure you want to delete ${name}? This action cannot be undone.`
     );
+
+    if (!confirmed) return;
+    // This would call handleDeleteItem from context if we had deleteSeason implemented
+    showNotification('Delete season functionality is not yet implemented', 'warning');
   };
 
   // Fetch draft statuses for all seasons

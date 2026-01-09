@@ -249,13 +249,14 @@ const TeamManagement: React.FC = () => {
   };
 
   // Handle delete confirmation
-  const handleDeleteTeam = (id: string, name: string) => {
-    // Using the context-based approach
-    showConfirmDialog(
+  const handleDeleteTeam = async (id: string, name: string) => {
+    const confirmed = await showConfirmDialog(
       'Delete Team',
-      `Are you sure you want to delete team "${name}"? This action cannot be undone.`,
-      () => handleDeleteItem(id, 'team')
+      `Are you sure you want to delete team "${name}"? This action cannot be undone.`
     );
+
+    if (!confirmed) return;
+    await handleDeleteItem(id, 'team');
   };
 
   // Get available players (not already selected)
@@ -553,31 +554,34 @@ const TeamManagement: React.FC = () => {
               if (!adminService || !replaceTeam || !replaceOldPlayer || !replacementPlayerId) return;
               const oldName = replaceOldPlayer.name || 'player';
               const newName = (players.find(p => p.id === replacementPlayerId)?.name) || 'selected player';
-              showConfirmDialog(
-                'Confirm Replacement',
-                `Replace ${oldName} with ${newName}? This action is permanent for season rosters.`,
-                async () => {
-                  try {
-                    setLoading(true);
-                    // Replacing player in team
-                    const res = await adminService.replaceTeamPlayer(
-                      replaceTeam.id,
-                      replaceTeam.season_id,
-                      replaceOldPlayer.id,
-                      replacementPlayerId
-                    );
-                    if (!res.success) throw new Error(res.error?.message || 'Failed to replace player');
-                    await fetchData();
-                    showNotification('Player replaced successfully', 'success');
-                    closeReplaceDialog();
-                  } catch (err) {
-                    const msg = err instanceof Error ? err.message : 'Failed to replace player';
-                    showNotification(msg, 'error');
-                  } finally {
-                    setLoading(false);
-                  }
+              (async () => {
+                const confirmed = await showConfirmDialog(
+                  'Confirm Replacement',
+                  `Replace ${oldName} with ${newName}? This action is permanent for season rosters.`
+                );
+
+                if (!confirmed) return;
+
+                try {
+                  setLoading(true);
+                  // Replacing player in team
+                  const res = await adminService.replaceTeamPlayer(
+                    replaceTeam.id,
+                    replaceTeam.season_id,
+                    replaceOldPlayer.id,
+                    replacementPlayerId
+                  );
+                  if (!res.success) throw new Error(res.error?.message || 'Failed to replace player');
+                  await fetchData();
+                  showNotification('Player replaced successfully', 'success');
+                  closeReplaceDialog();
+                } catch (err) {
+                  const msg = err instanceof Error ? err.message : 'Failed to replace player';
+                  showNotification(msg, 'error');
+                } finally {
+                  setLoading(false);
                 }
-              );
+              })();
             }}
           >
             Replace

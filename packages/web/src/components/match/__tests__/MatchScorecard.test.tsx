@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, waitFor, fireEvent, RenderResult } from '@testing-library/react';
 import { vi } from 'vitest';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import MatchScorecard from '../MatchScorecardasdf';
+import MatchScorecard from '../MatchScorecard';
 import '@testing-library/jest-dom/vitest';
 
 // Mock the useAuth hook
@@ -371,7 +371,7 @@ describe('MatchScorecard', () => {
   test('shows saving state while updating score', async () => {
     // Mock a delayed response to test loading state
     const originalUpdateScore = mockScoreService.updateScore;
-    let resolveUpdate: (value: any) => void;
+    let resolveUpdate!: (value: any) => void;
     
     mockScoreService.updateScore.mockImplementationOnce(() => {
       return new Promise((resolve) => {

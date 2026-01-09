@@ -355,12 +355,14 @@ const PlayerManagement: React.FC = () => {
   };
 
   // Handle delete confirmation
-  const handleDeletePlayer = (id: string, name: string) => {
-    showConfirmDialog(
+  const handleDeletePlayer = async (id: string, name: string) => {
+    const confirmed = await showConfirmDialog(
       'Delete Player',
-      `Are you sure you want to delete "${name}"? This action cannot be undone.`,
-      () => handleDeleteItem(id, 'player')
+      `Are you sure you want to delete "${name}"? This action cannot be undone.`
     );
+
+    if (!confirmed) return;
+    await handleDeleteItem(id, 'player');
   };
 
   // Handle rounds management

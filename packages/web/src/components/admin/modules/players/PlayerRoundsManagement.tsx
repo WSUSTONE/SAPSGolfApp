@@ -304,22 +304,25 @@ const PlayerRoundsManagement: React.FC<PlayerRoundsManagementProps> = ({
   };
 
   const handleDeleteRound = (roundId: string, courseName: string) => {
-    showConfirmDialog(
-      'Delete Round',
-      `Are you sure you want to delete the round at ${courseName}? This action cannot be undone.`,
-      async () => {
-        try {
-          // TODO: Implement deletePlayerManualRound in adminService
-          // await adminService.deletePlayerManualRound(roundId);
-          console.log('Deleting round:', roundId); // Use roundId to avoid lint warning
-          showNotification('Round deleted successfully', 'success');
-          loadPlayerRounds();
-        } catch (error) {
-          console.error('Error deleting round:', error);
-          showNotification('Error deleting round', 'error');
-        }
+    (async () => {
+      const confirmed = await showConfirmDialog(
+        'Delete Round',
+        `Are you sure you want to delete the round at ${courseName}? This action cannot be undone.`
+      );
+
+      if (!confirmed) return;
+
+      try {
+        // TODO: Implement deletePlayerManualRound in adminService
+        // await adminService.deletePlayerManualRound(roundId);
+        console.log('Deleting round:', roundId); // Use roundId to avoid lint warning
+        showNotification('Round deleted successfully', 'success');
+        loadPlayerRounds();
+      } catch (error) {
+        console.error('Error deleting round:', error);
+        showNotification('Error deleting round', 'error');
       }
-    );
+    })();
   };
 
   return (

@@ -27,7 +27,7 @@ import {
   Add as AddIcon,
 } from '@mui/icons-material';
 import { useAdmin } from '../../../../contexts/AdminContext';
-import { TeamMatch, Season, Team, NinePlayed } from '@saps-golf/shared';
+import { TeamMatch, Season, Team } from '@saps-golf/shared';
 
 const ScheduleManagement: React.FC = () => {
   const { adminService, seasons, showNotification, showConfirmDialog, setLoading } = useAdmin();
@@ -112,7 +112,7 @@ const ScheduleManagement: React.FC = () => {
 
       // Generate and save new schedule
       const season = { id: currentSeason.id, start_date: currentSeason.start_date };
-      const result = await adminService.generateAndSaveSchedule(season, teams);
+      await adminService.generateAndSaveSchedule(season, teams);
       
       // Refresh matches list
       const matchesResult = await adminService.getMatchesBySeason(selectedSeason);
@@ -131,41 +131,46 @@ const ScheduleManagement: React.FC = () => {
   };
 
   // Handle true-up for a single match
-  const handleTrueUpMatch = (matchId: string) => {
+  const handleTrueUpMatch = async (matchId: string) => {
     if (!adminService) return;
-    showConfirmDialog(
+
+    const confirmed = await showConfirmDialog(
       'True Up Player Matches',
-      'This will rebuild player-vs-opponent pairings for this match based on current team rosters and initialize scores. Continue?',
-      async () => {
-        setLoading(true);
-        try {
-          const result = await adminService.populatePlayerMatchesForMatch(matchId);
-          if (!result.success) {
-            throw new Error(result.error?.message || 'Failed to true up player matches');
-          }
-          showNotification('Player matches successfully rebuilt for the selected match.', 'success');
-        } catch (error) {
-          const msg = error instanceof Error ? error.message : 'Failed to true up player matches';
-          showNotification(msg, 'error');
-        } finally {
-          setLoading(false);
-        }
-      }
+      'This will rebuild player-vs-opponent pairings for this match based on current team rosters and initialize scores. Continue?'
     );
+
+    if (!confirmed) return;
+
+    setLoading(true);
+    try {
+      const result = await adminService.populatePlayerMatchesForMatch(matchId);
+      if (!result.success) {
+        throw new Error(result.error?.message || 'Failed to true up player matches');
+      }
+      showNotification('Player matches successfully rebuilt for the selected match.', 'success');
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Failed to true up player matches';
+      showNotification(msg, 'error');
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Handle deleting all matches for a season
-  const handleDeleteAllMatches = () => {
+  const handleDeleteAllMatches = async () => {
     if (!selectedSeason) {
       showNotification('Please select a season first', 'warning');
       return;
     }
 
-    showConfirmDialog(
+    const confirmed = await showConfirmDialog(
       'Delete All Matches',
-      'Are you sure you want to delete all matches for this season? This action cannot be undone.',
-      handleConfirmDeleteMatches
+      'Are you sure you want to delete all matches for this season? This action cannot be undone.'
     );
+
+    if (!confirmed) return;
+
+    await handleConfirmDeleteMatches();
   };
 
   const handleConfirmDeleteMatches = async () => {
@@ -194,11 +199,17 @@ const ScheduleManagement: React.FC = () => {
     return new Date(dateString).toLocaleDateString();
   };
 
-  // Format match time for display
-  const formatTime = (timeString: string | null) => {
-    if (!timeString) return 'TBD';
-    return timeString;
+  const formatTimeFromDate = (dateString: string | null) => {
+    if (!dateString) return 'TBD';
+    const d = new Date(dateString);
+    return Number.isNaN(d.getTime())
+      ? 'TBD'
+      : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
+
+  const getTeamName = (teamId: string) => teams.find((t) => t.id === teamId)?.name ?? 'TBD';
+
+  const getCourseName = (match: TeamMatch) => match.course || 'TBD';
 
   return (
     <Box>
@@ -292,10 +303,10 @@ const ScheduleManagement: React.FC = () => {
                   <TableRow key={match.id}>
                     <TableCell>{match.week_number}</TableCell>
                     <TableCell>{formatDate(match.date)}</TableCell>
-                    <TableCell>{match.nine_played === NinePlayed.Front ? 'Front Nine' : 'Back Nine'}</TableCell>
-                    <TableCell>{match.home_team_name}</TableCell>
-                    <TableCell>{match.away_team_name}</TableCell>
-                    <TableCell>{match.course_name}</TableCell>
+                    <TableCell>{formatTimeFromDate(match.date)}</TableCell>
+                    <TableCell>{getTeamName(match.home_team_id)}</TableCell>
+                    <TableCell>{getTeamName(match.away_team_id)}</TableCell>
+                    <TableCell>{getCourseName(match)}</TableCell>
                     <TableCell align="right">{match.status}</TableCell>
                     <TableCell align="right">
                       <Button

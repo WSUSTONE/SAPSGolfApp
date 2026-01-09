@@ -6,7 +6,7 @@ import ThunderstormIcon from '@mui/icons-material/Thunderstorm';
 import AcUnitIcon from '@mui/icons-material/AcUnit';
 import CloudIcon from '@mui/icons-material/Cloud';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
-import { getWeatherForDateTime, HourlyForecast } from '../../../shared/src/api/weatherApi';
+import { getWeatherForDateTime, HourlyForecast } from '@saps-golf/shared/api/weatherApi';
 
 interface MatchWeatherProps {
   location: string;

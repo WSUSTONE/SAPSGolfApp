@@ -23,7 +23,6 @@ import {
   AccordionSummary,
   AccordionDetails,
   Grid,
-  Divider
 } from '@mui/material';
 import {
   ExpandMore as ExpandMoreIcon,
@@ -32,7 +31,7 @@ import {
   Preview as PreviewIcon,
   Refresh as RefreshIcon
 } from '@mui/icons-material';
-import { useServiceFactory } from '../../contexts/ServiceContext';
+import { useSupabase } from '../../contexts/SupabaseContext';
 import { SeasonResetService, SeasonResetSummary } from '@saps-golf/shared/services/testdatahelpers/seasonResetService';
 
 interface TestSeason {
@@ -60,13 +59,12 @@ export const SeasonResetTool: React.FC = () => {
   const [showResultDialog, setShowResultDialog] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   
-  const serviceFactory = useServiceFactory();
+  const supabase = useSupabase();
   const [resetService, setResetService] = useState<SeasonResetService | null>(null);
 
   useEffect(() => {
     const initService = async () => {
       try {
-        const supabase = serviceFactory.getSupabaseClient();
         const service = new SeasonResetService(supabase);
         setResetService(service);
         await loadTestSeasons(service);
@@ -76,7 +74,7 @@ export const SeasonResetTool: React.FC = () => {
       }
     };
     initService();
-  }, [serviceFactory]);
+  }, [supabase]);
 
   const loadTestSeasons = async (service: SeasonResetService) => {
     setLoading(true);

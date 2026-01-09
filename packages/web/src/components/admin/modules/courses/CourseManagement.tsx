@@ -135,29 +135,29 @@ const CourseManagement: React.FC = () => {
   };
 
   // Handle delete confirmation
-  const handleDeleteCourse = (id: string, name: string) => {
-    showConfirmDialog(
+  const handleDeleteCourse = async (id: string, name: string) => {
+    const confirmed = await showConfirmDialog(
       'Delete Course',
-      `Are you sure you want to delete "${name}"? This action cannot be undone.`,
-      async () => {
-        if (!adminService) {
-          showNotification('Admin service not available', 'error');
-          return;
-        }
-
-        try {
-          const result = await adminService.deleteCourse(id);
-          if (result.success) {
-            showNotification('Course deleted successfully', 'success');
-          } else {
-            showNotification(`Failed to delete course: ${result.error?.message}`, 'error');
-          }
-        } catch (error) {
-          console.error('Error deleting course:', error);
-          showNotification('Failed to delete course', 'error');
-        }
-      }
+      `Are you sure you want to delete "${name}"? This action cannot be undone.`
     );
+
+    if (!confirmed) return;
+    if (!adminService) {
+      showNotification('Admin service not available', 'error');
+      return;
+    }
+
+    try {
+      const result = await adminService.deleteCourse(id);
+      if (result.success) {
+        showNotification('Course deleted successfully', 'success');
+      } else {
+        showNotification(`Failed to delete course: ${result.error?.message}`, 'error');
+      }
+    } catch (error) {
+      console.error('Error deleting course:', error);
+      showNotification('Failed to delete course', 'error');
+    }
   };
 
   return (

@@ -5,7 +5,7 @@ import UmbrellaIcon from '@mui/icons-material/BeachAccess';
 import ThunderstormIcon from '@mui/icons-material/Thunderstorm';
 import AcUnitIcon from '@mui/icons-material/AcUnit';
 import CloudIcon from '@mui/icons-material/Cloud';
-import { getWeatherByCoordinates, getWeatherByLocation, WeatherData } from '../../../shared/src/api/weatherApi';
+import { getWeatherByCoordinates, getWeatherByLocation, WeatherData } from '@saps-golf/shared/api/weatherApi';
 
 interface WeatherBadgeProps {
   location?: string;

@@ -15,13 +15,14 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
+    "types": ["vitest/globals"],
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
-      "@saps-golf/shared": ["../shared/src/index.ts"],
-      "@saps-golf/shared/*": ["../shared/src/*"]
+      "@saps-golf/shared": ["../shared/dist"],
+      "@saps-golf/shared/*": ["../shared/dist/*"]
     }
   },
-  "include": ["src", "../shared/src/api/weatherApi.ts", "../shared/src/types/golfCourse.ts"],
+  "include": ["src"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

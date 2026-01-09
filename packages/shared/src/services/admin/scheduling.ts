@@ -1,4 +1,4 @@
-import { SupabaseClient, PostgrestError } from "@supabase/supabase-js";
+import { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../supabase";
 import { MatchStatus, NinePlayed } from '../../types/enums';
 import { Team } from "../../types/team";

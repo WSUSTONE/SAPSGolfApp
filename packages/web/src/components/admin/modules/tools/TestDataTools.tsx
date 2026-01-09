@@ -19,27 +19,27 @@ const TestDataTools: React.FC = () => {
   const [cleanupStatus, setCleanupStatus] = useState<string | null>(null);
 
   // Reset a season by removing matches but keeping teams
-  const handleResetSeason = () => {
-    showConfirmDialog(
+  const handleResetSeason = async () => {
+    const confirmed = await showConfirmDialog(
       'Reset Season Data',
-      'This will delete all match data for the selected season but keep teams intact. Are you sure?',
-      async () => {
-        if (!adminService) return;
-
-        setLoading(true);
-        try {
-          // Execute the reset
-          await adminService.resetSeason();
-          await fetchData();
-          showNotification('Season data has been reset successfully', 'success');
-        } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : 'Failed to reset season data';
-          showNotification(errorMessage, 'error');
-        } finally {
-          setLoading(false);
-        }
-      }
+      'This will delete all match data for the selected season but keep teams intact. Are you sure?'
     );
+
+    if (!confirmed) return;
+    if (!adminService) return;
+
+    setLoading(true);
+    try {
+      // Execute the reset
+      await adminService.resetSeason();
+      await fetchData();
+      showNotification('Season data has been reset successfully', 'success');
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to reset season data';
+      showNotification(errorMessage, 'error');
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Clean up orphaned players
