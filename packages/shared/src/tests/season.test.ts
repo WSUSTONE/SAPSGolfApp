@@ -4,9 +4,10 @@ import { Season } from '../types';
 import { AdminOperationResult } from '../types/admin';
 import { Database } from '../types/supabase';
 
-// Mock Supabase client
+// Mock Supabase client with complete query builder API
 const mockSupabaseClient = {
   from: jest.fn(),
+  rpc: jest.fn(),
 } as unknown as SupabaseClient<Database>;
 
 describe('SeasonService', () => {
@@ -52,6 +53,14 @@ describe('SeasonService', () => {
       const selectMock = jest.fn().mockReturnValue({ single: seasonSelectAndSingleMock });
       seasonInsertMock = jest.fn().mockReturnValue({ select: selectMock });
 
+      // Mock RPC for create_season
+      (mockSupabaseClient.rpc as jest.Mock).mockImplementation((funcName: string) => {
+        if (funcName === 'create_season') {
+          return Promise.resolve({ data: mockSeasonOutput, error: null });
+        }
+        return Promise.resolve({ data: null, error: { message: 'Unknown RPC function' } });
+      });
+
       (mockSupabaseClient.from as jest.Mock).mockImplementation((tableName: string) => {
         if (tableName === 'seasons') {
           return { 
@@ -65,16 +74,17 @@ describe('SeasonService', () => {
 
     it('should create a new season successfully when is_active is false', async () => {
       mockSeasonInput.is_active = false;
-      // The mockSeasonOutput should reflect the input for is_active
       const specificMockOutput = { ...mockSeasonOutput, is_active: false, id: 'season-false-id' }; 
-      seasonSelectAndSingleMock.mockResolvedValueOnce({ data: specificMockOutput, error: null });
+      (mockSupabaseClient.rpc as jest.Mock).mockResolvedValueOnce({ data: specificMockOutput, error: null });
 
       const result = await seasonService.createSeason(mockSeasonInput);
 
-      expect(mockSupabaseClient.from).toHaveBeenCalledWith('seasons');
-      expect(seasonInsertMock).toHaveBeenCalledWith([mockSeasonInput]);
-      expect(seasonSelectAndSingleMock).toHaveBeenCalled();
-      expect(seasonUpdateMock).not.toHaveBeenCalled(); // Deactivation should not be called
+      expect(mockSupabaseClient.rpc).toHaveBeenCalledWith('create_season', expect.objectContaining({
+        p_name: mockSeasonInput.name,
+        p_start_date: mockSeasonInput.start_date,
+        p_end_date: mockSeasonInput.end_date,
+        p_is_active: false,
+      }));
 
       expect(result.success).toBe(true);
       expect(result.data).toEqual(specificMockOutput);
@@ -84,44 +94,40 @@ describe('SeasonService', () => {
     it('should create a new season and deactivate other seasons if is_active is true', async () => {
       mockSeasonInput.is_active = true;
       const specificMockOutput = { ...mockSeasonOutput, is_active: true, id: 'season-true-id' }; 
-      seasonSelectAndSingleMock.mockResolvedValueOnce({ data: specificMockOutput, error: null });
-      seasonUpdateNeqMock.mockResolvedValueOnce({ error: null }); // Mock successful deactivation
+      (mockSupabaseClient.rpc as jest.Mock).mockResolvedValueOnce({ data: specificMockOutput, error: null });
 
       const result = await seasonService.createSeason(mockSeasonInput);
 
-      expect(mockSupabaseClient.from).toHaveBeenCalledTimes(2); // Once for update, once for insert
-      expect(seasonUpdateMock).toHaveBeenCalledWith({ is_active: false });
-      expect(seasonUpdateNeqMock).toHaveBeenCalledWith('is_active', false);
-      expect(seasonInsertMock).toHaveBeenCalledWith([mockSeasonInput]);
-      expect(seasonSelectAndSingleMock).toHaveBeenCalled();
+      expect(mockSupabaseClient.rpc).toHaveBeenCalledWith('create_season', expect.objectContaining({
+        p_name: mockSeasonInput.name,
+        p_is_active: true,
+      }));
 
       expect(result.success).toBe(true);
       expect(result.data).toEqual(specificMockOutput);
       expect(result.error).toBeNull();
     });
 
-    it('should proceed with creation and log warning if deactivating other seasons fails', async () => {
+    it('should handle RPC errors gracefully', async () => {
       mockSeasonInput.is_active = true;
-      const specificMockOutput = { ...mockSeasonOutput, is_active: true, id: 'season-warn-id' }; 
-      const deactivationError = { message: 'Failed to deactivate', code: 'S001', details: '', hint: '' };
-      seasonUpdateNeqMock.mockResolvedValueOnce({ error: deactivationError }); // Mock deactivation failure
-      seasonSelectAndSingleMock.mockResolvedValueOnce({ data: specificMockOutput, error: null }); // Mock insert success
-      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const rpcError = { message: 'RPC failed', code: 'S001', details: '', hint: '' };
+      (mockSupabaseClient.rpc as jest.Mock).mockResolvedValueOnce({ data: null, error: rpcError });
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
       const result = await seasonService.createSeason(mockSeasonInput);
 
-      expect(consoleWarnSpy).toHaveBeenCalledWith('Could not deactivate other seasons:', deactivationError);
-      expect(seasonInsertMock).toHaveBeenCalledWith([mockSeasonInput]);
-      expect(result.success).toBe(true);
-      expect(result.data).toEqual(specificMockOutput);
+      expect(result.success).toBe(false);
+      expect(result.data).toBeNull();
+      expect(result.error).toEqual(rpcError);
+      expect(consoleErrorSpy).toHaveBeenCalledWith('Error in create_season RPC:', rpcError);
       
-      consoleWarnSpy.mockRestore();
+      consoleErrorSpy.mockRestore();
     });
 
-    it('should return an error if Supabase fails to insert the new season', async () => {
-      mockSeasonInput.is_active = false; // Keep it simple for this test
-      const dbError = { message: 'Supabase error creating season', code: 'S002', details: '', hint: '' };
-      seasonSelectAndSingleMock.mockResolvedValueOnce({ data: null, error: dbError });
+    it('should return an error if RPC throws exception', async () => {
+      mockSeasonInput.is_active = false;
+      const dbError = new Error('RPC exception');
+      (mockSupabaseClient.rpc as jest.Mock).mockRejectedValueOnce(dbError);
       const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
       const result = await seasonService.createSeason(mockSeasonInput);
@@ -198,9 +204,9 @@ describe('SeasonService', () => {
       const result = await seasonService.getSeasons();
 
       expect(result.success).toBe(false);
-      expect(result.data).toBeNull();
+      expect(result.data).toEqual([]); // Service returns empty array on error, not null
       expect(result.error).toEqual(dbError);
-      expect(consoleErrorSpy).toHaveBeenCalledWith('Error fetching seasons:', dbError);
+      expect(consoleErrorSpy).toHaveBeenCalledWith('Error in getSeasons:', dbError);
       
       consoleErrorSpy.mockRestore();
     });

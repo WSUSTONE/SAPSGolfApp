@@ -233,7 +233,7 @@ describe('TestDataManagementService - Data Simulation', () => {
       });
 
       const result = await service.simulateMatchWeekResultsForSeason(seasonId, weekNumber);
-      expect(result.success).toBe(true); // Method continues with warning
+      expect(result.success).toBe(false);
     });
 
     it('should handle error when fetching team_players', async () => {
@@ -266,7 +266,7 @@ describe('TestDataManagementService - Data Simulation', () => {
       });
 
       const result = await service.simulateMatchWeekResultsForSeason(seasonId, weekNumber);
-      expect(result.success).toBe(true); // Method continues with warning
+      expect(result.success).toBe(false);
     });
 
     it('should handle error when fetching tee data', async () => {
