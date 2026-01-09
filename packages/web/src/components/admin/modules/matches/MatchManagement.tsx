@@ -22,14 +22,7 @@ import {
   Select,
   MenuItem,
   Chip,
-  Alert,
   CircularProgress,
-  Tabs,
-  Tab,
-  Divider,
-  Card,
-  CardContent,
-  CardHeader,
   FormControlLabel,
   Switch,
 } from '@mui/material';
@@ -37,9 +30,7 @@ import {
   Edit as EditIcon,
   Delete as DeleteIcon,
   Add as AddIcon,
-  Schedule as ScheduleIcon,
   Sports as SportsIcon,
-  Event as EventIcon,
   Search as SearchIcon,
   Refresh as RefreshIcon,
   LocationOn as LocationIcon,
@@ -49,7 +40,7 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
-import { TeamMatch, Team, Course, Season, MatchStatus, formatDateLocal, formatDateForDB } from '@saps-golf/shared';
+import { TeamMatch, MatchStatus, formatDateLocal, formatDateForDB } from '@saps-golf/shared';
 
 interface MatchFormData {
   id?: string;
@@ -207,35 +198,53 @@ const MatchManagement: React.FC = () => {
     }
   };
 
-  const handleDeleteMatch = async (match: TeamMatch) => {
-    showConfirmDialog(
-      'Delete Match',
-      `Are you sure you want to delete the match between ${match.home_team_name} and ${match.away_team_name}?`,
-      async () => {
-        try {
-          const matchesService = serviceFactory.getMatchesService();
-          const result = await matchesService.deleteMatch(match.id);
+  const getTeamName = (teamId: string) => teams.find((team) => team.id === teamId)?.name;
 
-          if (result.success) {
-            showNotification('Match deleted successfully', 'success');
-            await loadMatches();
-          } else {
-            throw new Error(result.error || 'Failed to delete match');
-          }
-        } catch (error) {
-          console.error('Error deleting match:', error);
-          showNotification('Error deleting match', 'error');
-        }
-      }
+  const getCourseName = (courseId?: string | null, legacyName?: string) => {
+    if (!courseId && !legacyName) return null;
+    const course = courses.find((c) => c.id === courseId);
+    return course?.name ?? legacyName ?? null;
+  };
+
+  const formatMatchLabel = (match: TeamMatch) => {
+    const homeName = getTeamName(match.home_team_id) ?? 'Home TBD';
+    const awayName = getTeamName(match.away_team_id) ?? 'Away TBD';
+    return `${homeName} vs ${awayName}`;
+  };
+
+  const handleDeleteMatch = async (match: TeamMatch) => {
+    const confirmed = await showConfirmDialog(
+      'Delete Match',
+      `Are you sure you want to delete the match between ${formatMatchLabel(match)}?`
     );
+
+    if (!confirmed) return;
+
+    try {
+      const matchesService = serviceFactory.getMatchesService();
+      const result = await matchesService.deleteMatch(match.id);
+
+      if (result.success) {
+        showNotification('Match deleted successfully', 'success');
+        await loadMatches();
+      } else {
+        throw new Error(result.error || 'Failed to delete match');
+      }
+    } catch (error) {
+      console.error('Error deleting match:', error);
+      showNotification('Error deleting match', 'error');
+    }
   };
 
   // Filter matches based on search and filters
   const filteredMatches = matches.filter(match => {
-    const matchesSearch = !searchTerm || 
-      match.home_team_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      match.away_team_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      match.course_name?.toLowerCase().includes(searchTerm.toLowerCase());
+    const normalizedSearch = searchTerm.trim().toLowerCase();
+    const matchCourseName = getCourseName(match.course_id, match.course);
+
+    const matchesSearch =
+      !normalizedSearch ||
+      formatMatchLabel(match).toLowerCase().includes(normalizedSearch) ||
+      (matchCourseName?.toLowerCase().includes(normalizedSearch) ?? false);
     
     const matchesStatus = statusFilter === 'all' || match.status === statusFilter;
     const matchesPlayoff = playoffFilter === 'all' || 
@@ -401,6 +410,9 @@ const MatchManagement: React.FC = () => {
                     </TableRow>
                   ) : (
                     filteredMatches.map((match) => (
+                      (() => {
+                        const matchCourseName = getCourseName(match.course_id, match.course);
+                        return (
                       <TableRow key={match.id}>
                         <TableCell>
                           <Box>
@@ -412,7 +424,7 @@ const MatchManagement: React.FC = () => {
                         <TableCell>
                           <Box>
                             <Typography variant="body2" fontWeight="bold">
-                              {match.home_team_name} vs {match.away_team_name}
+                              {formatMatchLabel(match)}
                             </Typography>
                             {match.home_team_score !== null && match.away_team_score !== null && (
                               <Typography variant="caption" color="text.secondary">
@@ -422,10 +434,10 @@ const MatchManagement: React.FC = () => {
                           </Box>
                         </TableCell>
                         <TableCell>
-                          {match.course_name ? (
+                          {matchCourseName ? (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                               <LocationIcon sx={{ fontSize: 14 }} />
-                              <Typography variant="body2">{match.course_name}</Typography>
+                              <Typography variant="body2">{matchCourseName}</Typography>
                             </Box>
                           ) : (
                             <Typography variant="body2" color="text.secondary">TBD</Typography>
@@ -472,6 +484,8 @@ const MatchManagement: React.FC = () => {
                           </Box>
                         </TableCell>
                       </TableRow>
+                        );
+                      })()
                     ))
                   )}
                 </TableBody>

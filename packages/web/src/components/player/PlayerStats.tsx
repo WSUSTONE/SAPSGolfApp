@@ -59,31 +59,31 @@ const PlayerStatsComponent: React.FC<PlayerStatsProps> = ({
                     </TableRow>
                     <TableRow>
                       <TableCell component="th" scope="row">Matches Won</TableCell>
-                      <TableCell align="right">{playerStats.matches_won}</TableCell>
+                      <TableCell align="right">{playerStats.matches_won ?? 0}</TableCell>
                     </TableRow>
                     <TableRow>
                       <TableCell component="th" scope="row">Win Percentage</TableCell>
                       <TableCell align="right">
                         {playerStats.matches_played > 0 
-                          ? `${((playerStats.matches_won / playerStats.matches_played) * 100).toFixed(1)}%` 
+                          ? `${(((playerStats.matches_won ?? 0) / playerStats.matches_played) * 100).toFixed(1)}%` 
                           : 'N/A'}
                       </TableCell>
                     </TableRow>
                     <TableRow>
                       <TableCell component="th" scope="row">Points Earned</TableCell>
-                      <TableCell align="right">{playerStats.points_earned}</TableCell>
+                      <TableCell align="right">{playerStats.total_points}</TableCell>
                     </TableRow>
                     <TableRow>
                       <TableCell component="th" scope="row">Average Points Per Match</TableCell>
-                      <TableCell align="right">{playerStats.average_points.toFixed(1)}</TableCell>
+                      <TableCell align="right">{Number.isFinite(playerStats.average_points) ? playerStats.average_points.toFixed(1) : '0.0'}</TableCell>
                     </TableRow>
                     <TableRow>
                       <TableCell component="th" scope="row">Low Gross Score</TableCell>
-                      <TableCell align="right">{playerStats.low_gross}</TableCell>
+                      <TableCell align="right">{playerStats.low_gross_score ?? '-'}</TableCell>
                     </TableRow>
                     <TableRow>
                       <TableCell component="th" scope="row">Low Net Score</TableCell>
-                      <TableCell align="right">{playerStats.low_net}</TableCell>
+                      <TableCell align="right">{playerStats.low_net_score ?? '-'}</TableCell>
                     </TableRow>
                   </TableBody>
                 </Table>

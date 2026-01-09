@@ -21,7 +21,6 @@ import {
   Accordion,
   AccordionSummary,
   AccordionDetails,
-  Divider,
 } from '@mui/material';
 import {
   ExpandMore as ExpandMoreIcon,
@@ -114,8 +113,6 @@ export default function MatchEditor({ matchId, open, onClose, onSaved }: MatchEd
 
   const handleScoreChange = (playerId: string, holeNumber: number, newScore: number) => {
     const key = `${playerId}-${holeNumber}`;
-    const originalScore = matchData?.scores.find(s => s.player_id === playerId && s.hole_number === holeNumber)?.gross_score || 0;
-    
     setEditedScores(prev => ({
       ...prev,
       [key]: newScore

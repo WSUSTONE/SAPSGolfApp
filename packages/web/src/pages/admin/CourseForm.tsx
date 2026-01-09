@@ -142,12 +142,7 @@ const CourseForm = () => {
         name: courseData.name,
         city: courseData.city || '',
         state: courseData.state || '',
-        country: courseData.country || '',
-        phone: courseData.contact?.phone || '', // Assuming contact info might be part of CourseFormState
-        email: courseData.contact?.email || '',
-        website: courseData.contact?.website || '',
-        latitude: courseData.location?.latitude,
-        longitude: courseData.location?.longitude
+        country: courseData.country || ''
       });
 
       // Load tees for the course
@@ -201,9 +196,7 @@ const CourseForm = () => {
         name: course.course_name || course.club_name,
         city: course.location?.city || '',
         state: course.location?.state || '',
-        country: course.location?.country || 'USA',
-        latitude: course.location?.latitude || course.location?.latitude,
-        longitude: course.location?.longitude || course.location?.longitude,
+        country: course.location?.country || 'USA'
       };
       
       // Save the course using the repository

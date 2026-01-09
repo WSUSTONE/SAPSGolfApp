@@ -6,8 +6,14 @@
   "scripts": {
     "web": "cd packages/web && npm run dev",
     "web:build": "cd packages/shared && npm run build && cd ../web && npm run build",
+    "web:lint": "cd packages/web && npm run lint",
+    "web:type-check": "cd packages/web && npm run type-check",
     "mobile:start": "cd packages/mobile && npm start",
     "shared:build": "cd packages/shared && npm run build",
+    "shared:lint": "cd packages/shared && npm run lint",
+    "shared:type-check": "cd packages/shared && npm run type-check",
+    "lint": "npm run web:lint",
+    "type-check": "npm run shared:type-check && npm run web:type-check",
     "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,md}\""
   },
   "resolutions": {

@@ -1,4 +1,3 @@
-import { Typography } from '@mui/material';
 import DocumentViewer from '../components/documents/DocumentViewer';
 
 const BylawsPage = () => {

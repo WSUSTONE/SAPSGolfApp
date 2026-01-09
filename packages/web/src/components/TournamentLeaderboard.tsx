@@ -18,7 +18,6 @@ import {
   Grid,
   Tabs,
   Tab,
-  Divider,
   Tooltip
 } from '@mui/material';
 import { 
@@ -26,7 +25,7 @@ import {
   PersonOutline as PersonIcon,
   Groups as GroupsIcon 
 } from '@mui/icons-material';
-import { supabase } from '../utils/supabaseClient';
+import { useSupabase } from '../contexts/SupabaseContext';
 import {
   Tournament,
   TournamentPlayer,
@@ -55,14 +54,6 @@ interface ExtendedTournamentRound extends TournamentRound {
 // Extended scoring types for additional team formats
 type ExtendedScoringType = Tournament['scoring_type'] | 'combined_net' | 'combined_gross' | 'best_ball' | 'scramble';
 
-interface PlayerRoundScore {
-  player_id: string;
-  round_id: string;
-  gross_score: number | null;
-  net_score: number | null;
-  dnf: boolean;
-}
-
 interface TeamScore {
   id: string;
   name: string;
@@ -89,6 +80,7 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
   teams, 
   rounds 
 }) => {
+  const supabase = useSupabase();
   const [loading, setLoading] = useState(true);
   const [playerScores, setPlayerScores] = useState<PlayerScore[]>([]);
   const [teamScores, setTeamScores] = useState<TeamScore[]>([]);
@@ -152,17 +144,13 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
         });
 
         // Add scores to the player scores map
-        scores.forEach(score => {
+        scores.forEach((score: any) => {
           if (!playerScoresMap[score.player_id]) return;
           
           // Add to total if not DNF
           if (!score.dnf) {
-            if (score.gross_score) {
-              playerScoresMap[score.player_id].total_gross += score.gross_score;
-            }
-            if (score.net_score) {
-              playerScoresMap[score.player_id].total_net += score.net_score;
-            }
+            playerScoresMap[score.player_id].total_gross += score.gross_score || 0;
+            playerScoresMap[score.player_id].total_net += score.net_score || 0;
           }
           
           // Add round score
@@ -216,8 +204,6 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
           // Process team scores based on scoring type
           const scoringType = tournament.scoring_type as ExtendedScoringType;
           if (scoringType === 'combined_net' || scoringType === 'combined_gross') {
-            // FIXED: For combined scores, use only TOP 4 players per team
-            
             // First, group players by team and sort by score
             const playersByTeam: { [teamId: string]: PlayerScore[] } = {};
             sortedPlayerScores.forEach(player => {
@@ -267,8 +253,6 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
               });
             });
           } else if (scoringType === 'best_ball' || scoringType === 'scramble') {
-            // FIXED: For best ball or scramble, use only TOP 4 players per team
-            
             // Group players by team
             const playersByTeam: { [teamId: string]: PlayerScore[] } = {};
             sortedPlayerScores.forEach(player => {
@@ -351,11 +335,7 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
     }
   }, [tournament, players, teams, rounds]);
 
-  const handleRoundFilterChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setRoundFilter(event.target.value as string);
-  };
-
-  const handleViewModeChange = (event: React.SyntheticEvent, newValue: 'individual' | 'team') => {
+  const handleViewModeChange = (_event: React.SyntheticEvent, newValue: 'individual' | 'team') => {
     setViewMode(newValue);
   };
 
@@ -688,10 +668,11 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
                       component="span"
                       sx={{ 
                         color: getScoreColor(
-                          tournament.scoring_type === 'net' || tournament.scoring_type === 'combined_net' 
-                            ? player.total_net 
+                          (tournament.scoring_type as ExtendedScoringType) === 'net' ||
+                          (tournament.scoring_type as ExtendedScoringType) === 'combined_net'
+                            ? player.total_net
                             : player.total_gross
-                        ) 
+                        )
                       }}
                     >
                       {(tournament.scoring_type as ExtendedScoringType) === 'net' || (tournament.scoring_type as ExtendedScoringType) === 'combined_net' 

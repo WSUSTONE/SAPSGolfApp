@@ -3,7 +3,6 @@ import {
   Box,
   Typography,
   Button,
-  Grid,
   Paper,
   Table,
   TableBody,
@@ -26,7 +25,6 @@ import {
   CircularProgress,
   Tabs,
   Tab,
-  Divider,
 } from '@mui/material';
 import {
   Link as LinkIcon,
@@ -64,8 +62,29 @@ interface UnlinkedPlayer extends Player {
   potential_matches?: AuthUser[];
 }
 
+const normalizePlayerRecord = (raw: any): Player => ({
+  id: raw?.player_id ?? raw?.id ?? '',
+  name: raw?.player_name ?? raw?.name ?? 'Unknown Player',
+  email: raw?.player_email ?? raw?.email ?? 'unknown@example.com',
+  phone: raw?.player_phone ?? raw?.phone ?? null,
+  index: raw?.player_index ?? raw?.index ?? 0,
+  date_of_birth: raw?.player_date_of_birth ?? raw?.date_of_birth ?? null,
+  years_active: raw?.player_years_active ?? raw?.years_active ?? null,
+  created_at: raw?.player_created_at ?? raw?.created_at ?? null,
+  updated_at: raw?.player_updated_at ?? raw?.updated_at ?? null,
+  is_active: raw?.player_is_active ?? raw?.is_active ?? false,
+  is_admin: raw?.player_is_admin ?? raw?.is_admin ?? undefined,
+});
+
 const PlayerAuthMapping: React.FC = () => {
-  const { adminService, players, showNotification, showConfirmDialog } = useAdmin();
+  const { adminService, showNotification, showConfirmDialog } = useAdmin();
+
+  const requireAdminService = () => {
+    if (!adminService) {
+      throw new Error('Admin service not initialized');
+    }
+    return adminService;
+  };
   
   // State management
   const [tabValue, setTabValue] = useState(0);
@@ -110,7 +129,8 @@ const PlayerAuthMapping: React.FC = () => {
       console.log('Loading mappings using get_all_player_auth_mappings...');
       
       // Use the new comprehensive RPC function (bypass TypeScript strict typing)
-      const { data: allMappings, error } = await (adminService.supabase as any)
+      const supabaseClient = requireAdminService().getSupabaseClient();
+      const { data: allMappings, error } = await (supabaseClient as any)
         .rpc('get_all_player_auth_mappings');
 
       if (error) {
@@ -122,29 +142,19 @@ const PlayerAuthMapping: React.FC = () => {
       console.log('Sample mapping data:', Array.isArray(allMappings) ? allMappings.slice(0, 2) : allMappings);
 
       // Transform the data to match the expected format
-      const transformedMappings = Array.isArray(allMappings) ? allMappings.map((item: any) => ({
-        id: item.mapping_id,
-        player_id: item.player_id,
-        auth_user_id: item.auth_user_id,
-        email: item.mapping_email || item.player_email,
-        linked_at: item.linked_at,
-        linked_by: item.linked_by,
-        is_verified: item.is_verified,
-        notes: item.notes,
-        players: item.player_name ? {
-          id: item.player_id,
-          name: item.player_name,
-          email: item.player_email,
-          phone: item.player_phone,
-          is_active: item.player_is_active
-        } : {
-          id: item.player_id,
-          name: 'Missing Player',
-          email: item.mapping_email || 'unknown@example.com',
-          phone: null,
-          is_active: false
-        }
-      })) : [];
+      const transformedMappings = Array.isArray(allMappings)
+        ? allMappings.map((item: any) => ({
+            id: item.mapping_id,
+            player_id: item.player_id,
+            auth_user_id: item.auth_user_id,
+            email: item.mapping_email || item.player_email,
+            linked_at: item.linked_at,
+            linked_by: item.linked_by,
+            is_verified: item.is_verified,
+            notes: item.notes,
+            player: normalizePlayerRecord(item),
+          }))
+        : [];
 
       setMappings(transformedMappings);
     } catch (error) {
@@ -158,7 +168,8 @@ const PlayerAuthMapping: React.FC = () => {
       console.log('Loading unlinked players using get_all_unlinked_players...');
       
       // Use the new comprehensive RPC function
-      const { data: unlinkedData, error } = await (adminService.supabase as any)
+      const supabaseClient = requireAdminService().getSupabaseClient();
+      const { data: unlinkedData, error } = await (supabaseClient as any)
         .rpc('get_all_unlinked_players');
 
       if (error) {
@@ -169,10 +180,12 @@ const PlayerAuthMapping: React.FC = () => {
       console.log('Unlinked players loaded:', Array.isArray(unlinkedData) ? unlinkedData.length : 0, 'records');
       
       // Transform the data to match expected format (skip auth matching for now)
-      const playersWithMatches = Array.isArray(unlinkedData) ? unlinkedData.map((player: any) => ({
-        ...player,
-        potential_matches: [] // Skip auth matching - requires service role permissions
-      })) : [];
+      const playersWithMatches = Array.isArray(unlinkedData)
+        ? unlinkedData.map((player: any) => ({
+            ...normalizePlayerRecord(player),
+            potential_matches: [], // Skip auth matching - requires service role permissions
+          }))
+        : [];
 
       setUnlinkedPlayers(playersWithMatches);
     } catch (error) {
@@ -183,8 +196,9 @@ const PlayerAuthMapping: React.FC = () => {
 
   const loadAuthUsers = async () => {
     try {
-      const { data } = await adminService.supabase.auth.admin.listUsers();
-      const users = data.users?.map(user => ({
+      const supabaseClient = requireAdminService().getSupabaseClient();
+      const { data } = await supabaseClient.auth.admin.listUsers();
+      const users = data.users?.map((user: any) => ({
         id: user.id,
         email: user.email || '',
         created_at: user.created_at,
@@ -207,11 +221,12 @@ const PlayerAuthMapping: React.FC = () => {
     try {
       let linkedCount = 0;
       
+      const supabaseClient = requireAdminService().getSupabaseClient();
       for (const player of unlinkedPlayers) {
         if (player.email && player.potential_matches && player.potential_matches.length === 1) {
           const authUser = player.potential_matches[0];
           
-          const { error } = await adminService.supabase
+          const { error } = await supabaseClient
             .from('player_auth_mappings')
             .insert({
               player_id: player.id,
@@ -241,7 +256,8 @@ const PlayerAuthMapping: React.FC = () => {
     if (!selectedPlayer || !selectedAuthUser) return;
 
     try {
-      const { error } = await adminService.supabase
+      const supabaseClient = requireAdminService().getSupabaseClient();
+      const { error } = await supabaseClient
         .from('player_auth_mappings')
         .insert({
           player_id: selectedPlayer.id,
@@ -272,7 +288,8 @@ const PlayerAuthMapping: React.FC = () => {
     )) return;
 
     try {
-      const { error } = await adminService.supabase
+      const supabaseClient = requireAdminService().getSupabaseClient();
+      const { error } = await supabaseClient
         .from('player_auth_mappings')
         .delete()
         .eq('id', mapping.id);

@@ -51,6 +51,14 @@ interface PlayerSignup {
 const Season = () => {
   const { user, player, isLinked } = useAuth();
   const supabase = useSupabase();
+  const rpc = useCallback(
+    <T,>(fn: string, params?: Record<string, unknown>) =>
+      (supabase as unknown as { rpc: (fn: string, params?: Record<string, unknown>) => Promise<{ data: T | null; error: unknown }> }).rpc(
+        fn,
+        params ?? {}
+      ),
+    [supabase]
+  );
 
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [selectedSeasonId, setSelectedSeasonId] = useState<string>('');
@@ -118,22 +126,23 @@ const Season = () => {
         setPlayerSignup(null);
 
         // Get all signups for this season
-        const { data: signupsData, error: signupsError } = await supabase.rpc(
-          'get_season_signups',
-          { p_season_id: selectedSeasonId }
-        );
+        const { data: signupsData, error: signupsError } = await rpc<SeasonSignup[]>('get_season_signups', {
+          p_season_id: selectedSeasonId,
+        });
 
         if (signupsError) {
           throw signupsError;
         }
-        setSignups(signupsData || []);
+        setSignups(Array.isArray(signupsData) ? signupsData : []);
 
         // Check if current player is signed up
         if (user && isLinked) {
-          const { data: playerSignupData, error: playerSignupError } =
-            await supabase.rpc('get_player_season_signup', {
+          const { data: playerSignupData, error: playerSignupError } = await rpc<PlayerSignup>(
+            'get_player_season_signup',
+            {
               p_season_id: selectedSeasonId,
-            });
+            }
+          );
 
           if (playerSignupError) {
             console.warn('Error checking player signup:', playerSignupError);
@@ -169,22 +178,21 @@ const Season = () => {
       setSubmitting(true);
       setError(null);
 
-      const { data, error: signupError } = await supabase.rpc(
-        'sign_up_for_season',
-        { p_season_id: selectedSeasonId }
-      );
+      const { data, error: signupError } = await rpc<PlayerSignup>('sign_up_for_season', { p_season_id: selectedSeasonId });
 
       if (signupError) throw signupError;
 
-      setPlayerSignup(data);
+      const playerSignupEntry =
+        data && typeof data === 'object' && 'season_id' in data ? (data as PlayerSignup) : null;
+      setPlayerSignup(playerSignupEntry);
       setRulesAccepted(false);
 
       // Refresh signups list
-      const { data: refreshedSignups } = await supabase.rpc(
-        'get_season_signups',
-        { p_season_id: selectedSeasonId }
-      );
-      setSignups(refreshedSignups || []);
+      const { data: refreshedSignups } = await rpc<SeasonSignup[]>('get_season_signups', {
+        p_season_id: selectedSeasonId,
+      });
+      const refreshedList = Array.isArray(refreshedSignups) ? (refreshedSignups as SeasonSignup[]) : [];
+      setSignups(refreshedList);
     } catch (err: any) {
       console.error('Error signing up:', err);
       setError(err.message || 'Failed to sign up for season');

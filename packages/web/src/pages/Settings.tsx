@@ -47,7 +47,6 @@ const Settings = () => {
   const [saving, setSaving] = useState(false);
   const [playerProfile, setPlayerProfile] = useState<Player | null>(null);
   const [isNewUser, setIsNewUser] = useState(false);
-  const [profileChecked, setProfileChecked] = useState(false);
 
   const [formData, setFormData] = useState<Partial<Player>>({
     name: '',
@@ -145,7 +144,6 @@ const Settings = () => {
       setFormData((prev: Partial<Player>) => ({ ...prev, email: user.email || ''}));
     } finally {
       setLoading(false);
-      setProfileChecked(true);
     }
   }, [user, player, isLinked, supabase]);
 

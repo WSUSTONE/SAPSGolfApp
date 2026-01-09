@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Box, Typography, Paper, Button, Grid, Chip, Alert } from '@mui/material';
+import { Box, Typography, Paper, Button, Chip, Alert } from '@mui/material';
 import { ArrowBack as BackIcon, CalendarToday as CalendarIcon, Schedule as ScheduleIcon } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { DraftService } from '@saps-golf/shared';

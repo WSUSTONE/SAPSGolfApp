@@ -126,6 +126,10 @@ export class AdminService {
     this.tournamentCupService = tournamentCupService || new TournamentCupService(this.supabase, this.tournamentService);
   }
 
+  getSupabaseClient(): SupabaseClient<Database> {
+    return this.supabase;
+  }
+
   async getWebsiteFeedback(limit = 200): Promise<AdminOperationResult<WebsiteFeedbackRow[]>> {
     try {
       const safeLimit = Math.min(Math.max(limit, 1), 1000);

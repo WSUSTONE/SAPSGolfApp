@@ -42,10 +42,10 @@ import {
 } from '@saps-golf/shared/types';
 
 import {
-  ServiceFactory,
   calculateGrossScore,
   calculateTournamentNetScore,
-  CourseHole
+  CourseHole,
+  TournamentRepository
 } from '@saps-golf/shared';
 
 const TournamentScores = () => {
@@ -68,9 +68,8 @@ const TournamentScores = () => {
 
   // Initialize the tournament repository
   const tournamentRepo = useMemo(() => {
-    const serviceFactory = ServiceFactory.create(supabase);
-    return serviceFactory.getTournamentRepository();
-  }, []);
+    return new TournamentRepository(supabase);
+  }, [supabase]);
   
   useEffect(() => {
     const fetchTournamentData = async () => {
@@ -196,7 +195,7 @@ const TournamentScores = () => {
         if (!player || !score.gross_score) return score;
         
         // Use shared function to calculate net score
-        const netScore = calculateTournamentNetScore(score.gross_score, player.handicap);
+        const netScore = calculateTournamentNetScore(score.gross_score, player.index_override ?? 0);
         
         return { ...score, net_score: netScore };
       })
@@ -399,9 +398,9 @@ const TournamentScores = () => {
                     <TableRow key={tournamentPlayer.player_id} hover>
                       <TableCell>
                         {tournamentPlayer.player?.name || 'Unknown Player'}
-                        {tournamentPlayer.handicap !== null && (
+                        {tournamentPlayer.index_override !== null && tournamentPlayer.index_override !== undefined && (
                           <Typography variant="caption" color="text.secondary" display="block">
-                            (HCP: {tournamentPlayer.handicap})
+                            (HCP: {tournamentPlayer.index_override})
                           </Typography>
                         )}
                       </TableCell>
@@ -554,7 +553,9 @@ const TournamentScores = () => {
                       </TableCell>
                       
                       <TableCell align="center">
-                        {tournamentPlayer.handicap !== null ? tournamentPlayer.handicap : 'N/A'}
+                        {tournamentPlayer.index_override !== null && tournamentPlayer.index_override !== undefined
+                          ? tournamentPlayer.index_override
+                          : 'N/A'}
                       </TableCell>
                       
                       <TableCell align="center">

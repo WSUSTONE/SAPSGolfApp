@@ -36,8 +36,39 @@ import {
   ArrowBack as ArrowBackIcon,
   Score as ScoreIcon
 } from '@mui/icons-material';
-import { Tournament, TournamentRound, Course, formatDateForDB } from '@saps-golf/shared';
+import { Tournament, TournamentRound, TournamentStatus, formatDateForDB } from '@saps-golf/shared';
 import { useSupabase } from '../../contexts/SupabaseContext';
+
+type CourseOption = {
+  id: string;
+  name: string;
+};
+
+const normalizeCourseDisplay = (course?: {
+  name?: string | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
+}) => {
+  if (!course) return undefined;
+  return {
+    name: course.name ?? 'Unnamed Course',
+    city: course.city ?? undefined,
+    state: course.state ?? undefined,
+    country: course.country ?? undefined,
+  };
+};
+
+const normalizeTournamentRound = (round: any): TournamentRound => ({
+  ...round,
+  status: (round?.status ?? 'scheduled') as TournamentStatus,
+  course: normalizeCourseDisplay(round?.course),
+});
+
+const normalizeTournament = (raw: any): Tournament => ({
+  ...raw,
+  description: raw?.description ?? undefined,
+});
 
 const TournamentRounds = () => {
   const { id } = useParams<{ id: string }>();
@@ -45,7 +76,7 @@ const TournamentRounds = () => {
   const [loading, setLoading] = useState(true);
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [rounds, setRounds] = useState<TournamentRound[]>([]);
-  const [courses, setCourses] = useState<Course[]>([]);
+  const [courses, setCourses] = useState<CourseOption[]>([]);
   
   const [openRoundDialog, setOpenRoundDialog] = useState(false);
   const [currentRound, setCurrentRound] = useState<TournamentRound | null>(null);
@@ -73,20 +104,20 @@ const TournamentRounds = () => {
           .single();
         
         if (tournamentError) throw tournamentError;
-        setTournament(tournamentData);
+        setTournament(normalizeTournament(tournamentData));
         
         // Fetch tournament rounds
         const { data: roundsData, error: roundsError } = await supabase
           .from('tournament_rounds')
           .select(`
             *,
-            courses:course_id (id, name)
+            course:course_id (id, name, city, state, country)
           `)
           .eq('tournament_id', id)
           .order('round_number', { ascending: true });
         
         if (roundsError) throw roundsError;
-        setRounds(roundsData || []);
+        setRounds(((roundsData ?? []) as any[]).map((round) => normalizeTournamentRound(round)));
 
         // Fetch all courses
         const { data: coursesData, error: coursesError } = await supabase
@@ -95,7 +126,12 @@ const TournamentRounds = () => {
           .order('name');
         
         if (coursesError) throw coursesError;
-        setCourses(coursesData || []);
+        setCourses(
+          (coursesData || []).map((course) => ({
+            id: course.id,
+            name: course.name ?? 'Unnamed Course',
+          }))
+        );
       } catch (error) {
         console.error('Error fetching data:', error);
       } finally {
@@ -178,7 +214,7 @@ const TournamentRounds = () => {
           .from('tournament_rounds')
           .update({ 
             name: roundName,
-            date: formatDateForDB(roundDate),
+            date: formatDateForDB(roundDate)!,
             round_number: roundNumber,
             course_id: courseId
           })
@@ -187,18 +223,26 @@ const TournamentRounds = () => {
         if (error) throw error;
         
         // Update local state
-        setRounds(rounds.map(round => 
-          round.id === currentRound.id 
-            ? { 
-                ...round, 
-                name: roundName,
-                date: formatDateForDB(roundDate) || null,
-                round_number: roundNumber,
-                course_id: courseId,
-                course: courses.find(c => c.id === courseId) 
-              } 
-            : round
-        ));
+        setRounds((prev) =>
+          prev.map((round) => {
+            if (round.id !== currentRound.id) return round;
+            const selectedCourse = courses.find((c) => c.id === courseId);
+            return {
+              ...round,
+              name: roundName,
+              date: formatDateForDB(roundDate) || null,
+              round_number: roundNumber,
+              course_id: courseId,
+              course: normalizeCourseDisplay(
+                selectedCourse
+                  ? {
+                      name: selectedCourse.name,
+                    }
+                  : undefined
+              ),
+            };
+          })
+        );
       } else {
         // Create new round
         const { data, error } = await supabase
@@ -206,20 +250,21 @@ const TournamentRounds = () => {
           .insert([{ 
             tournament_id: id, 
             name: roundName,
-            date: formatDateForDB(roundDate),
+            date: formatDateForDB(roundDate)!,
             round_number: roundNumber,
             course_id: courseId
           }])
           .select(`
             *,
-            courses:course_id (id, name)
+            course:course_id (id, name)
           `);
         
         if (error) throw error;
         
         // Update local state
         if (data && data.length > 0) {
-          setRounds([...rounds, data[0]]);
+          const insertedRound = normalizeTournamentRound(data[0]);
+          setRounds((prev) => [...prev, insertedRound]);
         }
       }
       

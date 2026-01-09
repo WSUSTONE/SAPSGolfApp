@@ -77,7 +77,7 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
               <ListItemText
                 primary={
                   <Typography variant="body1">
-                    vs. {match.opponent_name}
+                    {match.is_playoff ? 'Playoff Match' : `Week ${match.week_number}`}
                   </Typography>
                 }
                 secondary={

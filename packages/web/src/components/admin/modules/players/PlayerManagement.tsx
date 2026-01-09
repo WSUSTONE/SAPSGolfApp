@@ -233,9 +233,9 @@ const PlayerManagement: React.FC = () => {
         const updateData = {
           name: currentPlayer.name,
           email: currentPlayer.email,
-          phone: currentPlayer.phone || null,
+          phone: currentPlayer.phone || undefined,
           index: currentPlayer.index || 0,
-          date_of_birth: currentPlayer.date_of_birth || null,
+          date_of_birth: currentPlayer.date_of_birth || undefined,
           updated_at: new Date().toISOString()
         };
         

@@ -6,7 +6,7 @@ export const withTimeout = async <T>(
   timeoutMs: number, 
   errorMessage: string
 ): Promise<T> => {
-  let timeoutId: number | undefined;
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => reject(new Error(errorMessage)), timeoutMs);

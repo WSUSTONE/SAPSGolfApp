@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { Season, PlayerProfile, PlayerSeasonStats, CompletedMatch } from '@saps-golf/shared';
+import { Season, PlayerProfile, PlayerSeasonStats } from '@saps-golf/shared';
 import { ServiceFactory } from '@saps-golf/shared';
 import { ContactInfo } from '../components/ContactInfo';
 import {
@@ -36,6 +36,16 @@ import {
   CalendarToday as CalendarIcon
 } from '@mui/icons-material';
 import { format } from 'date-fns';
+
+type MatchHistoryRow = {
+  match_id: string;
+  date: string;
+  course_name?: string | null;
+  opponent_name?: string | null;
+  player_gross_score?: number | null;
+  player_net_score?: number | null;
+  player_points?: number | null;
+};
 
 interface StatCardProps {
   title: string;
@@ -76,7 +86,7 @@ const PlayerDetails: React.FC = () => {
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null);
   const [seasonStats, setSeasonStats] = useState<PlayerSeasonStats | null>(null);
   const [currentSeasonStats, setCurrentSeasonStats] = useState<PlayerSeasonStats | null>(null);
-  const [matchHistory, setMatchHistory] = useState<CompletedMatch[]>([]);
+  const [matchHistory, setMatchHistory] = useState<MatchHistoryRow[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
   // Load player data
@@ -133,7 +143,7 @@ const PlayerDetails: React.FC = () => {
       ]);
       
       setSeasonStats(stats);
-      setMatchHistory(matches);
+      setMatchHistory(matches as unknown as MatchHistoryRow[]);
     } catch (error) {
       console.error('Error loading season data:', error);
     } finally {

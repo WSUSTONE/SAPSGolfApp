@@ -10,7 +10,6 @@ import {
   Grid,
   List,
   ListItem,
-  ListItemIcon,
   ListItemText,
   Stack,
   Typography,
@@ -21,7 +20,6 @@ import {
   SportsGolf as SportsGolfIcon,
   Gavel as GavelIcon,
   Description as DescriptionIcon,
-  CheckCircle as CheckCircleIcon,
 } from '@mui/icons-material';
 import { Link as RouterLink } from 'react-router-dom';
 import { JSX, useCallback, useEffect, useState } from 'react';
