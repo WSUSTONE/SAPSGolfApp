@@ -240,6 +240,11 @@ const Dashboard = () => {
               <Typography variant="body2">
                 <strong>Email:</strong> {playerInfo.email || 'N/A'}
               </Typography>
+              {playerInfo.phone && (
+                <Typography variant="body2">
+                  <strong>Phone:</strong> {playerInfo.phone}
+                </Typography>
+              )}
               <Typography variant="body2">
                 <strong>Handicap Index:</strong> {playerInfo.index?.toFixed(1) || 'Not set'}
               </Typography>
