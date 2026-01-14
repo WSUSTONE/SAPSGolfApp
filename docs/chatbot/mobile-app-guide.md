@@ -7,10 +7,11 @@
 - Then install/update from Play Store: https://play.google.com/store/apps/details?id=com.wsustone.sapsgolfapp
 
 ### iPhone / iPad (iOS via TestFlight)
-1. Send an email to justonmorgan@gmail.com with the subject: "I'd like to opt into iOS testing of SAPS app."
-2. In the email, include the address you use for your Apple ID.
+1. Send an email to justonmorgan@gmail.com with the subject: "I'd like to opt into iOS testing of SAPS app." Include the Apple ID email you plan to use.
+2. Watch for an email from **App Store Connect <no_reply@email.apple.com>** with the subject **"You've been invited to App Store Connect."** Click **Accept invitation**, sign into your Apple ID, and accept the invite to join the SAPS Golf app team.
+   - The email body reads: “Juston Morgan has invited you to access App Store Connect so you can help distribute and manage their apps... Please accept this invitation within three days.”
 3. Install TestFlight on your phone: https://apps.apple.com/us/app/testflight/id899247664
-4. Once you're added as a tester, Apple will send you the TestFlight invite/code.
+4. After Step 2 is complete, Juston will invite you via TestFlight. The TestFlight email contains both a link to open the app and an invite code at the bottom—use either to install the SAPS Golf beta.
 
 ## Getting Started
 - Log in with your SAPS Golf credentials from the web app.

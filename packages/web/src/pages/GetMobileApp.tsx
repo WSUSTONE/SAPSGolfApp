@@ -125,7 +125,26 @@ const GetMobileApp: React.FC = () => {
             </Typography>
 
             <Typography variant="subtitle2" sx={{ mb: 1 }}>
-              Step 2: Install TestFlight
+              Step 2: Accept the Apple developer invite
+            </Typography>
+            <Typography variant="body2" sx={{ mb: 2 }}>
+              After Juston adds you, Apple will send an email from{' '}
+              <strong>App Store Connect &lt;no_reply@email.apple.com&gt;</strong> with the subject{' '}
+              <strong>“You've been invited to App Store Connect.”</strong> Click <strong>Accept invitation</strong>,
+              sign in with your Apple ID, and accept the invitation to join the SAPS Golf app.
+            </Typography>
+            <Paper variant="outlined" sx={{ p: 1.5, mb: 2, bgcolor: (theme) => theme.palette.action.hover }}>
+              <Typography variant="body2" sx={{ fontStyle: 'italic' }}>
+                Email preview:<br />
+                “Juston Morgan has invited you to access App Store Connect so you can help distribute and manage their apps.
+                This suite of tools is used to submit apps, view sales reports, access app analytics, beta test apps, and more.
+                Please accept this invitation within three days.”<br />
+                — The App Store Connect Team
+              </Typography>
+            </Paper>
+
+            <Typography variant="subtitle2" sx={{ mb: 1 }}>
+              Step 3: Install TestFlight
             </Typography>
             <Button
               variant="outlined"
@@ -138,8 +157,12 @@ const GetMobileApp: React.FC = () => {
               Download TestFlight from the App Store
             </Button>
 
+            <Typography variant="subtitle2" sx={{ mb: 1 }}>
+              Step 4: Accept the TestFlight invite
+            </Typography>
             <Typography variant="body2">
-              After you’re added as a tester, Apple will send you the TestFlight invite/code.
+              Once Step 2 is complete, Juston will invite you to TestFlight. Apple will send an email from TestFlight
+              that includes both a link to open the app and an invite code at the bottom—use either option to install the SAPS Golf beta.
             </Typography>
           </Paper>
         </Grid>
