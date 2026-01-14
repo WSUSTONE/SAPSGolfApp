@@ -118,33 +118,17 @@ export function createAuthService(supabase: SupabaseClient): AuthService {
         const authUserId = data.user.id;
 
         // Check if a player with this email already exists
-        let existingPlayer: { id: string } | null = null;
-        let playerLookupError: Error | null = null;
-        
-        const rpcResponse = await supabase.rpc('check_player_email_exists' as any, {
+        const { data: playerId, error: rpcError } = await supabase.rpc('check_player_email_exists' as any, {
           p_email: normalizedEmail,
         });
 
-        if (rpcResponse.error) {
-          playerLookupError = rpcResponse.error;
-          console.warn('RPC check_player_email_exists failed, falling back to direct query:', playerLookupError);
-
-          const { data, error } = await supabase
-            .from('players')
-            .select('id')
-            .eq('email', normalizedEmail)
-            .maybeSingle();
-
-          if (error && error.code !== 'PGRST116') {
-            console.error('Fallback player lookup failed:', error);
-            await cleanupAuthUser(authUserId);
-            return { data: null, error: new Error('Unable to verify player profile. Please try again later.') };
-          }
-
-          existingPlayer = data ?? null;
-        } else {
-          existingPlayer = rpcResponse.data ? { id: rpcResponse.data as string } : null;
+        if (rpcError) {
+          console.error('Failed to verify player profile before signup:', rpcError);
+          await cleanupAuthUser(authUserId);
+          return { data: null, error: new Error('Unable to verify player profile. Please try again later.') };
         }
+
+        const existingPlayer = playerId ? { id: playerId as string } : null;
 
         if (!existingPlayer) {
           await cleanupAuthUser(authUserId);
