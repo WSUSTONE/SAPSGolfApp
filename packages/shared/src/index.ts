@@ -38,6 +38,7 @@ export * from './services/logging';
 // Export utilities
 export * from './utils/scoreCalculations';
 export * from './utils/dateUtils';
+export * from './utils/teamNameUtils';
 export * from './api/golfCourse';
 
 // Chatbot configuration

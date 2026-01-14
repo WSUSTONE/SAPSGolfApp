@@ -84,10 +84,15 @@ export default function FeedbackScreen() {
   return (
     <KeyboardAvoidingView
       style={[CommonStyles.container, { paddingTop: insets.top }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
     >
       <StatusBar style="auto" />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView 
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={true}
+      >
         <View style={styles.header}>
           <Text style={styles.title}>We’d love your feedback</Text>
           <Text style={styles.subtitle}>
@@ -188,8 +193,9 @@ export default function FeedbackScreen() {
 const styles = StyleSheet.create({
   content: {
     padding: Spacing.screenPadding,
-    paddingBottom: Spacing.huge,
+    paddingBottom: Spacing.huge * 2,
     gap: Spacing.lg,
+    flexGrow: 1,
   },
   header: {
     gap: Spacing.sm,
@@ -237,7 +243,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.backgroundInput,
   },
   picker: {
-    height: 48,
+    height: 56,
+    marginVertical: Platform.OS === 'android' ? -4 : 0,
   },
   helperRow: {
     marginTop: Spacing.xs,

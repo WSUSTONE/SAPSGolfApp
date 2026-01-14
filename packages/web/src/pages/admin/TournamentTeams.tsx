@@ -42,6 +42,7 @@ import {
   PersonAdd as PersonAddIcon
 } from '@mui/icons-material';
 import { useAdmin } from '../../contexts/AdminContext';
+import { normalizeTeamName } from '@saps-golf/shared';
 import type {
   Tournament,
   TournamentTeam,
@@ -431,6 +432,9 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
       return;
     }
 
+    // Automatically normalize team names with numbers for proper sorting
+    const normalizedName = normalizeTeamName(trimmedName);
+    
     setErrors((prev) => ({ ...prev, teamName: '' }));
     setSavingTeam(true);
 
@@ -439,13 +443,13 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
       
       const result = currentTeam
         ? await adminService.updateTournamentTeam(currentTeam.id, {
-            name: trimmedName,
+            name: normalizedName,
             position: currentTeam.position ?? null,
             points_to_win: pointsToWin,
             is_defending_champion: teamIsDefendingChampion,
           })
         : await adminService.createTournamentTeam(id, {
-            name: trimmedName,
+            name: normalizedName,
             points_to_win: pointsToWin,
             is_defending_champion: teamIsDefendingChampion,
           });

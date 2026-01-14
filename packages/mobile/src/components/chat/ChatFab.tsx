@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../styles/CommonStyles';
 
 interface ChatFabProps {
@@ -8,9 +9,11 @@ interface ChatFabProps {
 }
 
 export const ChatFab: React.FC<ChatFabProps> = ({ onPress }) => {
+  const insets = useSafeAreaInsets();
+  
   return (
     <TouchableOpacity
-      style={styles.fab}
+      style={[styles.fab, { bottom: 32 + insets.bottom }]}
       onPress={onPress}
       accessibilityLabel="Open SAPS chat assistant"
       activeOpacity={0.8}
@@ -24,7 +27,6 @@ const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
     right: 20,
-    bottom: 32,
     width: 56,
     height: 56,
     borderRadius: 28,
