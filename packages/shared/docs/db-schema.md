@@ -1483,6 +1483,66 @@ $$;
 
 Safely creates a new player-auth mapping with validation.
 
+### check_auth_email_exists
+
+Validates whether a given email exists in Supabase `auth.users`. Used before password reset requests so the UI can surface “email not found” feedback without leaking additional information.
+
+```sql
+CREATE OR REPLACE FUNCTION public.check_auth_email_exists(
+  p_email text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = auth, public
+AS $$
+DECLARE
+  v_exists boolean;
+BEGIN
+  SELECT EXISTS(
+    SELECT 1
+    FROM auth.users
+    WHERE lower(email) = lower(p_email)
+  ) INTO v_exists;
+
+  RETURN v_exists;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.check_auth_email_exists(text)
+  TO anon, authenticated, service_role;
+```
+
+### check_player_email_exists
+
+Confirms that a matching record already exists in the `players` table before self-service signup proceeds.
+
+```sql
+CREATE OR REPLACE FUNCTION public.check_player_email_exists(
+  p_email text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_exists boolean;
+BEGIN
+  SELECT EXISTS(
+    SELECT 1
+    FROM public.players
+    WHERE lower(email) = lower(p_email)
+  ) INTO v_exists;
+
+  RETURN v_exists;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.check_player_email_exists(text)
+  TO anon, authenticated, service_role;
+```
+
 ```sql
 CREATE OR REPLACE FUNCTION link_player_to_auth(
   p_player_id uuid,

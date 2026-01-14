@@ -118,99 +118,87 @@ export function createAuthService(supabase: SupabaseClient): AuthService {
         const authUserId = data.user.id;
 
         // Check if a player with this email already exists
-        const { data: existingPlayer, error: existingPlayerError } = await supabase
-          .from('players')
-          .select('*')
-          .eq('email', normalizedEmail)
-          .maybeSingle();
+        let existingPlayer: { id: string } | null = null;
+        let playerLookupError: Error | null = null;
+        
+        const rpcResponse = await supabase.rpc('check_player_email_exists' as any, {
+          p_email: normalizedEmail,
+        });
 
-        if (existingPlayerError && existingPlayerError.code !== 'PGRST116') {
-          await cleanupAuthUser(authUserId);
-          return { data: null, error: new Error(existingPlayerError.message) };
-        }
+        if (rpcResponse.error) {
+          playerLookupError = rpcResponse.error;
+          console.warn('RPC check_player_email_exists failed, falling back to direct query:', playerLookupError);
 
-        if (existingPlayer) {
-          // Ensure player info stays up to date when the user provides details
-          const updatePayload: Record<string, unknown> = { updated_at: timestamp };
-
-          if (playerData.name) updatePayload.name = playerData.name.trim();
-          if (playerData.phone !== undefined) updatePayload.phone = playerData.phone;
-          if (playerData.index !== undefined) updatePayload.index = playerData.index;
-          if (playerData.date_of_birth !== undefined) updatePayload.date_of_birth = playerData.date_of_birth;
-          if (playerData.years_active !== undefined) updatePayload.years_active = playerData.years_active;
-          if (playerData.is_active !== undefined) updatePayload.is_active = playerData.is_active;
-
-          if (Object.keys(updatePayload).length > 1) {
-            const { error: updateError } = await supabase
-              .from('players')
-              .update(updatePayload)
-              .eq('id', existingPlayer.id);
-
-            if (updateError) {
-              await cleanupAuthUser(authUserId);
-              return { data: null, error: new Error(updateError.message) };
-            }
-          }
-
-          // Check if a mapping already exists for this player
-          const { data: existingMapping, error: mappingLookupError } = await supabase
-            .from('player_auth_mappings')
-            .select('*')
-            .eq('player_id', existingPlayer.id)
+          const { data, error } = await supabase
+            .from('players')
+            .select('id')
+            .eq('email', normalizedEmail)
             .maybeSingle();
 
-          if (mappingLookupError && mappingLookupError.code !== 'PGRST116') {
+          if (error && error.code !== 'PGRST116') {
+            console.error('Fallback player lookup failed:', error);
             await cleanupAuthUser(authUserId);
-            return { data: null, error: new Error(mappingLookupError.message) };
+            return { data: null, error: new Error('Unable to verify player profile. Please try again later.') };
           }
 
-          if (existingMapping && existingMapping.auth_user_id !== authUserId) {
-            await cleanupAuthUser(authUserId);
-            return {
-              data: null,
-              error: new Error('This player is already linked to another account. Please contact an administrator.'),
-            };
-          }
-
-          if (!existingMapping) {
-            const { error: linkError } = await supabase.rpc('link_player_to_auth' as any, {
-              p_player_id: existingPlayer.id,
-              p_auth_user_id: authUserId,
-              p_email: normalizedEmail,
-              p_notes: 'Self-service signup',
-            });
-
-            if (linkError) {
-              await cleanupAuthUser(authUserId);
-              return { data: null, error: new Error(linkError.message) };
-            }
-          }
+          existingPlayer = data ?? null;
         } else {
-          // Create a brand new player record
-          const newPlayer = {
-            id: authUserId,
-            email: normalizedEmail,
-            name: (playerData.name ?? normalizedEmail.split('@')[0]).trim(),
-            phone: sanitizePlayerField(playerData.phone, ''),
-            index: sanitizePlayerField(playerData.index, 0),
-            date_of_birth: sanitizePlayerField(playerData.date_of_birth, null),
-            years_active: sanitizePlayerField(playerData.years_active, 0),
-            is_active: sanitizePlayerField(playerData.is_active, true),
-            created_at: timestamp,
-            updated_at: timestamp,
+          existingPlayer = rpcResponse.data ? { id: rpcResponse.data as string } : null;
+        }
+
+        if (!existingPlayer) {
+          await cleanupAuthUser(authUserId);
+          return {
+            data: null,
+            error: new Error('We could not find a player profile for this email. Please contact an administrator.'),
           };
+        }
 
-          const { error: playerError } = await supabase
+        // Ensure player info stays up to date when the user provides details
+        const updatePayload: Record<string, unknown> = { updated_at: timestamp };
+
+        if (playerData.name) updatePayload.name = playerData.name.trim();
+        if (playerData.phone !== undefined) updatePayload.phone = playerData.phone;
+        if (playerData.index !== undefined) updatePayload.index = playerData.index;
+        if (playerData.date_of_birth !== undefined) updatePayload.date_of_birth = playerData.date_of_birth;
+        if (playerData.years_active !== undefined) updatePayload.years_active = playerData.years_active;
+        if (playerData.is_active !== undefined) updatePayload.is_active = playerData.is_active;
+
+        if (Object.keys(updatePayload).length > 1) {
+          const { error: updateError } = await supabase
             .from('players')
-            .insert([newPlayer]);
+            .update(updatePayload)
+            .eq('id', existingPlayer.id);
 
-          if (playerError) {
+          if (updateError) {
             await cleanupAuthUser(authUserId);
-            return { data: null, error: new Error(playerError.message) };
+            return { data: null, error: new Error(updateError.message) };
           }
+        }
 
+        // Check if a mapping already exists for this player
+        const { data: existingMapping, error: mappingLookupError } = await supabase
+          .from('player_auth_mappings')
+          .select('*')
+          .eq('player_id', existingPlayer.id)
+          .maybeSingle();
+
+        if (mappingLookupError && mappingLookupError.code !== 'PGRST116') {
+          await cleanupAuthUser(authUserId);
+          return { data: null, error: new Error(mappingLookupError.message) };
+        }
+
+        if (existingMapping && existingMapping.auth_user_id !== authUserId) {
+          await cleanupAuthUser(authUserId);
+          return {
+            data: null,
+            error: new Error('This player is already linked to another account. Please contact an administrator.'),
+          };
+        }
+
+        if (!existingMapping) {
           const { error: linkError } = await supabase.rpc('link_player_to_auth' as any, {
-            p_player_id: authUserId,
+            p_player_id: existingPlayer.id,
             p_auth_user_id: authUserId,
             p_email: normalizedEmail,
             p_notes: 'Self-service signup',
@@ -273,8 +261,23 @@ export function createAuthService(supabase: SupabaseClient): AuthService {
 
     async resetPassword(email: string, redirectTo?: string) {
       try {
+        const normalizedEmail = email.trim().toLowerCase();
+
+        const { data: exists, error: lookupError } = await supabase.rpc('check_auth_email_exists' as any, {
+          p_email: normalizedEmail,
+        });
+
+        if (lookupError) {
+          console.error('Failed to verify email before password reset:', lookupError);
+          return { error: new Error('Unable to verify email address. Please try again later.') };
+        }
+
+        if (!exists) {
+          return { error: new Error('Email address not found. Please check the address or create an account.') };
+        }
+
         const options = redirectTo ? { redirectTo } : {};
-        const { error } = await supabase.auth.resetPasswordForEmail(email, options);
+        const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, options);
         return { error: error ? new Error(error.message) : null };
       } catch (error) {
         return { error: error instanceof Error ? error : new Error('Failed to send password reset email') };

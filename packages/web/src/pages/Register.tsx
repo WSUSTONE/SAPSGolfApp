@@ -11,15 +11,18 @@ import {
 } from '@mui/material';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import SAPSLogo from '../components/SAPSLogo';
+import { useSupabase } from '../contexts/SupabaseContext';
 
 const Register = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [isChecking, setIsChecking] = useState(false);
   const navigate = useNavigate();
+  const supabase = useSupabase();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     if (!email || !password || !confirmPassword) {
@@ -36,11 +39,39 @@ const Register = () => {
       setError('Password must be at least 6 characters');
       return;
     }
-    
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    try {
+      setIsChecking(true);
+      setError('');
+
+      const { data: playerExists, error: rpcError } = await supabase.rpc('check_player_email_exists' as any, {
+        p_email: normalizedEmail,
+      });
+
+      if (rpcError) {
+        console.error('Failed to verify player email before signup:', rpcError);
+        setError('Unable to verify email at the moment. Please try again later.');
+        return;
+      }
+
+      if (!playerExists) {
+        setError('We could not find a player profile for this email. Please contact an administrator.');
+        return;
+      }
+    } catch (verificationError) {
+      console.error('Unexpected error verifying player email:', verificationError);
+      setError('Unable to verify email at the moment. Please try again later.');
+      return;
+    } finally {
+      setIsChecking(false);
+    }
+
     // Navigate to player setup with credentials
     navigate('/player-setup', {
       state: {
-        email,
+        email: normalizedEmail,
         password,
         message: 'Complete your player profile',
         type: 'info'
@@ -117,8 +148,9 @@ const Register = () => {
               fullWidth
               variant="contained"
               sx={{ mt: 3, mb: 2 }}
+              disabled={isChecking}
             >
-              Continue to Profile Setup
+              {isChecking ? 'Checking player record...' : 'Continue to Profile Setup'}
             </Button>
             <Box sx={{ display: 'flex', justifyContent: 'center' }}>
               <Link component={RouterLink} to="/login" variant="body2">

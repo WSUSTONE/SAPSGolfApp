@@ -69,7 +69,12 @@ const ResetPassword = () => {
           
           {error && (
             <Alert severity="error" sx={{ mb: 2 }}>
-              {error}
+              <Typography variant="body2">
+                {error}{' '}
+                <Link component={RouterLink} to="/register" underline="hover">
+                  Create a new account
+                </Link>
+              </Typography>
             </Alert>
           )}
           
