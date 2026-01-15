@@ -12,11 +12,12 @@ import AppleIcon from '@mui/icons-material/Apple';
 import AndroidIcon from '@mui/icons-material/Android';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 
-const ANDROID_PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.wsustone.sapsgolfapp';
-const ANDROID_JOIN_TESTING_URL = 'https://play.google.com/apps/testing/com.wsustone.sapsgolfapp';
+// Default URLs - can be overridden by environment variables
+const ANDROID_PLAY_STORE_URL = import.meta.env.VITE_ANDROID_PLAY_STORE_URL || 'https://play.google.com/store/apps/details?id=com.wsustone.sapsgolfapp';
+const ANDROID_JOIN_TESTING_URL = import.meta.env.VITE_ANDROID_JOIN_TESTING_URL || 'https://play.google.com/apps/testing/com.wsustone.sapsgolfapp';
 
-const IOS_TESTFLIGHT_APPSTORE_URL = 'https://apps.apple.com/us/app/testflight/id899247664';
-const IOS_INVITE_EMAIL = 'justonmorgan@gmail.com';
+const IOS_TESTFLIGHT_APPSTORE_URL = import.meta.env.VITE_IOS_TESTFLIGHT_URL || 'https://apps.apple.com/us/app/testflight/id899247664';
+const IOS_INVITE_EMAIL = import.meta.env.VITE_IOS_INVITE_EMAIL || 'justonmorgan@gmail.com';
 const IOS_INVITE_SUBJECT = "I'd like to opt into iOS testing of SAPS app.";
 
 type DetectedPlatform = 'android' | 'ios' | 'unknown';
