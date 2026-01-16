@@ -1,5 +1,6 @@
 export interface PlayerSideGames {
   player_id: string;
+  season_id: string;
   in_pot_game: boolean;
   in_kp_game: boolean;
   has_paid: boolean;

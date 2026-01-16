@@ -564,7 +564,7 @@ export class LeaderboardService {
 
   async getPlayerPotGameEntries(seasonId?: string): Promise<PlayerPotGameEntry[]> {
     try {
-      const sideGames = await this.playerSideGamesService.getAllPlayerSideGames();
+      const sideGames = await this.playerSideGamesService.getAllPlayerSideGames(seasonId);
 
       if (!sideGames.length) {
         return [];
