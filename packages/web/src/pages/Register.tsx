@@ -42,32 +42,6 @@ const Register = () => {
 
     const normalizedEmail = email.trim().toLowerCase();
 
-    try {
-      setIsChecking(true);
-      setError('');
-
-      const { data: playerExists, error: rpcError } = await supabase.rpc('check_player_email_exists' as any, {
-        p_email: normalizedEmail,
-      });
-
-      if (rpcError) {
-        console.error('Failed to verify player email before signup:', rpcError);
-        setError('Unable to verify email at the moment. Please try again later.');
-        return;
-      }
-
-      if (!playerExists) {
-        setError('We could not find a player profile for this email. Please contact an administrator.');
-        return;
-      }
-    } catch (verificationError) {
-      console.error('Unexpected error verifying player email:', verificationError);
-      setError('Unable to verify email at the moment. Please try again later.');
-      return;
-    } finally {
-      setIsChecking(false);
-    }
-
     // Navigate to player setup with credentials
     navigate('/player-setup', {
       state: {
