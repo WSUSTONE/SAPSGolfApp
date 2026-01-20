@@ -12,14 +12,27 @@ import {
 } from '@mui/material';
 import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useSupabase } from '../contexts/SupabaseContext';
 import SAPSLogo from '../components/SAPSLogo';
+
+interface EmailAuthStatus {
+  auth_exists: boolean;
+  player_exists: boolean;
+  player_id: string | null;
+  player_name: string | null;
+  is_claimed: boolean;
+  status: 'auth_exists' | 'unclaimed_player' | 'no_record';
+}
 
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showCreateAccountPrompt, setShowCreateAccountPrompt] = useState(false);
+  const [unclaimedPlayer, setUnclaimedPlayer] = useState<{ id: string; name: string } | null>(null);
   const { signIn } = useAuth();
+  const supabase = useSupabase();
   const navigate = useNavigate();
   const location = useLocation();
   
@@ -41,6 +54,28 @@ const Login = () => {
       const { error } = await signIn(email, password);
       
       if (error) {
+        // Check if this is an "Invalid login credentials" error
+        if (error.message?.includes('Invalid login credentials')) {
+          // Check email status to provide better guidance
+          const { data: emailStatus } = await supabase.rpc('check_email_auth_status' as any, {
+            p_email: email.trim().toLowerCase()
+          }) as { data: EmailAuthStatus | null };
+          
+          if (emailStatus) {
+            if (emailStatus.status === 'no_record') {
+              // No auth account and no player record - offer to create account
+              setShowCreateAccountPrompt(true);
+              setError('No account found for this email.');
+              return;
+            } else if (emailStatus.status === 'unclaimed_player') {
+              // Player exists but no auth account - offer to claim
+              setUnclaimedPlayer({ id: emailStatus.player_id!, name: emailStatus.player_name! });
+              setError('No account found, but we found a player profile you can claim.');
+              return;
+            }
+            // auth_exists but wrong password - show normal error
+          }
+        }
         throw error;
       }
       
@@ -118,6 +153,42 @@ const Login = () => {
             >
               {loading ? <CircularProgress size={24} /> : 'Sign In'}
             </Button>
+            {showCreateAccountPrompt && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                <Typography variant="body2">
+                  Would you like to create a new account?
+                </Typography>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  sx={{ mt: 1 }}
+                  onClick={() => navigate('/register', { state: { email } })}
+                >
+                  Create Account
+                </Button>
+              </Alert>
+            )}
+            {unclaimedPlayer && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                <Typography variant="body2">
+                  We found a player profile for <strong>{unclaimedPlayer.name}</strong>. Would you like to claim this account?
+                </Typography>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  sx={{ mt: 1 }}
+                  onClick={() => navigate('/claim-player', { 
+                    state: { 
+                      email, 
+                      playerId: unclaimedPlayer.id, 
+                      playerName: unclaimedPlayer.name 
+                    } 
+                  })}
+                >
+                  Claim This Profile
+                </Button>
+              </Alert>
+            )}
             <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
               <Link component={RouterLink} to="/reset-password" variant="body2">
                 Forgot password?

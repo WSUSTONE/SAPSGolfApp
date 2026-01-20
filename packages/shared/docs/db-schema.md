@@ -1543,6 +1543,81 @@ GRANT EXECUTE ON FUNCTION public.check_player_email_exists(text)
   TO anon, authenticated, service_role;
 ```
 
+### check_email_auth_status
+
+Comprehensive email status check for signup/login flow. Returns the status of an email across auth users, players, and player_auth_mappings tables.
+
+**Returns JSON with:**
+- `auth_exists` (boolean): Email exists in auth.users table
+- `player_exists` (boolean): Email exists in players table  
+- `player_id` (uuid | null): Player ID if player exists
+- `player_name` (text | null): Player name if player exists
+- `is_claimed` (boolean): Player is already linked to an auth account
+- `status` (text): One of:
+  - `'auth_exists'` - Email has auth account (should login, not register)
+  - `'unclaimed_player'` - Player exists but no auth account (can claim)
+  - `'no_record'` - No auth or player record (can create new account)
+
+```sql
+CREATE OR REPLACE FUNCTION public.check_email_auth_status(
+  p_email text
+)
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_normalized_email text;
+  v_auth_exists boolean := false;
+  v_player_id uuid;
+  v_player_name text;
+  v_is_claimed boolean := false;
+BEGIN
+  v_normalized_email := lower(trim(p_email));
+  
+  -- Check if email exists in auth.users
+  SELECT EXISTS(
+    SELECT 1 FROM auth.users WHERE lower(email) = v_normalized_email
+  ) INTO v_auth_exists;
+  
+  -- Check if email exists in players table
+  SELECT id, name INTO v_player_id, v_player_name
+  FROM public.players
+  WHERE lower(email) = v_normalized_email
+  LIMIT 1;
+  
+  -- If player exists, check if they're already linked to an auth account
+  IF v_player_id IS NOT NULL THEN
+    SELECT EXISTS(
+      SELECT 1 FROM public.player_auth_mappings WHERE player_id = v_player_id
+    ) INTO v_is_claimed;
+  END IF;
+  
+  RETURN json_build_object(
+    'auth_exists', v_auth_exists,
+    'player_exists', v_player_id IS NOT NULL,
+    'player_id', v_player_id,
+    'player_name', v_player_name,
+    'is_claimed', v_is_claimed,
+    'status', CASE
+      WHEN v_auth_exists THEN 'auth_exists'
+      WHEN v_player_id IS NOT NULL AND NOT v_is_claimed THEN 'unclaimed_player'
+      ELSE 'no_record'
+    END
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.check_email_auth_status(text)
+  TO anon, authenticated, service_role;
+```
+
+**Usage Notes:**
+- Called from Register page to check if email already has an auth account
+- Called from Login page to detect if user should create account instead
+- Enables the "claim existing player" flow for pre-created player records
+
 ```sql
 CREATE OR REPLACE FUNCTION link_player_to_auth(
   p_player_id uuid,

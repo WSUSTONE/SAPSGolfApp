@@ -9,12 +9,19 @@ import {
   Link,
   Alert,
 } from '@mui/material';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
 import SAPSLogo from '../components/SAPSLogo';
 import { useSupabase } from '../contexts/SupabaseContext';
 
+interface EmailAuthStatus {
+  auth_exists: boolean;
+  status: 'auth_exists' | 'unclaimed_player' | 'no_record';
+}
+
 const Register = () => {
-  const [email, setEmail] = useState('');
+  const location = useLocation();
+  const locationState = location.state as { email?: string } || {};
+  const [email, setEmail] = useState(locationState.email || '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
@@ -42,15 +49,57 @@ const Register = () => {
 
     const normalizedEmail = email.trim().toLowerCase();
 
-    // Navigate to player setup with credentials
-    navigate('/player-setup', {
-      state: {
+    try {
+      setIsChecking(true);
+      setError('');
+
+      // Check if email already has an auth account
+      const { data: emailStatus, error: rpcError } = await supabase.rpc('check_email_auth_status' as any, {
+        p_email: normalizedEmail
+      }) as { data: EmailAuthStatus | null; error: any };
+
+      if (rpcError) {
+        console.error('Failed to check email status:', rpcError);
+        setError('Unable to verify email at the moment. Please try again later.');
+        return;
+      }
+
+      if (emailStatus?.status === 'auth_exists') {
+        // Email already has an auth account
+        setError('An account with this email already exists. Please sign in instead.');
+        return;
+      }
+
+      // Create auth account only - player profile will be created after email confirmation
+      const { data, error: signUpError } = await supabase.auth.signUp({
         email: normalizedEmail,
         password,
-        message: 'Complete your player profile',
-        type: 'info'
+        options: {
+          emailRedirectTo: `${window.location.origin}/player-setup`,
+        }
+      });
+
+      if (signUpError) {
+        setError(signUpError.message);
+        return;
       }
-    });
+
+      if (data?.user) {
+        // Show success message and redirect to login
+        navigate('/login', {
+          state: {
+            message: 'Registration successful! Please check your email to confirm your account, then you can complete your player profile.',
+            type: 'success',
+            email: normalizedEmail
+          }
+        });
+      }
+    } catch (err: any) {
+      console.error('Error during registration:', err);
+      setError('An unexpected error occurred. Please try again.');
+    } finally {
+      setIsChecking(false);
+    }
   };
 
   return (

@@ -10,6 +10,7 @@ import React from 'react';
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const Login = React.lazy(() => import('./pages/Login'));
 const Register = React.lazy(() => import('./pages/Register'));
+const ClaimPlayer = React.lazy(() => import('./pages/ClaimPlayer'));
 const ResetPassword = React.lazy(() => import('./pages/ResetPassword'));
 const UpdatePassword = React.lazy(() => import('./pages/UpdatePassword'));
 const Matches = React.lazy(() => import('./pages/Matches'));
@@ -73,10 +74,10 @@ const ProtectedRoute = ({ children }) => {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
   
-  // If user exists but no player profile, redirect to settings with profile tab open
-  if (user && !player && !location.pathname.startsWith('/settings')) {
-    console.log('[PROTECTED ROUTE] No player profile - redirecting to settings');
-    return <Navigate to="/settings?tab=profile" replace state={{ from: location }} />;
+  // If user exists but no player profile, redirect to player setup
+  if (user && !player && !location.pathname.startsWith('/player-setup')) {
+    console.log('[PROTECTED ROUTE] No player profile - redirecting to player setup');
+    return <Navigate to="/player-setup" replace state={{ from: location }} />;
   }
   
   // Render children with simple error boundary
@@ -111,6 +112,7 @@ function App() {
         {/* Public routes */}
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/claim-player" element={<ClaimPlayer />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/update-password" element={<UpdatePassword />} />
         <Route path="/privacy" element={

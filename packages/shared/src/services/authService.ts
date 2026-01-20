@@ -88,9 +88,6 @@ export function createAuthService(supabase: SupabaseClient): AuthService {
       const normalizedEmail = email.trim().toLowerCase();
       const timestamp = new Date().toISOString();
 
-      const sanitizePlayerField = <T,>(value: T | undefined, fallback: T): T =>
-        typeof value === 'undefined' ? fallback : value;
-
       const cleanupAuthUser = async (authUserId: string) => {
         try {
           await supabase.auth.admin.deleteUser(authUserId);
@@ -117,81 +114,83 @@ export function createAuthService(supabase: SupabaseClient): AuthService {
 
         const authUserId = data.user.id;
 
-        // Check if a player with this email already exists
-        const { data: playerId, error: rpcError } = await supabase.rpc('check_player_email_exists' as any, {
+        // Check email status to determine flow
+        const { data: emailStatus, error: statusError } = await supabase.rpc('check_email_auth_status' as any, {
           p_email: normalizedEmail,
+        }) as { data: { player_exists: boolean; player_id: string | null; is_claimed: boolean } | null; error: any };
+
+        if (statusError) {
+          console.error('Failed to check email status during signup:', statusError);
+          await cleanupAuthUser(authUserId);
+          return { data: null, error: new Error('Unable to verify account status. Please try again later.') };
+        }
+
+        let playerId: string;
+
+        if (emailStatus?.player_exists && emailStatus.player_id) {
+          // Player exists - check if already claimed
+          if (emailStatus.is_claimed) {
+            await cleanupAuthUser(authUserId);
+            return {
+              data: null,
+              error: new Error('This player profile is already linked to another account. Please contact an administrator.'),
+            };
+          }
+          
+          // Unclaimed player - update their info and link
+          playerId = emailStatus.player_id;
+          
+          const updatePayload: Record<string, unknown> = { updated_at: timestamp };
+          if (playerData.name) updatePayload.name = playerData.name.trim();
+          if (playerData.phone !== undefined) updatePayload.phone = playerData.phone;
+          if (playerData.index !== undefined) updatePayload.index = playerData.index;
+          if (playerData.date_of_birth !== undefined) updatePayload.date_of_birth = playerData.date_of_birth;
+          if (playerData.years_active !== undefined) updatePayload.years_active = playerData.years_active;
+          if (playerData.is_active !== undefined) updatePayload.is_active = playerData.is_active;
+
+          if (Object.keys(updatePayload).length > 1) {
+            const { error: updateError } = await supabase
+              .from('players')
+              .update(updatePayload)
+              .eq('id', playerId);
+
+            if (updateError) {
+              console.error('Failed to update existing player during signup:', updateError);
+              // Non-fatal - continue with linking
+            }
+          }
+        } else {
+          // No player exists - create new player record using RPC to bypass RLS
+          const { data: newPlayer, error: createError } = await supabase.rpc('create_player_for_signup' as any, {
+            p_name: playerData.name?.trim() || normalizedEmail.split('@')[0],
+            p_email: normalizedEmail,
+            p_phone: playerData.phone || null,
+            p_index: playerData.index ?? 0,
+            p_date_of_birth: playerData.date_of_birth || null,
+            p_years_active: playerData.years_active ?? 0,
+          }) as { data: { id: string } | null; error: any };
+
+          if (createError || !newPlayer) {
+            console.error('Failed to create player during signup:', createError);
+            await cleanupAuthUser(authUserId);
+            return { data: null, error: new Error(createError?.message ?? 'Failed to create player profile.') };
+          }
+
+          playerId = newPlayer.id;
+        }
+
+        // Link player to auth account
+        const { error: linkError } = await supabase.rpc('link_player_to_auth' as any, {
+          p_player_id: playerId,
+          p_auth_user_id: authUserId,
+          p_email: normalizedEmail,
+          p_notes: emailStatus?.player_exists ? 'Self-service signup - claimed existing profile' : 'Self-service signup - new player',
         });
 
-        if (rpcError) {
-          console.error('Failed to verify player profile before signup:', rpcError);
+        if (linkError) {
+          console.error('Failed to link player to auth:', linkError);
           await cleanupAuthUser(authUserId);
-          return { data: null, error: new Error('Unable to verify player profile. Please try again later.') };
-        }
-
-        const existingPlayer = playerId ? { id: playerId as string } : null;
-
-        if (!existingPlayer) {
-          await cleanupAuthUser(authUserId);
-          return {
-            data: null,
-            error: new Error('We could not find a player profile for this email. Please contact an administrator.'),
-          };
-        }
-
-        // Ensure player info stays up to date when the user provides details
-        const updatePayload: Record<string, unknown> = { updated_at: timestamp };
-
-        if (playerData.name) updatePayload.name = playerData.name.trim();
-        if (playerData.phone !== undefined) updatePayload.phone = playerData.phone;
-        if (playerData.index !== undefined) updatePayload.index = playerData.index;
-        if (playerData.date_of_birth !== undefined) updatePayload.date_of_birth = playerData.date_of_birth;
-        if (playerData.years_active !== undefined) updatePayload.years_active = playerData.years_active;
-        if (playerData.is_active !== undefined) updatePayload.is_active = playerData.is_active;
-
-        if (Object.keys(updatePayload).length > 1) {
-          const { error: updateError } = await supabase
-            .from('players')
-            .update(updatePayload)
-            .eq('id', existingPlayer.id);
-
-          if (updateError) {
-            await cleanupAuthUser(authUserId);
-            return { data: null, error: new Error(updateError.message) };
-          }
-        }
-
-        // Check if a mapping already exists for this player
-        const { data: existingMapping, error: mappingLookupError } = await supabase
-          .from('player_auth_mappings')
-          .select('*')
-          .eq('player_id', existingPlayer.id)
-          .maybeSingle();
-
-        if (mappingLookupError && mappingLookupError.code !== 'PGRST116') {
-          await cleanupAuthUser(authUserId);
-          return { data: null, error: new Error(mappingLookupError.message) };
-        }
-
-        if (existingMapping && existingMapping.auth_user_id !== authUserId) {
-          await cleanupAuthUser(authUserId);
-          return {
-            data: null,
-            error: new Error('This player is already linked to another account. Please contact an administrator.'),
-          };
-        }
-
-        if (!existingMapping) {
-          const { error: linkError } = await supabase.rpc('link_player_to_auth' as any, {
-            p_player_id: existingPlayer.id,
-            p_auth_user_id: authUserId,
-            p_email: normalizedEmail,
-            p_notes: 'Self-service signup',
-          });
-
-          if (linkError) {
-            await cleanupAuthUser(authUserId);
-            return { data: null, error: new Error(linkError.message) };
-          }
+          return { data: null, error: new Error(linkError.message) };
         }
 
         return {

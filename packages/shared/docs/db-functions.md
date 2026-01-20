@@ -420,6 +420,45 @@ This sequence guarantees no transient duplicates on `(team_id, position)` while 
 
 ## Player Data Functions
 
+### `create_player_for_signup(p_name text, p_email text, p_phone text, p_index numeric, p_date_of_birth text, p_years_active integer)`
+
+**Parameters:**
+- `p_name` (text): Player's full name
+- `p_email` (text): Player's email address (will be normalized to lowercase)
+- `p_phone` (text, optional): Player's phone number
+- `p_index` (numeric, default 0): Player's handicap index
+- `p_date_of_birth` (text, optional): Player's date of birth
+- `p_years_active` (integer, default 0): Years active in SAPS
+
+**Returns:** json `{id: uuid}`  
+**Description:** Creates a new player record during self-service signup. Uses SECURITY DEFINER to bypass RLS policies.
+
+**Process:**
+- Normalizes email to lowercase
+- Creates player with `is_active = false` (requires admin approval)
+- Sets created_at and updated_at timestamps
+- Returns the new player ID
+
+**Security:** SECURITY DEFINER - accessible to authenticated and anonymous users
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('create_player_for_signup' as any, {
+  p_name: 'John Doe',
+  p_email: 'john@example.com',
+  p_phone: '555-1234',
+  p_index: 12.5,
+  p_date_of_birth: '1990-01-01',
+  p_years_active: 5
+});
+// Returns: { id: 'uuid-of-new-player' }
+```
+
+**Notes:**
+- This function is called automatically during the signup flow in `authService.ts`
+- New players start as inactive until an admin approves them
+- The function bypasses RLS because new users don't have insert permissions on the players table
+
 ### `get_player_by_email(p_email text)`
 
 **Returns:** Player record or null  

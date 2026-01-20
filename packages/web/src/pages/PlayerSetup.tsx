@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { Player } from '@saps-golf/shared/types/player';
 import {
   Box,
   Paper,
@@ -8,43 +7,114 @@ import {
   Button,
   CircularProgress,
   Alert,
-  Stack
+  Stack,
+  Card,
+  CardContent
 } from '@mui/material';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { useServiceFactory } from '../contexts/ServiceContext';
+import { useSupabase } from '../contexts/SupabaseContext';
 import SAPSLogo from '../components/SAPSLogo';
 
+interface ExistingPlayer {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  index: number;
+  date_of_birth: string | null;
+  years_active: number | null;
+}
+
 const PlayerSetup: React.FC = () => {
-  const location = useLocation();
   const navigate = useNavigate();
-  const { signUp, user } = useAuth();
-  const serviceFactory = useServiceFactory();
-  
-  // Get email and password from location state or use existing user data
-  const locationState = location.state as { email?: string; password?: string; message?: string } || {};
-  const { email: locationEmail, password, message } = locationState;
+  const { user, refreshUser } = useAuth();
+  const supabase = useSupabase();
   
   const [form, setForm] = useState({
     name: user?.user_metadata?.full_name || '',
-    email: user?.email || locationEmail || '',
+    email: user?.email || '',
     phone: '',
     index: 0,
     dateOfBirth: '',
     yearsActive: 0
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(message || null);
+  const [isChecking, setIsChecking] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [existingPlayer, setExistingPlayer] = useState<ExistingPlayer | null>(null);
+  const [showClaimOption, setShowClaimOption] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(false);
   
-  // Set initial form values from location state
+  // Check for existing player profile on mount
   useEffect(() => {
-    if (locationEmail) {
-      setForm(prev => ({
-        ...prev,
-        email: locationEmail
-      }));
-    }
-  }, [locationEmail]);
+    const checkPlayerProfile = async () => {
+      if (!user?.email) {
+        setIsChecking(false);
+        return;
+      }
+
+      try {
+        const normalizedEmail = user.email.toLowerCase().trim();
+        
+        // Check if player profile exists for this email
+        const { data: emailStatus, error: statusError } = await supabase.rpc('check_email_auth_status' as any, {
+          p_email: normalizedEmail
+        }) as { data: any; error: any };
+
+        if (statusError) {
+          console.error('Failed to check email status:', statusError);
+          setError('Unable to check player profile. Please try again.');
+          setIsChecking(false);
+          return;
+        }
+
+        if (emailStatus?.player_exists && emailStatus.player_id) {
+          // Player profile exists - check if already claimed
+          if (emailStatus.is_claimed) {
+            // Already linked - refresh auth and redirect to dashboard
+            await refreshUser();
+            navigate('/', { replace: true });
+            return;
+          }
+          
+          // Unclaimed player - fetch full details and offer to claim
+          const { data: playerData, error: playerError } = await supabase
+            .from('players')
+            .select('*')
+            .eq('id', emailStatus.player_id)
+            .single();
+
+          if (playerError) {
+            console.error('Failed to fetch player details:', playerError);
+            setShowCreateForm(true);
+          } else {
+            setExistingPlayer(playerData);
+            setShowClaimOption(true);
+            setForm({
+              name: playerData.name || '',
+              email: playerData.email || user.email,
+              phone: playerData.phone || '',
+              index: playerData.index || 0,
+              dateOfBirth: playerData.date_of_birth ? playerData.date_of_birth.split('T')[0] : '',
+              yearsActive: playerData.years_active || 0
+            });
+          }
+        } else {
+          // No player profile exists - show create form
+          setShowCreateForm(true);
+          setForm(prev => ({ ...prev, email: user.email || '' }));
+        }
+      } catch (err) {
+        console.error('Error checking player profile:', err);
+        setError('An error occurred. Please try again.');
+      } finally {
+        setIsChecking(false);
+      }
+    };
+
+    checkPlayerProfile();
+  }, [user, supabase, navigate, refreshUser]);
 
   // Helper function to safely handle null values from form fields
   const getNullableString = (value: string): string | null => {
@@ -55,155 +125,271 @@ const PlayerSetup: React.FC = () => {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleClaimProfile = async () => {
+    if (!existingPlayer || !user) return;
+    
     setIsSubmitting(true);
     setError(null);
     
     try {
-      // Validate required fields
-      if (!form.name || !form.email) {
-        throw new Error('Name and email are required');
+      // Link existing player to auth account
+      const { error: linkError } = await supabase.rpc('link_player_to_auth' as any, {
+        p_player_id: existingPlayer.id,
+        p_auth_user_id: user.id,
+        p_email: user.email,
+        p_notes: 'Self-service signup - claimed existing profile'
+      });
+
+      if (linkError) {
+        throw new Error(linkError.message || 'Failed to link player profile');
       }
+
+      // Refresh auth context to get player data
+      await refreshUser();
       
-      // Get AdminService from the factory
-      const adminService = await serviceFactory.getAdminService();
-      const playerData: Omit<Player, 'id' | 'created_at' | 'updated_at'> = {
-        name: form.name.trim(),
-        email: form.email.trim().toLowerCase(),
-        phone: getNullableString(form.phone),
-        index: Number(form.index) || 0,
-        date_of_birth: getNullableString(form.dateOfBirth),
-        years_active: Number(form.yearsActive) || 0,
-        is_active: false // New players start as inactive until approved by admin
-      };
-
-      if (password) {
-        // For self-service signups, create the auth account first. The auth service
-        // will create or update the corresponding player row to avoid duplicate inserts.
-        const { error: signUpError } = await signUp(form.email, password, playerData);
-        if (signUpError) {
-          throw signUpError;
-        }
-      } else {
-        // Admin-created players (no password) still need a direct insert
-        const result = await adminService.createPlayer(playerData);
-        if (!result.success || !result.data) {
-          const errorMessage = result.error instanceof Error
-            ? result.error.message
-            : 'Player creation failed';
-          throw new Error(errorMessage);
-        }
-      }
-
-      // After successful creation or signup, redirect to login with success message
-      const result = { success: true };
-      if (result.success) {
-        // After successful creation, redirect to login with success message
-        navigate('/login', { 
-          state: { 
-            message: 'Profile setup complete! Your account is pending admin approval.',
-            type: 'success' 
-          } 
-        });
-      }
+      // Redirect to dashboard
+      navigate('/', { 
+        replace: true,
+        state: { 
+          message: 'Profile claimed successfully! Welcome back.',
+          type: 'success' 
+        } 
+      });
     } catch (err: any) {
-      setError(err.message || 'Failed to create player.');
+      setError(err.message || 'Failed to claim player profile.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Show loading state while checking auth state
-  if (isSubmitting) {
+  const handleCreateNewProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    setError(null);
+    
+    try {
+      if (!user) {
+        throw new Error('You must be logged in to create a profile');
+      }
+
+      // Validate required fields
+      if (!form.name || !form.email) {
+        throw new Error('Name and email are required');
+      }
+      
+      // Create new player using RPC
+      const { data: newPlayer, error: createError } = await supabase.rpc('create_player_for_signup' as any, {
+        p_name: form.name.trim(),
+        p_email: form.email.trim().toLowerCase(),
+        p_phone: getNullableString(form.phone),
+        p_index: Number(form.index) || 0,
+        p_date_of_birth: getNullableString(form.dateOfBirth),
+        p_years_active: Number(form.yearsActive) || 0
+      }) as { data: { id: string } | null; error: any };
+
+      if (createError || !newPlayer) {
+        throw new Error(createError?.message || 'Failed to create player profile');
+      }
+
+      // Link new player to auth account
+      const { error: linkError } = await supabase.rpc('link_player_to_auth' as any, {
+        p_player_id: newPlayer.id,
+        p_auth_user_id: user.id,
+        p_email: user.email,
+        p_notes: 'Self-service signup - new player'
+      });
+
+      if (linkError) {
+        throw new Error(linkError.message || 'Failed to link player profile');
+      }
+
+      // Refresh auth context
+      await refreshUser();
+      
+      // Redirect to dashboard
+      navigate('/', { 
+        replace: true,
+        state: { 
+          message: 'Profile created successfully! Your account is pending admin approval.',
+          type: 'success' 
+        } 
+      });
+    } catch (err: any) {
+      setError(err.message || 'Failed to create player profile.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Show loading state while checking
+  if (isChecking || isSubmitting) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" minHeight="100vh">
         <CircularProgress />
+        <Typography sx={{ ml: 2 }}>
+          {isChecking ? 'Checking for existing profile...' : 'Processing...'}
+        </Typography>
       </Box>
     );
   }
 
-  // If we don't have an email, redirect back to register
-  if (!form.email) {
-    navigate('/register');
+  // If no user, redirect to login
+  if (!user) {
+    navigate('/login', { replace: true });
     return null;
   }
 
   return (
-    <Box display="flex" justifyContent="center" alignItems="center" minHeight="100vh">
-      <Paper sx={{ p: 4, maxWidth: 500, width: '100%' }} elevation={3}>
+    <Box display="flex" justifyContent="center" alignItems="center" minHeight="100vh" sx={{ p: 2 }}>
+      <Paper sx={{ p: 4, maxWidth: 600, width: '100%' }} elevation={3}>
         <Box sx={{ mb: 3, display: 'flex', justifyContent: 'center' }}>
           <SAPSLogo size="medium" />
         </Box>
         <Typography variant="h5" component="h1" gutterBottom align="center">
           Complete Your Player Profile
         </Typography>
-        <Typography variant="body1" color="text.secondary" gutterBottom>
-          Please complete your player details to continue. Your account will be reviewed by an administrator.
-        </Typography>
+        
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-        <form onSubmit={handleSubmit}>
-          <Stack spacing={2}>
-            <TextField
-              label="Name"
-              name="name"
-              value={form.name}
-              onChange={handleChange}
-              required
-              fullWidth
-            />
-            <TextField
-              label="Email"
-              name="email"
-              value={form.email}
-              onChange={handleChange}
-              required
-              fullWidth
-              disabled={!!user?.email}
-            />
-            <TextField
-              label="Phone"
-              name="phone"
-              value={form.phone}
-              onChange={handleChange}
-              fullWidth
-            />
-            <TextField
-              label="Index"
-              name="index"
-              type="number"
-              value={form.index}
-              onChange={handleChange}
-              fullWidth
-            />
-            <TextField
-              label="Date of Birth"
-              name="dateOfBirth"
-              type="date"
-              value={form.dateOfBirth}
-              onChange={handleChange}
-              fullWidth
-              InputLabelProps={{ shrink: true }}
-            />
-            <TextField
-              label="Years Active in SAPS"
-              name="yearsActive"
-              type="number"
-              value={form.yearsActive}
-              onChange={handleChange}
-              fullWidth
-            />
-            <Button
-              type="submit"
-              variant="contained"
-              color="primary"
-              disabled={isSubmitting}
-              fullWidth
-            >
-              {isSubmitting ? <CircularProgress size={24} /> : 'Save Player Profile'}
-            </Button>
-          </Stack>
-        </form>
+        
+        {/* Show claim option if existing player found */}
+        {showClaimOption && existingPlayer && (
+          <Box>
+            <Alert severity="info" sx={{ mb: 3 }}>
+              We found an existing player profile for <strong>{existingPlayer.name}</strong> with your email address.
+            </Alert>
+            
+            <Card variant="outlined" sx={{ mb: 3 }}>
+              <CardContent>
+                <Typography variant="h6" gutterBottom>Existing Profile</Typography>
+                <Stack spacing={1}>
+                  <Typography><strong>Name:</strong> {existingPlayer.name}</Typography>
+                  <Typography><strong>Email:</strong> {existingPlayer.email}</Typography>
+                  {existingPlayer.phone && <Typography><strong>Phone:</strong> {existingPlayer.phone}</Typography>}
+                  <Typography><strong>Handicap Index:</strong> {existingPlayer.index?.toFixed(1) || 'Not set'}</Typography>
+                  <Typography><strong>Years Active:</strong> {existingPlayer.years_active || 0}</Typography>
+                </Stack>
+              </CardContent>
+            </Card>
+            
+            <Stack spacing={2}>
+              <Button
+                variant="contained"
+                color="primary"
+                onClick={handleClaimProfile}
+                disabled={isSubmitting}
+                fullWidth
+              >
+                Claim This Profile
+              </Button>
+              <Button
+                variant="outlined"
+                onClick={() => {
+                  setShowClaimOption(false);
+                  setShowCreateForm(true);
+                  setForm({
+                    name: '',
+                    email: user?.email || '',
+                    phone: '',
+                    index: 0,
+                    dateOfBirth: '',
+                    yearsActive: 0
+                  });
+                }}
+                disabled={isSubmitting}
+                fullWidth
+              >
+                Create New Profile Instead
+              </Button>
+            </Stack>
+          </Box>
+        )}
+        
+        {/* Show create form if no existing player or user chose to create new */}
+        {showCreateForm && (
+          <Box>
+            <Typography variant="body1" color="text.secondary" gutterBottom sx={{ mb: 3 }}>
+              Please complete your player details. Your account will be reviewed by an administrator.
+            </Typography>
+            
+            <form onSubmit={handleCreateNewProfile}>
+              <Stack spacing={2}>
+                <TextField
+                  label="Name"
+                  name="name"
+                  value={form.name}
+                  onChange={handleChange}
+                  required
+                  fullWidth
+                />
+                <TextField
+                  label="Email"
+                  name="email"
+                  value={form.email}
+                  onChange={handleChange}
+                  required
+                  fullWidth
+                  disabled
+                />
+                <TextField
+                  label="Phone"
+                  name="phone"
+                  value={form.phone}
+                  onChange={handleChange}
+                  fullWidth
+                />
+                <TextField
+                  label="Handicap Index"
+                  name="index"
+                  type="number"
+                  value={form.index}
+                  onChange={handleChange}
+                  fullWidth
+                  helperText="Optional - can be set by admin later"
+                />
+                <TextField
+                  label="Date of Birth"
+                  name="dateOfBirth"
+                  type="date"
+                  value={form.dateOfBirth}
+                  onChange={handleChange}
+                  fullWidth
+                  InputLabelProps={{ shrink: true }}
+                />
+                <TextField
+                  label="Years Active in SAPS"
+                  name="yearsActive"
+                  type="number"
+                  value={form.yearsActive}
+                  onChange={handleChange}
+                  fullWidth
+                />
+                <Button
+                  type="submit"
+                  variant="contained"
+                  color="primary"
+                  disabled={isSubmitting}
+                  fullWidth
+                >
+                  Create Player Profile
+                </Button>
+                
+                {showClaimOption && (
+                  <Button
+                    variant="text"
+                    onClick={() => {
+                      setShowCreateForm(false);
+                      setShowClaimOption(true);
+                    }}
+                    disabled={isSubmitting}
+                    fullWidth
+                  >
+                    Back to Claim Profile
+                  </Button>
+                )}
+              </Stack>
+            </form>
+          </Box>
+        )}
       </Paper>
     </Box>
   );
