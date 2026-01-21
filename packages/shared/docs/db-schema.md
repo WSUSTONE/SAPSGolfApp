@@ -8,6 +8,7 @@ The database consists of the following main tables:
 
 - **admins** - Stores admin user references
 - **banner_messages** - Admin-managed banner messages for web and mobile apps
+- **calendar_events** - Tracks calendar events synced to user devices
 - **documents** - Metadata for official PDFs (Code of Conduct, Rules, Bylaws)
 - **courses** - Golf course information
 - **course_data** - Hole-by-hole information for courses
@@ -16,7 +17,10 @@ The database consists of the following main tables:
 - **player_auth_mappings** - Maps historical player records to auth user accounts (NEW)
 - **player_merge_audit** - Audit trail for player merge operations (NEW)
 - **player_matches** - Player-specific match data including scores
+- **notifications** - Push notifications sent to players
+- **notification_preferences** - Per-player notification settings
 - **players** - Player information
+- **push_tokens** - FCM tokens for push notifications
 - **scores** - Individual hole scores for players in matches
 - **seasons** - Season information
 - **teams** - Team information
@@ -403,6 +407,142 @@ Admin-managed banner messages that display across web and mobile apps. Supports 
 
 **Triggers:**
 - `trg_banner_messages_updated_at`: Updates `updated_at` on row changes
+
+### push_tokens
+
+Stores Firebase Cloud Messaging tokens for push notifications on mobile devices.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| player_id | uuid | NO | | Foreign key to players.id |
+| token | text | NO | | FCM push token |
+| platform | text | NO | | Device platform: 'ios', 'android', 'web' |
+| device_name | text | YES | | Optional friendly device name |
+| is_active | boolean | NO | true | Whether token is active |
+| last_used_at | timestamptz | YES | now() | Last time token was used |
+| created_at | timestamptz | NO | now() | When the record was created |
+| updated_at | timestamptz | NO | now() | When the record was last updated |
+
+**Relationships:**
+- `player_id` references `players(id)` ON DELETE CASCADE
+
+**Constraints:**
+- `UNIQUE(player_id, token)`: One token per player per device
+
+**Row Level Security:**
+- Enabled
+- SELECT/ALL: Players can only manage their own tokens
+
+### notifications
+
+Stores push notifications sent to players.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| player_id | uuid | YES | | Foreign key to players.id (NULL for broadcast) |
+| type | notification_type | NO | 'system' | Type of notification |
+| title | text | NO | | Notification title |
+| body | text | NO | | Notification body text |
+| data | jsonb | YES | '{}' | Additional payload data |
+| priority | text | NO | 'normal' | Priority: 'low', 'normal', 'high' |
+| scheduled_for | timestamptz | YES | | When to send (NULL = immediate) |
+| sent_at | timestamptz | YES | | When notification was sent |
+| read_at | timestamptz | YES | | When user read notification |
+| dismissed_at | timestamptz | YES | | When user dismissed notification |
+| created_by | uuid | YES | | Foreign key to auth.users(id) |
+| created_at | timestamptz | NO | now() | When the record was created |
+
+**Notification Types:**
+- `match_reminder` - Upcoming match reminder
+- `signup_reminder` - Season/tournament signup deadline
+- `payment_reminder` - Payment due reminder
+- `tee_time_change` - Tee time was changed
+- `admin_message` - Message from admin
+- `player_message` - Message from another player
+- `score_posted` - Match scores were posted
+- `schedule_change` - Match schedule changed
+- `tournament_update` - Tournament-related update
+- `system` - System notifications
+
+**Row Level Security:**
+- Enabled
+- SELECT: Players see their own + broadcasts
+- UPDATE: Players can update their own (mark read)
+- ALL: Admins can manage all notifications
+
+**Functions:**
+- `get_unread_notification_count(p_player_id)`: Returns count of unread notifications
+- `mark_notification_read(p_notification_id)`: Marks a notification as read
+- `mark_all_notifications_read(p_player_id)`: Marks all notifications as read
+
+### notification_preferences
+
+Per-player notification settings.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| player_id | uuid | NO | | Foreign key to players.id (UNIQUE) |
+| match_reminders | boolean | NO | true | Enable match reminders |
+| match_reminder_hours | integer | NO | 24 | Hours before match to remind |
+| signup_reminders | boolean | NO | true | Enable signup deadline reminders |
+| payment_reminders | boolean | NO | true | Enable payment reminders |
+| tee_time_changes | boolean | NO | true | Enable tee time change alerts |
+| admin_messages | boolean | NO | true | Enable admin message alerts |
+| player_messages | boolean | NO | true | Enable player message alerts |
+| score_updates | boolean | NO | true | Enable score update alerts |
+| schedule_changes | boolean | NO | true | Enable schedule change alerts |
+| tournament_updates | boolean | NO | true | Enable tournament update alerts |
+| quiet_hours_enabled | boolean | NO | false | Enable quiet hours |
+| quiet_hours_start | time | YES | | Quiet hours start time |
+| quiet_hours_end | time | YES | | Quiet hours end time |
+| created_at | timestamptz | NO | now() | When the record was created |
+| updated_at | timestamptz | NO | now() | When the record was last updated |
+
+**Row Level Security:**
+- Enabled
+- ALL: Players can only manage their own preferences
+
+**Functions:**
+- `get_notification_preferences(p_player_id)`: Returns preferences (creates default if not exists)
+
+### calendar_events
+
+Tracks calendar events synced to user devices for match/tournament reminders.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| player_id | uuid | NO | | Foreign key to players.id |
+| match_id | uuid | YES | | Foreign key to matches.id |
+| tournament_id | uuid | YES | | Foreign key to tournaments.id |
+| event_type | text | NO | | Type: 'match', 'tournament', 'signup_deadline', 'payment_deadline', 'custom' |
+| device_calendar_id | text | YES | | Native calendar ID on device |
+| device_event_id | text | YES | | Native event ID on device |
+| platform | text | NO | | Platform: 'ios', 'android' |
+| title | text | NO | | Event title |
+| start_time | timestamptz | NO | | Event start time |
+| end_time | timestamptz | YES | | Event end time |
+| location | text | YES | | Event location |
+| last_synced_at | timestamptz | YES | now() | Last sync time |
+| sync_hash | text | YES | | Hash for change detection |
+| created_at | timestamptz | NO | now() | When the record was created |
+| updated_at | timestamptz | NO | now() | When the record was last updated |
+
+**Relationships:**
+- `player_id` references `players(id)` ON DELETE CASCADE
+- `match_id` references `matches(id)` ON DELETE CASCADE
+- `tournament_id` references `tournaments(id)` ON DELETE CASCADE
+
+**Constraints:**
+- `UNIQUE(player_id, match_id, platform)`: One event per match per platform
+- `UNIQUE(player_id, tournament_id, platform)`: One event per tournament per platform
+
+**Row Level Security:**
+- Enabled
+- ALL: Players can only manage their own calendar events
 
 ### season_signups
 

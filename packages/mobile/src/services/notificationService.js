@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import messaging from '@react-native-firebase/messaging';
 import { supabase } from '../config/supabase';
 
 // Configure notification behavior
@@ -21,76 +22,230 @@ const NOTIFICATION_PREFS_KEY = 'notification_preferences';
  */
 export const notificationService = {
   /**
-   * Register for push notifications and get the token
+   * Register for push notifications and get FCM token
    */
-  async registerForPushNotifications() {
-    let token = null;
-    
+  async registerForPushNotifications(playerId) {
     if (!Device.isDevice) {
       console.log('Push notifications require a physical device');
       return null;
     }
 
-    // Check existing permissions
-    const { status: existingStatus } = await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
-
-    // Request permission if not granted
-    if (existingStatus !== 'granted') {
-      const { status } = await Notifications.requestPermissionsAsync();
-      finalStatus = status;
-    }
-
-    if (finalStatus !== 'granted') {
-      console.log('Push notification permission not granted');
-      return null;
-    }
-
-    // Get the token
     try {
-      const tokenData = await Notifications.getExpoPushTokenAsync({
-        projectId: process.env.EXPO_PUBLIC_PROJECT_ID,
-      });
-      token = tokenData.data;
+      // Request permission
+      const authStatus = await messaging().requestPermission();
+      const enabled =
+        authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
+        authStatus === messaging.AuthorizationStatus.PROVISIONAL;
+
+      if (!enabled) {
+        console.log('Push notification permission denied');
+        return null;
+      }
+
+      // Get FCM token
+      const token = await messaging().getToken();
       
       // Store token locally
       await AsyncStorage.setItem(PUSH_TOKEN_KEY, token);
       
-      console.log('Push notification token:', token);
-    } catch (error) {
-      console.error('Error getting push token:', error);
-    }
-
-    // Configure Android channel
-    if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('tournament-matches', {
-        name: 'Tournament Matches',
-        importance: Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#2E7D32',
+      // Save to database
+      if (playerId) {
+        await this.saveTokenToDatabase(playerId, token);
+      }
+      
+      // Listen for token refresh
+      messaging().onTokenRefresh(async (newToken) => {
+        await AsyncStorage.setItem(PUSH_TOKEN_KEY, newToken);
+        if (playerId) {
+          await this.saveTokenToDatabase(playerId, newToken);
+        }
       });
-    }
 
-    return token;
+      // Configure Android channel
+      if (Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync('default', {
+          name: 'Default',
+          importance: Notifications.AndroidImportance.HIGH,
+          vibrationPattern: [0, 250, 250, 250],
+          lightColor: '#1B5E20',
+        });
+        await Notifications.setNotificationChannelAsync('match-reminders', {
+          name: 'Match Reminders',
+          importance: Notifications.AndroidImportance.HIGH,
+          vibrationPattern: [0, 250, 250, 250],
+          lightColor: '#1B5E20',
+        });
+        await Notifications.setNotificationChannelAsync('alerts', {
+          name: 'Alerts',
+          importance: Notifications.AndroidImportance.MAX,
+          vibrationPattern: [0, 250, 250, 250],
+          lightColor: '#D32F2F',
+        });
+      }
+
+      console.log('FCM token registered:', token);
+      return token;
+    } catch (error) {
+      console.error('Error registering for push notifications:', error);
+      return null;
+    }
   },
 
   /**
-   * Save push token to user's profile in database
+   * Save push token to database
    */
-  async savePushTokenToProfile(userId, token) {
-    if (!userId || !token) return;
+  async saveTokenToDatabase(playerId, token) {
+    if (!playerId || !token) return;
 
     try {
       const { error } = await supabase
-        .from('players')
-        .update({ push_token: token })
-        .eq('id', userId);
+        .from('push_tokens')
+        .upsert({
+          player_id: playerId,
+          token: token,
+          platform: Platform.OS,
+          is_active: true,
+          last_used_at: new Date().toISOString(),
+        }, {
+          onConflict: 'player_id,token'
+        });
 
       if (error) {
         console.error('Error saving push token:', error);
+      } else {
+        console.log('Push token saved to database');
       }
     } catch (error) {
       console.error('Error saving push token:', error);
+    }
+  },
+
+  /**
+   * Set up FCM message listeners
+   */
+  setupMessageListeners(onNotificationReceived, onNotificationPressed) {
+    // Foreground messages
+    const unsubscribeForeground = messaging().onMessage(async (remoteMessage) => {
+      console.log('FCM message received in foreground:', remoteMessage);
+      
+      // Show local notification
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: remoteMessage.notification?.title || 'SAPS Golf',
+          body: remoteMessage.notification?.body || '',
+          data: remoteMessage.data,
+        },
+        trigger: null,
+      });
+
+      if (onNotificationReceived) {
+        onNotificationReceived(remoteMessage);
+      }
+    });
+
+    // Background/quit state messages
+    messaging().setBackgroundMessageHandler(async (remoteMessage) => {
+      console.log('FCM message received in background:', remoteMessage);
+    });
+
+    // Notification pressed
+    const unsubscribePressed = Notifications.addNotificationResponseReceivedListener(
+      (response) => {
+        console.log('Notification pressed:', response);
+        if (onNotificationPressed) {
+          onNotificationPressed(response);
+        }
+      }
+    );
+
+    return () => {
+      unsubscribeForeground();
+      Notifications.removeNotificationSubscription(unsubscribePressed);
+    };
+  },
+
+  /**
+   * Get unread notification count from database
+   */
+  async getUnreadCount(playerId) {
+    try {
+      const { data, error } = await supabase
+        .rpc('get_unread_notification_count', { p_player_id: playerId });
+      
+      if (error) throw error;
+      return data || 0;
+    } catch (error) {
+      console.error('Error getting unread count:', error);
+      return 0;
+    }
+  },
+
+  /**
+   * Mark notification as read
+   */
+  async markAsRead(notificationId) {
+    try {
+      const { error } = await supabase
+        .rpc('mark_notification_read', { p_notification_id: notificationId });
+      
+      if (error) throw error;
+    } catch (error) {
+      console.error('Error marking notification as read:', error);
+    }
+  },
+
+  /**
+   * Mark all notifications as read
+   */
+  async markAllAsRead(playerId) {
+    try {
+      const { data, error } = await supabase
+        .rpc('mark_all_notifications_read', { p_player_id: playerId });
+      
+      if (error) throw error;
+      return data;
+    } catch (error) {
+      console.error('Error marking all as read:', error);
+      return 0;
+    }
+  },
+
+  /**
+   * Get notification preferences from database
+   */
+  async getPreferencesFromDatabase(playerId) {
+    try {
+      const { data, error } = await supabase
+        .rpc('get_notification_preferences', { p_player_id: playerId });
+      
+      if (error) throw error;
+      return data;
+    } catch (error) {
+      console.error('Error getting preferences from database:', error);
+      return null;
+    }
+  },
+
+  /**
+   * Update notification preferences in database
+   */
+  async updatePreferencesInDatabase(playerId, preferences) {
+    try {
+      const { error } = await supabase
+        .from('notification_preferences')
+        .upsert({
+          player_id: playerId,
+          ...preferences,
+          updated_at: new Date().toISOString(),
+        }, {
+          onConflict: 'player_id'
+        });
+
+      if (error) throw error;
+      return true;
+    } catch (error) {
+      console.error('Error updating preferences:', error);
+      return false;
     }
   },
 

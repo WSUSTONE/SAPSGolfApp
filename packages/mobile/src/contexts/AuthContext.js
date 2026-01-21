@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { authService, playerService, supabase, serviceFactory } from '../config/supabase';
+import { notificationService } from '../services/notificationService';
 
 const AuthContext = createContext({});
 
@@ -384,6 +385,15 @@ export const AuthProvider = ({ children }) => {
         } catch (error) {
           console.warn('❌ Error checking admin status:', error);
           setIsAdmin(false);
+        }
+        
+        // Register for push notifications
+        console.log('🔄 Step 6: Registering for push notifications...');
+        try {
+          await notificationService.registerForPushNotifications(linkedPlayer.id);
+          console.log('✅ Step 6 complete: Push notifications registered');
+        } catch (error) {
+          console.warn('❌ Failed to register for push notifications:', error);
         }
       } else {
         console.log('No dashboard data found for linked player:', linkedPlayer.id);

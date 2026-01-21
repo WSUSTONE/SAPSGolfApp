@@ -116,9 +116,12 @@ export default {
       supportsTablet: true,
       bundleIdentifier: getBundleId(),
       buildNumber: getIosBuildNumber(),
+      googleServicesFile: "./GoogleService-Info.plist",
       infoPlist: {
         // Required by App Store Connect to declare export compliance
-        ITSAppUsesNonExemptEncryption: false
+        ITSAppUsesNonExemptEncryption: false,
+        NSCalendarsUsageDescription: "Allow SAPS Golf to add match reminders to your calendar.",
+        NSRemindersUsageDescription: "Allow SAPS Golf to set reminders for upcoming matches."
       }
     },
     android: {
@@ -128,10 +131,13 @@ export default {
       },
       package: getPackageName(),
       versionCode: getAndroidVersionCode(),
+      googleServicesFile: "./android/app/google-services.json",
       permissions: [
         "CAMERA",
         "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE"
+        "WRITE_EXTERNAL_STORAGE",
+        "READ_CALENDAR",
+        "WRITE_CALENDAR"
       ]
     },
     web: {
@@ -140,7 +146,23 @@ export default {
     },
     plugins: [
       "expo-dev-client",
-      "expo-font"
+      "expo-font",
+      "@react-native-firebase/app",
+      "@react-native-firebase/messaging",
+      [
+        "expo-notifications",
+        {
+          icon: "./assets/saps_512.png",
+          color: "#1B5E20",
+          defaultChannel: "default"
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          calendarPermission: "Allow SAPS Golf to access your calendar to add match reminders."
+        }
+      ]
     ],
     extra: {
       supabaseUrl: process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || '',
