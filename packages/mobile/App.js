@@ -39,6 +39,7 @@ import TournamentScorecardScreen from './src/screens/TournamentScorecardScreen';
 import FeedbackScreen from './src/screens/FeedbackScreen';
 import SeasonSignupScreen from './src/screens/SeasonSignupScreen';
 import PlayerSetupScreen from './src/screens/PlayerSetupScreen';
+import NotificationTestScreen from './src/screens/NotificationTestScreen';
 import MessageBanner from './src/components/MessageBanner';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
 import { MenuProvider } from './src/contexts/MenuContext';
@@ -313,6 +314,14 @@ function AppContent() {
             component={InformationScreen} 
             options={{ 
               title: 'Information',
+              animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen 
+            name="NotificationTest" 
+            component={NotificationTestScreen} 
+            options={{ 
+              title: 'Notifications & Calendar Test',
               animation: 'slide_from_right'
             }}
           />

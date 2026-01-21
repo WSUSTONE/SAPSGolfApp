@@ -2,8 +2,15 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import messaging from '@react-native-firebase/messaging';
 import { supabase } from '../config/supabase';
+
+// Try to import Firebase messaging, but handle gracefully if not available
+let messaging = null;
+try {
+  messaging = require('@react-native-firebase/messaging').default;
+} catch (error) {
+  console.log('Firebase messaging not available - will use local notifications only');
+}
 
 // Configure notification behavior
 Notifications.setNotificationHandler({
@@ -31,7 +38,33 @@ export const notificationService = {
     }
 
     try {
-      // Request permission
+      // Check if Firebase messaging is available
+      if (!messaging) {
+        console.log('Firebase not available - using Expo notifications only');
+        // Fall back to Expo push notifications
+        const { status: existingStatus } = await Notifications.getPermissionsAsync();
+        let finalStatus = existingStatus;
+        
+        if (existingStatus !== 'granted') {
+          const { status } = await Notifications.requestPermissionsAsync();
+          finalStatus = status;
+        }
+        
+        if (finalStatus !== 'granted') {
+          console.log('Notification permission denied');
+          return null;
+        }
+        
+        const token = (await Notifications.getExpoPushTokenAsync()).data;
+        await AsyncStorage.setItem(PUSH_TOKEN_KEY, token);
+        
+        // Save to database
+        await this.savePushToken(playerId, token, 'expo');
+        console.log('Expo push token registered:', token);
+        return token;
+      }
+
+      // Use Firebase if available
       const authStatus = await messaging().requestPermission();
       const enabled =
         authStatus === messaging.AuthorizationStatus.AUTHORIZED ||

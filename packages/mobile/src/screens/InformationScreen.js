@@ -9,7 +9,7 @@ import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { formatDateLocal } from '../utils/dateUtils';
 
 export default function InformationScreen({ navigation }) {
-  const { user, player, isLinked } = useAuth();
+  const { user, player, isLinked, isAdmin } = useAuth();
   const [cardRows, setCardRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -143,6 +143,18 @@ export default function InformationScreen({ navigation }) {
             Green tiles are used in your current HI. Orange border indicates adjusted scores (Net Double Bogey rule applied).
           </Text>
         </EnhancedCard>
+
+        {/* Test Button for Notifications & Calendar (Dev/Admin only) */}
+        {isAdmin && (
+          <EnhancedCard style={{ marginTop: Spacing.md }}>
+            <TouchableOpacity
+              style={[CommonStyles.button, { backgroundColor: '#FF6B00' }]}
+              onPress={() => navigation.navigate('NotificationTest')}
+            >
+              <Text style={CommonStyles.buttonText}>🧪 Test Notifications & Calendar</Text>
+            </TouchableOpacity>
+          </EnhancedCard>
+        )}
       </ScrollView>
     </View>
   );

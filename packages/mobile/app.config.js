@@ -147,8 +147,6 @@ export default {
     plugins: [
       "expo-dev-client",
       "expo-font",
-      "@react-native-firebase/app",
-      "@react-native-firebase/messaging",
       [
         "expo-notifications",
         {
