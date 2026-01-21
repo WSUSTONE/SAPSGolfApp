@@ -131,7 +131,7 @@ export default {
       },
       package: getPackageName(),
       versionCode: getAndroidVersionCode(),
-      googleServicesFile: "./android/app/google-services.json",
+      googleServicesFile: "./google-services.json",
       permissions: [
         "CAMERA",
         "READ_EXTERNAL_STORAGE",
@@ -147,6 +147,8 @@ export default {
     plugins: [
       "expo-dev-client",
       "expo-font",
+      "@react-native-firebase/app",
+      "@react-native-firebase/messaging",
       [
         "expo-notifications",
         {

@@ -154,10 +154,24 @@ class CalendarService {
   }
 
   /**
+   * Check if a string is a valid UUID
+   */
+  isValidUUID(str) {
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    return uuidRegex.test(str);
+  }
+
+  /**
    * Get existing calendar event from database
    */
   async getExistingEvent(playerId, matchId) {
     try {
+      // Skip database lookup for non-UUID test matches
+      if (!this.isValidUUID(matchId)) {
+        console.log('Skipping database lookup for test match ID:', matchId);
+        return null;
+      }
+
       const { data, error } = await supabase
         .from('calendar_events')
         .select('*')
@@ -179,6 +193,12 @@ class CalendarService {
    */
   async saveCalendarEvent(playerId, eventData) {
     try {
+      // Skip database save for non-UUID test matches
+      if (!this.isValidUUID(eventData.match_id)) {
+        console.log('Skipping database save for test match ID:', eventData.match_id);
+        return;
+      }
+
       const { error } = await supabase
         .from('calendar_events')
         .upsert({

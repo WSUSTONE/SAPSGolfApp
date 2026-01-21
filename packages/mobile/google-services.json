@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "489622458005",
+    "project_id": "wsustone-bc38b",
+    "storage_bucket": "wsustone-bc38b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:489622458005:android:83f353bc465668144f559c",
+        "android_client_info": {
+          "package_name": "com.wsustone.sapsgolfapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBxwacbntrMUgaBs6KEv2yD0yTnKrtHp6c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
