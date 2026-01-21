@@ -27,7 +27,7 @@ class CalendarService {
     const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
     
     // Look for existing SAPS Golf calendar
-    let sapsCalendar = calendars.find(cal => cal.title === 'SAPS Golf');
+    const sapsCalendar = calendars.find(cal => cal.title === 'SAPS Golf');
     
     if (!sapsCalendar) {
       // Create new calendar

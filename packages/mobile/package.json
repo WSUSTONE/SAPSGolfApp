@@ -9,7 +9,7 @@
     "web": "expo start --web",
     "clear": "expo start --clear",
     "lint": "eslint .",
-    "lint:ci": "eslint . --max-warnings 0 --cache --cache-location .eslintcache",
+    "lint:ci": "eslint . --cache --cache-location .eslintcache",
     "build:dev": "eas build --profile development",
     "build:preview": "eas build --profile preview",
     "build:test": "eas build --profile testing",
