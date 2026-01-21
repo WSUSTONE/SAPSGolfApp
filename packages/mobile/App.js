@@ -39,6 +39,7 @@ import TournamentScorecardScreen from './src/screens/TournamentScorecardScreen';
 import FeedbackScreen from './src/screens/FeedbackScreen';
 import SeasonSignupScreen from './src/screens/SeasonSignupScreen';
 import PlayerSetupScreen from './src/screens/PlayerSetupScreen';
+import MessageBanner from './src/components/MessageBanner';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
 import { MenuProvider } from './src/contexts/MenuContext';
 import GlobalMenu from './src/components/ui/GlobalMenu';
@@ -47,6 +48,7 @@ import { navigationRef } from './src/navigation/navigationRef';
 import { Provider as PaperProvider } from 'react-native-paper';
 import ChatFab from './src/components/chat/ChatFab';
 import ChatAssistantModal from './src/components/chat/ChatAssistantModal';
+import { supabase } from './src/config/supabase';
 
 // Polyfill for react-native-paper expecting CommonJS default export from use-latest-callback
 if (useLatestCallbackModule) {
@@ -91,8 +93,37 @@ function AppContent() {
   const insets = useSafeAreaInsets();
   console.log('WATERMARK status', { isLoading, isAuthenticated: !!user, isLinked });
   const [chatVisible, setChatVisible] = useState(false);
+  const [banner, setBanner] = useState(null);
 
   const activePersona = isAdmin && adminModeEnabled ? 'admin' : 'mobile_golfer';
+
+  // Fetch active banner
+  useEffect(() => {
+    fetchActiveBanner();
+
+    // Subscribe to banner changes
+    const subscription = supabase
+      .channel('banner_changes')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'banner_messages',
+      }, () => {
+        fetchActiveBanner();
+      })
+      .subscribe();
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const fetchActiveBanner = async () => {
+    try {
+      const { data } = await supabase.rpc('get_active_banner');
+      setBanner(data && data.length > 0 ? data[0] : null);
+    } catch (err) {
+      console.error('Error fetching banner:', err);
+    }
+  };
 
   // Push notifications disabled until infrastructure is re-enabled
   useEffect(() => {
@@ -186,6 +217,15 @@ function AppContent() {
   console.log(`WATERMARK: Auth FINAL (overlay ${overlayWidth}, opacity 0.103; no background)`);
   return (
     <View style={{ flex: 1 }}>
+      {/* Admin-managed banner */}
+      {banner && (
+        <MessageBanner
+          message={banner.message}
+          severity={banner.severity}
+          storageKey={banner.storage_key}
+          autoHideDuration={banner.auto_hide_duration}
+        />
+      )}
       <NavigationContainer ref={navigationRef}>
         <Stack.Navigator 
           initialRouteName="Dashboard"

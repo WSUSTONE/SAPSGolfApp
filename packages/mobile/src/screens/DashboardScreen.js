@@ -25,6 +25,7 @@ import DraftCard from '../components/DraftCard';
 import { AdminModeToggle } from '../components/common/AdminModeToggle';
 import TournamentMatchCard from '../components/golf/TournamentMatchCard';
 import { formatDateLocal } from '../utils/dateUtils';
+import packageJson from '../../package.json';
 
 // Dashboard Screen Component
 export default function DashboardScreen({ navigation }) {
@@ -613,6 +614,21 @@ export default function DashboardScreen({ navigation }) {
               )}
             </EnhancedCard>
           </View>
+        </View>
+        
+        {/* App Version Footer */}
+        <View style={{ 
+          paddingVertical: 16, 
+          paddingBottom: insets.bottom + 16,
+          alignItems: 'center' 
+        }}>
+          <Text style={{ 
+            fontSize: 12, 
+            color: '#666',
+            fontFamily: 'monospace'
+          }}>
+            v{packageJson.version}
+          </Text>
         </View>
         
       </ScrollView>

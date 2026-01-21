@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Animated,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const MessageBanner = ({
@@ -15,6 +16,7 @@ const MessageBanner = ({
   autoHideDuration = null, // Auto-hide after X milliseconds (optional)
   onClose = null, // Callback when banner is closed
 }) => {
+  const insets = useSafeAreaInsets();
   const [visible, setVisible] = useState(true);
   const [fadeAnim] = useState(new Animated.Value(1));
 
@@ -118,7 +120,11 @@ const MessageBanner = ({
     <Animated.View
       style={[
         styles.container,
-        { backgroundColor: getBackgroundColor(), opacity: fadeAnim },
+        { 
+          backgroundColor: getBackgroundColor(), 
+          opacity: fadeAnim,
+          paddingTop: insets.top + 12,
+        },
       ]}
     >
       <View style={styles.content}>
