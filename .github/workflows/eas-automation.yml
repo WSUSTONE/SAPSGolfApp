@@ -36,9 +36,46 @@ on:
         - submit
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      mobile: ${{ steps.outputs-vars.outputs.mobile }}
+      web: ${{ steps.outputs-vars.outputs.web }}
+    steps:
+      - name: Checkout
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed paths
+        if: github.event_name != 'workflow_dispatch'
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            mobile:
+              - 'packages/mobile/**'
+              - 'packages/shared/**'
+            web:
+              - 'packages/web/**'
+              - 'packages/shared/**'
+
+      - name: Set outputs
+        id: outputs-vars
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "mobile=true" >> $GITHUB_OUTPUT
+            echo "web=true" >> $GITHUB_OUTPUT
+          else
+            echo "mobile=${{ steps.filter.outputs.mobile }}" >> $GITHUB_OUTPUT
+            echo "web=${{ steps.filter.outputs.web }}" >> $GITHUB_OUTPUT
+          fi
+
   # Separate job for develop branch that only runs checks
   develop-checks:
-    if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
+    needs: changes
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
     environment: development
     steps:
@@ -52,23 +89,34 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: packages/mobile/package-lock.json
+          cache-dependency-path: |
+            packages/mobile/package-lock.json
+            packages/shared/package-lock.json
 
       - name: Install dependencies
         working-directory: packages/mobile
         run: npm ci
 
+      - name: Build shared package
+        working-directory: packages/shared
+        run: |
+          npm ci
+          npm run build
+
       - name: Run TypeScript check
+        if: github.event_name == 'push'
         working-directory: packages/mobile
         run: npx tsc --noEmit
 
       - name: Run ESLint
+        if: github.event_name == 'push'
         working-directory: packages/mobile
-        run: npx eslint .
+        run: npm run lint:ci
 
   # Build job for main/master and staging branches
   build:
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging'
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging') && needs.changes.outputs.mobile == 'true')
     runs-on: ubuntu-latest
     environment: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && 'production' || 'staging' }}
     steps:
@@ -80,7 +128,9 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: packages/mobile/package-lock.json
+          cache-dependency-path: |
+            packages/mobile/package-lock.json
+            packages/shared/package-lock.json
           
       - name: Install dependencies
         working-directory: packages/mobile
@@ -92,7 +142,7 @@ jobs:
 
       - name: Run ESLint
         working-directory: packages/mobile
-        run: npx eslint .
+        run: npm run lint:ci
 
       - name: 🏗 Setup EAS
         uses: expo/expo-github-action@v8
@@ -100,11 +150,6 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
         if: github.event_name == 'workflow_dispatch'
-
-      - name: Install dependencies
-        run: |
-          cd packages/mobile
-          npm ci
 
       - name: "🔎 Debug: Show EAS account and iOS credentials (non-interactive)"
         if: github.event_name == 'workflow_dispatch'
@@ -341,7 +386,8 @@ jobs:
             })
 
   web-build-develop:
-    if: github.ref == 'refs/heads/develop' && github.event_name == 'push'
+    needs: changes
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     environment: development
     steps:
@@ -353,7 +399,15 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: packages/web/package-lock.json
+          cache-dependency-path: |
+            packages/web/package-lock.json
+            packages/shared/package-lock.json
+
+      - name: 📦 Install deps (shared)
+        run: |
+          cd packages/shared
+          npm ci
+          npm run build
 
       - name: 📦 Install deps (web)
         run: |
@@ -369,7 +423,8 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
   web-build-staging:
-    if: github.ref == 'refs/heads/staging' && github.event_name == 'push'
+    needs: changes
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     environment: staging
     steps:
@@ -381,7 +436,15 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: packages/web/package-lock.json
+          cache-dependency-path: |
+            packages/web/package-lock.json
+            packages/shared/package-lock.json
+
+      - name: 📦 Install deps (shared)
+        run: |
+          cd packages/shared
+          npm ci
+          npm run build
 
       - name: 📦 Install deps (web)
         run: |
@@ -397,7 +460,8 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
   web-build-production:
-    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && github.event_name == 'push'
+    needs: changes
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -409,7 +473,15 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: packages/web/package-lock.json
+          cache-dependency-path: |
+            packages/web/package-lock.json
+            packages/shared/package-lock.json
+
+      - name: 📦 Install deps (shared)
+        run: |
+          cd packages/shared
+          npm ci
+          npm run build
 
       - name: 📦 Install deps (web)
         run: |

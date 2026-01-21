@@ -66,6 +66,11 @@ export default defineConfig(({ command, mode }) => ({
     ]
   },
   build: {
+    target: 'es2020',
+    sourcemap: false,
+    minify: 'esbuild',
+    cssCodeSplit: true,
+    reportCompressedSize: false,
     commonjsOptions: {
       transformMixedEsModules: true,
       include: [/node_modules/],
