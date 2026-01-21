@@ -81,6 +81,43 @@ export default defineConfig(({ command, mode }) => ({
         'react-native',
         'expo-random'
       ],
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) {
+            return undefined;
+          }
+
+          if (id.includes('react-pdf') || id.includes('pdfjs-dist')) {
+            return 'pdf-viewer';
+          }
+
+          if (id.includes('@mui/icons-material')) {
+            return 'mui-icons';
+          }
+
+          if (id.includes('@mui/material') || id.includes('@mui/system') || id.includes('@mui/base') || id.includes('@mui/utils')) {
+            return 'mui-core';
+          }
+
+          if (id.includes('@emotion')) {
+            return 'mui-emotion';
+          }
+
+          if (id.includes('@supabase')) {
+            return 'supabase-client';
+          }
+
+          if (id.includes('react-router-dom')) {
+            return 'react-router';
+          }
+
+          if (id.includes('date-fns')) {
+            return 'date-utils';
+          }
+
+          return undefined;
+        },
+      },
       onwarn(warning, warn) {
         // Suppress specific warnings if needed
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') {
