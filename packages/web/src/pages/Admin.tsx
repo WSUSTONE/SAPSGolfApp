@@ -33,6 +33,7 @@ import SystemSettings from '../components/admin/modules/system/SystemSettings';
 import AdminTournaments from './admin/Tournaments';
 import ActiveUsersPanel from '../components/admin/ActiveUsersPanel';
 import FeedbackManagement from '../components/admin/modules/feedback/FeedbackManagement';
+import BannerManagement from './admin/BannerManagement';
 
 const Admin = () => {
   // Define tabs configuration
@@ -120,6 +121,12 @@ const Admin = () => {
       icon: <SupportAgentIcon />,
       component: <FeedbackManagement />,
       slug: 'feedback',
+    },
+    {
+      label: 'Banners',
+      icon: <SettingsIcon />,
+      component: <BannerManagement />,
+      slug: 'banners',
     },
   ]), []);
 

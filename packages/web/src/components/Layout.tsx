@@ -44,6 +44,8 @@ import { ChatWidget } from './ChatWidget';
 import { FeedbackWidget } from './feedback/FeedbackWidget';
 import { ImpersonationBanner } from './admin/ImpersonationBanner';
 import { PlayerImpersonationDialog } from './admin/PlayerImpersonationDialog';
+import MessageBanner from './MessageBanner';
+import { useActiveBanner } from '../hooks/useActiveBanner';
 
 const drawerWidth = 240;
 
@@ -54,6 +56,7 @@ export default function Layout() {
   const { user, signOut, isAdmin: hasAdminRole, adminModeEnabled, isImpersonating } = useAuth();
   const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const { banner } = useActiveBanner();
   
   useEffect(() => {
     return () => {
@@ -256,6 +259,15 @@ export default function Layout() {
         }
       }}>
         <Toolbar />
+        {/* Admin-managed banner */}
+        {banner && (
+          <MessageBanner
+            message={banner.message}
+            severity={banner.severity}
+            storageKey={banner.storage_key || undefined}
+            autoHideDuration={banner.auto_hide_duration || undefined}
+          />
+        )}
         <Box sx={{ 
           width: '100%', 
           flexGrow: 1,

@@ -7,6 +7,7 @@ This document serves as a reference for the database schema of the SAPS Golf App
 The database consists of the following main tables:
 
 - **admins** - Stores admin user references
+- **banner_messages** - Admin-managed banner messages for web and mobile apps
 - **documents** - Metadata for official PDFs (Code of Conduct, Rules, Bylaws)
 - **courses** - Golf course information
 - **course_data** - Hole-by-hole information for courses
@@ -362,6 +363,46 @@ Captures end-user feedback submitted from the public site along with optional co
 - Enabled by default.
 - `website_feedback_select_admin`: allows authenticated users linked to `players` with `admin/super_admin` roles to read all rows.
 - `website_feedback_insert_authenticated`: allows any authenticated user to insert. Public submissions should go through the `submit_feedback` function to enforce server-side limits.
+
+### banner_messages
+
+Admin-managed banner messages that display across web and mobile apps. Supports scheduling, auto-hide, and persistent dismissal.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| message | text | NO | | Banner message text |
+| severity | text | NO | 'info' | Message severity: 'info', 'success', 'warning', 'error' |
+| is_active | boolean | NO | true | Whether banner is currently active |
+| start_date | timestamptz | YES | | Optional start date for scheduled banners |
+| end_date | timestamptz | YES | | Optional end date for scheduled banners |
+| storage_key | text | YES | | Unique key for persistent dismissal tracking |
+| auto_hide_duration | integer | YES | | Milliseconds to auto-hide (null = no auto-hide) |
+| created_by | uuid | YES | | FK to auth.users(id) - admin who created banner |
+| created_at | timestamptz | NO | now() | When the record was created |
+| updated_at | timestamptz | NO | now() | When the record was last updated |
+
+**Relationships:**
+- `created_by` references `auth.users(id)`
+
+**Constraints:**
+- `severity` CHECK: IN ('info', 'success', 'warning', 'error')
+- `storage_key` UNIQUE
+
+**Indexes:**
+- Primary key on `id`
+- Index on `(is_active, start_date, end_date)` for active banner queries
+
+**Row Level Security:**
+- Enabled
+- SELECT: Anyone (including anonymous) can view active banners within date range
+- INSERT/UPDATE/DELETE: Admins only
+
+**Functions:**
+- `get_active_banner()`: Returns currently active banner (if any)
+
+**Triggers:**
+- `trg_banner_messages_updated_at`: Updates `updated_at` on row changes
 
 ### season_signups
 
