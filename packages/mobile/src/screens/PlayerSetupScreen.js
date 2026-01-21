@@ -1,0 +1,558 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  Alert,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  ActivityIndicator,
+} from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../config/supabase';
+
+export default function PlayerSetupScreen({ navigation }) {
+  const { user } = useAuth();
+  const [isChecking, setIsChecking] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState(null);
+  const [existingPlayer, setExistingPlayer] = useState(null);
+  const [showClaimOption, setShowClaimOption] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  
+  const [form, setForm] = useState({
+    name: user?.user_metadata?.full_name || '',
+    email: user?.email || '',
+    phone: '',
+    index: '0',
+    dateOfBirth: '',
+    yearsActive: '0',
+  });
+
+  useEffect(() => {
+    checkPlayerProfile();
+  }, [user]);
+
+  const checkPlayerProfile = async () => {
+    if (!user?.email) {
+      setIsChecking(false);
+      return;
+    }
+
+    try {
+      const normalizedEmail = user.email.toLowerCase().trim();
+      
+      // Check if player profile exists for this email
+      const { data: emailStatus, error: statusError } = await supabase.rpc('check_email_auth_status', {
+        p_email: normalizedEmail
+      });
+
+      if (statusError) {
+        console.error('Failed to check email status:', statusError);
+        setError('Unable to check player profile. Please try again.');
+        setIsChecking(false);
+        return;
+      }
+
+      if (emailStatus?.player_exists && emailStatus.player_id) {
+        // Player profile exists - check if already claimed
+        if (emailStatus.is_claimed) {
+          // Already linked - this shouldn't happen, but handle it
+          Alert.alert('Profile Already Linked', 'Your account is already linked to a player profile.', [
+            { text: 'OK', onPress: () => navigation.replace('Main') }
+          ]);
+          return;
+        }
+        
+        // Unclaimed player - fetch full details and offer to claim
+        const { data: playerData, error: playerError } = await supabase
+          .from('players')
+          .select('*')
+          .eq('id', emailStatus.player_id)
+          .single();
+
+        if (playerError) {
+          console.error('Failed to fetch player details:', playerError);
+          setShowCreateForm(true);
+        } else {
+          setExistingPlayer(playerData);
+          setShowClaimOption(true);
+          setForm({
+            name: playerData.name || '',
+            email: playerData.email || user.email,
+            phone: playerData.phone || '',
+            index: String(playerData.index || 0),
+            dateOfBirth: playerData.date_of_birth ? playerData.date_of_birth.split('T')[0] : '',
+            yearsActive: String(playerData.years_active || 0),
+          });
+        }
+      } else {
+        // No player profile exists - show create form
+        setShowCreateForm(true);
+        setForm(prev => ({ ...prev, email: user.email || '' }));
+      }
+    } catch (err) {
+      console.error('Error checking player profile:', err);
+      setError('An error occurred. Please try again.');
+    } finally {
+      setIsChecking(false);
+    }
+  };
+
+  const handleClaimProfile = async () => {
+    if (!existingPlayer || !user) return;
+    
+    setIsSubmitting(true);
+    setError(null);
+    
+    try {
+      // Link existing player to auth account
+      const { error: linkError } = await supabase.rpc('link_player_to_auth', {
+        p_player_id: existingPlayer.id,
+        p_auth_user_id: user.id,
+        p_email: user.email,
+        p_notes: 'Self-service signup - claimed existing profile'
+      });
+
+      if (linkError) {
+        throw new Error(linkError.message || 'Failed to link player profile');
+      }
+
+      Alert.alert(
+        'Profile Claimed!',
+        'Your player profile has been successfully linked. Welcome back!',
+        [{ text: 'OK', onPress: () => navigation.replace('Main') }]
+      );
+    } catch (err) {
+      setError(err.message || 'Failed to claim player profile.');
+      Alert.alert('Error', err.message || 'Failed to claim player profile.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCreateProfile = async () => {
+    setIsSubmitting(true);
+    setError(null);
+    
+    try {
+      if (!user) {
+        throw new Error('You must be logged in to create a profile');
+      }
+
+      // Validate required fields
+      if (!form.name || !form.email) {
+        throw new Error('Name and email are required');
+      }
+      
+      // Create new player using RPC
+      const { data: newPlayer, error: createError } = await supabase.rpc('create_player_for_signup', {
+        p_name: form.name.trim(),
+        p_email: form.email.trim().toLowerCase(),
+        p_phone: form.phone.trim() || null,
+        p_index: parseFloat(form.index) || 0,
+        p_date_of_birth: form.dateOfBirth.trim() || null,
+        p_years_active: parseInt(form.yearsActive) || 0
+      });
+
+      if (createError || !newPlayer) {
+        throw new Error(createError?.message || 'Failed to create player profile');
+      }
+
+      // Link new player to auth account
+      const { error: linkError } = await supabase.rpc('link_player_to_auth', {
+        p_player_id: newPlayer.id,
+        p_auth_user_id: user.id,
+        p_email: user.email,
+        p_notes: 'Self-service signup - new player'
+      });
+
+      if (linkError) {
+        throw new Error(linkError.message || 'Failed to link player profile');
+      }
+
+      Alert.alert(
+        'Profile Created!',
+        'Your player profile has been created successfully. Your account is pending admin approval.',
+        [{ text: 'OK', onPress: () => navigation.replace('Main') }]
+      );
+    } catch (err) {
+      setError(err.message || 'Failed to create player profile.');
+      Alert.alert('Error', err.message || 'Failed to create player profile.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (isChecking) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#007AFF" />
+        <Text style={styles.loadingText}>Checking for existing profile...</Text>
+      </View>
+    );
+  }
+
+  if (!user) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.errorText}>Please log in to continue</Text>
+      </View>
+    );
+  }
+
+  return (
+    <KeyboardAvoidingView 
+      style={styles.container} 
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
+      <StatusBar style="auto" />
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={styles.header}>
+          <Text style={styles.title}>🏌️ Complete Your Profile</Text>
+        </View>
+
+        {error && (
+          <View style={styles.errorContainer}>
+            <Text style={styles.errorText}>{error}</Text>
+          </View>
+        )}
+
+        {/* Show claim option if existing player found */}
+        {showClaimOption && existingPlayer && (
+          <View style={styles.form}>
+            <View style={styles.infoBox}>
+              <Text style={styles.infoText}>
+                We found an existing player profile for <Text style={styles.boldText}>{existingPlayer.name}</Text> with your email address.
+              </Text>
+            </View>
+
+            <View style={styles.profileCard}>
+              <Text style={styles.profileTitle}>Existing Profile</Text>
+              <View style={styles.profileDetail}>
+                <Text style={styles.profileLabel}>Name:</Text>
+                <Text style={styles.profileValue}>{existingPlayer.name}</Text>
+              </View>
+              <View style={styles.profileDetail}>
+                <Text style={styles.profileLabel}>Email:</Text>
+                <Text style={styles.profileValue}>{existingPlayer.email}</Text>
+              </View>
+              {existingPlayer.phone && (
+                <View style={styles.profileDetail}>
+                  <Text style={styles.profileLabel}>Phone:</Text>
+                  <Text style={styles.profileValue}>{existingPlayer.phone}</Text>
+                </View>
+              )}
+              <View style={styles.profileDetail}>
+                <Text style={styles.profileLabel}>Handicap Index:</Text>
+                <Text style={styles.profileValue}>{existingPlayer.index?.toFixed(1) || 'Not set'}</Text>
+              </View>
+              <View style={styles.profileDetail}>
+                <Text style={styles.profileLabel}>Years Active:</Text>
+                <Text style={styles.profileValue}>{existingPlayer.years_active || 0}</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity 
+              style={[styles.primaryButton, isSubmitting && styles.disabledButton]}
+              onPress={handleClaimProfile}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator color="#ffffff" />
+              ) : (
+                <Text style={styles.primaryButtonText}>Claim This Profile</Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={styles.secondaryButton}
+              onPress={() => {
+                setShowClaimOption(false);
+                setShowCreateForm(true);
+                setForm({
+                  name: '',
+                  email: user?.email || '',
+                  phone: '',
+                  index: '0',
+                  dateOfBirth: '',
+                  yearsActive: '0',
+                });
+              }}
+              disabled={isSubmitting}
+            >
+              <Text style={styles.secondaryButtonText}>Create New Profile Instead</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Show create form if no existing player or user chose to create new */}
+        {showCreateForm && (
+          <View style={styles.form}>
+            <Text style={styles.subtitle}>
+              Please complete your player details. Your account will be reviewed by an administrator.
+            </Text>
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.label}>Name *</Text>
+              <TextInput
+                style={styles.input}
+                value={form.name}
+                onChangeText={(text) => setForm({ ...form, name: text })}
+                placeholder="Enter your full name"
+                autoCapitalize="words"
+              />
+            </View>
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.label}>Email *</Text>
+              <TextInput
+                style={[styles.input, styles.disabledInput]}
+                value={form.email}
+                editable={false}
+              />
+            </View>
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.label}>Phone</Text>
+              <TextInput
+                style={styles.input}
+                value={form.phone}
+                onChangeText={(text) => setForm({ ...form, phone: text })}
+                placeholder="Enter your phone number"
+                keyboardType="phone-pad"
+              />
+            </View>
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.label}>Handicap Index</Text>
+              <TextInput
+                style={styles.input}
+                value={form.index}
+                onChangeText={(text) => setForm({ ...form, index: text })}
+                placeholder="0.0"
+                keyboardType="decimal-pad"
+              />
+              <Text style={styles.helperText}>Optional - can be set by admin later</Text>
+            </View>
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.label}>Date of Birth</Text>
+              <TextInput
+                style={styles.input}
+                value={form.dateOfBirth}
+                onChangeText={(text) => setForm({ ...form, dateOfBirth: text })}
+                placeholder="YYYY-MM-DD"
+              />
+            </View>
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.label}>Years Active in SAPS</Text>
+              <TextInput
+                style={styles.input}
+                value={form.yearsActive}
+                onChangeText={(text) => setForm({ ...form, yearsActive: text })}
+                placeholder="0"
+                keyboardType="number-pad"
+              />
+            </View>
+
+            <TouchableOpacity 
+              style={[styles.primaryButton, isSubmitting && styles.disabledButton]}
+              onPress={handleCreateProfile}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator color="#ffffff" />
+              ) : (
+                <Text style={styles.primaryButtonText}>Create Player Profile</Text>
+              )}
+            </TouchableOpacity>
+
+            {showClaimOption && (
+              <TouchableOpacity 
+                style={styles.textButton}
+                onPress={() => {
+                  setShowCreateForm(false);
+                  setShowClaimOption(true);
+                }}
+                disabled={isSubmitting}
+              >
+                <Text style={styles.textButtonText}>Back to Claim Profile</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#f8f9fa',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: '#7f8c8d',
+  },
+  scrollContent: {
+    flexGrow: 1,
+    padding: 20,
+  },
+  header: {
+    alignItems: 'center',
+    marginBottom: 24,
+    marginTop: 40,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#2c3e50',
+    textAlign: 'center',
+  },
+  subtitle: {
+    fontSize: 14,
+    color: '#7f8c8d',
+    marginBottom: 20,
+    textAlign: 'center',
+  },
+  form: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  infoBox: {
+    backgroundColor: '#e3f2fd',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 16,
+  },
+  infoText: {
+    fontSize: 14,
+    color: '#1976d2',
+  },
+  boldText: {
+    fontWeight: 'bold',
+  },
+  profileCard: {
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#e1e8ed',
+  },
+  profileTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#2c3e50',
+    marginBottom: 12,
+  },
+  profileDetail: {
+    flexDirection: 'row',
+    marginBottom: 8,
+  },
+  profileLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2c3e50',
+    width: 120,
+  },
+  profileValue: {
+    fontSize: 14,
+    color: '#7f8c8d',
+    flex: 1,
+  },
+  inputContainer: {
+    marginBottom: 16,
+  },
+  label: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2c3e50',
+    marginBottom: 6,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#e1e8ed',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    backgroundColor: '#ffffff',
+    color: '#2c3e50',
+  },
+  disabledInput: {
+    backgroundColor: '#f8f9fa',
+    color: '#95a5a6',
+  },
+  helperText: {
+    fontSize: 12,
+    color: '#95a5a6',
+    marginTop: 4,
+  },
+  primaryButton: {
+    backgroundColor: '#007AFF',
+    borderRadius: 8,
+    padding: 14,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  disabledButton: {
+    backgroundColor: '#95a5a6',
+  },
+  primaryButtonText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  secondaryButton: {
+    borderWidth: 1,
+    borderColor: '#007AFF',
+    borderRadius: 8,
+    padding: 14,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  secondaryButtonText: {
+    color: '#007AFF',
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  textButton: {
+    alignItems: 'center',
+    padding: 12,
+    marginTop: 8,
+  },
+  textButtonText: {
+    color: '#007AFF',
+    fontSize: 14,
+  },
+  errorContainer: {
+    backgroundColor: '#ffebee',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 16,
+  },
+  errorText: {
+    color: '#c62828',
+    fontSize: 14,
+  },
+});

@@ -38,6 +38,7 @@ import TournamentDetailsScreen from './src/screens/TournamentDetailsScreen';
 import TournamentScorecardScreen from './src/screens/TournamentScorecardScreen';
 import FeedbackScreen from './src/screens/FeedbackScreen';
 import SeasonSignupScreen from './src/screens/SeasonSignupScreen';
+import PlayerSetupScreen from './src/screens/PlayerSetupScreen';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
 import { MenuProvider } from './src/contexts/MenuContext';
 import GlobalMenu from './src/components/ui/GlobalMenu';
@@ -86,9 +87,9 @@ function ScoringScreenWrapper({ route, navigation }) {
 
 // Main App component that handles authentication state
 function AppContent() {
-  const { user, playerData, isLoading, isAdmin, adminModeEnabled } = useAuth();
+  const { user, player, playerData, isLoading, isLinked, isAdmin, adminModeEnabled } = useAuth();
   const insets = useSafeAreaInsets();
-  console.log('WATERMARK status', { isLoading, isAuthenticated: !!user });
+  console.log('WATERMARK status', { isLoading, isAuthenticated: !!user, isLinked });
   const [chatVisible, setChatVisible] = useState(false);
 
   const activePersona = isAdmin && adminModeEnabled ? 'admin' : 'mobile_golfer';
@@ -128,6 +129,48 @@ function AppContent() {
     return (
       <View style={{ flex: 1 }}>
         <LoginScreen onLoginSuccess={() => {}} />
+        {/* Subtle centered watermark overlay */}
+        <View pointerEvents="none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, bottom: insets.bottom, justifyContent: 'center', alignItems: 'center' }}>
+          <Image
+            source={require('./assets/saps_512.png')}
+            resizeMode="contain"
+            style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.103 }}
+          />
+        </View>
+      </View>
+    );
+  }
+
+  // If user is authenticated but not linked to a player profile, show PlayerSetup
+  if (user && !isLinked) {
+    console.log(`WATERMARK: PlayerSetup (overlay ${overlayWidth}, opacity 0.103)`);
+    return (
+      <View style={{ flex: 1 }}>
+        <NavigationContainer ref={navigationRef}>
+          <Stack.Navigator 
+            initialRouteName="PlayerSetup"
+            screenOptions={{
+              headerShown: true,
+              headerStyle: {
+                backgroundColor: Colors.primary,
+              },
+              headerTintColor: '#fff',
+              headerTitleStyle: {
+                fontWeight: 'bold',
+              },
+            }}
+          >
+            <Stack.Screen 
+              name="PlayerSetup" 
+              component={PlayerSetupScreen} 
+              options={{ 
+                title: 'Complete Your Profile',
+                headerShown: false,
+                gestureEnabled: false
+              }}
+            />
+          </Stack.Navigator>
+        </NavigationContainer>
         {/* Subtle centered watermark overlay */}
         <View pointerEvents="none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, bottom: insets.bottom, justifyContent: 'center', alignItems: 'center' }}>
           <Image

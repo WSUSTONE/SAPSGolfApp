@@ -159,11 +159,8 @@ export const AuthProvider = ({ children }) => {
       
       if (!linkedPlayer) {
         console.log('❌ No linked player found for auth user:', userId);
-        console.log('🚪 Signing out user due to missing player link...');
-        // Sign out the user and redirect to sign-in screen
-        await authService.signOut();
-        setUser(null);
-        setSession(null);
+        console.log('ℹ️ User needs to complete player profile setup');
+        // Don't sign out - let them complete profile setup
         setPlayer(null);
         setPlayerData(null);
         setIsLinked(false);
