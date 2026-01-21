@@ -50,6 +50,18 @@ import { Provider as PaperProvider } from 'react-native-paper';
 import ChatFab from './src/components/chat/ChatFab';
 import ChatAssistantModal from './src/components/chat/ChatAssistantModal';
 import { supabase } from './src/config/supabase';
+import appCheck from '@react-native-firebase/app-check';
+
+// Initialize Firebase App Check (only in production builds)
+if (!__DEV__) {
+  appCheck()
+    .activate(
+      undefined, // Use default provider (Play Integrity for Android, DeviceCheck/App Attest for iOS)
+      true // Enable automatic token refresh
+    )
+    .then(() => console.log('Firebase App Check activated'))
+    .catch((error) => console.error('App Check activation failed:', error));
+}
 
 // Polyfill for react-native-paper expecting CommonJS default export from use-latest-callback
 if (useLatestCallbackModule) {

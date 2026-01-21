@@ -122,6 +122,9 @@ export default {
         ITSAppUsesNonExemptEncryption: false,
         NSCalendarsUsageDescription: "Allow SAPS Golf to add match reminders to your calendar.",
         NSRemindersUsageDescription: "Allow SAPS Golf to set reminders for upcoming matches."
+      },
+      entitlements: {
+        "com.apple.developer.devicecheck.appattest-environment": "production"
       }
     },
     android: {
@@ -149,6 +152,7 @@ export default {
       "expo-font",
       "@react-native-firebase/app",
       "@react-native-firebase/messaging",
+      "@react-native-firebase/app-check",
       [
         "expo-notifications",
         {
