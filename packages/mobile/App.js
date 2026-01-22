@@ -51,49 +51,51 @@ import { Provider as PaperProvider } from 'react-native-paper';
 import ChatFab from './src/components/chat/ChatFab';
 import ChatAssistantModal from './src/components/chat/ChatAssistantModal';
 import { supabase } from './src/config/supabase';
-import appCheck from '@react-native-firebase/app-check';
+import { getApp } from '@react-native-firebase/app';
+import { initializeAppCheck, ReactNativeFirebaseAppCheckProvider } from '@react-native-firebase/app-check';
 
 // Initialize Firebase App Check
 // In development: uses debug token (configure in Firebase Console)
 // In production: uses App Attest (iOS) or Play Integrity (Android)
-try {
-  if (__DEV__) {
-    // For local development, you need to configure a debug token in Firebase Console
-    // See: https://firebase.google.com/docs/app-check/ios/debug-provider
-    console.log('Firebase App Check: Development mode - using debug provider');
+(async () => {
+  try {
+    console.log('Firebase App Check: Initializing...');
     
-    // Use the new initializeAppCheck API with debug provider
-    appCheck()
-      .initializeAppCheck({
-        provider: 'debug',
-        isTokenAutoRefreshEnabled: true
-      })
-      .then(() => {
-        console.log('✅ Firebase App Check activated successfully (debug mode)');
-      })
-      .catch((error) => {
-        console.error('❌ App Check activation failed:', error);
-        // Don't crash the app if App Check fails
-      });
-  } else {
-    // Production: use default provider (Play Integrity for Android, App Attest for iOS)
-    appCheck()
-      .initializeAppCheck({
-        provider: Platform.OS === 'android' ? 'playIntegrity' : 'appAttest',
-        isTokenAutoRefreshEnabled: true
-      })
-      .then(() => {
-        console.log('✅ Firebase App Check activated successfully (production mode)');
-      })
-      .catch((error) => {
-        console.error('❌ App Check activation failed:', error);
-        // Don't crash the app if App Check fails
-      });
+    // Create and configure the custom provider
+    const rnfbProvider = new ReactNativeFirebaseAppCheckProvider();
+    rnfbProvider.configure({
+      android: {
+        provider: __DEV__ ? 'debug' : 'playIntegrity',
+      },
+      apple: {
+        provider: __DEV__ ? 'debug' : 'appAttestWithDeviceCheckFallback',
+      },
+    });
+
+    // Initialize App Check with the custom provider
+    const appCheckInstance = await initializeAppCheck(getApp(), {
+      provider: rnfbProvider,
+      isTokenAutoRefreshEnabled: true,
+    });
+
+    console.log('✅ Firebase App Check initialized successfully');
+
+    // Verify it's working by getting a token
+    if (__DEV__) {
+      try {
+        const { token } = await appCheckInstance.getToken(true);
+        if (token.length > 0) {
+          console.log('✅ App Check verification passed');
+        }
+      } catch (error) {
+        console.warn('⚠️ App Check token retrieval failed (this is normal if debug token not registered):', error.message);
+      }
+    }
+  } catch (error) {
+    console.error('❌ App Check initialization error:', error);
+    // Don't crash the app if App Check fails
   }
-} catch (error) {
-  console.error('❌ App Check initialization error:', error);
-  // Don't crash the app if App Check initialization fails
-}
+})();
 
 // Polyfill for react-native-paper expecting CommonJS default export from use-latest-callback
 if (useLatestCallbackModule) {
