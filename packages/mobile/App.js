@@ -52,15 +52,33 @@ import ChatAssistantModal from './src/components/chat/ChatAssistantModal';
 import { supabase } from './src/config/supabase';
 import appCheck from '@react-native-firebase/app-check';
 
-// Initialize Firebase App Check (only in production builds)
-if (!__DEV__) {
+// Initialize Firebase App Check
+// In development: uses debug token (configure in Firebase Console)
+// In production: uses App Attest (iOS) or Play Integrity (Android)
+try {
+  if (__DEV__) {
+    // For local development, you need to configure a debug token in Firebase Console
+    // See: https://firebase.google.com/docs/app-check/ios/debug-provider
+    console.log('Firebase App Check: Development mode - using debug provider');
+    // The debug provider will be automatically used in debug builds
+  }
+  
   appCheck()
     .activate(
-      undefined, // Use default provider (Play Integrity for Android, DeviceCheck/App Attest for iOS)
+      undefined, // Use default provider (Play Integrity for Android, App Attest for iOS)
       true // Enable automatic token refresh
     )
-    .then(() => console.log('Firebase App Check activated'))
-    .catch((error) => console.error('App Check activation failed:', error));
+    .then(() => {
+      console.log('✅ Firebase App Check activated successfully');
+    })
+    .catch((error) => {
+      console.error('❌ App Check activation failed:', error);
+      console.error('Error details:', JSON.stringify(error, null, 2));
+      // Don't crash the app if App Check fails
+    });
+} catch (error) {
+  console.error('❌ App Check initialization error:', error);
+  // Don't crash the app if App Check initialization fails
 }
 
 // Polyfill for react-native-paper expecting CommonJS default export from use-latest-callback
