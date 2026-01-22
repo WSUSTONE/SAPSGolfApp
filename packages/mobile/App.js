@@ -9,6 +9,7 @@ import {
   Dimensions,
   ImageBackground,
   Image,
+  Platform,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as useLatestCallbackModule from 'use-latest-callback';
@@ -60,22 +61,35 @@ try {
     // For local development, you need to configure a debug token in Firebase Console
     // See: https://firebase.google.com/docs/app-check/ios/debug-provider
     console.log('Firebase App Check: Development mode - using debug provider');
-    // The debug provider will be automatically used in debug builds
+    
+    // Use the new initializeAppCheck API with debug provider
+    appCheck()
+      .initializeAppCheck({
+        provider: 'debug',
+        isTokenAutoRefreshEnabled: true
+      })
+      .then(() => {
+        console.log('✅ Firebase App Check activated successfully (debug mode)');
+      })
+      .catch((error) => {
+        console.error('❌ App Check activation failed:', error);
+        // Don't crash the app if App Check fails
+      });
+  } else {
+    // Production: use default provider (Play Integrity for Android, App Attest for iOS)
+    appCheck()
+      .initializeAppCheck({
+        provider: Platform.OS === 'android' ? 'playIntegrity' : 'appAttest',
+        isTokenAutoRefreshEnabled: true
+      })
+      .then(() => {
+        console.log('✅ Firebase App Check activated successfully (production mode)');
+      })
+      .catch((error) => {
+        console.error('❌ App Check activation failed:', error);
+        // Don't crash the app if App Check fails
+      });
   }
-  
-  appCheck()
-    .activate(
-      undefined, // Use default provider (Play Integrity for Android, App Attest for iOS)
-      true // Enable automatic token refresh
-    )
-    .then(() => {
-      console.log('✅ Firebase App Check activated successfully');
-    })
-    .catch((error) => {
-      console.error('❌ App Check activation failed:', error);
-      console.error('Error details:', JSON.stringify(error, null, 2));
-      // Don't crash the app if App Check fails
-    });
 } catch (error) {
   console.error('❌ App Check initialization error:', error);
   // Don't crash the app if App Check initialization fails
