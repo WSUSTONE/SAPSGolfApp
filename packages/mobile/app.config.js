@@ -125,7 +125,8 @@ export default {
       },
       entitlements: {
         "com.apple.developer.devicecheck.appattest-environment": "production"
-      }
+      },
+      deploymentTarget: "13.4"
     },
     android: {
       adaptiveIcon: {
@@ -166,7 +167,9 @@ export default {
         {
           calendarPermission: "Allow SAPS Golf to access your calendar to add match reminders."
         }
-      ]
+      ],
+      "./plugins/withFirebasePodfile.js",
+      "./plugins/withFirebaseManifest.js"
     ],
     extra: {
       supabaseUrl: process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || '',
