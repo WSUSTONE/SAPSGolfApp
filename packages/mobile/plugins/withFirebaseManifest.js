@@ -1,51 +1,40 @@
-const { withDangerousMod } = require('@expo/config-plugins');
-const fs = require('fs');
-const path = require('path');
+const { withAndroidManifest, AndroidConfig } = require('@expo/config-plugins');
 
 module.exports = function withFirebaseManifest(config) {
-  return withDangerousMod(config, [
-    'android',
-    async (config) => {
-      const manifestPath = path.join(
-        config.modRequest.platformProjectRoot,
-        'app',
-        'src',
-        'main',
-        'AndroidManifest.xml'
-      );
+  return withAndroidManifest(config, (config) => {
+    const androidManifest = config.modResults;
 
-      if (fs.existsSync(manifestPath)) {
-        let manifestContent = fs.readFileSync(manifestPath, 'utf-8');
+    // Ensure tools namespace exists
+    if (!androidManifest.manifest.$) {
+      androidManifest.manifest.$ = {};
+    }
+    androidManifest.manifest.$['xmlns:tools'] = 'http://schemas.android.com/tools';
 
-        // Add tools namespace if not present
-        if (!manifestContent.includes('xmlns:tools')) {
-          manifestContent = manifestContent.replace(
-            '<manifest',
-            '<manifest xmlns:tools="http://schemas.android.com/tools"'
-          );
-        }
+    // Get the application element
+    const application = AndroidConfig.Manifest.getMainApplicationOrThrow(androidManifest);
 
-        // Add tools:replace to Firebase notification channel - exact string match
-        if (manifestContent.includes('com.google.firebase.messaging.default_notification_channel_id')) {
-          manifestContent = manifestContent.replace(
-            'android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="default"/>',
-            'android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="default" tools:replace="android:value"/>'
-          );
-        }
+    // Ensure meta-data array exists
+    if (!application['meta-data']) {
+      application['meta-data'] = [];
+    }
 
-        // Add tools:replace to Firebase notification color - exact string match
-        if (manifestContent.includes('com.google.firebase.messaging.default_notification_color')) {
-          manifestContent = manifestContent.replace(
-            'android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/notification_icon_color"/>',
-            'android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/notification_icon_color" tools:replace="android:resource"/>'
-          );
-        }
+    // Process existing meta-data tags
+    application['meta-data'].forEach((meta) => {
+      if (!meta.$) return;
+      
+      const name = meta.$['android:name'];
 
-        fs.writeFileSync(manifestPath, manifestContent);
-        console.log('✅ Added tools:replace attributes to Firebase meta-data tags');
+      // Add tools:replace for Firebase notification channel
+      if (name === 'com.google.firebase.messaging.default_notification_channel_id') {
+        meta.$['tools:replace'] = 'android:value';
       }
 
-      return config;
-    },
-  ]);
+      // Add tools:replace for Firebase notification color
+      if (name === 'com.google.firebase.messaging.default_notification_color') {
+        meta.$['tools:replace'] = 'android:resource';
+      }
+    });
+
+    return config;
+  });
 };
