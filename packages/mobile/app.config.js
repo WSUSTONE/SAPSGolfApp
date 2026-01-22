@@ -169,6 +169,7 @@ export default {
         }
       ],
       "./plugins/withFirebasePodfile.js",
+      // Firebase manifest plugin MUST run last to ensure it modifies the final manifest
       "./plugins/withFirebaseManifest.js"
     ],
     extra: {
