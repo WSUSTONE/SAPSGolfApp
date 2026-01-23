@@ -80,8 +80,7 @@
         "resourceClass": "m-medium"
       },
       "android": {
-        "buildType": "app-bundle",
-        "prebuildCommand": "bash eas-build-post-install.sh"
+        "buildType": "app-bundle"
       }
     }
   },
