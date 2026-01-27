@@ -14,6 +14,8 @@ import AndroidIcon from '@mui/icons-material/Android';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { Link as RouterLink } from 'react-router-dom';
 
+const DISCORD_INVITE_URL = 'https://discord.gg/NUFbnntB';
+
 const SUPPORT_EMAIL = import.meta.env.VITE_SUPPORT_EMAIL || 'wsustone@gmail.com';
 
 const ANDROID_PLAY_STORE_URL =
@@ -98,6 +100,27 @@ const Support: React.FC = () => {
                   Download the App
                 </Button>
               </Stack>
+
+              <Divider />
+
+              <Typography variant="h6" component="h2">
+                Join the Community
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Get real-time updates, ask questions, and chat with other SAPS members on Discord.
+              </Typography>
+              <Button
+                href={DISCORD_INVITE_URL}
+                variant="contained"
+                color="primary"
+                target="_blank"
+                rel="noreferrer"
+                endIcon={<OpenInNewIcon />}
+                fullWidth
+                sx={{ wordBreak: 'break-word' }}
+              >
+                Join Discord Server
+              </Button>
 
               <Divider />
 
