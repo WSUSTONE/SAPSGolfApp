@@ -70,6 +70,16 @@ export default function GlobalMenu() {
     }
   };
 
+  const openSupport = async () => {
+    closeMenu();
+    await new Promise(r => setTimeout(r, 10));
+    try {
+      await Linking.openURL('https://saps.wsustone.com/support');
+    } catch (e) {
+      console.log('Failed to open support URL', e);
+    }
+  };
+
   return (
     <View pointerEvents={isOpen ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, { zIndex: 3000 }]}>
       {/* Overlay */}
@@ -135,6 +145,10 @@ export default function GlobalMenu() {
 
         <TouchableOpacity style={styles.item} onPress={() => go('Feedback')}>
           <Text style={styles.itemText}>💬 Send Feedback</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.item} onPress={openSupport}>
+          <Text style={styles.itemText}>🆘 Support</Text>
         </TouchableOpacity>
 
         {playerData?.teamInfo?.team_id ? (

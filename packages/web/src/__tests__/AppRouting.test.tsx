@@ -63,6 +63,13 @@ vi.mock('../pages/ResetPassword', () => ({
 vi.mock('../pages/UpdatePassword', () => ({
   default: () => <div>Update Password Page</div>,
 }));
+ 
+ vi.mock('../pages/PlayerSetup', () => ({
+   default: () => {
+     const location = useLocation();
+     return <div>Player Setup Page {location.pathname}</div>;
+   },
+ }));
 vi.mock('../pages/NotFound', () => ({
   default: () => <div>Not Found</div>,
 }));
@@ -92,7 +99,7 @@ describe('App routing/auth gates', () => {
     expect(await screen.findByText('Login Page')).toBeInTheDocument();
   });
 
-  test('redirects authenticated users without a player profile to /settings?tab=profile', async () => {
+  test('redirects authenticated users without a player profile to /player-setup', async () => {
     mockUseAuth.mockReturnValue({
       user: { id: 'u1', app_metadata: {} },
       player: null,
@@ -101,8 +108,8 @@ describe('App routing/auth gates', () => {
 
     renderAppAt('/matches');
 
-    expect(await screen.findByText(/Settings Page/)).toBeInTheDocument();
-    expect(screen.getByText(/tab=profile/)).toBeInTheDocument();
+    expect(await screen.findByText(/Player Setup Page/)).toBeInTheDocument();
+    expect(screen.getByText(/\/player-setup/)).toBeInTheDocument();
   });
 
   test('redirects non-admin users away from /admin to / (dashboard)', async () => {

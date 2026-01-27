@@ -47,6 +47,7 @@ const GetMobileApp = React.lazy(() => import('./pages/GetMobileApp'));
 // How-To pages
 const HowTos = React.lazy(() => import('./pages/HowTos'));
 const PlayerQuickStart = React.lazy(() => import('./pages/PlayerQuickStart'));
+const Support = React.lazy(() => import('./pages/Support'));
 
 // Admin components
 const TestDataTools = React.lazy(() => import('./components/admin/TestDataTools'));
@@ -123,6 +124,11 @@ function App() {
         <Route path="/policy" element={
           <UnprotectedLayout>
             <Privacy />
+          </UnprotectedLayout>
+        } />
+        <Route path="/support" element={
+          <UnprotectedLayout maxWidth={false}>
+            <Support />
           </UnprotectedLayout>
         } />
         

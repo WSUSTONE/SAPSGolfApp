@@ -34,6 +34,7 @@ import {
   MenuBook as MenuBookIcon,
   HowToReg as HowToRegIcon,
   PhoneIphone as PhoneIphoneIcon,
+  HelpOutline as HelpOutlineIcon,
 } from '@mui/icons-material';
 import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate, Outlet } from 'react-router-dom';
@@ -85,6 +86,7 @@ export default function Layout() {
     { text: 'How-Tos', icon: <MenuBookIcon />, path: '/how-tos' },
     { text: 'Rules & Bylaws', icon: <GavelIcon />, path: '/rulesandbylaws' },
     { text: 'Get Mobile App', icon: <PhoneIphoneIcon />, path: '/get-mobile-app' },
+    { text: 'Support', icon: <HelpOutlineIcon />, path: '/support' },
     { text: 'Information', icon: <SettingsIcon />, path: '/settings' },
   ];
 

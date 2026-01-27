@@ -5,7 +5,7 @@ import { Box, Container } from '@mui/material';
  * A minimal layout for pages that should be accessible without authentication
  * but still need some basic layout structure
  */
-const UnprotectedLayout = ({ children }) => {
+const UnprotectedLayout = ({ children, maxWidth = 'sm' }) => {
   return (
     <Box
       sx={{
@@ -15,7 +15,7 @@ const UnprotectedLayout = ({ children }) => {
         bgcolor: 'background.default',
       }}
     >
-      <Container component="main" maxWidth="sm" sx={{ mt: 8, mb: 4 }}>
+      <Container component="main" maxWidth={maxWidth} sx={{ mt: 8, mb: 4 }}>
         {children}
       </Container>
     </Box>
