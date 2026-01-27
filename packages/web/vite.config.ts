@@ -68,7 +68,7 @@ export default defineConfig(({ command, mode }) => ({
   build: {
     target: 'es2020',
     sourcemap: false,
-    minify: 'esbuild',
+    minify: 'terser',
     cssCodeSplit: true,
     reportCompressedSize: false,
     commonjsOptions: {
@@ -96,16 +96,9 @@ export default defineConfig(({ command, mode }) => ({
             return 'pdf-viewer';
           }
 
-          if (id.includes('@mui/icons-material')) {
-            return 'mui-icons';
-          }
-
-          if (id.includes('@mui/material') || id.includes('@mui/system') || id.includes('@mui/base') || id.includes('@mui/utils')) {
-            return 'mui-core';
-          }
-
-          if (id.includes('@emotion')) {
-            return 'mui-emotion';
+          // Keep MUI + Emotion in the same chunk to avoid circular init order/TDZ issues.
+          if (id.includes('@mui/') || id.includes('@emotion/')) {
+            return 'mui';
           }
 
           if (id.includes('@supabase')) {
