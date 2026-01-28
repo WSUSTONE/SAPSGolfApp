@@ -626,8 +626,8 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Schedule to run every hour
-SELECT cron.schedule('match-reminders', '0 * * * *', 'SELECT send_match_reminders()');
+-- Schedule to run every Monday at 10 AM
+SELECT cron.schedule('match-reminders', '0 10 * * 1', 'SELECT send_match_reminders()');
 ```
 
 ---
