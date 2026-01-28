@@ -102,7 +102,7 @@ golf,tournament,bracket,draft,playerlookup,events,club,community,leaderboard,not
 
 ### What's New (4000 characters max - for updates)
 
-**Version 1.2.1**
+**Version 2.2.3**
 
 We've made improvements to enhance your experience:
 
@@ -204,7 +204,7 @@ Your privacy is important to us. We only collect information necessary to provid
 
 ### What's New (500 characters max - for updates)
 
-Version 1.2.1
+Version 2.2.3
 
 • Performance optimizations for faster loading
 • Bug fixes and stability improvements
