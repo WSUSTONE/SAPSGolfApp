@@ -7,9 +7,10 @@ import {
   ActivityIndicator,
   RefreshControl,
   Dimensions,
+  StyleSheet,
 } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
-import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import { CommonStyles, Colors, Spacing, BorderRadius } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import StatusBadge from '../components/ui/StatusBadge';
 import { serviceFactory } from '../config/supabase';
@@ -20,6 +21,59 @@ const TEAM_CARD_WIDTH = SCREEN_WIDTH * 0.75;
 export default function DraftBoardScreen({ navigation, route }) {
   const { player } = useAuth();
   const { draftId, draftState: initialDraftState } = route.params || {};
+
+const styles = StyleSheet.create({
+  bannerCard: {
+    marginHorizontal: Spacing.md,
+    marginTop: Spacing.sm,
+    borderRadius: BorderRadius.card,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    alignItems: 'stretch',
+  },
+  teamScrollContent: {
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+  },
+  teamHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  teamBadge: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.button,
+  },
+  teamBadgeText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+  },
+  bannerMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  bannerLabel: {
+    color: '#fff',
+    fontSize: 12,
+    letterSpacing: 1,
+  },
+  bannerMeta: {
+    color: '#fff',
+    fontSize: 12,
+    opacity: 0.85,
+  },
+  bannerTeam: {
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: '700',
+    marginTop: Spacing.xs,
+  },
+});
   
   const [draftState, setDraftState] = useState(initialDraftState);
   const [refreshing, setRefreshing] = useState(false);
@@ -90,41 +144,24 @@ export default function DraftBoardScreen({ navigation, route }) {
 
   return (
     <View style={CommonStyles.container}>
-      {/* Header */}
-      <View style={[CommonStyles.header, { paddingHorizontal: Spacing.md }]}>
-        {/* Removed custom back button - using native header back button */}
-        <Text style={CommonStyles.headerTitle}>Draft Board</Text>
-        <View style={{ width: 60 }} />
-      </View>
-
       {/* Current Pick Banner */}
       {draftState.draft.status !== 'completed' && draftState.current_team && (
         <View
-          style={{
-            backgroundColor: Colors.info,
-            padding: Spacing.md,
-            alignItems: 'center',
-          }}
+          style={[styles.bannerCard, { backgroundColor: Colors.info }]}
         >
-          <Text style={[CommonStyles.caption, { color: '#fff' }]}>
-            CURRENT PICK
-          </Text>
-          <Text style={[CommonStyles.subtitle, { color: '#fff', marginTop: Spacing.xs }]}>
-            {draftState.current_team.name}
-          </Text>
-          <Text style={[CommonStyles.caption, { color: '#fff', marginTop: Spacing.xs }]}>
-            Round {draftState.draft.current_round} • Pick {draftState.draft.current_pick_index + 1} of {draftState.teams.length}
-          </Text>
+          <View style={styles.bannerMetaRow}>
+            <Text style={styles.bannerLabel}>CURRENT PICK</Text>
+            <Text style={styles.bannerMeta}>
+              Round {draftState.draft.current_round} · Pick {draftState.draft.current_pick_index + 1} / {draftState.teams.length}
+            </Text>
+          </View>
+          <Text style={styles.bannerTeam}>{draftState.current_team.name}</Text>
         </View>
       )}
 
       {draftState.draft.status === 'completed' && (
         <View
-          style={{
-            backgroundColor: Colors.success,
-            padding: Spacing.md,
-            alignItems: 'center',
-          }}
+          style={[styles.bannerCard, { backgroundColor: Colors.success }]}
         >
           <Text style={[CommonStyles.title, { color: '#fff' }]}>
             🎉 Draft Complete!
@@ -138,7 +175,7 @@ export default function DraftBoardScreen({ navigation, route }) {
         showsHorizontalScrollIndicator={false}
         snapToInterval={TEAM_CARD_WIDTH + Spacing.md}
         decelerationRate="fast"
-        contentContainerStyle={{ paddingVertical: Spacing.md }}
+        contentContainerStyle={styles.teamScrollContent}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -179,23 +216,27 @@ export default function DraftBoardScreen({ navigation, route }) {
                     borderTopRightRadius: 8,
                   }}
                 >
-                  <Text
-                    style={[
-                      CommonStyles.subtitle,
-                      {
-                        color: (isMine || isCurrent) ? '#fff' : Colors.text,
-                        fontWeight: 'bold',
-                      },
-                    ]}
-                  >
-                    {team.name}
-                    {isMine && ' (You)'}
-                  </Text>
-                  {(isMine || isCurrent) && (
-                    <Text style={[CommonStyles.caption, { color: '#fff', marginTop: Spacing.xs }]}>
-                      {isCurrent ? '← Currently Picking' : '← Your Team'}
+                  <View style={styles.teamHeaderRow}>
+                    <Text
+                      style={[
+                        CommonStyles.subtitle,
+                        {
+                          color: (isMine || isCurrent) ? '#fff' : Colors.text,
+                          fontWeight: 'bold',
+                        },
+                      ]}
+                    >
+                      {team.name}
+                      {isMine && ' (You)'}
                     </Text>
-                  )}
+                    {(isMine || isCurrent) && (
+                      <View style={styles.teamBadge}>
+                        <Text style={styles.teamBadgeText}>
+                          {isCurrent ? 'Currently Picking' : 'Your Team'}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
                 </View>
 
                 {/* Team Picks - 6 Rounds */}
