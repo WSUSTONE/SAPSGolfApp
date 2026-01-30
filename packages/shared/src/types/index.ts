@@ -1,4 +1,4 @@
-export type { Database } from '../supabase';
+export type { Database } from './supabase';
 
 // Core types
 export type { Player } from './player';

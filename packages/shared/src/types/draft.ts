@@ -14,7 +14,7 @@ export interface Draft {
   id: string;
   season_id: string;
   team_count: 8 | 12 | 16;
-  status: 'setup' | 'in_progress' | 'completed' | 'cancelled';
+  status: 'setup' | 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
   current_round: number;
   current_pick_index: number;
   snake_direction: 'forward' | 'reverse';

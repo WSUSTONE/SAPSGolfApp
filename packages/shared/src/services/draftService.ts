@@ -77,18 +77,58 @@ export class DraftService {
   }
 
   /**
-   * Initialize a draft with random captain assignment
+   * Schedule a draft for a specific time
    */
-  async initializeDraft(
+  async scheduleDraft(
     seasonId: string,
     teamCount: 8 | 12 | 16,
-    draftDate?: string
+    draftDate: Date
+  ): Promise<{ success: boolean; draft_id?: string; error?: string }> {
+    try {
+      const { data, error } = await this.supabase.rpc('schedule_draft' as any, {
+        p_season_id: seasonId,
+        p_team_count: teamCount,
+        p_draft_date: draftDate.toISOString()
+      });
+
+      if (error) throw error;
+
+      const result = data as { success: boolean; draft_id?: string; error?: string };
+      return result;
+    } catch (error: any) {
+      console.error('Error scheduling draft:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Randomize team order for a season
+   */
+  async randomizeTeamOrder(
+    seasonId: string
+  ): Promise<{ success: boolean; error?: string; team_count?: number }> {
+    try {
+      const { data, error } = await this.supabase.rpc('randomize_team_order' as any, {
+        p_season_id: seasonId
+      });
+
+      if (error) throw error;
+
+      const result = data as { success: boolean; error?: string; team_count?: number };
+      return result;
+    } catch (error: any) {
+      console.error('Error randomizing team order:', error);
+      return { success: false, error: error.message };
+    }
+  }
+  async initializeDraft(
+    seasonId: string,
+    teamCount: 8 | 12 | 16
   ): Promise<{ success: boolean; draft_id?: string; error?: string }> {
     try {
       const { data, error } = await this.supabase.rpc('initialize_draft' as any, {
         p_season_id: seasonId,
-        p_team_count: teamCount,
-        p_draft_date: draftDate || null
+        p_team_count: teamCount
       });
 
       if (error) throw error;

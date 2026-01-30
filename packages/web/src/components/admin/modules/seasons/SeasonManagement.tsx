@@ -24,7 +24,9 @@ import {
   Gavel as DraftIcon,
   CheckCircle as CompleteIcon,
   RestartAlt as ResetIcon,
-  Warning as WarningIcon
+  Warning as WarningIcon,
+  PlayArrow as PlayArrowIcon,
+  Shuffle as ShuffleIcon
 } from '@mui/icons-material';
 import { Season, DraftService } from '@saps-golf/shared';
 import { SeasonResetService } from '@saps-golf/shared/services/testdatahelpers/seasonResetService';
@@ -43,6 +45,48 @@ interface SeasonFormData {
 const SeasonManagement: React.FC = () => {
   const { adminService, seasons, players, fetchData, showNotification, showConfirmDialog } = useAdmin();
   const supabase = useSupabase();
+  
+  // Component for showing Start Draft button when time has arrived
+  const ScheduledDraftStartButton: React.FC<{ season: Season }> = ({ season }) => {
+    const [draft, setDraft] = useState<any>(null);
+    const [loading, setLoading] = useState(true);
+
+    React.useEffect(() => {
+      const fetchDraft = async () => {
+        if (!supabase) return;
+        
+        try {
+          const draftService = new DraftService(supabase);
+          const result = await draftService.getDraftBySeasonId(season.id);
+          if (result.success && result.data) {
+            setDraft(result.data);
+          }
+        } catch (error) {
+          console.warn('Failed to fetch draft:', error);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      fetchDraft();
+    }, [season.id, supabase]);
+
+    if (loading) return null;
+    if (!draft?.draft_date) return null;
+    if (new Date(draft.draft_date) > new Date()) return null;
+
+    return (
+      <Button
+        variant="contained"
+        color="success"
+        size="small"
+        startIcon={<PlayArrowIcon />}
+        onClick={() => handleStartDraft(season)}
+      >
+        Start Draft
+      </Button>
+    );
+  };
   
   const [openDialog, setOpenDialog] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -228,7 +272,69 @@ const SeasonManagement: React.FC = () => {
     setDraftDate('');
   };
 
-  // Initialize draft
+  // Randomize team order for a season
+  const handleRandomizeTeamOrder = async (season: Season) => {
+    if (!supabase) {
+      showNotification('Missing required data', 'error');
+      return;
+    }
+
+    try {
+      const draftService = new DraftService(supabase);
+      
+      const result = await draftService.randomizeTeamOrder(season.id);
+
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to randomize team order');
+      }
+
+      showNotification(
+        `Team order randomized successfully! ${result.team_count || 0} teams shuffled.`,
+        'success'
+      );
+      await fetchData(); // Refresh data to show new team names
+    } catch (error: any) {
+      console.error('Error randomizing team order:', error);
+      showNotification(error.message || 'Failed to randomize team order', 'error');
+    }
+  };
+
+  // Start a scheduled draft
+  const handleStartDraft = async (season: Season) => {
+    if (!supabase) {
+      showNotification('Missing required data', 'error');
+      return;
+    }
+
+    try {
+      const draftService = new DraftService(supabase);
+      
+      // Get the draft for this season
+      const draftResult = await draftService.getDraftBySeasonId(season.id);
+      
+      if (!draftResult.success || !draftResult.data) {
+        throw new Error('No draft found for this season');
+      }
+
+      // Initialize the draft (changes status from scheduled to in_progress)
+      const result = await draftService.initializeDraft(
+        season.id,
+        12 // team count (not used in updated function but required)
+      );
+
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to start draft');
+      }
+
+      showNotification('Draft started successfully!', 'success');
+      await fetchData(); // Refresh data to update status
+    } catch (error: any) {
+      console.error('Error starting draft:', error);
+      showNotification(error.message || 'Failed to start draft', 'error');
+    }
+  };
+
+  // Initialize or schedule draft
   const handleInitializeDraft = async () => {
     if (!supabase || !selectedSeasonForDraft) {
       showNotification('Missing required data', 'error');
@@ -247,30 +353,48 @@ const SeasonManagement: React.FC = () => {
     try {
       const draftService = new DraftService(supabase);
       
-      // Convert draft date to ISO timestamp if provided
-      const draftTimestamp = draftDate ? new Date(draftDate).toISOString() : undefined;
-      
-      const result = await draftService.initializeDraft(
-        selectedSeasonForDraft.id, 
-        teamCount,
-        draftTimestamp
-      );
+      if (draftDate) {
+        // Schedule draft for future date
+        const scheduledDate = new Date(draftDate);
+        
+        const result = await draftService.scheduleDraft(
+          selectedSeasonForDraft.id, 
+          teamCount,
+          scheduledDate
+        );
 
-      if (!result.success) {
-        throw new Error(result.error || 'Failed to initialize draft');
+        if (!result.success) {
+          throw new Error(result.error || 'Failed to schedule draft');
+        }
+
+        showNotification(
+          `Draft scheduled successfully for ${scheduledDate.toLocaleString()} with ${teamCount} teams!`,
+          'success'
+        );
+        
+        // Refresh draft statuses
+        const statuses = { ...draftStatuses };
+        statuses[selectedSeasonForDraft.id] = 'in_progress';
+        setDraftStatuses(statuses);
+      } else {
+        // Schedule draft for immediate start (now)
+        const result = await draftService.scheduleDraft(
+          selectedSeasonForDraft.id, 
+          teamCount,
+          new Date() // Schedule for now
+        );
+
+        if (!result.success) {
+          throw new Error(result.error || 'Failed to schedule draft');
+        }
+
+        showNotification(
+          `Draft scheduled immediately with ${teamCount} teams!`,
+          'success'
+        );
       }
 
-      const dateMsg = draftDate ? ` Draft scheduled for ${new Date(draftDate).toLocaleString()}.` : '';
-      showNotification(
-        `Draft initialized successfully with ${teamCount} teams!${dateMsg}`,
-        'success'
-      );
       handleCloseDraftDialog();
-      
-      // Refresh draft statuses
-      const statuses = { ...draftStatuses };
-      statuses[selectedSeasonForDraft.id] = 'setup';
-      setDraftStatuses(statuses);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to initialize draft';
       showNotification(errorMessage, 'error');
@@ -443,8 +567,26 @@ const SeasonManagement: React.FC = () => {
                       startIcon={<DraftIcon />}
                       onClick={() => handleOpenDraftDialog(season)}
                     >
-                      Setup Draft
+                      Schedule Draft
                     </Button>
+                  )}
+                  {draftStatuses[season.id] === 'scheduled' && (
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', color: 'info.main', gap: 0.5 }}>
+                        <DraftIcon />
+                        <Typography variant="body2">Draft Scheduled</Typography>
+                      </Box>
+                      <Button
+                        variant="outlined"
+                        color="info"
+                        size="small"
+                        startIcon={<ShuffleIcon />}
+                        onClick={() => handleRandomizeTeamOrder(season)}
+                      >
+                        Shuffle Teams
+                      </Button>
+                      <ScheduledDraftStartButton season={season} />
+                    </Box>
                   )}
                   {season.season_type === 'individual' && (
                     <Button
@@ -587,7 +729,7 @@ const SeasonManagement: React.FC = () => {
       {/* Draft Setup Dialog */}
       <Dialog open={openDraftDialog} onClose={handleCloseDraftDialog}>
         <DialogTitle>
-          Setup Draft for {selectedSeasonForDraft?.name}
+          Schedule Draft for {selectedSeasonForDraft?.name}
         </DialogTitle>
         <DialogContent>
           <Box sx={{ mt: 2 }}>
@@ -615,7 +757,7 @@ const SeasonManagement: React.FC = () => {
 
             <TextField
               fullWidth
-              label="Draft Date & Time (Optional)"
+              label="Draft Date & Time"
               type="datetime-local"
               value={draftDate}
               onChange={(e) => setDraftDate(e.target.value)}
@@ -623,7 +765,7 @@ const SeasonManagement: React.FC = () => {
               InputLabelProps={{
                 shrink: true,
               }}
-              helperText="Schedule when the draft will take place. Leave empty if not yet scheduled."
+              helperText="Schedule when the draft will take place. Leave empty to start immediately."
             />
 
             <Box sx={{ mt: 2, p: 2, bgcolor: 'info.light', borderRadius: 1 }}>
@@ -647,7 +789,7 @@ const SeasonManagement: React.FC = () => {
             color="primary"
             disabled={activePlayers < teamCount * 6}
           >
-            Initialize Draft
+            {draftDate ? 'Schedule Draft' : 'Schedule Draft Now'}
           </Button>
         </DialogActions>
       </Dialog>

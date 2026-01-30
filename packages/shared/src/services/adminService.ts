@@ -1,5 +1,5 @@
 import { SupabaseClient, PostgrestError } from "@supabase/supabase-js";
-import type { Database } from "../supabase";
+import type { Database } from "../types/supabase";
 import { CourseDataImportService, CourseDataImportResult } from "./courseDataImportService";
 
 // Removed ServiceFactory import to break circular dependency

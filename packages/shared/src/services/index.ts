@@ -11,6 +11,6 @@ export { TournamentScoreService } from './tournamentScoreService';
 export { ServiceFactory } from './serviceFactory';
 export { HistoricalDataService } from './historicalDataService';
 export { PlayerSideGamesService } from './playerSideGamesService';
-export * from './supabase';
 export * from './teamRepository';
 export * from './tournamentRepository';
+export { DraftService } from './draftService';

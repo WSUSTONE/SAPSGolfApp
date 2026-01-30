@@ -16,10 +16,11 @@ Tracks draft sessions for each season.
 | id | UUID | Primary key |
 | season_id | UUID | Foreign key to seasons (unique) |
 | team_count | INTEGER | Number of teams (8, 12, or 16) |
-| status | TEXT | 'setup', 'in_progress', 'completed', 'cancelled' |
+| status | TEXT | 'setup', 'scheduled', 'in_progress', 'completed', 'cancelled' (CHECK constraint: drafts_status_check) |
 | current_round | INTEGER | Current draft round (1-6) |
 | current_pick_index | INTEGER | Current pick position in round (0-based) |
 | snake_direction | TEXT | 'forward' or 'reverse' |
+| draft_date | TIMESTAMPTZ | When draft is scheduled to start (nullable) |
 | created_at | TIMESTAMPTZ | Creation timestamp |
 | updated_at | TIMESTAMPTZ | Last update timestamp |
 
@@ -53,21 +54,35 @@ Admins select which players are active for the current season. Since only one se
 
 **Service Method**: `draftService.setActivePlayers(playerIds)`
 
-### 2. Draft Initialization
-Creates teams and randomly assigns captains (top players by handicap index).
+### 2. Draft Scheduling
+Creates draft configuration, teams, and assigns captains with scheduled start time.
 
 **Process**:
 1. Validates team count (8, 12, or 16)
 2. Checks sufficient active players (team_count × 6)
-3. Creates teams with default names ("Team 1", "Team 2", etc.)
-4. Takes top `team_count` players by handicap_index
-5. Randomly assigns them as captains (Position 1)
-6. Sets draft status to 'in_progress'
+3. Sets draft status to 'scheduled'
+4. Stores scheduled start time
+5. Creates teams with default names ("Team 1", "Team 2", etc.)
+6. Selects top team_count players by handicap_index as captains
+7. Randomly assigns captains to teams (Position 1)
+8. Creates draft_pick records for captain assignments
+9. Draft board is now populated and editable before start time
 
-**Service Method**: `draftService.initializeDraft(seasonId, teamCount)`
-**RPC Function**: `initialize_draft(p_season_id, p_team_count)`
+**Service Method**: `draftService.scheduleDraft(seasonId, teamCount, scheduledAt)`
+**RPC Function**: `schedule_draft(p_season_id, p_team_count, p_draft_date)`
 
-### 3. Snake Draft
+### 3. Draft Start
+When scheduled time arrives, changes status from 'scheduled' to 'in_progress'.
+
+**Process**:
+1. Validates draft is in 'scheduled' state and time has arrived
+2. Sets draft status to 'in_progress'
+3. Draft board is ready for live picking
+
+**Service Method**: `draftService.initializeDraft(draftId)`
+**RPC Function**: `initialize_draft(p_draft_id)`
+
+### 4. Snake Draft
 Teams pick players in snake draft order through 6 rounds.
 
 **Round Structure**:
@@ -89,7 +104,7 @@ Teams pick players in snake draft order through 6 rounds.
 **Service Method**: `draftService.makeDraftPick(draftId, teamId, playerId, pickedBy)`
 **RPC Function**: `make_draft_pick(p_draft_id, p_team_id, p_player_id, p_picked_by)`
 
-### 4. Draft Completion
+### 5. Draft Completion
 When all 6 rounds are complete, the draft status changes to 'completed' and all teams are fully formed.
 
 ## Service Layer
@@ -103,7 +118,8 @@ getActivePlayers(): Promise<Result<Player[]>>
 getAllPlayers(): Promise<Result<Player[]>>
 
 // Draft Management
-initializeDraft(seasonId: string, teamCount: 8|12|16): Promise<Result>
+scheduleDraft(seasonId: string, teamCount: 8|12|16, scheduledAt: Date): Promise<Result>
+initializeDraft(draftId: string): Promise<Result>
 getDraftState(draftId: string): Promise<Result<DraftState>>
 makeDraftPick(draftId, teamId, playerId, pickedBy): Promise<Result>
 getDraftBySeasonId(seasonId: string): Promise<Result<Draft>>
@@ -159,19 +175,27 @@ interface DraftState {
    - Selects players for this season (minimum 48, 72, or 96 based on team count)
    - Saves selection
 
-3. **Initialize Draft**
-   - Admin clicks "Setup Draft" button
+3. **Schedule Draft**
+   - Admin clicks "Schedule Draft" button
    - Selects team count (8, 12, or 16)
-   - System creates teams and assigns captains randomly
-   - Redirects to draft page
+   - Sets scheduled start date/time
+   - System creates draft record in 'scheduled' state
+   - Draft waits for scheduled time
 
-4. **Conduct Draft**
+4. **Draft Auto-Initialization**
+   - At scheduled time, system automatically:
+     - Creates teams with default names
+     - Assigns captains randomly
+     - Sets draft status to 'in_progress'
+   - Admins are notified draft is ready
+
+5. **Conduct Draft**
    - Teams take turns picking players in snake order
    - Each pick is recorded in real-time
    - Draft board updates automatically
    - After 6 rounds, draft completes
 
-5. **Season Ready**
+6. **Season Ready**
    - All teams fully formed
    - Ready to schedule matches
 
@@ -185,11 +209,18 @@ Activates specified players for the current season.
 - **Security**: Admin-only operation
 - **Usage**: Called before initializing a draft
 
-### `initialize_draft(p_season_id UUID, p_team_count INTEGER)`
-Initializes a new draft for a season.
-- **Parameters**: season_id, team_count (8, 12, or 16)
+### `schedule_draft(p_season_id UUID, p_team_count INTEGER, p_draft_date TIMESTAMPTZ)`
+Schedules a new draft for a season and creates teams with captains.
+- **Parameters**: season_id, team_count (8, 12, or 16), draft_date timestamp
 - **Returns**: `{success: boolean, draft_id?: UUID, error?: string}`
-- **Process**: Creates teams, assigns captains, sets up draft structure
+- **Process**: Creates draft record in 'scheduled' state, creates teams, assigns captains, creates draft pick records for captains
+- **Security**: Admin-only operation
+
+### `initialize_draft(p_draft_id UUID)`
+Starts a scheduled draft by changing status to 'in_progress'.
+- **Parameters**: draft_id (must be in 'scheduled' state and time has arrived)
+- **Returns**: `{success: boolean, error?: string}`
+- **Process**: Changes draft status from 'scheduled' to 'in_progress' to enable live picking
 - **Security**: Admin-only operation
 
 ### `make_draft_pick(p_draft_id UUID, p_team_id UUID, p_player_id UUID, p_picked_by UUID)`

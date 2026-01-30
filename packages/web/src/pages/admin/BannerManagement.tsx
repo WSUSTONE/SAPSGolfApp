@@ -126,19 +126,31 @@ const BannerManagement: React.FC = () => {
         auto_hide_duration: formData.auto_hide_duration ? parseInt(formData.auto_hide_duration) : null,
       };
 
-      if (editingBanner) {
-        // Update existing banner
-        const { error } = await supabase
-          .from('banner_messages')
-          .update(payload)
-          .eq('id', editingBanner.id);
+            if (editingBanner) {
+        // Update existing banner via RPC to satisfy RLS + trigger requirements
+        const { data, error } = await supabase.rpc('update_banner_message', {
+          p_id: editingBanner.id,
+          p_message: payload.message,
+          p_severity: payload.severity,
+          p_is_active: payload.is_active,
+          p_start_date: payload.start_date,
+          p_end_date: payload.end_date,
+          p_storage_key: payload.storage_key,
+          p_auto_hide_duration: payload.auto_hide_duration,
+        });
 
         if (error) throw error;
       } else {
-        // Create new banner
-        const { error } = await supabase
-          .from('banner_messages')
-          .insert(payload);
+        // Create new banner via RPC to satisfy RLS + trigger requirements
+        const { data, error } = await supabase.rpc('create_banner_message', {
+          p_message: payload.message,
+          p_severity: payload.severity,
+          p_is_active: payload.is_active,
+          p_start_date: payload.start_date,
+          p_end_date: payload.end_date,
+          p_storage_key: payload.storage_key,
+          p_auto_hide_duration: payload.auto_hide_duration,
+        });
 
         if (error) throw error;
       }

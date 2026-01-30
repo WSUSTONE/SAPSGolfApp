@@ -1,5 +1,5 @@
 import { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "../../supabase";
+import type { Database } from "../../types/supabase";
 import { MatchStatus, NinePlayed } from '../../types/enums';
 import { Team } from "../../types/team";
 import { calculateNineHoleHandicap } from '../../utils/scoreCalculations';

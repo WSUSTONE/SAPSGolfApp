@@ -1,5 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '../supabase';
+import type { Database } from '../types/supabase';
 import { PlayerRepository } from './playerRepository';
 import { CourseRepository } from './courseRepository';
 // Remove direct imports of AdminService and LeaderboardService to break circular dependencies
