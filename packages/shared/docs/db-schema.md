@@ -12,6 +12,8 @@ The database consists of the following main tables:
 - **documents** - Metadata for official PDFs (Code of Conduct, Rules, Bylaws)
 - **courses** - Golf course information
 - **course_data** - Hole-by-hole information for courses
+- **drafts** - Draft session information and status
+- **draft_picks** - Draft pick records and player pool assignments
 - **historical_scorecards** - Historical scorecard data for handicap calculations
 - **matches** - Match information and scheduling
 - **player_auth_mappings** - Maps historical player records to auth user accounts (NEW)
@@ -3391,3 +3393,86 @@ RETURNS jsonb
 ```
 
 **Returns:** JSON object with table names as keys and reference counts as values
+
+---
+
+## Draft System Tables
+
+### drafts
+
+Stores draft session information and status for team-based seasons.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| season_id | uuid | NO | | Foreign key to seasons.id |
+| team_count | integer | NO | | Number of teams (8, 12, or 16) |
+| status | text | NO | 'setup' | Draft status (setup, scheduled, in_progress, completed, cancelled) |
+| current_round | integer | NO | 1 | Current draft round (1-6) |
+| current_pick_index | integer | NO | 0 | Current pick index within round |
+| snake_direction | text | NO | 'forward' | Snake draft direction (forward, reverse) |
+| draft_date | timestamptz | YES | | When draft is scheduled to start |
+| created_at | timestamptz | NO | NOW() | When draft was created |
+| updated_at | timestamptz | NO | NOW() | When draft was last updated |
+
+**Relationships:**
+- `season_id` → `seasons(id)` (ON DELETE CASCADE)
+
+**Constraints:**
+- `team_count` CHECK: team_count IN (8, 12, 16)
+- `status` CHECK: status IN ('setup', 'scheduled', 'in_progress', 'completed', 'cancelled')
+- `snake_direction` CHECK: snake_direction IN ('forward', 'reverse')
+- `current_round` CHECK: current_round BETWEEN 1 AND 6
+
+**Indexes:**
+- Primary key on `id`
+- Index on `season_id`
+- Index on `status`
+
+### draft_picks
+
+Stores draft pick records and player pool assignments. Captains are pre-assigned to teams, while pool players wait to be drafted.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| draft_id | uuid | NO | | Foreign key to drafts.id |
+| team_id | uuid | YES | | Foreign key to teams.id (NULL for pool players) |
+| player_id | uuid | NO | | Foreign key to players.id |
+| round_number | integer | NO | | Draft round (1-6) |
+| pick_number | integer | NO | | Pick number within round |
+| position_bucket | integer | NO | | Position assignment (1-6, 1=captains, 2-6=pool) |
+| picked_at | timestamptz | YES | NOW() | When player was picked (NULL for pool players) |
+| picked_by | uuid | YES | | Auth user who made the pick (NULL for pool players) |
+
+**Relationships:**
+- `draft_id` → `drafts(id)` (ON DELETE CASCADE)
+- `team_id` → `teams(id)` (ON DELETE CASCADE)
+- `player_id` → `players(id)` (ON DELETE CASCADE)
+- `picked_by` → `auth.users(id)` (ON DELETE SET NULL)
+
+**Constraints:**
+- `round_number` CHECK: round_number BETWEEN 1 AND 6
+- `position_bucket` CHECK: position_bucket BETWEEN 1 AND 6
+
+**Indexes:**
+- Primary key on `id`
+- Index on `draft_id`
+- Index on `team_id`
+- Index on `player_id`
+- Index on `draft_id` WHERE `team_id IS NULL` (for finding pool players)
+
+**Draft Pool Logic:**
+- **Captains**: `position_bucket = 1`, `team_id` assigned, `picked_at` set
+- **Pool Players**: `position_bucket = 2-6`, `team_id = NULL`, `picked_at = NULL`
+- **When Drafted**: `team_id` gets assigned, `picked_at` gets set, `picked_by` gets set
+
+**Player Distribution (12-team example):**
+- Position 1: 12 captains (pre-assigned to teams)
+- Position 2: 12 players (in pool, 12 per position)
+- Position 3: 12 players (in pool, 12 per position)
+- Position 4: 12 players (in pool, 12 per position)
+- Position 5: 12 players (in pool, 12 per position)
+- Position 6: 12 players (in pool, 12 per position)
+
+---

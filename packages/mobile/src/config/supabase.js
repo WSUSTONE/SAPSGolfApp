@@ -1277,24 +1277,6 @@ export const serviceFactory = {
         }
       },
 
-      // Initialize draft - populate draft_picks table with all players
-      async initializeDraft(seasonId, teamCount, draftDate) {
-        try {
-          const { data, error } = await supabase.rpc('initialize_draft', {
-            p_season_id: seasonId,
-            p_team_count: teamCount,
-            p_draft_date: draftDate || null
-          });
-          
-          if (error) throw error;
-          
-          return { success: true, data };
-        } catch (error) {
-          console.error('Error initializing draft:', error);
-          return { success: false, error: error.message };
-        }
-      },
-
       async getAvailableDraftPlayers(draftId, teamId = null) {
         try {
           // Get all available players (no team filtering in RPC)

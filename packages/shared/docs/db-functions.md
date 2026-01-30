@@ -797,24 +797,60 @@ const { data, error } = await supabase.rpc('set_active_players' as any, {
 });
 ```
 
+### `schedule_draft(p_season_id uuid, p_team_count integer, p_draft_date timestamptz)`
+
+**Parameters:**
+- `p_season_id` (uuid): Season to schedule draft for
+- `p_team_count` (integer): Number of teams (8, 12, or 16)
+- `p_draft_date` (timestamptz): When draft is scheduled to start
+
+**Returns:** json `{success: boolean, draft_id?: uuid, error?: string}`  
+**Description:** Creates a complete draft setup with teams, captains, and player pool.
+
+**Process:**
+1. Creates draft record with status 'scheduled'
+2. Creates teams with leading zero names ("Team 01", "Team 02", etc.)
+3. Selects lowest handicap active players as captains (team_count players)
+4. Assigns captains to teams (Position 1) and creates draft_pick records
+5. Creates draft pool with remaining active players:
+   - Takes first (team_count × 6) - team_count active players by handicap
+   - Assigns to positions 2-6 (team_count players per position)
+   - Pool players have team_id = NULL until drafted
+6. Sets up complete snake draft order for all positions
+
+**Player Distribution (12-team example):**
+- Position 1: 12 captains (assigned to teams)
+- Position 2: 12 players (in draft pool)
+- Position 3: 12 players (in draft pool)
+- Position 4: 12 players (in draft pool)
+- Position 5: 12 players (in draft pool)
+- Position 6: 12 players (in draft pool)
+
+**Security:** Admin-only operation via SECURITY DEFINER
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('schedule_draft' as any, {
+  p_season_id: 'season-uuid',
+  p_team_count: 12,
+  p_draft_date: new Date()
+});
+```
+
 ### `initialize_draft(p_season_id uuid, p_team_count integer)`
 
 **Parameters:**
-- `p_season_id` (uuid): Season to initialize draft for
-- `p_team_count` (integer): Number of teams (8, 12, or 16)
+- `p_season_id` (uuid): Season to start draft for
+- `p_team_count` (integer): Number of teams (required but not used)
 
 **Returns:** json `{success: boolean, draft_id?: uuid, error?: string}`  
-**Description:** Initializes a new draft session for a season.
+**Description:** Starts a scheduled draft by changing status from 'scheduled' to 'in_progress'.
 
 **Process:**
-1. Validates team count (8, 12, or 16)
-2. Checks sufficient active players (team_count × 6)
-3. Creates draft record with status 'setup'
-4. Creates teams with default names ("Team 1", "Team 2", etc.)
-5. Selects top `team_count` players by handicap_index as captains
-6. Randomly assigns captains to teams (Position 1)
-7. Creates draft_pick records for captain assignments
-8. Sets draft status to 'in_progress'
+1. Finds existing draft for the season (status not 'cancelled' or 'completed')
+2. Validates draft is not already 'in_progress' or 'completed'
+3. Updates draft status to 'in_progress'
+4. Allows admin to start draft regardless of scheduled time
 
 **Security:** Admin-only operation via SECURITY DEFINER
 
@@ -825,6 +861,64 @@ const { data, error } = await supabase.rpc('initialize_draft' as any, {
   p_team_count: 12
 });
 ```
+
+### `randomize_team_order(p_season_id uuid)`
+
+**Parameters:**
+- `p_season_id` (uuid): Season to randomize team order for
+
+**Returns:** json `{success: boolean, team_count?: integer, error?: string}`  
+**Description:** Randomizes team names to shuffle draft order before starting.
+
+**Process:**
+1. Counts teams for the season
+2. Assigns random order numbers to teams
+3. Updates team names with new order ("Team 01", "Team 02", etc.)
+4. Maintains leading zero formatting for teams 1-9
+
+**Security:** Admin-only operation via SECURITY DEFINER
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('randomize_team_order' as any, {
+  p_season_id: 'season-uuid'
+});
+```
+
+---
+
+## 📋 TODO: Draft Management Functions (Future Development)
+
+**Functions needed for managing drafts before they start:**
+
+### `add_player_to_draft_pool(p_draft_id uuid, p_player_id uuid)`
+- Add additional players to the draft pool
+- Rebalance position assignments if needed
+- Update draft order accordingly
+
+### `remove_player_from_draft_pool(p_draft_id uuid, p_player_id uuid)`
+- Remove players from the draft pool
+- Fill gaps with next eligible players
+- Maintain position balance
+
+### `adjust_draft_position(p_draft_id uuid, p_player_id uuid, p_new_position integer)`
+- Change a player's assigned position (2-6)
+- Rebalance other positions if needed
+- Update draft order for affected positions
+
+### `rebalance_draft_positions(p_draft_id uuid)`
+- Automatically balance players across positions 2-6
+- Ensure equal players per position
+- Optimize for handicap distribution
+
+### `update_draft_order(p_draft_id uuid, p_team_order uuid[])`
+- Manually set draft order for teams
+- Useful for custom draft formats
+- Recalculate snake draft accordingly
+
+---
+
+**Legacy Documentation (Deprecated):**
 
 ### `make_draft_pick(p_draft_id uuid, p_team_id uuid, p_player_id uuid, p_picked_by uuid)`
 
