@@ -26,21 +26,22 @@ export interface Draft {
 export interface DraftPick {
   id: string;
   draft_id: string;
-  team_id: string;
+  team_id: string | null;
   player_id: string;
+  player_name?: string;
   round_number: number;
   pick_number: number;
   position_bucket: number;
-  picked_at: string;
-  picked_by?: string;
+  picked_at: string | null;
+  picked_by?: string | null;
 }
 
 export interface AvailableDraftPlayer {
   player_id: string;
   player_name: string;
-  player_index: number;
+  handicap_index: number;
   position_bucket: number;
-  player_position?: number; // New column name from updated database function
+  player_position?: number;
 }
 
 export interface DraftState {

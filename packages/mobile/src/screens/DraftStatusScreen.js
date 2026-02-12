@@ -348,7 +348,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                         {player.player_name}
                       </Text>
                       <Text style={CommonStyles.caption}>
-                        Index: {player.player_index?.toFixed(1)} • Position {player.player_position || player.position_bucket}
+                        Index: {(player.handicap_index ?? 0).toFixed(1)} • Position {player.player_position || player.position_bucket}
                       </Text>
                     </View>
                     <Text style={[CommonStyles.caption, { 

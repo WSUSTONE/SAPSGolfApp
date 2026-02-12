@@ -953,33 +953,49 @@ const { data, error } = await supabase.rpc('make_draft_pick' as any, {
 });
 ```
 
-### `get_available_draft_players(p_draft_id uuid, p_round_number integer)`
+### `get_available_draft_players(p_current_round integer, p_draft_id uuid, p_team_id uuid)`
 
 **Parameters:**
+- `p_current_round` (integer): Current round number (optional, not used in filtering)
 - `p_draft_id` (uuid): Draft session ID
-- `p_round_number` (integer): Current round number (1-6)
+- `p_team_id` (uuid): Optional team ID to filter players by team needs
 
-**Returns:** TABLE of available players with handicap_index and skill bucket info  
-**Description:** Returns players available for drafting in the current round.
+**Returns:** TABLE of available players with handicap_index and position info  
+**Description:** Returns players available for drafting from the draft pool.
 
-- Excludes players already drafted (in draft_picks)
-- Filters by skill bucket based on round number
-- Orders by handicap_index (ascending)
+- Returns players with `team_id = NULL` (in draft pool, not assigned to teams)
+- Returns players with `picked_at = NULL` (not yet drafted)
+- Excludes captains (position_bucket = 1) who are already assigned to teams
+- Shows positions 2-6 (actual available players)
+- If `p_team_id` provided, filters to show only positions that team still needs
+- Orders by position_bucket, then handicap_index, then name
 - **Security:** Accessible to all authenticated users
 
-**Skill Buckets by Round (for 16 teams):**
-- Round 1: Players 1-16 (captains)
-- Round 2: Players 17-32
-- Round 3: Players 33-48
-- Round 4: Players 49-64
-- Round 5: Players 65-80
-- Round 6: Players 81-96
+**Player Pool Structure:**
+- Position 1: Captains (already assigned to teams, not available)
+- Position 2: Available players (12 per position in 12-team draft)
+- Position 3: Available players (12 per position in 12-team draft)
+- Position 4: Available players (12 per position in 12-team draft)
+- Position 5: Available players (12 per position in 12-team draft)
+- Position 6: Available players (12 per position in 12-team draft)
+
+**Team Filtering:**
+- When `p_team_id` is NULL: Shows all available players (for admins/observers)
+- When `p_team_id` is provided: Shows only players for positions team still needs
 
 **Usage:**
 ```ts
+// Get all available players (for admins/observers)
 const { data, error } = await supabase.rpc('get_available_draft_players' as any, {
+  p_current_round: 2,  // Optional parameter
+  p_draft_id: 'draft-uuid'
+});
+
+// Get players for specific team's needs (for captains)
+const { data, error } = await supabase.rpc('get_available_draft_players' as any, {
+  p_current_round: 2,  // Optional parameter
   p_draft_id: 'draft-uuid',
-  p_round_number: 2
+  p_team_id: 'team-uuid'  // Filter by team needs
 });
 ```
 

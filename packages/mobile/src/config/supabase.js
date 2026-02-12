@@ -1157,41 +1157,18 @@ export const serviceFactory = {
         }
       },
 
-      async getDraftState(draftId) {
-        try {
-          // Try RPC function first
-          const { data: rpcData, error: rpcError } = await supabase.rpc('get_draft_state', {
-            p_draft_id: draftId
-          });
-          
-          if (rpcError) {
-            console.log('RPC get_draft_state failed, using fallback');
-            return await this.getDraftStateFallback(draftId);
-          }
-          
-          if (rpcData?.success) {
-            return { success: true, data: rpcData };
-          } else {
-            console.log('RPC returned unsuccessful result, using fallback');
-            return await this.getDraftStateFallback(draftId);
-          }
-        } catch (error) {
-          console.error('Error getting draft state:', error);
-          return await this.getDraftStateFallback(draftId);
-        }
-      },
-
-      // Fallback method using direct queries
-      async getDraftStateFallback(draftId) {
+      async getDraftState(draftId, filterByTeamId = null) {
         try {
           // Get draft info
-          const { data: draft, error: draftError } = await supabase
+          const { data: draftArray, error: draftError } = await supabase
             .from('drafts')
             .select('*')
             .eq('id', draftId)
-            .single();
+            .limit(1);
           
           if (draftError) throw draftError;
+          const draft = draftArray && draftArray.length > 0 ? draftArray[0] : null;
+          if (!draft) return { success: false, error: 'Draft not found' };
           
           // Get teams for this draft's season
           const { data: teams, error: teamsError } = await supabase
@@ -1202,42 +1179,40 @@ export const serviceFactory = {
           
           if (teamsError) throw teamsError;
           
-          // Get all draft picks (both assigned and unassigned)
+          // Get all draft picks with player info (use left join, not inner)
           const { data: allPicks, error: picksError } = await supabase
             .from('draft_picks')
             .select(`
-              id,
-              team_id,
-              player_id,
-              round_number,
-              pick_number,
-              position_bucket,
-              picked_at,
-              picked_by,
-              players!inner(name, index)
+              *,
+              players (
+                name,
+                index
+              )
             `)
-            .eq('draft_id', draftId)
-            .order('position_bucket', { ascending: true })
-            .order('players(index)', { ascending: true });
+            .eq('draft_id', draftId);
           
           if (picksError) throw picksError;
-          // Separate assigned picks from available players
-          const assignedPicks = allPicks?.filter(pick => pick.team_id !== null) || [];
-          const availablePlayers = allPicks?.filter(pick => pick.team_id === null) || [];
+
+          // Map picks to include player_name at top level
+          const picksWithNames = (allPicks || []).map(pick => ({
+            ...pick,
+            player_name: pick.players?.name || null
+          }));
+
+          // Separate assigned picks (on teams) from pool players
+          const assignedPicks = picksWithNames.filter(pick => pick.team_id !== null);
+          const poolPicks = picksWithNames.filter(pick => 
+            pick.team_id === null && pick.picked_at === null && pick.position_bucket > 1
+          );
           
           // Organize assigned picks by team
-          const teamsWithPicks = teams.map(team => ({
+          const teamsWithPicks = (teams || []).map(team => ({
             id: team.id,
             name: team.name,
-            picks: assignedPicks
-              .filter(pick => pick.team_id === team.id)
-              .map(pick => ({
-                ...pick,
-                player_name: pick.players?.name || null
-              }))
+            picks: assignedPicks.filter(pick => pick.team_id === team.id)
           }));
           
-          // Determine current team
+          // Determine current team based on snake direction
           let currentTeam;
           if (draft.status === 'in_progress' && teams) {
             const sortedTeams = [...teams].sort((a, b) => 
@@ -1247,23 +1222,36 @@ export const serviceFactory = {
             if (draft.snake_direction === 'forward') {
               currentTeam = sortedTeams[draft.current_pick_index];
             } else {
-              currentTeam = sortedTeams.reverse()[draft.current_pick_index];
+              currentTeam = [...sortedTeams].reverse()[draft.current_pick_index];
             }
           }
           
-          // Format available players for the UI
-          const formattedAvailablePlayers = availablePlayers.map(pick => ({
+          // Build available players from pool picks
+          let availablePlayers = poolPicks.map(pick => ({
             player_id: pick.player_id,
             player_name: pick.players?.name || 'Unknown',
-            player_index: pick.players?.index || 0,
+            handicap_index: pick.players?.index ?? 0,
             player_position: pick.position_bucket,
             position_bucket: pick.position_bucket
           }));
+
+          // If filtering by team, only show positions the team still needs
+          if (filterByTeamId) {
+            const teamPicks = assignedPicks.filter(pick => pick.team_id === filterByTeamId);
+            const filledPositions = teamPicks.map(pick => pick.position_bucket);
+            availablePlayers = availablePlayers.filter(p => !filledPositions.includes(p.position_bucket));
+          }
+
+          // Sort by position then handicap
+          availablePlayers.sort((a, b) => {
+            if (a.position_bucket !== b.position_bucket) return a.position_bucket - b.position_bucket;
+            return (a.handicap_index ?? 0) - (b.handicap_index ?? 0);
+          });
           
           const draftState = {
             draft,
             teams: teamsWithPicks,
-            available_players: formattedAvailablePlayers,
+            available_players: availablePlayers,
             current_team: currentTeam ? {
               id: currentTeam.id,
               name: currentTeam.name
@@ -1272,49 +1260,18 @@ export const serviceFactory = {
           
           return { success: true, data: draftState };
         } catch (error) {
-          console.error('Error in fallback draft state:', error);
+          console.error('Error getting draft state:', error);
           return { success: false, error: error.message };
         }
       },
 
       async getAvailableDraftPlayers(draftId, teamId = null) {
-        try {
-          // Get all available players (no team filtering in RPC)
-          const { data, error } = await supabase.rpc('get_available_draft_players', {
-            p_draft_id: draftId
-          });
-          
-          if (error) throw error;
-          
-          let availablePlayers = data || [];
-          
-          // If teamId provided, filter out position buckets this team already has
-          if (teamId) {
-            // Get the team's existing picks to see which position buckets are taken
-            const { data: teamPicks, error: picksError } = await supabase
-              .from('draft_picks')
-              .select('position_bucket')
-              .eq('draft_id', draftId)
-              .eq('team_id', teamId)
-              .not('position_bucket', 'is', null);
-            
-            if (picksError) {
-              console.warn('Error getting team picks for filtering:', picksError);
-            } else {
-              const takenPositions = teamPicks.map(pick => pick.position_bucket);
-              
-              // Filter out players from position buckets the team already has
-              availablePlayers = availablePlayers.filter(player => 
-                !takenPositions.includes(player.player_position || player.position_bucket)
-              );
-            }
-          }
-          
-          return { success: true, data: availablePlayers };
-        } catch (error) {
-          console.error('Error getting available draft players:', error);
-          return { success: false, error: error.message };
+        // Delegate to getDraftState which already builds the available players list
+        const result = await this.getDraftState(draftId, teamId);
+        if (result.success) {
+          return { success: true, data: result.data.available_players };
         }
+        return result;
       },
 
       async makeDraftPick(draftId, teamId, playerId, pickedBy) {

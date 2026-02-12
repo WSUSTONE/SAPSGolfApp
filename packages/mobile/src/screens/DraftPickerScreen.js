@@ -225,7 +225,7 @@ export default function DraftPickerScreen({ navigation, route }) {
                             {p.player_name}
                           </Text>
                           <Text style={CommonStyles.caption}>
-                            Index: {p.player_index.toFixed(1)} • Position {p.player_position || p.position_bucket}
+                            Index: {(p.handicap_index ?? 0).toFixed(1)} • Position {p.player_position || p.position_bucket}
                           </Text>
                         </View>
                         {selectedPlayer?.player_id === p.player_id && (
@@ -272,7 +272,7 @@ export default function DraftPickerScreen({ navigation, route }) {
               {selectedPlayer.player_name}
             </Text>
             <Text style={[CommonStyles.caption, { color: '#fff', marginTop: Spacing.xs }]}>
-              Index: {selectedPlayer.player_index.toFixed(1)} • Position {selectedPlayer.player_position || selectedPlayer.position_bucket}
+              Index: {(selectedPlayer.handicap_index ?? 0).toFixed(1)} • Position {selectedPlayer.player_position || selectedPlayer.position_bucket}
             </Text>
           </EnhancedCard>
 

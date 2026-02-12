@@ -240,13 +240,13 @@ const styles = StyleSheet.create({
                 </View>
 
                 {/* Team Picks - 6 Rounds */}
-                {[1, 2, 3, 4, 5, 6].map(roundNum => {
-                  const pick = team.picks.find(p => p.round_number === roundNum);
+                {[1, 2, 3, 4, 5, 6].map(posNum => {
+                  const pick = team.picks.find(p => p.position_bucket === posNum);
                   const isPicked = !!pick;
 
                   return (
                     <View
-                      key={roundNum}
+                      key={posNum}
                       style={{
                         backgroundColor: isPicked ? Colors.successLight : Colors.background,
                         padding: Spacing.md,
@@ -268,11 +268,11 @@ const styles = StyleSheet.create({
                           }}
                         >
                           <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>
-                            {isPicked ? '✓' : roundNum}
+                            {isPicked ? '✓' : posNum}
                           </Text>
                         </View>
                         <Text style={CommonStyles.caption}>
-                          Round {roundNum}
+                          {isPicked ? `Drafted Rd ${pick.round_number}` : `Position ${posNum}`}
                         </Text>
                       </View>
 

@@ -81,92 +81,48 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
     try {
       const draftService = new DraftService(supabase);
       
-      // Determine which team's perspective to use for server-side filtering
-      let filterByTeamId: string | null = null;
+      // Single load — service handles pool players via direct query (no RPC dependency)
+      // Pass null for filtering on first load; admin sees current team's needs,
+      // captains see their own team's needs, observers see all
+      const result = await draftService.getDraftState(draftId, null);
       
-      // First load to get team information
-      console.log('🔍 Initial load to determine team info...');
-      const initialResult = await draftService.getDraftState(draftId, null);
-      if (!initialResult.success || !initialResult.data) {
-        console.error('❌ Initial load failed:', initialResult.error);
-        setError(initialResult.error || 'Failed to load draft state');
+      if (!result.success || !result.data) {
+        setError(result.error || 'Failed to load draft state');
         return;
       }
-      
-      console.log('✅ Initial load successful, finding player team...');
-      // Find the player's team from the loaded data
-      const playerTeam = initialResult.data.teams.find(team => 
+
+      // Now determine if we need team-filtered view
+      const playerTeam = result.data.teams.find(team => 
         team.picks.some(pick => pick.player_id === player?.id)
       );
-      
-      console.log('🔍 Player team search result:', {
-        playerId: player?.id,
-        foundTeam: playerTeam?.name,
-        totalTeams: initialResult.data.teams.length
-      });
-      
-      // Determine filtering based on user role
+
+      let filterByTeamId: string | null = null;
       if (isAdmin) {
-        // Admin: Show players for current drafting team
-        filterByTeamId = initialResult.data.current_team?.id || null;
+        filterByTeamId = result.data.current_team?.id || null;
       } else if (playerTeam) {
-        // Check if player is team captain (position_bucket 1)
         const playerPick = playerTeam.picks.find(pick => pick.player_id === player?.id);
         const isTeamCaptain = playerPick?.position_bucket === 1;
-        
         if (isTeamCaptain) {
-          // Team captain: Show players for their own team
           filterByTeamId = playerTeam.id;
-        } else {
-          // Regular team member: Show all players (null = no filtering)
-          filterByTeamId = null;
         }
-      } else {
-        // Observer: Show all players
-        filterByTeamId = null;
       }
-      
-      // Debug: Show team's current picks and needed positions
-      if (playerTeam) {
-        const teamPicks = playerTeam.picks.map(pick => ({
-          position: pick.position_bucket,
-          player: (pick as any).player_name || 'Unknown'
-        }));
-        const filledPositions = teamPicks.map(p => p.position).filter(p => p != null);
-        const neededPositions = [1, 2, 3, 4, 5, 6].filter(pos => !filledPositions.includes(pos));
-        
-        console.log('🏆 Team Analysis:', {
-          team: playerTeam.name,
-          teamId: playerTeam.id,
-          currentPicks: teamPicks,
-          filledPositions,
-          neededPositions
-        });
-      }
-      
-      console.log('🔄 Loading draft state with smart filtering:', {
-        isAdmin,
-        playerTeam: playerTeam?.name,
-        playerTeamId: playerTeam?.id,
-        isTeamCaptain: playerTeam ? playerTeam.picks.find(pick => pick.player_id === player?.id)?.position_bucket === 1 : false,
-        filterByTeamId: filterByTeamId || 'all players',
-        currentDraftingTeam: initialResult.data.current_team?.name
-      });
-      
-      console.log('🚀 CALLING SERVER with team ID:', filterByTeamId);
-      
-      // Load with appropriate filtering (server RPC function is now fixed)
-      const result = await draftService.getDraftState(draftId, filterByTeamId);
-      
-      if (result.success && result.data) {
-        setDraftState(result.data as DraftStateData);
-        
-        // Check if draft is complete
-        if (result.data.draft.status === 'completed') {
-          onDraftComplete?.();
+
+      // If we need filtering, reload with filter; otherwise use what we have
+      if (filterByTeamId) {
+        const filteredResult = await draftService.getDraftState(draftId, filterByTeamId);
+        if (filteredResult.success && filteredResult.data) {
+          setDraftState(filteredResult.data as DraftStateData);
+          if (filteredResult.data.draft.status === 'completed') {
+            onDraftComplete?.();
+          }
+          return;
         }
-      } else {
-        setError(result.error || 'Failed to load draft state');
+      }
+
+      // Use unfiltered result
+      setDraftState(result.data as DraftStateData);
+      if (result.data.draft.status === 'completed') {
+        onDraftComplete?.();
       }
     } catch (err: any) {
       setError(err.message);
@@ -303,14 +259,18 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   const { draft, teams, available_players, current_team } = draftState;
   const isCompleted = draft.status === 'completed';
 
-  // Find the player's team (if they're a captain)
+  // Find the player's team
   const myTeam = teams.find(team => 
     team.picks.some(pick => pick.player_id === player?.id)
   );
 
+  // Check if this player is a captain (position_bucket === 1)
+  const myPick = myTeam?.picks.find(pick => pick.player_id === player?.id);
+  const isTeamCaptain = myPick?.position_bucket === 1;
+
   // Calculate picks until player's turn
   const calculatePicksUntilMyTurn = () => {
-    if (!myTeam || isCompleted) return null;
+    if (!myTeam || !isTeamCaptain || isCompleted) return null;
     
     const myTeamIndex = teams.findIndex(t => t.id === myTeam.id);
     const currentPickIndex = draft.current_pick_index;
@@ -337,40 +297,9 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   const isMyTurn = picksUntilMyTurn === 0;
   
   // Admins can always make picks, or captain when it's specifically their turn
-  const canMakePick = isAdmin || (myTeam && isMyTurn);
+  const canMakePick = isAdmin || (myTeam && isTeamCaptain && isMyTurn);
 
-  // Server now handles filtering correctly, so just return the players
-  const getFilteredAvailablePlayers = () => {
-    const userType = isAdmin ? 'admin' : myTeam ? 'team_member' : 'observer';
-    
-    // Debug: Show what positions are available from the fixed server
-    const availablePositions = [...new Set(available_players.map(p => p.player_position || p.position_bucket))].sort();
-    const playersByPosition = available_players.reduce((acc, player) => {
-      const pos = player.player_position || player.position_bucket;
-      if (!acc[pos]) acc[pos] = 0;
-      acc[pos]++;
-      return acc;
-    }, {} as Record<number, number>);
-    
-    console.log(`🎯 Fixed server-filtered players for ${userType}:`, {
-      isAdmin,
-      myTeam: myTeam?.name,
-      currentTeam: current_team?.name,
-      totalAvailable: available_players.length,
-      availablePositions,
-      playersByPosition,
-      note: 'Server RPC function is now fixed!'
-    });
-
-    // Server has already applied the correct filtering based on:
-    // - Admin: Current team's needs
-    // - Team Captain: Own team's needs  
-    // - Team Member: All players
-    // - Observer: All players
-    return available_players;
-  };
-
-  const filteredAvailablePlayers = getFilteredAvailablePlayers();
+  const filteredAvailablePlayers = available_players;
 
   // Group filtered available players by position
   const playersByBucket: Record<number, AvailableDraftPlayer[]> = {};
@@ -394,8 +323,8 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
       overflow: 'auto',
       p: 3
     } : {}}>
-      {/* Captain's Team Status - Show for captains or admins */}
-      {(myTeam || isAdmin) && !isCompleted && (
+      {/* Captain's Team Status - Show for captains or admins only */}
+      {((myTeam && isTeamCaptain) || isAdmin) && !isCompleted && (
         <Grid container spacing={2} sx={{ mb: 3 }}>
           {/* Your Turn Indicator / Admin Status */}
           <Grid item xs={12} md={3}>
@@ -448,7 +377,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                             {player.player_name}
                           </Typography>
                           <Typography variant="caption" color="text.secondary">
-                            Index: {player.player_index.toFixed(1)} • Position {player.position_bucket}
+                            Index: {(player.handicap_index ?? 0).toFixed(1)} • Position {player.position_bucket}
                           </Typography>
                         </Box>
                       </Box>
@@ -494,7 +423,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                 </Typography>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                   {[1, 2, 3, 4, 5, 6].map(roundNum => {
-                    const pick = myTeam.picks.find(p => p.round_number === roundNum);
+                    const pick = myTeam.picks.find(p => p.position_bucket === roundNum);
                     const playerName = pick ? ((pick as any).player_name || 'Unknown') : 'TBD';
                     return (
                       <Chip
@@ -608,9 +537,9 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                   return null;
                 }
                 
-                // In round 1, only position 1 is selectable
-                // In rounds 2+, all displayed positions are selectable (function filters already)
-                const isBucketSelectable = draft.current_round === 1 ? bucketNum === 1 : true;
+                // All positions (2-6) are selectable in all rounds
+                // Position 1 players are captains already assigned to teams
+                const isBucketSelectable = bucketNum !== 1; // Position 1 (captains) not selectable
 
                 return (
                   <Box key={bucket} sx={{ mb: 2 }}>
@@ -648,7 +577,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                                   {player.player_name}
                                 </Typography>
                                 <Typography variant="caption" color="text.secondary">
-                                  Index: {player.player_index.toFixed(1)}
+                                  Index: {(player.handicap_index ?? 0).toFixed(1)}
                                 </Typography>
                               </Box>
                             </Box>
@@ -728,7 +657,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
 
                     {/* Team Picks - 6 rounds */}
                     {[1, 2, 3, 4, 5, 6].map(roundNum => {
-                      const pick = team.picks.find(p => p.round_number === roundNum);
+                      const pick = team.picks.find(p => p.position_bucket === roundNum);
                       
                       return (
                         <Box 
@@ -749,7 +678,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
                             {pick ? <CheckIcon fontSize="small" color="success" /> : <EmptyIcon fontSize="small" />}
                             <Typography variant="caption" color="text.secondary">
-                              Round {roundNum}
+                              {pick ? `Drafted Rd ${pick.round_number}` : `Position ${roundNum}`}
                             </Typography>
                           </Box>
                           {pick ? (
