@@ -28,7 +28,7 @@ import {
   PlayArrow as PlayArrowIcon,
   Shuffle as ShuffleIcon
 } from '@mui/icons-material';
-import { Season, DraftService } from '@saps-golf/shared';
+import { Season, DraftService, DiscordService } from '@saps-golf/shared';
 import { SeasonResetService } from '@saps-golf/shared/services/testdatahelpers/seasonResetService';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
@@ -371,6 +371,17 @@ const SeasonManagement: React.FC = () => {
           `Draft scheduled successfully for ${scheduledDate.toLocaleString()} with ${teamCount} teams!`,
           'success'
         );
+
+        // Notify Discord about draft scheduled
+        try {
+          const discord = new DiscordService(supabase as any);
+          await discord.notifyDraftReminder({
+            draftDate: scheduledDate.toLocaleString(),
+            seasonName: selectedSeasonForDraft.name,
+          });
+        } catch (discordErr) {
+          console.warn('[SeasonManagement] Discord notification failed (non-blocking):', discordErr);
+        }
         
         // Refresh draft statuses
         const statuses = { ...draftStatuses };
@@ -392,6 +403,17 @@ const SeasonManagement: React.FC = () => {
           `Draft scheduled immediately with ${teamCount} teams!`,
           'success'
         );
+
+        // Notify Discord about draft starting now
+        try {
+          const discord = new DiscordService(supabase as any);
+          await discord.notifyDraftReminder({
+            draftDate: 'NOW',
+            seasonName: selectedSeasonForDraft.name,
+          });
+        } catch (discordErr) {
+          console.warn('[SeasonManagement] Discord notification failed (non-blocking):', discordErr);
+        }
       }
 
       handleCloseDraftDialog();

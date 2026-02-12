@@ -17,6 +17,7 @@ import { HistoricalDataService } from './historicalDataService';
 import { PlayerSideGamesService } from './playerSideGamesService';
 import { TournamentCupService } from './admin/tournamentCup';
 import { TournamentService } from './admin/tournament';
+import { DiscordService } from './discordService';
 
 // Apply extensions to service prototypes
 extendMatchesService();
@@ -42,6 +43,7 @@ export class ServiceFactory {
   private playerSideGamesServiceInstance?: PlayerSideGamesService;
   private historicalDataServiceInstance?: HistoricalDataService;
   private tournamentCupServiceInstance?: TournamentCupService;
+  private discordServiceInstance?: DiscordService;
   
   // Repositories (private implementation details)
   private playerRepo?: PlayerRepository;
@@ -251,6 +253,13 @@ export class ServiceFactory {
       this.historicalDataServiceInstance = new HistoricalDataService(this.supabase);
     }
     return this.historicalDataServiceInstance;
+  }
+
+  getDiscordService(): DiscordService {
+    if (!this.discordServiceInstance) {
+      this.discordServiceInstance = new DiscordService(this.supabase as SupabaseClient<Database>);
+    }
+    return this.discordServiceInstance;
   }
 
   /**

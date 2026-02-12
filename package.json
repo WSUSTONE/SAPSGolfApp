@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "prettier": "^3.2.5",
+    "supabase": "^2.76.8",
     "typescript": "^5.4.5"
   },
   "engines": {

@@ -33,6 +33,9 @@ export interface Player {
   /** Whether the player is active (eligible for draft and season participation) */
   is_active: boolean;
 
+  /** Player's Discord handle/username */
+  discord_handle?: string | null;
+
   /** Whether the player is an admin - backward compatibility field */
   is_admin?: boolean;
 }

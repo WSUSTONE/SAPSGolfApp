@@ -18,6 +18,7 @@ export type { PlayerMergeFieldOverrides, PlayerReferenceCounts, PlayerMergeResul
 export * from './services/authService'; 
 export * from './services/courseRepository';
 export * from './services/dashboardService';
+export * from './services/discordService';
 export * from './services/draftService';
 export * from './services/leaderboardService';
 export * from './services/historicalDataService';

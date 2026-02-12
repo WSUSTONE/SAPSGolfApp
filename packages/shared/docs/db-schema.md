@@ -2096,6 +2096,7 @@ View that provides read access to player performance statistics from the `player
 | index | numeric | NO | | Player's handicap index |
 | date_of_birth | date | YES | | Date of birth |
 | years_active | integer | YES | | Years active in SAPS |
+| discord_handle | text | YES | | Player's Discord handle/username |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
 

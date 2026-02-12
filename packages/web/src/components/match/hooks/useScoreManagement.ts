@@ -398,6 +398,20 @@ export const useScoreManagement = ({
       playerData: { name: playerMatch.player_name, points: totalPoints.player1Points },
       opponentData: { name: playerMatch.opponent_name, points: totalPoints.player2Points }
     });
+
+    // Notify Discord about scores finalized (non-blocking)
+    try {
+      const discord = serviceFactory.getDiscordService();
+      await discord.notifyScoresFinalized({
+        homeTeam: playerMatch.team_name || 'Team A',
+        awayTeam: playerMatch.opponent_team_name || 'Team B',
+        homeScore: totalPoints.player1Points,
+        awayScore: totalPoints.player2Points,
+        week: playerMatch.week_number || 0,
+      });
+    } catch (discordErr) {
+      console.warn('[ScoreManagement] Discord notification failed (non-blocking):', discordErr);
+    }
     
     // Refresh data to get updated status
     if (onDataRefresh) {

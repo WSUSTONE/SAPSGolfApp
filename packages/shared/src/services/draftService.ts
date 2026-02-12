@@ -184,7 +184,8 @@ export class DraftService {
           *,
           players (
             name,
-            index
+            index,
+            discord_handle
           )
         `)
         .eq('draft_id', draftId);
@@ -231,7 +232,8 @@ export class DraftService {
         player_name: pick.players?.name || 'Unknown',
         handicap_index: pick.players?.index ?? 0,
         position_bucket: pick.position_bucket,
-        player_position: pick.position_bucket
+        player_position: pick.position_bucket,
+        discord_handle: pick.players?.discord_handle || null
       }));
 
       // If filtering by team, only show positions the team still needs

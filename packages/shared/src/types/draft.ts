@@ -42,6 +42,7 @@ export interface AvailableDraftPlayer {
   handicap_index: number;
   position_bucket: number;
   player_position?: number;
+  discord_handle?: string | null;
 }
 
 export interface DraftState {

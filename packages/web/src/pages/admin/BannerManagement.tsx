@@ -29,6 +29,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import AddIcon from '@mui/icons-material/Add';
 import { useSupabase } from '../../contexts/SupabaseContext';
+import { DiscordService } from '@saps-golf/shared';
 
 interface BannerMessage {
   id: string;
@@ -153,6 +154,19 @@ const BannerManagement: React.FC = () => {
         });
 
         if (error) throw error;
+      }
+
+      // Post to Discord if banner is active
+      if (payload.is_active && payload.message) {
+        try {
+          const discord = new DiscordService(supabase as any);
+          await discord.notifyAnnouncement({
+            message: payload.message,
+            severity: payload.severity === 'success' ? 'info' : (payload.severity as 'info' | 'warning' | 'error'),
+          });
+        } catch (discordErr) {
+          console.warn('[BannerManagement] Discord notification failed (non-blocking):', discordErr);
+        }
       }
 
       handleCloseDialog();

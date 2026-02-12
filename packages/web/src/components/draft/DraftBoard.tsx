@@ -21,7 +21,7 @@ import {
   Fullscreen as FullscreenIcon,
   FullscreenExit as FullscreenExitIcon
 } from '@mui/icons-material';
-import { DraftService, type AvailableDraftPlayer } from '@saps-golf/shared';
+import { DraftService, DiscordService, type AvailableDraftPlayer } from '@saps-golf/shared';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -218,6 +218,23 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
       );
 
       if (result.success) {
+        // Notify Discord about the pick (non-blocking)
+        try {
+          const pickedPlayer = draftState.available_players?.find(p => p.player_id === selectedPlayer);
+          const discord = new DiscordService(supabase as any);
+          const fillingPosition = draftState.draft.current_round + 1; // round 1 fills Pos 2, round 2 fills Pos 3, etc.
+          await discord.notifyDraftPick({
+            teamName: draftState.current_team.name,
+            playerName: pickedPlayer?.player_name || 'Unknown',
+            round: draftState.draft.current_round,
+            pickNumber: teams.reduce((sum, t) => sum + t.picks.filter(p => p.player_name && p.position_bucket > 1).length, 0) + 1,
+            positionLabel: `Pos ${fillingPosition}`,
+            discordHandle: pickedPlayer?.discord_handle,
+          });
+        } catch (discordErr) {
+          console.warn('[DraftBoard] Discord notification failed (non-blocking):', discordErr);
+        }
+
         setSelectedPlayer(null);
         await loadDraftState();
         

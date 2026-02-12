@@ -70,6 +70,7 @@ import {
   calculateSessionHandicaps,
   getHandicapFormatFromMatchFormat,
   PlayerIndexInput,
+  DiscordService,
 } from '@saps-golf/shared';
 
 interface MatchFormData {
@@ -507,6 +508,22 @@ const MatchScheduleManagement: React.FC = () => {
 
         if (result.success) {
           showNotification('Match updated successfully', 'success');
+          // Notify Discord about match update
+          try {
+            const homeTeam = teams.find(t => t.id === currentMatch.home_team_id);
+            const awayTeam = teams.find(t => t.id === currentMatch.away_team_id);
+            const course = courses.find(c => c.id === currentMatch.course_id);
+            const discord = new DiscordService(supabase as any);
+            await discord.notifyMatchTimeChanged({
+              homeTeam: homeTeam?.name || 'TBD',
+              awayTeam: awayTeam?.name || 'TBD',
+              date: currentMatch.match_date ? currentMatch.match_date.toLocaleDateString() : 'TBD',
+              courseName: course?.name || 'TBD',
+              notes: currentMatch.notes,
+            });
+          } catch (discordErr) {
+            console.warn('[MatchSchedule] Discord notification failed (non-blocking):', discordErr);
+          }
         } else {
           throw new Error(result.error || 'Failed to update match');
         }

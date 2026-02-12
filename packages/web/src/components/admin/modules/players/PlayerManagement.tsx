@@ -236,6 +236,7 @@ const PlayerManagement: React.FC = () => {
           phone: currentPlayer.phone || undefined,
           index: currentPlayer.index || 0,
           date_of_birth: currentPlayer.date_of_birth || undefined,
+          discord_handle: currentPlayer.discord_handle || null,
           updated_at: new Date().toISOString()
         };
         
@@ -594,6 +595,14 @@ const PlayerManagement: React.FC = () => {
                 index: parseFloat(value) || 0 
               })}
               placeholder="e.g., 12.5"
+            />
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <ResponsiveTextField
+              label="Discord Handle"
+              value={currentPlayer.discord_handle || ''}
+              onChange={(value) => setCurrentPlayer({ ...currentPlayer, discord_handle: value })}
+              placeholder="e.g., johnsmith"
             />
           </Grid>
           <Grid item xs={12}>
