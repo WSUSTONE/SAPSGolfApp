@@ -144,9 +144,13 @@ export default function DraftStatusScreen({ route, navigation }) {
     }
   };
 
+  // Check if this player is a captain (position_bucket === 1)
+  const myPick = myTeam?.picks.find(pick => pick.player_id === player?.id);
+  const isTeamCaptain = myPick?.position_bucket === 1;
+
   // Calculate picks until my turn
   const calculatePicksUntilMyTurn = () => {
-    if (!myTeam || !draftState || draftState.draft.status === 'completed') return null;
+    if (!myTeam || !isTeamCaptain || !draftState || draftState.draft.status === 'completed') return null;
     
     const myTeamIndex = draftState.teams.findIndex(t => t.id === myTeam.id);
     const currentPickIndex = draftState.draft.current_pick_index;
@@ -232,7 +236,7 @@ export default function DraftStatusScreen({ route, navigation }) {
         )}
 
         {/* Primary Action Button - Make Your Pick */}
-        {!isCompleted && myTeam && isMyTurn && (
+        {!isCompleted && myTeam && isTeamCaptain && isMyTurn && (
           <EnhancedButton
             title={selectedPlayer ? `✓ Draft ${selectedPlayer.player_name}` : "🎯 Select a Player Below"}
             onPress={selectedPlayer ? handleConfirmPick : () => {}}
@@ -245,8 +249,8 @@ export default function DraftStatusScreen({ route, navigation }) {
           />
         )}
 
-        {/* Your Turn Indicator - Show when it's your turn */}
-        {isMyTurn && draftState?.available_players && draftState.available_players.length > 0 && (
+        {/* Your Turn Indicator - Show when it's captain's turn */}
+        {isTeamCaptain && isMyTurn && draftState?.available_players && draftState.available_players.length > 0 && (
           <EnhancedCard style={{ marginBottom: Spacing.sm, paddingVertical: Spacing.sm }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <View>
@@ -267,8 +271,8 @@ export default function DraftStatusScreen({ route, navigation }) {
           </EnhancedCard>
         )}
 
-        {/* Available Players by Position - Show when it's your turn */}
-        {isMyTurn && draftState?.available_players && draftState.available_players.length > 0 && (
+        {/* Available Players by Position - Show when it's captain's turn */}
+        {isTeamCaptain && isMyTurn && draftState?.available_players && draftState.available_players.length > 0 && (
           <EnhancedCard style={{ marginBottom: Spacing.md }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.md }}>
               <Text style={CommonStyles.subtitle}>
