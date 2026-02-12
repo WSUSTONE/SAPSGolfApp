@@ -209,6 +209,33 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
     setError(null);
 
     try {
+      // Capture player info BEFORE the pick (realtime subscription may refresh draftState after the DB write)
+      const pickedPlayer = draftState.available_players?.find(p => p.player_id === selectedPlayer);
+      const pickTeamName = draftState.current_team.name;
+      const pickRound = draftState.draft.current_round;
+      const fillingPosition = pickRound + 1; // round 1 fills Pos 2, round 2 fills Pos 3, etc.
+      const pickNumber = teams.reduce((sum, t) => sum + t.picks.filter(p => p.player_name && p.position_bucket > 1).length, 0) + 1;
+
+      // If discord_handle is missing from the join (PostgREST schema cache), fetch it directly
+      let discordHandle = pickedPlayer?.discord_handle || null;
+      if (!discordHandle && pickedPlayer?.player_id) {
+        try {
+          const { data: playerRow } = await supabase
+            .from('players')
+            .select('discord_handle')
+            .eq('id', pickedPlayer.player_id)
+            .single();
+          discordHandle = playerRow?.discord_handle || null;
+        } catch { /* ignore fallback errors */ }
+      }
+
+      console.log('[DraftBoard] Pre-pick snapshot:', {
+        selectedPlayer,
+        pickedPlayer,
+        discord_handle: discordHandle,
+        availableCount: draftState.available_players?.length,
+      });
+
       const draftService = new DraftService(supabase);
       const result = await draftService.makeDraftPick(
         draftId, 
@@ -220,16 +247,14 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
       if (result.success) {
         // Notify Discord about the pick (non-blocking)
         try {
-          const pickedPlayer = draftState.available_players?.find(p => p.player_id === selectedPlayer);
           const discord = new DiscordService(supabase as any);
-          const fillingPosition = draftState.draft.current_round + 1; // round 1 fills Pos 2, round 2 fills Pos 3, etc.
           await discord.notifyDraftPick({
-            teamName: draftState.current_team.name,
+            teamName: pickTeamName,
             playerName: pickedPlayer?.player_name || 'Unknown',
-            round: draftState.draft.current_round,
-            pickNumber: teams.reduce((sum, t) => sum + t.picks.filter(p => p.player_name && p.position_bucket > 1).length, 0) + 1,
+            round: pickRound,
+            pickNumber,
             positionLabel: `Pos ${fillingPosition}`,
-            discordHandle: pickedPlayer?.discord_handle,
+            discordHandle,
           });
         } catch (discordErr) {
           console.warn('[DraftBoard] Discord notification failed (non-blocking):', discordErr);

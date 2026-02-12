@@ -110,8 +110,11 @@ export class DiscordService {
   async notifyDraftPick(
     info: { teamName: string; playerName: string; round: number; pickNumber: number; positionLabel?: string; discordHandle?: string | null }
   ) {
-    const playerDisplay = info.discordHandle
-      ? `**${info.playerName}** (${info.discordHandle})`
+    const handleDisplay = info.discordHandle
+      ? (info.discordHandle.startsWith('@') ? info.discordHandle : `@${info.discordHandle}`)
+      : null;
+    const playerDisplay = handleDisplay
+      ? `**${info.playerName}** (${handleDisplay})`
       : `**${info.playerName}**`;
 
     return this.notify({

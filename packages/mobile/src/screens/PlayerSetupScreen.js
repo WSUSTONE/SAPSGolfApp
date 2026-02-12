@@ -31,6 +31,7 @@ export default function PlayerSetupScreen({ navigation }) {
     index: '0',
     dateOfBirth: '',
     yearsActive: '0',
+    discordHandle: '',
   });
 
   useEffect(() => {
@@ -88,6 +89,7 @@ export default function PlayerSetupScreen({ navigation }) {
             index: String(playerData.index || 0),
             dateOfBirth: playerData.date_of_birth ? playerData.date_of_birth.split('T')[0] : '',
             yearsActive: String(playerData.years_active || 0),
+            discordHandle: playerData.discord_handle || '',
           });
         }
       } else {
@@ -161,6 +163,14 @@ export default function PlayerSetupScreen({ navigation }) {
 
       if (createError || !newPlayer) {
         throw new Error(createError?.message || 'Failed to create player profile');
+      }
+
+      // Update discord_handle if provided (RPC doesn't support it)
+      if (form.discordHandle.trim()) {
+        await supabase
+          .from('players')
+          .update({ discord_handle: form.discordHandle.trim() })
+          .eq('id', newPlayer.id);
       }
 
       // Link new player to auth account
@@ -281,6 +291,7 @@ export default function PlayerSetupScreen({ navigation }) {
                   index: '0',
                   dateOfBirth: '',
                   yearsActive: '0',
+                  discordHandle: '',
                 });
               }}
               disabled={isSubmitting}
@@ -359,6 +370,19 @@ export default function PlayerSetupScreen({ navigation }) {
                 placeholder="0"
                 keyboardType="number-pad"
               />
+            </View>
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.label}>Discord Handle</Text>
+              <TextInput
+                style={styles.input}
+                value={form.discordHandle}
+                onChangeText={(text) => setForm({ ...form, discordHandle: text })}
+                placeholder="e.g., johnsmith"
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <Text style={styles.helperText}>Optional - your Discord username for league notifications</Text>
             </View>
 
             <TouchableOpacity 

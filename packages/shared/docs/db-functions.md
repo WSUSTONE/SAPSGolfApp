@@ -685,6 +685,34 @@ SELECT public.finalize_season_recap('00000000-0000-0000-0000-000000000000'::uuid
 SELECT public.finalize_season_recap('00000000-0000-0000-0000-000000000000'::uuid, true);
 ```
 
+### `update_own_profile(p_name text, p_phone text, p_date_of_birth text, p_years_active integer, p_discord_handle text)`
+
+**Returns:** SETOF players  
+**Security:** DEFINER  
+**Description:** Allows an authenticated player to update their own profile. Looks up the player linked to the current `auth.uid()` via `player_auth_mappings` and updates only the provided (non-null) fields.
+
+**Parameters (all optional):**
+- `p_name` (text) — Player display name
+- `p_phone` (text) — Phone number
+- `p_date_of_birth` (text) — Date of birth (cast to date internally)
+- `p_years_active` (integer) — Years active in SAPS
+- `p_discord_handle` (text) — Discord username for league notifications
+
+**Notes:**
+- Uses `COALESCE` so only non-null parameters overwrite existing values
+- Raises an exception if no player is linked to the calling auth user
+- Automatically sets `updated_at = now()`
+- Email and handicap index are intentionally excluded (managed by admin/system)
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('update_own_profile', {
+  p_name: 'John Smith',
+  p_phone: '555-1234',
+  p_discord_handle: 'johnsmith',
+});
+```
+
 ## Leaderboard Functions
 
 ### `get_player_leaderboard(p_season_id uuid)`

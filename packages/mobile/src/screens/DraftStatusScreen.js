@@ -127,6 +127,25 @@ export default function DraftStatusScreen({ route, navigation }) {
       );
 
       if (result.success) {
+        // Notify Discord about the pick (non-blocking)
+        try {
+          const { DiscordService } = await import('@saps-golf/shared');
+          const { supabase } = await import('../config/supabase');
+          const discord = new DiscordService(supabase);
+          const teams = draftState.teams || [];
+          const fillingPosition = draftState.draft.current_round + 1;
+          await discord.notifyDraftPick({
+            teamName: myTeam?.name || 'Unknown Team',
+            playerName: selectedPlayer.player_name || 'Unknown',
+            round: draftState.draft.current_round,
+            pickNumber: teams.reduce((sum, t) => sum + t.picks.filter(p => p.player_name && p.position_bucket > 1).length, 0) + 1,
+            positionLabel: `Pos ${fillingPosition}`,
+            discordHandle: selectedPlayer.discord_handle || null,
+          });
+        } catch (discordErr) {
+          console.warn('[DraftStatus] Discord notification failed (non-blocking):', discordErr);
+        }
+
         Alert.alert(
           'Pick Confirmed!',
           `You drafted ${selectedPlayer.player_name}`,

@@ -55,6 +55,7 @@ const Settings = () => {
     index: 0,
     date_of_birth: null,
     years_active: 0,
+    discord_handle: null,
   });
 
   const [passwordData, setPasswordData] = useState({
@@ -121,6 +122,7 @@ const Settings = () => {
           index: profile.index ?? 0,
           date_of_birth: profile.date_of_birth ? profile.date_of_birth.split('T')[0] : null,
           years_active: profile.years_active ?? 0,
+          discord_handle: profile.discord_handle || null,
         });
       } else {
         setIsNewUser(true);
@@ -131,6 +133,7 @@ const Settings = () => {
           index: 0,
           date_of_birth: null,
           years_active: 0,
+          discord_handle: null,
         });
       }
     } catch (error) {
@@ -218,24 +221,17 @@ const Settings = () => {
         setNotification({ open: true, message: 'Cannot create new profiles. Contact administrator for account linking.', severity: 'error' });
         return;
       } else {
-        // Update existing player profile
-        const updateData: Partial<Player> = {
-          name: formData.name || '',
-          email: user.email || '',
-          phone: formData.phone || null,
-          index: formData.index || 0,
-          date_of_birth: formData.date_of_birth || null,
-          years_active: formData.years_active ?? 0,
-          updated_at: new Date().toISOString(),
-        };
-        const { data: updatedProfile, error } = await supabase
-          .from('players')
-          .update(updateData)
-          .eq('id', player.id)
-          .select()
-          .single();
+        // Update existing player profile via RPC
+        const { data: updatedRows, error } = await supabase.rpc('update_own_profile' as any, {
+          p_name: formData.name || null,
+          p_phone: formData.phone || null,
+          p_date_of_birth: formData.date_of_birth || null,
+          p_years_active: formData.years_active ?? null,
+          p_discord_handle: formData.discord_handle || null,
+        });
 
         if (error) throw error;
+        const updatedProfile = Array.isArray(updatedRows) ? updatedRows[0] : updatedRows;
         if (updatedProfile) {
           setPlayerProfile(updatedProfile);
           setNotification({ open: true, message: 'Profile updated successfully', severity: 'success' });
@@ -422,6 +418,19 @@ const Settings = () => {
                 type="number"
                 value={formData.years_active || 0}
                 onChange={handleFormChange}
+                disabled
+                helperText="Managed by administrators"
+              />
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <TextField
+                fullWidth
+                label="Discord Handle"
+                name="discord_handle"
+                value={formData.discord_handle || ''}
+                onChange={handleFormChange}
+                placeholder="e.g., johnsmith"
+                helperText="Optional - your Discord username for league notifications"
               />
             </Grid>
           </Grid>
@@ -445,8 +454,8 @@ const Settings = () => {
         
           {/* Current 9 Hole Handicap Index Display */}
           {playerProfile && (
-            <Box sx={{ mb: 2, p: { xs: 1.5, sm: 2 }, bgcolor: 'primary.light', borderRadius: 1 }}>
-              <Typography variant="h5" color="primary.contrastText" align="center" sx={{ fontSize: { xs: '1.1rem', sm: '1.5rem' } }}>
+            <Box sx={{ mb: 2, p: { xs: 1.5, sm: 2 }, bgcolor: 'primary.main', borderRadius: 1 }}>
+              <Typography variant="h5" align="center" sx={{ fontSize: { xs: '1.1rem', sm: '1.5rem' }, color: '#fff' }}>
                 Current 9 Hole Handicap Index: {playerProfile.index?.toFixed(1) || 'Not Set'}
               </Typography>
             </Box>
@@ -457,7 +466,7 @@ const Settings = () => {
           ) : handicapCard.length > 0 ? (
             <>
               {/* Explanation Text */}
-              <Box sx={{ mb: 2, p: 2, bgcolor: 'grey.100', borderRadius: 1 }}>
+              <Box sx={{ mb: 2, p: 2, bgcolor: 'action.hover', borderRadius: 1 }}>
                 <Typography variant="body2" gutterBottom>
                   <strong>USGA Handicap Calculation:</strong>
                 </Typography>

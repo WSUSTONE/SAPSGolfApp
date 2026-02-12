@@ -91,6 +91,26 @@ export default function DraftPickerScreen({ navigation, route }) {
               );
 
               if (result.success) {
+                // Notify Discord about the pick (non-blocking)
+                try {
+                  const { DiscordService } = await import('@saps-golf/shared');
+                  const { supabase } = await import('../config/supabase');
+                  const discord = new DiscordService(supabase);
+                  const teams = draftState.teams || [];
+                  const fillingPosition = draftState.draft.current_round + 1;
+                  const positionLabels = { 1: 'Captain', 2: 'A Player', 3: 'B Player', 4: 'C Player', 5: 'D Player', 6: 'E Player' };
+                  await discord.notifyDraftPick({
+                    teamName: draftState.current_team?.name || 'Unknown Team',
+                    playerName: selectedPlayer.player_name || 'Unknown',
+                    round: draftState.draft.current_round,
+                    pickNumber: teams.reduce((sum, t) => sum + t.picks.filter(p => p.player_name && p.position_bucket > 1).length, 0) + 1,
+                    positionLabel: `Pos ${fillingPosition}`,
+                    discordHandle: selectedPlayer.discord_handle || null,
+                  });
+                } catch (discordErr) {
+                  console.warn('[DraftPicker] Discord notification failed (non-blocking):', discordErr);
+                }
+
                 Alert.alert('Success!', 'Player picked successfully', [
                   {
                     text: 'OK',

@@ -227,6 +227,15 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                       </Text>
                     </TouchableOpacity>
                   )}
+                  
+                  {playerData.discord_handle && (
+                    <View style={[CommonStyles.row, { marginTop: Spacing.sm, alignItems: 'center' }]}>
+                      <Text style={{ fontSize: Typography.md, marginRight: Spacing.xs }}>💬</Text>
+                      <Text style={{ fontSize: Typography.md, color: Colors.textSecondary }}>
+                        {playerData.discord_handle}
+                      </Text>
+                    </View>
+                  )}
                 </View>
               )}
             </EnhancedCard>
