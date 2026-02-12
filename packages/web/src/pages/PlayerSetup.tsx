@@ -37,7 +37,8 @@ const PlayerSetup: React.FC = () => {
     phone: '',
     index: 0,
     dateOfBirth: '',
-    yearsActive: 0
+    yearsActive: 0,
+    discordHandle: ''
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isChecking, setIsChecking] = useState(true);
@@ -97,7 +98,8 @@ const PlayerSetup: React.FC = () => {
               phone: playerData.phone || '',
               index: playerData.index || 0,
               dateOfBirth: playerData.date_of_birth ? playerData.date_of_birth.split('T')[0] : '',
-              yearsActive: playerData.years_active || 0
+              yearsActive: playerData.years_active || 0,
+              discordHandle: playerData.discord_handle || ''
             });
           }
         } else {
@@ -189,6 +191,14 @@ const PlayerSetup: React.FC = () => {
 
       if (createError || !newPlayer) {
         throw new Error(createError?.message || 'Failed to create player profile');
+      }
+
+      // Update discord_handle if provided (RPC doesn't support it)
+      if (form.discordHandle.trim()) {
+        await supabase
+          .from('players')
+          .update({ discord_handle: form.discordHandle.trim() })
+          .eq('id', newPlayer.id);
       }
 
       // Link new player to auth account
@@ -292,7 +302,8 @@ const PlayerSetup: React.FC = () => {
                     phone: '',
                     index: 0,
                     dateOfBirth: '',
-                    yearsActive: 0
+                    yearsActive: 0,
+                    discordHandle: ''
                   });
                 }}
                 disabled={isSubmitting}
@@ -362,6 +373,15 @@ const PlayerSetup: React.FC = () => {
                   value={form.yearsActive}
                   onChange={handleChange}
                   fullWidth
+                />
+                <TextField
+                  label="Discord Handle"
+                  name="discordHandle"
+                  value={form.discordHandle}
+                  onChange={handleChange}
+                  fullWidth
+                  helperText="Optional - your Discord username for league notifications"
+                  placeholder="e.g., johnsmith"
                 />
                 <Button
                   type="submit"
