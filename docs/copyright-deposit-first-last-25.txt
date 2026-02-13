@@ -1,0 +1,2767 @@
+﻿================================================================================
+SAPS GOLF APP - SOURCE CODE DEPOSIT
+First 25 Pages + Last 25 Pages (per 37 CFR 202.20)
+Case Number: 1-15086295991
+Author: Juston Morgan
+================================================================================
+
+--- FIRST 25 PAGES ---
+
+================================================================================
+
+                        SOURCE CODE DEPOSIT
+
+                         SAPS GOLF APP
+                        Version 1.2.5
+
+          A Golf League Management Software Suite
+
+    Author:              Juston Morgan
+    Date of Creation:    May 2025
+    Date of Deposit:     February 2026
+    
+    Case Number:         1-15086295991
+
+    Description:         Full-stack golf league management platform
+                         consisting of a web application, mobile
+                         application (iOS/Android), shared library,
+                         and backend services.
+
+    Technology Stack:    React, TypeScript, React Native, Expo,
+                         Supabase (PostgreSQL), Edge Functions
+
+    Components:          packages/web     - Web application
+                         packages/mobile  - Mobile application
+                         packages/shared  - Shared business logic
+                         supabase/        - Backend functions
+
+================================================================================
+
+
+
+================================================================================
+FILE: LICENSE
+================================================================================
+
+Copyright (c) 2025 Juston Morgan. All rights reserved.
+
+This software and associated documentation files (the "Software") are the
+proprietary property of Juston Morgan. No part of this Software may be
+reproduced, distributed, or transmitted in any form or by any means, including
+photocopying, recording, or other electronic or mechanical methods, without
+the prior written permission of the copyright holder.
+
+Unauthorized copying, modification, distribution, or use of this Software,
+via any medium, is strictly prohibited.
+
+For licensing inquiries, contact the copyright holder.
+
+
+================================================================================
+FILE: packages\shared\src\types\supabase.ts
+================================================================================
+
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "12.2.3 (519615d)"
+  }
+  public: {
+    Tables: {
+      admins: {
+        Row: {
+          created_at: string | null
+          id: string
+          player_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          player_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          player_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admins_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "linked_players"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "admins_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "admins_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "admins_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "unlinked_players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      app_config: {
+        Row: {
+          key: string
+          updated_at: string | null
+          value: string
+        }
+        Insert: {
+          key: string
+          updated_at?: string | null
+          value: string
+        }
+        Update: {
+          key?: string
+          updated_at?: string | null
+          value?: string
+        }
+        Relationships: []
+      }
+      banner_messages: {
+        Row: {
+          auto_hide_duration: number | null
+          created_at: string
+          created_by: string | null
+          end_date: string | null
+          id: string
+          is_active: boolean
+          message: string
+          severity: string
+          start_date: string | null
+          storage_key: string | null
+          updated_at: string
+        }
+        Insert: {
+          auto_hide_duration?: number | null
+          created_at?: string
+          created_by?: string | null
+          end_date?: string | null
+          id?: string
+          is_active?: boolean
+          message: string
+          severity?: string
+          start_date?: string | null
+          storage_key?: string | null
+          updated_at?: string
+        }
+        Update: {
+          auto_hide_duration?: number | null
+          created_at?: string
+          created_by?: string | null
+          end_date?: string | null
+          id?: string
+          is_active?: boolean
+          message?: string
+          severity?: string
+          start_date?: string | null
+          storage_key?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      calendar_events: {
+        Row: {
+          created_at: string
+          device_calendar_id: string | null
+          device_event_id: string | null
+          end_time: string | null
+          event_type: string
+          id: string
+          last_synced_at: string | null
+          location: string | null
+          match_id: string | null
+          platform: string
+          player_id: string
+          start_time: string
+          sync_hash: string | null
+          title: string
+          tournament_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          device_calendar_id?: string | null
+          device_event_id?: string | null
+          end_time?: string | null
+          event_type: string
+          id?: string
+          last_synced_at?: string | null
+          location?: string | null
+          match_id?: string | null
+          platform: string
+          player_id: string
+          start_time: string
+          sync_hash?: string | null
+          title: string
+          tournament_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          device_calendar_id?: string | null
+          device_event_id?: string | null
+          end_time?: string | null
+          event_type?: string
+          id?: string
+          last_synced_at?: string | null
+          location?: string | null
+          match_id?: string | null
+          platform?: string
+          player_id?: string
+          start_time?: string
+          sync_hash?: string | null
+          title?: string
+          tournament_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_events_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calendar_events_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "linked_players"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "calendar_events_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calendar_events_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "calendar_events_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "unlinked_players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calendar_events_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      course_data: {
+        Row: {
+          course: string
+          course_id: string
+          created_at: string | null
+          hole_number: number
+          id: string
+          par: number
+          stroke_index: number
+          tee_id: string | null
+          updated_at: string | null
+          yardage: number
+        }
+        Insert: {
+          course: string
+          course_id: string
+          created_at?: string | null
+          hole_number: number
+          id?: string
+          par: number
+          stroke_index: number
+          tee_id?: string | null
+          updated_at?: string | null
+          yardage: number
+        }
+        Update: {
+          course?: string
+          course_id?: string
+          created_at?: string | null
+          hole_number?: number
+          id?: string
+          par?: number
+          stroke_index?: number
+          tee_id?: string | null
+          updated_at?: string | null
+          yardage?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_data_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "course_data_tee_id_fkey"
+            columns: ["tee_id"]
+            isOneToOne: false
+            referencedRelation: "tees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      courses: {
+        Row: {
+          city: string | null
+          country: string | null
+          created_at: string | null
+          id: string
+          name: string
+          state: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          city?: string | null
+          country?: string | null
+          created_at?: string | null
+          id?: string
+          name: string
+          state?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          city?: string | null
+          country?: string | null
+          created_at?: string | null
+          id?: string
+          name?: string
+          state?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      documents: {
+        Row: {
+          doc_type: string
+          id: string
+          storage_path: string
+          title: string
+          uploaded_at: string
+          uploaded_by: string | null
+          version: string
+        }
+        Insert: {
+          doc_type: string
+          id?: string
+          storage_path: string
+          title: string
+          uploaded_at?: string
+          uploaded_by?: string | null
+          version: string
+        }
+        Update: {
+          doc_type?: string
+          id?: string
+          storage_path?: string
+          title?: string
+          uploaded_at?: string
+          uploaded_by?: string | null
+          version?: string
+        }
+        Relationships: []
+      }
+      draft_picks: {
+        Row: {
+          draft_id: string
+          id: string
+          pick_number: number | null
+          picked_at: string | null
+          picked_by: string | null
+          player_id: string
+          position_bucket: number
+          round_number: number | null
+          team_id: string | null
+        }
+        Insert: {
+          draft_id: string
+          id?: string
+          pick_number?: number | null
+          picked_at?: string | null
+          picked_by?: string | null
+          player_id: string
+          position_bucket: number
+          round_number?: number | null
+          team_id?: string | null
+        }
+        Update: {
+          draft_id?: string
+          id?: string
+          pick_number?: number | null
+          picked_at?: string | null
+          picked_by?: string | null
+          player_id?: string
+          position_bucket?: number
+          round_number?: number | null
+          team_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "draft_picks_draft_id_fkey"
+            columns: ["draft_id"]
+            isOneToOne: false
+            referencedRelation: "drafts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "draft_picks_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "linked_players"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "draft_picks_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "draft_picks_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "draft_picks_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "unlinked_players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "draft_picks_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "draft_picks_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "team_leaderboard_view"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "draft_picks_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "team_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "draft_picks_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "draft_picks_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams_with_players_view"
+            referencedColumns: ["team_id"]
+          },
+        ]
+      }
+      drafts: {
+        Row: {
+          created_at: string | null
+          current_pick_index: number | null
+          current_round: number | null
+          draft_date: string | null
+          id: string
+          season_id: string
+          snake_direction: string | null
+          status: string
+          team_count: number
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          current_pick_index?: number | null
+          current_round?: number | null
+          draft_date?: string | null
+          id?: string
+          season_id: string
+          snake_direction?: string | null
+          status?: string
+          team_count: number
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          current_pick_index?: number | null
+          current_round?: number | null
+          draft_date?: string | null
+          id?: string
+          season_id?: string
+          snake_direction?: string | null
+          status?: string
+          team_count?: number
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "drafts_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: true
+            referencedRelation: "seasons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "drafts_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: true
+            referencedRelation: "team_standings"
+            referencedColumns: ["season_id"]
+          },
+        ]
+      }
+      handicap_index_history: {
+        Row: {
+          calculation_method: string
+          created_at: string | null
+          effective_date: string
+          handicap_index: number
+          id: string
+          notes: string | null
+          player_id: string
+          rounds_used: number
+        }
+        Insert: {
+          calculation_method: string
+          created_at?: string | null
+          effective_date: string
+          handicap_index: number
+          id?: string
+          notes?: string | null
+          player_id: string
+          rounds_used?: number
+        }
+        Update: {
+          calculation_method?: string
+          created_at?: string | null
+          effective_date?: string
+          handicap_index?: number
+          id?: string
+          notes?: string | null
+          player_id?: string
+          rounds_used?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "handicap_index_history_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "linked_players"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "handicap_index_history_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "handicap_index_history_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "handicap_index_history_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "unlinked_players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      historical_scorecards: {
+        Row: {
+          adjusted_gross_score: number | null
+          course_id: string
+          course_rating: number
+          created_at: string | null
+          differential: number
+          gross_score: number
+          id: string
+          nine_played: string | null
+          notes: string | null
+          player_id: string
+          playing_conditions_calculation: number | null
+          round_date: string
+          season_id: string | null
+          slope_rating: number
+          tee_id: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          adjusted_gross_score?: number | null
+          course_id: string
+          course_rating: number
+          created_at?: string | null
+          differential: number
+          gross_score: number
+          id?: string
+          nine_played?: string | null
+          notes?: string | null
+          player_id: string
+          playing_conditions_calculation?: number | null
+          round_date: string
+          season_id?: string | null
+          slope_rating: number
+          tee_id?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          adjusted_gross_score?: number | null
+          course_id?: string
+          course_rating?: number
+          created_at?: string | null
+          differential?: number
+          gross_score?: number
+          id?: string
+          nine_played?: string | null
+          notes?: string | null
+          player_id?: string
+          playing_conditions_calculation?: number | null
+          round_date?: string
+          season_id?: string | null
+          slope_rating?: number
+          tee_id?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "historical_scorecards_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "historical_scorecards_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "linked_players"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "historical_scorecards_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "historical_scorecards_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "historical_scorecards_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "unlinked_players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "historical_scorecards_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: false
+            referencedRelation: "seasons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "historical_scorecards_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: false
+            referencedRelation: "team_standings"
+            referencedColumns: ["season_id"]
+          },
+          {
+            foreignKeyName: "historical_scorecards_tee_id_fkey"
+            columns: ["tee_id"]
+            isOneToOne: false
+            referencedRelation: "tees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      manual_rounds: {
+        Row: {
+          course_id: string
+          created_at: string | null
+          created_by: string | null
+          differential: number | null
+          holes_played: number
+          id: string
+          nine_played: string | null
+          notes: string | null
+          player_id: string
+          round_date: string
+          round_type: string
+          score: number
+          tee_id: string
+          updated_at: string | null
+        }
+        Insert: {
+          course_id: string
+          created_at?: string | null
+          created_by?: string | null
+          differential?: number | null
+          holes_played?: number
+          id?: string
+          nine_played?: string | null
+          notes?: string | null
+          player_id: string
+          round_date: string
+          round_type?: string
+          score: number
+          tee_id: string
+          updated_at?: string | null
+        }
+        Update: {
+          course_id?: string
+          created_at?: string | null
+          created_by?: string | null
+          differential?: number | null
+          holes_played?: number
+          id?: string
+          nine_played?: string | null
+          notes?: string | null
+          player_id?: string
+          round_date?: string
+          round_type?: string
+          score?: number
+          tee_id?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "manual_rounds_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_rounds_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "linked_players"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "manual_rounds_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_rounds_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "manual_rounds_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "unlinked_players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manual_rounds_tee_id_fkey"
+            columns: ["tee_id"]
+            isOneToOne: false
+            referencedRelation: "tees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      match_edit_history: {
+        Row: {
+          created_at: string | null
+          edit_reason: string | null
+          edited_by: string
+          id: string
+          match_id: string
+          scores_updated: number | null
+        }
+        Insert: {
+          created_at?: string | null
+          edit_reason?: string | null
+          edited_by: string
+          id?: string
+          match_id: string
+          scores_updated?: number | null
+        }
+        Update: {
+          created_at?: string | null
+          edit_reason?: string | null
+          edited_by?: string
+          id?: string
+          match_id?: string
+          scores_updated?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "match_edit_history_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      match_edit_log: {
+        Row: {
+          admin_user_id: string
+          edit_reason: string | null
+          edit_timestamp: string | null
+          id: string
+          match_id: string
+          new_scores: Json | null
+          original_scores: Json | null
+        }
+        Insert: {
+          admin_user_id: string
+          edit_reason?: string | null
+          edit_timestamp?: string | null
+          id?: string
+          match_id: string
+          new_scores?: Json | null
+          original_scores?: Json | null
+        }
+        Update: {
+          admin_user_id?: string
+          edit_reason?: string | null
+          edit_timestamp?: string | null
+          id?: string
+          match_id?: string
+          new_scores?: Json | null
+          original_scores?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "match_edit_log_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      matches: {
+        Row: {
+          away_team_id: string
+          away_team_score: number | null
+          course: string
+          course_id: string
+          created_at: string | null
+          date: string
+          home_team_id: string
+          home_team_score: number | null
+          id: string
+          is_playoff: boolean
+          notes: string | null
+          season_id: string
+          status: string
+          updated_at: string | null
+          week_number: number
+        }
+        Insert: {
+          away_team_id: string
+          away_team_score?: number | null
+          course: string
+          course_id: string
+          created_at?: string | null
+          date: string
+          home_team_id: string
+          home_team_score?: number | null
+          id?: string
+          is_playoff?: boolean
+          notes?: string | null
+          season_id: string
+          status?: string
+          updated_at?: string | null
+          week_number: number
+        }
+        Update: {
+          away_team_id?: string
+          away_team_score?: number | null
+          course?: string
+          course_id?: string
+          created_at?: string | null
+          date?: string
+          home_team_id?: string
+          home_team_score?: number | null
+          id?: string
+          is_playoff?: boolean
+          notes?: string | null
+          season_id?: string
+          status?: string
+          updated_at?: string | null
+          week_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "matches_away_team_id_fkey"
+            columns: ["away_team_id"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "matches_away_team_id_fkey"
+            columns: ["away_team_id"]
+            isOneToOne: false
+            referencedRelation: "team_leaderboard_view"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "matches_away_team_id_fkey"
+            columns: ["away_team_id"]
+            isOneToOne: false
+            referencedRelation: "team_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "matches_away_team_id_fkey"
+            columns: ["away_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_away_team_id_fkey"
+            columns: ["away_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams_with_players_view"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "matches_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_home_team_id_fkey"
+            columns: ["home_team_id"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "matches_home_team_id_fkey"
+            columns: ["home_team_id"]
+            isOneToOne: false
+            referencedRelation: "team_leaderboard_view"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "matches_home_team_id_fkey"
+            columns: ["home_team_id"]
+            isOneToOne: false
+            referencedRelation: "team_standings"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "matches_home_team_id_fkey"
+            columns: ["home_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_home_team_id_fkey"
+            columns: ["home_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams_with_players_view"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "matches_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: false
+            referencedRelation: "seasons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_season_id_fkey"
+            columns: ["season_id"]
+            isOneToOne: false
+            referencedRelation: "team_standings"
+            referencedColumns: ["season_id"]
+          },
+        ]
+      }
+      notification_preferences: {
+        Row: {
+          admin_messages: boolean
+          created_at: string
+          id: string
+          match_reminder_hours: number
+          match_reminders: boolean
+          payment_reminders: boolean
+          player_id: string
+          player_messages: boolean
+          quiet_hours_enabled: boolean
+          quiet_hours_end: string | null
+          quiet_hours_start: string | null
+          schedule_changes: boolean
+          score_updates: boolean
+          signup_reminders: boolean
+          tee_time_changes: boolean
+          tournament_updates: boolean
+          updated_at: string
+        }
+        Insert: {
+          admin_messages?: boolean
+          created_at?: string
+          id?: string
+          match_reminder_hours?: number
+          match_reminders?: boolean
+          payment_reminders?: boolean
+          player_id: string
+          player_messages?: boolean
+          quiet_hours_enabled?: boolean
+          quiet_hours_end?: string | null
+          quiet_hours_start?: string | null
+          schedule_changes?: boolean
+          score_updates?: boolean
+          signup_reminders?: boolean
+          tee_time_changes?: boolean
+          tournament_updates?: boolean
+          updated_at?: string
+        }
+        Update: {
+          admin_messages?: boolean
+          created_at?: string
+          id?: string
+          match_reminder_hours?: number
+          match_reminders?: boolean
+          payment_reminders?: boolean
+          player_id?: string
+          player_messages?: boolean
+          quiet_hours_enabled?: boolean
+          quiet_hours_end?: string | null
+          quiet_hours_start?: string | null
+          schedule_changes?: boolean
+          score_updates?: boolean
+          signup_reminders?: boolean
+          tee_time_changes?: boolean
+          tournament_updates?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_preferences_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: true
+            referencedRelation: "linked_players"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "notification_preferences_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: true
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notification_preferences_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: true
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "notification_preferences_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: true
+            referencedRelation: "unlinked_players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notifications: {
+        Row: {
+          body: string
+          created_at: string
+          created_by: string | null
+          data: Json | null
+          dismissed_at: string | null
+          id: string
+          player_id: string | null
+          priority: string
+          read_at: string | null
+          scheduled_for: string | null
+          sent_at: string | null
+          title: string
+          type: Database["public"]["Enums"]["notification_type"]
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          created_by?: string | null
+          data?: Json | null
+          dismissed_at?: string | null
+          id?: string
+          player_id?: string | null
+          priority?: string
+          read_at?: string | null
+          scheduled_for?: string | null
+          sent_at?: string | null
+          title: string
+          type?: Database["public"]["Enums"]["notification_type"]
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          data?: Json | null
+          dismissed_at?: string | null
+          id?: string
+          player_id?: string | null
+          priority?: string
+          read_at?: string | null
+          scheduled_for?: string | null
+          sent_at?: string | null
+          title?: string
+          type?: Database["public"]["Enums"]["notification_type"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "linked_players"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "notifications_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notifications_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "notifications_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "unlinked_players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      player_auth_mappings: {
+        Row: {
+          auth_user_id: string
+          created_at: string | null
+          email: string | null
+          id: string
+          is_verified: boolean | null
+          linked_at: string | null
+          linked_by: string | null
+          notes: string | null
+          player_id: string
+          updated_at: string | null
+        }
+        Insert: {
+          auth_user_id: string
+          created_at?: string | null
+          email?: string | null
+          id?: string
+          is_verified?: boolean | null
+          linked_at?: string | null
+          linked_by?: string | null
+          notes?: string | null
+          player_id: string
+          updated_at?: string | null
+        }
+        Update: {
+          auth_user_id?: string
+          created_at?: string | null
+          email?: string | null
+          id?: string
+          is_verified?: boolean | null
+          linked_at?: string | null
+          linked_by?: string | null
+          notes?: string | null
+          player_id?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_auth_mappings_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: true
+            referencedRelation: "linked_players"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "player_auth_mappings_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: true
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_auth_mappings_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: true
+            referencedRelation: "simplified_leaderboard_view"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "player_auth_mappings_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: true
+            referencedRelation: "unlinked_players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      player_matches: {
+        Row: {
+          adjusted_gross_score: number | null
+          created_at: string | null
+          gross_score: number | null
+          id: string
+          match_id: string
+          net_score: number | null
+          nine_played: string
+          opponent_adjusted_gross_score: number | null
+          opponent_gross_score: number | null
+          opponent_handicap: number | null
+          opponent_id: string
+          opponent_net_score: number | null
+          opponent_points: number | null
+          opponent_tee_id: string | null
+          player_handicap: number | null
+          player_id: string
+          player_tee_id: string | null
+          points: number
+          position: number | null
+          status: string | null
+          tee_time: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          adjusted_gross_score?: number | null
+          created_at?: string | null
+          gross_score?: number | null
+          id?: string
+          match_id: string
+          net_score?: number | null
+          nine_played: string
+          opponent_adjusted_gross_score?: number | null
+          opponent_gross_score?: number | null
+          opponent_handicap?: number | null
+          opponent_id: string
+          opponent_net_score?: number | null
+          opponent_points?: number | null
+          opponent_tee_id?: string | null
+          player_handicap?: number | null
+          player_id: string
+          player_tee_id?: string | null
+          points?: number
+          position?: number | null
+          status?: string | null
+          tee_time?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          adjusted_gross_score?: number | null
+          created_at?: string | null
+          gross_score?: number | null
+          id?: string
+          match_id?: string
+          net_score?: number | null
+          nine_played?: string
+          opponent_adjusted_gross_score?: number | null
+          opponent_gross_score?: number | null
+          opponent_handicap?: number | null
+          opponent_id?: string
+          opponent_net_score?: number | null
+          opponent_points?: number | null
+          opponent_tee_id?: string | null
+          player_handicap?: number | null
+          player_id?: string
+          player_tee_id?: string | null
+          points?: number
+          position?: number | null
+          status?: string | null
+          tee_time?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_matches_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_matches_opponent_id_fkey"
+            columns: ["opponent_id"]
+            isOneToOne: false
+            referencedRelation: "linked_players"
+            referencedColumns: ["player_id"]
+          },
+          {
+            foreignKeyName: "player_matches_opponent_id_fkey"
+            columns: ["opponent_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_matches_opponent_id_fkey"
+            columns: ["opponent_id"]
+            isOneToOne: false
+            referencedRelation: "simplified_leaderboard_view"
+
+================================================================================
+[... MIDDLE PORTION OMITTED PER 37 CFR 202.20(c)(2)(vii) ...]
+[Total source file contains 27271 lines across 35 files]
+================================================================================
+
+--- LAST 25 PAGES ---
+
+        v_stats.average_gross_score,
+        v_stats.average_net_score,
+        v_stats.low_gross_score,
+        v_stats.low_net_score,
+        0 -- Rank will be calculated separately
+    FROM players p
+    LEFT JOIN teams t ON t.id = v_team_id
+    WHERE p.id = p_player_id
+    ON CONFLICT (player_id, season_id) 
+    DO UPDATE SET
+        team_id = EXCLUDED.team_id,
+        player_name = EXCLUDED.player_name,
+        team_name = EXCLUDED.team_name,
+        matches_played = EXCLUDED.matches_played,
+        matches_won = EXCLUDED.matches_won,
+        total_points = EXCLUDED.total_points,
+        average_points = EXCLUDED.average_points,
+        average_gross_score = EXCLUDED.average_gross_score,
+        average_net_score = EXCLUDED.average_net_score,
+        low_gross_score = EXCLUDED.low_gross_score,
+        low_net_score = EXCLUDED.low_net_score;
+
+    -- Update rankings for this season
+    PERFORM recalculate_season_rankings(p_season_id);
+
+END;
+$$ LANGUAGE plpgsql;
+```
+
+### recalculate_season_rankings
+
+Recalculates the final rankings for all players in a specific season. This function updates the `final_rank` field in the `player_season_statistics` table based on performance metrics.
+
+**Parameters:**
+- `p_season_id` (uuid): The ID of the season to recalculate rankings for
+
+**Returns:** VOID
+
+**SQL Definition:**
+```sql
+CREATE OR REPLACE FUNCTION recalculate_season_rankings(p_season_id UUID)
+RETURNS VOID AS $$
+BEGIN
+    -- Update final_rank for all players in the season
+    WITH ranked_players AS (
+        SELECT 
+            player_id,
+            ROW_NUMBER() OVER (
+                ORDER BY total_points DESC, 
+                         average_points DESC, 
+                         matches_won DESC,
+                         low_net_score ASC
+            ) as new_rank
+        FROM player_season_statistics
+        WHERE season_id = p_season_id
+    )
+    UPDATE player_season_statistics pss
+    SET final_rank = rp.new_rank
+    FROM ranked_players rp
+    WHERE pss.player_id = rp.player_id
+    AND pss.season_id = p_season_id;
+
+END;
+$$ LANGUAGE plpgsql;
+```
+
+**Usage Examples:**
+```sql
+-- Manually refresh statistics for a specific player
+SELECT refresh_player_statistics_base('player-uuid-here');
+
+-- Refresh season statistics for a player
+
+### player_merge_audit
+
+Stores an audit trail for player merge operations, capturing snapshots of both players before merge and tracking all changes made.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| source_player_id | uuid | NO | | The player ID that was merged and deleted |
+| target_player_id | uuid | NO | | The player ID that was kept |
+| source_player_snapshot | jsonb | NO | | Full snapshot of source player before merge |
+| target_player_snapshot | jsonb | NO | | Full snapshot of target player before merge |
+| field_overrides | jsonb | NO | '{}' | Field overrides applied during merge |
+| table_counts | jsonb | NO | '{}' | Count of rows updated per table |
+| auth_action | jsonb | YES | | Details of auth mapping changes |
+| performed_by | uuid | YES | | References `auth.users(id)` - admin who performed merge |
+| notes | text | YES | | Warnings or additional notes |
+| created_at | timestamptz | NO | now() | When the merge was performed |
+
+**RLS:**
+- Enabled
+- SELECT: Admins only
+
+### merge_players
+
+Merges two player records, updating all foreign key references across the database. Supports field-by-field selection of personal information and dry-run mode for previewing changes.
+
+```sql
+CREATE OR REPLACE FUNCTION public.merge_players(
+  p_source_player_id uuid,      -- Player to merge and delete
+  p_target_player_id uuid,      -- Player to keep
+  p_field_overrides jsonb DEFAULT '{}'::jsonb,  -- Field-by-field overrides
+  p_preferred_auth_user_id uuid DEFAULT NULL,   -- Which auth user to keep if both have mappings
+  p_dry_run boolean DEFAULT false               -- Preview mode (rollback changes)
+)
+RETURNS jsonb
+```
+
+**Parameters:**
+- `p_source_player_id`: The player ID that will be merged into the target and deleted
+- `p_target_player_id`: The player ID that will be kept
+- `p_field_overrides`: JSON object with field names as keys to override on target (e.g., `{"name": "John Doe", "email": "john@example.com"}`)
+- `p_preferred_auth_user_id`: If both players have auth mappings, specify which auth user to keep
+- `p_dry_run`: When true, performs all operations but rolls back, returning counts of what would change
+
+**Returns:** JSON object with:
+- `success`: boolean
+- `dry_run`: boolean
+- `source_player_id`: uuid
+- `target_player_id`: uuid
+- `field_overrides_applied`: jsonb
+- `table_updates`: jsonb (counts per table)
+- `warnings`: array of warning messages
+
+**Tables Updated:**
+- `scores` (player_id, opponent_id)
+- `players_match_scores`
+- `player_matches` (player_id, opponent_id)
+- `player_statistics_base`
+- `player_season_recap`
+- `player_season_tee_preferences`
+- `team_players`
+- `tournament_players`
+- `tournament_scores`
+- `tournament_hole_scores`
+- `tournament_player_match_scores`
+- `tournament_player_points`
+- `tournament_match_results` (confirmation fields)
+- `historical_scorecards`
+- `player_side_games`
+- `player_auth_mappings`
+- `tournament_session_matches` (metadata JSON)
+
+**Usage Examples:**
+```sql
+-- Dry run to preview merge
+SELECT merge_players(
+  'source-player-uuid',
+  'target-player-uuid',
+  '{"name": "Preferred Name", "email": "preferred@email.com"}'::jsonb,
+  NULL,
+  true  -- dry_run
+);
+
+-- Execute merge with field overrides
+SELECT merge_players(
+  'source-player-uuid',
+  'target-player-uuid',
+  '{"name": "John Smith", "phone": "555-1234"}'::jsonb
+);
+
+-- Merge with preferred auth user
+SELECT merge_players(
+  'source-player-uuid',
+  'target-player-uuid',
+  '{}'::jsonb,
+  'preferred-auth-user-uuid'
+);
+```
+
+### get_player_reference_counts
+
+Returns counts of references to a player across all tables. Useful for merge preview UI.
+
+```sql
+CREATE OR REPLACE FUNCTION public.get_player_reference_counts(p_player_id uuid)
+RETURNS jsonb
+```
+
+**Returns:** JSON object with table names as keys and reference counts as values
+
+---
+
+## Draft System Tables
+
+### drafts
+
+Stores draft session information and status for team-based seasons.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| season_id | uuid | NO | | Foreign key to seasons.id |
+| team_count | integer | NO | | Number of teams (8, 12, or 16) |
+| status | text | NO | 'setup' | Draft status (setup, scheduled, in_progress, completed, cancelled) |
+| current_round | integer | NO | 1 | Current draft round (1-6) |
+| current_pick_index | integer | NO | 0 | Current pick index within round |
+| snake_direction | text | NO | 'forward' | Snake draft direction (forward, reverse) |
+| draft_date | timestamptz | YES | | When draft is scheduled to start |
+| created_at | timestamptz | NO | NOW() | When draft was created |
+| updated_at | timestamptz | NO | NOW() | When draft was last updated |
+
+**Relationships:**
+- `season_id` â†’ `seasons(id)` (ON DELETE CASCADE)
+
+**Constraints:**
+- `team_count` CHECK: team_count IN (8, 12, 16)
+- `status` CHECK: status IN ('setup', 'scheduled', 'in_progress', 'completed', 'cancelled')
+- `snake_direction` CHECK: snake_direction IN ('forward', 'reverse')
+- `current_round` CHECK: current_round BETWEEN 1 AND 6
+
+**Indexes:**
+- Primary key on `id`
+- Index on `season_id`
+- Index on `status`
+
+### draft_picks
+
+Stores draft pick records and player pool assignments. Captains are pre-assigned to teams, while pool players wait to be drafted.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| draft_id | uuid | NO | | Foreign key to drafts.id |
+| team_id | uuid | YES | | Foreign key to teams.id (NULL for pool players) |
+| player_id | uuid | NO | | Foreign key to players.id |
+| round_number | integer | NO | | Draft round (1-6) |
+| pick_number | integer | NO | | Pick number within round |
+| position_bucket | integer | NO | | Position assignment (1-6, 1=captains, 2-6=pool) |
+| picked_at | timestamptz | YES | NOW() | When player was picked (NULL for pool players) |
+| picked_by | uuid | YES | | Auth user who made the pick (NULL for pool players) |
+
+**Relationships:**
+- `draft_id` â†’ `drafts(id)` (ON DELETE CASCADE)
+- `team_id` â†’ `teams(id)` (ON DELETE CASCADE)
+- `player_id` â†’ `players(id)` (ON DELETE CASCADE)
+- `picked_by` â†’ `auth.users(id)` (ON DELETE SET NULL)
+
+**Constraints:**
+- `round_number` CHECK: round_number BETWEEN 1 AND 6
+- `position_bucket` CHECK: position_bucket BETWEEN 1 AND 6
+
+**Indexes:**
+- Primary key on `id`
+- Index on `draft_id`
+- Index on `team_id`
+- Index on `player_id`
+- Index on `draft_id` WHERE `team_id IS NULL` (for finding pool players)
+
+**Draft Pool Logic:**
+- **Captains**: `position_bucket = 1`, `team_id` assigned, `picked_at` set
+- **Pool Players**: `position_bucket = 2-6`, `team_id = NULL`, `picked_at = NULL`
+- **When Drafted**: `team_id` gets assigned, `picked_at` gets set, `picked_by` gets set
+
+**Player Distribution (12-team example):**
+- Position 1: 12 captains (pre-assigned to teams)
+- Position 2: 12 players (in pool, 12 per position)
+- Position 3: 12 players (in pool, 12 per position)
+- Position 4: 12 players (in pool, 12 per position)
+- Position 5: 12 players (in pool, 12 per position)
+- Position 6: 12 players (in pool, 12 per position)
+
+---
+
+### draft_queue
+
+Stores captain pre-selected player wishlists for upcoming draft picks. Allows captains to build an ordered queue of preferred players before their turn.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| draft_id | uuid | NO | | Foreign key to drafts.id |
+| team_id | uuid | NO | | Foreign key to teams.id |
+| player_id | uuid | NO | | Foreign key to players.id (the queued player) |
+| owner_player_id | uuid | YES | | Foreign key to players.id (the captain who owns this queue entry) |
+| queue_order | integer | NO | | Position in the queue (1 = first pick) |
+| created_by | uuid | YES | | Auth user who added this entry |
+| created_at | timestamptz | NO | NOW() | When entry was created |
+
+**Relationships:**
+- `draft_id` â†’ `drafts(id)` (ON DELETE CASCADE)
+- `team_id` â†’ `teams(id)` (ON DELETE CASCADE)
+- `player_id` â†’ `players(id)` (ON DELETE CASCADE)
+- `owner_player_id` â†’ `players(id)` (ON DELETE CASCADE)
+- `created_by` â†’ `auth.users(id)` (ON DELETE SET NULL)
+
+**Constraints:**
+- UNIQUE on `(draft_id, owner_player_id, player_id)` â€” a player can only appear once per captain's queue
+
+**Indexes:**
+- Primary key on `id`
+- Index on `(draft_id, team_id)`
+- Index on `(draft_id, owner_player_id)`
+- Index on `player_id`
+
+**RLS Policies:**
+- Captains can view/manage their own queue entries (filtered by `owner_player_id`)
+- Admins can view/manage any queue entries
+
+---
+
+
+================================================================================
+FILE: packages\shared\docs\db-functions.md
+================================================================================
+
+# Database Functions and Stored Procedures
+
+This document contains all stored procedures, functions, and RPC calls available in the SAPS Golf App database.
+
+## Player Statistics Functions
+
+### `update_player_statistics_from_match()`
+
+**Type:** Trigger Function  
+**Returns:** TRIGGER  
+**Usage:** Automatically called when player_matches table is updated
+
+**Description:**
+Trigger function that automatically updates player_statistics_base when player_matches are completed with scores.
+
+- Triggered on INSERT or UPDATE of player_matches table
+- Only processes matches with completed scores (gross_score and net_score not null)
+- Calculates aggregated statistics for the player from all completed matches
+- Updates or inserts record in player_statistics_base table
+- Recalculates positions/rankings for all players after update
+
+**SQL Definition:**
+```sql
+CREATE OR REPLACE FUNCTION update_player_statistics_from_match()
+RETURNS TRIGGER AS $$
+-- Function body handles automatic statistics updates
+$$;
+
+CREATE TRIGGER trigger_update_player_statistics
+    AFTER INSERT OR UPDATE ON player_matches
+    FOR EACH ROW
+    EXECUTE FUNCTION update_player_statistics_from_match();
+```
+
+### `admin_backfill_player_statistics()`
+
+**Parameters:** None  
+**Returns:** TABLE(processed_players INTEGER, total_matches INTEGER, success BOOLEAN, message TEXT)  
+**Usage:** `SELECT * FROM admin_backfill_player_statistics();`
+
+**Description:**
+Admin function to backfill player_statistics_base table from all completed player_matches.
+
+- Clears existing player_statistics_base data
+- Processes all completed player_matches to rebuild statistics
+- Calculates matches_played, total_points, averages for each player
+- Updates player positions based on total_points ranking
+- Returns summary of processing results
+
+## Handicap Index Functions
+
+These functions compute a player's 9-hole handicap index using the last up to 20 nine-hole rounds with a recorded gross score, following the standard approach: compute 9H differentials per round, take the lowest 8, average and multiply by 0.96, then truncate to one decimal.
+
+### `get_player_last_20_gross(p_player_id uuid)`
+
+**Returns:** TABLE(match_id uuid, round_date date, course_id uuid, course_name text, tee_id uuid, tee_name text, gross_total integer)
+
+**Description:**
+Returns the last up to 20 nine-hole gross totals for the player with basic context (date, course, tee).
+
+- Source of truth: `public.player_matches.gross_score` for the player and match.
+- Includes only rows where `player_matches.gross_score` is NOT NULL.
+- Does NOT require the parent team match (`public.matches.status`) to be `completed`.
+- Relaxed completion requirement: includes matches with a gross score, even if the parent team match is not completed.
+
+**Usage (Supabase JS):**
+```ts
+const { data, error } = await supabase.rpc('get_player_last_20_gross' as any, {
+  p_player_id: '<player-uuid>'
+});
+```
+
+### `get_player_9h_differentials(p_player_id uuid)`
+
+**Returns:** TABLE(match_id uuid, round_date date, course_name text, tee_name text, gross_total integer, rating numeric, slope integer, differential numeric)
+
+**Description:**
+Augments `get_player_last_20_gross` with tee rating/slope and computes 9H differential per round using:
+
+`((gross_total - (rating / 2.0)) * 113.0 / slope)` rounded to 2 decimals. Null when rating/slope is missing or invalid.
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('get_player_9h_differentials' as any, {
+  p_player_id: '<player-uuid>'
+});
+```
+
+### `compute_player_index_from_gross(p_player_id uuid)`
+
+**Returns:** numeric (player index) or null
+
+**Description:**
+Takes the lowest 8 differentials from up to 20 (from `get_player_9h_differentials`), averages them, multiplies by 0.96, and truncates to one decimal. Returns null if fewer than 8 non-null differentials are available.
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('compute_player_index_from_gross' as any, {
+  p_player_id: '<player-uuid>'
+});
+```
+
+### `update_player_index_from_gross(p_player_id uuid)`
+
+**Returns:** numeric (new index) or null
+
+**Description:**
+Updates `players.index` using a stability policy:
+- Gate: keep the current/seed index until at least 3 valid rounds are available.
+- Blend: from 3 to 7 rounds, progressively blend the seed with the computed index; full weight by 8 rounds.
+- Cap: limit per-update movement to Â±1.0 around the stored index.
+When 8+ rounds exist, the computed index (lowest 8 differentials Ã— 0.96, truncated to 1 decimal) is used at full weight. Returns the stored value after blending/cap.
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('update_player_index_from_gross' as any, {
+  p_player_id: '<player-uuid>'
+});
+```
+
+### `update_all_player_indexes()`
+
+**Returns:** TABLE(player_id uuid, player_name text, new_index numeric, updated boolean)
+
+**Description:**
+Admin utility: iterates all players and calls `update_player_index_from_gross` so the same gate/blend/cap policy is applied. Returns one row per player with the resulting stored index and a boolean indicating non-null result.
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('update_all_player_indexes' as any);
+```
+
+### `get_player_handicap_card(p_player_id uuid)`
+
+**Returns:** TABLE(round_date date, course_name text, tee_name text, gross_total integer, differential numeric)
+
+**Description:**
+Returns the last up to 20 nine-hole rounds with computed differentials suitable for rendering a "handicap card" view. Ordered by date desc.
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('get_player_handicap_card' as any, {
+  p_player_id: '<player-uuid>'
+});
+```
+
+## Match Management Functions
+
+### `batch_update_player_match_handicaps(p_updates jsonb)`
+
+**Parameters:**
+- `p_updates` (jsonb): Array of update objects with player_match_id, player_handicap, opponent_handicap
+
+**Returns:** TABLE(player_match_id uuid, success boolean, error_message text)  
+**Usage:** Batch update player match handicaps for multiple player matches
+
+### `complete_match(...)`
+
+**Parameters:**
+- `p_player_match_id` (uuid): Player's match ID
+- `p_opponent_match_id` (uuid): Opponent's match ID
+- `p_player_gross_total` (integer): Player's total gross score
+- `p_player_net_total` (integer): Player's total net score
+- `p_opponent_gross_total` (integer): Opponent's total gross score
+- `p_opponent_net_total` (integer): Opponent's total net score
+- `p_player_points` (numeric): Player's total points
+- `p_opponent_points` (numeric): Opponent's total points
+
+**Returns:** json  
+**Description:** Completes a match by updating both player match records with final scores and points.
+
+### `create_team_match(...)`
+
+**Parameters:**
+- `p_home_team_id` (uuid): Home team ID
+- `p_away_team_id` (uuid): Away team ID
+- `p_date` (text): Match date
+- `p_course_id` (uuid): Course ID
+- `p_course` (text): Course name
+- `p_week_number` (integer): Week number
+- `p_season_id` (uuid): Season ID
+- `p_status` (text): Match status
+
+**Returns:** jsonb  
+**Description:** Creates a new team match record.
+
+### `reorder_team_positions_by_index(p_team_id uuid, p_season_id uuid)`
+
+**Parameters:**
+- `p_team_id` (uuid): Team ID to reorder positions for
+- `p_season_id` (uuid, optional): Season ID for validation (can be NULL)
+
+**Returns:** JSON with success status and details  
+**Usage:** Reorders team player positions based on handicap index (best golfers first)
+
+**Description:**
+Automatically reorders all players on a team based on their handicap index, with the lowest handicap (best golfer) getting position 1.
+
+- Validates team exists (optionally within specified season)
+- Uses temporary position offset to avoid unique constraint violations during reordering
+- Orders players by: handicap index ASC (nulls last), then name ASC, then ID ASC
+- Updates team_players table with new positions
+- Returns JSON with success status and count of updated players
+- **Security:** SECURITY DEFINER to bypass RLS restrictions
+
+**Return Format:**
+```json
+{
+  "success": true,
+  "updated_count": 6,
+  "message": "Team positions reordered successfully. Updated 6 players.",
+  "team_id": "uuid"
+}
+```
+
+**Usage Example:**
+```typescript
+const { data, error } = await supabase.rpc('reorder_team_positions_by_index', {
+  p_team_id: 'team-uuid',
+  p_season_id: 'season-uuid'  // optional
+});
+```
+
+**Notes:**
+- Intended for admin use to automatically organize team rosters by skill level
+- Handles null handicap indexes by placing those players last
+- Uses conflict-safe two-phase update to prevent constraint violations
+
+### `update_player_matches_for_team(team_id_param uuid)`
+
+**Parameters:**
+- `team_id_param` (uuid): Team whose reordered positions should be propagated
+
+**Returns:** VOID  
+**Usage:** Ensures player_matches pairings reflect current team_players by position for non-in-progress matches
+
+**Description:**
+Updates existing player_matches rows for all matches involving the given team where status is 'scheduled' or 'upcoming'. It keeps tee_time, tee_id, nine_played, and other scheduling details intact, and only adjusts player/opponent IDs based on the players currently assigned to each position for both teams.
+
+- Processes each affected match and each position present in player_matches
+- Fetches the player at that position for home and away teams from `team_players`
+- If both sides have a player at the position, reassigns the pair such that the lower UUID is stored in `player_id` and the higher in `opponent_id` (stable orientation)
+- Skips positions where either team lacks a player
+- Does not modify matches with status 'in_progress' or 'completed'
+
+**SQL Definition (summary):**
+```sql
+CREATE OR REPLACE FUNCTION public.update_player_matches_for_team(team_id_param uuid)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER AS $$
+-- Iterates scheduled/upcoming matches for the team and updates player/opponent by position
+$$;
+```
+
+**Notes:**
+- Intended to be called after reordering team positions (e.g., via the "Reorder Selected Team" UI), or from admin flows that modify `team_players`
+- Respects RLS via SECURITY DEFINER
+
+### `populate_player_matches_for_match(p_match_id uuid)`
+
+**Parameters:**
+- `p_match_id` (uuid): Team match ID
+
+**Returns:** VOID  
+**Usage:** Rebuilds `player_matches` for a single match to reflect current team rosters, similar to the weekly populate function but scoped to one match.
+
+**Description:**
+Deletes existing `player_matches` for the given match and recreates one pairing per position (1â€“6) by matching the home and away players at the same position from `team_players`.
+
+- Determines front/back rotation from `week_number` using the same 2-week alternating rule as `populate_player_matches_for_week`
+- Assigns tee times with an 8-minute interval offset between front/back groups (positions 1â€“3 vs 4â€“6)
+- Uses course tee color convention: positions 1â€“3 -> blue; 4â€“6 -> white
+- Inserts a single `player_matches` row per position with stable orientation (lower UUID in `player_id`)
+- Initializes a corresponding `scores` row keyed by `player_matches.id`
+- Skips positions where one side lacks a player
+- SECURITY DEFINER to safely operate under RLS
+
+**Usage Example (Supabase JS):**
+```ts
+const { error } = await supabase.rpc('populate_player_matches_for_match' as any, {
+  p_match_id: '00000000-0000-0000-0000-000000000000'
+});
+```
+
+See also: `populate_player_matches_for_week(p_week_number integer)` for week-wide initialization.
+
+## Course Management Functions
+
+### `find_or_create_course(...)`
+
+**Parameters:**
+- `p_name` (text): Course name
+- `p_city` (text, optional): City
+- `p_state` (text, optional): State
+- `p_country` (text, optional): Country
+
+**Returns:** jsonb  
+**Description:** Finds existing course or creates new one if not found.
+
+
+### `save_team(p_team_id uuid, p_season_id uuid, p_name text, p_players jsonb)`
+
+Creates or updates a team and synchronizes its player assignments atomically. SECURITY DEFINER to safely bypass RLS on `teams` and `team_players` for admin use.
+
+**SQL Definition (summary):**
+```sql
+CREATE OR REPLACE FUNCTION public.save_team(
+  p_team_id uuid,
+  p_season_id uuid,
+  p_name text,
+  p_players jsonb
+)
+RETURNS public.teams
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+BEGIN
+  -- Create or update the team (UPSERT-like: update-or-insert)
+  -- Differentially synchronize roster using a conflict-safe two-phase position update:
+  --   1) delete removed players
+  --   2) temporarily shift positions for remaining players to free targets
+  --   3) set final positions from desired payload
+  --   4) insert any new players
+  -- Propagate roster/position changes to player_matches for scheduled/upcoming matches:
+  --   PERFORM public.update_player_matches_for_team(v_team_id);
+  -- Finally, return the saved team row
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.save_team(uuid, uuid, text, jsonb) TO authenticated;
+
+**Parameters:**
+- `p_team_id` (uuid, nullable): Existing team ID to update; if null, a new team is created
+- `p_season_id` (uuid): Season ID
+- `p_name` (text): Team name
+- `p_players` (jsonb): Array of `{ player_id: uuid, position: int }`
+
+**Returns:** The saved `teams` row
+
+**Notes:**
+- Differentially synchronizes `team_players`:
+  - Updates positions for existing players when changed
+  - Inserts new players not already on the team
+  - Deletes players no longer present in the payload
+- Uses `gen_random_uuid()` (pgcrypto) for UUID generation
+- Intended for admin operations to avoid RLS 406 errors
+- Client should not append `.select()` after calling this RPC
+- If `p_team_id` is provided but does not exist (no rows updated), the function creates a new team with a generated ID (UPSERT-like) to ensure exactly one row is always returned.
+- After updating `team_players`, this function calls `update_player_matches_for_team(v_team_id)` to synchronize `player_matches` pairings for matches with status `scheduled` or `upcoming` without altering tee times or other scheduling details.
+- If `p_players` is NULL, the roster is left unchanged (only the `teams` row is updated).
+ - Roster sorting/positions: The client/service should sort the payload by player handicap index (`players.index`) ascending, nulls last, breaking ties by player name then ID, and assign positions 1..n before calling this RPC.
+ - Season-wide uniqueness: Insertion/update of `team_players` is protected by the `trg_enforce_player_unique_per_season` constraint trigger, which prevents a player from being on more than one team within the same season. Conflicts raise SQLSTATE 23505 (unique_violation).
+ - Permanent replacement semantics: Using this RPC to update a roster will propagate changes only to upcoming/scheduled matches via `update_player_matches_for_team`; completed or in-progress matches remain unchanged, and new players naturally start with 0 points.
+
+**Usage Example (Supabase JS):**
+```ts
+const { data, error } = await supabase.rpc('save_team', {
+  p_team_id: null,
+  p_season_id: '00000000-0000-0000-0000-000000000000',
+  p_name: 'Aces',
+  p_players: [
+    { player_id: '11111111-1111-1111-1111-111111111111', position: 1 },
+    { player_id: '22222222-2222-2222-2222-222222222222', position: 2 }
+  ]
+});
+```
+
+**Error Notes:**
+- Season uniqueness violations are enforced by `trg_enforce_player_unique_per_season` and surface as SQLSTATE 23505. Handle and report a clear message to the admin user.
+- Do not chain `.select()` after the RPC call; the function returns the saved `teams` row directly.
+
+#### Update (2025-08-21): Conflict-safe two-phase position update
+
+To avoid transient unique constraint violations on `(team_id, position)` during swaps (e.g., player A moves to B's position while B still holds it), `save_team` now performs a two-phase update when `p_players` is provided:
+
+1. Delete removed players.
+2. Temporarily shift positions for remaining players on the team by a large offset (e.g., `position = position + 1000`) to free final target positions.
+3. Set final positions for existing players from the desired payload.
+4. Insert new players into their final positions.
+
+This sequence guarantees no transient duplicates on `(team_id, position)` while preserving atomic behavior. No schema changes were required.
+
+**Deployment:** Function deployed to Supabase cloud on 2025-08-20.
+
+### `upsert_course_tee(...)`
+
+**Parameters:**
+- `p_course_id` (uuid): Course ID
+- `p_tee_name` (text): Tee name
+- `p_color` (text): Tee color
+- `p_slope_rating` (integer): Slope rating
+- `p_course_rating` (numeric): Course rating
+
+**Returns:** jsonb  
+**Description:** Creates or updates a tee for a course.
+
+### `upsert_course_hole_data(...)`
+
+**Parameters:**
+- `p_course_id` (uuid): Course ID
+- `p_tee_id` (uuid): Tee ID
+- `p_hole_number` (integer): Hole number
+- `p_par` (integer): Par for the hole
+- `p_yardage` (integer): Yardage
+- `p_stroke_index` (integer): Stroke index
+
+**Returns:** jsonb  
+**Description:** Creates or updates hole data for a course and tee.
+
+### `delete_course_cascade(p_course_id uuid)`
+
+**Returns:** jsonb  
+**Description:** Deletes a course and all related data (tees, holes, matches, scores) in proper cascade order.
+
+### `delete_courses_cascade(p_course_ids uuid[])`
+
+**Returns:** jsonb  
+**Description:** Batch deletion of multiple courses with cascade.
+
+## Player Data Functions
+
+### `create_player_for_signup(p_name text, p_email text, p_phone text, p_index numeric, p_date_of_birth text, p_years_active integer)`
+
+**Parameters:**
+- `p_name` (text): Player's full name
+- `p_email` (text): Player's email address (will be normalized to lowercase)
+- `p_phone` (text, optional): Player's phone number
+- `p_index` (numeric, default 0): Player's handicap index
+- `p_date_of_birth` (text, optional): Player's date of birth
+- `p_years_active` (integer, default 0): Years active in SAPS
+
+**Returns:** json `{id: uuid}`  
+**Description:** Creates a new player record during self-service signup. Uses SECURITY DEFINER to bypass RLS policies.
+
+**Process:**
+- Normalizes email to lowercase
+- Creates player with `is_active = false` (requires admin approval)
+- Sets created_at and updated_at timestamps
+- Returns the new player ID
+
+**Security:** SECURITY DEFINER - accessible to authenticated and anonymous users
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('create_player_for_signup' as any, {
+  p_name: 'John Doe',
+  p_email: 'john@example.com',
+  p_phone: '555-1234',
+  p_index: 12.5,
+  p_date_of_birth: '1990-01-01',
+  p_years_active: 5
+});
+// Returns: { id: 'uuid-of-new-player' }
+```
+
+**Notes:**
+- This function is called automatically during the signup flow in `authService.ts`
+- New players start as inactive until an admin approves them
+- The function bypasses RLS because new users don't have insert permissions on the players table
+
+### `get_player_by_email(p_email text)`
+
+**Returns:** Player record or null  
+**Description:** Retrieves player information by email address.
+
+### `get_player_by_id(p_player_id uuid)`
+
+**Returns:** Player record or null  
+**Description:** Retrieves player information by player ID.
+
+### `get_player_details(p_player_id uuid)`
+
+**Returns:** Extended player information with team and statistics  
+**Description:** Comprehensive player data including team membership and performance stats.
+
+### `get_all_players()`
+
+**Returns:** TABLE of all players  
+**Description:** Returns all players in the system.
+
+### `get_active_players()`
+
+**Returns:** TABLE of active players  
+**Description:** Returns only active players (those assigned to teams in current season).
+
+## Match Data Functions
+
+### `get_player_matches_by_status(p_player_id uuid, p_statuses text[])`
+
+**Returns:** TABLE of player matches with extended information  
+**Description:** Returns player matches filtered by status array (e.g., ['Upcoming', 'InProgress']).
+
+### `get_player_matches_by_id(p_player_match_ids uuid[])`
+
+**Returns:** TABLE of player matches  
+**Description:** Returns specific player matches by their IDs.
+
+### `get_match_details(p_match_id uuid)`
+
+**Returns:** Complete match information with teams and players  
+**Description:** Comprehensive match data including all participants and scores.
+
+### `get_next_upcoming_match(p_player_id uuid)`
+
+**Returns:** Next match for a player  
+**Description:** Returns the next upcoming or in-progress match for a specific player.
+
+### `get_player_next_match(p_player_id uuid)`
+
+**Returns:** TABLE with next match details  
+**Description:** Detailed information about player's next match including opponent and course data.
+
+## Scoring Functions
+
+### `calc_point_value(...)`
+
+**Parameters:**
+- `p_hole_number` (integer): Hole number
+- `p_player_id` (uuid): Player ID
+- `p_player_gross_score` (integer): Player's gross score
+- `p_opponent_gross_score` (integer): Opponent's gross score
+- `p_player_handicap` (numeric): Player's handicap
+- `p_opponent_handicap` (numeric): Opponent's handicap
+
+**Returns:** numeric (point value)  
+**Description:** Calculates point value for a hole based on net scores and handicaps.
+
+### `get_player_match_scores(p_player_match_id uuid)`
+
+**Returns:** TABLE of hole-by-hole scores  
+**Description:** Returns all hole scores for a specific player match.
+
+### `update_match_points(p_player_match_id uuid, p_player_points numeric, p_opponent_points numeric)`
+
+**Parameters:**
+- `p_player_match_id` (uuid): The player match ID from player_matches table
+- `p_player_points` (numeric): Points earned by the player
+- `p_opponent_points` (numeric): Points earned by the opponent
+
+**Returns:** json  
+**Description:** Updates match points for both players in a head-to-head match. Finds the opponent's player_matches record and updates both players' points simultaneously.
+
+**Usage Example:**
+```sql
+-- Update match points after calculating hole-by-hole results
+SELECT * FROM update_match_points(
+  'player-match-uuid',
+  8.5,
+  3.5
+);
+```
+
+### `update_player_score(p_player_match_id uuid, p_hole_number integer, p_score integer, p_is_player boolean)`
+
+**Parameters:**
+- `p_player_match_id` (uuid): The player match ID from player_matches table
+- `p_hole_number` (integer): Hole number (1-9 for nine-hole matches)
+- `p_score` (integer): The score for this hole
+- `p_is_player` (boolean): true for main player, false for opponent
+
+**Returns:** TABLE with columns:
+- `id` (uuid): The player match ID
+- `hole_number` (integer): The hole number
+- `score` (integer): The updated score
+- `updated_at` (timestamptz): When the score was updated
+
+**Description:** Updates individual hole scores for a player in a match. Uses the scores table with columns p_hole1-p_hole9 for player scores and o_hole1-o_hole9 for opponent scores. Creates the score record if it doesn't exist (UPSERT operation).
+
+**Implementation Details:**
+- Validates hole number is between 1-9
+- Dynamically determines column name based on p_is_player flag
+- Uses INSERT...ON CONFLICT to handle both new records and updates
+- Updates the updated_at timestamp on every change
+
+**Usage Example:**
+```sql
+-- Update player's score for hole 3
+SELECT * FROM update_player_score(
+  'player-match-uuid',
+  3,
+  4,
+  true
+);
+
+-- Update opponent's score for hole 5
+SELECT * FROM update_player_score(
+  'player-match-uuid',
+  5,
+  5,
+  false
+);
+```
+
+## Season and Team Functions
+
+### `get_all_seasons()`
+
+**Returns:** TABLE of all seasons  
+**Description:** Returns all seasons in the system.
+
+### `get_teams_by_season(p_season_id uuid)`
+
+**Returns:** TABLE of teams for a specific season  
+**Description:** Returns all teams participating in a given season.
+
+### `populate_player_matches_for_week(p_week_number integer)`
+
+**Returns:** Success/failure status  
+**Description:** Populates player_matches table for all matches in a specific week, handling team rotations and individual tee assignments based on player preferences.
+
+**Updated Behavior:** Now uses `get_player_tee_for_match()` to assign individual tees based on:
+- Player age eligibility (60+ for White, 70+ for Yellow)
+- Player preference settings
+- Fallback to position-based assignment (1-3: Blue, 4-6: White)
+
+## Player Tee Preference Functions
+
+### `get_player_tee_eligibility_info(p_player_id uuid, p_season_id uuid)`
+
+**Returns:** TABLE with eligibility information  
+**Description:** Returns comprehensive tee eligibility info for a player including current age, years until eligibility, and current preferences.
+
+**Returns:**
+- `current_age` - Player's age as of season start
+- `years_until_white_tee` - Years until age 60 (White tee eligibility)
+- `years_until_yellow_tee` - Years until age 70 (Yellow tee eligibility)
+- `eligible_for_white` - Boolean eligibility for White tees
+- `eligible_for_yellow` - Boolean eligibility for Yellow tees
+- `current_preference` - Current tee preference ('Blue', 'White', 'Yellow')
+- `uses_age_adjusted` - Whether using age-based vs position-based tees
+- `preference_locked` - Whether preferences are locked for the season
+
+### `update_player_tee_preference(p_player_id uuid, p_season_id uuid, p_preferred_tee_name text, p_use_age_adjusted_tee boolean, p_admin_override boolean)`
+
+**Returns:** Boolean success  
+**Description:** Updates a player's tee preference with validation and permission checks.
+
+**Validation:**
+- Validates tee name is 'Blue', 'White', or 'Yellow'
+- Checks age eligibility for requested tee
+- Enforces lock status (admin override required if locked)
+- Prevents invalid age/tee combinations
+
+### `get_player_tee_for_match(p_player_id uuid, p_season_id uuid, p_course_id uuid, p_position integer)`
+
+**Returns:** UUID (tee_id)  
+**Description:** Determines the actual tee ID a player should use for a specific match.
+
+**Logic:**
+1. Check player's season tee preference
+2. If using age-adjusted tees, return preferred tee
+3. Otherwise, use position-based default (1-3: Blue, 4-6: White)
+4. Map tee name to actual course tee ID
+5. Fallback to course default if mapping fails
+
+### `lock_tee_preferences_for_season(p_season_id uuid)`
+
+**Returns:** Integer (count of locked preferences)  
+**Description:** Locks all tee preferences for a season, preventing player changes (admin-only changes allowed).
+
+**Usage:** Called when a season starts to prevent mid-season tee changes.
+
+### `finalize_season_recap(p_season_id uuid, p_overwrite boolean default true)`
+
+**Returns:** void  
+**Description:** Snapshots team and player results for a season into `team_season_recap` and `player_season_recap` tables. Safe to run multiple times; when `p_overwrite = true` it clears existing recap rows for the season first.
+
+What it does:
+- Aggregates team metrics from `matches` (matches_played, matches_won, total_points, points_for/against, average_points)
+- Captures roster as JSON array from `team_players` ordered by `position`
+- Ranks teams by total_points desc, then matches_won desc, then points_for desc
+- Aggregates player metrics from `player_matches` within the season (matches_played, W/L/T, total_points, low/avg gross/net, high_points)
+- Builds a `last20` JSON array of recent rounds (date, gross, net, points) for each player
+- Sets `ending_index` from `players.index` at time of finalization
+
+Notes:
+- matches_played for teams counts weeks where that team recorded a non-zero score (either home_team_score > 0 or away_team_score > 0 for that team).
+- 2025-08-26: Player metrics were fixed to be strictly scoped to the provided season (previously could include out-of-season rows in some edge cases).
+
+Usage:
+```sql
+SELECT public.finalize_season_recap('00000000-0000-0000-0000-000000000000'::uuid);
+-- or explicitly
+SELECT public.finalize_season_recap('00000000-0000-0000-0000-000000000000'::uuid, true);
+```
+
+### `update_own_profile(p_name text, p_phone text, p_date_of_birth text, p_years_active integer, p_discord_handle text)`
+
+**Returns:** SETOF players  
+**Security:** DEFINER  
+**Description:** Allows an authenticated player to update their own profile. Looks up the player linked to the current `auth.uid()` via `player_auth_mappings` and updates only the provided (non-null) fields.
+
+**Parameters (all optional):**
+- `p_name` (text) â€” Player display name
+- `p_phone` (text) â€” Phone number
+- `p_date_of_birth` (text) â€” Date of birth (cast to date internally)
+- `p_years_active` (integer) â€” Years active in SAPS
+- `p_discord_handle` (text) â€” Discord username for league notifications
+
+**Notes:**
+- Uses `COALESCE` so only non-null parameters overwrite existing values
+- Raises an exception if no player is linked to the calling auth user
+- Automatically sets `updated_at = now()`
+- Email and handicap index are intentionally excluded (managed by admin/system)
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('update_own_profile', {
+  p_name: 'John Smith',
+  p_phone: '555-1234',
+  p_discord_handle: 'johnsmith',
+});
+```
+
+## Leaderboard Functions
+
+### `get_player_leaderboard(p_season_id uuid)`
+
+**Returns:** TABLE with player rankings and statistics  
+**Description:** Returns player leaderboard data for a specific season (or current season if null).
+
+### `refresh_leaderboard()`
+
+**Returns:** Success status  
+**Description:** Refreshes materialized views used for leaderboard data.
+
+## Tournament Functions
+
+### `get_tournament_by_id(p_tournament_id uuid)`
+
+**Returns:** Tournament information  
+**Description:** Returns detailed tournament information.
+
+### `get_tournament_players(p_tournament_id uuid)`
+
+**Returns:** TABLE of tournament participants  
+**Description:** Returns all players participating in a tournament.
+
+### `get_tournament_rounds(p_tournament_id uuid)`
+
+**Returns:** TABLE of tournament rounds  
+**Description:** Returns all rounds for a tournament.
+
+### `update_tournament_round(...)`
+
+**Description:** Updates tournament round information and scores.
+
+## Course Data Functions
+
+### `get_course_holes(p_course_id uuid, p_tee_id uuid)`
+
+**Returns:** TABLE of hole information  
+**Description:** Returns hole-by-hole data for a specific course and tee combination.
+
+## Import/Export Functions
+
+### `debug_import_course_with_tees(...)`
+
+**Parameters:**
+- `p_course_name` (text): Course name
+- `p_city` (text, optional): City
+- `p_state` (text, optional): State
+- `p_country` (text, optional): Country
+- `p_tees` (jsonb): Tee and hole data
+
+**Returns:** jsonb with import results  
+**Description:** Debug function for importing course data with comprehensive logging.
+
+### `import_team_season_recap_csv(p_season_id uuid, p_csv text, p_overwrite boolean default false, p_skip_unknown boolean default false)`
+
+**Returns:** json `{ inserted: int, updated: int, unknown_teams: text[] }`
+
+**Description:** Imports historical team season recap snapshots from a simplified CSV and upserts into `public.team_season_recap`, then recalculates `final_rank` for the season using the current ranking logic (total_points desc, matches_won desc, points_for desc).
+
+- CSV header is required. Supported columns:
+  - Required: `team_name`, `total_points`, `matches_won`
+  - Optional: `matches_played`
+- Simple CSV only (no quoted fields with commas). Empty lines are skipped.
+- Team is resolved by name within the season (case-insensitive).
+  - If a team name is not found: by default, the function raises an error listing unknown teams. If `p_skip_unknown = true`, unknown teams are ignored and returned in `unknown_teams`.
+- `roster` is captured from current `team_players` for each team at import time.
+- `average_points` is computed as `total_points / matches_played` when `matches_played > 0`.
+- `points_for` and `points_against` are left null by the importer (can be recomputed elsewhere if needed).
+- When `p_overwrite = true`, existing recap rows for the season are cleared before import.
+
+**Usage (Supabase JS):**
+```ts
+const { data, error } = await supabase.rpc('import_team_season_recap_csv' as any, {
+  p_season_id: '00000000-0000-0000-0000-000000000000',
+  p_csv: `team_name,total_points,matches_won,matches_played\nTeam 1,120,8,12\nTeam 2,118,9,12`,
+  p_overwrite: true,
+  p_skip_unknown: false
+});
+```
+
+**Security:**
+- SECURITY DEFINER and execution granted to `service_role` only by default.
+
+**Notes:**
+- Intended for one-time or bulk backfill of historical seasons from admin tooling.
+- After import, teams are re-ranked per the season using the defined ordering.
+
+## Draft System Functions
+
+The draft system uses secure RPC functions for team creation via snake draft. All write operations require admin privileges.
+
+### `set_active_players(p_player_ids uuid[])`
+
+**Parameters:**
+- `p_player_ids` (uuid[]): Array of player IDs to activate
+
+**Returns:** json `{success: boolean, activated_count?: number, error?: string}`  
+**Description:** Sets the specified players as active for the current season.
+
+- Marks players in the array as `is_active = true`
+- Marks all other players as `is_active = false`
+- Used before draft initialization to define eligible player pool
+- **Security:** Admin-only operation via SECURITY DEFINER
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('set_active_players' as any, {
+  p_player_ids: ['uuid1', 'uuid2', 'uuid3']
+});
+```
+
+### `schedule_draft(p_season_id uuid, p_team_count integer, p_draft_date timestamptz)`
+
+**Parameters:**
+- `p_season_id` (uuid): Season to schedule draft for
+- `p_team_count` (integer): Number of teams (8, 12, or 16)
+- `p_draft_date` (timestamptz): When draft is scheduled to start
+
+**Returns:** json `{success: boolean, draft_id?: uuid, error?: string}`  
+**Description:** Creates a complete draft setup with teams, captains, and player pool.
+
+**Process:**
+1. Creates draft record with status 'scheduled'
+2. Creates teams with leading zero names ("Team 01", "Team 02", etc.)
+3. Selects lowest handicap active players as captains (team_count players)
+4. Assigns captains to teams (Position 1) and creates draft_pick records
+5. Creates draft pool with remaining active players:
+   - Takes first (team_count Ã— 6) - team_count active players by handicap
+   - Assigns to positions 2-6 (team_count players per position)
+   - Pool players have team_id = NULL until drafted
+6. Sets up complete snake draft order for all positions
+
+**Player Distribution (12-team example):**
+- Position 1: 12 captains (assigned to teams)
+- Position 2: 12 players (in draft pool)
+- Position 3: 12 players (in draft pool)
+- Position 4: 12 players (in draft pool)
+- Position 5: 12 players (in draft pool)
+- Position 6: 12 players (in draft pool)
+
+**Security:** Admin-only operation via SECURITY DEFINER
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('schedule_draft' as any, {
+  p_season_id: 'season-uuid',
+  p_team_count: 12,
+  p_draft_date: new Date()
+});
+```
+
+### `initialize_draft(p_season_id uuid, p_team_count integer)`
+
+**Parameters:**
+- `p_season_id` (uuid): Season to start draft for
+- `p_team_count` (integer): Number of teams (required but not used)
+
+**Returns:** json `{success: boolean, draft_id?: uuid, error?: string}`  
+**Description:** Starts a scheduled draft by changing status from 'scheduled' to 'in_progress'.
+
+**Process:**
+1. Finds existing draft for the season (status not 'cancelled' or 'completed')
+2. Validates draft is not already 'in_progress' or 'completed'
+3. Updates draft status to 'in_progress'
+4. Allows admin to start draft regardless of scheduled time
+
+**Security:** Admin-only operation via SECURITY DEFINER
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('initialize_draft' as any, {
+  p_season_id: 'season-uuid',
+  p_team_count: 12
+});
+```
+
+### `randomize_team_order(p_season_id uuid)`
+
+**Parameters:**
+- `p_season_id` (uuid): Season to randomize team order for
+
+**Returns:** json `{success: boolean, team_count?: integer, error?: string}`  
+**Description:** Randomizes team names to shuffle draft order before starting.
+
+**Process:**
+1. Counts teams for the season
+2. Assigns random order numbers to teams
+3. Updates team names with new order ("Team 01", "Team 02", etc.)
+4. Maintains leading zero formatting for teams 1-9
+
+**Security:** Admin-only operation via SECURITY DEFINER
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('randomize_team_order' as any, {
+  p_season_id: 'season-uuid'
+});
+```
+
+---
+
+## ðŸ“‹ TODO: Draft Management Functions (Future Development)
+
+**Functions needed for managing drafts before they start:**
+
+### `add_player_to_draft_pool(p_draft_id uuid, p_player_id uuid)`
+- Add additional players to the draft pool
+- Rebalance position assignments if needed
+- Update draft order accordingly
+
+### `remove_player_from_draft_pool(p_draft_id uuid, p_player_id uuid)`
+- Remove players from the draft pool
+- Fill gaps with next eligible players
+- Maintain position balance
+
+### `adjust_draft_position(p_draft_id uuid, p_player_id uuid, p_new_position integer)`
+- Change a player's assigned position (2-6)
+- Rebalance other positions if needed
+- Update draft order for affected positions
+
+### `rebalance_draft_positions(p_draft_id uuid)`
+- Automatically balance players across positions 2-6
+- Ensure equal players per position
+- Optimize for handicap distribution
+
+### `update_draft_order(p_draft_id uuid, p_team_order uuid[])`
+- Manually set draft order for teams
+- Useful for custom draft formats
+- Recalculate snake draft accordingly
+
+---
+
+**Legacy Documentation (Deprecated):**
+
+### `make_draft_pick(p_draft_id uuid, p_team_id uuid, p_player_id uuid, p_picked_by uuid)`
+
+**Parameters:**
+- `p_draft_id` (uuid): Draft session ID
+- `p_team_id` (uuid): Team making the pick
+- `p_player_id` (uuid): Player being drafted
+- `p_picked_by` (uuid): Auth user making the pick
+
+**Returns:** json `{success: boolean, draft_completed?: boolean, error?: string}`  
+**Description:** Records a draft pick and advances the draft state.
+
+**Process:**
+1. Validates draft is 'in_progress'
+2. Validates player hasn't been picked already
+3. Validates it's the correct team's turn
+4. Creates draft_pick record
+5. Assigns player to team via team_players
+6. Advances current_pick_index and updates snake_direction
+7. If round complete, advances to next round
+8. If all rounds complete, sets draft status to 'completed'
+
+**Security:** Admin-only operation via SECURITY DEFINER
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('make_draft_pick' as any, {
+  p_draft_id: 'draft-uuid',
+  p_team_id: 'team-uuid',
+  p_player_id: 'player-uuid',
+  p_picked_by: 'auth-user-uuid'
+});
+```
+
+### `get_available_draft_players(p_current_round integer, p_draft_id uuid, p_team_id uuid)`
+
+**Parameters:**
+- `p_current_round` (integer): Current round number (optional, not used in filtering)
+- `p_draft_id` (uuid): Draft session ID
+- `p_team_id` (uuid): Optional team ID to filter players by team needs
+
+**Returns:** TABLE of available players with handicap_index and position info  
+**Description:** Returns players available for drafting from the draft pool.
+
+- Returns players with `team_id = NULL` (in draft pool, not assigned to teams)
+- Returns players with `picked_at = NULL` (not yet drafted)
+- Excludes captains (position_bucket = 1) who are already assigned to teams
+- Shows positions 2-6 (actual available players)
+- If `p_team_id` provided, filters to show only positions that team still needs
+- Orders by position_bucket, then handicap_index, then name
+- **Security:** Accessible to all authenticated users
+
+**Player Pool Structure:**
+- Position 1: Captains (already assigned to teams, not available)
+- Position 2: Available players (12 per position in 12-team draft)
+- Position 3: Available players (12 per position in 12-team draft)
+- Position 4: Available players (12 per position in 12-team draft)
+- Position 5: Available players (12 per position in 12-team draft)
+- Position 6: Available players (12 per position in 12-team draft)
+
+**Team Filtering:**
+- When `p_team_id` is NULL: Shows all available players (for admins/observers)
+- When `p_team_id` is provided: Shows only players for positions team still needs
+
+**Usage:**
+```ts
+// Get all available players (for admins/observers)
+const { data, error } = await supabase.rpc('get_available_draft_players' as any, {
+  p_current_round: 2,  // Optional parameter
+  p_draft_id: 'draft-uuid'
+});
+
+// Get players for specific team's needs (for captains)
+const { data, error } = await supabase.rpc('get_available_draft_players' as any, {
+  p_current_round: 2,  // Optional parameter
+  p_draft_id: 'draft-uuid',
+  p_team_id: 'team-uuid'  // Filter by team needs
+});
+```
+
+## Utility Functions
+
+### `is_player_admin(p_player_id uuid)`
+
+**Returns:** boolean  
+**Description:** Checks if a player has admin privileges.
+
+### `current_player_id()`
+
+**Returns:** uuid  
+**Description:** Helper that maps the current authenticated Supabase user (`auth.uid()`) to the corresponding `players.id` via `player_auth_mappings`. This is used by RLS policies to scope access to the current player.
+
+**SQL Definition:**
+```sql
+CREATE OR REPLACE FUNCTION public.current_player_id()
+RETURNS uuid
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT pam.player_id
+  FROM public.player_auth_mappings pam
+  WHERE pam.auth_user_id = auth.uid()
+  LIMIT 1
+$$;
+```
+
+**Notes:**
+- Returns NULL when the signed-in user is not linked in `player_auth_mappings`.
+
+## Usage Notes
+
+1. **RPC Access**: Most functions are accessible via Supabase RPC calls due to Row Level Security
+2. **Error Handling**: Functions include comprehensive error handling and return structured results
+3. **Performance**: Functions are optimized for the specific use cases in the SAPS Golf App
+4. **Security**: All functions respect Row Level Security policies and user permissions
+5. **Draft System**: Draft operations require admin privileges and use SECURITY DEFINER functions
+
