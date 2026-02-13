@@ -121,7 +121,9 @@ export default {
         // Required by App Store Connect to declare export compliance
         ITSAppUsesNonExemptEncryption: false,
         NSCalendarsUsageDescription: "Allow SAPS Golf to add match reminders to your calendar.",
-        NSRemindersUsageDescription: "Allow SAPS Golf to set reminders for upcoming matches."
+        NSRemindersUsageDescription: "Allow SAPS Golf to set reminders for upcoming matches.",
+        NSCameraUsageDescription: "Allow SAPS Golf to take photos of scorecards.",
+        NSPhotoLibraryUsageDescription: "Allow SAPS Golf to select scorecard photos from your library."
       },
       entitlements: {
         "com.apple.developer.devicecheck.appattest-environment": "production"
@@ -166,6 +168,13 @@ export default {
         "expo-calendar",
         {
           calendarPermission: "Allow SAPS Golf to access your calendar to add match reminders."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow SAPS Golf to take photos of scorecards.",
+          "photosPermission": "Allow SAPS Golf to select scorecard photos from your library."
         }
       ],
       "./plugins/withFirebasePodfile.js",

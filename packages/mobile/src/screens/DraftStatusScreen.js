@@ -435,19 +435,19 @@ export default function DraftStatusScreen({ route, navigation }) {
             {/* Expanded View - Show full roster */}
             {!isRosterCollapsed && (
               <View style={{ marginTop: Spacing.md }}>
-                {[1, 2, 3, 4, 5, 6].map(roundNum => {
-                const pick = myTeam.picks.find(p => p.round_number === roundNum);
+                {[1, 2, 3, 4, 5, 6].map(posNum => {
+                const pick = myTeam.picks.find(p => p.position_bucket === posNum);
                 const playerName = pick?.player_name || 'TBD';
                 const isPicked = !!pick;
                 
                 return (
                   <View
-                    key={roundNum}
+                    key={posNum}
                     style={{
                       flexDirection: 'row',
                       alignItems: 'center',
                       paddingVertical: Spacing.sm,
-                      borderBottomWidth: roundNum < 6 ? 1 : 0,
+                      borderBottomWidth: posNum < 6 ? 1 : 0,
                       borderBottomColor: Colors.border,
                     }}
                   >
@@ -463,7 +463,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                       }}
                     >
                       <Text style={{ color: '#fff', fontWeight: 'bold' }}>
-                        {isPicked ? '✓' : roundNum}
+                        {isPicked ? '✓' : posNum}
                       </Text>
                     </View>
                     <View style={{ flex: 1 }}>

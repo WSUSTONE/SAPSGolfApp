@@ -82,6 +82,43 @@ Stores team vs team match information and scheduling. Each match represents a he
 **Triggers:**
 - `update_player_matches_status_trigger` AFTER UPDATE OF status → calls `update_player_matches_status_on_match_update()`
 
+### player_matches
+
+Stores player-specific match data including scores, handicaps, and scorecard images. Each row represents one side of a head-to-head player matchup within a team match.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | uuid_generate_v4() | Primary key |
+| match_id | uuid | NO | | Foreign key to matches.id |
+| player_id | uuid | NO | | Foreign key to players.id |
+| opponent_id | uuid | NO | | Foreign key to players.id |
+| nine_played | text | NO | | Which nine was played (front, back) |
+| tee_time | text | YES | | Scheduled tee time |
+| position | integer | YES | | Player position within team |
+| player_handicap | numeric | YES | | Player's 9-hole course handicap for this match |
+| opponent_handicap | numeric | YES | | Opponent's 9-hole course handicap for this match |
+| player_tee_id | uuid | YES | | Foreign key to tees.id (player's tee) |
+| opponent_tee_id | uuid | YES | | Foreign key to tees.id (opponent's tee) |
+| gross_score | integer | YES | | Player's gross score |
+| net_score | integer | YES | | Player's net score |
+| adjusted_gross_score | integer | YES | | Player's adjusted gross score (max score capped) |
+| points | numeric | NO | 0 | Player's points earned |
+| opponent_gross_score | integer | YES | | Opponent's gross score |
+| opponent_net_score | integer | YES | | Opponent's net score |
+| opponent_adjusted_gross_score | integer | YES | | Opponent's adjusted gross score |
+| opponent_points | numeric | YES | | Opponent's points earned |
+| status | text | YES | | Match status (inherits from parent match) |
+| scorecard_image_url | text | YES | | URL to uploaded scorecard photo in Supabase Storage |
+| created_at | timestamptz | YES | NOW() | When the record was created |
+| updated_at | timestamptz | YES | NOW() | When the record was last updated |
+
+**Relationships:**
+- `match_id` references `matches(id)`
+- `player_id` references `players(id)`
+- `opponent_id` references `players(id)`
+- `player_tee_id` references `tees(id)`
+- `opponent_tee_id` references `tees(id)`
+
 ### scores
 
 Stores individual hole scores for players in matches. Each row represents a single hole score for a player in a specific match.
@@ -2315,6 +2352,9 @@ Pre-joins player, team, and match data to provide a comprehensive view of player
 | opponent_team_name | text | YES | Opponent's team name |
 | opponent_actual_team_id | uuid | YES | Opponent's actual team ID |
 | opponent_actual_team_name | text | YES | Opponent's actual team name |
+| player_tee_name | text | YES | Name of the tee used by this player |
+| opponent_tee_name | text | YES | Name of the tee used by opponent |
+| scorecard_image_url | text | YES | Public URL of uploaded scorecard photo |
 
 #### Description
 This view combines data from multiple tables to provide a complete picture of player matches, including:

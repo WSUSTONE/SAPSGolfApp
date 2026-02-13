@@ -23,6 +23,7 @@ import EnhancedButton from '../components/ui/EnhancedButton';
 import HamburgerButton from '../components/ui/HamburgerButton';
 import GlobalMenu from '../components/ui/GlobalMenu';
 import { useAuth } from '../contexts/AuthContext';
+import ScorecardPhoto from '../components/golf/ScorecardPhoto';
 
 const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   const { user, player, isAdmin, adminModeEnabled, isLinked } = useAuth();
@@ -32,6 +33,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   const [players, setPlayers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [scorecardImageUrl, setScorecardImageUrl] = useState(match?.scorecard_image_url || null);
   const [isLandscape, setIsLandscape] = useState(false);
   const [currentOrientation, setCurrentOrientation] = useState('portrait');
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
@@ -131,6 +133,26 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   useEffect(() => {
     loadMatchData();
   }, [match]);
+
+  // Fallback: fetch scorecard image URL if not already on the match object
+  // (e.g. when navigating from TeamResultsScreen which builds match manually)
+  useEffect(() => {
+    if (!match?.id || match?.scorecard_image_url) return;
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('player_matches')
+          .select('scorecard_image_url')
+          .eq('id', match.id)
+          .single();
+        if (!error && data?.scorecard_image_url) {
+          setScorecardImageUrl(data.scorecard_image_url);
+        }
+      } catch (e) {
+        console.log('Could not fetch scorecard image URL:', e?.message);
+      }
+    })();
+  }, [match?.id]);
 
   // Initialize queue key for this match and load any persisted queue
   useEffect(() => {
@@ -605,6 +627,12 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
 
       {/* Bottom Actions */}
       <View style={styles.bottomActions}>
+        <ScorecardPhoto
+          playerMatchId={match?.id}
+          existingImageUrl={scorecardImageUrl}
+          canEdit={canEditScores}
+          onImageChanged={(url) => setScorecardImageUrl(url)}
+        />
         {isLastHole && !isMatchCompleted && canEditScores && (
           <TouchableOpacity 
             style={styles.finishButton}

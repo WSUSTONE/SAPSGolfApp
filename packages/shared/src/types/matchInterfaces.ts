@@ -168,6 +168,7 @@ export interface PlayerMatchExtended {
   opponent_actual_team_id?: string;
   opponent_actual_team_name?: string;
   is_complete?: boolean;
+  scorecard_image_url?: string | null;
 }
 
 /**

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -19,6 +19,7 @@ import { HoleNumber } from '@saps-golf/shared/types/scoreTypes';
 import { getStrokeCountsPerHole } from '@saps-golf/shared/utils/scoreCalculations';
 import { ScoreRow } from './ScoreRow';
 import { PointsRow } from './PointsRow';
+import { ScorecardUpload } from './ScorecardUpload';
 import { usePlayerMatchData } from './hooks/usePlayerMatchData';
 import { useScoreManagement } from './hooks/useScoreManagement';
 
@@ -29,6 +30,16 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
   
   // Data fetching hook
   const { playerMatch, playerScores, opponentScores, holes, loading, error, refetch } = usePlayerMatchData(playerMatchId);
+
+  // Scorecard image state
+  const [scorecardImageUrl, setScorecardImageUrl] = useState<string | null>(null);
+  const scorecardImageLoaded = React.useRef(false);
+  React.useEffect(() => {
+    if (playerMatch && !scorecardImageLoaded.current) {
+      setScorecardImageUrl(playerMatch.scorecard_image_url ?? null);
+      scorecardImageLoaded.current = true;
+    }
+  }, [playerMatch]);
 
   // Score management hook
   const {
@@ -181,6 +192,17 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
           {new Date(playerMatch.date).toLocaleDateString()} - {playerMatch.tee_time}
         </Typography>
       </Box>
+
+      {/* Scorecard Photo Upload */}
+      {playerMatchId && (
+        <ScorecardUpload
+          playerMatchId={playerMatchId}
+          existingImageUrl={scorecardImageUrl}
+          canEdit={canEditScores}
+          onImageUploaded={(url) => setScorecardImageUrl(url)}
+          onImageRemoved={() => setScorecardImageUrl(null)}
+        />
+      )}
 
       {/* Scorecard Table */}
       <TableContainer component={Paper} sx={{ mb: 3 }}>
