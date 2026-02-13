@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
   Box, 
   Paper, 
@@ -56,16 +56,9 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   const supabase = useSupabase();
   const { user, player, isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
   
-  // Use admin mode instead of just admin role
-  const isAdmin = hasAdminRole && adminModeEnabled;
-  
-  // Debug admin status
-  console.log('🔐 Draft Admin Status Check:', {
-    hasAdminRole,
-    adminModeEnabled,
-    finalIsAdmin: isAdmin,
-    userId: user?.id
-  });
+  // Memoize derived admin flag to prevent unnecessary re-renders
+  const isAdmin = useMemo(() => hasAdminRole && adminModeEnabled, [hasAdminRole, adminModeEnabled]);
+  const playerId = player?.id ?? null;
   const [draftState, setDraftState] = useState<DraftStateData | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedPlayer, setSelectedPlayer] = useState<string | null>(null);
@@ -74,8 +67,8 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   const [selectedBucket, setSelectedBucket] = useState<number | null>(null);
   const [fullScreenMode, setFullScreenMode] = useState(false);
 
-  // Load draft state
-  const loadDraftState = async () => {
+  // Load draft state — memoized to avoid recreating on every render
+  const loadDraftState = useCallback(async () => {
     if (!supabase) return;
 
     try {
@@ -93,14 +86,14 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
 
       // Now determine if we need team-filtered view
       const playerTeam = result.data.teams.find(team => 
-        team.picks.some(pick => pick.player_id === player?.id)
+        team.picks.some(pick => pick.player_id === playerId)
       );
 
       let filterByTeamId: string | null = null;
       if (isAdmin) {
         filterByTeamId = result.data.current_team?.id || null;
       } else if (playerTeam) {
-        const playerPick = playerTeam.picks.find(pick => pick.player_id === player?.id);
+        const playerPick = playerTeam.picks.find(pick => pick.player_id === playerId);
         const isTeamCaptain = playerPick?.position_bucket === 1;
         if (isTeamCaptain) {
           filterByTeamId = playerTeam.id;
@@ -129,15 +122,20 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
     } finally {
       setLoading(false);
     }
-  };
+  }, [draftId, playerId, isAdmin, supabase]);
+
+  // Keep a ref so realtime callbacks always call the latest version
+  const loadDraftStateRef = useRef(loadDraftState);
+  useEffect(() => { loadDraftStateRef.current = loadDraftState; }, [loadDraftState]);
 
   useEffect(() => {
     loadDraftState();
-  }, [draftId, player, isAdmin, supabase]);
+  }, [loadDraftState]);
 
   // Real-time subscription to draft changes instead of polling
+  const draftStatus = draftState?.draft.status;
   useEffect(() => {
-    if (!supabase || !draftState || draftState.draft.status !== 'in_progress') return;
+    if (!supabase || !draftStatus || draftStatus !== 'in_progress') return;
 
     console.log('🔄 Setting up real-time subscription for draft changes...');
     
@@ -147,15 +145,13 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
       .on(
         'postgres_changes',
         {
-          event: '*', // Listen to INSERT, UPDATE, DELETE
+          event: '*',
           schema: 'public',
           table: 'draft_picks',
           filter: `draft_id=eq.${draftId}`
         },
-        (payload) => {
-          console.log('🎯 Draft pick change detected:', payload);
-          // Reload draft state when picks change
-          loadDraftState();
+        () => {
+          loadDraftStateRef.current();
         }
       )
       .on(
@@ -166,19 +162,16 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
           table: 'drafts',
           filter: `id=eq.${draftId}`
         },
-        (payload) => {
-          console.log('🎯 Draft status change detected:', payload);
-          // Reload when draft status changes
-          loadDraftState();
+        () => {
+          loadDraftStateRef.current();
         }
       )
       .subscribe();
 
     return () => {
-      console.log('🔄 Cleaning up real-time subscription...');
       supabase.removeChannel(subscription);
     };
-  }, [draftState?.draft.status, draftId, supabase]);
+  }, [draftStatus, draftId, supabase]);
 
   // Reset selected position if it no longer exists in available players
   useEffect(() => {
@@ -228,13 +221,6 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
           discordHandle = playerRow?.discord_handle || null;
         } catch { /* ignore fallback errors */ }
       }
-
-      console.log('[DraftBoard] Pre-pick snapshot:', {
-        selectedPlayer,
-        pickedPlayer,
-        discord_handle: discordHandle,
-        availableCount: draftState.available_players?.length,
-      });
 
       const draftService = new DraftService(supabase);
       const result = await draftService.makeDraftPick(
@@ -303,11 +289,11 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
 
   // Find the player's team
   const myTeam = teams.find(team => 
-    team.picks.some(pick => pick.player_id === player?.id)
+    team.picks.some(pick => pick.player_id === playerId)
   );
 
   // Check if this player is a captain (position_bucket === 1)
-  const myPick = myTeam?.picks.find(pick => pick.player_id === player?.id);
+  const myPick = myTeam?.picks.find(pick => pick.player_id === playerId);
   const isTeamCaptain = myPick?.position_bucket === 1;
 
   // Calculate picks until player's turn
