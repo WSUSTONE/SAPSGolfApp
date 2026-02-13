@@ -11,7 +11,11 @@ import {
   Alert,
   CircularProgress,
   Tabs,
-  Tab
+  Tab,
+  TextField,
+  IconButton,
+  Tooltip,
+  Divider
 } from '@mui/material';
 import { 
   CheckCircle as CheckIcon,
@@ -19,7 +23,14 @@ import {
   Person as PlayerIcon,
   EmojiEvents as TrophyIcon,
   Fullscreen as FullscreenIcon,
-  FullscreenExit as FullscreenExitIcon
+  FullscreenExit as FullscreenExitIcon,
+  Search as SearchIcon,
+  Queue as QueueIcon,
+  Add as AddIcon,
+  Delete as DeleteIcon,
+  ArrowUpward as ArrowUpIcon,
+  ArrowDownward as ArrowDownIcon,
+  Clear as ClearIcon
 } from '@mui/icons-material';
 import { DraftService, DiscordService, type AvailableDraftPlayer } from '@saps-golf/shared';
 import { useSupabase } from '../../contexts/SupabaseContext';
@@ -66,6 +77,82 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   const [error, setError] = useState<string | null>(null);
   const [selectedBucket, setSelectedBucket] = useState<number | null>(null);
   const [fullScreenMode, setFullScreenMode] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [draftQueue, setDraftQueue] = useState<Array<{ id: string; player_id: string; queue_order: number }>>([]);
+  const [showQueue, setShowQueue] = useState(false);
+
+  // ── Queue CRUD (scoped per player via owner_player_id) ──
+  // For admins: show the current picking team's captain's queue
+  // For captains: show their own queue
+  const queueOwnerId = useMemo(() => {
+    if (!draftState) return playerId;
+    if (isAdmin && draftState.current_team) {
+      const fullTeam = draftState.teams.find((t: any) => t.id === draftState.current_team?.id);
+      if (fullTeam) {
+        const captainPick = fullTeam.picks?.find((p: any) => p.position_bucket === 1);
+        return captainPick?.player_id || playerId;
+      }
+    }
+    return playerId;
+  }, [draftState, isAdmin, playerId]);
+
+  const loadQueue = useCallback(async () => {
+    if (!supabase || !draftId || !queueOwnerId) return;
+    try {
+      const { data, error: qErr } = await (supabase as any)
+        .from('draft_queue')
+        .select('id, player_id, queue_order')
+        .eq('draft_id', draftId)
+        .eq('owner_player_id', queueOwnerId)
+        .order('queue_order', { ascending: true });
+      if (!qErr && data) setDraftQueue(data);
+    } catch { /* ignore */ }
+  }, [supabase, draftId, queueOwnerId]);
+
+  useEffect(() => { loadQueue(); }, [loadQueue]);
+
+  const addToQueue = async (queuePlayerId: string) => {
+    if (!supabase || !draftId || !queueOwnerId) return;
+    const teamId = isAdmin ? draftState?.current_team?.id : draftState?.teams.find((t: any) => t.picks.some((p: any) => p.player_id === playerId))?.id;
+    if (!teamId) return;
+    const maxOrder = draftQueue.length > 0 ? Math.max(...draftQueue.map(q => q.queue_order)) : 0;
+    try {
+      await (supabase as any).from('draft_queue').insert({
+        draft_id: draftId,
+        team_id: teamId,
+        player_id: queuePlayerId,
+        queue_order: maxOrder + 1,
+        created_by: user?.id || null,
+        owner_player_id: queueOwnerId,
+      });
+      await loadQueue();
+    } catch { /* ignore */ }
+  };
+
+  const removeFromQueue = async (queueId: string) => {
+    if (!supabase) return;
+    try {
+      await (supabase as any).from('draft_queue').delete().eq('id', queueId);
+      await loadQueue();
+    } catch { /* ignore */ }
+  };
+
+  const moveInQueue = async (queueId: string, direction: 'up' | 'down') => {
+    const idx = draftQueue.findIndex(q => q.id === queueId);
+    if (idx < 0) return;
+    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (swapIdx < 0 || swapIdx >= draftQueue.length) return;
+    if (!supabase) return;
+    try {
+      const a = draftQueue[idx];
+      const b = draftQueue[swapIdx];
+      await Promise.all([
+        (supabase as any).from('draft_queue').update({ queue_order: b.queue_order }).eq('id', a.id),
+        (supabase as any).from('draft_queue').update({ queue_order: a.queue_order }).eq('id', b.id),
+      ]);
+      await loadQueue();
+    } catch { /* ignore */ }
+  };
 
   // Load draft state — memoized to avoid recreating on every render
   const loadDraftState = useCallback(async () => {
@@ -247,7 +334,13 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
         }
 
         setSelectedPlayer(null);
+        // Remove drafted player from queue if present
+        const queueEntry = draftQueue.find(q => q.player_id === selectedPlayer);
+        if (queueEntry) {
+          await removeFromQueue(queueEntry.id);
+        }
         await loadDraftState();
+        await loadQueue();
         
         if (result.draft_completed) {
           onDraftComplete?.();
@@ -327,16 +420,27 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   // Admins can always make picks, or captain when it's specifically their turn
   const canMakePick = isAdmin || (myTeam && isTeamCaptain && isMyTurn);
 
-  const filteredAvailablePlayers = available_players;
+  // Search filter
+  const filteredAvailablePlayers = useMemo(() => {
+    if (!searchQuery.trim()) return available_players;
+    const q = searchQuery.toLowerCase().trim();
+    return available_players.filter(p =>
+      (p.player_name || '').toLowerCase().includes(q)
+    );
+  }, [available_players, searchQuery]);
+
+  // Queue helpers
+  const queuedPlayerIds = useMemo(() => new Set(draftQueue.map(q => q.player_id)), [draftQueue]);
+  const isInQueue = (pid: string) => queuedPlayerIds.has(pid);
 
   // Group filtered available players by position
   const playersByBucket: Record<number, AvailableDraftPlayer[]> = {};
-  filteredAvailablePlayers.forEach(player => {
-    const position = player.player_position || player.position_bucket; // Handle both old and new column names
+  filteredAvailablePlayers.forEach(p => {
+    const position = p.player_position || p.position_bucket;
     if (!playersByBucket[position]) {
       playersByBucket[position] = [];
     }
-    playersByBucket[position].push(player);
+    playersByBucket[position].push(p);
   });
 
   return (
@@ -532,91 +636,201 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
         {!fullScreenMode && (
           <Grid item xs={12} lg={4}>
           <Paper sx={{ p: 2, position: 'sticky', top: 16 }}>
-            <Typography variant="h6" gutterBottom>
-              Available Players
-            </Typography>
+            {/* Header with queue toggle */}
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+              <Typography variant="h6">
+                {showQueue ? 'My Draft Queue' : 'Available Players'}
+              </Typography>
+              {canMakePick && (
+                <Tooltip title={showQueue ? 'Show available players' : 'Show your draft queue'}>
+                  <IconButton
+                    size="small"
+                    color={showQueue ? 'primary' : 'default'}
+                    onClick={() => setShowQueue(!showQueue)}
+                  >
+                    <QueueIcon />
+                  </IconButton>
+                </Tooltip>
+              )}
+            </Box>
 
-            {/* Position Filter Tabs */}
-            <Tabs 
-              value={selectedBucket} 
-              onChange={(_e, newValue) => setSelectedBucket(newValue)}
-              variant="scrollable"
-              scrollButtons="auto"
-              sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}
-            >
-              <Tab label="All" value={null} />
-              {Object.keys(playersByBucket).sort().map(bucket => (
-                <Tab 
-                  key={bucket} 
-                  label={`Position ${bucket}`} 
-                  value={parseInt(bucket)}
-                />
-              ))}
-            </Tabs>
-
-            <Box sx={{ maxHeight: 600, overflowY: 'auto' }}>
-              
-              {Object.keys(playersByBucket).sort().map(bucket => {
-                const bucketNum = parseInt(bucket);
-                const players = playersByBucket[bucketNum];
-                
-                // Filter by selected position
-                if (selectedBucket !== null && bucketNum !== selectedBucket) {
-                  return null;
-                }
-                
-                // All positions (2-6) are selectable in all rounds
-                // Position 1 players are captains already assigned to teams
-                const isBucketSelectable = bucketNum !== 1; // Position 1 (captains) not selectable
-
-                return (
-                  <Box key={bucket} sx={{ mb: 2 }}>
-                    <Chip 
-                      label={`Position ${bucket} (${players.length} players)`}
-                      size="small"
-                      color={isBucketSelectable ? 'primary' : 'default'}
-                      sx={{ mb: 1 }}
-                    />
-                    
-                    {players.map(player => {
-                      const isSelected = selectedPlayer === player.player_id;
-                      const canSelect = !isCompleted && current_team && isBucketSelectable && (isAdmin || canMakePick);
-
+            {/* ── Queue Panel ── */}
+            {showQueue && canMakePick && (
+              <Box>
+                {draftQueue.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary" sx={{ py: 2, textAlign: 'center', fontStyle: 'italic' }}>
+                    No players queued yet. Browse available players and tap + to add.
+                  </Typography>
+                ) : (
+                  <>
+                    <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
+                      Click a player to select them for drafting
+                    </Typography>
+                    {draftQueue.map((qItem, idx) => {
+                      const qPlayer = available_players.find(p => p.player_id === qItem.player_id);
+                      const isAvailable = !!qPlayer;
+                      const isQueueSelected = selectedPlayer === qItem.player_id;
                       return (
-                        <Card 
-                          key={player.player_id}
-                          sx={{ 
-                            mb: 1,
-                            cursor: canSelect ? 'pointer' : 'default',
-                            bgcolor: isSelected ? 'primary.light' : 'background.paper',
-                            border: isSelected ? '2px solid' : '1px solid',
-                            borderColor: isSelected ? 'primary.main' : 'divider',
-                            '&:hover': canSelect ? {
-                              bgcolor: 'action.hover'
-                            } : {}
+                        <Card
+                          key={qItem.id}
+                          sx={{
+                            mb: 0.5,
+                            opacity: isAvailable ? 1 : 0.5,
+                            border: isQueueSelected ? '2px solid' : '1px solid',
+                            borderColor: isQueueSelected ? 'primary.main' : (isAvailable ? 'primary.light' : 'divider'),
+                            bgcolor: isQueueSelected ? 'primary.light' : 'background.paper',
+                            cursor: isAvailable ? 'pointer' : 'default',
+                            '&:hover': isAvailable ? { bgcolor: 'action.hover' } : {},
                           }}
-                          onClick={() => canSelect && setSelectedPlayer(player.player_id)}
+                          onClick={() => isAvailable && setSelectedPlayer(qItem.player_id)}
                         >
-                          <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                              <PlayerIcon fontSize="small" />
-                              <Box sx={{ flex: 1 }}>
-                                <Typography variant="body2" fontWeight="bold">
-                                  {player.player_name}
-                                </Typography>
+                          <CardContent sx={{ p: 1, '&:last-child': { pb: 1 }, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                            <Typography variant="caption" color="text.secondary" sx={{ width: 20, textAlign: 'center' }}>
+                              {idx + 1}
+                            </Typography>
+                            <Box sx={{ flex: 1 }}>
+                              <Typography variant="body2" fontWeight="bold" sx={{ textDecoration: isAvailable ? 'none' : 'line-through' }}>
+                                {qPlayer?.player_name || 'Drafted'}
+                                {isQueueSelected && ' ✓'}
+                              </Typography>
+                              {qPlayer && (
                                 <Typography variant="caption" color="text.secondary">
-                                  Index: {(player.handicap_index ?? 0).toFixed(1)}
+                                  Idx: {(qPlayer.handicap_index ?? 0).toFixed(1)} • Pos {qPlayer.position_bucket}
                                 </Typography>
-                              </Box>
+                              )}
                             </Box>
+                            <IconButton size="small" onClick={(e) => { e.stopPropagation(); moveInQueue(qItem.id, 'up'); }} disabled={idx === 0}>
+                              <ArrowUpIcon fontSize="small" />
+                            </IconButton>
+                            <IconButton size="small" onClick={(e) => { e.stopPropagation(); moveInQueue(qItem.id, 'down'); }} disabled={idx === draftQueue.length - 1}>
+                              <ArrowDownIcon fontSize="small" />
+                            </IconButton>
+                            <IconButton size="small" onClick={(e) => { e.stopPropagation(); removeFromQueue(qItem.id); }} color="error">
+                              <DeleteIcon fontSize="small" />
+                            </IconButton>
                           </CardContent>
                         </Card>
                       );
                     })}
-                  </Box>
-                );
-              })}
-            </Box>
+                  </>
+                )}
+                <Divider sx={{ my: 1 }} />
+                <Button size="small" onClick={() => setShowQueue(false)} startIcon={<SearchIcon />}>
+                  Browse Players to Add
+                </Button>
+              </Box>
+            )}
+
+            {/* ── Available Players Panel ── */}
+            {!showQueue && (
+              <>
+                {/* Search Bar */}
+                <TextField
+                  size="small"
+                  fullWidth
+                  placeholder="Search by name..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  sx={{ mb: 1 }}
+                  InputProps={{
+                    startAdornment: <SearchIcon fontSize="small" sx={{ mr: 0.5, color: 'text.secondary' }} />,
+                    endAdornment: searchQuery ? (
+                      <IconButton size="small" onClick={() => setSearchQuery('')}>
+                        <ClearIcon fontSize="small" />
+                      </IconButton>
+                    ) : null,
+                  }}
+                />
+
+                {/* Position Filter Tabs */}
+                <Tabs 
+                  value={selectedBucket} 
+                  onChange={(_e, newValue) => setSelectedBucket(newValue)}
+                  variant="scrollable"
+                  scrollButtons="auto"
+                  sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}
+                >
+                  <Tab label="All" value={null} />
+                  {Object.keys(playersByBucket).sort().map(bucket => (
+                    <Tab 
+                      key={bucket} 
+                      label={`Pos ${bucket} (${playersByBucket[parseInt(bucket)].length})`} 
+                      value={parseInt(bucket)}
+                    />
+                  ))}
+                </Tabs>
+
+                <Box sx={{ maxHeight: 600, overflowY: 'auto' }}>
+                  {Object.keys(playersByBucket).sort().map(bucket => {
+                    const bucketNum = parseInt(bucket);
+                    const players = playersByBucket[bucketNum];
+                    
+                    if (selectedBucket !== null && bucketNum !== selectedBucket) {
+                      return null;
+                    }
+                    
+                    const isBucketSelectable = bucketNum !== 1;
+
+                    return (
+                      <Box key={bucket} sx={{ mb: 2 }}>
+                        <Chip 
+                          label={`Position ${bucket} (${players.length} players)`}
+                          size="small"
+                          color={isBucketSelectable ? 'primary' : 'default'}
+                          sx={{ mb: 1 }}
+                        />
+                        
+                        {players.map(p => {
+                          const isSelected = selectedPlayer === p.player_id;
+                          const canSelect = !isCompleted && current_team && isBucketSelectable && (isAdmin || canMakePick);
+                          const queued = isInQueue(p.player_id);
+
+                          return (
+                            <Card 
+                              key={p.player_id}
+                              sx={{ 
+                                mb: 1,
+                                cursor: canSelect ? 'pointer' : 'default',
+                                bgcolor: isSelected ? 'primary.light' : (queued ? 'warning.light' : 'background.paper'),
+                                border: isSelected ? '2px solid' : '1px solid',
+                                borderColor: isSelected ? 'primary.main' : (queued ? 'warning.main' : 'divider'),
+                                '&:hover': canSelect ? { bgcolor: 'action.hover' } : {}
+                              }}
+                              onClick={() => canSelect && setSelectedPlayer(p.player_id)}
+                            >
+                              <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                  <PlayerIcon fontSize="small" />
+                                  <Box sx={{ flex: 1 }}>
+                                    <Typography variant="body2" fontWeight="bold">
+                                      {p.player_name}
+                                    </Typography>
+                                    <Typography variant="caption" color="text.secondary">
+                                      Index: {(p.handicap_index ?? 0).toFixed(1)}
+                                      {queued && ' • Queued'}
+                                    </Typography>
+                                  </Box>
+                                  {canMakePick && !queued && (
+                                    <Tooltip title="Add to queue">
+                                      <IconButton
+                                        size="small"
+                                        onClick={(e) => { e.stopPropagation(); addToQueue(p.player_id); }}
+                                      >
+                                        <AddIcon fontSize="small" />
+                                      </IconButton>
+                                    </Tooltip>
+                                  )}
+                                </Box>
+                              </CardContent>
+                            </Card>
+                          );
+                        })}
+                      </Box>
+                    );
+                  })}
+                </Box>
+              </>
+            )}
           </Paper>
         </Grid>
         )}

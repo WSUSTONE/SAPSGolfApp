@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   Dimensions,
   StyleSheet,
   Animated,
+  TextInput,
 } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { CommonStyles, Colors, Spacing, BorderRadius } from '../styles/CommonStyles';
@@ -35,6 +36,9 @@ export default function DraftStatusScreen({ route, navigation }) {
   const [activeTab, setActiveTab] = useState('pick'); // 'pick' or 'board'
   const [successMessage, setSuccessMessage] = useState(null);
   const [swipeHintVisible, setSwipeHintVisible] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [draftQueue, setDraftQueue] = useState([]);
+  const [showQueue, setShowQueue] = useState(false);
   const successOpacity = useRef(new Animated.Value(0)).current;
   const loadDraftStateRef = useRef(null);
 
@@ -50,6 +54,72 @@ export default function DraftStatusScreen({ route, navigation }) {
       Animated.timing(successOpacity, { toValue: 0, duration: 300, useNativeDriver: true }),
     ]).start(() => setSuccessMessage(null));
   }, [successOpacity]);
+
+  // ── Queue CRUD (scoped per player via owner_player_id) ──
+  // For admins: show the current picking team's captain's queue
+  // For captains: show their own queue
+  const queueOwnerId = useMemo(() => {
+    if (isAdminMode && draftState?.current_team) {
+      const fullTeam = draftState.teams?.find(t => t.id === draftState.current_team?.id);
+      if (fullTeam) {
+        const captainPick = fullTeam.picks?.find(p => p.position_bucket === 1);
+        if (captainPick?.player_id) return captainPick.player_id;
+      }
+    }
+    return player?.id || null;
+  }, [isAdminMode, draftState, player?.id]);
+
+  const loadQueue = useCallback(async () => {
+    if (!draftId || !queueOwnerId) return;
+    try {
+      const { data, error: qErr } = await supabase
+        .from('draft_queue')
+        .select('id, player_id, queue_order')
+        .eq('draft_id', draftId)
+        .eq('owner_player_id', queueOwnerId)
+        .order('queue_order', { ascending: true });
+      if (!qErr && data) setDraftQueue(data);
+    } catch { /* ignore */ }
+  }, [draftId, queueOwnerId]);
+
+  const addToQueue = useCallback(async (queuePlayerId, teamId) => {
+    if (!draftId || !queueOwnerId || !teamId) return;
+    const maxOrder = draftQueue.length > 0 ? Math.max(...draftQueue.map(q => q.queue_order)) : 0;
+    try {
+      await supabase.from('draft_queue').insert({
+        draft_id: draftId,
+        team_id: teamId,
+        player_id: queuePlayerId,
+        queue_order: maxOrder + 1,
+        created_by: user?.id || null,
+        owner_player_id: queueOwnerId,
+      });
+      await loadQueue();
+    } catch { /* ignore */ }
+  }, [draftId, draftQueue, queueOwnerId, user?.id, loadQueue]);
+
+  const removeFromQueue = useCallback(async (queueId) => {
+    try {
+      await supabase.from('draft_queue').delete().eq('id', queueId);
+      await loadQueue();
+    } catch { /* ignore */ }
+  }, [loadQueue]);
+
+  const moveInQueue = useCallback(async (queueId, direction) => {
+    const idx = draftQueue.findIndex(q => q.id === queueId);
+    if (idx < 0) return;
+    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (swapIdx < 0 || swapIdx >= draftQueue.length) return;
+    try {
+      const a = draftQueue[idx];
+      const b = draftQueue[swapIdx];
+      await Promise.all([
+        supabase.from('draft_queue').update({ queue_order: b.queue_order }).eq('id', a.id),
+        supabase.from('draft_queue').update({ queue_order: a.queue_order }).eq('id', b.id),
+      ]);
+      await loadQueue();
+    } catch { /* ignore */ }
+  }, [draftQueue, loadQueue]);
 
   // Load draft state
   const loadDraftState = useCallback(async (isRefresh = false) => {
@@ -90,6 +160,9 @@ export default function DraftStatusScreen({ route, navigation }) {
 
         setDraftState(updatedDraftState);
         setMyTeam(playerTeam || null);
+
+        // Load user's queue
+        loadQueue();
 
         // Run diagnostics if no available players but draft not complete
         if (filteredAvailablePlayers.length === 0 && result.data.draft.status !== 'completed') {
@@ -236,24 +309,40 @@ export default function DraftStatusScreen({ route, navigation }) {
       if (result.success) {
         const pickedName = selectedPlayer.player_name;
 
-        // Notify Discord about the pick (non-blocking)
+        // Notify Discord about the pick via Edge Function (non-blocking)
         try {
-          const { DiscordService } = await import('@saps-golf/shared');
-          const discord = new DiscordService(supabase);
           const teams = draftState.teams || [];
           const fillingPosition = draftState.draft.current_round + 1;
-          await discord.notifyDraftPick({
-            teamName: pickingForTeam?.name || 'Unknown Team',
-            playerName: pickedName || 'Unknown',
-            round: draftState.draft.current_round,
-            pickNumber: teams.reduce((sum, t) => sum + t.picks.filter(p => p.player_name && p.position_bucket > 1).length, 0) + 1,
-            positionLabel: `Pos ${fillingPosition}`,
-            discordHandle: selectedPlayer.discord_handle || null,
+          const pickNumber = teams.reduce((sum, t) => sum + t.picks.filter(p => p.player_name && p.position_bucket > 1).length, 0) + 1;
+          const discordHandle = selectedPlayer.discord_handle || null;
+          const handleDisplay = discordHandle
+            ? (discordHandle.startsWith('@') ? discordHandle : `@${discordHandle}`)
+            : null;
+          const playerDisplay = handleDisplay
+            ? `**${pickedName}** (${handleDisplay})`
+            : `**${pickedName}**`;
+
+          await supabase.functions.invoke('discord-webhook', {
+            body: {
+              type: 'draft_pick',
+              title: `Draft Pick #${pickNumber}`,
+              body: `**${pickingForTeam?.name || 'Unknown Team'}** selected ${playerDisplay}`,
+              severity: 'info',
+              fields: [
+                { name: 'Round', value: `${draftState.draft.current_round}`, inline: true },
+                { name: 'Position', value: `Pos ${fillingPosition}`, inline: true },
+              ],
+            },
           });
         } catch (discordErr) {
           console.warn('[DraftStatus] Discord notification failed (non-blocking):', discordErr);
         }
 
+        // Remove drafted player from queue if present
+        const queueEntry = draftQueue.find(q => q.player_id === selectedPlayer.player_id);
+        if (queueEntry && pickingForTeam?.id) {
+          removeFromQueue(queueEntry.id);
+        }
         setSelectedPlayer(null);
         showSuccess(`Drafted ${pickedName}!`);
         loadDraftState();
@@ -386,74 +475,208 @@ export default function DraftStatusScreen({ route, navigation }) {
             </EnhancedCard>
           )}
 
-          {/* Available Players by Position */}
+          {/* Queue / Available Players Toggle */}
           {canPick && draftState?.available_players && draftState.available_players.length > 0 && (
             <EnhancedCard style={{ marginBottom: Spacing.md }}>
+              {/* Header with queue toggle */}
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.md }}>
                 <Text style={CommonStyles.subtitle}>
-                  Available Players
+                  {showQueue ? 'My Draft Queue' : 'Available Players'}
                 </Text>
-              </View>
-
-              {/* Position Filter Tabs */}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: Spacing.md }}>
                 <TouchableOpacity
-                  style={[styles.filterChip, selectedPosition === null && styles.filterChipActive]}
-                  onPress={() => setSelectedPosition(null)}
+                  onPress={() => setShowQueue(!showQueue)}
+                  style={[styles.filterChip, showQueue && styles.filterChipActive, { marginRight: 0 }]}
                 >
-                  <Text style={[styles.filterChipText, selectedPosition === null && styles.filterChipTextActive]}>
-                    All
+                  <Text style={[styles.filterChipText, showQueue && styles.filterChipTextActive]}>
+                    {showQueue ? 'Players' : `Queue (${draftQueue.length})`}
                   </Text>
                 </TouchableOpacity>
-                {[1, 2, 3, 4, 5, 6].map(pos => {
-                  const positionPlayers = draftState.available_players.filter(p =>
-                    (p.player_position || p.position_bucket) === pos
-                  );
-                  if (positionPlayers.length === 0) return null;
-                  return (
-                    <TouchableOpacity
-                      key={pos}
-                      style={[styles.filterChip, selectedPosition === pos && styles.filterChipActive]}
-                      onPress={() => setSelectedPosition(pos)}
-                    >
-                      <Text style={[styles.filterChipText, selectedPosition === pos && styles.filterChipTextActive]}>
-                        Pos {pos} ({positionPlayers.length})
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-
-              {/* Filtered Players List — no cap */}
-              <View>
-                {(selectedPosition === null ? draftState.available_players :
-                  draftState.available_players.filter(p => (p.player_position || p.position_bucket) === selectedPosition)
-                ).map((availPlayer) => {
-                  const isSelected = selectedPlayer?.player_id === availPlayer.player_id;
-                  return (
-                    <TouchableOpacity
-                      key={availPlayer.player_id}
-                      style={[styles.playerRow, isSelected && styles.playerRowSelected]}
-                      onPress={() => setSelectedPlayer(availPlayer)}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <Text style={[CommonStyles.bodyText, { fontWeight: '600' }]}>
-                          {availPlayer.player_name}
-                        </Text>
-                        <Text style={CommonStyles.caption}>
-                          Index: {(availPlayer.handicap_index ?? 0).toFixed(1)} • Position {availPlayer.player_position || availPlayer.position_bucket}
-                        </Text>
-                      </View>
-                      <Text style={[CommonStyles.caption, {
-                        color: isSelected ? Colors.primary : Colors.textSecondary,
-                        fontWeight: '600'
-                      }]}>
-                        {isSelected ? '✓ Selected' : 'Select'}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
               </View>
+
+              {/* ── Queue Panel ── */}
+              {showQueue && (
+                <View>
+                  {draftQueue.length === 0 ? (
+                    <Text style={[CommonStyles.caption, { textAlign: 'center', fontStyle: 'italic', paddingVertical: Spacing.lg }]}>
+                      No players queued yet. Browse available players and tap + to add.
+                    </Text>
+                  ) : (
+                    <>
+                      <Text style={[CommonStyles.caption, { marginBottom: Spacing.sm, color: Colors.textSecondary }]}>
+                        Tap a player to select them for drafting
+                      </Text>
+                      {draftQueue.map((qItem, idx) => {
+                        const qPlayer = draftState.available_players.find(p => p.player_id === qItem.player_id);
+                        const isAvailable = !!qPlayer;
+                        const isSelected = selectedPlayer?.player_id === qItem.player_id;
+                        return (
+                          <TouchableOpacity
+                            key={qItem.id}
+                            activeOpacity={isAvailable ? 0.6 : 1}
+                            onPress={() => isAvailable && setSelectedPlayer(qPlayer)}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              paddingVertical: Spacing.sm,
+                              paddingHorizontal: Spacing.sm,
+                              marginBottom: Spacing.xs,
+                              backgroundColor: isSelected ? Colors.primaryLight : (isAvailable ? '#f0f7ff' : '#f5f5f5'),
+                              borderRadius: 8,
+                              borderWidth: isSelected ? 2 : 0,
+                              borderColor: isSelected ? Colors.primary : 'transparent',
+                              opacity: isAvailable ? 1 : 0.5,
+                            }}
+                          >
+                            <Text style={[CommonStyles.caption, { width: 24, textAlign: 'center', fontWeight: 'bold' }]}>
+                              {idx + 1}
+                            </Text>
+                            <View style={{ flex: 1, marginLeft: Spacing.sm }}>
+                              <Text style={[CommonStyles.bodyText, {
+                                fontWeight: '600',
+                                textDecorationLine: isAvailable ? 'none' : 'line-through',
+                              }]}>
+                                {qPlayer?.player_name || 'Drafted'}
+                              </Text>
+                              {qPlayer && (
+                                <Text style={CommonStyles.caption}>
+                                  Idx: {(qPlayer.handicap_index ?? 0).toFixed(1)} • Pos {qPlayer.position_bucket}
+                                  {isSelected ? ' • Selected' : ''}
+                                </Text>
+                              )}
+                            </View>
+                            <TouchableOpacity
+                              onPress={() => moveInQueue(qItem.id, 'up')}
+                              disabled={idx === 0}
+                              style={{ padding: 4, opacity: idx === 0 ? 0.3 : 1 }}
+                            >
+                              <Text style={{ fontSize: 16 }}>▲</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => moveInQueue(qItem.id, 'down')}
+                              disabled={idx === draftQueue.length - 1}
+                              style={{ padding: 4, opacity: idx === draftQueue.length - 1 ? 0.3 : 1 }}
+                            >
+                              <Text style={{ fontSize: 16 }}>▼</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => removeFromQueue(qItem.id)}
+                              style={{ padding: 4, marginLeft: 4 }}
+                            >
+                              <Text style={{ fontSize: 16, color: Colors.error || '#d32f2f' }}>✕</Text>
+                            </TouchableOpacity>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </>
+                  )}
+                  <TouchableOpacity
+                    onPress={() => setShowQueue(false)}
+                    style={{ marginTop: Spacing.sm, alignItems: 'center' }}
+                  >
+                    <Text style={[CommonStyles.caption, { color: Colors.primary, fontWeight: '600' }]}>
+                      Browse Players to Add
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {/* ── Available Players Panel ── */}
+              {!showQueue && (
+                <>
+                  {/* Search Bar */}
+                  <TextInput
+                    style={styles.searchInput}
+                    placeholder="Search by name..."
+                    placeholderTextColor={Colors.textSecondary}
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    autoCorrect={false}
+                  />
+
+                  {/* Position Filter Tabs */}
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: Spacing.md }}>
+                    <TouchableOpacity
+                      style={[styles.filterChip, selectedPosition === null && styles.filterChipActive]}
+                      onPress={() => setSelectedPosition(null)}
+                    >
+                      <Text style={[styles.filterChipText, selectedPosition === null && styles.filterChipTextActive]}>
+                        All
+                      </Text>
+                    </TouchableOpacity>
+                    {[1, 2, 3, 4, 5, 6].map(pos => {
+                      const positionPlayers = draftState.available_players.filter(p =>
+                        (p.player_position || p.position_bucket) === pos
+                      );
+                      if (positionPlayers.length === 0) return null;
+                      return (
+                        <TouchableOpacity
+                          key={pos}
+                          style={[styles.filterChip, selectedPosition === pos && styles.filterChipActive]}
+                          onPress={() => setSelectedPosition(pos)}
+                        >
+                          <Text style={[styles.filterChipText, selectedPosition === pos && styles.filterChipTextActive]}>
+                            Pos {pos} ({positionPlayers.length})
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+
+                  {/* Filtered Players List */}
+                  <View>
+                    {(() => {
+                      let players = selectedPosition === null
+                        ? draftState.available_players
+                        : draftState.available_players.filter(p => (p.player_position || p.position_bucket) === selectedPosition);
+                      if (searchQuery.trim()) {
+                        const q = searchQuery.toLowerCase().trim();
+                        players = players.filter(p => (p.player_name || '').toLowerCase().includes(q));
+                      }
+                      const queuedIds = new Set(draftQueue.map(q => q.player_id));
+                      return players.map((availPlayer) => {
+                        const isSelected = selectedPlayer?.player_id === availPlayer.player_id;
+                        const queued = queuedIds.has(availPlayer.player_id);
+                        return (
+                          <TouchableOpacity
+                            key={availPlayer.player_id}
+                            style={[
+                              styles.playerRow,
+                              isSelected && styles.playerRowSelected,
+                              queued && !isSelected && styles.playerRowQueued,
+                            ]}
+                            onPress={() => setSelectedPlayer(availPlayer)}
+                          >
+                            <View style={{ flex: 1 }}>
+                              <Text style={[CommonStyles.bodyText, { fontWeight: '600' }]}>
+                                {availPlayer.player_name}
+                              </Text>
+                              <Text style={CommonStyles.caption}>
+                                Index: {(availPlayer.handicap_index ?? 0).toFixed(1)} • Pos {availPlayer.player_position || availPlayer.position_bucket}
+                                {queued ? ' • Queued' : ''}
+                              </Text>
+                            </View>
+                            {!queued && (
+                              <TouchableOpacity
+                                onPress={() => addToQueue(availPlayer.player_id, pickingForTeam?.id)}
+                                style={{ padding: 6 }}
+                              >
+                                <Text style={{ fontSize: 18, color: Colors.primary, fontWeight: 'bold' }}>+</Text>
+                              </TouchableOpacity>
+                            )}
+                            <Text style={[CommonStyles.caption, {
+                              color: isSelected ? Colors.primary : Colors.textSecondary,
+                              fontWeight: '600',
+                              marginLeft: Spacing.sm,
+                            }]}>
+                              {isSelected ? '✓' : 'Select'}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      });
+                    })()}
+                  </View>
+                </>
+              )}
             </EnhancedCard>
           )}
 
@@ -800,6 +1023,22 @@ const styles = StyleSheet.create({
   playerRowSelected: {
     backgroundColor: Colors.primaryLight,
     borderColor: Colors.primary,
+  },
+  playerRowQueued: {
+    backgroundColor: '#fff8e1',
+    borderColor: '#ffb300',
+  },
+  // Search input
+  searchInput: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 8,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    marginBottom: Spacing.md,
+    fontSize: 14,
+    color: Colors.text,
+    backgroundColor: '#fff',
   },
   // Board tab styles
   bannerCard: {

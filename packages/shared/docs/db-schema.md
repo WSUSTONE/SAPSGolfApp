@@ -3517,3 +3517,40 @@ Stores draft pick records and player pool assignments. Captains are pre-assigned
 - Position 6: 12 players (in pool, 12 per position)
 
 ---
+
+### draft_queue
+
+Stores captain pre-selected player wishlists for upcoming draft picks. Allows captains to build an ordered queue of preferred players before their turn.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| draft_id | uuid | NO | | Foreign key to drafts.id |
+| team_id | uuid | NO | | Foreign key to teams.id |
+| player_id | uuid | NO | | Foreign key to players.id (the queued player) |
+| owner_player_id | uuid | YES | | Foreign key to players.id (the captain who owns this queue entry) |
+| queue_order | integer | NO | | Position in the queue (1 = first pick) |
+| created_by | uuid | YES | | Auth user who added this entry |
+| created_at | timestamptz | NO | NOW() | When entry was created |
+
+**Relationships:**
+- `draft_id` → `drafts(id)` (ON DELETE CASCADE)
+- `team_id` → `teams(id)` (ON DELETE CASCADE)
+- `player_id` → `players(id)` (ON DELETE CASCADE)
+- `owner_player_id` → `players(id)` (ON DELETE CASCADE)
+- `created_by` → `auth.users(id)` (ON DELETE SET NULL)
+
+**Constraints:**
+- UNIQUE on `(draft_id, owner_player_id, player_id)` — a player can only appear once per captain's queue
+
+**Indexes:**
+- Primary key on `id`
+- Index on `(draft_id, team_id)`
+- Index on `(draft_id, owner_player_id)`
+- Index on `player_id`
+
+**RLS Policies:**
+- Captains can view/manage their own queue entries (filtered by `owner_player_id`)
+- Admins can view/manage any queue entries
+
+---
