@@ -254,17 +254,6 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   const p2hcp = player2?.handicap || 0;
   const higherId = p1hcp > p2hcp ? (player1?.id || '') : (p2hcp > p1hcp ? (player2?.id || '') : '');
   
-  // Debug handicap calculations
-  const handicapDiff18 = Math.abs(p1hcp - p2hcp);
-  const handicapDiff9 = Math.round(handicapDiff18 / 2);
-  console.log('🏌️ Handicap Debug:', {
-    player1: { name: player1?.name, handicap: p1hcp },
-    player2: { name: player2?.name, handicap: p2hcp },
-    higherId,
-    handicapDiff18,
-    handicapDiff9: `${handicapDiff9} strokes for 9 holes`
-  });
-  
   // Extract stroke indexes from holes for proper USGA stroke allocation
   const strokeIndexes = holes.map(hole => hole.strokeIndex);
   
@@ -276,7 +265,6 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
     match?.nine_played // Pass which nine is being played for correct odd/even logic
   );
   
-  console.log('🎯 Stroke allocations:', Array.from(strokeCounts.entries()));
 
   const calculateTotal = (playerId: string, type: 'gross' | 'net') => {
     let total = 0;

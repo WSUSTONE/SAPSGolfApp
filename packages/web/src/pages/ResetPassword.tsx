@@ -13,6 +13,7 @@ import {
 import { Link as RouterLink } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import SAPSLogo from '../components/SAPSLogo';
+import { validateEmail } from '@saps-golf/shared';
 
 const ResetPassword = () => {
   const [email, setEmail] = useState('');
@@ -26,6 +27,12 @@ const ResetPassword = () => {
     
     if (!email) {
       setError('Please enter your email address');
+      return;
+    }
+
+    const emailError = validateEmail(email);
+    if (emailError) {
+      setError(emailError);
       return;
     }
     

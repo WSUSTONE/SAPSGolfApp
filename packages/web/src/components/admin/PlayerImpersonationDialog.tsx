@@ -80,7 +80,6 @@ export const PlayerImpersonationDialog: React.FC<PlayerImpersonationDialogProps>
         (p) => p.id !== currentPlayer?.id
       );
 
-      console.log(`Found ${otherPlayers.length} players available for impersonation`);
       setPlayers(otherPlayers);
       setFilteredPlayers(otherPlayers);
     } catch (error) {

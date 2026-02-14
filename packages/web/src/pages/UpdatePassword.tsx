@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Box,
   Button,
@@ -8,31 +8,42 @@ import {
   Container,
   Link,
   Alert,
-  CircularProgress
+  CircularProgress,
+  LinearProgress,
+  InputAdornment,
+  IconButton
 } from '@mui/material';
-import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
+import { Visibility, VisibilityOff } from '@mui/icons-material';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import SAPSLogo from '../components/SAPSLogo';
+import { validatePassword, validatePasswordMatch } from '@saps-golf/shared';
 
 const UpdatePassword = () => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { updatePassword } = useAuth();
 
+  const passwordValidation = useMemo(() => validatePassword(password), [password]);
+  const strengthColors: Record<string, string> = { weak: '#f44336', fair: '#ff9800', good: '#2196f3', strong: '#4caf50' };
+
   useEffect(() => {
-    // Check if we have the required tokens from the email link
-    const accessToken = searchParams.get('access_token');
-    const refreshToken = searchParams.get('refresh_token');
-    
-    if (!accessToken || !refreshToken) {
+    // Supabase v2 delivers recovery tokens via URL hash fragments (#access_token=...)
+    // The Supabase client automatically picks these up via onAuthStateChange,
+    // so we just need to verify the user has a valid session after the redirect.
+    const hash = window.location.hash;
+    if (!hash || !hash.includes('access_token')) {
+      // No hash fragment — check if user already has a session (e.g., they navigated here directly)
+      // If not, they likely have an invalid/expired link
       setError('Invalid or expired password reset link. Please request a new one.');
     }
-  }, [searchParams]);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,13 +53,14 @@ const UpdatePassword = () => {
       return;
     }
     
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters long');
+    if (!passwordValidation.isValid) {
+      setError(passwordValidation.errors[0]);
       return;
     }
     
-    if (password !== confirmPassword) {
-      setError('Passwords do not match');
+    const matchError = validatePasswordMatch(password, confirmPassword);
+    if (matchError) {
+      setError(matchError);
       return;
     }
     
@@ -126,26 +138,58 @@ const UpdatePassword = () => {
                 fullWidth
                 name="password"
                 label="New Password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 id="password"
                 autoComplete="new-password"
                 autoFocus
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={loading}
+                InputProps={{
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton onClick={() => setShowPassword(!showPassword)} edge="end" size="small" tabIndex={-1}>
+                        {showPassword ? <VisibilityOff /> : <Visibility />}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                }}
               />
+              {password && (
+                <Box sx={{ mt: 0.5 }}>
+                  <LinearProgress
+                    variant="determinate"
+                    value={(passwordValidation.score / 4) * 100}
+                    sx={{ height: 6, borderRadius: 3, bgcolor: 'grey.200',
+                      '& .MuiLinearProgress-bar': { bgcolor: strengthColors[passwordValidation.strength] }
+                    }}
+                  />
+                  <Typography variant="caption" sx={{ color: strengthColors[passwordValidation.strength] }}>
+                    Password strength: {passwordValidation.strength}
+                  </Typography>
+                </Box>
+              )}
               <TextField
                 margin="normal"
                 required
                 fullWidth
                 name="confirmPassword"
                 label="Confirm New Password"
-                type="password"
+                type={showConfirmPassword ? 'text' : 'password'}
                 id="confirmPassword"
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 disabled={loading}
+                InputProps={{
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton onClick={() => setShowConfirmPassword(!showConfirmPassword)} edge="end" size="small" tabIndex={-1}>
+                        {showConfirmPassword ? <VisibilityOff /> : <Visibility />}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                }}
               />
               <Button
                 type="submit"

@@ -192,7 +192,7 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       const playersResult = await adminService.getPlayers();
       if (playersResult.success) setPlayers(playersResult.data || []);
 
-      console.log('stide game service check');
+      
       const sideGamesResult = await adminService.getPlayerSideGames();
       if (sideGamesResult.success) {
         setPlayerSideGames(sideGamesResult.data || []);

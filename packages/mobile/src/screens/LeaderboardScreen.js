@@ -3,8 +3,8 @@ import {
   View,
   Text,
   ScrollView,
+  RefreshControl,
   Alert,
-  ActivityIndicator,
   Platform,
   StyleSheet,
   Image,
@@ -33,11 +33,14 @@ export default function LeaderboardScreen({ navigation }) {
   const [selectedSeasonId, setSelectedSeasonId] = useState('');
   const [currentSeason, setCurrentSeason] = useState(null);
   const [showSeasonModal, setShowSeasonModal] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(null);
 
   // Load leaderboard data function (moved outside useEffect to be accessible)
   const loadLeaderboard = async (seasonId = null) => {
     try {
       setIsLoadingLeaderboard(true);
+      setError(null);
       
       // Get the services
       const leaderboardService = serviceFactory.getLeaderboardService();
@@ -57,13 +60,6 @@ export default function LeaderboardScreen({ navigation }) {
       // Determine which season to load
       const targetSeasonId = seasonId || selectedSeasonId || activeSeason?.id;
       
-      console.log('🔍 Season selection:', {
-        targetSeasonId,
-        activeSeasonId: activeSeason?.id,
-        selectedSeasonId,
-        isActive: targetSeasonId === activeSeason?.id
-      });
-      
       let fullLeaderboard = [];
       
       if (targetSeasonId) {
@@ -71,14 +67,8 @@ export default function LeaderboardScreen({ navigation }) {
         const targetSeason = allSeasons.find(s => s.id === targetSeasonId);
         const isHistoricalSeason = targetSeason && !targetSeason.is_active;
         
-        console.log('📊 Loading strategy:', isHistoricalSeason ? 'HISTORICAL (recap)' : 'ACTIVE (RPC)', {
-          targetSeasonActive: targetSeason?.is_active,
-          targetSeasonName: targetSeason?.name
-        });
-        
         // For non-active seasons, always use player_season_recap
         if (isHistoricalSeason) {
-          console.log('Loading historical/recap data for season:', targetSeasonId);
           // Use direct RPC call to get historical player data
           const { data: historicalPlayers, error: historicalError } = await supabase
             .from('player_season_recap')
@@ -120,9 +110,7 @@ export default function LeaderboardScreen({ navigation }) {
                 : 0
             })) || [];
           }
-          console.log('Historical player data returned:', fullLeaderboard?.length || 0, 'players');
         } else {
-          console.log('Loading current season data using RPC function (same as web)');
           // Use get_player_leaderboard RPC (same as web app)
           
           // Try with season_id_param first, then fall back to p_season_id
@@ -134,7 +122,6 @@ export default function LeaderboardScreen({ navigation }) {
             leaderboardData = result.data;
             leaderboardError = result.error;
           } catch (err) {
-            console.log('Trying alternate parameter name p_season_id');
             const result = await supabase.rpc('get_player_leaderboard', { p_season_id: targetSeasonId });
             leaderboardData = result.data;
             leaderboardError = result.error;
@@ -145,7 +132,6 @@ export default function LeaderboardScreen({ navigation }) {
             fullLeaderboard = [];
           } else if (!leaderboardData || leaderboardData.length === 0) {
             // If RPC returns empty, try player_season_recap as fallback
-            console.log('RPC returned empty, trying player_season_recap for active season');
             const { data: recapData, error: recapError } = await supabase
               .from('player_season_recap')
               .select('*')
@@ -173,10 +159,8 @@ export default function LeaderboardScreen({ navigation }) {
                   ? Math.round((recap.wins / recap.matches_played) * 100 * 100) / 100 
                   : 0
               }));
-              console.log('Loaded from player_season_recap:', fullLeaderboard.length, 'players');
             } else {
               // Last fallback: calculate from player_matches directly
-              console.log('No recap data, calculating from player_matches');
               const { data: playerMatchesData, error: pmError } = await supabase
                 .rpc('get_season_leaderboard', { p_season_id: targetSeasonId });
               
@@ -199,9 +183,7 @@ export default function LeaderboardScreen({ navigation }) {
                   rank: index + 1,
                   win_percentage: row.win_percentage || 0
                 }));
-                console.log('Loaded from player_matches RPC:', fullLeaderboard.length, 'players');
               } else {
-                console.warn('No data available for this season from any source');
                 fullLeaderboard = [];
               }
             }
@@ -226,11 +208,9 @@ export default function LeaderboardScreen({ navigation }) {
               win_percentage: row.win_percentage || 0
             })) || [];
           }
-          console.log('Optimized leaderboard view returned:', fullLeaderboard?.length || 0, 'players');
         }
       } else {
         // Load current season data as fallback using RPC
-        console.log('Loading fallback current season data using RPC');
         const { data: leaderboardData, error: leaderboardError } = await supabase
           .rpc('get_player_leaderboard', { season_id_param: targetSeasonId });
         
@@ -266,9 +246,9 @@ export default function LeaderboardScreen({ navigation }) {
         setSelectedSeasonId(targetSeasonId);
       }
       
-      console.log('Leaderboard loaded:', fullLeaderboard.length, 'players for season:', targetSeasonId);
     } catch (error) {
       console.error('Error loading full leaderboard:', error);
+      setError('Unable to load leaderboard. Pull down to retry.');
       setLeaderboardData([]);
     } finally {
       setIsLoadingLeaderboard(false);
@@ -322,7 +302,21 @@ export default function LeaderboardScreen({ navigation }) {
           color={Colors.primary}
         />
       ) : (
-        <ScrollView style={[CommonStyles.scrollContent, { backgroundColor: 'transparent' }]}>
+        <ScrollView
+          style={[CommonStyles.scrollContent, { backgroundColor: 'transparent' }]}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={async () => {
+                setRefreshing(true);
+                await loadLeaderboard(selectedSeasonId || null);
+                setRefreshing(false);
+              }}
+              colors={[Colors.primary]}
+              tintColor={Colors.primary}
+            />
+          }
+        >
           {/* Season Selector - Always show when seasons are available */}
           {seasons.length > 0 && (
             <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}>
@@ -410,6 +404,11 @@ export default function LeaderboardScreen({ navigation }) {
                 </EnhancedCard>
               ))}
             </>
+          ) : error ? (
+            <View style={CommonStyles.emptyContainer}>
+              <Text style={CommonStyles.emptyTitle}>Something went wrong</Text>
+              <Text style={CommonStyles.emptyText}>{error}</Text>
+            </View>
           ) : (
             <View style={CommonStyles.emptyContainer}>
               <Text style={CommonStyles.emptyTitle}>🏌️ No Data Yet</Text>

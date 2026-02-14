@@ -74,7 +74,6 @@ const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
   const handleClick = () => {
     // Use match_id for navigation (the actual matches.id), not the player_match.id
     const matchIdForNav = match.match_id || match.id;
-    console.log('MatchCard navigation - using match ID:', matchIdForNav, 'from match object:', match);
     navigate(`/matchDetails/${matchIdForNav}`);
   };
 

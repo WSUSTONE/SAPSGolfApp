@@ -63,7 +63,7 @@ export const PlayerImpersonationModal = ({ visible, onClose }) => {
         (p) => p.id !== currentPlayer?.id
       );
 
-      console.log(`Found ${otherPlayers.length} players available for impersonation`);
+      
       setPlayers(otherPlayers);
       setFilteredPlayers(otherPlayers);
     } catch (error) {

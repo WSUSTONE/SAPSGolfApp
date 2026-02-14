@@ -31,7 +31,7 @@ export default function GlobalMenu() {
           setActiveTournamentCount(count);
         }
       } catch (err) {
-        console.log('Error fetching active tournaments:', err);
+        console.error('Error fetching active tournaments:', err);
       }
     };
 
@@ -66,7 +66,7 @@ export default function GlobalMenu() {
     const result = await signOut();
     if (result?.error) {
       // Optionally, show a toast/alert; keeping silent here to avoid modal stacking
-      console.log('Sign out error from GlobalMenu:', result.error);
+      console.error('Sign out error from GlobalMenu:', result.error);
     }
   };
 
@@ -76,7 +76,7 @@ export default function GlobalMenu() {
     try {
       await Linking.openURL('https://saps.wsustone.com/support');
     } catch (e) {
-      console.log('Failed to open support URL', e);
+      console.error('Failed to open support URL:', e);
     }
   };
 
@@ -168,7 +168,7 @@ export default function GlobalMenu() {
             try {
               await Linking.openURL('https://saps.wsustone.com/privacy');
             } catch (e) {
-              console.log('Failed to open privacy URL', e);
+              console.error('Failed to open privacy URL:', e);
             }
           }}
         >

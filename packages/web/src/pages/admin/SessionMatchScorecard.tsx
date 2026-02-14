@@ -500,17 +500,11 @@ const SessionMatchScorecard: React.FC = () => {
         setSessionMatch(matchData as TournamentSessionMatch);
 
         // Fetch team colors using RPC
-        const { data: teamColorsData, error: teamColorsError } = await supabase.rpc('get_session_match_team_colors', {
+        const { data: teamColorsData } = await supabase.rpc('get_session_match_team_colors', {
           p_session_match_id: sessionMatchId
         });
         
-        console.log('Team colors RPC response:', { teamColorsData, teamColorsError });
-        
         if (teamColorsData && teamColorsData.length > 0) {
-          console.log('Setting team colors:', {
-            home: teamColorsData[0].home_team_color,
-            away: teamColorsData[0].away_team_color,
-          });
           setTeamColors({
             home: teamColorsData[0].home_team_color || defaultTeamColors.home,
             away: teamColorsData[0].away_team_color || defaultTeamColors.away,
@@ -719,14 +713,6 @@ const SessionMatchScorecard: React.FC = () => {
 
           if (teesError) {
             console.error('[Scorecard HCP] Error fetching tees via RPC', teesError);
-          } else if (teesData) {
-            console.log('[Scorecard HCP] Loaded tees via RPC', teesData.map((tee: any) => ({
-              id: tee.id,
-              name: tee.name,
-              slope: tee.slope,
-              rating: tee.rating,
-              par_total: tee.par_total,
-            })));
           }
 
           const teeInfo: Record<string, { name: string; slope: number | null; rating: number | null; par?: number | null }> = {};
@@ -779,14 +765,6 @@ const SessionMatchScorecard: React.FC = () => {
             console.warn('[Scorecard HCP] No tee hole data found for tee IDs', uniqueTeeIds);
           }
 
-          console.log('[Scorecard HCP] teeDataMap summary', Object.values(teeDataMap).map((tee) => ({
-            id: tee.id,
-            name: tee.name,
-            slope: tee.slope,
-            rating: tee.rating,
-            totalYardage: tee.totalYardage,
-            holeCount: tee.holes.length,
-          })));
         }
         setTeeData(teeDataMap);
 
@@ -836,19 +814,6 @@ const SessionMatchScorecard: React.FC = () => {
               par: parUsed,
             });
 
-            console.log('[Scorecard HCP] Home player', {
-              playerName,
-              rawIndex,
-              adjustedIndex,
-              multiplier,
-              teeId,
-              teeName: teeInfoEntry?.name || null,
-              teeSlope: teeSlopeUsed,
-              teeRating: teeRatingUsed,
-              par: parUsed,
-              courseHandicap,
-            });
-
             return {
               tournamentPlayerId: p.tournament_player_id || '',
               playerId: p.player_id || '',
@@ -878,19 +843,6 @@ const SessionMatchScorecard: React.FC = () => {
               slope: teeSlopeUsed,
               rating: teeRatingUsed,
               par: parUsed,
-            });
-
-            console.log('[Scorecard HCP] Away player', {
-              playerName,
-              rawIndex,
-              adjustedIndex,
-              multiplier,
-              teeId,
-              teeName: teeInfoEntry?.name || null,
-              teeSlope: teeSlopeUsed,
-              teeRating: teeRatingUsed,
-              par: parUsed,
-              courseHandicap,
             });
 
             return {

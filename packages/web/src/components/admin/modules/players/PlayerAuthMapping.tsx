@@ -126,8 +126,6 @@ const PlayerAuthMapping: React.FC = () => {
 
   const loadMappings = async () => {
     try {
-      console.log('Loading mappings using get_all_player_auth_mappings...');
-      
       // Use the new comprehensive RPC function (bypass TypeScript strict typing)
       const supabaseClient = requireAdminService().getSupabaseClient();
       const { data: allMappings, error } = await (supabaseClient as any)
@@ -137,9 +135,6 @@ const PlayerAuthMapping: React.FC = () => {
         console.error('RPC function error:', error);
         throw error;
       }
-
-      console.log('Mappings loaded:', Array.isArray(allMappings) ? allMappings.length : 0, 'records');
-      console.log('Sample mapping data:', Array.isArray(allMappings) ? allMappings.slice(0, 2) : allMappings);
 
       // Transform the data to match the expected format
       const transformedMappings = Array.isArray(allMappings)
@@ -165,8 +160,6 @@ const PlayerAuthMapping: React.FC = () => {
 
   const loadUnlinkedPlayers = async () => {
     try {
-      console.log('Loading unlinked players using get_all_unlinked_players...');
-      
       // Use the new comprehensive RPC function
       const supabaseClient = requireAdminService().getSupabaseClient();
       const { data: unlinkedData, error } = await (supabaseClient as any)
@@ -177,8 +170,6 @@ const PlayerAuthMapping: React.FC = () => {
         throw error;
       }
 
-      console.log('Unlinked players loaded:', Array.isArray(unlinkedData) ? unlinkedData.length : 0, 'records');
-      
       // Transform the data to match expected format (skip auth matching for now)
       const playersWithMatches = Array.isArray(unlinkedData)
         ? unlinkedData.map((player: any) => ({

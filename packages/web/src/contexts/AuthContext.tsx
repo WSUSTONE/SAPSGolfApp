@@ -68,7 +68,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (typeof window !== 'undefined') {
         localStorage.setItem('adminModeEnabled', newValue.toString());
       }
-      console.log(`🔧 Admin mode ${newValue ? 'ENABLED' : 'DISABLED'}`);
       return newValue;
     });
   }, []);
@@ -89,7 +88,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           // Check admin status using ServiceFactory
           try {
             const adminStatus = await (await adminService).isAdmin(currentUser.id);
-            console.log('AuthContext admin check result:', { userId: currentUser.id, isAdmin: adminStatus });
             setIsAdmin(adminStatus);
           } catch (error) {
             console.warn('Failed to check admin status in AuthContext:', error);
@@ -195,7 +193,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setImpersonatedPlayer(targetPlayer);
         setPlayer(targetPlayer);
         setIsImpersonating(true);
-        console.log(`🎭 Now impersonating: ${targetPlayer.name}`);
       } else {
         console.error('Player not found:', playerId);
       }
@@ -208,7 +205,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const stopImpersonating = useCallback(() => {
     if (originalPlayer) {
       setPlayer(originalPlayer);
-      console.log(`🎭 Stopped impersonating, restored: ${originalPlayer.name}`);
     }
     setImpersonatedPlayer(null);
     setOriginalPlayer(null);

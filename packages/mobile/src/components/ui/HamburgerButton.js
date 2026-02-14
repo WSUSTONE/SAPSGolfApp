@@ -19,15 +19,11 @@ export default function HamburgerButton() {
     return state.routes[state.index]?.name;
   });
   
-  console.log('🍔 HamburgerButton - Current route:', currentRouteName);
-  
   // Only show on Dashboard
   if (currentRouteName !== 'Dashboard') {
     return null;
   }
   
-  console.log('🍔 Rendering hamburger button with admin toggle!');
-
   return (
     <View style={[styles.container, { top: insets.top + 8 }]}>
       {/* Hamburger Menu Button */}

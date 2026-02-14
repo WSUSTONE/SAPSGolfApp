@@ -141,7 +141,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         setAllPlayers(result.data);
       }
     } catch (error) {
-      console.warn('Failed to load players', error);
+      console.error('Failed to load players:', error);
     }
   }, [adminService]);
 
@@ -315,13 +315,13 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         if (teamsResult.success && teamsResult.data) {
           setTeams(teamsResult.data as TournamentTeam[]);
         } else if (teamsResult.error) {
-          console.warn('Failed to load teams', teamsResult.error);
+          console.error('Failed to load teams:', teamsResult.error);
         }
 
         if (playersResult.success && playersResult.data) {
           setTournamentPlayers(playersResult.data as TournamentPlayer[]);
         } else if (playersResult.error) {
-          console.warn('Failed to load tournament players', playersResult.error);
+          console.error('Failed to load tournament players:', playersResult.error);
         }
 
       } catch (error) {

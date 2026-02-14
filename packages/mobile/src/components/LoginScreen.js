@@ -37,7 +37,7 @@ export default function LoginScreen({ onLoginSuccess }) {
         Alert.alert('Sign In Error', result.error.message);
       } else if (result.data?.user) {
         // Success! The AuthContext will handle the state update automatically
-        console.log('Sign in successful!');
+        // Success - AuthContext handles state update
       }
     } catch (error) {
       Alert.alert('Error', 'An unexpected error occurred');

@@ -8,6 +8,7 @@ import { PlayerNextMatch } from '@saps-golf/shared/types/matchInterfaces';
 import { format } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import { ContactInfo } from './ContactInfo';
+import { calculateStrokesGiven } from '@saps-golf/shared';
 
 interface OpponentContact {
   phone?: string;
@@ -107,18 +108,6 @@ export const PlayerNextMatchComponent: React.FC = () => {
     }
   };
 
-  const calculateStrokesGiven = (playerHcp: number, opponentHcp: number) => {
-    // Opponent receives strokes if their handicap is higher than player's
-    // Return the difference (positive means opponent receives strokes, negative means opponent gives strokes)
-    return opponentHcp - playerHcp;
-  };
-
-  const getStrokesGivenColor = (strokesGiven: number) => {
-    if (strokesGiven > 0) return 'error.main'; // Red for positive (giving strokes - disadvantage)
-    if (strokesGiven < 0) return 'success.main'; // Green for negative (receiving strokes - advantage)
-    return 'text.primary'; // Default for zero
-  };
-
   if (loading) {
     return (
       <Card sx={{ mb: 3, height: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
@@ -148,7 +137,7 @@ export const PlayerNextMatchComponent: React.FC = () => {
     );
   }
 
-  const strokesGiven = calculateStrokesGiven(nextMatch.player_handicap, nextMatch.opponent_handicap);
+  const strokesResult = calculateStrokesGiven(nextMatch.player_handicap, nextMatch.opponent_handicap);
 
   return (
     <Card 
@@ -218,11 +207,11 @@ export const PlayerNextMatchComponent: React.FC = () => {
               </Typography>
               
               {/* Strokes Given */}
-              {strokesGiven !== null && (
+              {strokesResult && (
                 <Typography 
                   variant="body2" 
                   sx={{ 
-                    color: getStrokesGivenColor(strokesGiven),
+                    color: strokesResult.isAdvantage ? 'success.main' : strokesResult.value === 0 ? 'text.primary' : 'error.main',
                     fontWeight: 'bold',
                     display: 'flex',
                     alignItems: 'center',
@@ -230,7 +219,7 @@ export const PlayerNextMatchComponent: React.FC = () => {
                   }}
                 >
                   <SportsGolf fontSize="small" sx={{ mr: 1 }} />
-                  {strokesGiven > 0 ? `Giving ${strokesGiven}` : strokesGiven < 0 ? `Receiving ${Math.abs(strokesGiven)}` : 'Even'} strokes
+                  {strokesResult.label}
                 </Typography>
               )}
               

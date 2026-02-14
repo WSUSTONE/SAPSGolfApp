@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Network from 'expo-network';
 import { serviceFactory, supabase, tournamentService } from '../config/supabase';
+import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
 import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
 import TournamentHoleView from '../components/golf/TournamentHoleView';
@@ -125,7 +126,6 @@ export default function TournamentScorecardScreen({ route, navigation }) {
         setError('Match not found');
         return;
       }
-      console.log('Session match data:', JSON.stringify(matchData, null, 2));
       setSessionMatch(matchData);
 
       // Fetch tournament
@@ -140,8 +140,6 @@ export default function TournamentScorecardScreen({ route, navigation }) {
         .eq('id', matchData.tournament_day_id)
         .single();
       
-      console.log('Tournament day data:', JSON.stringify(dayData, null, 2));
-
       const selectedCourseName = dayData?.course?.name || tournamentData?.course?.name || null;
       setCourseName(selectedCourseName);
 
@@ -164,15 +162,6 @@ export default function TournamentScorecardScreen({ route, navigation }) {
       // Determine course ID with proper fallback chain (same as web)
       const courseId = matchData.course_id || dayData?.course_id || tournamentData?.course_id;
       
-      console.log('Course selection:', {
-        matchCourseId: matchData.course_id,
-        dayCourseId: dayData?.course_id,
-        tournamentCourseId: tournamentData?.course_id,
-        selectedCourseId: courseId,
-        primaryTeeId,
-        dayCourseName: dayData?.course?.name,
-      });
-
       // Fetch course holes - prefer tee-specific data if available (same as web)
       if (primaryTeeId) {
         const { data: teeHolesData } = await supabase
@@ -182,7 +171,6 @@ export default function TournamentScorecardScreen({ route, navigation }) {
           .order('hole_number');
         
         if (teeHolesData && teeHolesData.length > 0) {
-          console.log('Using tee-specific hole data for tee:', primaryTeeId);
           setCourseHoles(teeHolesData);
         } else if (courseId) {
           // Fallback to course-level data
@@ -203,8 +191,6 @@ export default function TournamentScorecardScreen({ route, navigation }) {
       // Fetch team colors from database
       const colors = await getTeamColors(sessionMatchId);
       setTeamColors(colors);
-      console.log('[Scorecard] Team colors loaded:', colors);
-
       // Fetch players for this match from metadata or tournament_players
       const matchPlayers = [];
       
@@ -212,16 +198,12 @@ export default function TournamentScorecardScreen({ route, navigation }) {
       // The metadata can have either:
       // - home_players/away_players (array of objects with player_id)
       // - home_player_ids/away_player_ids (array of IDs)
-      console.log('Match metadata:', JSON.stringify(metadata, null, 2));
-      
       const homePlayers = metadata.home_players || [];
       const awayPlayers = metadata.away_players || [];
       const homePlayerIds = metadata.home_player_ids || homePlayers.map(p => p.player_id);
       const awayPlayerIds = metadata.away_player_ids || awayPlayers.map(p => p.player_id);
       const allPlayerIds = [...homePlayerIds, ...awayPlayerIds].filter(Boolean);
       
-      console.log('Player IDs found:', allPlayerIds.length, allPlayerIds);
-
       if (allPlayerIds.length > 0) {
         // Fetch player details
         const { data: playersData } = await supabase
@@ -253,7 +235,6 @@ export default function TournamentScorecardScreen({ route, navigation }) {
               teesData.forEach(tee => {
                 teeLookup[tee.id] = tee;
               });
-              console.log('[Scorecard] Fresh tees loaded:', teesData.map(t => ({ id: t.id, name: t.name, slope: t.slope, rating: t.rating })));
             }
           }
         }
@@ -286,21 +267,17 @@ export default function TournamentScorecardScreen({ route, navigation }) {
               rating = Number(freshTee.rating);
               par = freshTee.par_total || 72;
               teeName = freshTee.name;
-              console.log(`[Scorecard] Using FRESH tee for ${player.name}: ${teeName}, slope=${slope}, rating=${rating}, par=${par}`);
             } else {
               // Fall back to metadata (may be stale)
               slope = playerMeta?.tee_slope;
               rating = playerMeta?.tee_rating;
               par = 72;
               teeName = playerMeta?.tee_name;
-              console.log(`[Scorecard] Using METADATA tee for ${player.name}: ${teeName}, slope=${slope}, rating=${rating}`);
             }
             
             // Calculate course handicap
             const courseHandicap = calculateCourseHandicap(handicapIndex, multiplier, slope, rating, par);
 
-            console.log(`[Scorecard] Player ${player.name}: index=${handicapIndex}, multiplier=${multiplier}, slope=${slope}, rating=${rating}, par=${par}, courseHcp=${courseHandicap}`);
-            
             matchPlayers.push({
               playerId: player.id,
               name: playerMeta?.name || player.name,
@@ -316,7 +293,6 @@ export default function TournamentScorecardScreen({ route, navigation }) {
         });
       } else {
         // Fallback: If no players in metadata, try to get from tournament_players by team
-        console.log('No players in metadata, fetching from tournament_players');
         const matchFormat = matchData.match_format || 'singles';
         const multiplier = getFormatMultiplier(matchFormat);
         
@@ -895,8 +871,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
   if (loading) {
     return (
       <View style={[styles.container, styles.centerContent]}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-        <Text style={styles.loadingText}>Loading scorecard...</Text>
+        <LoadingSpinner text="Loading scorecard..." color={Colors.primary} />
       </View>
     );
   }

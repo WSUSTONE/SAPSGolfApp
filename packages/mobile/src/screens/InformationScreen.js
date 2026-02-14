@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, RefreshControl, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
 import { serviceFactory } from '../config/supabase';
@@ -13,6 +13,7 @@ export default function InformationScreen({ navigation }) {
   const [cardRows, setCardRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const loadCard = async () => {
     if (!user?.id || !isLinked || !player?.id) return;
@@ -83,7 +84,21 @@ export default function InformationScreen({ navigation }) {
       <StatusBar style="auto" />
       {/* Removed custom header - using native header back button */}
 
-      <ScrollView style={CommonStyles.scrollContent}>
+      <ScrollView
+        style={CommonStyles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await loadCard();
+              setRefreshing(false);
+            }}
+            colors={[Colors.primary]}
+            tintColor={Colors.primary}
+          />
+        }
+      >
         {/* Handicap Index Summary */}
         <EnhancedCard style={{ marginBottom: Spacing.md }}>
           <View style={[CommonStyles.row, CommonStyles.spaceBetween]}>

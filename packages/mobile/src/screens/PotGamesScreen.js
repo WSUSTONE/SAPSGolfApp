@@ -3,7 +3,7 @@ import {
   View,
   Text,
   ScrollView,
-  ActivityIndicator,
+  RefreshControl,
   StyleSheet,
   TouchableOpacity,
 } from 'react-native';
@@ -23,6 +23,8 @@ export default function PotGamesScreen({ navigation }) {
   const [weeks, setWeeks] = useState([]);
   const [selectedWeek, setSelectedWeek] = useState('');
   const [currentSeason, setCurrentSeason] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     loadData();
@@ -43,6 +45,7 @@ export default function PotGamesScreen({ navigation }) {
   const loadData = async () => {
     try {
       setLoading(true);
+      setError(null);
       const leaderboardService = serviceFactory.getLeaderboardService();
 
       // Load seasons
@@ -60,6 +63,7 @@ export default function PotGamesScreen({ navigation }) {
 
     } catch (error) {
       console.error('Error loading data:', error);
+      setError('Unable to load pot games. Pull down to retry.');
     } finally {
       setLoading(false);
     }
@@ -200,7 +204,21 @@ export default function PotGamesScreen({ navigation }) {
 
   return (
     <View style={CommonStyles.container}>
-      <ScrollView style={CommonStyles.scrollContent}>
+      <ScrollView
+        style={CommonStyles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await loadData();
+              setRefreshing(false);
+            }}
+            colors={[Colors.primary]}
+            tintColor={Colors.primary}
+          />
+        }
+      >
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.title}>Pot Games</Text>
@@ -208,6 +226,13 @@ export default function PotGamesScreen({ navigation }) {
             {currentSeason?.name || 'Select a season'}
           </Text>
         </View>
+
+        {error && (
+          <EnhancedCard style={{ marginBottom: Spacing.md, padding: Spacing.lg, alignItems: 'center' }}>
+            <Text style={{ color: Colors.error, fontWeight: '600', marginBottom: Spacing.xs }}>Something went wrong</Text>
+            <Text style={{ color: Colors.darkGray, textAlign: 'center' }}>{error}</Text>
+          </EnhancedCard>
+        )}
 
         {/* Tab Selector */}
         <View style={styles.tabContainer}>

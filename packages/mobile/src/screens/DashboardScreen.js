@@ -24,6 +24,7 @@ import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 import DraftCard from '../components/DraftCard';
 import { AdminModeToggle } from '../components/common/AdminModeToggle';
 import TournamentMatchCard from '../components/golf/TournamentMatchCard';
+import OpponentInfo from '../components/golf/OpponentInfo';
 import { formatDateLocal } from '../utils/dateUtils';
 import packageJson from '../../package.json';
 
@@ -37,6 +38,7 @@ export default function DashboardScreen({ navigation }) {
   const [isStartingMatch, setIsStartingMatch] = useState(false);
   const [tournamentMatches, setTournamentMatches] = useState([]);
   const [loadingTournamentMatches, setLoadingTournamentMatches] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   // Load tournament matches when player is available
   useEffect(() => {
@@ -51,7 +53,7 @@ export default function DashboardScreen({ navigation }) {
           setTournamentMatches(data);
         }
       } catch (err) {
-        console.log('Error loading tournament matches:', err);
+        // Tournament matches are non-critical; fail silently
       } finally {
         setLoadingTournamentMatches(false);
       }
@@ -59,6 +61,20 @@ export default function DashboardScreen({ navigation }) {
 
     loadTournamentMatches();
   }, [player?.id]);
+
+  // Pull-to-refresh handler
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      if (player?.id) {
+        const tournamentService = serviceFactory.getTournamentService();
+        const { data, error } = await tournamentService.getPlayerTournamentMatches(player.id);
+        if (!error && data) setTournamentMatches(data);
+      }
+    } catch { /* ignore */ } finally {
+      setRefreshing(false);
+    }
+  };
 
   const handleNextMatchPress = (match) => {
     if (match.status === MATCH_STATUS.IN_PROGRESS) {
@@ -71,100 +87,16 @@ export default function DashboardScreen({ navigation }) {
     }
   };
 
-
-  // Component to display opponent information
-  const OpponentInfo = ({ match }) => {
-    // Prefer data from player_matches_extended; fetch fallback if missing
-    const [contact, setContact] = useState({ email: match.opponent_email || null, phone: match.opponent_phone || null });
-    const [loadingContact, setLoadingContact] = useState(false);
-
-    useEffect(() => {
-      let isMounted = true;
-      const loadContact = async () => {
-        try {
-          // If we already have either, skip fetch
-          if (match.opponent_email || match.opponent_phone) return;
-          if (!match.opponent_id) return;
-          setLoadingContact(true);
-          console.log('Loading opponent contact for:', match.opponent_name);
-          const playerService = serviceFactory.getPlayerService();
-          if (!playerService) return;
-          const { data, error } = await playerService.getPlayerByUserId(match.opponent_id);
-          if (error) {
-            console.log('Opponent contact fetch error:', error);
-            return;
-          }
-          if (isMounted && data) {
-            setContact({ email: data.email || null, phone: data.phone || null });
-          }
-        } catch (e) {
-          console.log('Failed to load opponent contact:', e);
-        } finally {
-          if (isMounted) setLoadingContact(false);
-        }
-      };
-
-      loadContact();
-      return () => { isMounted = false; };
-    }, [match.opponent_id]);
-
-    // If we have neither a name nor contact, don't render
-    const hasAny = !!(match.opponent_name || contact.email || contact.phone);
-    if (!hasAny) return null;
-
-    return (
-      <View style={{ marginTop: Spacing.xs, marginBottom: Spacing.xs }}>
-        {match.opponent_name ? (
-          <Text style={[CommonStyles.cardDetail, { fontWeight: '600', marginBottom: Spacing.xs }]}> 
-            🏌️ {match.opponent_name}
-            {match.opponent_handicap && ` (HCP: ${match.opponent_handicap})`}
-          </Text>
-        ) : null}
-
-        {contact.email ? (
-          <View style={CommonStyles.infoRow}>
-            <Text
-              style={[CommonStyles.infoText, { color: Colors.link, textDecorationLine: 'underline' }]}
-              onPress={() => Linking.openURL(`mailto:${contact.email}`)}
-            >
-              📧 Send Email
-            </Text>
-          </View>
-        ) : null}
-
-        {contact.phone ? (
-          <View style={CommonStyles.infoRow}>
-            <Text
-              style={[CommonStyles.infoText, { color: Colors.link, textDecorationLine: 'underline' }]}
-              onPress={() => Linking.openURL(`tel:${contact.phone}`)}
-            >
-              📞 {contact.phone}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-    );
-  };
-
   // Function to start a scheduled match
   const startMatch = async (match) => {
     try {
       setIsStartingMatch(true);
-      console.log('Starting match - full object:', match);
-      console.log('Match name:', match.match_name);
-      console.log('Match ID:', match.match_id || match.id);
       
-      // Import the matches service from the configured serviceFactory
-      const { serviceFactory } = await import('../config/supabase');
-      console.log('Service factory available:', !!serviceFactory);
       const matchesService = serviceFactory.getMatchesService();
-      console.log('Matches service available:', !!matchesService);
-      
       if (!matchesService) {
         throw new Error('Matches service not available');
       }
       
-      // Use match.id if match_id is not available
       const matchId = match.match_id || match.id;
       if (!matchId) {
         throw new Error('No match ID found in match object');
@@ -206,23 +138,21 @@ export default function DashboardScreen({ navigation }) {
 
   // Function to open the scoring screen for a match
   const openScoringScreen = (match) => {
-    console.log('Opening scoring screen for match:', match.match_name || 'Unnamed match');
     navigation.navigate('ScoringScreen', { match });
   };
 
   // Calculate strokes given/received based on handicap difference
-  // Positive = receiving strokes (you have higher handicap)
-  // Negative = giving strokes (opponent has higher handicap)
+  // Matches shared/src/utils/handicapDisplay.ts convention:
+  // Positive = receiving strokes (player has higher HCP, advantage)
+  // Negative = giving strokes (opponent has higher HCP, disadvantage)
   const calculateStrokesGiven = (playerHcp, opponentHcp) => {
     if (playerHcp == null || opponentHcp == null) return null;
-    return playerHcp - opponentHcp; // Fixed: was backwards
-  };
-
-  // Get color for strokes display
-  const getStrokesColor = (strokesGiven) => {
-    if (strokesGiven > 0) return Colors.success; // Green - receiving strokes (advantage)
-    if (strokesGiven < 0) return Colors.error; // Red - giving strokes (disadvantage)
-    return Colors.text; // Default - even
+    const diff = playerHcp - opponentHcp;
+    if (diff === 0) return { value: 0, label: 'Even strokes', isAdvantage: false };
+    const abs = Math.abs(diff);
+    const plural = abs !== 1 ? 's' : '';
+    if (diff > 0) return { value: diff, label: `Receiving ${abs} stroke${plural}`, isAdvantage: true };
+    return { value: diff, label: `Giving ${abs} stroke${plural}`, isAdvantage: false };
   };
 
   // Function to load and show the full leaderboard
@@ -295,7 +225,12 @@ export default function DashboardScreen({ navigation }) {
       >
         <Text style={{ color: '#fff', fontSize: 20, fontWeight: '700' }}>☰</Text>
       </TouchableOpacity>
-      <ScrollView contentContainerStyle={CommonStyles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={CommonStyles.scrollContent}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />
+        }
+      >
         {/* Header with Player Name */}
         <View style={CommonStyles.header}>
           <View style={CommonStyles.headerContent}>
@@ -361,31 +296,19 @@ export default function DashboardScreen({ navigation }) {
 
                     {/* Strokes Given/Received */}
                     {match.player_handicap != null && match.opponent_handicap != null && (() => {
-                      const strokesGiven = calculateStrokesGiven(match.player_handicap, match.opponent_handicap);
-                      if (strokesGiven === null) return null;
-
-                      console.log('🏌️ Handicap Debug:', {
-                        playerHandicap: match.player_handicap,
-                        opponentHandicap: match.opponent_handicap,
-                        strokesGiven,
-                        playerName: player?.name,
-                        opponentName: match.opponent_name
-                      });
+                      const result = calculateStrokesGiven(match.player_handicap, match.opponent_handicap);
+                      if (!result) return null;
 
                       return (
                         <View style={[CommonStyles.infoRow, { marginTop: Spacing.xs }]}> 
                           <Text style={[
                             CommonStyles.infoText,
                             {
-                              color: getStrokesColor(strokesGiven),
+                              color: result.isAdvantage ? Colors.success : result.value === 0 ? Colors.text : Colors.error,
                               fontWeight: '600'
                             }
                           ]}>
-                            🏌️ {strokesGiven > 0 
-                              ? `Receiving ${strokesGiven} stroke${strokesGiven !== 1 ? 's' : ''}` 
-                              : strokesGiven < 0 
-                                ? `Giving ${Math.abs(strokesGiven)} stroke${Math.abs(strokesGiven) !== 1 ? 's' : ''}` 
-                                : 'Even strokes'}
+                            🏌️ {result.label}
                           </Text>
                         </View>
                       );
@@ -461,8 +384,6 @@ export default function DashboardScreen({ navigation }) {
                 title="📊 View Full Results"
                 onPress={() => {
                   // Navigate to read-only ScoringScreen for completed match
-                  console.log('🔍 Navigating to read-only scorecard for completed match:', playerData.lastCompletedMatch);
-                  
                   // Create match object with required data for ScoringScreen
                   const matchForScoring = {
                     ...playerData.lastCompletedMatch,

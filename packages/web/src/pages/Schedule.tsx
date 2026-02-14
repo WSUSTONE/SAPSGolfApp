@@ -205,18 +205,9 @@ const Schedule = () => {
         .order('date', { ascending: true });
 
       if (matchesError) throw matchesError;
-      logger('Matches data', matchesData);
-      
-      // Process the matches to ensure team names are accessible
-      const processedMatches = matchesData?.map(match => {
-        logger('Match', match);
-        logger('Home team', match.home_team);
-        logger('Away team', match.away_team);
-        return match;
-      }) || [];
       
       // Transform the data to match the expected format
-      const transformedData = processedMatches?.map(match => {
+      const transformedData = matchesData?.map(match => {
         // Use the team data from the nested query results
         const team1 = match.home_team || { id: match.home_team_id, name: `Team ${match.home_team_id?.substring(0, 8)}` };
         const team2 = match.away_team || { id: match.away_team_id, name: `Team ${match.away_team_id?.substring(0, 8)}` };

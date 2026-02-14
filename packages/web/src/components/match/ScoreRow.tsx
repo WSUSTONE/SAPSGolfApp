@@ -76,9 +76,6 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
     // If this hole's stroke index doesn't match the nine being played, no strokes
     if (!useThisHole) {
       const maxScore = hole.par + 2;
-      if (holeNumber === 1) {
-        console.log(`[MAX SCORE] ${player.name} - Hole ${holeNumber}: HCP=${playerHcp}, StrokeIdx=${hole.stroke_index} (SKIPPED - wrong nine), Par=${hole.par}, Max=${maxScore}`);
-      }
       return maxScore;
     }
     
@@ -98,11 +95,6 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
     }
     
     const maxScore = hole.par + 2 + handicapStrokes;
-    
-    // Debug logging for first hole only to avoid spam
-    if (holeNumber === 1) {
-      console.log(`[MAX SCORE] ${player.name} - Hole ${holeNumber}: HCP=${playerHcp}, StrokeIdx=${hole.stroke_index}, EffectiveIdx=${effectiveStrokeIndex}, Par=${hole.par}, HcpStrokes=${handicapStrokes}, Max=${maxScore}`);
-    }
     
     return maxScore;
   };

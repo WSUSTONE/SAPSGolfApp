@@ -177,9 +177,6 @@ const SeasonManagement: React.FC = () => {
         );
       } else {
         // Create new season
-        console.log('🔥 SEASON Management createSeason METHOD CALLED - USING RPC!', seasonData);
-        console.log('🔥 Current season state:', currentSeason);
-        console.log('🔥 Season type being sent:', seasonData.season_type);
         result = await adminService.createSeason(seasonData);
       }
 

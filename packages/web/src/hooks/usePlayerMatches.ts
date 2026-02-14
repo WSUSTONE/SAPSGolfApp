@@ -1,9 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
-import {
-  PlayerMatchExtended,
-  ServiceFactory,
-} from '@saps-golf/shared';
-import { useSupabase } from '../contexts/SupabaseContext';
+import { PlayerMatchExtended } from '@saps-golf/shared';
+import { useServiceFactory } from '../contexts/ServiceContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 
 /**
@@ -13,14 +10,12 @@ import { useDebugLogger } from '../contexts/DebugLoggingContext';
  * @returns Object containing upcoming matches, completed matches, loading state, and any errors.
  */
 export function usePlayerMatches(playerId?: string, seasonId?: string) {
-  const supabase = useSupabase();
+  const serviceFactory = useServiceFactory();
   const logMatches = useDebugLogger('matches', 'usePlayerMatches');
-  logMatches('Hook rendered', { playerId, seasonId });
 
   const matchesService = useMemo(() => {
-    const factory = new ServiceFactory(supabase);
-    return factory.getMatchesService();
-  }, [supabase]);
+    return serviceFactory.getMatchesService();
+  }, [serviceFactory]);
 
   const [matches, setMatches] = useState<PlayerMatchExtended[]>([]);
   const [loading, setLoading] = useState(true);

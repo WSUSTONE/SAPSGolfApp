@@ -9,6 +9,7 @@ import {
   Alert,
   TextInput,
 } from 'react-native';
+import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { StatusBar } from 'expo-status-bar';
 import { Picker } from '@react-native-picker/picker';
 import { useAuth } from '../contexts/AuthContext';
@@ -65,7 +66,7 @@ export default function SeasonSignupScreen({ navigation }) {
           setSelectedSeasonId('');
         }
       } catch (err) {
-        console.log('Error fetching seasons:', err);
+        console.error('Error fetching seasons:', err);
         setError('Failed to load seasons. Please try again.');
       } finally {
         setLoading(false);
@@ -98,7 +99,7 @@ export default function SeasonSignupScreen({ navigation }) {
             });
 
           if (playerSignupError) {
-            console.log('Error checking player signup:', playerSignupError);
+            console.error('Error checking player signup:', playerSignupError);
             setPlayerSignup(null);
           } else {
             const isValidSignup =
@@ -112,7 +113,7 @@ export default function SeasonSignupScreen({ navigation }) {
           setPlayerSignup(null);
         }
       } catch (err) {
-        console.log('Error fetching signups:', err);
+        console.error('Error fetching signups:', err);
         setError('Failed to load signups. Please try again.');
       } finally {
         setSignupsLoading(false);
@@ -151,7 +152,7 @@ export default function SeasonSignupScreen({ navigation }) {
         setSignups(Array.isArray(refreshedSignups) ? refreshedSignups : []);
       }
     } catch (err) {
-      console.log('Error signing up:', err);
+      console.error('Error signing up:', err);
       setError('Failed to sign up for this season. Please try again.');
     } finally {
       setSubmitting(false);
@@ -162,10 +163,7 @@ export default function SeasonSignupScreen({ navigation }) {
     return (
       <View style={CommonStyles.container}>
         <StatusBar style="auto" />
-        <View style={CommonStyles.loadingContainer}>
-          <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={CommonStyles.loadingText}>Loading seasons...</Text>
-        </View>
+        <LoadingSpinner text="Loading seasons..." color={Colors.primary} />
       </View>
     );
   }

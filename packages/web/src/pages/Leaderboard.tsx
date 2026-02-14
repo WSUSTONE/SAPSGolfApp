@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useServiceFactory } from '../hooks/useServiceFactory';
 import { PlayerLink } from '../components/PlayerLink';
-import { LeaderboardService, HistoricalDataService } from '@saps-golf/shared';
+import { LeaderboardService } from '@saps-golf/shared';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { Season, PlayerLeaderboardEntry, TeamLeaderboardEntry, PlayerPotGameEntry, PlayerPotGameWeekEntry } from '@saps-golf/shared';
 import {
@@ -64,7 +64,7 @@ const Leaderboard: React.FC = () => {
   const supabase = useSupabase();
   const serviceFactory = useServiceFactory();
   const leaderboardService = useMemo(() => new LeaderboardService(supabase), [supabase]);
-  const historicalDataService = useMemo(() => new HistoricalDataService(supabase), [supabase]);
+  const historicalDataService = useMemo(() => serviceFactory.getHistoricalDataService(), [serviceFactory]);
 
   // --- State Management ---
   const [tabValue, setTabValue] = useState(0);
@@ -358,8 +358,17 @@ const Leaderboard: React.FC = () => {
   };
 
   // --- Render Logic ---
-  if (loading) return <CircularProgress />;
-  if (error) return <Typography color="error">{error}</Typography>;
+  if (loading) return (
+    <Box display="flex" justifyContent="center" alignItems="center" minHeight="40vh">
+      <CircularProgress />
+    </Box>
+  );
+  if (error) return (
+    <Box sx={{ p: 3, textAlign: 'center' }}>
+      <Typography color="error" gutterBottom>{error}</Typography>
+      <Button variant="outlined" onClick={() => loadData(selectedSeasonId || undefined)}>Retry</Button>
+    </Box>
+  );
 
   const playerSortableColumns: { id: PlayerSortField; label: string }[] = [
     { id: 'overall_rank', label: 'Rank' },

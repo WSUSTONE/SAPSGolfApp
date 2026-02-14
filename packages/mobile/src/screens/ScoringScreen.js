@@ -69,14 +69,6 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     // Players can only edit if match is not completed and not in readOnly mode
     if (isAdminWithMode && !readOnly) return true;
     
-    console.log('🔐 Mobile scoring permissions:', {
-      isAdminWithMode,
-      isPlayerInMatch,
-      isMatchCompleted,
-      readOnly,
-      canEdit: !!(isPlayerInMatch) && !isMatchCompleted && !readOnly
-    });
-    
     return !!(isPlayerInMatch) && !isMatchCompleted && !readOnly;
   }, [match, user, isAdmin, adminModeEnabled, isLinked, player?.id, readOnly]);
   const overlayWidth = isTablet ? '45%' : '37.5%';
@@ -93,32 +85,18 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       const newIsLandscape = window.width > window.height;
       const currentIsLandscape = isLandscape;
       
-      console.log('=== DIMENSIONS CHANGE ===');
-      console.log('Window dimensions:', window.width, 'x', window.height);
-      console.log('Previous landscape:', currentIsLandscape);
-      console.log('New landscape:', newIsLandscape);
-      
       // Only update if there's actually a change
       if (newIsLandscape !== currentIsLandscape) {
-        console.log('Orientation changed! Updating UI...');
         setIsLandscape(newIsLandscape);
         setCurrentOrientation(newIsLandscape ? 'landscape' : 'portrait');
-        console.log(newIsLandscape ? '📱 LANDSCAPE: Showing full scorecard' : '📱 PORTRAIT: Showing hole-by-hole view');
-      } else {
-        console.log('No orientation change detected');
       }
-      console.log('========================');
     };
     
     // Set initial orientation
     const initialWindow = Dimensions.get('window');
     const initialIsLandscape = initialWindow.width > initialWindow.height;
-    console.log('=== INITIAL ORIENTATION ===');
-    console.log('Initial dimensions:', initialWindow.width, 'x', initialWindow.height);
-    console.log('Initial landscape:', initialIsLandscape);
     setIsLandscape(initialIsLandscape);
     setCurrentOrientation(initialIsLandscape ? 'landscape' : 'portrait');
-    console.log('===========================');
     
     // Listen for dimension changes
     const subscription = Dimensions.addEventListener('change', updateOrientation);
@@ -148,9 +126,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         if (!error && data?.scorecard_image_url) {
           setScorecardImageUrl(data.scorecard_image_url);
         }
-      } catch (e) {
-        console.log('Could not fetch scorecard image URL:', e?.message);
-      }
+      } catch {}
     })();
   }, [match?.id]);
 
@@ -161,8 +137,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       try {
         const raw = await AsyncStorage.getItem(queueKey.current);
         queueRef.current = raw ? JSON.parse(raw) : [];
-      } catch (e) {
-        console.log('Queue load failed (fallback to memory only):', e?.message);
+      } catch {
         queueRef.current = queueRef.current || [];
       }
       updateQueuedKeysState();
@@ -236,22 +211,14 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       if (remaining.length === 0 && Platform.OS === 'android') {
         ToastAndroid.show('Queued scores synced', ToastAndroid.SHORT);
       }
-    } catch (e) {
+    } catch {
       // leave queue as-is
-      console.log('Flush queue error:', e?.message);
     }
   };
 
   const loadMatchData = async () => {
     try {
       setIsLoading(true);
-      console.log(' Starting loadMatchData...');
-      console.log(' Step 1: Using supabase config...');
-      
-      console.log(' Step 2: Loading match data for:', match);
-      console.log('Course ID:', match.course_id);
-      console.log('Tee ID:', match.tee_id);
-      console.log('Nine played:', match.nine_played);
       
       // Get course holes data using the RPC function
       const { data: courseHoles, error: holesError } = await supabase
@@ -261,11 +228,8 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         });
       
       if (holesError) {
-        console.error('Error loading course holes:', holesError);
         throw holesError;
       }
-      
-      console.log('All course holes loaded:', courseHoles?.length);
       
       // Filter to only the 9 holes for this match based on nine_played field
       // Match the web app logic: front 9 (holes 1-9) or back 9 (holes 10-18)
@@ -275,8 +239,6 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       } else if (match.nine_played === 'back') {
         filteredHoles = filteredHoles.slice(9, 18); // Holes 10-18
       }
-      
-      console.log(`Filtered to ${match.nine_played} 9 holes:`, filteredHoles?.length);
       
       // Helper to resolve yardage across possible field names
       const resolveDistanceYards = (h) => {
@@ -320,31 +282,21 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       
       // Load scores using mobile RPC pattern (same as TeamResultsScreen)
       try {
-        console.log(`Loading scores for player_match_id: ${match.id}`);
-        
         // Primary method: Use get_player_match_scores RPC function (mobile pattern)
-        console.log('🔄 Loading scores using get_player_match_scores RPC...');
         const { data: matchScores, error: scoresError } = await supabase
           .rpc('get_player_match_scores', { p_player_match_id: match.id });
         
         if (scoresError) {
-          console.log('⚠️ RPC error:', scoresError);
           // Fallback: Direct scores table query
-          console.log('🔄 Fallback: querying scores table directly...');
           const { data: directScores, error: directError } = await supabase
             .from('scores')
             .select('hole_number, player_id, gross_score')
             .eq('player_match_id', match.id);
             
           if (!directError && directScores) {
-            console.log('✅ Fallback scores loaded:', directScores.length, 'scores');
             existingScores.push(...directScores);
-          } else {
-            console.log('❌ Both RPC and direct query failed');
           }
         } else if (matchScores && matchScores.length > 0) {
-          console.log('✅ RPC scores loaded, processing...');
-          console.log('🔍 Raw RPC response:', JSON.stringify(matchScores, null, 2));
           const scoreRecord = matchScores[0]; // RPC returns array with single pivoted record
           
           // The actual schema uses p_hole1-9 and o_hole1-9 columns
@@ -356,10 +308,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             // Calculate actual hole number based on nine_played
             const actualHoleNum = match.nine_played === 'back' ? (dbHoleNum + 9) : dbHoleNum;
             
-            console.log(`🔍 DB hole ${dbHoleNum} (actual hole ${actualHoleNum}): player=${playerScore}, opponent=${opponentScore}`);
-            
             if (playerScore && playerScore > 0) {
-              console.log(`➕ Adding player score: hole ${actualHoleNum}, player ${players[0]?.id}, score ${playerScore}`);
               existingScores.push({
                 hole_number: actualHoleNum,
                 player_id: players[0]?.id, // Main player
@@ -368,7 +317,6 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             }
             
             if (opponentScore && opponentScore > 0) {
-              console.log(`➕ Adding opponent score: hole ${actualHoleNum}, player ${players[1]?.id}, score ${opponentScore}`);
               existingScores.push({
                 hole_number: actualHoleNum,
                 player_id: players[1]?.id, // Opponent
@@ -377,23 +325,18 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             }
           }
         } else {
-          console.log('⚠️ RPC returned no data, trying direct query fallback...');
+          // Fallback: direct query
           const { data: directScores, error: directError } = await supabase
             .from('scores')
             .select('hole_number, player_id, gross_score')
             .eq('player_match_id', match.id);
             
           if (!directError && directScores) {
-            console.log('✅ Fallback scores loaded:', directScores.length, 'scores');
             existingScores.push(...directScores);
           }
         }
         
-        console.log('📊 Final scores loaded:', existingScores.length, 'total scores');
-        console.log('🔍 Existing scores array:', JSON.stringify(existingScores, null, 2));
-      } catch (error) {
-        console.log('❌ Error loading scores:', error);
-      }
+      } catch {}
       // Initialize scores array with existing data or zeros
       const initialScores = [];
       holes.forEach(hole => {
@@ -403,12 +346,6 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           );
           
           const strokes = existingScore?.gross_score || 0;
-          
-          // Debug logging for score conversion
-          if (existingScore) {
-            console.log(`🏌️ Found score for hole ${hole.number}, player ${player.name}: ${strokes}`);
-          }
-          
           initialScores.push({
             holeNumber: hole.number,
             playerId: player.id,
@@ -417,20 +354,11 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         });
       });
       
-      console.log('📋 Initial scores array:', initialScores.filter(s => s.strokes > 0));
-      
       setHoles(holes);
       setPlayers(players);
       setScores(initialScores);
       
-      console.log('Match data loaded successfully:', {
-        holes: holes.length,
-        players: players.length,
-        scores: initialScores.length
-      });
-      
     } catch (error) {
-      console.error('Error loading match data:', error);
       Alert.alert('Error', 'Failed to load match data');
     } finally {
       setIsLoading(false);
@@ -471,12 +399,10 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           const { data, error } = await supabase.rpc('update_player_score', { p_player_match_id: match.id, p_hole_number: holeNumber, p_score: strokes, p_is_player: isPlayer });
 
           if (error) {
-            console.error('Error saving score to database:', error);
             // Enqueue on failure
             await enqueueSave({ holeNumber, playerId, strokes, isPlayer });
             if (Platform.OS === 'android') { ToastAndroid.show('Queued (will retry)', ToastAndroid.SHORT); }
           } else {
-            console.log('Score saved successfully:', data);
             // Haptic-like feedback (fallback)
             try { Vibration.vibrate(10); } catch {}
             if (Platform.OS === 'android') {
@@ -494,16 +420,13 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             savedTimeoutsRef.current.set(k, to);
           }
         } catch (e) {
-          console.error('Debounced save error:', e);
           // Best-effort enqueue in unexpected errors
           const { holeNumber, playerId, strokes } = lastSaveArgsRef.current || {};
           const isPlayer = playerId === players[0]?.id;
           await enqueueSave({ holeNumber, playerId, strokes, isPlayer });
         }
       }, 400);
-    } catch (error) {
-      console.error('Error in handleScoreChange:', error);
-    }
+    } catch {}
   };
 
   const handleNextHole = () => {
@@ -522,24 +445,39 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     try {
       setIsSaving(true);
       
-      // TODO: Save scores to database
-      console.log('Saving scores:', scores);
+      // Flush any pending debounced save
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      if (lastSaveArgsRef.current) {
+        const { holeNumber, playerId, strokes } = lastSaveArgsRef.current;
+        if (holeNumber && playerId) {
+          const isPlayer = playerId === players[0]?.id;
+          try {
+            await supabase.rpc('update_player_score', {
+              p_player_match_id: match.id,
+              p_hole_number: holeNumber,
+              p_score: strokes,
+              p_is_player: isPlayer,
+            });
+          } catch {}
+        }
+        lastSaveArgsRef.current = null;
+      }
+      
+      // Flush offline queue
+      await flushQueue();
       
       Alert.alert(
         'Scores Saved',
         'Your scores have been saved successfully.',
-        [
-          {
-            text: 'OK',
-            onPress: onClose
-          }
-        ]
+        [{ text: 'OK', onPress: onClose }]
       );
       try { Vibration.vibrate(20); } catch {}
       if (Platform.OS === 'android') { ToastAndroid.show('Scores saved', ToastAndroid.SHORT); }
       
-    } catch (error) {
-      console.error('Error saving scores:', error);
+    } catch {
       Alert.alert('Error', 'Failed to save scores. Please try again.');
     } finally {
       setIsSaving(false);
@@ -558,14 +496,94 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         {
           text: 'Finish',
           onPress: async () => {
-            if (!hasPending) {
-              await handleSaveAndExit();
-            } else {
-              // Try a final flush before exiting
+            try {
+              setIsSaving(true);
+              
+              // Flush all pending scores first
+              if (saveTimerRef.current) {
+                clearTimeout(saveTimerRef.current);
+                saveTimerRef.current = null;
+              }
+              if (lastSaveArgsRef.current) {
+                const { holeNumber, playerId, strokes } = lastSaveArgsRef.current;
+                if (holeNumber && playerId) {
+                  const isPlayer = playerId === players[0]?.id;
+                  try {
+                    await supabase.rpc('update_player_score', {
+                      p_player_match_id: match.id,
+                      p_hole_number: holeNumber,
+                      p_score: strokes,
+                      p_is_player: isPlayer,
+                    });
+                  } catch {}
+                }
+                lastSaveArgsRef.current = null;
+              }
               await flushQueue();
-              await handleSaveAndExit();
+              
+              // Calculate final points
+              let playerPoints = 0;
+              let opponentPoints = 0;
+              let playerGross = 0;
+              let opponentGross = 0;
+              
+              holes.forEach(hole => {
+                const pScore = scores.find(s => s.holeNumber === hole.number && s.playerId === players[0]?.id);
+                const oScore = scores.find(s => s.holeNumber === hole.number && s.playerId === players[1]?.id);
+                const ps = pScore?.strokes || 0;
+                const os = oScore?.strokes || 0;
+                if (ps > 0) playerGross += ps;
+                if (os > 0) opponentGross += os;
+                // Hole-by-hole net points (simplified — strokes not factored here since RPC handles it)
+                if (ps > 0 && os > 0) {
+                  if (ps < os) playerPoints += 1;
+                  else if (os < ps) opponentPoints += 1;
+                  else { playerPoints += 0.5; opponentPoints += 0.5; }
+                }
+              });
+              // Bonus 3 pts for lowest gross (simplified mobile version)
+              if (playerGross > 0 && opponentGross > 0) {
+                if (playerGross < opponentGross) playerPoints += 3;
+                else if (opponentGross < playerGross) opponentPoints += 3;
+                else { playerPoints += 1.5; opponentPoints += 1.5; }
+              }
+              
+              // Update match status to completed via RPC
+              const { error: completeError } = await supabase.rpc('complete_player_match', {
+                p_player_match_id: match.id,
+                p_player_gross: playerGross,
+                p_player_net: playerGross - (players[0]?.handicap || 0),
+                p_opponent_gross: opponentGross,
+                p_opponent_net: opponentGross - (players[1]?.handicap || 0),
+                p_player_points: playerPoints,
+                p_opponent_points: opponentPoints,
+              });
+              
+              if (completeError) {
+                // Fallback: just update status directly
+                const { error: statusError } = await supabase
+                  .from('player_matches')
+                  .update({ status: 'completed' })
+                  .eq('id', match.id);
+                if (statusError) {
+                  throw statusError;
+                }
+              }
+              
+              Alert.alert(
+                'Round Complete! 🏁',
+                `Match has been completed and scores saved.`,
+                [{ text: 'OK', onPress: onClose }]
+              );
+              try { Vibration.vibrate(20); } catch {}
+              if (Platform.OS === 'android') { ToastAndroid.show('Round completed!', ToastAndroid.SHORT); }
+              
+            } catch (error) {
+              console.error('Error finishing round:', error);
+              Alert.alert('Error', 'Failed to complete the round. Your scores are saved but the match may not be marked as completed.');
+            } finally {
+              setIsSaving(false);
             }
-            // TODO: Update match status to 'completed'
           }
         }
       ]

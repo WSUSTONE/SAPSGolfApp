@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Box,
   Button,
@@ -8,15 +8,15 @@ import {
   Container,
   Link,
   Alert,
+  LinearProgress,
+  InputAdornment,
+  IconButton
 } from '@mui/material';
+import { Visibility, VisibilityOff } from '@mui/icons-material';
 import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
 import SAPSLogo from '../components/SAPSLogo';
 import { useSupabase } from '../contexts/SupabaseContext';
-
-interface EmailAuthStatus {
-  auth_exists: boolean;
-  status: 'auth_exists' | 'unclaimed_player' | 'no_record';
-}
+import { EmailAuthStatus, validatePassword, validatePasswordMatch, validateEmail } from '@saps-golf/shared';
 
 const Register = () => {
   const location = useLocation();
@@ -24,10 +24,15 @@ const Register = () => {
   const [email, setEmail] = useState(locationState.email || '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
   const [isChecking, setIsChecking] = useState(false);
   const navigate = useNavigate();
   const supabase = useSupabase();
+
+  const passwordValidation = useMemo(() => validatePassword(password), [password]);
+  const strengthColors: Record<string, string> = { weak: '#f44336', fair: '#ff9800', good: '#2196f3', strong: '#4caf50' };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,14 +41,21 @@ const Register = () => {
       setError('Please fill in all fields');
       return;
     }
-    
-    if (password !== confirmPassword) {
-      setError('Passwords do not match');
+
+    const emailError = validateEmail(email);
+    if (emailError) {
+      setError(emailError);
       return;
     }
     
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters');
+    if (!passwordValidation.isValid) {
+      setError(passwordValidation.errors[0]);
+      return;
+    }
+
+    const matchError = validatePasswordMatch(password, confirmPassword);
+    if (matchError) {
+      setError(matchError);
       return;
     }
 
@@ -145,23 +157,55 @@ const Register = () => {
               fullWidth
               name="password"
               label="Password"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               id="password"
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton onClick={() => setShowPassword(!showPassword)} edge="end" size="small" tabIndex={-1}>
+                      {showPassword ? <VisibilityOff /> : <Visibility />}
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              }}
             />
+            {password && (
+              <Box sx={{ mt: 0.5 }}>
+                <LinearProgress
+                  variant="determinate"
+                  value={(passwordValidation.score / 4) * 100}
+                  sx={{ height: 6, borderRadius: 3, bgcolor: 'grey.200',
+                    '& .MuiLinearProgress-bar': { bgcolor: strengthColors[passwordValidation.strength] }
+                  }}
+                />
+                <Typography variant="caption" sx={{ color: strengthColors[passwordValidation.strength] }}>
+                  Password strength: {passwordValidation.strength}
+                </Typography>
+              </Box>
+            )}
             <TextField
               margin="normal"
               required
               fullWidth
               name="confirmPassword"
               label="Confirm Password"
-              type="password"
+              type={showConfirmPassword ? 'text' : 'password'}
               id="confirmPassword"
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton onClick={() => setShowConfirmPassword(!showConfirmPassword)} edge="end" size="small" tabIndex={-1}>
+                      {showConfirmPassword ? <VisibilityOff /> : <Visibility />}
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              }}
             />
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 2 }}>
               After registration, you'll be asked to complete your player profile.
@@ -173,7 +217,7 @@ const Register = () => {
               sx={{ mt: 3, mb: 2 }}
               disabled={isChecking}
             >
-              {isChecking ? 'Checking player record...' : 'Continue to Profile Setup'}
+              {isChecking ? 'Creating account...' : 'Create Account'}
             </Button>
             <Box sx={{ display: 'flex', justifyContent: 'center' }}>
               <Link component={RouterLink} to="/login" variant="body2">

@@ -224,8 +224,6 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
                 .sort((a, b) => (a[scoreToUse] as number) - (b[scoreToUse] as number))
                 .slice(0, 4); // TAKE ONLY TOP 4 PLAYERS
               
-              console.log(`Team ${teamId}: Using top 4 of ${teamPlayers.length} players for scoring`);
-              
               // Add only top 4 players to team
               sortedTeamPlayers.forEach(player => {
                 if (!teamScoresMap[teamId].players.includes(player.player_id)) {
@@ -270,8 +268,6 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
                 .filter(p => p.total_net !== null && p.total_net !== undefined)
                 .sort((a, b) => (a.total_net as number) - (b.total_net as number))
                 .slice(0, 4); // TAKE ONLY TOP 4 PLAYERS
-              
-              console.log(`Team ${teamId}: Using top 4 of ${teamPlayers.length} players for best ball scoring`);
               
               // Add only top 4 players to team roster
               top4Players.forEach(player => {

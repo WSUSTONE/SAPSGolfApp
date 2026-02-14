@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { serviceFactory, supabase } from '../config/supabase';
+import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
 import TournamentLeaderboard from '../components/golf/TournamentLeaderboard';
 import { useAuth } from '../contexts/AuthContext';
@@ -198,8 +199,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
   if (loading) {
     return (
       <View style={[styles.container, styles.centerContent]}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-        <Text style={styles.loadingText}>Loading tournament...</Text>
+        <LoadingSpinner text="Loading tournament..." color={Colors.primary} />
       </View>
     );
   }
@@ -519,8 +519,6 @@ function PlayersTab({ players, teams, tournament, schedule }) {
         const courseIds = new Set();
         const sessionIds = [];
 
-        console.log('[PlayersTab] Schedule data:', schedule);
-
         schedule?.forEach(day => {
           // Course can be on day level or session level
           const dayCourseId = day.course_id;
@@ -545,11 +543,7 @@ function PlayersTab({ players, teams, tournament, schedule }) {
           });
         });
 
-        console.log('[PlayersTab] Sessions found:', sessions);
-        console.log('[PlayersTab] Course IDs:', Array.from(courseIds));
-
         if (courseIds.size === 0) {
-          console.log('[PlayersTab] No course IDs found, showing fallback');
           setLoading(false);
           return;
         }
@@ -600,8 +594,6 @@ function PlayersTab({ players, teams, tournament, schedule }) {
         const { data: teesData, error: teesError } = await supabase
           .rpc('get_tees_by_course_ids', { p_course_ids: Array.from(courseIds) });
 
-        console.log('[PlayersTab] Tees RPC result:', { teesData, teesError, courseIds: Array.from(courseIds) });
-
         if (teesError) {
           console.error('Error fetching tees:', teesError);
         }
@@ -611,8 +603,6 @@ function PlayersTab({ players, teams, tournament, schedule }) {
         teesData?.forEach(tee => {
           teeLookup[tee.id] = tee;
         });
-        console.log('[PlayersTab] Tee lookup keys:', Object.keys(teeLookup));
-
         // Extract player tee assignments from match metadata
         // { playerId: { courseId: { tee_name, tee_slope, tee_rating, par_total } } }
         const playerTees = {};
@@ -649,7 +639,6 @@ function PlayersTab({ players, teams, tournament, schedule }) {
                   tee_rating: Number(freshTee.rating),
                   par_total: freshTee.par_total || 72,
                 };
-                console.log(`[PlayersTab] Using fresh tee for player ${p.name || playerId}: ${freshTee.name}, slope=${freshTee.slope}, rating=${freshTee.rating}`);
               } else {
                 // Fall back to metadata snapshot
                 teeData = {
@@ -658,7 +647,6 @@ function PlayersTab({ players, teams, tournament, schedule }) {
                   tee_rating: p.tee_rating,
                   par_total: 72,
                 };
-                console.log(`[PlayersTab] Using metadata tee for player ${p.name || playerId}: ${p.tee_name}, slope=${p.tee_slope}, rating=${p.tee_rating}, tee_id=${p.tee_id}`);
               }
 
               playerTees[playerId][courseId] = teeData;

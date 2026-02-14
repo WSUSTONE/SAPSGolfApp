@@ -8,25 +8,21 @@ import {
   Container,
   Link,
   Alert,
-  CircularProgress
+  CircularProgress,
+  InputAdornment,
+  IconButton
 } from '@mui/material';
+import { Visibility, VisibilityOff } from '@mui/icons-material';
 import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import SAPSLogo from '../components/SAPSLogo';
-
-interface EmailAuthStatus {
-  auth_exists: boolean;
-  player_exists: boolean;
-  player_id: string | null;
-  player_name: string | null;
-  is_claimed: boolean;
-  status: 'auth_exists' | 'unclaimed_player' | 'no_record';
-}
+import { EmailAuthStatus, validateEmail } from '@saps-golf/shared';
 
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showCreateAccountPrompt, setShowCreateAccountPrompt] = useState(false);
@@ -45,6 +41,12 @@ const Login = () => {
     
     if (!email || !password) {
       setError('Please enter both email and password');
+      return;
+    }
+    
+    const emailError = validateEmail(email);
+    if (emailError) {
+      setError(emailError);
       return;
     }
     
@@ -137,12 +139,26 @@ const Login = () => {
               fullWidth
               name="password"
               label="Password"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               id="password"
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               disabled={loading}
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton
+                      onClick={() => setShowPassword(!showPassword)}
+                      edge="end"
+                      size="small"
+                      tabIndex={-1}
+                    >
+                      {showPassword ? <VisibilityOff /> : <Visibility />}
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              }}
             />
             <Button
               type="submit"

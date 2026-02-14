@@ -46,6 +46,53 @@ interface UseScoreManagementProps {
   onDataRefresh?: () => Promise<void>;
 }
 
+// Helper: compute gross/net totals and points from current scores (avoids duplication)
+function computeMatchTotals(
+  playerMatch: PlayerMatchExtended,
+  holes: Hole[],
+  playerScores: PlayerScores,
+  opponentScores: PlayerScores,
+  playerStrokeCounts: Map<number, number>,
+  opponentStrokeCounts: Map<number, number>,
+) {
+  let playerGrossTotal = 0;
+  let opponentGrossTotal = 0;
+  let playerMatchNetTotal = 0;
+  let opponentMatchNetTotal = 0;
+  const holePointsArray: Array<{ player1Points: number; player2Points: number }> = [];
+
+  holes.forEach((hole, index) => {
+    const holeNum = hole.number || (index + 1);
+    const scoreKey = playerMatch.nine_played === NinePlayed.Back
+      ? ((holeNum - 9) as HoleNumber)
+      : (holeNum as HoleNumber);
+
+    const pScore = playerScores[scoreKey] || 0;
+    const oScore = opponentScores[scoreKey] || 0;
+
+    if (pScore > 0) playerGrossTotal += pScore;
+    if (oScore > 0) opponentGrossTotal += oScore;
+
+    if (pScore > 0 && oScore > 0) {
+      const pStrokes = playerStrokeCounts.get(holeNum) || 0;
+      const oStrokes = opponentStrokeCounts.get(holeNum) || 0;
+      const pNet = calculateNetScore(pScore, pStrokes);
+      const oNet = calculateNetScore(oScore, oStrokes);
+      playerMatchNetTotal += pNet;
+      opponentMatchNetTotal += oNet;
+      holePointsArray.push(calculateHolePoints(pNet, oNet));
+    } else {
+      holePointsArray.push({ player1Points: 0, player2Points: 0 });
+    }
+  });
+
+  const playerNetTotal = playerGrossTotal - (playerMatch.player_handicap ?? 0);
+  const opponentNetTotal = opponentGrossTotal - (playerMatch.opponent_handicap ?? 0);
+  const totalPoints = calculateTotalPoints(holePointsArray, playerMatchNetTotal, opponentMatchNetTotal);
+
+  return { playerGrossTotal, opponentGrossTotal, playerNetTotal, opponentNetTotal, totalPoints };
+}
+
 export const useScoreManagement = ({
   playerMatchId,
   playerMatch,
@@ -188,91 +235,34 @@ export const useScoreManagement = ({
     }
   }, [playerMatch, playerMatchId, serviceFactory, user?.id, state.pendingSaves, logScores, updateState]);
 
-  // Calculate and update match points (extracted to avoid duplication)
+  // Calculate and update match points using shared helper
   const calculateAndUpdateMatchPoints = useCallback(async () => {
     if (!playerMatch || !playerMatchId) return;
 
     try {
-      // Calculate gross totals
-      let playerGrossTotal = 0;
-      let opponentGrossTotal = 0;
-      
-      const holePointsArray: Array<{ player1Points: number, player2Points: number }> = [];
-      
-      // For points calculation, we need net scores using match differential strokes
-      let playerMatchNetTotal = 0;
-      let opponentMatchNetTotal = 0;
-      
-      holes.forEach((hole, index) => {
-        const holeNum = hole.number || (index + 1);
-        const scoreKey = playerMatch.nine_played === NinePlayed.Back 
-          ? ((holeNum - 9) as HoleNumber)
-          : (holeNum as HoleNumber);
-        
-        const playerScore = playerScores[scoreKey] || 0;
-        const opponentScore = opponentScores[scoreKey] || 0;
-        
-        if (playerScore > 0) {
-          playerGrossTotal += playerScore;
-        }
-        
-        if (opponentScore > 0) {
-          opponentGrossTotal += opponentScore;
-        }
-        
-        if (playerScore > 0 && opponentScore > 0) {
-          const playerStrokes = playerStrokeCounts.get(holeNum) || 0;
-          const opponentStrokes = opponentStrokeCounts.get(holeNum) || 0;
-          
-          const playerNet = calculateNetScore(playerScore, playerStrokes);
-          const opponentNet = calculateNetScore(opponentScore, opponentStrokes);
-          
-          playerMatchNetTotal += playerNet;
-          opponentMatchNetTotal += opponentNet;
-          
-          const holePoints = calculateHolePoints(playerNet, opponentNet);
-          holePointsArray.push(holePoints);
-        } else {
-          holePointsArray.push({ player1Points: 0, player2Points: 0 });
-        }
-      });
-      
-      // Calculate net scores using FULL 9-hole handicap (not match differential)
-      const playerNetTotal = playerGrossTotal - (playerMatch.player_handicap ?? 0);
-      const opponentNetTotal = opponentGrossTotal - (playerMatch.opponent_handicap ?? 0);
-      
-      const totalPoints = calculateTotalPoints(holePointsArray, playerMatchNetTotal, opponentMatchNetTotal);
-      
-      // Check if match is completed - if so, update all totals
+      const { playerGrossTotal, opponentGrossTotal, playerNetTotal, opponentNetTotal, totalPoints } =
+        computeMatchTotals(playerMatch, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts);
+
       const statusString = playerMatch.status?.toLowerCase();
       const isMatchCompleted = statusString === 'completed';
-      
+
       if (isMatchCompleted) {
-        // For completed matches, recalculate everything including gross/net scores
         const completeResult = await serviceFactory.getScoreService().completeMatch({
           playerMatchId,
           opponentMatchId: playerMatch.opponent_id || '',
-          playerGrossTotal,
-          playerNetTotal,
-          opponentGrossTotal,
-          opponentNetTotal,
+          playerGrossTotal, playerNetTotal, opponentGrossTotal, opponentNetTotal,
           playerPoints: totalPoints.player1Points,
           opponentPoints: totalPoints.player2Points
         });
-        
         if (!completeResult.success) {
-          console.warn('Failed to update match totals:', completeResult.error);
+          logScores('Failed to update match totals', completeResult.error);
         }
       } else {
-        // For in-progress matches, just update points
-        const pointsUpdateResult = await serviceFactory.getScoreService().updateMatchPoints(
-          playerMatchId,
-          totalPoints.player1Points,
-          totalPoints.player2Points
+        const pointsResult = await serviceFactory.getScoreService().updateMatchPoints(
+          playerMatchId, totalPoints.player1Points, totalPoints.player2Points
         );
-        
-        if (!pointsUpdateResult.success) {
-          logScores('Failed to update match points', pointsUpdateResult.error);
+        if (!pointsResult.success) {
+          logScores('Failed to update match points', pointsResult.error);
         }
       }
     } catch (error) {
@@ -308,7 +298,7 @@ export const useScoreManagement = ({
 
   // Handle admin confirmation of both scorecards
   const handleAdminConfirmBoth = useCallback(async (): Promise<void> => {
-    if (!playerMatch || !user || user.role !== 'admin') return;
+    if (!playerMatch || !user || !userIsAdmin || !adminModeEnabled) return;
     
     updateState({ confirming: true });
     
@@ -320,79 +310,27 @@ export const useScoreManagement = ({
       logScores('Error with admin confirmation', error);
       updateState({ confirming: false });
     }
-  }, [playerMatch, user, logScores, updateState]);
+  }, [playerMatch, user, userIsAdmin, adminModeEnabled, logScores, updateState]);
 
   // Complete match (unified logic for all confirmation scenarios)
   const completeMatch = useCallback(async () => {
     if (!playerMatch || !playerMatchId) return;
 
-    // Calculate final totals and points
-    let playerGrossTotal = 0;
-    let opponentGrossTotal = 0;
+    const { playerGrossTotal, opponentGrossTotal, playerNetTotal, opponentNetTotal, totalPoints } =
+      computeMatchTotals(playerMatch, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts);
 
-    const holePointsArray: Array<{ player1Points: number, player2Points: number }> = [];
-    
-    // For points calculation, we need net scores using match differential strokes
-    let playerMatchNetTotal = 0;
-    let opponentMatchNetTotal = 0;
-    
-    holes.forEach((hole, index) => {
-      const holeNum = hole.number || (index + 1);
-      const scoreKey = playerMatch.nine_played === NinePlayed.Back 
-        ? ((holeNum - 9) as HoleNumber)
-        : (holeNum as HoleNumber);
-      
-      const playerScore = playerScores[scoreKey] || 0;
-      const opponentScore = opponentScores[scoreKey] || 0;
-      
-      if (playerScore > 0) {
-        playerGrossTotal += playerScore;
-      }
-      
-      if (opponentScore > 0) {
-        opponentGrossTotal += opponentScore;
-      }
-      
-      if (playerScore > 0 && opponentScore > 0) {
-        const playerStrokes = playerStrokeCounts.get(holeNum) || 0;
-        const opponentStrokes = opponentStrokeCounts.get(holeNum) || 0;
-        
-        const playerNet = calculateNetScore(playerScore, playerStrokes);
-        const opponentNet = calculateNetScore(opponentScore, opponentStrokes);
-        
-        playerMatchNetTotal += playerNet;
-        opponentMatchNetTotal += opponentNet;
-        
-        const holePoints = calculateHolePoints(playerNet, opponentNet);
-        holePointsArray.push(holePoints);
-      } else {
-        holePointsArray.push({ player1Points: 0, player2Points: 0 });
-      }
-    });
-    
-    // Calculate net scores using FULL 9-hole handicap (not match differential)
-    // This is what gets stored in the database for statistics
-    const playerNetTotal = playerGrossTotal - (playerMatch.player_handicap ?? 0);
-    const opponentNetTotal = opponentGrossTotal - (playerMatch.opponent_handicap ?? 0);
-    
-    const totalPoints = calculateTotalPoints(holePointsArray, playerMatchNetTotal, opponentMatchNetTotal);
-    
-    // Complete the match in the database
     const completeResult = await serviceFactory.getScoreService().completeMatch({
       playerMatchId,
       opponentMatchId: playerMatch.opponent_id || '',
-      playerGrossTotal,
-      playerNetTotal,
-      opponentGrossTotal,
-      opponentNetTotal,
+      playerGrossTotal, playerNetTotal, opponentGrossTotal, opponentNetTotal,
       playerPoints: totalPoints.player1Points,
       opponentPoints: totalPoints.player2Points
     });
-    
+
     if (!completeResult.success) {
       throw new Error(completeResult.error || 'Failed to complete match');
     }
-    
+
     logScores('Match completed', {
       playerMatchId,
       playerData: { name: playerMatch.player_name, points: totalPoints.player1Points },
@@ -432,7 +370,7 @@ export const useScoreManagement = ({
         throw new Error(reopenResult.error || 'Failed to reopen match');
       }
       
-      console.log('Match reopened successfully');
+      logScores('Match reopened successfully');
       
       // Refresh data to get updated status
       if (onDataRefresh) {
@@ -441,7 +379,7 @@ export const useScoreManagement = ({
       
       updateState({ confirming: false });
     } catch (error) {
-      console.error('Error reopening match:', error);
+      logScores('Error reopening match', error);
       updateState({ 
         confirming: false,
         saveError: error instanceof Error ? error.message : 'Failed to reopen match',

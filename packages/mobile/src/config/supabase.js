@@ -189,8 +189,6 @@ export const dashboardService = {
 export const matchesService = {
   async getPlayerMatches(playerId) {
     try {
-      console.log('Fetching player matches using RLS function...');
-      
       // Use RLS function to get player matches with separate tee IDs
       const { data: matches, error } = await supabase
         .rpc('get_player_matches_by_id', { p_player_id: playerId });
@@ -201,11 +199,8 @@ export const matchesService = {
       }
 
       if (!matches || matches.length === 0) {
-        console.log('No matches found for player:', playerId);
         return [];
       }
-
-      console.log(`Found ${matches.length} matches for player`);
 
       const normalizedMatches = matches.map((match) => ({
         ...match,
@@ -239,8 +234,6 @@ export const matchesService = {
 
   async getMatchDetails(matchId) {
     try {
-      console.log('Fetching match details using RLS function...');
-      
       // Use RLS function to get all player matches for a specific match
       const { data: playerMatches, error } = await supabase
         .rpc('get_player_matches_for_match', { p_match_id: matchId });
@@ -251,12 +244,9 @@ export const matchesService = {
       }
 
       if (!playerMatches || playerMatches.length === 0) {
-        console.log('No player matches found for match:', matchId);
         return { matchDetails: null, error: null };
       }
 
-      console.log(`Found ${playerMatches.length} player matches for match`);
-      
       // The RLS function returns data with separate tee IDs already
       return {
         matchDetails: {
@@ -280,8 +270,6 @@ export const matchesService = {
 export const leaderboardService = {
   async getPlayerLeaderboard(seasonId = null) {
     try {
-      console.log('Fetching player leaderboard data using RLS functions...');
-      
       // Since get_all_player_matches_with_details doesn't exist, 
       // we'll get all active players and then fetch their matches individually
       return await this.getLeaderboardViaIndividualQueries();
@@ -306,8 +294,6 @@ export const leaderboardService = {
         return [];
       }
 
-      console.log(`Found ${players?.length || 0} active players`);
-      
       // Get matches for each player using RLS function
       const allPlayerMatches = [];
       for (const player of players || []) {
@@ -324,7 +310,6 @@ export const leaderboardService = {
         }
       }
 
-      console.log(`Collected ${allPlayerMatches.length} total player matches`);
       return this.processPlayerMatchesData(allPlayerMatches);
       
     } catch (error) {
@@ -448,8 +433,6 @@ export const historicalDataService = {
 
   async getHistoricalPlayerLeaderboard(seasonId) {
     try {
-      console.log('Fetching historical player leaderboard for season:', seasonId);
-      
       // Get player season recaps for the specified season
       const { data: playerRecaps, error } = await supabase
         .from('player_season_recap')
@@ -463,7 +446,6 @@ export const historicalDataService = {
       }
 
       if (!playerRecaps || playerRecaps.length === 0) {
-        console.log('No historical player data found for season:', seasonId);
         return [];
       }
 
@@ -483,7 +465,6 @@ export const historicalDataService = {
         rank: index + 1
       }));
 
-      console.log('Converted historical leaderboard data:', leaderboardData.length, 'players');
       return leaderboardData;
     } catch (error) {
       console.error('Historical leaderboard service error:', error);
@@ -911,7 +892,6 @@ export const tournamentService = {
           filter: `session_match_id=eq.${sessionMatchId}`,
         },
         (payload) => {
-          console.log('Score update received:', payload);
           onScoreUpdate(payload);
         }
       )
@@ -1300,8 +1280,6 @@ export const serviceFactory = {
       // Diagnostic function to debug draft player issues
       async diagnoseDraftPlayers(draftId) {
         try {
-          console.log('🔍 Diagnosing draft player issues for draft:', draftId);
-          
           // Get draft info
           const { data: draft, error: draftError } = await supabase
             .from('drafts')
@@ -1310,7 +1288,6 @@ export const serviceFactory = {
             .single();
           
           if (draftError) throw draftError;
-          console.log('📊 Draft info:', draft);
           
           // Get all players in the season
           const { data: allPlayers, error: playersError } = await supabase
@@ -1319,7 +1296,6 @@ export const serviceFactory = {
             .eq('active', true);
           
           if (playersError) throw playersError;
-          console.log('👥 Total active players:', allPlayers?.length);
           
           // Get all draft picks
           const { data: draftPicks, error: picksError } = await supabase
@@ -1328,7 +1304,6 @@ export const serviceFactory = {
             .eq('draft_id', draftId);
           
           if (picksError) throw picksError;
-          console.log('🎯 Draft picks made:', draftPicks?.length);
           
           // Get team assignments
           const { data: teamPlayers, error: teamError } = await supabase
@@ -1337,7 +1312,6 @@ export const serviceFactory = {
             .eq('season_id', draft.season_id);
           
           if (teamError) throw teamError;
-          console.log('🏆 Team assignments:', teamPlayers?.length);
           
           // Find unassigned players
           const draftedPlayerIds = new Set(draftPicks?.map(p => p.player_id) || []);
@@ -1346,19 +1320,6 @@ export const serviceFactory = {
           const unassignedPlayers = allPlayers?.filter(player => 
             !draftedPlayerIds.has(player.id) && !teamPlayerIds.has(player.id)
           ) || [];
-          
-          console.log('🔍 Diagnostic Results:');
-          console.log('  - Total active players:', allPlayers?.length);
-          console.log('  - Players drafted:', draftedPlayerIds.size);
-          console.log('  - Players in teams:', teamPlayerIds.size);
-          console.log('  - Unassigned players:', unassignedPlayers.length);
-          
-          if (unassignedPlayers.length > 0) {
-            console.log('🚨 Unassigned players found:');
-            unassignedPlayers.forEach(player => {
-              console.log(`  - ${player.name} (ID: ${player.id}, Index: ${player.index})`);
-            });
-          }
           
           return { 
             success: true, 

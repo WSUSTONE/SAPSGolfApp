@@ -74,7 +74,6 @@ const CourseSelector: React.FC = () => {
       // In a real implementation, you would save the course to your database here
       // For now, we'll just show a success message
       setMessage(`Course "${selectedCourse.course_name}" would be saved to the database.`);
-      console.log('Course to be saved:', selectedCourse);
       
       // Reset the form after a short delay
       setTimeout(() => {

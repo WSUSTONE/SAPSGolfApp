@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useSupabase } from '../contexts/SupabaseContext';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 
 // Define a simpler, local interface for what the UI actually needs.
 // This avoids trying to force the view data into the more complex `TeamWithPlayers` type.
@@ -19,6 +20,7 @@ export interface DisplayTeam {
 
 export const useTeams = (seasonId?: string) => {
   const supabase = useSupabase();
+  const log = useDebugLogger('teams', 'useTeams');
   const [teams, setTeams] = useState<DisplayTeam[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
@@ -75,7 +77,7 @@ export const useTeams = (seasonId?: string) => {
         setTeams(transformedTeams);
 
       } catch (err) {
-        console.error('Error fetching teams from view:', err);
+        log('Error fetching teams:', err);
         setError(err instanceof Error ? err : new Error('Failed to fetch teams'));
       } finally {
         setLoading(false);

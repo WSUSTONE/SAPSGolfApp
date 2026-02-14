@@ -4,9 +4,10 @@ import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
-import { Typography, Box, Paper, Grid, Button } from '@mui/material';
+import { Typography, Box, Paper, Grid, Button, Skeleton } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import PhoneIphoneIcon from '@mui/icons-material/PhoneIphone';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import type { PlayerInfo, TeamInfo, LeaderboardStats } from '@saps-golf/shared/services/dashboardService';
 import { DraftService } from '@saps-golf/shared';
 import { PlayerNextMatchComponent } from '../components/PlayerNextMatch';
@@ -129,10 +130,22 @@ const Dashboard = () => {
           
           const calculatedStats: LeaderboardStats = {
             player_id: player.id,
-            rank: 0, // We don't calculate rank here since it requires all players' data
+            rank: 0,
             points: totalPoints,
             total_players: matchesPlayed,
           };
+          
+          // Try to get actual rank from leaderboard service (non-blocking)
+          try {
+            const fullStats = await dashboardService.getPlayerLeaderboardStats(player.id);
+            if (fullStats) {
+              calculatedStats.rank = fullStats.rank;
+              calculatedStats.total_players = fullStats.total_players;
+              calculatedStats.team_rank = fullStats.team_rank;
+            }
+          } catch {
+            // Rank unavailable — will show points only
+          }
           
           logDashboard('Leaderboard stats calculated.', {
             totalPoints,
@@ -159,20 +172,49 @@ const Dashboard = () => {
     if (user?.id && user?.email && isLinked && player?.id) {
       loadData();
     }
-  }, [user, player, isLinked, dashboardService, serviceFactory, supabase]);
+  }, [user?.id, user?.email, player?.id, isLinked, dashboardService, serviceFactory, supabase]);
+
+  const retryLoad = () => {
+    setLoading(true);
+    setError(null);
+    // Trigger re-render which will re-run the useEffect
+    setPlayerInfo(null);
+  };
 
   if (loading) {
     return (
-      <Box sx={{ p: 3 }}>
-        <Typography>Loading your dashboard...</Typography>
+      <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+        <Skeleton variant="text" width={200} height={40} sx={{ mb: 2 }} />
+        <Grid container spacing={2}>
+          <Grid item xs={12}>
+            <Skeleton variant="rounded" height={80} />
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <Skeleton variant="rounded" height={160} />
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <Skeleton variant="rounded" height={160} />
+          </Grid>
+          <Grid item xs={12}>
+            <Skeleton variant="rounded" height={200} />
+          </Grid>
+        </Grid>
       </Box>
     );
   }
 
   if (error) {
     return (
-      <Box sx={{ p: 3 }}>
-        <Typography color="error">Error: {error}</Typography>
+      <Box sx={{ p: 3, textAlign: 'center' }}>
+        <Typography color="error" gutterBottom>Error: {error}</Typography>
+        <Button
+          variant="outlined"
+          startIcon={<RefreshIcon />}
+          onClick={retryLoad}
+          sx={{ mt: 1 }}
+        >
+          Retry
+        </Button>
       </Box>
     );
   }
@@ -272,7 +314,9 @@ const Dashboard = () => {
               <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
                 Leaderboard
               </Typography>
-              <Typography variant="body2">Overall Position: {leaderboardStats.rank} of {leaderboardStats.total_players}</Typography>
+              {leaderboardStats.rank > 0 && (
+                <Typography variant="body2">Overall Position: #{leaderboardStats.rank} of {leaderboardStats.total_players}</Typography>
+              )}
               <Typography variant="body2">Points: {leaderboardStats.points}</Typography>
               {leaderboardStats.team_rank !== undefined && (
                 <Typography variant="body2">Team Standing: {leaderboardStats.team_rank}</Typography>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Box,
   Button,
@@ -8,14 +8,18 @@ import {
   Container,
   Alert,
   CircularProgress,
+  LinearProgress,
+  InputAdornment,
+  IconButton
 } from '@mui/material';
+import { Visibility, VisibilityOff } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import SAPSLogo from '../components/SAPSLogo';
 import { useAuth } from '../contexts/AuthContext';
+import { validatePassword, validatePasswordMatch } from '@saps-golf/shared';
 
 interface LocationState {
   email?: string;
-  password?: string;
   playerId?: string;
   playerName?: string;
 }
@@ -26,13 +30,18 @@ const ClaimPlayer = () => {
   const { signUp } = useAuth();
   
   const locationState = (location.state as LocationState) || {};
-  const { email: stateEmail, password: statePassword, playerId, playerName } = locationState;
+  const { email: stateEmail, playerId, playerName } = locationState;
   
   const [email] = useState(stateEmail || '');
-  const [password, setPassword] = useState(statePassword || '');
-  const [confirmPassword, setConfirmPassword] = useState(statePassword || '');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const passwordValidation = useMemo(() => validatePassword(password), [password]);
+  const strengthColors: Record<string, string> = { weak: '#f44336', fair: '#ff9800', good: '#2196f3', strong: '#4caf50' };
   const [playerInfo] = useState<{ id: string; name: string; email: string } | null>(
     playerId && playerName ? { id: playerId, name: playerName, email: stateEmail || '' } : null
   );
@@ -52,13 +61,14 @@ const ClaimPlayer = () => {
       return;
     }
     
-    if (password !== confirmPassword) {
-      setError('Passwords do not match');
+    if (!passwordValidation.isValid) {
+      setError(passwordValidation.errors[0]);
       return;
     }
-    
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters');
+
+    const matchError = validatePasswordMatch(password, confirmPassword);
+    if (matchError) {
+      setError(matchError);
       return;
     }
 
@@ -152,26 +162,58 @@ const ClaimPlayer = () => {
               fullWidth
               name="password"
               label="Password"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               id="password"
               autoComplete="new-password"
-              autoFocus={!statePassword}
+              autoFocus
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               disabled={isSubmitting}
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton onClick={() => setShowPassword(!showPassword)} edge="end" size="small" tabIndex={-1}>
+                      {showPassword ? <VisibilityOff /> : <Visibility />}
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              }}
             />
+            {password && (
+              <Box sx={{ mt: 0.5 }}>
+                <LinearProgress
+                  variant="determinate"
+                  value={(passwordValidation.score / 4) * 100}
+                  sx={{ height: 6, borderRadius: 3, bgcolor: 'grey.200',
+                    '& .MuiLinearProgress-bar': { bgcolor: strengthColors[passwordValidation.strength] }
+                  }}
+                />
+                <Typography variant="caption" sx={{ color: strengthColors[passwordValidation.strength] }}>
+                  Password strength: {passwordValidation.strength}
+                </Typography>
+              </Box>
+            )}
             <TextField
               margin="normal"
               required
               fullWidth
               name="confirmPassword"
               label="Confirm Password"
-              type="password"
+              type={showConfirmPassword ? 'text' : 'password'}
               id="confirmPassword"
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               disabled={isSubmitting}
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton onClick={() => setShowConfirmPassword(!showConfirmPassword)} edge="end" size="small" tabIndex={-1}>
+                      {showConfirmPassword ? <VisibilityOff /> : <Visibility />}
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              }}
             />
             <Button
               type="submit"

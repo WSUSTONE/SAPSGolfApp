@@ -22,6 +22,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useTeams, DisplayTeam } from '../hooks/useTeams';
 import { useSupabase } from '../contexts/SupabaseContext';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import SearchIcon from '@mui/icons-material/Search';
 
 interface Season {
@@ -33,6 +34,7 @@ interface Season {
 const Teams: React.FC = () => {
   const { player, isLinked } = useAuth();
   const supabase = useSupabase();
+  const log = useDebugLogger('teams', 'TeamsPage');
   const [activeTab, setActiveTab] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [seasons, setSeasons] = useState<Season[]>([]);
@@ -70,7 +72,7 @@ const Teams: React.FC = () => {
           setSelectedSeasonId(data[0].id);
         }
       } catch (err) {
-        console.error('Error fetching seasons:', err);
+        log('Error fetching seasons:', err);
       } finally {
         setSeasonsLoading(false);
       }
@@ -92,7 +94,7 @@ const Teams: React.FC = () => {
 
   if (loading) {
     return (
-      <Box display="flex" justifyContent="center" p={4}>
+      <Box display="flex" justifyContent="center" alignItems="center" minHeight="40vh">
         <CircularProgress />
       </Box>
     );
@@ -100,8 +102,8 @@ const Teams: React.FC = () => {
 
   if (error) {
     return (
-      <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-        <Typography color="error">Error loading teams: {error.message}</Typography>
+      <Box sx={{ p: 3, textAlign: 'center' }}>
+        <Typography color="error" gutterBottom>Error loading teams: {error.message}</Typography>
       </Box>
     );
   }

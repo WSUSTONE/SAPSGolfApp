@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useSupabase } from '../contexts/SupabaseContext';
+import { useServiceFactory } from '../hooks/useServiceFactory';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { Season, PlayerProfile, PlayerSeasonStats } from '@saps-golf/shared';
-import { ServiceFactory } from '@saps-golf/shared';
 import { ContactInfo } from '../components/ContactInfo';
 import {
   Box,
@@ -72,11 +72,9 @@ const StatCard = ({ title, value, icon }: StatCardProps) => (
 const PlayerDetails: React.FC = () => {
   const navigate = useNavigate();
   const { playerId } = useParams<{ playerId: string }>();
-  const supabase = useSupabase();
-  const [playerService] = useState(() => {
-    const factory = new ServiceFactory(supabase);
-    return factory.getPlayerService();
-  });
+  const serviceFactory = useServiceFactory();
+  const log = useDebugLogger('core', 'PlayerDetails');
+  const playerService = useMemo(() => serviceFactory.getPlayerService(), [serviceFactory]);
   
   // State
   const [loading, setLoading] = useState(true);
@@ -116,7 +114,7 @@ const PlayerDetails: React.FC = () => {
         setCurrentSeasonStats(null);
         setMatchHistory([]);
       } catch (error: any) {
-        console.error('Error loading player data:', error);
+        log('Error loading player data:', error);
         setError(error.message || 'Failed to load player data');
       } finally {
         setLoading(false);
@@ -145,7 +143,7 @@ const PlayerDetails: React.FC = () => {
       setSeasonStats(stats);
       setMatchHistory(matches as unknown as MatchHistoryRow[]);
     } catch (error) {
-      console.error('Error loading season data:', error);
+      log('Error loading season data:', error);
     } finally {
       setRefreshing(false);
     }

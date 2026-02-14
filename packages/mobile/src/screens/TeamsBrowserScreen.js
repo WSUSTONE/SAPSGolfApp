@@ -5,14 +5,14 @@ import {
   TouchableOpacity,
   ScrollView,
   Alert,
-  ActivityIndicator,
   RefreshControl,
   Modal,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
-import { supabase, serviceFactory } from '../config/supabase';
+import { supabase } from '../config/supabase';
+import LoadingSpinner from '../components/ui/LoadingSpinner';
 
 // Teams Browser Screen Component - Shows all teams in the season for selection
 export default function TeamsBrowserScreen({ navigation, route }) {
@@ -32,14 +32,9 @@ export default function TeamsBrowserScreen({ navigation, route }) {
   const currentTeamId = route?.params?.currentTeamId || playerData?.teamInfo?.team_id;
   const currentTeamName = route?.params?.currentTeamName || playerData?.teamInfo?.team_name;
   
-  // Team context for highlighting current team
-  console.log('TeamsBrowserScreen - Current team:', currentTeamId, currentTeamName);
-
   // Load seasons for the selector
   const loadSeasons = async () => {
     try {
-      const leaderboardService = serviceFactory.getLeaderboardService();
-      
       // Load all seasons using direct query
       const { data: allSeasons, error: seasonsError } = await supabase
         .from('seasons')
@@ -50,8 +45,8 @@ export default function TeamsBrowserScreen({ navigation, route }) {
         setSeasons(allSeasons || []);
       }
       
-      // Get current season
-      const activeSeason = await leaderboardService.getCurrentSeason();
+      // Get current active season
+      const activeSeason = allSeasons?.find(s => s.is_active) || null;
       setCurrentSeason(activeSeason);
       
       // Set default selected season to current season
@@ -80,8 +75,6 @@ export default function TeamsBrowserScreen({ navigation, route }) {
         throw new Error('No season selected');
       }
 
-      console.log('🔍 Loading all teams for season:', targetSeasonId);
-
       let teams = [];
       
       // Get season info to determine if we should use historical data
@@ -95,43 +88,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
         throw new Error(`Failed to get season info: ${seasonInfoError.message}`);
       }
       
-      console.log('Season info:', seasonInfo);
-      
-      // Only use historical data for completed seasons that have recap data
-      // For now, always use current team data structure
-      const useHistoricalData = false; // Disable historical data lookup for now
-      
-      if (useHistoricalData) {
-        console.log('Loading historical team data for season:', targetSeasonId);
-        try {
-          // Use direct RPC call to get historical team data
-          const { data: historicalTeams, error: historicalError } = await supabase
-            .from('team_season_recap')
-            .select('team_id, team_name, roster')
-            .eq('season_id', targetSeasonId)
-            .order('team_name');
-          
-          if (historicalError) {
-            throw historicalError;
-          }
-          
-          console.log('Historical team data returned:', historicalTeams?.length || 0, 'teams');
-          console.log('Sample historical team data:', historicalTeams?.[0]);
-          
-          // Transform historical data to match expected format
-          teams = historicalTeams?.map(team => ({
-            id: team.team_id,
-            name: team.team_name,
-            roster: Array.isArray(team.roster) ? team.roster : [], // Keep roster for historical data
-            isHistorical: true // Flag to identify historical teams
-          })) || [];
-        } catch (historicalError) {
-          console.error('Error loading historical teams:', historicalError);
-          console.log('Historical team data not available, showing empty list');
-          teams = [];
-        }
-      } else {
-        console.log('Loading current season teams');
+      {
         // Query current teams by season with player information
         const { data: currentTeams, error: teamsError } = await supabase
           .from('teams')
@@ -154,44 +111,21 @@ export default function TeamsBrowserScreen({ navigation, route }) {
         }
         
         teams = currentTeams || [];
-        console.log('Current teams loaded:', teams?.length || 0, 'teams');
       }
       
       // Transform the data to include player count and YOUR TEAM indicator
       // CRITICAL FIX: Use player's actual team for "YOUR TEAM", not current viewing context
       const playerActualTeamId = playerData?.teamInfo?.team_id;
       
-      const transformedTeams = teams?.map(team => {
-        // Handle historical vs current team data structures
-        if (team.isHistorical) {
-          // Historical team data structure
-          return {
-            id: team.id,
-            name: team.name,
-            playerCount: team.roster?.length || 0,
-            isCurrentTeam: team.id === playerActualTeamId,
-            isBeingViewed: team.id === currentTeamId,
-            playerNames: team.roster?.slice(0, 3).map(rp => rp.name) || [],
-            isHistorical: true
-          };
-        } else {
-          // Current team data structure
-          return {
-            id: team.id,
-            name: team.name,
-            playerCount: team.team_players?.length || 0,
-            isCurrentTeam: team.id === playerActualTeamId,
-            isBeingViewed: team.id === currentTeamId,
-            playerNames: team.team_players?.slice(0, 3).map(tp => tp.players?.name) || [],
-            isHistorical: false
-          };
-        }
-      }) || [];
+      const transformedTeams = teams?.map(team => ({
+        id: team.id,
+        name: team.name,
+        playerCount: team.team_players?.length || 0,
+        isCurrentTeam: team.id === playerActualTeamId,
+        isBeingViewed: team.id === currentTeamId,
+        playerNames: team.team_players?.slice(0, 3).map(tp => tp.players?.name) || [],
+      })) || [];
       
-      // Log team display info
-      const yourTeam = transformedTeams.find(t => t.isCurrentTeam);
-      if (yourTeam) console.log('Your team found:', yourTeam.name);
-
       // Sort teams with YOUR TEAM first, then alphabetically
       transformedTeams.sort((a, b) => {
         if (a.isCurrentTeam) return -1;  // YOUR TEAM first
@@ -239,20 +173,6 @@ export default function TeamsBrowserScreen({ navigation, route }) {
 
   // Navigate to selected team
   const handleTeamSelect = (team) => {
-    console.log('🔍 TeamsBrowserScreen Navigation Debug:');
-    console.log('  Selected team:', team);
-    console.log('  Team ID:', team.id);
-    console.log('  Team name:', team.name);
-    console.log('  Is current team (YOUR TEAM):', team.isCurrentTeam);
-    console.log('  Is being viewed:', team.isBeingViewed);
-    
-    // CRITICAL FIX: Always navigate to the selected team, never use goBack()
-    // Whether it's your team or another team, user wants to see that specific team
-    console.log('  Action: Navigating to selected team with params:', {
-      teamId: team.id,
-      teamName: team.name
-    });
-    
     navigation.navigate('Team', {
       teamId: team.id,
       teamName: team.name
@@ -356,10 +276,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
     return (
       <View style={[CommonStyles.container, CommonStyles.centered]}>
         <StatusBar style="dark" />
-        <ActivityIndicator size="large" color={Colors.primary} />
-        <Text style={[CommonStyles.text, { marginTop: Spacing.md }]}>
-          Loading teams...
-        </Text>
+        <LoadingSpinner text="Loading teams..." color={Colors.primary} />
       </View>
     );
   }

@@ -240,21 +240,8 @@ const PlayerManagement: React.FC = () => {
           updated_at: new Date().toISOString()
         };
         
-        console.log('Updating player with data:', updateData);
-        console.log('Player ID:', currentPlayer.id);
-        
-        // First, let's verify the player exists using RPC
-        if (supabase) {
-          const { data: existingPlayer, error: fetchError } = await supabase
-            .rpc('get_player_by_id', { p_player_id: currentPlayer.id });
-          
-          console.log('Existing player (RPC):', existingPlayer);
-          console.log('Fetch error (RPC):', fetchError);
-        }
-        
         // Try using RPC function for admin update (bypasses RLS)
         if (supabase) {
-          console.log('Attempting RPC admin update...');
           const { data: rpcResult, error: rpcError } = await supabase
             .rpc('admin_update_player', {
               p_player_id: currentPlayer.id,
@@ -265,22 +252,14 @@ const PlayerManagement: React.FC = () => {
               p_date_of_birth: updateData.date_of_birth
             });
 
-          console.log('RPC update result:', rpcResult);
-          console.log('RPC update error:', rpcError);
-
           if (rpcError) {
             // If RPC doesn't exist, fall back to direct update
             if (rpcError.code === '42883') { // function does not exist
-              console.log('RPC function not found, using direct update...');
               const { data: directResult, error: directError } = await supabase
                 .from('players')
                 .update(updateData)
                 .eq('id', currentPlayer.id)
                 .select();
-
-              console.log('Direct update result:', directResult);
-              console.log('Direct update error:', directError);
-              console.log('Number of rows affected:', directResult?.length || 0);
 
               if (directError) {
                 result = { success: false, error: directError };

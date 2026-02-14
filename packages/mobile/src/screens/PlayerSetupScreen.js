@@ -14,6 +14,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../config/supabase';
+import LoadingSpinner from '../components/ui/LoadingSpinner';
 
 export default function PlayerSetupScreen({ navigation }) {
   const { user } = useAuth();
@@ -201,8 +202,7 @@ export default function PlayerSetupScreen({ navigation }) {
   if (isChecking) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#007AFF" />
-        <Text style={styles.loadingText}>Checking for existing profile...</Text>
+        <LoadingSpinner text="Checking for existing profile..." color="#007AFF" />
       </View>
     );
   }

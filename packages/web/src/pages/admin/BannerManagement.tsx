@@ -129,7 +129,7 @@ const BannerManagement: React.FC = () => {
 
             if (editingBanner) {
         // Update existing banner via RPC to satisfy RLS + trigger requirements
-        const { data, error } = await supabase.rpc('update_banner_message', {
+        const { error } = await supabase.rpc('update_banner_message', {
           p_id: editingBanner.id,
           p_message: payload.message,
           p_severity: payload.severity,
@@ -143,7 +143,7 @@ const BannerManagement: React.FC = () => {
         if (error) throw error;
       } else {
         // Create new banner via RPC to satisfy RLS + trigger requirements
-        const { data, error } = await supabase.rpc('create_banner_message', {
+        const { error } = await supabase.rpc('create_banner_message', {
           p_message: payload.message,
           p_severity: payload.severity,
           p_is_active: payload.is_active,

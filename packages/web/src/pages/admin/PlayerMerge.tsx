@@ -126,13 +126,10 @@ const PlayerMerge: React.FC = () => {
 
   // Preview merge (dry run)
   const handlePreview = async () => {
-    console.log('[PlayerMerge] handlePreview called', { sourcePlayer, targetPlayer, adminService: !!adminService });
     if (!sourcePlayer || !targetPlayer) {
-      console.log('[PlayerMerge] Missing source or target player');
       return;
     }
     if (!adminService) {
-      console.log('[PlayerMerge] adminService not ready');
       showNotification('Admin services are still loading. Please try again in a moment.', 'info');
       return;
     }
@@ -140,11 +137,6 @@ const PlayerMerge: React.FC = () => {
     setLoading(true);
     try {
       const overrides = buildFieldOverrides();
-      console.log('[PlayerMerge] Calling mergePlayers with dry_run=true', {
-        sourceId: sourcePlayer.id,
-        targetId: targetPlayer.id,
-        overrides,
-      });
       const result = await adminService.mergePlayers(
         sourcePlayer.id,
         targetPlayer.id,
@@ -152,8 +144,6 @@ const PlayerMerge: React.FC = () => {
         undefined,
         true // dry run
       );
-      console.log('[PlayerMerge] mergePlayers result:', result);
-      
       if (result.success && result.data) {
         setPreviewResult(result.data);
       } else {

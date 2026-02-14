@@ -315,7 +315,7 @@ const PlayerRoundsManagement: React.FC<PlayerRoundsManagementProps> = ({
       try {
         // TODO: Implement deletePlayerManualRound in adminService
         // await adminService.deletePlayerManualRound(roundId);
-        console.log('Deleting round:', roundId); // Use roundId to avoid lint warning
+        void roundId; // placeholder until delete is implemented
         showNotification('Round deleted successfully', 'success');
         loadPlayerRounds();
       } catch (error) {

@@ -61,7 +61,7 @@ export default function Layout() {
   
   useEffect(() => {
     return () => {
-      console.log('[LAYOUT] Layout component unmounted');
+      // cleanup on unmount
     };
   }, []);
 

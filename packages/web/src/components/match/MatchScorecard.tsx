@@ -25,7 +25,7 @@ import { useScoreManagement } from './hooks/useScoreManagement';
 
 const MatchScorecard: React.FC = (): React.ReactElement | null => {
   const { id: playerMatchId } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, isAdmin: userIsAdmin, adminModeEnabled } = useAuth();
   const navigate = useNavigate();
   
   // Data fetching hook
@@ -438,7 +438,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                     )}
                     
                     {/* Admin Override */}
-                    {user?.role === 'admin' && (!playerConfirmed || !opponentConfirmed) && (
+                    {userIsAdmin && adminModeEnabled && (!playerConfirmed || !opponentConfirmed) && (
                       <Button
                         size="small"
                         variant="contained"
@@ -451,7 +451,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                     )}
                     
                     {/* Admin Reopen Match */}
-                    {user?.role === 'admin' && playerMatch.status === MatchStatus.Completed && (
+                    {userIsAdmin && adminModeEnabled && playerMatch.status === MatchStatus.Completed && (
                       <Button
                         size="small"
                         variant="outlined"

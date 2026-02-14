@@ -231,13 +231,13 @@ const PlayerSetup: React.FC = () => {
     }
   };
 
-  // Show loading state while checking
-  if (isChecking || isSubmitting) {
+  // Show loading state only while checking for existing profile
+  if (isChecking) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" minHeight="100vh">
         <CircularProgress />
         <Typography sx={{ ml: 2 }}>
-          {isChecking ? 'Checking for existing profile...' : 'Processing...'}
+          Checking for existing profile...
         </Typography>
       </Box>
     );

@@ -224,8 +224,6 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   useEffect(() => {
     if (!supabase || !draftStatus || draftStatus !== 'in_progress') return;
 
-    console.log('🔄 Setting up real-time subscription for draft changes...');
-    
     // Subscribe to draft_picks table changes
     const subscription = supabase
       .channel(`draft-${draftId}`)

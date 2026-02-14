@@ -5,18 +5,16 @@ import {
   TouchableOpacity,
   ScrollView,
   Alert,
-  ActivityIndicator,
   RefreshControl,
   StyleSheet,
 } from 'react-native';
+import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
-import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
-import { SkeletonCard } from '../components/ui/SkeletonLoader';
 import { supabase } from '../config/supabase';
 import { formatDateLocal } from '../utils/dateUtils';
 
@@ -34,17 +32,6 @@ export default function TeamResultsScreen({ navigation, route }) {
   const teamId = route?.params?.teamId || playerData?.teamInfo?.team_id;
   const teamName = route?.params?.teamName || playerData?.teamInfo?.team_name;
   
-  // ENHANCED Debug logging for navigation state and team context issues
-  console.log('🔍 TeamResultsScreen Navigation Debug:');
-  console.log('  Route params teamId:', route?.params?.teamId);
-  console.log('  Route params teamName:', route?.params?.teamName);
-  console.log('  PlayerData teamId:', playerData?.teamInfo?.team_id);
-  console.log('  PlayerData teamName:', playerData?.teamInfo?.team_name);
-  console.log('  Final teamId being used:', teamId);
-  console.log('  Final teamName being used:', teamName);
-  console.log('  🚨 TEAM CONTEXT CHECK: Using route params?', !!route?.params?.teamId);
-  console.log('  🚨 TEAM CONTEXT CHECK: Falling back to playerData?', !route?.params?.teamId && !!playerData?.teamInfo?.team_id);
-
   // Load team matches and details
   const loadTeamMatches = async (refresh = false) => {
     try {
@@ -58,9 +45,6 @@ export default function TeamResultsScreen({ navigation, route }) {
       if (!teamId) {
         throw new Error('No team ID available');
       }
-
-      
-      console.log('Loading team matches for team ID:', teamId);
 
       // Get team matches by querying the matches table directly
       // This matches how the web app loads team match data
@@ -82,11 +66,8 @@ export default function TeamResultsScreen({ navigation, route }) {
         .order('date', { ascending: false });
 
       if (matchError) {
-        console.error('Error loading team matches:', matchError);
         throw matchError;
       }
-
-      console.log('Team matches loaded:', matches?.length || 0);
       
       // Transform and sort matches by week number (ascending, so Week 1 comes first)
       const transformedMatches = matches
@@ -99,11 +80,9 @@ export default function TeamResultsScreen({ navigation, route }) {
         }))
         .sort((a, b) => a.week_number - b.week_number); // Sort by week number ascending
 
-      console.log('📅 Matches sorted by week:', transformedMatches.map(m => `Week ${m.week_number}: ${m.opponent}`));
       setTeamMatches(transformedMatches);
 
       // Don't auto-load any match - let user choose which week to view
-      console.log('🎯 Ready to view team results - select a week from the match selector');
       setSelectedMatch(null); // Clear any previous selection
       setMatchDetails(null);
 
@@ -119,10 +98,7 @@ export default function TeamResultsScreen({ navigation, route }) {
   // Load detailed match information
   const loadMatchDetails = async (matchId) => {
     try {
-      console.log('🔍 Loading match details for match ID:', matchId);
-      console.log('🔍 Current selectedMatch state:', selectedMatch);
-      
-      // CRITICAL FIX: Update selectedMatch state to reflect which match was clicked
+      // Update selectedMatch state to reflect which match was clicked
       setSelectedMatch(matchId);
       
       setError(null);
@@ -133,18 +109,15 @@ export default function TeamResultsScreen({ navigation, route }) {
         .rpc('get_match_details', { p_match_id: matchId });
 
       if (matchError) {
-        console.error('Error loading match details:', matchError);
         throw matchError;
       }
 
       if (!matchData || matchData.length === 0) {
-        console.log('No match data returned from RPC');
         setMatchDetails(null);
         return;
       }
 
       const match = matchData[0];
-      console.log('Basic match details loaded:', match);
       
       // Step 1.5: Get season information to determine season type
       const { data: seasonData, error: seasonError } = await supabase
@@ -153,57 +126,18 @@ export default function TeamResultsScreen({ navigation, route }) {
         .eq('id', match.season_id)
         .single();
       
-      if (seasonError) {
-        console.warn('Could not load season type:', seasonError);
-      } else {
+      if (!seasonError) {
         match.season_type = seasonData.season_type;
-        console.log('Season type loaded:', match.season_type);
       }
 
       // Step 2: Get player matches data using RLS function instead of direct view access
       // This is where the actual player assignments are stored
       
-      console.log('🔍 DEBUG: Fetching player matches for match using RLS function:', matchId);
       const { data: playerMatches, error: playerMatchError } = await supabase
         .rpc('get_player_matches_for_match', { p_match_id: matchId });
 
-      console.log('🔍 DEBUG: RLS function result:', playerMatches);
-      console.log('🔍 DEBUG: Error (if any):', playerMatchError);
-
       if (playerMatchError) {
-        console.error('Error loading player matches:', playerMatchError);
         // Don't throw - we can still show basic match info without player details
-      }
-
-      console.log('Player matches loaded:', playerMatches?.length || 0);
-      console.log('Player matches data:', playerMatches);
-      
-      // DEBUG: Analyze duplicates
-      if (playerMatches && playerMatches.length > 0) {
-        console.log('🔍 DUPLICATE ANALYSIS:');
-        const uniqueIds = new Set(playerMatches.map(pm => pm.id));
-        const uniquePlayerIds = new Set(playerMatches.map(pm => pm.player_id));
-        const uniquePositions = new Set(playerMatches.map(pm => pm.position));
-        
-        console.log(`- Total records: ${playerMatches.length}`);
-        console.log(`- Unique IDs: ${uniqueIds.size}`);
-        console.log(`- Unique Player IDs: ${uniquePlayerIds.size}`);
-        console.log(`- Unique Positions: ${uniquePositions.size}`);
-        
-        // Show first few records in detail
-        console.log('🔍 First 3 records:');
-        playerMatches.slice(0, 3).forEach((pm, index) => {
-          console.log(`Record ${index + 1}:`, {
-            id: pm.id,
-            player_id: pm.player_id,
-            player_name: pm.player_name,
-            opponent_id: pm.opponent_id,
-            opponent_name: pm.opponent_name,
-            position: pm.position,
-            team_id: pm.team_id,
-            team_name: pm.team_name
-          });
-        });
       }
 
       // Process the player matches data to extract both players from each row
@@ -211,14 +145,10 @@ export default function TeamResultsScreen({ navigation, route }) {
       // Use data as-is, like web app does (no transformation needed)
       const processedPlayerMatches = playerMatches || [];
       
-      if (processedPlayerMatches.length > 0) {
-        console.log('🔄 Using player matches data as-is (web approach):', processedPlayerMatches.length);
-      } else {
-        console.log('⚠️ No player matches data found');
+      if (processedPlayerMatches.length === 0) {
         
         // Fallback for individual seasons: create player matches from team names
         if (match.season_type === 'individual') {
-          console.log('🔄 Creating fallback player matches for individual season');
           
           // For individual seasons, team name = player name
           processedPlayerMatches.push({
@@ -252,8 +182,6 @@ export default function TeamResultsScreen({ navigation, route }) {
             match_id: match.id,
             tee_id: match.tee_id
           });
-          
-          console.log('🔄 Created fallback player matches:', processedPlayerMatches);
         }
       }
 
@@ -298,10 +226,7 @@ export default function TeamResultsScreen({ navigation, route }) {
               subtitle={`vs ${match.opponent}`}
               variant={selectedMatch === match.id ? 'primary' : 'secondary'}
               size="small"
-              onPress={() => {
-                console.log('🔍 Match clicked:', match.id, 'Week', match.week_number);
-                loadMatchDetails(match.id);
-              }}
+              onPress={() => loadMatchDetails(match.id)}
               style={{ marginRight: Spacing.sm, minWidth: 100 }}
             />
           ))}
@@ -374,8 +299,6 @@ export default function TeamResultsScreen({ navigation, route }) {
         }
       });
     
-    console.log('🔄 Unique player matches after deduplication:', uniquePlayerMatches.length);
-    
     // Each RLS record is a complete matchup (player vs opponent)
     const playerPairs = uniquePlayerMatches.map(pm => ({
       playerMatch: pm,
@@ -399,11 +322,6 @@ export default function TeamResultsScreen({ navigation, route }) {
               const pm = pair.playerMatch;
               
               if (pm?.id) {
-                console.log('🔍 Clicked on Position', pair.position, 'matchup - Player:', pm.player_name);
-                console.log('🔍 Using player_match_id:', pm.id);
-                console.log('🔍 Match ID:', pm.match_id);
-                console.log('🔍 Opponent:', pm.opponent_name);
-                
                 // Use complete RLS data for ScoringScreen
                 const matchForScoring = {
                   // ScoringScreen expects match.id to be PLAYER_MATCH_ID
@@ -430,7 +348,6 @@ export default function TeamResultsScreen({ navigation, route }) {
                   opponent_handicap: pm.opponent_handicap
                 };
 
-                console.log('🔍 Navigating to ScoringScreen with complete match data:', matchForScoring);
                 navigation.navigate('ScoringScreen', { match: matchForScoring });
               }
             }}
@@ -495,10 +412,7 @@ export default function TeamResultsScreen({ navigation, route }) {
     return (
       <View style={CommonStyles.container}>
         <StatusBar style="auto" />
-        <View style={CommonStyles.loadingContainer}>
-          <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={CommonStyles.loadingText}>Loading team results...</Text>
-        </View>
+        <LoadingSpinner text="Loading team results..." color={Colors.primary} />
       </View>
     );
   }

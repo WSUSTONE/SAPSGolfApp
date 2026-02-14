@@ -7,10 +7,10 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { serviceFactory } from '../config/supabase';
+import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { CommonStyles, Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
 import TournamentCard from '../components/golf/TournamentCard';
 import { computeTournamentStatus } from '../utils/dateUtils';
@@ -104,8 +104,7 @@ export default function TournamentsScreen({ navigation }) {
   if (loading) {
     return (
       <View style={[styles.container, styles.centerContent]}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-        <Text style={styles.loadingText}>Loading tournaments...</Text>
+        <LoadingSpinner text="Loading tournaments..." color={Colors.primary} />
       </View>
     );
   }

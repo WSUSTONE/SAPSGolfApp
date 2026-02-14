@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Alert, Linking, Share, Platform } from 'react-native';
+import { View, Text, ScrollView, RefreshControl, StyleSheet, Alert, Linking, Share, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
@@ -26,6 +26,7 @@ const DocumentDetailScreen = ({ route }) => {
   const [downloading, setDownloading] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const loadMetadata = useCallback(async () => {
     if (!docType) {
@@ -115,7 +116,21 @@ const DocumentDetailScreen = ({ route }) => {
   }
 
   const body = (
-    <ScrollView contentContainerStyle={CommonStyles.scrollContent}>
+    <ScrollView
+      contentContainerStyle={CommonStyles.scrollContent}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={async () => {
+            setRefreshing(true);
+            await loadMetadata();
+            setRefreshing(false);
+          }}
+          colors={[Colors.primary]}
+          tintColor={Colors.primary}
+        />
+      }
+    >
       <View style={CommonStyles.header}>
         <View style={CommonStyles.headerContent}>
           <View style={CommonStyles.headerText}>

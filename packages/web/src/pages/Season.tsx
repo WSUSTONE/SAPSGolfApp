@@ -22,6 +22,7 @@ import {
 import { CheckCircle as CheckCircleIcon } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
+import { useDebugLogger } from '../contexts/DebugLoggingContext';
 
 interface Season {
   id: string;
@@ -51,6 +52,7 @@ interface PlayerSignup {
 const Season = () => {
   const { user, player, isLinked } = useAuth();
   const supabase = useSupabase();
+  const log = useDebugLogger('seasons', 'SeasonPage');
   const rpc = useCallback(
     <T,>(fn: string, params?: Record<string, unknown>) =>
       (supabase as unknown as { rpc: (fn: string, params?: Record<string, unknown>) => Promise<{ data: T | null; error: unknown }> }).rpc(
@@ -105,7 +107,7 @@ const Season = () => {
           setSelectedSeasonId(data[0].id);
         }
       } catch (err: any) {
-        console.error('Error fetching seasons:', err);
+        log('Error fetching seasons:', err);
         setError(err.message || 'Failed to load seasons');
       } finally {
         setLoading(false);
@@ -145,7 +147,7 @@ const Season = () => {
           );
 
           if (playerSignupError) {
-            console.warn('Error checking player signup:', playerSignupError);
+            log('Error checking player signup:', playerSignupError);
             setPlayerSignup(null);
           } else {
             const maybeSignup = playerSignupData as any;
@@ -161,7 +163,7 @@ const Season = () => {
           setPlayerSignup(null);
         }
       } catch (err: any) {
-        console.error('Error fetching signups:', err);
+        log('Error fetching signups:', err);
         setError(err.message || 'Failed to load signups');
       } finally {
         setSignupsLoading(false);
@@ -194,7 +196,7 @@ const Season = () => {
       const refreshedList = Array.isArray(refreshedSignups) ? (refreshedSignups as SeasonSignup[]) : [];
       setSignups(refreshedList);
     } catch (err: any) {
-      console.error('Error signing up:', err);
+      log('Error signing up:', err);
       setError(err.message || 'Failed to sign up for season');
     } finally {
       setSubmitting(false);

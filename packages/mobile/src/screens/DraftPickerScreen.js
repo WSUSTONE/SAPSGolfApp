@@ -3,6 +3,7 @@ import {
   View,
   Text,
   ScrollView,
+  RefreshControl,
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
@@ -24,6 +25,19 @@ export default function DraftPickerScreen({ navigation, route }) {
   const [selectedPlayer, setSelectedPlayer] = useState(null);
   const [selectedPosition, setSelectedPosition] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refreshDraftState = async () => {
+    try {
+      const draftService = serviceFactory.getDraftService();
+      const result = await draftService.getDraftState(draftId);
+      if (result.success && result.data) {
+        setDraftState(result.data);
+      }
+    } catch (err) {
+      console.error('Error refreshing draft:', err);
+    }
+  };
 
   // Reload draft state to ensure fresh data
   useEffect(() => {
@@ -91,21 +105,30 @@ export default function DraftPickerScreen({ navigation, route }) {
               );
 
               if (result.success) {
-                // Notify Discord about the pick (non-blocking)
+                // Notify Discord about the pick (non-blocking, inline call to stay decoupled from shared)
                 try {
-                  const { DiscordService } = await import('@saps-golf/shared');
                   const { supabase } = await import('../config/supabase');
-                  const discord = new DiscordService(supabase);
                   const teams = draftState.teams || [];
                   const fillingPosition = draftState.draft.current_round + 1;
-                  const positionLabels = { 1: 'Captain', 2: 'A Player', 3: 'B Player', 4: 'C Player', 5: 'D Player', 6: 'E Player' };
-                  await discord.notifyDraftPick({
-                    teamName: draftState.current_team?.name || 'Unknown Team',
-                    playerName: selectedPlayer.player_name || 'Unknown',
-                    round: draftState.draft.current_round,
-                    pickNumber: teams.reduce((sum, t) => sum + t.picks.filter(p => p.player_name && p.position_bucket > 1).length, 0) + 1,
-                    positionLabel: `Pos ${fillingPosition}`,
-                    discordHandle: selectedPlayer.discord_handle || null,
+                  const pickNumber = teams.reduce((sum, t) => sum + t.picks.filter(p => p.player_name && p.position_bucket > 1).length, 0) + 1;
+                  const handle = selectedPlayer.discord_handle
+                    ? (selectedPlayer.discord_handle.startsWith('@') ? selectedPlayer.discord_handle : `@${selectedPlayer.discord_handle}`)
+                    : null;
+                  const playerDisplay = handle
+                    ? `**${selectedPlayer.player_name || 'Unknown'}** (${handle})`
+                    : `**${selectedPlayer.player_name || 'Unknown'}**`;
+
+                  await supabase.functions.invoke('discord-webhook', {
+                    body: {
+                      type: 'draft_pick',
+                      title: `Draft Pick #${pickNumber}`,
+                      body: `**${draftState.current_team?.name || 'Unknown Team'}** selected ${playerDisplay}`,
+                      severity: 'info',
+                      fields: [
+                        { name: 'Round', value: `${draftState.draft.current_round}`, inline: true },
+                        { name: 'Position', value: `Pos ${fillingPosition}`, inline: true },
+                      ],
+                    },
                   });
                 } catch (discordErr) {
                   console.warn('[DraftPicker] Discord notification failed (non-blocking):', discordErr);
@@ -207,7 +230,22 @@ export default function DraftPickerScreen({ navigation, route }) {
       </ScrollView>
 
       {/* Player List */}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: Spacing.md }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: Spacing.md }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await refreshDraftState();
+              setRefreshing(false);
+            }}
+            colors={[Colors.primary]}
+            tintColor={Colors.primary}
+          />
+        }
+      >
         {availablePositions
           .filter(pos => selectedPosition === null || selectedPosition === parseInt(pos))
           .map(position => {

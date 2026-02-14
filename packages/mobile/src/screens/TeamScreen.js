@@ -3,8 +3,6 @@ import {
   View,
   Text,
   ScrollView,
-  Alert,
-  ActivityIndicator,
   RefreshControl,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -32,9 +30,6 @@ export default function TeamScreen({ navigation, route }) {
   const teamId = route?.params?.teamId || playerData?.teamInfo?.team_id;
   const teamName = route?.params?.teamName || playerData?.teamInfo?.team_name;
   
-  // Team info for display
-  console.log('TeamScreen - Viewing team:', teamId, teamName);
-
   // Load team players
   const loadTeamPlayers = async (refresh = false) => {
     try {
@@ -46,12 +41,10 @@ export default function TeamScreen({ navigation, route }) {
       setError(null);
 
       if (!teamId) {
-        console.log('No team ID available - user can browse teams or view historical data');
         setTeamPlayers([]);
         return;
       }
 
-      console.log('Loading team players for team:', teamId);
 
       // Get season information to determine if this is historical data
       const seasonId = playerData?.teamInfo?.season_id;
@@ -75,7 +68,6 @@ export default function TeamScreen({ navigation, route }) {
           .order('position');
 
         if (!playersError && players?.length > 0) {
-          console.log('Current team players loaded:', players.length);
           
           // Transform current data for display
           transformedPlayers = players.map(tp => ({
@@ -88,7 +80,6 @@ export default function TeamScreen({ navigation, route }) {
             isCurrentPlayer: tp.players.id === player?.id
           }));
         } else {
-          console.log('No current team players found, trying historical data...');
           
           // Try historical data from team_season_recap
           if (seasonId) {
@@ -100,7 +91,6 @@ export default function TeamScreen({ navigation, route }) {
               .single();
 
             if (!historicalError && historicalTeam?.roster) {
-              console.log('Historical team roster found:', historicalTeam.roster.length, 'players');
               
               // Transform historical roster data
               transformedPlayers = historicalTeam.roster.map((rosterPlayer, index) => ({
@@ -154,9 +144,7 @@ export default function TeamScreen({ navigation, route }) {
 
       if (!teamsError && currentTeams?.length > 0) {
         teams = currentTeams;
-        console.log('Current teams loaded for browsing:', teams.length);
       } else {
-        console.log('No current teams found, trying historical teams...');
         
         // Try historical teams from team_season_recap
         const { data: historicalTeams, error: historicalError } = await supabase
@@ -170,7 +158,6 @@ export default function TeamScreen({ navigation, route }) {
             id: ht.team_id,
             name: ht.team_name
           }));
-          console.log('Historical teams loaded for browsing:', teams.length);
         }
       }
 
@@ -202,11 +189,6 @@ export default function TeamScreen({ navigation, route }) {
 
   // Navigate to browse other teams
   const handleBrowseOtherTeams = () => {
-    console.log('🔍 TeamScreen: Navigating to TeamsBrowser with current team context:', {
-      currentTeamId: teamId,
-      currentTeamName: teamName
-    });
-    
     navigation.navigate('TeamsBrowser', {
       currentTeamId: teamId,
       currentTeamName: teamName

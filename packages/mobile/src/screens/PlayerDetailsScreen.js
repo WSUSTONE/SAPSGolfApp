@@ -1,11 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   ScrollView,
-  Alert,
-  ActivityIndicator,
+  RefreshControl,
   Linking,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -14,7 +13,7 @@ import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
-import { serviceFactory } from '../config/supabase';
+import { playerService } from '../config/supabase';
 import { formatDateLocal } from '../utils/dateUtils';
 
 // PlayerDetails Screen Component
@@ -23,34 +22,30 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const [playerData, setPlayerData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadPlayerData = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      
+      const { data: player, error: playerError } = await playerService.getPlayerByUserId(playerId);
+      if (playerError) {
+        throw playerError;
+      }
+      setPlayerData(player);
+    } catch (err) {
+      console.error('Error loading player data:', err);
+      setError('Failed to load player details. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [playerId]);
 
   // Load player data on component mount
   useEffect(() => {
-    const loadPlayerData = async () => {
-      try {
-        setIsLoading(true);
-        setError(null);
-        
-        const playerService = serviceFactory.getPlayerService();
-        
-        // Fetch player data using mobile service method
-        const { data: player, error: playerError } = await playerService.getPlayerByUserId(playerId);
-        if (playerError) {
-          throw playerError;
-        }
-        setPlayerData(player);
-        
-        console.log('Player data loaded:', player);
-      } catch (error) {
-        console.error('Error loading player data:', error);
-        setError('Failed to load player details. Please try again.');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    
     loadPlayerData();
-  }, [playerId]);
+  }, [loadPlayerData]);
 
   const handleClose = () => {
     navigation.goBack();
@@ -118,27 +113,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
           <EnhancedButton
             title="Try Again"
             variant="primary"
-            onPress={() => {
-              setError(null);
-              setIsLoading(true);
-              // Trigger reload
-              const loadPlayerData = async () => {
-                try {
-                  const playerService = serviceFactory.getPlayerService();
-                  const { data: player, error: playerError } = await playerService.getPlayerByUserId(playerId);
-                  if (playerError) {
-                    throw playerError;
-                  }
-                  setPlayerData(player);
-                } catch (error) {
-                  console.error('Error loading player data:', error);
-                  setError('Failed to load player details. Please try again.');
-                } finally {
-                  setIsLoading(false);
-                }
-              };
-              loadPlayerData();
-            }}
+            onPress={loadPlayerData}
             style={{ marginTop: Spacing.md }}
           />
         </View>
@@ -162,7 +137,21 @@ export default function PlayerDetailsScreen({ route, navigation }) {
         <View style={CommonStyles.headerSpacer} />
       </View>
 
-      <ScrollView style={CommonStyles.scrollContent}>
+      <ScrollView
+        style={CommonStyles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await loadPlayerData();
+              setRefreshing(false);
+            }}
+            colors={[Colors.primary]}
+            tintColor={Colors.primary}
+          />
+        }
+      >
         {playerData && (
           <>
             {/* Player Profile Card */}

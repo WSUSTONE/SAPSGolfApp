@@ -7,14 +7,13 @@ import {
   Grid,
   Button,
   Divider,
-  Link as MuiLink,
 } from '@mui/material';
 import AppleIcon from '@mui/icons-material/Apple';
 import AndroidIcon from '@mui/icons-material/Android';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { Link as RouterLink } from 'react-router-dom';
 
-const DISCORD_INVITE_URL = 'https://discord.gg/NUFbnntB';
+const DISCORD_INVITE_URL = 'https://discord.gg/GPtrCWCnSy';
 
 const SUPPORT_EMAIL = import.meta.env.VITE_SUPPORT_EMAIL || 'wsustone@gmail.com';
 

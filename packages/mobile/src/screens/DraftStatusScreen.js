@@ -4,7 +4,6 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  ActivityIndicator,
   RefreshControl,
   Alert,
   Dimensions,
@@ -18,6 +17,7 @@ import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import StatusBadge from '../components/ui/StatusBadge';
 import { serviceFactory, supabase } from '../config/supabase';
+import LoadingSpinner from '../components/ui/LoadingSpinner';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const TEAM_CARD_WIDTH = SCREEN_WIDTH * 0.75;
@@ -166,11 +166,7 @@ export default function DraftStatusScreen({ route, navigation }) {
 
         // Run diagnostics if no available players but draft not complete
         if (filteredAvailablePlayers.length === 0 && result.data.draft.status !== 'completed') {
-          console.log('No available players found but draft not complete - running diagnostics...');
-          const diagnostic = await draftService.diagnoseDraftPlayers(draftId);
-          if (diagnostic.success) {
-            console.log('Diagnostic complete:', diagnostic.data);
-          }
+          await draftService.diagnoseDraftPlayers(draftId);
         }
 
         setError(null);
@@ -358,10 +354,7 @@ export default function DraftStatusScreen({ route, navigation }) {
   if (loading && !refreshing) {
     return (
       <View style={[CommonStyles.container, CommonStyles.centerContent]}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-        <Text style={[CommonStyles.bodyText, { marginTop: Spacing.md }]}>
-          Loading draft...
-        </Text>
+        <LoadingSpinner text="Loading draft..." color={Colors.primary} />
       </View>
     );
   }
