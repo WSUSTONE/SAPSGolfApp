@@ -15,6 +15,9 @@ import {
   Description as DescriptionIcon,
   Build as BuildIcon,
   Campaign as CampaignIcon,
+  Gavel as GavelIcon,
+  Accessibility as AccessibilityIcon,
+  Notifications as NotificationsIcon,
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -36,6 +39,9 @@ import AdminTournaments from './admin/Tournaments';
 import ActiveUsersPanel from '../components/admin/ActiveUsersPanel';
 import FeedbackManagement from '../components/admin/modules/feedback/FeedbackManagement';
 import BannerManagement from './admin/BannerManagement';
+import DraftManagement from '../components/admin/modules/drafts/DraftManagement';
+import HandicapManagement from '../components/admin/modules/players/HandicapManagement';
+import NotificationManagement from '../components/admin/modules/notifications/NotificationManagement';
 
 const Admin = () => {
   // Define tabs configuration
@@ -129,6 +135,24 @@ const Admin = () => {
       icon: <CampaignIcon />,
       component: <BannerManagement />,
       slug: 'banners',
+    },
+    {
+      label: 'Drafts',
+      icon: <GavelIcon />,
+      component: <DraftManagement />,
+      slug: 'drafts',
+    },
+    {
+      label: 'Handicaps',
+      icon: <AccessibilityIcon />,
+      component: <HandicapManagement />,
+      slug: 'handicaps',
+    },
+    {
+      label: 'Notifications',
+      icon: <NotificationsIcon />,
+      component: <NotificationManagement />,
+      slug: 'notifications',
     },
   ]), []);
 

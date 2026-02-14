@@ -5,6 +5,7 @@ import { ArrowBack as BackIcon, CalendarToday as CalendarIcon, Schedule as Sched
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { DraftService } from '@saps-golf/shared';
 import DraftBoard from '../../components/draft/DraftBoard';
+import DraftRecap from '../../components/draft/DraftRecap';
 
 export const DraftView: React.FC = () => {
   const { draftId } = useParams<{ draftId: string }>();
@@ -105,8 +106,8 @@ export const DraftView: React.FC = () => {
           </Alert>
         )}
 
-        {/* Interactive Draft Board */}
-        {draft.status !== 'setup' && draftId && (
+        {/* Interactive Draft Board (in progress) */}
+        {draft.status === 'in_progress' && draftId && (
           <Box sx={{ mt: 3 }}>
             <DraftBoard 
               draftId={draftId} 
@@ -123,6 +124,27 @@ export const DraftView: React.FC = () => {
                 loadDraft();
               }}
             />
+          </Box>
+        )}
+
+        {/* Draft Recap (completed) */}
+        {draft.status === 'completed' && draftId && (
+          <Box sx={{ mt: 3 }}>
+            <DraftRecap draftId={draftId} />
+          </Box>
+        )}
+
+        {/* Scheduled Draft Info (scheduled status) */}
+        {draft.status === 'scheduled' && (
+          <Box sx={{ mt: 4 }}>
+            <Alert severity="info">
+              <Typography variant="subtitle1" fontWeight="bold">
+                Draft Scheduled
+              </Typography>
+              <Typography variant="body2">
+                The draft will begin at the scheduled time. An admin can start the draft early from the Seasons tab if needed.
+              </Typography>
+            </Alert>
           </Box>
         )}
 

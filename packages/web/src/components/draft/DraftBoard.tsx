@@ -30,7 +30,8 @@ import {
   Delete as DeleteIcon,
   ArrowUpward as ArrowUpIcon,
   ArrowDownward as ArrowDownIcon,
-  Clear as ClearIcon
+  Clear as ClearIcon,
+  Undo as UndoIcon
 } from '@mui/icons-material';
 import { DraftService, DiscordService, type AvailableDraftPlayer } from '@saps-golf/shared';
 import { useSupabase } from '../../contexts/SupabaseContext';
@@ -80,6 +81,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   const [searchQuery, setSearchQuery] = useState('');
   const [draftQueue, setDraftQueue] = useState<Array<{ id: string; player_id: string; queue_order: number }>>([]);
   const [showQueue, setShowQueue] = useState(false);
+  const [undoing, setUndoing] = useState(false);
 
   // ── Queue CRUD (scoped per player via owner_player_id) ──
   // For admins: show the current picking team's captain's queue
@@ -353,6 +355,32 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
     }
   };
 
+  // Handle undo last pick (admin only)
+  const handleUndoLastPick = async () => {
+    if (!supabase || !isAdmin) return;
+    setUndoing(true);
+    setError(null);
+
+    try {
+      const draftService = new DraftService(supabase);
+      const result = await draftService.undoLastPick(draftId);
+
+      if (result.success && result.undone_pick) {
+        // Show success message
+        alert(`Undone: ${result.undone_pick.player_name} removed from ${result.undone_pick.team_name}`);
+        // Reload draft state
+        await loadDraftState();
+        await loadQueue();
+      } else {
+        setError(result.error || 'Failed to undo pick');
+      }
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setUndoing(false);
+    }
+  };
+
   if (loading) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
@@ -419,16 +447,14 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   const canMakePick = isAdmin || (myTeam && isTeamCaptain && isMyTurn);
 
   // Search filter
-  const filteredAvailablePlayers = useMemo(() => {
-    if (!searchQuery.trim()) return available_players;
-    const q = searchQuery.toLowerCase().trim();
-    return available_players.filter(p =>
-      (p.player_name || '').toLowerCase().includes(q)
-    );
-  }, [available_players, searchQuery]);
+  const filteredAvailablePlayers = !searchQuery.trim()
+    ? available_players
+    : available_players.filter((p) =>
+        (p.player_name || '').toLowerCase().includes(searchQuery.toLowerCase().trim())
+      );
 
   // Queue helpers
-  const queuedPlayerIds = useMemo(() => new Set(draftQueue.map(q => q.player_id)), [draftQueue]);
+  const queuedPlayerIds = new Set(draftQueue.map((q) => q.player_id));
   const isInQueue = (pid: string) => queuedPlayerIds.has(pid);
 
   // Group filtered available players by position
@@ -453,6 +479,23 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
       overflow: 'auto',
       p: 3
     } : {}}>
+      {/* Admin Controls - Undo Last Pick */}
+      {isAdmin && !isCompleted && (
+        <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
+          <Tooltip title="Undo the most recent pick and return player to pool">
+            <Button
+              variant="outlined"
+              color="warning"
+              size="small"
+              startIcon={undoing ? <CircularProgress size={16} /> : <UndoIcon />}
+              onClick={handleUndoLastPick}
+              disabled={undoing || submitting}
+            >
+              Undo Last Pick
+            </Button>
+          </Tooltip>
+        </Box>
+      )}
       {/* Captain's Team Status - Show for captains or admins only */}
       {((myTeam && isTeamCaptain) || isAdmin) && !isCompleted && (
         <Grid container spacing={2} sx={{ mb: 3 }}>

@@ -499,4 +499,122 @@ export class DraftService {
       return { success: false, error: error.message };
     }
   }
+
+  /**
+   * Undo the last pick in a draft
+   * Removes the most recently picked player from their team and returns them to the pool
+   */
+  async undoLastPick(draftId: string): Promise<{ 
+    success: boolean; 
+    error?: string;
+    undone_pick?: { player_name: string; team_name: string };
+  }> {
+    try {
+      // Get current draft state
+      const { data: draftArray, error: draftError } = await this.supabase
+        .from('drafts' as any)
+        .select('*')
+        .eq('id', draftId)
+        .limit(1);
+
+      if (draftError) throw draftError;
+      const draft = draftArray && draftArray.length > 0 ? draftArray[0] : null;
+      if (!draft) throw new Error('Draft not found');
+
+      const draftData = draft as any;
+
+      // Can only undo during in_progress drafts
+      if (draftData.status !== 'in_progress') {
+        return { success: false, error: 'Can only undo picks during an in-progress draft' };
+      }
+
+      // Find the most recently picked player
+      const { data: recentPicks, error: picksError } = await this.supabase
+        .from('draft_picks' as any)
+        .select(`
+          *,
+          players (name),
+          teams (name)
+        `)
+        .eq('draft_id', draftId)
+        .not('team_id', 'is', null)
+        .not('picked_at', 'is', null)
+        .order('picked_at', { ascending: false })
+        .limit(1);
+
+      if (picksError) throw picksError;
+      if (!recentPicks || recentPicks.length === 0) {
+        return { success: false, error: 'No picks to undo' };
+      }
+
+      const lastPick = recentPicks[0] as any;
+
+      // Return player to pool (set team_id to null, clear picked_at)
+      const { error: updatePickError } = await this.supabase
+        .from('draft_picks' as any)
+        .update({
+          team_id: null,
+          picked_at: null,
+          picked_by: null,
+        } as any)
+        .eq('id', lastPick.id);
+
+      if (updatePickError) throw updatePickError;
+
+      // Calculate new draft state (reverse the pick)
+      let newRound = draftData.current_round;
+      let newPickIndex = draftData.current_pick_index;
+      let newDirection = draftData.snake_direction;
+
+      // Move back one pick
+      if (newDirection === 'forward') {
+        if (newPickIndex > 0) {
+          newPickIndex--;
+        } else {
+          // We're at the start of a round - go back to previous round
+          if (newRound > 1) {
+            newRound--;
+            newPickIndex = draftData.team_count - 1;
+            newDirection = 'reverse'; // Previous round ended in reverse
+          }
+        }
+      } else {
+        // reverse direction
+        if (newPickIndex > 0) {
+          newPickIndex--;
+        } else {
+          // We're at the start of a reverse round - go back to previous round
+          if (newRound > 1) {
+            newRound--;
+            newPickIndex = draftData.team_count - 1;
+            newDirection = 'forward'; // Previous round ended in forward
+          }
+        }
+      }
+
+      // Update draft state
+      const { error: updateDraftError } = await this.supabase
+        .from('drafts' as any)
+        .update({
+          current_round: newRound,
+          current_pick_index: newPickIndex,
+          snake_direction: newDirection,
+          status: 'in_progress', // Ensure it's not marked as completed
+        } as any)
+        .eq('id', draftId);
+
+      if (updateDraftError) throw updateDraftError;
+
+      return {
+        success: true,
+        undone_pick: {
+          player_name: lastPick.players?.name || 'Unknown',
+          team_name: lastPick.teams?.name || 'Unknown',
+        },
+      };
+    } catch (error: any) {
+      console.error('Error undoing last pick:', error);
+      return { success: false, error: error.message };
+    }
+  }
 }
