@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
+import { ErrorBoundary } from 'react-error-boundary';
 import { createClient } from '@supabase/supabase-js';
 import { AuthProvider } from './contexts/AuthContext';
 import { ServiceProvider } from './contexts/ServiceContext';
@@ -8,6 +9,37 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { DebugLoggingProvider } from './contexts/DebugLoggingContext';
 import App from './App.jsx';
 import './index.css';
+
+function ErrorFallback({ error, resetErrorBoundary }) {
+  return (
+    <div style={{
+      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+      minHeight: '100vh', padding: '2rem', fontFamily: 'system-ui, sans-serif', textAlign: 'center',
+      background: '#f5f5f5',
+    }}>
+      <div style={{
+        background: '#fff', borderRadius: '12px', padding: '2.5rem', maxWidth: '480px',
+        boxShadow: '0 2px 12px rgba(0,0,0,0.1)',
+      }}>
+        <h1 style={{ fontSize: '1.5rem', color: '#1B5E20', marginBottom: '0.5rem' }}>Something went wrong</h1>
+        <p style={{ color: '#666', marginBottom: '1rem' }}>An unexpected error occurred. Please try reloading the page.</p>
+        <pre style={{
+          background: '#f8f8f8', padding: '1rem', borderRadius: '8px', fontSize: '0.8rem',
+          color: '#c62828', textAlign: 'left', overflow: 'auto', maxHeight: '120px', marginBottom: '1.5rem',
+        }}>{error.message}</pre>
+        <button
+          onClick={resetErrorBoundary}
+          style={{
+            background: '#1B5E20', color: '#fff', border: 'none', borderRadius: '8px',
+            padding: '0.75rem 2rem', fontSize: '1rem', cursor: 'pointer',
+          }}
+        >
+          Reload Page
+        </button>
+      </div>
+    </div>
+  );
+}
 
 // Initialize Supabase client
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -29,7 +61,12 @@ root.render(
         <ServiceProvider supabase={supabase}>
           <AuthProvider>
             <ThemeProvider>
-              <App />
+              <ErrorBoundary
+                FallbackComponent={ErrorFallback}
+                onReset={() => window.location.reload()}
+              >
+                <App />
+              </ErrorBoundary>
             </ThemeProvider>
           </AuthProvider>
         </ServiceProvider>

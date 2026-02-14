@@ -71,6 +71,7 @@ export default defineConfig(({ command, mode }) => ({
     minify: 'terser',
     cssCodeSplit: true,
     reportCompressedSize: false,
+    chunkSizeWarningLimit: 550,
     commonjsOptions: {
       transformMixedEsModules: true,
       include: [/node_modules/],
@@ -96,7 +97,17 @@ export default defineConfig(({ command, mode }) => ({
             return 'pdf-viewer';
           }
 
-          // Keep MUI + Emotion in the same chunk to avoid circular init order/TDZ issues.
+          // Split MUI icons into their own chunk (large icon set, tree-shaken per page)
+          if (id.includes('@mui/icons-material')) {
+            return 'mui-icons';
+          }
+
+          // Split MUI date pickers (only used on admin/tournament pages)
+          if (id.includes('@mui/x-date-pickers')) {
+            return 'mui-date-pickers';
+          }
+
+          // Keep MUI core + Emotion in the same chunk to avoid circular init order/TDZ issues.
           if (id.includes('@mui/') || id.includes('@emotion/')) {
             return 'mui';
           }
@@ -105,7 +116,7 @@ export default defineConfig(({ command, mode }) => ({
             return 'supabase-client';
           }
 
-          if (id.includes('react-router-dom')) {
+          if (id.includes('react-router')) {
             return 'react-router';
           }
 

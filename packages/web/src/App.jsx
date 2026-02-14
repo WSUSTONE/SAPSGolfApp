@@ -71,13 +71,11 @@ const ProtectedRoute = ({ children }) => {
   
   // If no user after loading, redirect to login
   if (!user) {
-    console.log('[PROTECTED ROUTE] No user - redirecting to login');
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
   
   // If user exists but no player profile, redirect to player setup
   if (user && !player && !location.pathname.startsWith('/player-setup')) {
-    console.log('[PROTECTED ROUTE] No player profile - redirecting to player setup');
     return <Navigate to="/player-setup" replace state={{ from: location }} />;
   }
   
@@ -105,8 +103,6 @@ const AdminRoute = ({ children }) => {
 };
 
 function App() {
-  console.log('[APP] Rendering App');
-
   return (
     <Suspense fallback={<div>Loading...</div>}>
       <Routes>
@@ -141,7 +137,6 @@ function App() {
         
         {/* Protected routes */}
         <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-          {console.log('[APP] Rendering protected routes')}
           <Route path="/" element={<Dashboard />} />
           <Route path="/get-mobile-app" element={<GetMobileApp />} />
           <Route path="/matches" element={<Matches />} />

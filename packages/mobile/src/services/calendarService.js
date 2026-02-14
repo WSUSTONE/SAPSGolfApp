@@ -2,6 +2,8 @@ import * as Calendar from 'expo-calendar';
 import { Platform } from 'react-native';
 import { supabase } from '../config/supabase';
 
+const log = (...args) => __DEV__ && console.log('[Calendar]', ...args);
+
 class CalendarService {
   constructor() {
     this.defaultCalendarId = null;
@@ -48,10 +50,10 @@ class CalendarService {
       });
 
       this.defaultCalendarId = calendarId;
-      console.log('Created SAPS Golf calendar:', calendarId);
+      log('Created SAPS Golf calendar:', calendarId);
     } else {
       this.defaultCalendarId = sapsCalendar.id;
-      console.log('Using existing SAPS Golf calendar:', sapsCalendar.id);
+      log('Using existing SAPS Golf calendar:', sapsCalendar.id);
     }
 
     return this.defaultCalendarId;
@@ -97,17 +99,17 @@ class CalendarService {
         try {
           await Calendar.updateEventAsync(existing.device_event_id, eventDetails);
           eventId = existing.device_event_id;
-          console.log('Updated calendar event for match:', match.id);
+          log('Updated calendar event for match:', match.id);
         } catch (updateError) {
           // If update fails, delete and recreate
-          console.log('Update failed, recreating event');
+          log('Update failed, recreating event');
           await Calendar.deleteEventAsync(existing.device_event_id);
           eventId = await Calendar.createEventAsync(calendarId, eventDetails);
         }
       } else {
         // Create new event
         eventId = await Calendar.createEventAsync(calendarId, eventDetails);
-        console.log('Created calendar event for match:', match.id);
+        log('Created calendar event for match:', match.id);
       }
 
       // Save to database for sync tracking
@@ -146,7 +148,7 @@ class CalendarService {
           .delete()
           .eq('id', existing.id);
         
-        console.log('Removed calendar event for match:', matchId);
+        log('Removed calendar event for match:', matchId);
       }
     } catch (error) {
       console.error('Error removing match from calendar:', error);
@@ -168,7 +170,7 @@ class CalendarService {
     try {
       // Skip database lookup for non-UUID test matches
       if (!this.isValidUUID(matchId)) {
-        console.log('Skipping database lookup for test match ID:', matchId);
+        log('Skipping database lookup for test match ID:', matchId);
         return null;
       }
 
@@ -195,7 +197,7 @@ class CalendarService {
     try {
       // Skip database save for non-UUID test matches
       if (!this.isValidUUID(eventData.match_id)) {
-        console.log('Skipping database save for test match ID:', eventData.match_id);
+        log('Skipping database save for test match ID:', eventData.match_id);
         return;
       }
 
@@ -210,7 +212,7 @@ class CalendarService {
         });
 
       if (error) throw error;
-      console.log('Saved calendar event to database');
+      log('Saved calendar event to database');
     } catch (error) {
       console.error('Error saving calendar event:', error);
     }
@@ -234,7 +236,7 @@ class CalendarService {
       }
     }
 
-    console.log(`Synced ${results.success.length} matches, ${results.failed.length} failed`);
+    log(`Synced ${results.success.length} matches, ${results.failed.length} failed`);
     return results;
   }
 
@@ -270,7 +272,7 @@ class CalendarService {
         .eq('player_id', playerId)
         .eq('platform', Platform.OS);
 
-      console.log('Removed all synced matches from calendar');
+      log('Removed all synced matches from calendar');
     } catch (error) {
       console.error('Error removing all synced matches:', error);
     }

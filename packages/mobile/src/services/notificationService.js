@@ -4,12 +4,14 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../config/supabase';
 
+const log = (...args) => __DEV__ && console.log('[Notifications]', ...args);
+
 // Try to import Firebase messaging, but handle gracefully if not available
 let messaging = null;
 try {
   messaging = require('@react-native-firebase/messaging').default;
 } catch (error) {
-  console.log('Firebase messaging not available - will use local notifications only');
+  log('Firebase messaging not available - will use local notifications only');
 }
 
 // Configure notification behavior
@@ -33,14 +35,14 @@ export const notificationService = {
    */
   async registerForPushNotifications(playerId) {
     if (!Device.isDevice) {
-      console.log('Push notifications require a physical device');
+      log('Push notifications require a physical device');
       return null;
     }
 
     try {
       // Check if Firebase messaging is available
       if (!messaging) {
-        console.log('Firebase not available - using Expo notifications only');
+        log('Firebase not available - using Expo notifications only');
         // Fall back to Expo push notifications
         const { status: existingStatus } = await Notifications.getPermissionsAsync();
         let finalStatus = existingStatus;
@@ -51,7 +53,7 @@ export const notificationService = {
         }
         
         if (finalStatus !== 'granted') {
-          console.log('Notification permission denied');
+          log('Notification permission denied');
           return null;
         }
         
@@ -60,7 +62,7 @@ export const notificationService = {
         
         // Save to database
         await this.savePushToken(playerId, token, 'expo');
-        console.log('Expo push token registered:', token);
+        log('Expo push token registered:', token);
         return token;
       }
 
@@ -71,7 +73,7 @@ export const notificationService = {
         authStatus === messaging.AuthorizationStatus.PROVISIONAL;
 
       if (!enabled) {
-        console.log('Push notification permission denied');
+        log('Push notification permission denied');
         return null;
       }
 
@@ -116,7 +118,7 @@ export const notificationService = {
         });
       }
 
-      console.log('FCM token registered:', token);
+      log('FCM token registered:', token);
       return token;
     } catch (error) {
       console.error('Error registering for push notifications:', error);
@@ -146,7 +148,7 @@ export const notificationService = {
       if (error) {
         console.error('Error saving push token:', error);
       } else {
-        console.log('Push token saved to database');
+        log('Push token saved to database');
       }
     } catch (error) {
       console.error('Error saving push token:', error);
@@ -159,7 +161,7 @@ export const notificationService = {
   setupMessageListeners(onNotificationReceived, onNotificationPressed) {
     // Foreground messages
     const unsubscribeForeground = messaging().onMessage(async (remoteMessage) => {
-      console.log('FCM message received in foreground:', remoteMessage);
+      log('FCM message received in foreground:', remoteMessage);
       
       // Show local notification
       await Notifications.scheduleNotificationAsync({
@@ -178,13 +180,13 @@ export const notificationService = {
 
     // Background/quit state messages
     messaging().setBackgroundMessageHandler(async (remoteMessage) => {
-      console.log('FCM message received in background:', remoteMessage);
+      log('FCM message received in background:', remoteMessage);
     });
 
     // Notification pressed
     const unsubscribePressed = Notifications.addNotificationResponseReceivedListener(
       (response) => {
-        console.log('Notification pressed:', response);
+        log('Notification pressed:', response);
         if (onNotificationPressed) {
           onNotificationPressed(response);
         }
@@ -287,7 +289,7 @@ export const notificationService = {
    */
   async scheduleMatchReminder(match, reminderMinutes = 60) {
     if (!match || !match.session?.tee_time) {
-      console.log('Cannot schedule reminder: missing match or tee time');
+      log('Cannot schedule reminder: missing match or tee time');
       return null;
     }
 
@@ -297,7 +299,7 @@ export const notificationService = {
       
       // Don't schedule if reminder time is in the past
       if (reminderTime <= new Date()) {
-        console.log('Reminder time is in the past, skipping');
+        log('Reminder time is in the past, skipping');
         return null;
       }
 
@@ -325,7 +327,7 @@ export const notificationService = {
       // Store scheduled notification ID
       await this.storeScheduledNotification(match.id, notificationId);
       
-      console.log(`Scheduled reminder for match ${match.id} at ${reminderTime}`);
+      log(`Scheduled reminder for match ${match.id} at ${reminderTime}`);
       return notificationId;
     } catch (error) {
       console.error('Error scheduling match reminder:', error);
@@ -358,7 +360,7 @@ export const notificationService = {
       if (notificationId) {
         await Notifications.cancelScheduledNotificationAsync(notificationId);
         await this.removeScheduledNotification(matchId);
-        console.log(`Cancelled reminder for match ${matchId}`);
+        log(`Cancelled reminder for match ${matchId}`);
       }
     } catch (error) {
       console.error('Error cancelling reminder:', error);
@@ -372,7 +374,7 @@ export const notificationService = {
     try {
       await Notifications.cancelAllScheduledNotificationsAsync();
       await AsyncStorage.removeItem('scheduled_notifications');
-      console.log('Cancelled all scheduled reminders');
+      log('Cancelled all scheduled reminders');
     } catch (error) {
       console.error('Error cancelling all reminders:', error);
     }
