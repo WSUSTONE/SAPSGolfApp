@@ -5,7 +5,6 @@ import {
   GolfCourse as GolfCourseIcon,
   People as PeopleIcon,
   Groups as GroupsIcon,
-  Settings as SettingsIcon,
   Link as LinkIcon,
   Sports as SportsIcon,
   ScoreboardOutlined as ScoreIcon,
@@ -13,6 +12,9 @@ import {
   EmojiEvents as EmojiEventsIcon,
   Visibility as VisibilityIcon,
   SupportAgent as SupportAgentIcon,
+  Description as DescriptionIcon,
+  Build as BuildIcon,
+  Campaign as CampaignIcon,
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -88,7 +90,7 @@ const Admin = () => {
     },
     {
       label: 'Documents',
-      icon: <SettingsIcon />,
+      icon: <DescriptionIcon />,
       component: <DocumentsManagement />,
       slug: 'documents',
     },
@@ -100,7 +102,7 @@ const Admin = () => {
     },
     {
       label: 'Test Data',
-      icon: <SettingsIcon />,
+      icon: <BuildIcon />,
       component: <TestDataTools />,
       slug: 'test-data',
     },
@@ -124,7 +126,7 @@ const Admin = () => {
     },
     {
       label: 'Banners',
-      icon: <SettingsIcon />,
+      icon: <CampaignIcon />,
       component: <BannerManagement />,
       slug: 'banners',
     },

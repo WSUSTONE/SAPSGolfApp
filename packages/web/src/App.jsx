@@ -49,9 +49,6 @@ const HowTos = React.lazy(() => import('./pages/HowTos'));
 const PlayerQuickStart = React.lazy(() => import('./pages/PlayerQuickStart'));
 const Support = React.lazy(() => import('./pages/Support'));
 
-// Admin components
-const TestDataTools = React.lazy(() => import('./components/admin/TestDataTools'));
-
 // Course management
 const CourseForm = React.lazy(() => import('./pages/admin/CourseForm'));
 
@@ -183,7 +180,6 @@ function App() {
           <Route path="/admin/tournaments/:tournamentId/rounds/:roundId/scores" element={<TournamentScores />} />
           <Route path="/admin/tournaments/:tournamentId/session-match/:sessionMatchId/scorecard" element={<SessionMatchScorecard />} />
           <Route path="/admin/course/:id" element={<CourseForm />} />
-          <Route path="/admin/test-data" element={<TestDataTools />} />
           <Route path="/admin/players/merge" element={<PlayerMerge />} />
         </Route>
         
