@@ -5,7 +5,7 @@ import EnhancedCard from './ui/EnhancedCard';
 import EnhancedButton from './ui/EnhancedButton';
 import StatusBadge from './ui/StatusBadge';
 
-const DraftCard = ({ navigation }) => {
+const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
   const [draftInfo, setDraftInfo] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -70,6 +70,10 @@ const DraftCard = ({ navigation }) => {
 
   // Compact layout for completed drafts
   if (draft.status === 'completed') {
+    if (hideWhenCompleted) {
+      return null;
+    }
+
     return (
       <View style={[CommonStyles.card, { padding: Spacing.md, marginBottom: Spacing.md }]}>
         <View style={[CommonStyles.row, CommonStyles.spaceBetween, { alignItems: 'center' }]}>

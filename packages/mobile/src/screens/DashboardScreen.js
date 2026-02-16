@@ -7,10 +7,9 @@ import {
   Alert,
   ActivityIndicator,
   TouchableOpacity,
-  Linking,
+  StyleSheet,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { useMenu } from '../contexts/MenuContext';
@@ -20,12 +19,12 @@ import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge, { MATCH_STATUS, getStatusBadgeProps } from '../components/ui/StatusBadge';
-import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 import DraftCard from '../components/DraftCard';
 import { AdminModeToggle } from '../components/common/AdminModeToggle';
 import TournamentMatchCard from '../components/golf/TournamentMatchCard';
 import OpponentInfo from '../components/golf/OpponentInfo';
 import { formatDateLocal } from '../utils/dateUtils';
+import { notificationService } from '../services/notificationService';
 import packageJson from '../../package.json';
 
 // Dashboard Screen Component
@@ -33,33 +32,38 @@ export default function DashboardScreen({ navigation }) {
   const { user, player, playerData, isLoading, isLinked } = useAuth();
   const { toggleMenu } = useMenu();
   const insets = useSafeAreaInsets();
-  const [showScorecardResults, setShowScorecardResults] = useState(false);
-  const [selectedMatch, setSelectedMatch] = useState(null);
   const [isStartingMatch, setIsStartingMatch] = useState(false);
   const [tournamentMatches, setTournamentMatches] = useState([]);
   const [loadingTournamentMatches, setLoadingTournamentMatches] = useState(false);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Load tournament matches when player is available
+  // Load dashboard data when player is available
   useEffect(() => {
-    const loadTournamentMatches = async () => {
+    const loadDashboardData = async () => {
       if (!player?.id) return;
       
       setLoadingTournamentMatches(true);
       try {
         const tournamentService = serviceFactory.getTournamentService();
-        const { data, error } = await tournamentService.getPlayerTournamentMatches(player.id);
+        const [{ data, error }, unreadCount] = await Promise.all([
+          tournamentService.getPlayerTournamentMatches(player.id),
+          notificationService.getUnreadCount(player.id),
+        ]);
+
         if (!error && data) {
           setTournamentMatches(data);
         }
-      } catch (err) {
-        // Tournament matches are non-critical; fail silently
+
+        setUnreadNotificationCount(unreadCount || 0);
+      } catch {
+        // Dashboard summary data is non-critical; fail silently
       } finally {
         setLoadingTournamentMatches(false);
       }
     };
 
-    loadTournamentMatches();
+    loadDashboardData();
   }, [player?.id]);
 
   // Pull-to-refresh handler
@@ -68,8 +72,13 @@ export default function DashboardScreen({ navigation }) {
     try {
       if (player?.id) {
         const tournamentService = serviceFactory.getTournamentService();
-        const { data, error } = await tournamentService.getPlayerTournamentMatches(player.id);
+        const [{ data, error }, unreadCount] = await Promise.all([
+          tournamentService.getPlayerTournamentMatches(player.id),
+          notificationService.getUnreadCount(player.id),
+        ]);
+
         if (!error && data) setTournamentMatches(data);
+        setUnreadNotificationCount(unreadCount || 0);
       }
     } catch { /* ignore */ } finally {
       setRefreshing(false);
@@ -160,6 +169,33 @@ export default function DashboardScreen({ navigation }) {
     navigation.navigate('Leaderboard');
   };
 
+  const showNotifications = () => {
+    navigation.navigate('Notifications');
+  };
+
+  const showTeam = () => {
+    if (playerData?.teamInfo?.team_id) {
+      navigation.navigate('Team', {
+        teamId: playerData.teamInfo.team_id,
+        teamName: playerData.teamInfo.team_name,
+      });
+      return;
+    }
+
+    // Navigate to team screen even without team info - it will handle historical data
+    navigation.navigate('Team');
+  };
+
+  const showPlayerLookup = () => {
+    // TODO: Move to dedicated Player Lookup page after dashboard redesign
+    navigation.navigate('TeamsBrowser', {
+      currentTeamId: playerData?.teamInfo?.team_id,
+      currentTeamName: playerData?.teamInfo?.team_name,
+    });
+  };
+
+  const teamQuickActionIcon = playerData?.teamInfo?.season_type === 'individual' ? '🏌️' : '👥';
+
   if (isLoading) {
     return (
       <View style={CommonStyles.container}>
@@ -227,6 +263,7 @@ export default function DashboardScreen({ navigation }) {
       </TouchableOpacity>
       <ScrollView
         contentContainerStyle={CommonStyles.scrollContent}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />
         }
@@ -246,6 +283,68 @@ export default function DashboardScreen({ navigation }) {
             <View style={{ width: 40 }} />
           </View>
         </View>
+
+        {/* Quick Actions */}
+        <View style={styles.quickActionsContainer}>
+          <View style={styles.quickActionsRow}>
+            <TouchableOpacity
+              style={[styles.quickActionButton, styles.quickActionLeaderboard]}
+              onPress={showFullLeaderboard}
+              activeOpacity={0.8}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel="Open leaderboard"
+            >
+              <Text style={styles.quickActionIcon}>🏆</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.quickActionButton,
+                unreadNotificationCount > 0 ? styles.quickActionNotificationsUnread : styles.quickActionNotifications,
+              ]}
+              onPress={showNotifications}
+              activeOpacity={0.8}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel="Open notifications"
+            >
+              <Text style={styles.quickActionIcon}>🔔</Text>
+              {unreadNotificationCount > 0 && (
+                <View style={styles.quickActionBadge}>
+                  <Text style={styles.quickActionBadgeText}>
+                    {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.quickActionButton, styles.quickActionTeam]}
+              onPress={showTeam}
+              activeOpacity={0.8}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel="Open team"
+            >
+              <Text style={styles.quickActionIcon}>{teamQuickActionIcon}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.quickActionButton, styles.quickActionLookup]}
+              onPress={showPlayerLookup}
+              activeOpacity={0.8}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel="Open player lookup"
+            >
+              <Text style={styles.quickActionIcon}>🔍</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Draft Priority - only shown when a current-season draft exists and is not completed */}
+        <DraftCard navigation={navigation} hideWhenCompleted={true} />
 
         {/* Next Match - Priority #1 */}
         {playerData?.upcomingMatches && playerData.upcomingMatches.length > 0 ? (
@@ -347,8 +446,8 @@ export default function DashboardScreen({ navigation }) {
             <Text style={CommonStyles.cardDetail}>No upcoming matches scheduled</Text>
           </EnhancedCard>
         )}
-        
-        {/* Last Completed Match - Priority #2 */}
+
+        {/* Last Completed Match */}
         {playerData?.lastCompletedMatch ? (
           <EnhancedCard 
             title="🏆 Last Match Result"
@@ -411,7 +510,7 @@ export default function DashboardScreen({ navigation }) {
             <Text style={CommonStyles.cardDetail}>No completed matches yet</Text>
           </EnhancedCard>
         )}
-        
+
         {/* Tournament Matches Section */}
         {(tournamentMatches.length > 0 || loadingTournamentMatches) && (
           <EnhancedCard
@@ -465,77 +564,6 @@ export default function DashboardScreen({ navigation }) {
             ) : null}
           </EnhancedCard>
         )}
-
-        {/* Draft Card - Load draft info and show compact version if completed */}
-        <DraftCard navigation={navigation} />
-        
-        {/* Secondary Info - Leaderboard, Pot Games & Team */}
-        <View style={CommonStyles.section}>
-          <View style={CommonStyles.buttonRow}>
-            {/* Leaderboard Quick Info */}
-            <EnhancedCard
-              title="🏆 Leaderboard"
-              onPress={showFullLeaderboard}
-              style={{ flex: 1, marginRight: Spacing.sm }}
-            >
-              {playerData?.playerLeaderboardEntry ? (
-                <View style={CommonStyles.centerContent}>
-                  <Text style={CommonStyles.cardValue}>#{playerData.playerLeaderboardEntry.rank}</Text>
-                  <Text style={CommonStyles.cardDetail}>{playerData.playerLeaderboardEntry.total_points} pts</Text>
-                </View>
-              ) : (
-                <Text style={[CommonStyles.cardDetail, { textAlign: 'center' }]}>Tap to View</Text>
-              )}
-            </EnhancedCard>
-            
-            {/* Pot Games Quick Info */}
-            <EnhancedCard
-              title="💰 Pot Games"
-              onPress={() => navigation.navigate('PotGames')}
-              style={{ flex: 1, marginHorizontal: Spacing.sm }}
-            >
-              <View style={CommonStyles.centerContent}>
-                <Text style={CommonStyles.cardValue}>💵</Text>
-                <Text style={CommonStyles.cardDetail}>View Status</Text>
-              </View>
-            </EnhancedCard>
-            
-            {/* Team Quick Info */}
-            <EnhancedCard
-              title={playerData?.teamInfo?.season_type === 'individual' ? '🏌️ Season' : '👥 Team'}
-              onPress={() => {
-                if (playerData?.teamInfo?.team_id) {
-                  navigation.navigate('Team', {
-                    teamId: playerData.teamInfo.team_id,
-                    teamName: playerData.teamInfo.team_name
-                  });
-                } else {
-                  // Navigate to team screen even without team info - it will handle historical data
-                  navigation.navigate('Team');
-                }
-              }}
-              style={{ flex: 1, marginLeft: Spacing.sm }}
-            >
-              {playerData?.teamInfo ? (
-                <View style={CommonStyles.centerContent}>
-                  {playerData.teamInfo.season_type === 'individual' ? (
-                    <>
-                      <Text style={CommonStyles.cardValue}>Individual</Text>
-                      <Text style={CommonStyles.cardDetail}>Head-to-Head</Text>
-                    </>
-                  ) : (
-                    <>
-                      <Text style={CommonStyles.cardValue}>{playerData.teamInfo.team_name}</Text>
-                      <Text style={CommonStyles.cardDetail}>Position #{playerData.teamInfo.player_position}</Text>
-                    </>
-                  )}
-                </View>
-              ) : (
-                <Text style={[CommonStyles.cardDetail, { textAlign: 'center' }]}>No Team</Text>
-              )}
-            </EnhancedCard>
-          </View>
-        </View>
         
         {/* App Version Footer */}
         <View style={{ 
@@ -557,4 +585,66 @@ export default function DashboardScreen({ navigation }) {
   );
 }
 
-// All styles have been moved to CommonStyles.js for better maintainability
+const styles = StyleSheet.create({
+  quickActionsContainer: {
+    backgroundColor: Colors.backgroundCard,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+    padding: 6,
+    marginBottom: Spacing.md,
+  },
+  quickActionsRow: {
+    flexDirection: 'row',
+  },
+  quickActionButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 58,
+    marginHorizontal: 2,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+    position: 'relative',
+  },
+  quickActionLeaderboard: {
+    backgroundColor: Colors.warningLight,
+  },
+  quickActionNotifications: {
+    backgroundColor: Colors.backgroundSecondary,
+  },
+  quickActionNotificationsUnread: {
+    backgroundColor: Colors.infoLight,
+  },
+  quickActionTeam: {
+    backgroundColor: Colors.successLight,
+  },
+  quickActionLookup: {
+    backgroundColor: Colors.gray100,
+  },
+  quickActionIcon: {
+    fontSize: 26,
+  },
+  quickActionBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 8,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: Colors.error,
+    borderWidth: 1,
+    borderColor: Colors.backgroundCard,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickActionBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.textWhite,
+  },
+});
+
+// Most reusable styles live in CommonStyles.js; quick-action styles are local to this screen.

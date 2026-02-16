@@ -310,8 +310,8 @@ function AppContent() {
             component={LeaderboardScreen} 
             options={{ 
               title: 'Leaderboard',
-              presentation: 'modal',
-              animation: 'slide_from_bottom'
+              presentation: 'card',
+              animation: 'slide_from_right'
             }}
           />
           <Stack.Screen 
@@ -416,6 +416,7 @@ function AppContent() {
             component={TournamentsScreen} 
             options={{ 
               title: 'Tournaments',
+              presentation: 'card',
               animation: 'slide_from_right'
             }}
           />
@@ -424,6 +425,7 @@ function AppContent() {
             component={TournamentDetailsScreen} 
             options={{ 
               title: 'Tournament',
+              presentation: 'card',
               animation: 'slide_from_right'
             }}
           />
@@ -432,6 +434,7 @@ function AppContent() {
             component={TournamentScorecardScreen} 
             options={{ 
               title: 'Match Scorecard',
+              presentation: 'card',
               animation: 'slide_from_right'
             }}
           />
