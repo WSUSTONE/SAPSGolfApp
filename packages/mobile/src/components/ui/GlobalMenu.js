@@ -11,34 +11,44 @@ const SCREEN_WIDTH = Dimensions.get('window').width;
 
 export default function GlobalMenu() {
   const { isOpen, closeMenu } = useMenu();
-  const { signOut, playerData } = useAuth();
+  const { signOut, playerData, player } = useAuth();
   const insets = useSafeAreaInsets();
 
   const [anim] = React.useState(new Animated.Value(0));
   const [activeTournamentCount, setActiveTournamentCount] = useState(0);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
 
-  // Fetch active tournament count
+  // Fetch active tournament count + unread notification count
   useEffect(() => {
-    const fetchActiveTournaments = async () => {
+    const fetchMenuCounts = async () => {
       try {
-        const { count, error } = await supabase
-          .from('tournaments')
-          .select('*', { count: 'exact', head: true })
-          .eq('status', 'in_progress')
-          .eq('is_test', false);
-        
-        if (!error && count !== null) {
-          setActiveTournamentCount(count);
+        const [tournamentResult, unreadResult] = await Promise.all([
+          supabase
+            .from('tournaments')
+            .select('*', { count: 'exact', head: true })
+            .eq('status', 'in_progress')
+            .eq('is_test', false),
+          player?.id
+            ? supabase.rpc('get_unread_notification_count', { p_player_id: player.id })
+            : Promise.resolve({ data: 0, error: null }),
+        ]);
+
+        if (!tournamentResult.error && tournamentResult.count !== null) {
+          setActiveTournamentCount(tournamentResult.count);
+        }
+
+        if (!unreadResult.error) {
+          setUnreadNotificationCount(unreadResult.data || 0);
         }
       } catch (err) {
-        console.error('Error fetching active tournaments:', err);
+        console.error('Error fetching menu counts:', err);
       }
     };
 
     if (isOpen) {
-      fetchActiveTournaments();
+      fetchMenuCounts();
     }
-  }, [isOpen]);
+  }, [isOpen, player?.id]);
 
   React.useEffect(() => {
     Animated.timing(anim, {
@@ -126,6 +136,17 @@ export default function GlobalMenu() {
             {activeTournamentCount > 0 && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{activeTournamentCount}</Text>
+              </View>
+            )}
+          </View>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.item} onPress={() => go('Notifications')}>
+          <View style={styles.itemWithBadge}>
+            <Text style={styles.itemText}>🔔 Notifications</Text>
+            {unreadNotificationCount > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{unreadNotificationCount}</Text>
               </View>
             )}
           </View>

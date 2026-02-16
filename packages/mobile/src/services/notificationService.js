@@ -5,6 +5,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../config/supabase';
 
 const log = (...args) => __DEV__ && console.log('[Notifications]', ...args);
+const isExpoPushToken = (token) =>
+  typeof token === 'string' &&
+  (token.startsWith('ExponentPushToken[') || token.startsWith('ExpoPushToken['));
 
 // Try to import Firebase messaging, but handle gracefully if not available
 let messaging = null;
@@ -59,9 +62,11 @@ export const notificationService = {
         
         const token = (await Notifications.getExpoPushTokenAsync()).data;
         await AsyncStorage.setItem(PUSH_TOKEN_KEY, token);
-        
-        // Save to database
-        await this.savePushToken(playerId, token, 'expo');
+
+        // Do not save Expo tokens to push_tokens; backend dispatch uses FCM tokens only.
+        if (playerId) {
+          log('Expo token generated; skipping push_tokens upsert because backend sends through FCM only');
+        }
         log('Expo push token registered:', token);
         return token;
       }
@@ -132,13 +137,20 @@ export const notificationService = {
   async saveTokenToDatabase(playerId, token) {
     if (!playerId || !token) return;
 
+    if (isExpoPushToken(token)) {
+      log('Skipping Expo token save to push_tokens (FCM-only backend dispatch)');
+      return;
+    }
+
+    const platform = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : 'web';
+
     try {
       const { error } = await supabase
         .from('push_tokens')
         .upsert({
           player_id: playerId,
           token: token,
-          platform: Platform.OS,
+          platform,
           is_active: true,
           last_used_at: new Date().toISOString(),
         }, {
@@ -200,6 +212,37 @@ export const notificationService = {
   },
 
   /**
+   * Get notifications for a player (includes broadcast notifications)
+   */
+  async getNotifications(playerId, options = {}) {
+    if (!playerId) return [];
+
+    const { limit = 50, unreadOnly = false } = options;
+
+    try {
+      let query = supabase
+        .from('notifications')
+        .select('id, player_id, type, title, body, data, priority, sent_at, read_at, dismissed_at, created_at')
+        .or(`player_id.eq.${playerId},player_id.is.null`)
+        .is('dismissed_at', null)
+        .order('created_at', { ascending: false })
+        .limit(limit);
+
+      if (unreadOnly) {
+        query = query.is('read_at', null);
+      }
+
+      const { data, error } = await query;
+
+      if (error) throw error;
+      return data || [];
+    } catch (error) {
+      console.error('Error fetching notifications:', error);
+      return [];
+    }
+  },
+
+  /**
    * Get unread notification count from database
    */
   async getUnreadCount(playerId) {
@@ -224,8 +267,10 @@ export const notificationService = {
         .rpc('mark_notification_read', { p_notification_id: notificationId });
       
       if (error) throw error;
+      return true;
     } catch (error) {
       console.error('Error marking notification as read:', error);
+      return false;
     }
   },
 

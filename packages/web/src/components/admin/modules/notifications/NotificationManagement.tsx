@@ -30,7 +30,10 @@ import {
   Send as SendIcon,
   Refresh as RefreshIcon,
   Add as AddIcon,
+  Delete as DeleteIcon,
 } from '@mui/icons-material';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 
 interface Notification {
@@ -79,6 +82,8 @@ const NotificationManagement: React.FC = () => {
   // Compose dialog state
   const [composeOpen, setComposeOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Notification | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [form, setForm] = useState({
     title: '',
     body: '',
@@ -176,6 +181,24 @@ const NotificationManagement: React.FC = () => {
     setError(null);
 
     try {
+      let recipientPlayerIds: string[] = [];
+
+      if (form.targetType === 'broadcast') {
+        const { data: activePlayers, error: playerFetchError } = await supabase
+          .from('players')
+          .select('id')
+          .eq('is_active', true);
+
+        if (playerFetchError) throw playerFetchError;
+
+        recipientPlayerIds = (activePlayers || []).map((p: any) => p.id);
+        if (recipientPlayerIds.length === 0) {
+          throw new Error('No active players found for broadcast');
+        }
+      } else if (form.selectedPlayer?.id) {
+        recipientPlayerIds = [form.selectedPlayer.id];
+      }
+
       const notification = {
         player_id: form.targetType === 'broadcast' ? null : form.selectedPlayer?.id ?? null,
         type: form.type as 'admin_message' | 'match_reminder' | 'signup_reminder' | 'payment_reminder' | 'tee_time_change' | 'player_message' | 'score_posted' | 'schedule_change' | 'tournament_update' | 'system',
@@ -183,7 +206,10 @@ const NotificationManagement: React.FC = () => {
         body: form.body.trim(),
         priority: form.priority,
         sent_at: new Date().toISOString(),
-        data: {},
+        data: {
+          source: 'admin_panel',
+          target_type: form.targetType,
+        },
       };
 
       const { error: insertError } = await supabase
@@ -192,11 +218,54 @@ const NotificationManagement: React.FC = () => {
 
       if (insertError) throw insertError;
 
-      setSuccessMsg(
-        form.targetType === 'broadcast'
-          ? 'Broadcast notification sent to all players'
-          : `Notification sent to ${form.selectedPlayer?.name}`
-      );
+      // Dispatch push notifications (history row above remains source-of-truth for admin audit)
+      const { data: pushData, error: pushError } = await supabase.functions.invoke('send-push-notification', {
+        body: {
+          player_ids: recipientPlayerIds,
+          title: notification.title,
+          body: notification.body,
+          notification_type: notification.type,
+          priority: notification.priority,
+          data: {
+            source: 'admin_panel',
+            target_type: form.targetType,
+          },
+          persist_notification: false,
+        },
+      });
+
+      const sentCount = (pushData as any)?.sent ?? 0;
+      const failedCount = (pushData as any)?.failed ?? 0;
+      const totalCount = (pushData as any)?.total ?? recipientPlayerIds.length;
+      const pushWarning = typeof (pushData as any)?.warning === 'string'
+        ? (pushData as any).warning
+        : '';
+      const failureCodeMap = (pushData as any)?.failures_by_code as Record<string, number> | undefined;
+      const failureCodeSummary = failureCodeMap && Object.keys(failureCodeMap).length > 0
+        ? ` Error codes: ${Object.entries(failureCodeMap)
+          .map(([code, count]) => `${code} (${count})`)
+          .join(', ')}.`
+        : '';
+      const failurePlatformMap = (pushData as any)?.failures_by_platform as Record<string, number> | undefined;
+      const failurePlatformSummary = failurePlatformMap && Object.keys(failurePlatformMap).length > 0
+        ? ` Failures by platform: ${Object.entries(failurePlatformMap)
+          .map(([platform, count]) => `${platform} (${count})`)
+          .join(', ')}.`
+        : '';
+
+      if (pushError) {
+        setSuccessMsg(
+          form.targetType === 'broadcast'
+            ? `Broadcast saved, but push dispatch failed: ${pushError.message || 'Unknown error'}`
+            : `Notification saved for ${form.selectedPlayer?.name}, but push dispatch failed: ${pushError.message || 'Unknown error'}`
+        );
+      } else {
+        setSuccessMsg(
+          form.targetType === 'broadcast'
+            ? `Broadcast sent to ${recipientPlayerIds.length} player(s). Push delivered to ${sentCount}/${totalCount}${failedCount ? ` (${failedCount} failed)` : ''}.${pushWarning ? ` Warning: ${pushWarning}` : ''}${failureCodeSummary}${failurePlatformSummary}`
+            : `Notification sent to ${form.selectedPlayer?.name}. Push delivered to ${sentCount}/${totalCount}${failedCount ? ` (${failedCount} failed)` : ''}.${pushWarning ? ` Warning: ${pushWarning}` : ''}${failureCodeSummary}${failurePlatformSummary}`
+        );
+      }
       setComposeOpen(false);
       resetForm();
       await fetchNotifications();
@@ -205,6 +274,27 @@ const NotificationManagement: React.FC = () => {
       setError(err.message || 'Failed to send notification');
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleDelete = async (notif: Notification) => {
+    if (!supabase) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      const { error: delError } = await supabase
+        .from('notifications')
+        .delete()
+        .eq('id', notif.id);
+      if (delError) throw delError;
+      setSuccessMsg(`Deleted notification: ${notif.title}`);
+      setDeleteTarget(null);
+      await fetchNotifications();
+    } catch (err: any) {
+      console.error('Error deleting notification:', err);
+      setError(err.message || 'Failed to delete notification');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -293,6 +383,7 @@ const NotificationManagement: React.FC = () => {
                 <TableCell><strong>Priority</strong></TableCell>
                 <TableCell><strong>Sent</strong></TableCell>
                 <TableCell><strong>Read</strong></TableCell>
+                <TableCell align="right"><strong>Actions</strong></TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -324,6 +415,13 @@ const NotificationManagement: React.FC = () => {
                     ) : (
                       <Typography variant="caption" color="text.secondary">Unread</Typography>
                     )}
+                  </TableCell>
+                  <TableCell align="right">
+                    <Tooltip title="Delete">
+                      <IconButton size="small" color="error" onClick={() => setDeleteTarget(notif)}>
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
                   </TableCell>
                 </TableRow>
               ))}
@@ -417,6 +515,30 @@ const NotificationManagement: React.FC = () => {
             disabled={sending || !form.title.trim() || !form.body.trim()}
           >
             {form.targetType === 'broadcast' ? 'Send to All' : 'Send'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={!!deleteTarget} onClose={() => setDeleteTarget(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>Delete Notification</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2">
+            Are you sure you want to delete <strong>{deleteTarget?.title}</strong>?
+          </Typography>
+          {deleteTarget && !deleteTarget.player_id && (
+            <Alert severity="warning" sx={{ mt: 1 }}>This is a broadcast notification.</Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleteTarget(null)} disabled={deleting}>Cancel</Button>
+          <Button
+            variant="contained"
+            color="error"
+            onClick={() => deleteTarget && handleDelete(deleteTarget)}
+            disabled={deleting}
+            startIcon={deleting ? <CircularProgress size={16} /> : <DeleteIcon />}
+          >
+            Delete
           </Button>
         </DialogActions>
       </Dialog>

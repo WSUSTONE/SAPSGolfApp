@@ -36,6 +36,7 @@ import DraftPickerScreen from './src/screens/DraftPickerScreen';
 import TournamentsScreen from './src/screens/TournamentsScreen';
 import TournamentDetailsScreen from './src/screens/TournamentDetailsScreen';
 import TournamentScorecardScreen from './src/screens/TournamentScorecardScreen';
+import NotificationsScreen from './src/screens/NotificationsScreen';
 import FeedbackScreen from './src/screens/FeedbackScreen';
 import SeasonSignupScreen from './src/screens/SeasonSignupScreen';
 import PlayerSetupScreen from './src/screens/PlayerSetupScreen';
@@ -360,6 +361,14 @@ function AppContent() {
             options={{ 
               title: 'Information',
               animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen
+            name="Notifications"
+            component={NotificationsScreen}
+            options={{
+              title: 'Notifications',
+              animation: 'slide_from_right',
             }}
           />
           <Stack.Screen 
