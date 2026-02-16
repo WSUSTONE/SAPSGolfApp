@@ -76,10 +76,31 @@ const getIosBuildNumber = () => {
 };
 
 // Android versionCode must be a monotonically increasing 32-bit integer.
-// Using a combination of date and build number to prevent collisions
+// Derive from semver so package.json bumps directly control Play Store ordering.
+// Example semver component: 1.2.6 -> 10206
+// Keep codes above legacy timestamp-based codes already uploaded to Play Console.
+const LEGACY_ANDROID_VERSION_CODE_BASE = 1771018786;
+
 const getAndroidVersionCode = () => {
-  // Use timestamp-based approach that's simpler and more reliable
-  return Math.floor(Date.now() / 1000);
+  const version = getVersion();
+  const [majorPart = '0', minorPart = '0', patchPart = '0'] = version.split('.');
+
+  const major = parseInt(majorPart, 10);
+  const minor = parseInt(minorPart, 10);
+  const patch = parseInt(patchPart, 10);
+
+  if ([major, minor, patch].some((num) => Number.isNaN(num) || num < 0)) {
+    throw new Error(`Invalid version "${version}". Expected semver like 1.2.6 for Android versionCode generation.`);
+  }
+
+  const semverCode = (major * 10000) + (minor * 100) + patch;
+  const versionCode = LEGACY_ANDROID_VERSION_CODE_BASE + semverCode;
+
+  if (versionCode > 2147483647) {
+    throw new Error(`Android versionCode ${versionCode} exceeds 32-bit integer max.`);
+  }
+
+  return versionCode;
 };
 
 const getBundleId = () => {
