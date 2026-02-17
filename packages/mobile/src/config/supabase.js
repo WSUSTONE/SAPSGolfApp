@@ -5,6 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://sqqpnlotyyootgdjzqkz.supabase.co';
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNxcXBubG90eXlvb3RnZGp6cWt6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDYyMTY3MzcsImV4cCI6MjA2MTc5MjczN30.4g4gbBqK_s4X5SwAMbhw4XAXsW5_eWFDQ7Gp7dgfshI';
 const DOCUMENTS_BUCKET = 'documents';
+const webAppBaseUrl = (process.env.EXPO_PUBLIC_WEB_URL || 'https://saps.wsustone.com').replace(/\/$/, '');
 
 // Create mobile-only Supabase client
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
@@ -27,9 +28,13 @@ export const authService = {
   },
 
   async signUp(email, password) {
+    const normalizedEmail = email.trim().toLowerCase();
     const { data, error } = await supabase.auth.signUp({
-      email,
+      email: normalizedEmail,
       password,
+      options: {
+        emailRedirectTo: `${webAppBaseUrl}/player-setup`,
+      },
     });
     return { data, error };
   },

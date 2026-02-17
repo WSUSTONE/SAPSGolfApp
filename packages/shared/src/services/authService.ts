@@ -31,6 +31,17 @@ export interface AuthService {
 }
 
 export function createAuthService(supabase: SupabaseClient): AuthService {
+  const getBrowserRedirectUrl = (path: string): string | undefined => {
+    const location = (globalThis as { location?: { origin?: string } }).location;
+    const origin = location?.origin;
+
+    if (!origin || !/^https?:\/\//i.test(origin)) {
+      return undefined;
+    }
+
+    return `${origin}${path.startsWith('/') ? path : `/${path}`}`;
+  };
+
   return {
     // Standard signIn method - ensures email is trimmed and properly formatted
     async signIn(email: string, password: string) {
@@ -87,6 +98,7 @@ export function createAuthService(supabase: SupabaseClient): AuthService {
     async signUp(email: string, password: string, playerData: Partial<Player>) {
       const normalizedEmail = email.trim().toLowerCase();
       const timestamp = new Date().toISOString();
+      const emailRedirectTo = getBrowserRedirectUrl('/player-setup');
 
       const cleanupAuthUser = async (authUserId: string) => {
         try {
@@ -105,6 +117,7 @@ export function createAuthService(supabase: SupabaseClient): AuthService {
             data: {
               ...playerData,
             },
+            ...(emailRedirectTo ? { emailRedirectTo } : {}),
           },
         });
 
