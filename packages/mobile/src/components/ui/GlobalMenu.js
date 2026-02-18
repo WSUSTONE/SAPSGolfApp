@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { CommonStyles, Colors, Spacing, Typography } from '../../styles/CommonStyles';
 import { navigate, resetTo } from '../../navigation/navigationRef';
 import { supabase } from '../../config/supabase';
+import { notificationService } from '../../services/notificationService';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -22,24 +23,20 @@ export default function GlobalMenu() {
   useEffect(() => {
     const fetchMenuCounts = async () => {
       try {
-        const [tournamentResult, unreadResult] = await Promise.all([
+        const [tournamentResult, unreadCount] = await Promise.all([
           supabase
             .from('tournaments')
             .select('*', { count: 'exact', head: true })
             .eq('status', 'in_progress')
             .eq('is_test', false),
-          player?.id
-            ? supabase.rpc('get_unread_notification_count', { p_player_id: player.id })
-            : Promise.resolve({ data: 0, error: null }),
+          notificationService.getUnreadCount(player?.id),
         ]);
 
         if (!tournamentResult.error && tournamentResult.count !== null) {
           setActiveTournamentCount(tournamentResult.count);
         }
 
-        if (!unreadResult.error) {
-          setUnreadNotificationCount(unreadResult.data || 0);
-        }
+        setUnreadNotificationCount(unreadCount || 0);
       } catch (err) {
         console.error('Error fetching menu counts:', err);
       }

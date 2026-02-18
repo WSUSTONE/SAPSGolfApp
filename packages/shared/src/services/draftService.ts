@@ -239,8 +239,11 @@ export class DraftService {
       // If filtering by team, only show positions the team still needs
       if (filterByTeamId) {
         const teamPicks = assignedPicks.filter((pick: any) => pick.team_id === filterByTeamId);
-        const filledPositions = teamPicks.map((pick: any) => pick.position_bucket);
-        availablePlayers = availablePlayers.filter(p => !filledPositions.includes(p.position_bucket));
+        const filledPositions = new Set(teamPicks.map((pick: any) => pick.position_bucket));
+
+        // Teams can draft from any bucket that is not yet filled for that team.
+        // Players remain locked to their original bucket via position_bucket.
+        availablePlayers = availablePlayers.filter((player) => !filledPositions.has(player.position_bucket));
       }
 
       // Sort by position then handicap

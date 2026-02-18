@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { 
   AppBar, 
+  Badge,
   Box, 
   CssBaseline, 
   Divider, 
@@ -35,10 +36,12 @@ import {
   HowToReg as HowToRegIcon,
   PhoneIphone as PhoneIphoneIcon,
   HelpOutline as HelpOutlineIcon,
+  NotificationsNone as NotificationsIcon,
 } from '@mui/icons-material';
 import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useSupabase } from '../contexts/SupabaseContext';
 import { useTheme } from '../contexts/ThemeContext.tsx';
 import { AdminModeToggle } from './common/AdminModeToggle';
 import { ChatWidget } from './ChatWidget';
@@ -53,17 +56,85 @@ const drawerWidth = 240;
 export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [impersonationDialogOpen, setImpersonationDialogOpen] = useState(false);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   
-  const { user, signOut, isAdmin: hasAdminRole, adminModeEnabled, isImpersonating } = useAuth();
+  const { user, player, signOut, isAdmin: hasAdminRole, adminModeEnabled, isImpersonating } = useAuth();
+  const supabase = useSupabase();
   const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const { banner } = useActiveBanner();
+
+  const fetchUnreadNotificationCount = useCallback(async () => {
+    if (!player?.id) {
+      setUnreadNotificationCount(0);
+      return;
+    }
+
+    try {
+      const { count, error } = await supabase
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .or(`player_id.eq.${player.id},player_id.is.null`)
+        .is('read_at', null)
+        .is('dismissed_at', null);
+
+      if (error) {
+        throw error;
+      }
+
+      setUnreadNotificationCount(count || 0);
+    } catch (err) {
+      console.error('Failed to fetch unread notifications:', err);
+    }
+  }, [player?.id, supabase]);
   
   useEffect(() => {
     return () => {
       // cleanup on unmount
     };
   }, []);
+
+  useEffect(() => {
+    fetchUnreadNotificationCount();
+
+    if (!player?.id) {
+      return undefined;
+    }
+
+    const channel = supabase
+      .channel(`web-notifications-unread-${player.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'notifications',
+        },
+        () => {
+          fetchUnreadNotificationCount();
+        }
+      )
+      .subscribe();
+
+    const handleFocus = () => {
+      fetchUnreadNotificationCount();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        fetchUnreadNotificationCount();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      supabase.removeChannel(channel);
+    };
+  }, [fetchUnreadNotificationCount, player?.id, supabase]);
 
   const handleDrawerToggle = () => {
     setMobileOpen(!mobileOpen);
@@ -206,6 +277,19 @@ export default function Layout() {
           <Box sx={{ display: 'flex', alignItems: 'center', mr: 2 }}>
             <WeatherBadge location="Portland, OR" />
           </Box>
+
+          <Tooltip title={unreadNotificationCount > 0 ? `${unreadNotificationCount} unread notifications` : 'No unread notifications'}>
+            <Box sx={{ display: 'flex', alignItems: 'center', mr: 2 }}>
+              <Badge
+                color="error"
+                overlap="circular"
+                badgeContent={unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+                invisible={unreadNotificationCount === 0}
+              >
+                <NotificationsIcon />
+              </Badge>
+            </Box>
+          </Tooltip>
           
           {user ? (
             <Typography variant="body1" sx={{ mr: 2 }}>

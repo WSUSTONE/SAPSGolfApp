@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
   ScrollView,
   RefreshControl,
+  AppState,
   Alert,
   ActivityIndicator,
   TouchableOpacity,
@@ -11,9 +12,10 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../contexts/AuthContext';
 import { useMenu } from '../contexts/MenuContext';
-import { serviceFactory } from '../config/supabase';
+import { serviceFactory, supabase } from '../config/supabase';
 import { CommonStyles, Colors, Spacing } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
@@ -37,49 +39,115 @@ export default function DashboardScreen({ navigation }) {
   const [loadingTournamentMatches, setLoadingTournamentMatches] = useState(false);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const appStateRef = useRef(AppState.currentState);
+
+  const refreshUnreadNotificationCount = useCallback(async () => {
+    if (!player?.id) {
+      setUnreadNotificationCount(0);
+      return;
+    }
+
+    const unreadCount = await notificationService.getUnreadCount(player.id);
+    setUnreadNotificationCount(unreadCount || 0);
+  }, [player?.id]);
+
+  const loadDashboardData = useCallback(async ({ showLoader = true } = {}) => {
+    if (!player?.id) return;
+
+    if (showLoader) {
+      setLoadingTournamentMatches(true);
+    }
+
+    try {
+      const tournamentService = serviceFactory.getTournamentService();
+      const [{ data, error }, unreadCount] = await Promise.all([
+        tournamentService.getPlayerTournamentMatches(player.id),
+        notificationService.getUnreadCount(player.id),
+      ]);
+
+      if (!error && data) {
+        setTournamentMatches(data);
+      }
+
+      setUnreadNotificationCount(unreadCount || 0);
+    } catch {
+      // Dashboard summary data is non-critical; fail silently
+    } finally {
+      if (showLoader) {
+        setLoadingTournamentMatches(false);
+      }
+    }
+  }, [player?.id]);
 
   // Load dashboard data when player is available
   useEffect(() => {
-    const loadDashboardData = async () => {
-      if (!player?.id) return;
-      
-      setLoadingTournamentMatches(true);
-      try {
-        const tournamentService = serviceFactory.getTournamentService();
-        const [{ data, error }, unreadCount] = await Promise.all([
-          tournamentService.getPlayerTournamentMatches(player.id),
-          notificationService.getUnreadCount(player.id),
-        ]);
-
-        if (!error && data) {
-          setTournamentMatches(data);
-        }
-
-        setUnreadNotificationCount(unreadCount || 0);
-      } catch {
-        // Dashboard summary data is non-critical; fail silently
-      } finally {
-        setLoadingTournamentMatches(false);
-      }
-    };
-
     loadDashboardData();
-  }, [player?.id]);
+  }, [loadDashboardData]);
+
+  // Refresh on screen focus so unread badge updates after returning from Notifications
+  useFocusEffect(
+    useCallback(() => {
+      loadDashboardData({ showLoader: false });
+    }, [loadDashboardData])
+  );
+
+  // Refresh when app returns to foreground so pending notifications reflect promptly
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextAppState) => {
+      const wasBackground = appStateRef.current === 'background' || appStateRef.current === 'inactive';
+      if (wasBackground && nextAppState === 'active') {
+        loadDashboardData({ showLoader: false });
+      }
+      appStateRef.current = nextAppState;
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [loadDashboardData]);
+
+  // Keep unread badge in sync while app is open
+  useEffect(() => {
+    if (!player?.id) {
+      return undefined;
+    }
+
+    const channel = supabase
+      .channel(`mobile-notifications-unread-${player.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'notifications',
+        },
+        (payload) => {
+          const newPlayerId = payload.new?.player_id;
+          const oldPlayerId = payload.old?.player_id;
+
+          const isRelevantToPlayer =
+            newPlayerId === player.id ||
+            oldPlayerId === player.id ||
+            newPlayerId == null ||
+            oldPlayerId == null;
+
+          if (isRelevantToPlayer) {
+            refreshUnreadNotificationCount();
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [player?.id, refreshUnreadNotificationCount]);
 
   // Pull-to-refresh handler
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      if (player?.id) {
-        const tournamentService = serviceFactory.getTournamentService();
-        const [{ data, error }, unreadCount] = await Promise.all([
-          tournamentService.getPlayerTournamentMatches(player.id),
-          notificationService.getUnreadCount(player.id),
-        ]);
-
-        if (!error && data) setTournamentMatches(data);
-        setUnreadNotificationCount(unreadCount || 0);
-      }
+      await loadDashboardData({ showLoader: false });
     } catch { /* ignore */ } finally {
       setRefreshing(false);
     }

@@ -132,40 +132,45 @@ export default function DraftStatusScreen({ route, navigation }) {
     try {
       const draftService = serviceFactory.getDraftService();
 
-      // Admin: filter by current team; Captain: filter by own team
-      const result = await draftService.getDraftState(draftId);
-      if (result.success) {
+      // Initial unfiltered load (observer/admin baseline)
+      const result = await draftService.getDraftState(draftId, null);
+      if (result.success && result.data) {
         const playerTeam = result.data.teams.find(team =>
           team.picks.some(pick => pick.player_id === player?.id)
         );
 
-        // Determine which team to filter available players for
-        const pickingTeam = isAdminMode
-          ? result.data.teams.find(t => t.id === result.data.current_team?.id)
-          : playerTeam;
-
-        // Filter available players based on picking team's existing picks
-        let filteredAvailablePlayers = result.data.available_players || [];
-        if (pickingTeam && result.data.draft.status === 'in_progress') {
-          const takenPositions = pickingTeam.picks.map(pick => pick.position_bucket);
-          filteredAvailablePlayers = filteredAvailablePlayers.filter(p =>
-            !takenPositions.includes(p.player_position || p.position_bucket)
-          );
+        // Determine which team context should drive available-player filtering
+        let filterByTeamId = null;
+        if (isAdminMode) {
+          filterByTeamId = result.data.current_team?.id || null;
+        } else if (playerTeam) {
+          const playerPick = playerTeam.picks.find(pick => pick.player_id === player?.id);
+          const isTeamCaptain = playerPick?.position_bucket === 1;
+          if (isTeamCaptain) {
+            filterByTeamId = playerTeam.id;
+          }
         }
 
-        const updatedDraftState = {
-          ...result.data,
-          available_players: filteredAvailablePlayers
-        };
+        let finalDraftState = result.data;
+        if (filterByTeamId) {
+          const filteredResult = await draftService.getDraftState(draftId, filterByTeamId);
+          if (filteredResult.success && filteredResult.data) {
+            finalDraftState = filteredResult.data;
+          }
+        }
 
-        setDraftState(updatedDraftState);
-        setMyTeam(playerTeam || null);
+        const finalPlayerTeam = finalDraftState.teams.find(team =>
+          team.picks.some(pick => pick.player_id === player?.id)
+        );
+
+        setDraftState(finalDraftState);
+        setMyTeam(finalPlayerTeam || null);
 
         // Load user's queue
         loadQueue();
 
         // Run diagnostics if no available players but draft not complete
-        if (filteredAvailablePlayers.length === 0 && result.data.draft.status !== 'completed') {
+        if ((finalDraftState.available_players?.length || 0) === 0 && finalDraftState.draft.status !== 'completed') {
           await draftService.diagnoseDraftPlayers(draftId);
         }
 
@@ -180,7 +185,7 @@ export default function DraftStatusScreen({ route, navigation }) {
       setLoading(false);
       if (isRefresh) setRefreshing(false);
     }
-  }, [draftId, player?.id, isAdminMode]);
+  }, [draftId, player?.id, isAdminMode, loadQueue]);
 
   // Keep ref updated for realtime callback
   useEffect(() => {

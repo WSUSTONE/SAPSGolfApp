@@ -246,12 +246,18 @@ export const notificationService = {
    * Get unread notification count from database
    */
   async getUnreadCount(playerId) {
+    if (!playerId) return 0;
+
     try {
-      const { data, error } = await supabase
-        .rpc('get_unread_notification_count', { p_player_id: playerId });
+      const { count, error } = await supabase
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .or(`player_id.eq.${playerId},player_id.is.null`)
+        .is('read_at', null)
+        .is('dismissed_at', null);
       
       if (error) throw error;
-      return data || 0;
+      return count || 0;
     } catch (error) {
       console.error('Error getting unread count:', error);
       return 0;
