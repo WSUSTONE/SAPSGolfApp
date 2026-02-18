@@ -82,6 +82,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   const [draftQueue, setDraftQueue] = useState<Array<{ id: string; player_id: string; queue_order: number }>>([]);
   const [showQueue, setShowQueue] = useState(false);
   const [undoing, setUndoing] = useState(false);
+  const [closing, setClosing] = useState(false);
 
   // ── Queue CRUD (scoped per player via owner_player_id) ──
   // For admins: show the current picking team's captain's queue
@@ -355,6 +356,27 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
     }
   };
 
+  // Handle close draft (admin only)
+  const handleCloseDraft = async () => {
+    if (!supabase || !isAdmin) return;
+    if (!window.confirm('Close the draft and show the final recap? This cannot be undone.')) return;
+    setClosing(true);
+    setError(null);
+    try {
+      const draftService = new DraftService(supabase);
+      const result = await draftService.closeDraft(draftId);
+      if (result.success) {
+        onDraftComplete?.();
+      } else {
+        setError(result.error || 'Failed to close draft');
+      }
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setClosing(false);
+    }
+  };
+
   // Handle undo last pick (admin only)
   const handleUndoLastPick = async () => {
     if (!supabase || !isAdmin) return;
@@ -479,9 +501,9 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
       overflow: 'auto',
       p: 3
     } : {}}>
-      {/* Admin Controls - Undo Last Pick */}
+      {/* Admin Controls - Undo Last Pick + Close Draft */}
       {isAdmin && !isCompleted && (
-        <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
+        <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
           <Tooltip title="Undo the most recent pick and return player to pool">
             <Button
               variant="outlined"
@@ -489,9 +511,21 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
               size="small"
               startIcon={undoing ? <CircularProgress size={16} /> : <UndoIcon />}
               onClick={handleUndoLastPick}
-              disabled={undoing || submitting}
+              disabled={undoing || submitting || closing}
             >
               Undo Last Pick
+            </Button>
+          </Tooltip>
+          <Tooltip title="End the draft and show the final team recap">
+            <Button
+              variant="contained"
+              color="error"
+              size="small"
+              startIcon={closing ? <CircularProgress size={16} /> : <TrophyIcon />}
+              onClick={handleCloseDraft}
+              disabled={undoing || submitting || closing}
+            >
+              Close Draft
             </Button>
           </Tooltip>
         </Box>

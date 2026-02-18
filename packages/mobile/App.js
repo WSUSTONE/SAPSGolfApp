@@ -33,6 +33,7 @@ import PlayerDetailsScreen from './src/screens/PlayerDetailsScreen';
 import InformationScreen from './src/screens/InformationScreen';
 import DraftStatusScreen from './src/screens/DraftStatusScreen';
 import DraftPickerScreen from './src/screens/DraftPickerScreen';
+import DraftResultsScreen from './src/screens/DraftResultsScreen';
 import TournamentsScreen from './src/screens/TournamentsScreen';
 import TournamentDetailsScreen from './src/screens/TournamentDetailsScreen';
 import TournamentScorecardScreen from './src/screens/TournamentScorecardScreen';
@@ -408,6 +409,14 @@ function AppContent() {
             component={DraftPickerScreen} 
             options={{ 
               title: 'Pick Player',
+              animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen 
+            name="DraftResults" 
+            component={DraftResultsScreen} 
+            options={{ 
+              title: 'Draft Results',
               animation: 'slide_from_right'
             }}
           />

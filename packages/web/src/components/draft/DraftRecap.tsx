@@ -25,6 +25,8 @@ import {
   EmojiEvents as TrophyIcon,
   Schedule as ScheduleIcon,
   Person as PersonIcon,
+  Star as StarIcon,
+  Groups as GroupsIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { DraftService } from '@saps-golf/shared';
@@ -48,6 +50,7 @@ interface TeamSummary {
   picks_by_position: Record<number, { player_name: string; handicap_index: number }>;
   avg_handicap: number;
   total_picks: number;
+  total_handicap: number;
 }
 
 export const DraftRecap: React.FC<DraftRecapProps> = ({ draftId }) => {
@@ -115,10 +118,11 @@ export const DraftRecap: React.FC<DraftRecapProps> = ({ draftId }) => {
             picks_by_position: picksByPosition,
             avg_handicap: avgHandicap,
             total_picks: pickedPlayers.length,
+            total_handicap: totalHandicap,
           };
         });
 
-        // Sort by avg handicap (lowest to highest = strongest to weakest)
+        // Sort by avg handicap (lowest to highest = strongest team first)
         summaries.sort((a, b) => a.avg_handicap - b.avg_handicap);
         setTeamSummaries(summaries);
       } catch (err) {
@@ -157,65 +161,72 @@ export const DraftRecap: React.FC<DraftRecapProps> = ({ draftId }) => {
     return labels[bucket] || `#${bucket}`;
   };
 
+  const completedAt = timeline[timeline.length - 1]?.picked_at;
+
   return (
     <Box>
-      {/* Draft Summary Header */}
-      <Paper sx={{ p: 3, mb: 3 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
-          <TrophyIcon sx={{ fontSize: 40, color: 'success.main' }} />
-          <Box>
-            <Typography variant="h5" fontWeight="bold">
-              Draft Completed
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {draftInfo.team_count} teams • {timeline.length} picks made
-            </Typography>
-          </Box>
-        </Box>
-        {draftInfo.draft_date && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
-            <ScheduleIcon fontSize="small" color="action" />
-            <Typography variant="body2" color="text.secondary">
-              Completed on {formatDate(timeline[timeline.length - 1]?.picked_at || draftInfo.draft_date)}
+      {/* Celebration Banner */}
+      <Paper
+        sx={{
+          p: 4,
+          mb: 3,
+          background: 'linear-gradient(135deg, #1b5e20 0%, #2e7d32 50%, #388e3c 100%)',
+          color: 'white',
+          textAlign: 'center',
+          borderRadius: 3,
+        }}
+      >
+        <TrophyIcon sx={{ fontSize: 64, mb: 1, opacity: 0.9 }} />
+        <Typography variant="h4" fontWeight="bold" gutterBottom>
+          Draft Complete!
+        </Typography>
+        <Typography variant="h6" sx={{ opacity: 0.9, mb: 2 }}>
+          {draftInfo.team_count} teams • {timeline.length} picks made
+        </Typography>
+        {completedAt && (
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+            <ScheduleIcon fontSize="small" sx={{ opacity: 0.8 }} />
+            <Typography variant="body2" sx={{ opacity: 0.8 }}>
+              Completed {formatDate(completedAt)}
             </Typography>
           </Box>
         )}
       </Paper>
 
-      {/* Team Summaries */}
-      <Typography variant="h6" sx={{ mb: 2 }}>
-        Team Rosters
-      </Typography>
+      {/* Team Rosters */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+        <GroupsIcon color="primary" />
+        <Typography variant="h6">Team Rosters</Typography>
+      </Box>
       <Grid container spacing={2} sx={{ mb: 3 }}>
-        {teamSummaries.map((team, index) => (
+        {teamSummaries.map((team) => (
           <Grid item xs={12} md={6} lg={4} key={team.team_name}>
             <Card variant="outlined">
               <CardContent>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                  <Typography variant="h6" fontWeight="bold">
-                    {team.team_name}
-                  </Typography>
-                  {index === 0 && <Chip label="Strongest Avg" color="success" size="small" />}
-                </Box>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                  Avg Handicap: <strong>{team.avg_handicap.toFixed(1)}</strong>
+                <Typography variant="h6" fontWeight="bold" sx={{ mb: 1.5 }}>
+                  {team.team_name}
                 </Typography>
                 <Divider sx={{ mb: 1 }} />
                 {[1, 2, 3, 4, 5, 6].map((pos) => {
                   const pick = team.picks_by_position[pos];
+                  const isCaptain = pos === 1;
                   return (
-                    <Box key={pos} sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
-                      <Typography variant="body2" color="text.secondary">
-                        {getPositionLabel(pos)}:
-                      </Typography>
+                    <Box key={pos} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.4 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        {isCaptain && <StarIcon sx={{ fontSize: 14, color: 'warning.main' }} />}
+                        <Typography variant="body2" color="text.secondary">
+                          {getPositionLabel(pos)}:
+                        </Typography>
+                      </Box>
                       {pick ? (
-                        <Typography variant="body2">
-                          {pick.player_name} ({pick.handicap_index.toFixed(1)})
-                        </Typography>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                          <Typography variant="body2" fontWeight={isCaptain ? 600 : 400}>
+                            {pick.player_name}
+                          </Typography>
+                          <Chip label={pick.handicap_index.toFixed(1)} size="small" variant="outlined" sx={{ height: 18, fontSize: '0.65rem' }} />
+                        </Box>
                       ) : (
-                        <Typography variant="body2" color="text.disabled">
-                          —
-                        </Typography>
+                        <Typography variant="body2" color="text.disabled">—</Typography>
                       )}
                     </Box>
                   );
@@ -226,31 +237,38 @@ export const DraftRecap: React.FC<DraftRecapProps> = ({ draftId }) => {
         ))}
       </Grid>
 
-      {/* Pick Timeline */}
+      {/* Pick-by-Pick Timeline */}
       <Accordion>
         <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-          <Typography variant="h6">Pick-by-Pick Timeline ({timeline.length} picks)</Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <ScheduleIcon fontSize="small" color="action" />
+            <Typography variant="h6">Pick-by-Pick Timeline ({timeline.length} picks)</Typography>
+          </Box>
         </AccordionSummary>
-        <AccordionDetails>
+        <AccordionDetails sx={{ p: 0 }}>
           <TableContainer>
             <Table size="small">
               <TableHead>
-                <TableRow>
+                <TableRow sx={{ bgcolor: 'rgba(0,0,0,0.04)' }}>
                   <TableCell><strong>Round</strong></TableCell>
                   <TableCell><strong>Pick #</strong></TableCell>
                   <TableCell><strong>Team</strong></TableCell>
                   <TableCell><strong>Player</strong></TableCell>
                   <TableCell><strong>Position</strong></TableCell>
-                  <TableCell align="right"><strong>Handicap</strong></TableCell>
+                  <TableCell align="right"><strong>Index</strong></TableCell>
                   <TableCell><strong>Time</strong></TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {timeline.map((pick, index) => (
                   <TableRow key={index} hover>
-                    <TableCell>{pick.round}</TableCell>
+                    <TableCell>
+                      <Chip label={`R${pick.round}`} size="small" variant="outlined" />
+                    </TableCell>
                     <TableCell>{pick.pick_number}</TableCell>
-                    <TableCell>{pick.team_name}</TableCell>
+                    <TableCell>
+                      <Typography variant="body2" fontWeight={500}>{pick.team_name}</Typography>
+                    </TableCell>
                     <TableCell>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <PersonIcon fontSize="small" color="action" />

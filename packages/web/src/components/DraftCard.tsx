@@ -98,33 +98,66 @@ export const DraftCard: React.FC<DraftCardProps> = ({
     }
   };
 
-  // Compact layout for completed drafts
+  // Summary layout for completed drafts
   if (draft.status === 'completed') {
     return (
-      <Paper sx={{ p: 2 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Paper
+        sx={{
+          p: 3,
+          background: 'linear-gradient(135deg, #1b5e20 0%, #2e7d32 50%, #388e3c 100%)',
+          color: 'white',
+          borderRadius: 2,
+        }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <TrophyIcon sx={{ fontSize: 20, color: 'success.main' }} />
+            <TrophyIcon sx={{ fontSize: 28 }} />
             <Box>
-              <Typography variant="body2" fontWeight="bold">
+              <Typography variant="h6" fontWeight="bold" sx={{ lineHeight: 1.2 }}>
                 {draft.season_name} Draft Complete
               </Typography>
-              {playerInDraft && playerTeamName && (
-                <Typography variant="caption" color="text.secondary">
-                  You're on {playerTeamName}
-                </Typography>
-              )}
+              <Typography variant="caption" sx={{ opacity: 0.85 }}>
+                {draft.team_count} teams • {draft.current_round > 1 ? `${draft.current_round} rounds` : '6 rounds'}
+              </Typography>
             </Box>
           </Box>
-          <Button
-            variant="outlined"
-            size="small"
-            onClick={() => navigate(`/admin/draft/${draft.id}`)}
-            sx={{ minWidth: 'auto', px: 2 }}
-          >
-            View Results
-          </Button>
+          <Chip label="Complete" color="success" size="small" sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: 'white', borderColor: 'rgba(255,255,255,0.4)', border: '1px solid' }} />
         </Box>
+
+        {playerInDraft && playerTeamName && (
+          <Box
+            sx={{
+              p: 1.5,
+              mb: 1.5,
+              bgcolor: 'rgba(255,255,255,0.15)',
+              borderRadius: 1,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1,
+            }}
+          >
+            <TrophyIcon sx={{ fontSize: 18, opacity: 0.9 }} />
+            <Typography variant="body2" fontWeight="bold">
+              You were drafted to {playerTeamName}
+            </Typography>
+          </Box>
+        )}
+
+        {!playerInDraft && (
+          <Typography variant="body2" sx={{ opacity: 0.8, mb: 1.5 }}>
+            You were not in this draft.
+          </Typography>
+        )}
+
+        <Button
+          variant="outlined"
+          size="small"
+          fullWidth
+          onClick={() => navigate(`/admin/draft/${draft.id}`)}
+          sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.6)', '&:hover': { borderColor: 'white', bgcolor: 'rgba(255,255,255,0.1)' } }}
+        >
+          View Draft Results
+        </Button>
       </Paper>
     );
   }

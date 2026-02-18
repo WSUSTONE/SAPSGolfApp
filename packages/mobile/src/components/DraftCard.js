@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, Alert } from 'react-native';
+import { View, Text, Alert, StyleSheet } from 'react-native';
 import { CommonStyles, Colors, Spacing } from '../styles/CommonStyles';
 import EnhancedCard from './ui/EnhancedCard';
 import EnhancedButton from './ui/EnhancedButton';
@@ -49,9 +49,11 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
     }
 
     try {
-      navigation.navigate('DraftStatus', { 
-        draftId: draftInfo.draft.id 
-      });
+      if (draftInfo.draft.status === 'completed') {
+        navigation.navigate('DraftResults', { draftId: draftInfo.draft.id });
+      } else {
+        navigation.navigate('DraftStatus', { draftId: draftInfo.draft.id });
+      }
     } catch (error) {
       console.error('Error navigating to draft:', error);
       Alert.alert('Error', 'Failed to load draft information');
@@ -68,36 +70,42 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
 
   const { draft, playerInDraft, playerTeamName } = draftInfo;
 
-  // Compact layout for completed drafts
+  // Summary layout for completed drafts
   if (draft.status === 'completed') {
     if (hideWhenCompleted) {
       return null;
     }
 
     return (
-      <View style={[CommonStyles.card, { padding: Spacing.md, marginBottom: Spacing.md }]}>
-        <View style={[CommonStyles.row, CommonStyles.spaceBetween, { alignItems: 'center' }]}>
-          <View style={[CommonStyles.row, { alignItems: 'center', flex: 1 }]}>
-            <Text style={{ fontSize: 16, marginRight: Spacing.xs }}>🏆</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={[CommonStyles.cardTitle, { fontSize: 14, marginBottom: 2 }]}>
+      <View style={[completedStyles.banner, { marginBottom: Spacing.md }]}>
+        <View style={completedStyles.bannerHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ fontSize: 22 }}>🏆</Text>
+            <View>
+              <Text style={completedStyles.bannerTitle}>
                 {draft.season_name} Draft Complete
               </Text>
-              {playerInDraft && playerTeamName && (
-                <Text style={[CommonStyles.caption, { color: Colors.textSecondary }]}>
-                  You're on {playerTeamName}
-                </Text>
-              )}
+              <Text style={completedStyles.bannerSub}>
+                {draft.team_count} teams • 6 rounds
+              </Text>
             </View>
           </View>
-          <EnhancedButton
-            title="View Results"
-            onPress={handleDraftPress}
-            variant="outline"
-            size="small"
-            style={{ minWidth: 80 }}
-          />
         </View>
+
+        {playerInDraft && playerTeamName && (
+          <View style={completedStyles.teamBox}>
+            <Text style={completedStyles.teamBoxText}>
+              🏌️ You were drafted to {playerTeamName}
+            </Text>
+          </View>
+        )}
+
+        <EnhancedButton
+          title="View Draft Results"
+          onPress={handleDraftPress}
+          variant="outline"
+          style={completedStyles.button}
+        />
       </View>
     );
   }
@@ -143,5 +151,40 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
     </EnhancedCard>
   );
 };
+
+const completedStyles = StyleSheet.create({
+  banner: {
+    backgroundColor: '#2e7d32',
+    borderRadius: 12,
+    padding: Spacing.md,
+  },
+  bannerHeader: {
+    marginBottom: Spacing.sm,
+  },
+  bannerTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  bannerSub: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.8)',
+    marginTop: 2,
+  },
+  teamBox: {
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderRadius: 8,
+    padding: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  teamBoxText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  button: {
+    borderColor: 'rgba(255,255,255,0.7)',
+  },
+});
 
 export default DraftCard;

@@ -112,16 +112,7 @@ export const DraftView: React.FC = () => {
             <DraftBoard 
               draftId={draftId} 
               onDraftComplete={() => {
-                // Reload draft data when complete
-                const loadDraft = async () => {
-                  if (!supabase || !draftId) return;
-                  const draftService = new DraftService(supabase);
-                  const result = await draftService.getDraftById(draftId);
-                  if (result.success && result.data) {
-                    setDraft(result.data);
-                  }
-                };
-                loadDraft();
+                setDraft((prev: any) => prev ? { ...prev, status: 'completed' } : prev);
               }}
             />
           </Box>

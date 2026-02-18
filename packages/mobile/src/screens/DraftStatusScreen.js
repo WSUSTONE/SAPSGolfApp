@@ -163,6 +163,12 @@ export default function DraftStatusScreen({ route, navigation }) {
           team.picks.some(pick => pick.player_id === player?.id)
         );
 
+        // If draft is completed, navigate to results screen instead
+        if (finalDraftState.draft.status === 'completed') {
+          navigation.replace('DraftResults', { draftId });
+          return;
+        }
+
         setDraftState(finalDraftState);
         setMyTeam(finalPlayerTeam || null);
 

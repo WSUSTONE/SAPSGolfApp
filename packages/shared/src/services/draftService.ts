@@ -192,10 +192,11 @@ export class DraftService {
 
       if (picksError) throw picksError;
       
-      // Map picks to include player_name at the top level
+      // Map picks to include player_name and handicap_index at the top level
       const picksWithNames = (allPicks || []).map((pick: any) => ({
         ...pick,
-        player_name: pick.players?.name || null
+        player_name: pick.players?.name || null,
+        handicap_index: pick.players?.index ?? 0,
       }));
 
       // Separate assigned picks (on teams) from available players (pool)
@@ -440,31 +441,33 @@ export class DraftService {
       let playerTeamName: string | undefined;
       let isPlayersTurn = false;
 
-      if (playerInDraft && draft.status === 'in_progress') {
+      if (playerInDraft) {
         const teamInfo = teamPlayers![0] as any;
         playerTeamName = teamInfo.teams.name;
-        
-        // Check if it's this team's turn (handle snake draft direction)
-        const { data: teams } = await this.supabase
-          .from('teams')
-          .select('id, name, created_at')
-          .eq('season_id', activeSeason.id)
-          .order('created_at'); // Use creation order like draft board
 
-        if (teams) {
-          // Determine current team based on snake direction (same logic as draft board)
-          let currentTeam;
-          const sortedTeams = [...teams].sort((a, b) => 
-            new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()
-          );
+        if (draft.status === 'in_progress') {
+          // Check if it's this team's turn (handle snake draft direction)
+          const { data: teams } = await this.supabase
+            .from('teams')
+            .select('id, name, created_at')
+            .eq('season_id', activeSeason.id)
+            .order('created_at'); // Use creation order like draft board
 
-          if (draft.snake_direction === 'forward') {
-            currentTeam = sortedTeams[draft.current_pick_index];
-          } else {
-            currentTeam = sortedTeams.reverse()[draft.current_pick_index];
+          if (teams) {
+            // Determine current team based on snake direction (same logic as draft board)
+            let currentTeam;
+            const sortedTeams = [...teams].sort((a, b) => 
+              new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()
+            );
+
+            if (draft.snake_direction === 'forward') {
+              currentTeam = sortedTeams[draft.current_pick_index];
+            } else {
+              currentTeam = sortedTeams.reverse()[draft.current_pick_index];
+            }
+
+            isPlayersTurn = currentTeam?.id === teamInfo.team_id;
           }
-
-          isPlayersTurn = currentTeam?.id === teamInfo.team_id;
         }
       }
 
@@ -499,6 +502,29 @@ export class DraftService {
       return { success: true };
     } catch (error: any) {
       console.error('Error cancelling draft:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Close/complete a draft manually (admin only)
+   * Sets status to 'completed' regardless of remaining pool players
+   */
+  async closeDraft(draftId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const { data, error } = await this.supabase.rpc('close_draft' as any, {
+        p_draft_id: draftId
+      });
+
+      if (error) throw error;
+
+      const result = data as { success: boolean; error?: string };
+      if (!result.success) {
+        return { success: false, error: result.error || 'Failed to close draft' };
+      }
+      return { success: true };
+    } catch (error: any) {
+      console.error('Error closing draft:', error);
       return { success: false, error: error.message };
     }
   }
