@@ -96,55 +96,43 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
     opponentCount: opponentMatches.length,
   });
   
-  // Each player match already contains opponent data, so use that directly
+  // Each player match already contains opponent data, so use that directly.
+  // Canonical rows store lower UUID as player_id — may be home or away player.
+  // Use team_id from RPC to determine which side goes on the left (home).
   const playerPairs = playerMatches.map((playerMatch) => {
-    logMatches('Processing player match', {
-      id: playerMatch.id,
-      fields: Object.keys(playerMatch),
-    });
+    const pmTeamId = (playerMatch as any).team_id;
+    const playerIsHome = !pmTeamId || pmTeamId === match.home_team_id;
 
-    // Use the calculated handicap directly from the player match record
-    const playerData: PlayerData = {
-      id: playerMatch.player_id,
-      name: playerMatch.player_name || 'Unknown Player',
-      hcp: playerMatch.player_handicap || 0,
-      grossScore: playerMatch.gross_score?.toString() ?? '-',
-      netScore: playerMatch.net_score?.toString() ?? '-',
+    const homeRaw: PlayerData = {
+      id: playerIsHome ? playerMatch.player_id : playerMatch.opponent_id,
+      name: playerIsHome ? (playerMatch.player_name || 'Unknown Player') : (playerMatch.opponent_name || 'Unknown Player'),
+      hcp: playerIsHome ? (playerMatch.player_handicap || 0) : (playerMatch.opponent_handicap || 0),
+      grossScore: playerIsHome ? (playerMatch.gross_score?.toString() ?? '-') : (playerMatch.opponent_gross_score?.toString() ?? '-'),
+      netScore: playerIsHome ? (playerMatch.net_score?.toString() ?? '-') : (playerMatch.opponent_net_score?.toString() ?? '-'),
       position: playerMatch.position || 0,
-      points: playerMatch.points ?? 0,
+      points: playerIsHome ? (playerMatch.points ?? 0) : (playerMatch.opponent_points ?? 0),
       status: playerMatch.status || MatchStatus.InProgress,
     };
 
-    // Use opponent data directly from the player match record
-    const opponentData: PlayerData = playerMatch.opponent_id
-      ? {
-          id: playerMatch.opponent_id,
-          name: playerMatch.opponent_name || 'Unknown Player',
-          hcp: playerMatch.opponent_handicap || 0,
-          grossScore: '-', // Opponent scores not in this record
-          netScore: '-',
-          position: playerMatch.position || 0,
-          points: 0, // Opponent points not in this record
-          status: playerMatch.status || MatchStatus.InProgress,
-        }
-      : { name: 'TBD', hcp: 0, grossScore: '-', netScore: '-', position: playerMatch.position || 0, points: 0, status: MatchStatus.InProgress };
+    const awayRaw: PlayerData = {
+      id: playerIsHome ? playerMatch.opponent_id : playerMatch.player_id,
+      name: playerIsHome ? (playerMatch.opponent_name || 'Unknown Player') : (playerMatch.player_name || 'Unknown Player'),
+      hcp: playerIsHome ? (playerMatch.opponent_handicap || 0) : (playerMatch.player_handicap || 0),
+      grossScore: playerIsHome ? (playerMatch.opponent_gross_score?.toString() ?? '-') : (playerMatch.gross_score?.toString() ?? '-'),
+      netScore: playerIsHome ? (playerMatch.opponent_net_score?.toString() ?? '-') : (playerMatch.net_score?.toString() ?? '-'),
+      position: playerMatch.position || 0,
+      points: playerIsHome ? (playerMatch.opponent_points ?? 0) : (playerMatch.points ?? 0),
+      status: playerMatch.status || MatchStatus.InProgress,
+    };
 
-    logMatches('Created player/opponent row data', { playerData, opponentData });
-    
-    // Find the actual opponent match to get their scores
-    const opponentMatch = opponentMatches.find((opp) => opp.player_id === playerMatch.opponent_id && opp.position === playerMatch.position);
-    if (opponentMatch) {
-      opponentData.grossScore = opponentMatch.gross_score?.toString() ?? '-';
-      opponentData.netScore = opponentMatch.net_score?.toString() ?? '-';
-      opponentData.points = opponentMatch.points ?? 0;
-    }
-    
-    return { player: playerData, opponent: opponentData, playerMatch, opponentMatch };
+    logMatches('Created player/opponent row data', { homeRaw, awayRaw, playerIsHome });
+
+    return { player: homeRaw, opponent: awayRaw, playerMatch, opponentMatch: undefined as any };
   });
 
   const sortedPairs = [...playerPairs].sort((a, b) => a.player.position - b.player.position);
-  const totalHomePoints = playerMatches.reduce((sum, m) => sum + (isCompleted ? m.points ?? 0 : 0), 0);
-  const totalAwayPoints = opponentMatches.reduce((sum, m) => sum + (isCompleted ? m.points ?? 0 : 0), 0);
+  const totalHomePoints = isCompleted ? sortedPairs.reduce((sum, p) => sum + (p.player.points ?? 0), 0) : 0;
+  const totalAwayPoints = isCompleted ? sortedPairs.reduce((sum, p) => sum + (p.opponent.points ?? 0), 0) : 0;
 
   // Helper function to determine match leader for in-progress matches
   const getMatchLeader = (playerPoints: number, opponentPoints: number) => {
@@ -219,9 +207,8 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
             const isOpponentLeading = matchLeader === 'opponent';
             
             return (
-            <Tooltip title="Click to view scorecard" arrow>
+            <Tooltip key={index} title="Click to view scorecard" arrow>
               <TableRow 
-                key={index} 
                 hover
                 onClick={() => handleRowClick(pair.opponent, pair.playerMatch)}
                 sx={{

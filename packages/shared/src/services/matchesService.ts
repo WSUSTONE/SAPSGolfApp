@@ -143,7 +143,14 @@ export class MatchesService {
       sample: data && data.length > 0 ? data[0] : null,
     });
 
-    return (data as PlayerMatchView[]) || [];
+    const normalized = (data || []).map((row: any) => ({
+      ...row,
+      position: row.position ?? row.pos,
+      status: row.status ?? row.match_status,
+      date: row.date ?? row.match_date,
+    }));
+
+    return normalized as PlayerMatchView[];
   }
 
   public async getPlayerMatchesByPlayerId(playerId: string, seasonId?: string): Promise<PlayerMatchExtended[]> {
@@ -915,19 +922,43 @@ export class MatchesService {
   }
 
   /**
+   * Recalculate player_handicap / opponent_handicap for all player_matches in a given match
+   * using current player indexes and tee slope/rating.
+   */
+  public async recalculateMatchHandicaps(matchId: string): Promise<{ success: boolean; rowsUpdated?: number; error?: string }> {
+    try {
+      const { data, error } = await (this.supabase as any).rpc('recalculate_player_match_handicaps', {
+        p_match_id: matchId,
+      });
+      if (error) return { success: false, error: error.message };
+      return { success: true, rowsUpdated: data?.rows_updated ?? 0 };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Failed to recalculate handicaps' };
+    }
+  }
+
+  /**
    * Generate player matches for a specific week
    */
-  public async generatePlayerMatchesForWeek(weekNumber: number, seasonId?: string, nineToPlay?: 'front' | 'back'): Promise<{ success: boolean; data?: any; error?: string }> {
+  public async generatePlayerMatchesForWeek(weekNumber: number, seasonId?: string, nineToPlay?: 'front' | 'back', firstTeeTime?: string, teeTimeGapMinutes?: number): Promise<{ success: boolean; data?: any; error?: string }> {
     try {
       console.log(`[GeneratePlayerMatches] Starting generation for week ${weekNumber}`);
       console.log(`[GeneratePlayerMatches] Season ID: ${seasonId || 'using active season'}`);
-      console.log(`[GeneratePlayerMatches] Nine to play: ${nineToPlay || 'front'}`);
+      console.log(`[GeneratePlayerMatches] Nine to play: ${nineToPlay || 'auto'}`);
+      console.log(`[GeneratePlayerMatches] First tee time: ${firstTeeTime || 'default'}`);
+      console.log(`[GeneratePlayerMatches] Tee time gap: ${teeTimeGapMinutes ?? 8} min`);
 
-      const params = {
+      const params: Record<string, unknown> = {
         p_week_number: weekNumber,
         p_season_id: seasonId || null,
         p_nine_to_play: nineToPlay || null,
       };
+      if (firstTeeTime) {
+        params.p_first_tee_time = firstTeeTime;
+      }
+      if (teeTimeGapMinutes != null && !isNaN(teeTimeGapMinutes)) {
+        params.p_tee_time_gap_minutes = teeTimeGapMinutes;
+      }
 
       console.log('[GeneratePlayerMatches] Calling RPC with params:', params);
 

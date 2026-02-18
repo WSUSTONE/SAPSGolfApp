@@ -57,7 +57,6 @@ export default defineConfig(({ command, mode }) => ({
       '@mui/icons-material',
       'react-router-dom',
       '@supabase/supabase-js',
-      '@saps-golf/shared',
       'uuid'
     ],
     exclude: [
@@ -79,7 +78,8 @@ export default defineConfig(({ command, mode }) => ({
         /react-native/,
         /expo-random/,
         /@react-native-async-storage/,
-        /react-native\/index\.js/
+        /react-native\/index\.js/,
+        /@saps-golf\/shared/
       ]
     },
     rollupOptions: {

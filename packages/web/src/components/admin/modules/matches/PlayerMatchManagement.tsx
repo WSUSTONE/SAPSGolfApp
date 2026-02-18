@@ -24,6 +24,7 @@ import {
   Grid,
   Card,
   CardContent,
+  TextField,
 } from '@mui/material';
 import {
   Edit as EditIcon,
@@ -32,6 +33,7 @@ import {
   Refresh as RefreshIcon,
   AccessTime as TimeIcon,
   PlayArrow as StartIcon,
+  Calculate as CalculateIcon,
 } from '@mui/icons-material';
 import { TimePicker } from '@mui/x-date-pickers/TimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -68,6 +70,7 @@ const PlayerMatchManagement: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [recalculating, setRecalculating] = useState(false);
   const [editDialog, setEditDialog] = useState(false);
   const [generateDialog, setGenerateDialog] = useState(false);
   const [startWeekDialog, setStartWeekDialog] = useState(false);
@@ -80,6 +83,8 @@ const PlayerMatchManagement: React.FC = () => {
   const [ninePositions1to3, setNinePositions1to3] = useState<'front' | 'back'>('front');
   const [ninePositions4to6, setNinePositions4to6] = useState<'front' | 'back'>('back');
   const [usePositionSplit, setUsePositionSplit] = useState(false);
+  const [firstTeeTimeStr, setFirstTeeTimeStr] = useState<string>('');
+  const [teeTimeGapStr, setTeeTimeGapStr] = useState<string>('8');
 
   useEffect(() => {
     if (seasons.length > 0 && !selectedSeason) {
@@ -166,8 +171,20 @@ const PlayerMatchManagement: React.FC = () => {
       // For now, we only support individual matches (1v1)
       // Use the single nine selection for all players
       const selectedNine = usePositionSplit ? ninePositions1to3 : nineToPlay;
+
+      // Format first tee time — value from <input type="time"> is already 'HH:MM'
+      const resolvedFirstTeeTime = firstTeeTimeStr ? `${firstTeeTimeStr}:00` : undefined;
+      const gapMinutes = Math.max(1, parseInt(teeTimeGapStr) || 8);
+
+      console.log('[Generate] firstTeeTime:', resolvedFirstTeeTime, '| gap:', gapMinutes, '| nine:', selectedNine);
       
-      const result = await matchesService.generatePlayerMatchesForWeek(selectedWeek, selectedSeason, selectedNine);
+      const result = await matchesService.generatePlayerMatchesForWeek(
+        selectedWeek,
+        selectedSeason,
+        selectedNine,
+        resolvedFirstTeeTime,
+        gapMinutes,
+      );
       
       if (result.success) {
         const data = result.data || {};
@@ -195,6 +212,31 @@ const PlayerMatchManagement: React.FC = () => {
       showNotification(error instanceof Error ? error.message : 'Error generating player matches', 'error');
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleRecalculateHCPs = async () => {
+    if (!selectedSeason || playerMatches.length === 0) return;
+
+    setRecalculating(true);
+    try {
+      const matchesService = serviceFactory.getMatchesService();
+      const matchIds = [...new Set(playerMatches.map(pm => pm.match_id))];
+      let totalUpdated = 0;
+
+      for (const matchId of matchIds) {
+        const result = await matchesService.recalculateMatchHandicaps(matchId);
+        if (!result.success) throw new Error(result.error);
+        totalUpdated += result.rowsUpdated ?? 0;
+      }
+
+      showNotification(`Handicaps recalculated for ${matchIds.length} match${matchIds.length !== 1 ? 'es' : ''} (${totalUpdated} rows updated)`, 'success');
+      await loadPlayerMatches();
+    } catch (error) {
+      console.error('Error recalculating handicaps:', error);
+      showNotification(error instanceof Error ? error.message : 'Error recalculating handicaps', 'error');
+    } finally {
+      setRecalculating(false);
     }
   };
 
@@ -273,8 +315,15 @@ const PlayerMatchManagement: React.FC = () => {
 
   const formatTime = (timeString: string | null) => {
     if (!timeString) return 'Not Set';
-    const [hours, minutes] = timeString.split(':');
+    // Handle full datetime strings like '2026-02-18 08:00:00' or '2026-02-18T08:00:00'
+    const timePart = timeString.includes('T')
+      ? timeString.split('T')[1]
+      : timeString.includes(' ')
+        ? timeString.split(' ')[1]
+        : timeString;
+    const [hours, minutes] = timePart.split(':');
     const hour = parseInt(hours);
+    if (isNaN(hour)) return 'Not Set';
     const ampm = hour >= 12 ? 'PM' : 'AM';
     const displayHour = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
     return `${displayHour}:${minutes} ${ampm}`;
@@ -362,6 +411,15 @@ const PlayerMatchManagement: React.FC = () => {
             disabled={starting || !selectedSeason || playerMatches.length === 0}
           >
             {starting ? 'Starting...' : 'Start Week'}
+          </Button>
+          <Button
+            variant="outlined"
+            color="secondary"
+            startIcon={recalculating ? <CircularProgress size={20} /> : <CalculateIcon />}
+            onClick={handleRecalculateHCPs}
+            disabled={recalculating || playerMatches.length === 0}
+          >
+            {recalculating ? 'Recalculating...' : 'Recalculate HCPs'}
           </Button>
           <Button
             variant="outlined"
@@ -485,8 +543,34 @@ const PlayerMatchManagement: React.FC = () => {
           <DialogContent>
             <Box sx={{ pt: 2 }}>
               <Alert severity="info" sx={{ mb: 3 }}>
-                Configure which nine holes will be played for this week's matches.
+                Configure which nine holes will be played and tee time schedule for this week's matches.
               </Alert>
+
+              {/* Tee time scheduling */}
+              <Grid container spacing={2} sx={{ mb: 3 }}>
+                <Grid item xs={12} md={6}>
+                  <TextField
+                    label="First Tee Time (optional)"
+                    type="time"
+                    fullWidth
+                    value={firstTeeTimeStr}
+                    onChange={(e) => setFirstTeeTimeStr(e.target.value)}
+                    InputLabelProps={{ shrink: true }}
+                    helperText="Leave blank to use default (08:00 AM)"
+                  />
+                </Grid>
+                <Grid item xs={12} md={6}>
+                  <TextField
+                    label="Gap Between Groups (minutes)"
+                    type="number"
+                    fullWidth
+                    value={teeTimeGapStr}
+                    onChange={(e) => setTeeTimeGapStr(e.target.value)}
+                    inputProps={{ min: 1, max: 60 }}
+                    helperText="Minutes between tee time slots (2 matches per slot)"
+                  />
+                </Grid>
+              </Grid>
               
               {/* Toggle for position-based configuration */}
               <FormControl component="fieldset" sx={{ mb: 3 }}>

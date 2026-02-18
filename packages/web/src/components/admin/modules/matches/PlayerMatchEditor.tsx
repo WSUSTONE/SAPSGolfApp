@@ -161,12 +161,21 @@ const PlayerMatchEditor: React.FC<PlayerMatchEditorProps> = ({
         logger('Loaded player match data', pmData);
         logger('Available players when setting form', playersData?.map((p: Player) => ({ id: p.id, name: p.name })));
         
-        // Parse tee_time if it exists
+        // Parse tee_time if it exists.
+        // Stored value may be a full datetime ('2026-02-18 08:00:00') or just time ('08:00:00').
         let teeTimeDate = null;
         if (pmData.tee_time) {
-          const [hours, minutes] = pmData.tee_time.split(':').map(Number);
-          teeTimeDate = new Date();
-          teeTimeDate.setHours(hours, minutes, 0, 0);
+          const raw: string = pmData.tee_time;
+          const timePart = raw.includes('T')
+            ? raw.split('T')[1]
+            : raw.includes(' ')
+              ? raw.split(' ')[1]
+              : raw;
+          const [hours, minutes] = timePart.split(':').map(Number);
+          if (!isNaN(hours) && !isNaN(minutes)) {
+            teeTimeDate = new Date();
+            teeTimeDate.setHours(hours, minutes, 0, 0);
+          }
         }
         
         setFormData({

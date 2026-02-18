@@ -46,24 +46,28 @@ export function useMatchDetails(matchId?: string) {
         count: playerMatchesData.length,
         homeTeamId: details.home_team_id,
         awayTeamId: details.away_team_id,
+        sample: playerMatchesData.length > 0 ? {
+          team_id: (playerMatchesData[0] as any).team_id,
+          opponent_team_id: (playerMatchesData[0] as any).opponent_team_id,
+          position: playerMatchesData[0].position,
+          player_name: playerMatchesData[0].player_name,
+        } : null,
       });
+      console.log('[MatchDetailsHook] Raw player matches:', playerMatchesData.map(pm => ({
+        player_name: pm.player_name,
+        position: pm.position,
+        team_id: (pm as any).team_id,
+        opponent_team_id: (pm as any).opponent_team_id,
+      })));
       
-      // The RPC already returns all player matches, no need to duplicate
-      // Just separate by team
-      const homeMatches = playerMatchesData.filter(pm => pm.team_id === details.home_team_id);
-      const awayMatches = playerMatchesData.filter(pm => pm.team_id === details.away_team_id);
-      
-      logMatches('Processed player matches', {
-        homeCount: homeMatches.length,
-        awayCount: awayMatches.length,
-      });
-      
-      // Sort by position to ensure consistent ordering
-      homeMatches.sort((a, b) => (a.position || 0) - (b.position || 0));
-      awayMatches.sort((a, b) => (a.position || 0) - (b.position || 0));
-      
-      setHomePlayerMatches(homeMatches);
-      setAwayPlayerMatches(awayMatches);
+      // All rows are canonical pairings — don't split, pass all sorted by position.
+      // HeadToHeadTable uses home_team_id per row to determine left/right orientation.
+      const allMatches = [...playerMatchesData].sort((a, b) => (a.position || 0) - (b.position || 0));
+
+      logMatches('Processed player matches', { count: allMatches.length });
+
+      setHomePlayerMatches(allMatches);
+      setAwayPlayerMatches([]);
     } catch (err) {
       logMatches('Error fetching match details', err);
       setError(new Error('Failed to load match details'));
