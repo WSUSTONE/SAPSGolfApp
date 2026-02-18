@@ -21,6 +21,9 @@ import {
   InputLabel,
   Select,
   MenuItem,
+  Divider,
+  ToggleButton,
+  ToggleButtonGroup,
 } from '@mui/material';
 import {
   Save as SaveIcon,
@@ -29,6 +32,9 @@ import {
   Edit as EditIcon,
   Close as CloseIcon,
   Calculate as CalculateIcon,
+  Add as AddIcon,
+  Delete as DeleteIcon,
+  CompareArrows as CompareIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 
@@ -46,6 +52,57 @@ interface EditState {
   [playerId: string]: number;
 }
 
+interface CourseOption {
+  id: string;
+  name: string;
+}
+
+interface TeeOption {
+  id: string;
+  name: string;
+  slope: number;
+  rating: number;
+  front_nine_slope: number | null;
+  front_nine_rating: number | null;
+  back_nine_slope: number | null;
+  back_nine_rating: number | null;
+  par_front: number | null;
+  par_back: number | null;
+}
+
+type NineSelection = 'front' | 'back' | 'both';
+
+interface HcpScenario {
+  id: string;
+  courseId: string;
+  courseName: string;
+  teeId: string;
+  teeName: string;
+  nine: NineSelection;
+  teeData: TeeOption;
+}
+
+function calcCourseHcp(index: number, slope: number, rating: number, par: number): number {
+  return Math.max(0, Math.round((index * slope / 113) + (rating - par)));
+}
+
+function scenarioHcps(scenario: HcpScenario, playerIndex: number): { front?: number; back?: number } {
+  const t = scenario.teeData;
+  const frontSlope = t.front_nine_slope ?? Math.round((t.slope) / 2);
+  const frontRating = t.front_nine_rating ?? (t.rating / 2);
+  const frontPar = t.par_front ?? 36;
+  const backSlope = t.back_nine_slope ?? Math.round((t.slope) / 2);
+  const backRating = t.back_nine_rating ?? (t.rating / 2);
+  const backPar = t.par_back ?? 36;
+
+  if (scenario.nine === 'front') return { front: calcCourseHcp(playerIndex, frontSlope, frontRating, frontPar) };
+  if (scenario.nine === 'back')  return { back: calcCourseHcp(playerIndex, backSlope, backRating, backPar) };
+  return {
+    front: calcCourseHcp(playerIndex, frontSlope, frontRating, frontPar),
+    back:  calcCourseHcp(playerIndex, backSlope, backRating, backPar),
+  };
+}
+
 const HandicapManagement: React.FC = () => {
   const supabase = useSupabase();
   const [players, setPlayers] = useState<PlayerHandicap[]>([]);
@@ -61,6 +118,15 @@ const HandicapManagement: React.FC = () => {
   const [teePrefs, setTeePrefs] = useState<Record<string, string>>({});
   const [recalculating, setRecalculating] = useState<Record<string, boolean>>({});
   const [recalcAllLoading, setRecalcAllLoading] = useState(false);
+
+  // Course HCP Preview state
+  const [courses, setCourses] = useState<CourseOption[]>([]);
+  const [previewCourseId, setPreviewCourseId] = useState<string>('');
+  const [courseTees, setCourseTees] = useState<TeeOption[]>([]);
+  const [previewTeeId, setPreviewTeeId] = useState<string>('');
+  const [previewNine, setPreviewNine] = useState<NineSelection>('front');
+  const [scenarios, setScenarios] = useState<HcpScenario[]>([]);
+  const [loadingTees, setLoadingTees] = useState(false);
 
   const fetchPlayers = async () => {
     if (!supabase) return;
@@ -116,9 +182,66 @@ const HandicapManagement: React.FC = () => {
     }
   };
 
+  const fetchCourses = async () => {
+    if (!supabase) return;
+    try {
+      const { data } = await supabase
+        .from('courses')
+        .select('id, name')
+        .order('name', { ascending: true });
+      setCourses(data || []);
+    } catch (err) {
+      console.error('Error fetching courses:', err);
+    }
+  };
+
+  const fetchTeesForCourse = async (courseId: string) => {
+    if (!supabase || !courseId) return;
+    setLoadingTees(true);
+    try {
+      const { data, error } = await (supabase as any).rpc('get_tees_for_hcp_preview', {
+        p_course_id: courseId,
+      });
+      if (error) {
+        console.error('Error fetching tees via RPC:', error);
+        setCourseTees([]);
+      } else {
+        const sorted = (data || []).sort((a: TeeOption, b: TeeOption) => a.name.localeCompare(b.name));
+        setCourseTees(sorted);
+      }
+      setPreviewTeeId('');
+    } catch (err) {
+      console.error('Error fetching tees:', err);
+      setCourseTees([]);
+    } finally {
+      setLoadingTees(false);
+    }
+  };
+
+  const handleAddScenario = () => {
+    const tee = courseTees.find(t => t.id === previewTeeId);
+    const course = courses.find(c => c.id === previewCourseId);
+    if (!tee || !course) return;
+    const id = `${previewCourseId}-${previewTeeId}-${previewNine}-${Date.now()}`;
+    setScenarios(prev => [...prev, {
+      id,
+      courseId: previewCourseId,
+      courseName: course.name,
+      teeId: previewTeeId,
+      teeName: tee.name,
+      nine: previewNine,
+      teeData: tee,
+    }]);
+  };
+
+  const handleRemoveScenario = (id: string) => {
+    setScenarios(prev => prev.filter(s => s.id !== id));
+  };
+
   useEffect(() => {
     fetchPlayers();
     fetchSeasons();
+    fetchCourses();
   }, [supabase]);
 
   useEffect(() => {
@@ -126,6 +249,11 @@ const HandicapManagement: React.FC = () => {
       fetchTeePreferences(selectedSeason);
     }
   }, [selectedSeason]);
+
+  useEffect(() => {
+    if (previewCourseId && supabase) fetchTeesForCourse(previewCourseId);
+    else { setCourseTees([]); setPreviewTeeId(''); }
+  }, [previewCourseId, supabase]);
 
   const filteredPlayers = useMemo(() => {
     return players.filter((p) => {
@@ -463,6 +591,178 @@ const HandicapManagement: React.FC = () => {
           </TableBody>
         </Table>
       </TableContainer>
+
+      {/* ── Course HCP Preview ── */}
+      <Box sx={{ mt: 4 }}>
+        <Divider sx={{ mb: 3 }} />
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+          <CompareIcon color="primary" />
+          <Typography variant="h6">Course HCP Preview</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ ml: 1 }}>
+            Select course + tee + nine, add multiple scenarios to compare side-by-side
+          </Typography>
+        </Box>
+
+        {/* Scenario builder */}
+        <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
+          <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <FormControl size="small" sx={{ minWidth: 200 }}>
+              <InputLabel>Course</InputLabel>
+              <Select
+                value={previewCourseId}
+                label="Course"
+                onChange={(e) => setPreviewCourseId(e.target.value)}
+              >
+                {courses.map(c => (
+                  <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            <FormControl size="small" sx={{ minWidth: 160 }} disabled={!previewCourseId || loadingTees}>
+              <InputLabel>{loadingTees ? 'Loading…' : 'Tee'}</InputLabel>
+              <Select
+                value={previewTeeId}
+                label={loadingTees ? 'Loading…' : 'Tee'}
+                onChange={(e) => setPreviewTeeId(e.target.value)}
+              >
+                {courseTees.map(t => (
+                  <MenuItem key={t.id} value={t.id}>
+                    {t.name}
+                    <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                      ({t.slope}/{t.rating})
+                    </Typography>
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={previewNine}
+              onChange={(_, v) => { if (v) setPreviewNine(v); }}
+            >
+              <ToggleButton value="front">Front</ToggleButton>
+              <ToggleButton value="back">Back</ToggleButton>
+              <ToggleButton value="both">Both</ToggleButton>
+            </ToggleButtonGroup>
+
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={<AddIcon />}
+              onClick={handleAddScenario}
+              disabled={!previewTeeId}
+            >
+              Add Scenario
+            </Button>
+          </Box>
+        </Paper>
+
+        {scenarios.length === 0 ? (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Add at least one scenario above to preview course handicaps for all players.
+          </Alert>
+        ) : (
+          <>
+            {/* Active scenario chips */}
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 2 }}>
+              {scenarios.map(s => (
+                <Chip
+                  key={s.id}
+                  label={`${s.courseName} · ${s.teeName} · ${s.nine === 'both' ? 'Front+Back' : s.nine === 'front' ? 'Front' : 'Back'}`}
+                  onDelete={() => handleRemoveScenario(s.id)}
+                  deleteIcon={<DeleteIcon />}
+                  color="primary"
+                  variant="outlined"
+                  size="small"
+                />
+              ))}
+            </Box>
+
+            {/* Comparison table */}
+            <TableContainer component={Paper} variant="outlined">
+              <Table size="small">
+                <TableHead>
+                  <TableRow sx={{ backgroundColor: 'rgba(0,0,0,0.04)' }}>
+                    <TableCell><strong>Player</strong></TableCell>
+                    <TableCell align="center"><strong>Index</strong></TableCell>
+                    {scenarios.map(s => (
+                      s.nine === 'both' ? [
+                        <TableCell key={`${s.id}-f`} align="center">
+                          <Box>
+                            <Typography variant="caption" display="block" fontWeight={600}>{s.courseName}</Typography>
+                            <Typography variant="caption" display="block">{s.teeName} · Front</Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              slope {s.teeData.front_nine_slope ?? '—'} / {s.teeData.front_nine_rating ?? '—'}
+                            </Typography>
+                          </Box>
+                        </TableCell>,
+                        <TableCell key={`${s.id}-b`} align="center">
+                          <Box>
+                            <Typography variant="caption" display="block" fontWeight={600}>{s.courseName}</Typography>
+                            <Typography variant="caption" display="block">{s.teeName} · Back</Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              slope {s.teeData.back_nine_slope ?? '—'} / {s.teeData.back_nine_rating ?? '—'}
+                            </Typography>
+                          </Box>
+                        </TableCell>,
+                      ] : (
+                        <TableCell key={s.id} align="center">
+                          <Box>
+                            <Typography variant="caption" display="block" fontWeight={600}>{s.courseName}</Typography>
+                            <Typography variant="caption" display="block">{s.teeName} · {s.nine === 'front' ? 'Front' : 'Back'}</Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              slope {s.nine === 'front' ? (s.teeData.front_nine_slope ?? '—') : (s.teeData.back_nine_slope ?? '—')} / {s.nine === 'front' ? (s.teeData.front_nine_rating ?? '—') : (s.teeData.back_nine_rating ?? '—')}
+                            </Typography>
+                          </Box>
+                        </TableCell>
+                      )
+                    ))}
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {filteredPlayers.map(player => {
+                    const idx = player.id in edits ? edits[player.id] : player.index;
+                    return (
+                      <TableRow key={player.id} hover>
+                        <TableCell>
+                          <Typography variant="body2" fontWeight={500}>{player.name}</Typography>
+                        </TableCell>
+                        <TableCell align="center">
+                          <Chip label={idx} size="small" variant="outlined" />
+                        </TableCell>
+                        {scenarios.map(s => {
+                          const hcps = scenarioHcps(s, idx);
+                          return s.nine === 'both' ? [
+                            <TableCell key={`${s.id}-f`} align="center">
+                              <Typography variant="body2" fontWeight={600} color="primary">
+                                {hcps.front ?? '—'}
+                              </Typography>
+                            </TableCell>,
+                            <TableCell key={`${s.id}-b`} align="center">
+                              <Typography variant="body2" fontWeight={600} color="secondary">
+                                {hcps.back ?? '—'}
+                              </Typography>
+                            </TableCell>,
+                          ] : (
+                            <TableCell key={s.id} align="center">
+                              <Typography variant="body2" fontWeight={600} color="primary">
+                                {s.nine === 'front' ? (hcps.front ?? '—') : (hcps.back ?? '—')}
+                              </Typography>
+                            </TableCell>
+                          );
+                        })}
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </>
+        )}
+      </Box>
     </Box>
   );
 };
