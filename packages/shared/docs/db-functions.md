@@ -607,7 +607,12 @@ SELECT * FROM update_player_score(
 ### `populate_player_matches_for_week(p_week_number integer)`
 
 **Returns:** Success/failure status  
-**Description:** Populates player_matches table for all matches in a specific week, handling team rotations and individual tee assignments based on player preferences.
+**Description:** Rebuilds `player_matches` for all matches in a specific week using canonical one-row-per-pairing logic.
+
+- Delegates each team match to `populate_player_matches_for_match(p_match_id)`
+- Avoids mirrored duplicate rows (player/opponent and opponent/player)
+- Keeps stable orientation per pairing
+- Returns JSON payload with `matches_processed`, `player_matches_created`, `season_type`, and `nine_to_play`
 
 **Updated Behavior:** Now uses `get_player_tee_for_match()` to assign individual tees based on:
 - Player age eligibility (60+ for White, 70+ for Yellow)

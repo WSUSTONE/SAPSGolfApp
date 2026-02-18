@@ -171,7 +171,13 @@ const PlayerMatchManagement: React.FC = () => {
       
       if (result.success) {
         const data = result.data || {};
-        const nineText = data.nine_to_play === 'front' ? 'Front Nine' : 'Back Nine';
+        const nineText = data.nine_to_play === 'front'
+          ? 'Front Nine'
+          : data.nine_to_play === 'back'
+            ? 'Back Nine'
+            : data.nine_to_play === 'mixed'
+              ? 'Mixed Front/Back'
+              : 'Auto Assigned';
         
         let message = `Generated ${data.player_matches_created || 0} player matches for ${data.matches_processed || 0} team matches (${nineText})`;
         

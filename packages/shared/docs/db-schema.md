@@ -2614,7 +2614,9 @@ SELECT * FROM public.get_session_match_team_colors('session_match_id_here');
 
 ### populate_player_matches_for_week()
 
-Enhanced function that populates player matches for a specific week, automatically adapting to different season types.
+Enhanced function that populates player matches for a specific week using canonical one-row-per-pairing logic.
+
+Current behavior delegates each team match to `populate_player_matches_for_match(p_match_id)`, which enforces stable player/opponent orientation and prevents mirrored duplicate rows.
 
 ```sql
 CREATE OR REPLACE FUNCTION public.populate_player_matches_for_week(
@@ -2666,11 +2668,12 @@ $$;
 - `matches_processed`: Number of matches processed
 - `player_matches_created`: Number of player match records created
 - `season_type`: Type of season processed
+- `nine_to_play`: Effective nine assignment (`front`, `back`, or `mixed`)
 
 **Season Type Behavior:**
-- **Individual seasons**: Creates 1v1 head-to-head player matches using single-player teams
-- **Team-based seasons**: Uses traditional 6-player team logic with position-based pairing and front/back nine rotation
-- **Tournament seasons**: Uses team-based logic with tournament-specific adaptations
+- **Individual seasons**: Rebuilds canonical 1v1 pairings for each match in the selected week
+- **Team-based seasons**: Rebuilds canonical position-based pairings for each match in the selected week
+- **Tournament seasons**: Uses the same canonical per-match rebuild pattern
 
 **Usage:**
 ```sql
@@ -2699,15 +2702,15 @@ SELECT populate_player_matches_for_week(3, 'individual-season-uuid-here');
         WHERE m.week_number = p_week_number
         ORDER BY m.date, m.tee_time
     LOOP
-        -- Get tee IDs for this course (using 'color' column instead of 'tee_color')
+        -- Get tee IDs for this course by name
         SELECT id INTO v_blue_tee_id 
         FROM tees 
-        WHERE course_id = v_match.course_id AND color = 'Blue' 
+        WHERE course_id = v_match.course_id AND lower(name) = 'blue' 
         LIMIT 1;
         
         SELECT id INTO v_white_tee_id 
         FROM tees 
-        WHERE course_id = v_match.course_id AND color = 'White' 
+        WHERE course_id = v_match.course_id AND lower(name) = 'white' 
         LIMIT 1;
         
         -- Set initial tee time for this match (default to 10:00 AM)
@@ -2755,7 +2758,7 @@ SELECT populate_player_matches_for_week(3, 'individual-season-uuid-here');
                     v_tee_id_used := v_white_tee_id;
                 END IF;
                 
-                -- Insert player match for home team player
+                -- Insert one canonical player match row for the pairing
                 INSERT INTO player_matches (
                     match_id,
                     player_id,
@@ -2768,35 +2771,12 @@ SELECT populate_player_matches_for_week(3, 'individual-season-uuid-here');
                     updated_at
                 ) VALUES (
                     v_match.id,
-                    v_home_players.player_id,
-                    v_away_players.player_id,
+                    LEAST(v_home_players.player_id, v_away_players.player_id),
+                    GREATEST(v_home_players.player_id, v_away_players.player_id),
                     v_player_tee_time::TEXT,
                     v_home_players.position,
                     v_nine_played,
                     v_tee_id_used,
-                    NOW(),
-                    NOW()
-                );
-                
-                -- Insert player match for away team player (same tee time as home player)
-                INSERT INTO player_matches (
-                    match_id,
-                    player_id,
-                    opponent_id,
-                    tee_time,
-                    position,
-                    nine_played,
-                    tee_id,
-                    created_at,
-                    updated_at
-                ) VALUES (
-                    v_match.id,
-                    v_away_players.player_id,
-                    v_home_players.player_id,
-                    v_player_tee_time::TEXT,  -- Same tee time as home player
-                    v_home_players.position,  -- Same position as home player
-                    v_nine_played,
-                    v_tee_id_used,  -- Same tee as home player
                     NOW(),
                     NOW()
                 );
