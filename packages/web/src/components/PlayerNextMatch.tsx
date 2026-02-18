@@ -77,8 +77,8 @@ export const PlayerNextMatchComponent: React.FC = () => {
   };
 
   const navigateToScorecard = () => {
-    if (nextMatch?.match_id) {
-      navigate(`/matchDetails/${nextMatch.match_id}/scorecard?player=${player?.id}`);
+    if (nextMatch?.player_match_id) {
+      navigate(`/matchDetails/${nextMatch.player_match_id}/scorecard`);
     }
   };
 
