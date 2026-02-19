@@ -38,6 +38,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   const [currentOrientation, setCurrentOrientation] = useState('portrait');
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
   // Debounce state
+  const [photoModalVisible, setPhotoModalVisible] = useState(false);
   const saveTimerRef = React.useRef(null);
   const lastSaveArgsRef = React.useRef(null);
   // Offline queue state
@@ -635,6 +636,8 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           isSaving={isSaving}
           queuedKeys={queuedKeys}
           savedKeys={savedKeys}
+          onCameraPress={() => setPhotoModalVisible(true)}
+          scorecardImageUrl={scorecardImageUrl}
         />
       ) : (
         <VerticalHoleView
@@ -648,26 +651,34 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           onClose={onClose}
           match={match}
           isReadOnly={isReadOnlyMode}
+          onCameraPress={() => setPhotoModalVisible(true)}
+          scorecardImageUrl={scorecardImageUrl}
         />
       )}
 
-      {/* Bottom Actions */}
-      <View style={styles.bottomActions}>
+      {/* ScorecardPhoto — zero-height mount; camera button in header triggers it */}
+      <View style={{ height: 0, overflow: 'hidden' }}>
         <ScorecardPhoto
           playerMatchId={match?.id}
           existingImageUrl={scorecardImageUrl}
           canEdit={canEditScores}
           onImageChanged={(url) => setScorecardImageUrl(url)}
+          triggerOpen={photoModalVisible}
+          onTriggerHandled={() => setPhotoModalVisible(false)}
         />
-        {isLastHole && !isMatchCompleted && canEditScores && (
-          <TouchableOpacity 
+      </View>
+
+      {/* Finish Round button — portrait only, last hole */}
+      {!isLandscape && isLastHole && !isMatchCompleted && canEditScores && (
+        <View style={styles.bottomActions}>
+          <TouchableOpacity
             style={styles.finishButton}
             onPress={handleFinishRound}
           >
             <Text style={styles.finishButtonText}>🏁 Finish Round</Text>
           </TouchableOpacity>
-        )}
-      </View>
+        </View>
+      )}
 
       {/* Local overlays to ensure visibility above native-stack fullScreenModal on iOS */}
       {Platform.OS === 'ios' && (

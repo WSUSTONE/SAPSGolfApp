@@ -18,7 +18,7 @@ import { Colors } from '../../styles/CommonStyles';
 
 const BUCKET_NAME = 'scorecard-images';
 
-const ScorecardPhoto = ({ playerMatchId, existingImageUrl, canEdit, onImageChanged }) => {
+const ScorecardPhoto = ({ playerMatchId, existingImageUrl, canEdit, onImageChanged, triggerOpen, onTriggerHandled }) => {
   const [imageUrl, setImageUrl] = useState(existingImageUrl || null);
   const [uploading, setUploading] = useState(false);
   const [previewVisible, setPreviewVisible] = useState(false);
@@ -181,6 +181,14 @@ const ScorecardPhoto = ({ playerMatchId, existingImageUrl, canEdit, onImageChang
     }
   }, [imageUrl, pickImage, handleRemoveImage]);
 
+  // Imperative trigger from parent (camera button in header)
+  React.useEffect(() => {
+    if (triggerOpen) {
+      showImageOptions();
+      onTriggerHandled?.();
+    }
+  }, [triggerOpen, showImageOptions, onTriggerHandled]);
+
   return (
     <View style={styles.container}>
       {uploading ? (
@@ -211,7 +219,13 @@ const ScorecardPhoto = ({ playerMatchId, existingImageUrl, canEdit, onImageChang
           <Ionicons name="camera-outline" size={22} color={Colors.primary} />
           <Text style={styles.addPhotoText}>Add Scorecard Photo</Text>
         </TouchableOpacity>
-      ) : null}
+      ) : (
+        // Read-only, no photo — show subtle placeholder
+        <View style={styles.noPhotoPlaceholder}>
+          <Ionicons name="camera-outline" size={18} color={Colors.gray400 || '#BDBDBD'} />
+          <Text style={styles.noPhotoText}>No scorecard photo</Text>
+        </View>
+      )}
 
       {/* Full-screen preview modal */}
       <Modal
@@ -315,6 +329,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: Colors.primary || '#1B5E20',
+  },
+  noPhotoPlaceholder: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.backgroundCard || '#fafafa',
+    borderRadius: 8,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: Colors.gray200 || '#EEEEEE',
+    gap: 6,
+  },
+  noPhotoText: {
+    fontSize: 13,
+    color: Colors.gray400 || '#BDBDBD',
+    fontStyle: 'italic',
   },
   // Full-screen modal
   modalContainer: {

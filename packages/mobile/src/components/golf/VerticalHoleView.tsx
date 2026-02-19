@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
+  Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing } from '../../styles/theme';
@@ -42,7 +43,9 @@ interface VerticalHoleViewProps {
   onClose?: () => void;
   match?: any;
   showQuickEntry?: boolean;
-  isReadOnly?: boolean; // Whether the scorecard is read-only (completed matches)
+  isReadOnly?: boolean;
+  onCameraPress?: () => void;
+  scorecardImageUrl?: string | null;
 }
 
 export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
@@ -57,8 +60,21 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   match,
   showQuickEntry = false,
   isReadOnly = false,
+  onCameraPress,
+  scorecardImageUrl,
 }) => {
   const insets = useSafeAreaInsets();
+  // Camera tooltip
+  const tooltipOpacity = useRef(new Animated.Value(0)).current;
+  const tooltipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showCameraTooltip = useCallback(() => {
+    if (tooltipTimer.current) clearTimeout(tooltipTimer.current);
+    Animated.timing(tooltipOpacity, { toValue: 1, duration: 150, useNativeDriver: true }).start();
+    tooltipTimer.current = setTimeout(() => {
+      Animated.timing(tooltipOpacity, { toValue: 0, duration: 300, useNativeDriver: true }).start();
+    }, 1500);
+    onCameraPress?.();
+  }, [onCameraPress, tooltipOpacity]);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(players?.[0]?.id || null);
   const [scorePadVisible, setScorePadVisible] = useState(false);
   const [pendingPlayerId, setPendingPlayerId] = useState<string | null>(null);
@@ -267,6 +283,19 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         <View style={styles.holeDetails}>
           <Text style={styles.holeDistance}>{currentHole.distance} yds</Text>
           <Text style={styles.strokeIndex}>SI: {currentHole.strokeIndex}</Text>
+        </View>
+        <View style={styles.cameraWrapper}>
+          <TouchableOpacity
+            onPress={showCameraTooltip}
+            style={styles.cameraButton}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityLabel="Scorecard photo"
+          >
+            <Text style={styles.cameraButtonText}>{scorecardImageUrl ? '📷' : '📸'}</Text>
+          </TouchableOpacity>
+          <Animated.View style={[styles.cameraTooltip, { opacity: tooltipOpacity }]} pointerEvents="none">
+            <Text style={styles.cameraTooltipText}>{scorecardImageUrl ? 'View / change photo' : 'Add scorecard photo'}</Text>
+          </Animated.View>
         </View>
       </View>
 
@@ -508,6 +537,31 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.85)',
     marginTop: 2,
     textAlign: 'right',
+  },
+  cameraWrapper: {
+    alignItems: 'flex-end',
+    marginLeft: 4,
+  },
+  cameraButton: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  cameraButtonText: {
+    fontSize: 22,
+  },
+  cameraTooltip: {
+    position: 'absolute',
+    top: 30,
+    right: 0,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    zIndex: 99,
+  },
+  cameraTooltipText: {
+    color: '#fff',
+    fontSize: 11,
   },
   navigation: {
     flexDirection: 'row',

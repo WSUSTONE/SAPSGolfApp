@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   View,
   Text,
@@ -6,9 +7,11 @@ import {
   ScrollView,
   TouchableOpacity,
   Dimensions,
+  Animated,
 } from 'react-native';
 import { Colors, Spacing } from '../../styles/theme';
 import ScorePad from './ScorePad';
+import ScorecardPhoto from './ScorecardPhoto';
 import { CommonStyles } from '../../styles/CommonStyles';
 import { formatDateLocal } from '../../utils/dateUtils';
 
@@ -197,6 +200,8 @@ interface HorizontalScorecardViewProps {
   isSaving?: boolean; // Save button state
   queuedKeys?: string[]; // ["hole-player"] keys queued for sync
   savedKeys?: string[];  // transient ["hole-player"] keys recently saved
+  onCameraPress?: () => void;
+  scorecardImageUrl?: string | null;
 }
 
 export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
@@ -211,7 +216,21 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   isSaving,
   queuedKeys = [],
   savedKeys = [],
+  onCameraPress,
+  scorecardImageUrl,
 }) => {
+  const insets = useSafeAreaInsets();
+  // Camera tooltip
+  const tooltipOpacity = useRef(new Animated.Value(0)).current;
+  const tooltipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showCameraTooltip = useCallback(() => {
+    if (tooltipTimer.current) clearTimeout(tooltipTimer.current);
+    Animated.timing(tooltipOpacity, { toValue: 1, duration: 150, useNativeDriver: true }).start();
+    tooltipTimer.current = setTimeout(() => {
+      Animated.timing(tooltipOpacity, { toValue: 0, duration: 300, useNativeDriver: true }).start();
+    }, 1500);
+    onCameraPress?.();
+  }, [onCameraPress, tooltipOpacity]);
   // ScorePad state for landscape editing
   const [padVisible, setPadVisible] = useState(false);
   const [padCell, setPadCell] = useState<{holeNumber: number; playerId: string} | null>(null);
@@ -360,7 +379,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingBottom: insets.bottom }]}>
       {/* Compact header: course/date left, match title right */}
       {match && (
         <View style={styles.compactHeader}>
@@ -379,6 +398,19 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
         <Text style={styles.matchTitle} numberOfLines={1}>
           {match?.match_name || `${match?.player_name || 'Player'} vs ${match?.opponent_name || 'Opponent'}`}
         </Text>
+        <View style={styles.cameraWrapper}>
+          <TouchableOpacity
+            onPress={showCameraTooltip}
+            style={styles.cameraButton}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityLabel="Scorecard photo"
+          >
+            <Text style={styles.cameraIcon}>{scorecardImageUrl ? '📷' : '📸'}</Text>
+          </TouchableOpacity>
+          <Animated.View style={[styles.cameraTooltip, { opacity: tooltipOpacity }]} pointerEvents="none">
+            <Text style={styles.cameraTooltipText}>{scorecardImageUrl ? 'View / change photo' : 'Add scorecard photo'}</Text>
+          </Animated.View>
+        </View>
       </View>
 
       <View style={styles.scorecard}>
@@ -502,11 +534,11 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
         ))}
 
         {/* Result Row */}
-        <View style={styles.stickyRow}>
+        <View style={[styles.stickyRow, styles.resultRow]}>
           <View style={styles.playerColumn}>
             <Text style={styles.resultLabel}>Result</Text>
           </View>
-          <ScrollView horizontal style={styles.holesScroll} showsHorizontalScrollIndicator={false}>
+          <ScrollView horizontal style={[styles.holesScroll, { backgroundColor: '#f0f9ff' }]} showsHorizontalScrollIndicator={false}>
             <View style={styles.holesRow}>
               <View style={[styles.resultCell, { width: holeColumnWidth * holes.length }]}>
                 <Text style={styles.resultText}>
@@ -578,7 +610,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: Spacing.md,
-    paddingVertical: 5,
+    paddingVertical: 3,
     backgroundColor: Colors.cardBackground,
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderLight,
@@ -595,15 +627,17 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   controlRow: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     backgroundColor: 'white',
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
   },
   matchTitle: {
+    flex: 1,
     fontSize: 13,
     fontWeight: '700',
     color: '#1a1a1a',
@@ -632,6 +666,30 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 2,
     flex: 1, // Allow scorecard to expand to full width
+  },
+  cameraWrapper: {
+    alignItems: 'flex-end',
+  },
+  cameraButton: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  cameraIcon: {
+    fontSize: 20,
+  },
+  cameraTooltip: {
+    position: 'absolute',
+    top: 28,
+    right: 0,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    zIndex: 99,
+  },
+  cameraTooltipText: {
+    color: '#fff',
+    fontSize: 11,
   },
   headerRow: {
     flexDirection: 'row',
@@ -740,8 +798,8 @@ const styles = StyleSheet.create({
   },
   playerRow: {
     flexDirection: 'row',
-    borderBottomWidth: 2, // Increased from 1 to 2 for more prominence
-    borderBottomColor: '#d1d5db', // More visible border color
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
     minHeight: 40,
   },
   playerName: {
@@ -788,8 +846,8 @@ const styles = StyleSheet.create({
   },
   pointsRow: {
     flexDirection: 'row',
-    borderBottomWidth: 2, // Increased from 1 to 2 for more prominence
-    borderBottomColor: '#d1d5db', // More visible border color
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
     minHeight: 30,
     backgroundColor: '#f8f9fa',
   },
@@ -871,6 +929,11 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   // Result row styles
+  resultRow: {
+    borderTopWidth: 2,
+    borderTopColor: '#d1d5db',
+    backgroundColor: '#f0f9ff',
+  },
   resultLabel: {
     fontSize: 12,
     fontWeight: '700',
@@ -882,9 +945,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f0f9ff',
-    borderWidth: 1,
-    borderColor: '#e0e7ff',
   },
   resultText: {
     fontSize: 12,
