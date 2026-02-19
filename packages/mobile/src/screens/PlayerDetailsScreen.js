@@ -47,10 +47,6 @@ export default function PlayerDetailsScreen({ route, navigation }) {
     loadPlayerData();
   }, [loadPlayerData]);
 
-  const handleClose = () => {
-    navigation.goBack();
-  };
-
   const handleEmailPress = (email) => {
     if (email) {
       Linking.openURL(`mailto:${email}`);
@@ -70,18 +66,6 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       <View style={CommonStyles.container}>
         <StatusBar style="auto" />
         
-        {/* Header */}
-        <View style={CommonStyles.header}>
-          <TouchableOpacity 
-            style={CommonStyles.headerButton}
-            onPress={handleClose}
-          >
-            <Text style={CommonStyles.headerButtonText}>←</Text>
-          </TouchableOpacity>
-          <Text style={CommonStyles.headerTitle}>Player Details</Text>
-          <View style={CommonStyles.headerSpacer} />
-        </View>
-
         <LoadingSpinner 
           text="Loading player details..."
           color={Colors.primary}
@@ -95,18 +79,6 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       <View style={CommonStyles.container}>
         <StatusBar style="auto" />
         
-        {/* Header */}
-        <View style={CommonStyles.header}>
-          <TouchableOpacity 
-            style={CommonStyles.headerButton}
-            onPress={handleClose}
-          >
-            <Text style={CommonStyles.headerButtonText}>←</Text>
-          </TouchableOpacity>
-          <Text style={CommonStyles.headerTitle}>Player Details</Text>
-          <View style={CommonStyles.headerSpacer} />
-        </View>
-
         <View style={CommonStyles.emptyContainer}>
           <Text style={CommonStyles.emptyTitle}>⚠️ Error</Text>
           <Text style={CommonStyles.emptyText}>{error}</Text>
@@ -125,18 +97,6 @@ export default function PlayerDetailsScreen({ route, navigation }) {
     <View style={CommonStyles.container}>
       <StatusBar style="auto" />
       
-      {/* Header */}
-      <View style={CommonStyles.header}>
-        <TouchableOpacity 
-          style={CommonStyles.headerButton}
-          onPress={handleClose}
-        >
-          <Text style={CommonStyles.headerButtonText}>←</Text>
-        </TouchableOpacity>
-        <Text style={CommonStyles.headerTitle}>Player Details</Text>
-        <View style={CommonStyles.headerSpacer} />
-      </View>
-
       <ScrollView
         style={CommonStyles.scrollContent}
         refreshControl={
@@ -181,8 +141,8 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                       {playerData.name || 'Unknown Player'}
                     </Text>
                     <StatusBadge 
-                      status={playerData.is_active ? 'active' : 'inactive'} 
-                      text={playerData.is_active ? 'Active' : 'Inactive'}
+                      status="active"
+                      text="Player"
                     />
                   </View>
                 </View>
@@ -199,7 +159,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                       onPress={() => handleEmailPress(playerData.email)}
                     >
                       <Text style={{ fontSize: Typography.md, marginRight: Spacing.xs }}>📧</Text>
-                      <Text style={[CommonStyles.linkText, { fontSize: Typography.md }]}>
+                      <Text style={{ fontSize: Typography.md, color: Colors.primary, textDecorationLine: 'underline' }}>
                         {playerData.email}
                       </Text>
                     </TouchableOpacity>
@@ -211,7 +171,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                       onPress={() => handlePhonePress(playerData.phone)}
                     >
                       <Text style={{ fontSize: Typography.md, marginRight: Spacing.xs }}>📞</Text>
-                      <Text style={[CommonStyles.linkText, { fontSize: Typography.md }]}>
+                      <Text style={{ fontSize: Typography.md, color: Colors.primary, textDecorationLine: 'underline' }}>
                         {playerData.phone}
                       </Text>
                     </TouchableOpacity>
@@ -236,11 +196,11 @@ export default function PlayerDetailsScreen({ route, navigation }) {
               <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.sm }]}>
                 <Text style={CommonStyles.cardDetail}>Handicap Index:</Text>
                 <Text style={CommonStyles.cardValue}>
-                  {playerData.index !== null ? playerData.index.toFixed(1) : 'N/A'}
+                  {playerData.index != null ? Number(playerData.index).toFixed(1) : 'N/A'}
                 </Text>
               </View>
               
-              {playerData.years_active && (
+              {playerData.years_active != null && playerData.years_active > 0 && (
                 <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.sm }]}>
                   <Text style={CommonStyles.cardDetail}>Years Active:</Text>
                   <Text style={CommonStyles.cardValue}>{playerData.years_active}</Text>
