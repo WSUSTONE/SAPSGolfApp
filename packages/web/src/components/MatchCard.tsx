@@ -119,54 +119,38 @@ const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
           
           {/* Scores (only show if match is completed) */}
           {match.status === 'completed' && (
-            <Box mb={1}>
-              <CompactTypography variant="body2" color="textSecondary" align="center" mb={0.5}>
-                Final Scores
-              </CompactTypography>
-              <Box display="flex" justifyContent="space-between" alignItems="center">
-                {/* Player Scores */}
-                <Box textAlign="left" flex={1}>
-                  <CompactCaptionTypography variant="body2" color="textSecondary" fontSize="0.75rem">
-                    {match.player_name}
-                  </CompactCaptionTypography>
-                  <Box display="flex" flexDirection="column" gap={0.25}>
-                    <ScoreTypography variant="body2">
-                      Gross: <strong>{match.player_gross_score ?? '--'}</strong>
-                    </ScoreTypography>
-                    <ScoreTypography variant="body2">
-                      Net: <strong>{match.player_net_score ?? '--'}</strong>
-                    </ScoreTypography>
-                    <ScoreTypography variant="body2" color="primary">
-                      Points: <strong>{match.player_points?.toFixed(1) ?? '--'}</strong>
-                    </ScoreTypography>
-                  </Box>
-                </Box>
-                
-                {/* VS Divider */}
-                <Box mx={1}>
-                  <CompactTypography variant="body2" color="textSecondary">
-                    vs
-                  </CompactTypography>
-                </Box>
-                
-                {/* Opponent Scores */}
-                <Box textAlign="right" flex={1}>
-                  <CompactCaptionTypography variant="body2" color="textSecondary" fontSize="0.75rem">
-                    {match.opponent_name}
-                  </CompactCaptionTypography>
-                  <Box display="flex" flexDirection="column" gap={0.25}>
-                    <ScoreTypography variant="body2">
-                      Gross: <strong>{match.opponent_gross_score ?? '--'}</strong>
-                    </ScoreTypography>
-                    <ScoreTypography variant="body2">
-                      Net: <strong>{match.opponent_net_score ?? '--'}</strong>
-                    </ScoreTypography>
-                    <ScoreTypography variant="body2" color="primary">
-                      Points: <strong>{match.opponent_points?.toFixed(1) ?? '--'}</strong>
-                    </ScoreTypography>
-                  </Box>
-                </Box>
+            <Box mb={1} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
+              {/* Score table header */}
+              <Box display="grid" gridTemplateColumns="1fr auto 1fr" sx={{ bgcolor: 'action.hover', px: 1.5, py: 0.5 }}>
+                <CompactCaptionTypography variant="caption" color="textSecondary" fontWeight="bold">
+                  {match.player_name}
+                </CompactCaptionTypography>
+                <CompactCaptionTypography variant="caption" color="textSecondary" sx={{ textAlign: 'center', px: 1 }}>
+                  Final Scores
+                </CompactCaptionTypography>
+                <CompactCaptionTypography variant="caption" color="textSecondary" fontWeight="bold" sx={{ textAlign: 'right' }}>
+                  {match.opponent_name}
+                </CompactCaptionTypography>
               </Box>
+              {/* Score rows */}
+              {[
+                { label: 'Gross', p: match.player_gross_score, o: match.opponent_gross_score, color: undefined },
+                { label: 'Net',   p: match.player_net_score,   o: match.opponent_net_score,   color: undefined },
+                { label: 'Points', p: match.player_points?.toFixed(1), o: match.opponent_points?.toFixed(1), color: 'primary.main' },
+              ].map(({ label, p, o, color }) => (
+                <Box key={label} display="grid" gridTemplateColumns="1fr auto 1fr"
+                  sx={{ px: 1.5, py: 0.4, borderTop: '1px solid', borderColor: 'divider' }}>
+                  <ScoreTypography variant="body2" sx={{ color, fontWeight: label === 'Points' ? 700 : 400 }}>
+                    {p ?? '--'}
+                  </ScoreTypography>
+                  <ScoreTypography variant="body2" color="textSecondary" sx={{ textAlign: 'center', px: 1, fontSize: '0.7rem' }}>
+                    {label}
+                  </ScoreTypography>
+                  <ScoreTypography variant="body2" sx={{ color, fontWeight: label === 'Points' ? 700 : 400, textAlign: 'right' }}>
+                    {o ?? '--'}
+                  </ScoreTypography>
+                </Box>
+              ))}
             </Box>
           )}
           

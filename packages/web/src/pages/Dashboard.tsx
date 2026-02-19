@@ -227,134 +227,140 @@ const Dashboard = () => {
     );
   }
   return (
-    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-      <Typography 
-        variant="h4" 
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 }, maxWidth: 1400, mx: 'auto' }}>
+      {/* Page title */}
+      <Typography
+        variant="h4"
         gutterBottom
-        sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}
+        sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' }, mb: { xs: 1.5, sm: 2 } }}
       >
         {playerInfo.name}
       </Typography>
-      
-      <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
-        <Grid item xs={12}>
-          <Paper sx={{ p: { xs: 1.5, sm: 2 }, borderLeft: '6px solid', borderColor: 'primary.main' }}>
-            <Box sx={{ display: 'flex', alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between', gap: 2, flexDirection: { xs: 'column', sm: 'row' } }}>
-              <Box>
-                <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <PhoneIphoneIcon />
-                  Get the Mobile App
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Install the SAPS Golf mobile app for quicker scoring and on-the-go access.
-                </Typography>
-              </Box>
-              <Button
-                variant="contained"
-                component={RouterLink}
-                to="/get-mobile-app"
-              >
-                View Install Instructions
-              </Button>
-            </Box>
-          </Paper>
-        </Grid>
 
-        {/* Draft Card - If there's an active draft */}
-        {draftInfo && (
-          <Grid item xs={12} md={draftInfo.draft.status === 'completed' ? 6 : 12}>
-            <DraftCard
-              draft={draftInfo.draft}
-              playerInDraft={draftInfo.playerInDraft}
-              isPlayersTurn={draftInfo.isPlayersTurn}
-              playerTeamName={draftInfo.playerTeamName}
-            />
-          </Grid>
-        )}
-
-        {/* Profile Card - Combined Player and Team Info */}
-        <Grid item xs={12} sm={6} md={draftInfo?.draft.status === 'completed' ? 6 : 6}>
-          <Paper sx={{ p: { xs: 1.5, sm: 2 }, height: '100%' }}>
-            <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
-              Profile
+      {/* Mobile App Banner — always full width */}
+      <Paper sx={{ p: { xs: 1.5, sm: 2 }, borderLeft: '4px solid', borderColor: 'primary.main', mb: { xs: 1.5, sm: 2, md: 3 } }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexDirection: { xs: 'column', sm: 'row' } }}>
+          <Box>
+            <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: { xs: '1rem', sm: '1.25rem' } }}>
+              <PhoneIphoneIcon fontSize="small" />
+              Get the Mobile App
             </Typography>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-              <Typography variant="body2">
-                <strong>Email:</strong> {playerInfo.email || 'N/A'}
-              </Typography>
-              {playerInfo.phone && (
-                <Typography variant="body2">
-                  <strong>Phone:</strong> {playerInfo.phone}
+            <Typography variant="body2" color="text.secondary">
+              Install the SAPS Golf mobile app for quicker scoring and on-the-go access.
+            </Typography>
+          </Box>
+          <Button variant="outlined" size="small" component={RouterLink} to="/get-mobile-app" sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+            View Install Instructions
+          </Button>
+        </Box>
+      </Paper>
+
+      {/* Main 2-column layout: left=content, right=sidebar */}
+      <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }} alignItems="flex-start">
+
+        {/* ── LEFT COLUMN (main content) ── */}
+        <Grid item xs={12} md={8}>
+          <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
+
+            {/* Draft Card */}
+            {draftInfo && (
+              <Grid item xs={12}>
+                <DraftCard
+                  draft={draftInfo.draft}
+                  playerInDraft={draftInfo.playerInDraft}
+                  isPlayersTurn={draftInfo.isPlayersTurn}
+                  playerTeamName={draftInfo.playerTeamName}
+                />
+              </Grid>
+            )}
+
+            {/* Next Match */}
+            <Grid item xs={12}>
+              <PlayerNextMatchComponent />
+            </Grid>
+
+            {/* Tournament Matches */}
+            <Grid item xs={12}>
+              <PlayerTournamentMatches />
+            </Grid>
+
+            {/* Last Completed Match */}
+            <Grid item xs={12}>
+              <Paper sx={{ p: { xs: 1.5, sm: 2 } }}>
+                <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
+                  Last Completed Match
                 </Typography>
-              )}
-              <Typography variant="body2">
-                <strong>Handicap Index:</strong> {playerInfo.index?.toFixed(1) || 'Not set'}
-              </Typography>
-              <Typography variant="body2">
-                <strong>Years in SAPS:</strong> {playerInfo.years_active ?? 'N/A'}
-              </Typography>
-              {playerTeamInfo && (
-                <>
-                  <Typography variant="body2">
-                    <strong>Team:</strong> {playerTeamInfo.team_name || 'N/A'}
-                  </Typography>
-                  <Typography variant="body2">
-                    <strong>Position:</strong> #{playerTeamInfo.player_position ?? 'N/A'}
-                  </Typography>
-                </>
-              )}
-            </Box>
-          </Paper>
-        </Grid>
-        
-        {/* Leaderboard Position - Only show if data available */} 
-        {leaderboardStats && (
-          <Grid item xs={12} sm={6}>
-            <Paper sx={{ p: { xs: 1.5, sm: 2 } }}>
-              <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
-                Leaderboard
-              </Typography>
-              {leaderboardStats.rank > 0 && (
-                <Typography variant="body2">Overall Position: #{leaderboardStats.rank} of {leaderboardStats.total_players}</Typography>
-              )}
-              <Typography variant="body2">Points: {leaderboardStats.points}</Typography>
-              {leaderboardStats.team_rank !== undefined && (
-                <Typography variant="body2">Team Standing: {leaderboardStats.team_rank}</Typography>
-              )}
-            </Paper>
+                {lastCompletedMatch ? (
+                  <MatchCard match={lastCompletedMatch} />
+                ) : (
+                  <Box sx={{ py: 1 }}>
+                    <Typography variant="body2" fontWeight="bold">No completed matches yet</Typography>
+                    <Typography variant="body2" color="textSecondary">
+                      Your match results will appear here after completion.
+                    </Typography>
+                  </Box>
+                )}
+              </Paper>
+            </Grid>
+
           </Grid>
-        )}
-        
-        {/* Next Match */}
-        <Grid item xs={12}>
-          <PlayerNextMatchComponent />
         </Grid>
 
-        {/* Tournament Matches */}
-        <Grid item xs={12}>
-          <PlayerTournamentMatches />
+        {/* ── RIGHT COLUMN (sidebar) ── */}
+        <Grid item xs={12} md={4}>
+          <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
+
+            {/* Profile Card */}
+            <Grid item xs={12} sm={6} md={12}>
+              <Paper sx={{ p: { xs: 1.5, sm: 2 } }}>
+                <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
+                  Profile
+                </Typography>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                  <Typography variant="body2"><strong>Email:</strong> {playerInfo.email || 'N/A'}</Typography>
+                  {playerInfo.phone && (
+                    <Typography variant="body2"><strong>Phone:</strong> {playerInfo.phone}</Typography>
+                  )}
+                  <Typography variant="body2">
+                    <strong>Handicap Index:</strong> {playerInfo.index?.toFixed(1) || 'Not set'}
+                  </Typography>
+                  <Typography variant="body2">
+                    <strong>Years in SAPS:</strong> {playerInfo.years_active ?? 'N/A'}
+                  </Typography>
+                  {playerTeamInfo && (
+                    <>
+                      <Typography variant="body2"><strong>Team:</strong> {playerTeamInfo.team_name || 'N/A'}</Typography>
+                      <Typography variant="body2"><strong>Position:</strong> #{playerTeamInfo.player_position ?? 'N/A'}</Typography>
+                    </>
+                  )}
+                </Box>
+              </Paper>
+            </Grid>
+
+            {/* Leaderboard Card */}
+            {leaderboardStats && (
+              <Grid item xs={12} sm={6} md={12}>
+                <Paper sx={{ p: { xs: 1.5, sm: 2 } }}>
+                  <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
+                    Leaderboard
+                  </Typography>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                    {leaderboardStats.rank > 0 && (
+                      <Typography variant="body2">
+                        <strong>Overall Position:</strong> #{leaderboardStats.rank} of {leaderboardStats.total_players}
+                      </Typography>
+                    )}
+                    <Typography variant="body2"><strong>Points:</strong> {leaderboardStats.points}</Typography>
+                    {leaderboardStats.team_rank !== undefined && (
+                      <Typography variant="body2"><strong>Team Standing:</strong> {leaderboardStats.team_rank}</Typography>
+                    )}
+                  </Box>
+                </Paper>
+              </Grid>
+            )}
+
+          </Grid>
         </Grid>
-        
-        {/* Last Completed Match - Only show if data available */}
-        {lastCompletedMatch ? (
-          <Grid item xs={12}>
-            <Paper sx={{ p: { xs: 1.5, sm: 2 } }}>
-              <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
-                Last Completed Match
-              </Typography>
-              <MatchCard match={lastCompletedMatch} />
-            </Paper>
-          </Grid>
-        ) : (
-          <Grid item xs={12}>
-            <Paper sx={{ p: { xs: 1, sm: 1.5 } }}>
-              <Typography variant="body1" fontWeight="bold">No completed matches found</Typography>
-              <Typography variant="body2" color="textSecondary">
-                Your match results will appear here after completion.
-              </Typography>
-            </Paper>
-          </Grid>
-        )}
 
       </Grid>
     </Box>
