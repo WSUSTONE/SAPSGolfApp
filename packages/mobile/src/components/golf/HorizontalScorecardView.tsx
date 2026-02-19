@@ -361,29 +361,24 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
 
   return (
     <View style={styles.container}>
-      {/* Match context header (standardized) */}
+      {/* Compact header: course/date left, match title right */}
       {match && (
-        <View style={{ paddingHorizontal: Spacing.md, paddingVertical: 8, backgroundColor: Colors.cardBackground, borderBottomColor: Colors.borderLight, borderBottomWidth: 1 }}>
-          <View style={CommonStyles.infoRow}>
-            <Text style={CommonStyles.infoText} numberOfLines={1} ellipsizeMode="tail">
-              📍{(match.nine_played === 'back' ? 'Back 9' : 'Front 9')} {match.course_name || match.course || 'Course'}
-              {' '}
-              📅 {match.tee_time ? new Date(match.tee_time).toLocaleDateString() : (match.match_date ? formatDateLocal(match.match_date) : 'Unknown date')}
-              {' '}at{' '}
-              {match.tee_time ? new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : (match.match_time ? match.match_time : '')}
-            </Text>
-          </View>
-        </View>
-      )}
-      {/* Top Control Row - Match Title */}
-      <View style={styles.controlRow}>
-        <View style={styles.matchTitleContainer}>
-          <Text style={styles.matchTitle} numberOfLines={1}>
-            {match?.match_name || `${match?.player_name || 'Player'} vs ${match?.opponent_name || 'Opponent'}`}
+        <View style={styles.compactHeader}>
+          <Text style={styles.compactHeaderLeft} numberOfLines={1} ellipsizeMode="tail">
+            📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} · {match.course_name || match.course || 'Course'}
+          </Text>
+          <Text style={styles.compactHeaderRight} numberOfLines={1} ellipsizeMode="tail">
+            {match.tee_time
+              ? new Date(match.tee_time).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' · ' + new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+              : match.match_date ? formatDateLocal(match.match_date) : ''}
           </Text>
         </View>
-        
-        {/* Save button removed: auto-save is active; use Finish Round in parent */}
+      )}
+      {/* Match title row */}
+      <View style={styles.controlRow}>
+        <Text style={styles.matchTitle} numberOfLines={1}>
+          {match?.match_name || `${match?.player_name || 'Player'} vs ${match?.opponent_name || 'Opponent'}`}
+        </Text>
       </View>
 
       <View style={styles.scorecard}>
@@ -442,7 +437,12 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                         disabled={isReadOnly}
                       >
                         {score ? (
-                          <Text style={[styles.scoreText, { color: getScoreColor(score, hole.par) }]}>{net !== null && net < score ? `${score}/${net}` : `${score}`}</Text>
+                          <>
+                            <Text style={[styles.scoreText, { color: getScoreColor(score, hole.par) }]}>{score}</Text>
+                            {net !== null && net < score && (
+                              <Text style={styles.netScoreText}>{net}</Text>
+                            )}
+                          </>
                         ) : (
                           <Text style={styles.emptyScore}>-</Text>
                         )}
@@ -538,9 +538,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
               </View>
             </View>
           </ScrollView>
-          <View style={styles.totalColumn}>
-            <Text style={styles.resultTotalText}>-</Text>
-          </View>
+          <View style={styles.totalColumn} />
         </View>
       </View>
 
@@ -575,32 +573,39 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'stretch',
   },
-  controlRow: {
+  compactHeader: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 5,
+    backgroundColor: Colors.cardBackground,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  compactHeaderLeft: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    flex: 1,
+  },
+  compactHeaderRight: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    textAlign: 'right',
+    marginLeft: 8,
+  },
+  controlRow: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 6,
     backgroundColor: 'white',
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
   },
-  controlButton: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  controlButtonText: {
-    fontSize: 14,
-    color: '#007AFF',
-    fontWeight: '600',
-  },
-  matchTitleContainer: {
-    flex: 1,
-    paddingHorizontal: 16,
-  },
   matchTitle: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
     color: '#1a1a1a',
     textAlign: 'center',
   },
@@ -673,7 +678,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   playerColumn: {
-    width: 100,
+    width: 110,
     paddingVertical: 6,
     paddingHorizontal: 8,
     borderRightWidth: 1,
@@ -760,9 +765,16 @@ const styles = StyleSheet.create({
     minHeight: 40,
   },
   scoreText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: '#1a1a1a',
+    lineHeight: 18,
+  },
+  netScoreText: {
+    fontSize: 9,
+    fontWeight: '500',
+    color: Colors.textSecondary,
+    lineHeight: 11,
   },
   emptyScore: {
     fontSize: 16,
@@ -783,9 +795,8 @@ const styles = StyleSheet.create({
   },
   pointsLabel: {
     fontSize: 11,
-    fontWeight: '600',
-    color: '#666666',
-    fontStyle: 'italic',
+    fontWeight: '700',
+    color: Colors.textPrimary,
   },
   pointsCell: {
     paddingVertical: 6,

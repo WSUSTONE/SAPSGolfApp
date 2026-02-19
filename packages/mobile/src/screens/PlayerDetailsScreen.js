@@ -99,6 +99,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       
       <ScrollView
         style={CommonStyles.scrollContent}
+        contentContainerStyle={{ paddingBottom: Spacing.xl }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -114,118 +115,101 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       >
         {playerData && (
           <>
-            {/* Player Profile Card */}
+            {/* Player Profile Header Card */}
             <EnhancedCard style={{ marginBottom: Spacing.md }}>
-              <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.md }]}>
-                <View style={[CommonStyles.row, { flex: 1 }]}>
-                  <View style={{
-                    width: 60,
-                    height: 60,
-                    borderRadius: 30,
-                    backgroundColor: Colors.primary,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    marginRight: Spacing.md
-                  }}>
-                    <Text style={{
-                      color: Colors.white,
-                      fontSize: Typography.xl,
-                      fontWeight: '600'
-                    }}>
-                      {playerData.name ? playerData.name.charAt(0).toUpperCase() : '?'}
-                    </Text>
-                  </View>
-                  
-                  <View style={{ flex: 1 }}>
-                    <Text style={[CommonStyles.listItemName, { fontSize: Typography.lg, marginBottom: Spacing.xs }]}>
-                      {playerData.name || 'Unknown Player'}
-                    </Text>
-                    <StatusBadge 
-                      status="active"
-                      text="Player"
-                    />
-                  </View>
+              <View style={[CommonStyles.row, { alignItems: 'center' }]}>
+                <View style={{
+                  width: 56,
+                  height: 56,
+                  borderRadius: 28,
+                  backgroundColor: Colors.primary,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginRight: Spacing.md,
+                  flexShrink: 0,
+                }}>
+                  <Text style={{ color: Colors.white, fontSize: Typography.xl, fontWeight: '700' }}>
+                    {playerData.name ? playerData.name.charAt(0).toUpperCase() : '?'}
+                  </Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: Typography.lg, fontWeight: '700', color: Colors.textPrimary, marginBottom: 4 }}>
+                    {playerData.name || 'Unknown Player'}
+                  </Text>
+                  <StatusBadge status="active" text="Active Player" size="small" />
                 </View>
               </View>
-
-              {/* Contact Information */}
-              {(playerData.email || playerData.phone) && (
-                <View style={{ marginTop: Spacing.md }}>
-                  <Text style={[CommonStyles.sectionTitle, { marginBottom: Spacing.sm }]}>Contact Information</Text>
-                  
-                  {playerData.email && (
-                    <TouchableOpacity 
-                      style={[CommonStyles.row, { marginBottom: Spacing.sm, alignItems: 'center' }]}
-                      onPress={() => handleEmailPress(playerData.email)}
-                    >
-                      <Text style={{ fontSize: Typography.md, marginRight: Spacing.xs }}>📧</Text>
-                      <Text style={{ fontSize: Typography.md, color: Colors.primary, textDecorationLine: 'underline' }}>
-                        {playerData.email}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                  
-                  {playerData.phone && (
-                    <TouchableOpacity 
-                      style={[CommonStyles.row, { alignItems: 'center' }]}
-                      onPress={() => handlePhonePress(playerData.phone)}
-                    >
-                      <Text style={{ fontSize: Typography.md, marginRight: Spacing.xs }}>📞</Text>
-                      <Text style={{ fontSize: Typography.md, color: Colors.primary, textDecorationLine: 'underline' }}>
-                        {playerData.phone}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                  
-                  {playerData.discord_handle && (
-                    <View style={[CommonStyles.row, { marginTop: Spacing.sm, alignItems: 'center' }]}>
-                      <Text style={{ fontSize: Typography.md, marginRight: Spacing.xs }}>💬</Text>
-                      <Text style={{ fontSize: Typography.md, color: Colors.textSecondary }}>
-                        {playerData.discord_handle}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              )}
             </EnhancedCard>
 
             {/* Player Stats Card */}
             <EnhancedCard style={{ marginBottom: Spacing.md }}>
-              <Text style={[CommonStyles.sectionTitle, { marginBottom: Spacing.md }]}>Player Information</Text>
-              
-              <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.sm }]}>
-                <Text style={CommonStyles.cardDetail}>Handicap Index:</Text>
-                <Text style={CommonStyles.cardValue}>
+              <Text style={[CommonStyles.sectionTitle, { marginBottom: Spacing.sm }]}>Player Info</Text>
+
+              <View style={[CommonStyles.row, CommonStyles.spaceBetween, { paddingVertical: Spacing.xs }]}>
+                <Text style={CommonStyles.cardDetail}>Handicap Index</Text>
+                <Text style={[CommonStyles.cardDetail, { fontWeight: '700', color: Colors.textPrimary }]}>
                   {playerData.index != null ? Number(playerData.index).toFixed(1) : 'N/A'}
                 </Text>
               </View>
-              
+
               {playerData.years_active != null && playerData.years_active > 0 && (
-                <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.sm }]}>
-                  <Text style={CommonStyles.cardDetail}>Years Active:</Text>
-                  <Text style={CommonStyles.cardValue}>{playerData.years_active}</Text>
+                <View style={[CommonStyles.row, CommonStyles.spaceBetween, { paddingVertical: Spacing.xs }]}>
+                  <Text style={CommonStyles.cardDetail}>Years Active</Text>
+                  <Text style={[CommonStyles.cardDetail, { fontWeight: '700', color: Colors.textPrimary }]}>
+                    {playerData.years_active}
+                  </Text>
                 </View>
               )}
-              
+
               {playerData.date_of_birth && (
-                <View style={[CommonStyles.row, CommonStyles.spaceBetween]}>
-                  <Text style={CommonStyles.cardDetail}>Date of Birth:</Text>
-                  <Text style={CommonStyles.cardValue}>
+                <View style={[CommonStyles.row, CommonStyles.spaceBetween, { paddingVertical: Spacing.xs }]}>
+                  <Text style={CommonStyles.cardDetail}>Date of Birth</Text>
+                  <Text style={[CommonStyles.cardDetail, { fontWeight: '700', color: Colors.textPrimary }]}>
                     {formatDateLocal(playerData.date_of_birth)}
                   </Text>
                 </View>
               )}
             </EnhancedCard>
 
-            {/* Placeholder for future features */}
-            <EnhancedCard>
-              <Text style={[CommonStyles.sectionTitle, { marginBottom: Spacing.md }]}>Match History</Text>
-              <View style={CommonStyles.emptyContainer}>
-                <Text style={CommonStyles.emptyText}>
-                  Match history and statistics will be available in a future update.
-                </Text>
-              </View>
-            </EnhancedCard>
+            {/* Contact Card */}
+            {(playerData.email || playerData.phone || playerData.discord_handle) && (
+              <EnhancedCard style={{ marginBottom: Spacing.md }}>
+                <Text style={[CommonStyles.sectionTitle, { marginBottom: Spacing.sm }]}>Contact</Text>
+
+                {playerData.email && (
+                  <TouchableOpacity
+                    style={[CommonStyles.row, { alignItems: 'center', paddingVertical: Spacing.xs }]}
+                    onPress={() => handleEmailPress(playerData.email)}
+                  >
+                    <Text style={{ fontSize: Typography.md, marginRight: Spacing.sm, width: 24 }}>📧</Text>
+                    <Text style={{ fontSize: Typography.sm, color: Colors.primary, textDecorationLine: 'underline', flex: 1 }}>
+                      {playerData.email}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                {playerData.phone && (
+                  <TouchableOpacity
+                    style={[CommonStyles.row, { alignItems: 'center', paddingVertical: Spacing.xs }]}
+                    onPress={() => handlePhonePress(playerData.phone)}
+                  >
+                    <Text style={{ fontSize: Typography.md, marginRight: Spacing.sm, width: 24 }}>📞</Text>
+                    <Text style={{ fontSize: Typography.sm, color: Colors.primary, textDecorationLine: 'underline', flex: 1 }}>
+                      {playerData.phone}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                {playerData.discord_handle && (
+                  <View style={[CommonStyles.row, { alignItems: 'center', paddingVertical: Spacing.xs }]}>
+                    <Text style={{ fontSize: Typography.md, marginRight: Spacing.sm, width: 24 }}>💬</Text>
+                    <Text style={{ fontSize: Typography.sm, color: Colors.textSecondary, flex: 1 }}>
+                      {playerData.discord_handle}
+                    </Text>
+                  </View>
+                )}
+              </EnhancedCard>
+            )}
           </>
         )}
       </ScrollView>

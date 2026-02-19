@@ -221,23 +221,31 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       setIsLoading(true);
       
       // Get course holes data using the RPC function
+      if (!match.course_id) {
+        throw new Error('Match is missing course data. Cannot load scorecard.');
+      }
+
       const { data: courseHoles, error: holesError } = await supabase
         .rpc('get_course_holes', {
           p_course_id: match.course_id,
-          p_tee_id: match.tee_id
+          p_tee_id: match.tee_id || null
         });
       
       if (holesError) {
         throw holesError;
       }
+
+      if (!courseHoles || courseHoles.length === 0) {
+        throw new Error('No hole data found for this course. Cannot load scorecard.');
+      }
       
       // Filter to only the 9 holes for this match based on nine_played field
       // Match the web app logic: front 9 (holes 1-9) or back 9 (holes 10-18)
-      let filteredHoles = courseHoles || [];
+      let filteredHoles = courseHoles;
       if (match.nine_played === 'front') {
-        filteredHoles = filteredHoles.slice(0, 9); // Holes 1-9
+        filteredHoles = filteredHoles.filter(h => h.hole_number <= 9);
       } else if (match.nine_played === 'back') {
-        filteredHoles = filteredHoles.slice(9, 18); // Holes 10-18
+        filteredHoles = filteredHoles.filter(h => h.hole_number > 9);
       }
       
       // Helper to resolve yardage across possible field names

@@ -552,11 +552,22 @@ export default function DashboardScreen({ navigation }) {
                 onPress={() => {
                   // Navigate to read-only ScoringScreen for completed match
                   // Create match object with required data for ScoringScreen
+                  const lcm = playerData.lastCompletedMatch;
                   const matchForScoring = {
-                    ...playerData.lastCompletedMatch,
-                    player_match_id: playerData.lastCompletedMatch.id,
-                    match_name: playerData.lastCompletedMatch.match_name || 'Completed Match',
-                    completed_date: playerData.lastCompletedMatch.match_date
+                    ...lcm,
+                    id: lcm.id,
+                    match_id: lcm.match_id,
+                    player_match_id: lcm.id,
+                    tee_id: lcm.player_tee_id || lcm.tee_id,
+                    course_id: lcm.course_id,
+                    course_name: lcm.course_name,
+                    nine_played: lcm.nine_played,
+                    player_id: lcm.player_id,
+                    player_name: lcm.player_name,
+                    player_handicap: lcm.player_handicap,
+                    opponent_id: lcm.opponent_id,
+                    opponent_name: lcm.opponent_name,
+                    opponent_handicap: lcm.opponent_handicap,
                   };
                   
                   navigation.navigate('ScoringScreen', {

@@ -7,7 +7,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing } from '../../styles/theme';
-import { createTextStyle } from '../../styles/styleUtils';
 import ScorePad from './ScorePad';
 import { CommonStyles } from '../../styles/CommonStyles';
 import { formatDateLocal } from '../../utils/dateUtils';
@@ -153,8 +152,8 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   const higherId = p1hcp > p2hcp ? (player1?.id || '') : (p2hcp > p1hcp ? (player2?.id || '') : '');
   
   // Extract stroke indexes for proper USGA stroke allocation
-  const allHoles = holes.length > 0 ? holes : [currentHole];
-  const strokeIndexes = allHoles.map(hole => hole.strokeIndex);
+  const allHoles = holes.length > 0 ? holes : (currentHole ? [currentHole] : []);
+  const strokeIndexes = allHoles.map(hole => hole.strokeIndex ?? 1);
   
   const strokeCounts = getStrokeCountsPerHole(
     p1hcp >= p2hcp ? p1hcp : p2hcp,
@@ -259,79 +258,55 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Exit/Close Header with Safe Area */}
-      <View style={[styles.exitHeader, { paddingTop: insets.top + 12 }]}>
-        <View style={styles.exitButtonPlaceholder} />
-        
-        <Text style={styles.exitTitle}>
-          {isReadOnly ? 'Match Completed' : 'Hole-by-Hole Scoring'}
-        </Text>
-        
-        <TouchableOpacity onPress={onClose} style={styles.exitButton}>
-          <Text style={styles.exitButtonText}>Close</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Hole Header */}
+      {/* Hole Header — compact green bar */}
       <View style={[styles.holeHeader, { backgroundColor: getParColor(currentHole.par) }]}>
-        <View style={styles.headerInfo}>
-          <View>
-            <Text style={styles.holeNumber}>Hole {currentHole.number}</Text>
-            <Text style={styles.parText}>
-              Par {currentHole.par}
-            </Text>
-          </View>
+        <View>
+          <Text style={styles.holeNumber}>Hole {currentHole.number}</Text>
+          <Text style={styles.parText}>Par {currentHole.par}</Text>
         </View>
         <View style={styles.holeDetails}>
-          <Text style={styles.holeDistance}>{currentHole.distance} yards</Text>
-          <Text style={styles.strokeIndex}>Stroke Index: {currentHole.strokeIndex}</Text>
+          <Text style={styles.holeDistance}>{currentHole.distance} yds</Text>
+          <Text style={styles.strokeIndex}>SI: {currentHole.strokeIndex}</Text>
         </View>
       </View>
 
-      {/* Match context header (standardized) */}
+      {/* Match context — single compact line */}
       {match && (
-        <View style={{ paddingHorizontal: Spacing.md, paddingVertical: 8, backgroundColor: Colors.cardBackground, borderBottomColor: Colors.borderLight, borderBottomWidth: 1 }}>
-          <View style={CommonStyles.infoRow}>
-            <Text style={CommonStyles.infoText} numberOfLines={1} ellipsizeMode="tail">
-              📍{(match.nine_played === 'back' ? 'Back 9' : 'Front 9')} {match.course_name || match.course || 'Course'}
-            </Text>
-          </View>
-          <View style={CommonStyles.infoRow}>
-            <Text style={CommonStyles.infoText}>
-              📅 {match.tee_time ? new Date(match.tee_time).toLocaleDateString() : (match.match_date ? formatDateLocal(match.match_date) : 'Unknown date')}
-              {' '}at{' '}
-              {match.tee_time ? new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : (match.match_time ? match.match_time : '')}
-            </Text>
-          </View>
+        <View style={styles.matchContext}>
+          <Text style={styles.matchContextText} numberOfLines={1} ellipsizeMode="tail">
+            📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} · {match.course_name || match.course || 'Course'}
+          </Text>
+          <Text style={styles.matchContextText}>
+            📅 {match.tee_time
+              ? new Date(match.tee_time).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' at ' + new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+              : match.match_date ? formatDateLocal(match.match_date) : ''}
+          </Text>
         </View>
       )}
 
       {/* Navigation with Points */}
       <View style={styles.navigation}>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={[styles.navButton, currentHole.number === 1 && styles.navButtonDisabled]}
           onPress={onPreviousHole}
           disabled={currentHole.number === 1}
         >
-          <Text style={[styles.navButtonText, currentHole.number === 1 && styles.navButtonTextDisabled]}>
-            ← Prev
-          </Text>
+          <Text style={[styles.navButtonText, currentHole.number === 1 && styles.navButtonTextDisabled]}>← Prev</Text>
         </TouchableOpacity>
-        
+
         <View style={styles.navPointsContainer}>
           <Text style={styles.navPointsText}>
-            {formatPoints(finalTotal.p1)}{' - '}{formatPoints(finalTotal.p2)}
+            {formatPoints(finalTotal.p1)} – {formatPoints(finalTotal.p2)}
           </Text>
+          <Text style={styles.navPointsLabel}>Points</Text>
         </View>
-        
-        <TouchableOpacity 
-          style={[styles.navButton, currentHole.number === 18 && styles.navButtonDisabled]}
+
+        <TouchableOpacity
+          style={[styles.navButton, currentHole.number === holes.length && styles.navButtonDisabled]}
           onPress={onNextHole}
-          disabled={currentHole.number === 18}
+          disabled={currentHole.number === holes.length}
         >
-          <Text style={[styles.navButtonText, currentHole.number === 18 && styles.navButtonTextDisabled]}>
-            Next →
-          </Text>
+          <Text style={[styles.navButtonText, currentHole.number === holes.length && styles.navButtonTextDisabled]}>Next →</Text>
         </TouchableOpacity>
       </View>
 
@@ -345,43 +320,42 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
           const net = score ? calculateNetScore(score, strokeCount) : null;
           const getsStroke = strokeCount > 0;
           
+          const holePoints = formatPoints(currentHolePoints[player.id === player1?.id ? 'p1' : 'p2']);
+
           return (
             <TouchableOpacity
               key={player.id}
               style={[
                 styles.playerCard,
-                selectedPlayerId === player.id && { borderWidth: 2, borderColor: Colors.primary },
-                isReadOnly && styles.readOnlyCard
+                !isReadOnly && selectedPlayerId === player.id && styles.playerCardSelected,
               ]}
               onPress={isReadOnly ? undefined : () => handleScorePress(player.id)}
               disabled={isReadOnly}
             >
               <View style={styles.playerInfo}>
-                <Text style={styles.playerName}>{player.name}</Text>
-                <Text style={styles.playerHandicap}>Handicap: {player.handicap}</Text>
-                {getsStroke && (
-                  <View style={styles.strokeBadge}>
-                    <Text style={styles.strokeText}>Stroke</Text>
-                  </View>
-                )}
+                <View style={styles.playerNameRow}>
+                  <Text style={styles.playerName}>{player.name}</Text>
+                  {getsStroke && (
+                    <View style={styles.strokeBadge}>
+                      <Text style={styles.strokeText}>+1</Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={styles.playerHandicap}>HCP: {player.handicap}</Text>
               </View>
               <View style={styles.scoreContainer}>
                 {score ? (
                   <>
-                    <Text
-                      style={[
-                        styles.scoreDisplay,
-                        { color: getScoreColor(score, currentHole.par) },
-                      ]}
-                    >
-                      {net !== null && net < score ? `${score}/${net}` : score}
+                    <Text style={[styles.scoreDisplay, { color: getScoreColor(score, currentHole.par) }]}>
+                      {score}
                     </Text>
-                    <Text style={styles.pointsText}>
-                      {formatPoints(currentHolePoints[player.id === player1?.id ? 'p1' : 'p2'])} pt
-                    </Text>
+                    {net !== null && net < score && (
+                      <Text style={styles.netScore}>Net {net}</Text>
+                    )}
+                    <Text style={styles.pointsText}>{holePoints} pt</Text>
                   </>
                 ) : (
-                  <Text style={styles.noScore}>Tap to enter score</Text>
+                  <Text style={styles.noScore}>{isReadOnly ? '—' : 'Tap to score'}</Text>
                 )}
               </View>
             </TouchableOpacity>
@@ -458,10 +432,25 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   holeHeader: {
-    padding: Spacing.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  matchContext: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    backgroundColor: Colors.cardBackground,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  matchContextText: {
+    fontSize: 12,
+    color: Colors.textSecondary,
   },
   headerInfo: {
     flexDirection: 'row',
@@ -470,10 +459,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   parText: {
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '600',
     color: '#FFFFFF',
-    marginTop: 4,
+    marginTop: 2,
   },
   pointsTotalContainer: {
     alignItems: 'flex-end',
@@ -485,15 +474,16 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   pointsText: {
-    fontSize: 20,
-    marginTop: 8,
+    fontSize: 13,
+    marginTop: 2,
     textAlign: 'center',
+    color: Colors.textSecondary,
   },
   holeInfo: {
     alignItems: 'flex-start',
   },
   holeNumber: {
-    fontSize: 28,
+    fontSize: 22,
     fontWeight: '700',
     color: '#FFFFFF',
   },
@@ -507,15 +497,17 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   holeDistance: {
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: '600',
     color: '#FFFFFF',
+    textAlign: 'right',
   },
   strokeIndex: {
-    fontSize: 16,
+    fontSize: 13,
     fontWeight: '400',
-    color: '#FFFFFF',
-    marginTop: 4,
+    color: 'rgba(255,255,255,0.85)',
+    marginTop: 2,
+    textAlign: 'right',
   },
   navigation: {
     flexDirection: 'row',
@@ -532,29 +524,31 @@ const styles = StyleSheet.create({
     marginHorizontal: Spacing.md,
   },
   navPointsText: {
-    fontSize: 20,
+    fontSize: 18,
+    fontWeight: '700',
     textAlign: 'center',
     color: Colors.textPrimary,
   },
   navPointsLabel: {
-    ...createTextStyle('caption', 'textSecondary'),
-    fontSize: 12,
-    marginTop: 2,
+    fontSize: 11,
+    marginTop: 1,
     textAlign: 'center',
+    color: Colors.textPrimary,
+    fontWeight: '500',
   },
   navButton: {
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
     backgroundColor: Colors.primary,
     borderRadius: 8,
-    minWidth: 100,
+    minWidth: 80,
     alignItems: 'center',
   },
   navButtonDisabled: {
     backgroundColor: Colors.borderLight,
   },
   navButtonText: {
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: '600',
     color: '#FFFFFF',
   },
@@ -569,39 +563,49 @@ const styles = StyleSheet.create({
   playerCard: {
     backgroundColor: Colors.cardBackground,
     borderRadius: 12,
-    padding: Spacing.lg,
-    marginBottom: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
+    marginBottom: Spacing.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     elevation: 2,
     shadowColor: Colors.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    minHeight: 80,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  playerCardSelected: {
+    borderWidth: 2,
+    borderColor: Colors.primary,
   },
   playerInfo: {
     flex: 1,
   },
+  playerNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
   playerName: {
-    fontSize: 22,
+    fontSize: 18,
     fontWeight: '700',
     color: '#1a1a1a',
   },
   playerHandicap: {
-    fontSize: 16,
+    fontSize: 13,
     fontWeight: '400',
     color: '#666666',
-    marginTop: 4,
+    marginTop: 2,
   },
   strokeBadge: {
     backgroundColor: Colors.warning,
-    paddingHorizontal: Spacing.sm,
+    paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 12,
-    marginTop: Spacing.xs,
-    alignSelf: 'flex-start',
+    borderRadius: 10,
   },
   strokeText: {
     fontSize: 12,
@@ -613,9 +617,16 @@ const styles = StyleSheet.create({
     minWidth: 80,
   },
   scoreDisplay: {
-    fontSize: 48,
+    fontSize: 36,
     fontWeight: '700',
     color: '#1a1a1a',
+    lineHeight: 40,
+  },
+  netScore: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 1,
   },
   parDiffText: {
     fontSize: 12,
@@ -707,10 +718,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     opacity: 0,
   },
-  // Read-only styles for completed matches
+  // Read-only styles for completed matches (no opacity reduction — just neutral bg)
   readOnlyCard: {
-    opacity: 0.6,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#f9f9f9',
   },
   // Result section styles
   resultSection: {
