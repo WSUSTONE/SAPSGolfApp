@@ -720,15 +720,110 @@ const { data, error } = await supabase.rpc('update_own_profile', {
 
 ## Leaderboard Functions
 
-### `get_player_leaderboard(p_season_id uuid)`
+### `get_player_leaderboard(season_id_param uuid DEFAULT NULL)`
 
-**Returns:** TABLE with player rankings and statistics  
-**Description:** Returns player leaderboard data for a specific season (or current season if null).
+**Security:** SECURITY DEFINER  
+**Returns:** TABLE with columns:
+- `player_id` uuid
+- `player_name` text
+- `player_index` text
+- `team_id` uuid
+- `team_name` text
+- `team_position` integer
+- `matches_played` bigint
+- `matches_won` bigint
+- `total_points` numeric
+- `average_points` numeric
+- `average_gross_score` numeric
+- `average_net_score` numeric
+- `low_gross_score` integer
+- `low_net_score` integer
+- `player_position` integer
+- `overall_rank` integer
+- `rank` integer
+- `win_percentage` numeric
+
+**Description:** Returns player leaderboard data for a specific season (or current active season if null). Aggregates stats from `player_matches` for both the `player_id` and `opponent_id` sides of each row.
+
+**Important JOIN note (fix applied 2026-02-19):** `team_players` must be scoped to the target season via a subquery to avoid cross-joins when a player has been on teams across multiple seasons:
+```sql
+LEFT JOIN team_players tp
+  ON tp.player_id = p.id
+  AND tp.team_id IN (SELECT id FROM teams WHERE season_id = target_season_id)
+LEFT JOIN teams t ON t.id = tp.team_id
+```
+The previous (buggy) approach either joined all `team_players` rows first (causing wrong season's team to be picked by `DISTINCT ON`) or joined all season teams first without a player filter (causing a cross-join where every player got every team). The subquery ensures only the player's team for this specific season is matched.
+
+**Usage (mobile — direct RPC):**
+```ts
+const { data, error } = await supabase.rpc('get_player_leaderboard', {
+  season_id_param: seasonId  // or omit for active season
+});
+```
+
+**Used by:** Mobile `LeaderboardScreen.js` (direct RPC). Web uses `leaderboardService.getPlayerLeaderboard()` which queries tables directly and is not affected by this function.
 
 ### `refresh_leaderboard()`
 
 **Returns:** Success status  
 **Description:** Refreshes materialized views used for leaderboard data.
+
+### `update_player_match_totals(p_player_match_id, p_gross_score, p_net_score, p_opponent_gross_score, p_opponent_net_score, p_points, p_opponent_points)`
+
+**Security:** SECURITY DEFINER  
+**Parameters:**
+- `p_player_match_id` (uuid): The `player_matches.id` row to update
+- `p_gross_score` (integer): Player gross score total
+- `p_net_score` (integer): Player net score total
+- `p_opponent_gross_score` (integer): Opponent gross score total
+- `p_opponent_net_score` (integer): Opponent net score total
+- `p_points` (numeric): Points earned by player
+- `p_opponent_points` (numeric): Points earned by opponent
+
+**Returns:** json `{ success: boolean, error?: text }`
+
+**Description:** Updates a single `player_matches` row with final scores and points. Uses SECURITY DEFINER to bypass RLS restrictions that prevent direct updates. Called from admin score entry after hole scores are saved.
+
+**Usage (Supabase JS):**
+```ts
+const { data, error } = await supabase.rpc('update_player_match_totals', {
+  p_player_match_id: 'uuid',
+  p_gross_score: 42,
+  p_net_score: 38,
+  p_opponent_gross_score: 44,
+  p_opponent_net_score: 40,
+  p_points: 7.5,
+  p_opponent_points: 4.5
+});
+```
+
+**Used by:** `matchesService.updatePlayerMatchTotals()` → called from `AdminScoreEntry.tsx`.
+
+## Views
+
+### `team_leaderboard_view`
+
+**Type:** Database View  
+**Description:** Calculates team season standings using the "best 4 of 6" scoring rule from `player_matches.points`. Correctly assigns points to home/away teams by checking `team_players` membership for each match's `home_team_id` and `away_team_id`.
+
+**Columns:**
+- `season_id` uuid
+- `team_id` uuid
+- `team_name` text
+- `total_points` numeric — sum of best-4-of-6 player points across all completed matches
+- `matches_won` bigint — matches where team's best-4 score exceeded opponent's
+- `matches_played` bigint
+- `rank` bigint — ranked by `total_points DESC` within season
+
+**Key logic:**
+1. For each `player_matches` row, uses `EXISTS (SELECT 1 FROM team_players WHERE player_id = pm.player_id AND team_id = m.home_team_id)` to determine which team `pm.points` belongs to
+2. `pm.opponent_points` go to the other team
+3. Only includes rows where `player_id` is confirmed on one of the two match teams (WHERE guard)
+4. Takes best 4 scores per team per match via `ROW_NUMBER() OVER (PARTITION BY match_id, team_id ORDER BY points DESC)`
+
+**Used by:** Web `leaderboardService.getTeamLeaderboard()` and mobile `LeaderboardScreen.js` Teams tab.
+
+**Migration file:** `fix_team_leaderboard_view.sql` (run in Supabase SQL editor)
 
 ## Tournament Functions
 

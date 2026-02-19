@@ -19,16 +19,18 @@ import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import HamburgerButton from '../components/ui/HamburgerButton';
 import GlobalMenu from '../components/ui/GlobalMenu';
-import StatusBadge from '../components/ui/StatusBadge';
-import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 import { PlayerLink } from '../components/PlayerLink';
-import { supabase, serviceFactory } from '../config/supabase';
+import { supabase } from '../config/supabase';
 
 // Leaderboard Screen Component
 export default function LeaderboardScreen({ navigation }) {
+  const [activeTab, setActiveTab] = useState('players'); // 'players' | 'teams'
   const [leaderboardData, setLeaderboardData] = useState([]);
+  const [teamLeaderboardData, setTeamLeaderboardData] = useState([]);
+  const [teamWeeklyData, setTeamWeeklyData] = useState([]); // week-over-week match results
   const [isLoadingLeaderboard, setIsLoadingLeaderboard] = useState(true);
-  const [selectedPosition, setSelectedPosition] = useState('All'); // Position filter (1-6 or 'All')
+  const [isLoadingTeams, setIsLoadingTeams] = useState(false);
+  const [selectedPosition, setSelectedPosition] = useState('All');
   const [seasons, setSeasons] = useState([]);
   const [selectedSeasonId, setSelectedSeasonId] = useState('');
   const [currentSeason, setCurrentSeason] = useState(null);
@@ -42,19 +44,18 @@ export default function LeaderboardScreen({ navigation }) {
       setIsLoadingLeaderboard(true);
       setError(null);
       
-      // Get the services
-      const leaderboardService = serviceFactory.getLeaderboardService();
       const { data: allSeasons, error: seasonsError } = await supabase
         .from('seasons')
         .select('*')
         .order('created_at', { ascending: false });
+
       
       if (!seasonsError) {
         setSeasons(allSeasons || []);
       }
-      
-      // Get current season
-      const activeSeason = await leaderboardService.getCurrentSeason();
+
+      // Find active season directly — no season_type filter
+      const activeSeason = (allSeasons || []).find(s => s.is_active) || null;
       setCurrentSeason(activeSeason);
       
       // Determine which season to load
@@ -64,8 +65,8 @@ export default function LeaderboardScreen({ navigation }) {
       
       if (targetSeasonId) {
         // Check if the target season is active (not just if it matches THE active season)
-        const targetSeason = allSeasons.find(s => s.id === targetSeasonId);
-        const isHistoricalSeason = targetSeason && !targetSeason.is_active;
+        const targetSeason = (allSeasons || []).find(s => s.id === targetSeasonId);
+        const isHistoricalSeason = targetSeason ? !targetSeason.is_active : false;
         
         // For non-active seasons, always use player_season_recap
         if (isHistoricalSeason) {
@@ -111,132 +112,44 @@ export default function LeaderboardScreen({ navigation }) {
             })) || [];
           }
         } else {
-          // Use get_player_leaderboard RPC (same as web app)
-          
-          // Try with season_id_param first, then fall back to p_season_id
-          let leaderboardData = null;
-          let leaderboardError = null;
-          
-          try {
-            const result = await supabase.rpc('get_player_leaderboard', { season_id_param: targetSeasonId });
-            leaderboardData = result.data;
-            leaderboardError = result.error;
-          } catch (err) {
-            const result = await supabase.rpc('get_player_leaderboard', { p_season_id: targetSeasonId });
-            leaderboardData = result.data;
-            leaderboardError = result.error;
+          // Active season: use get_player_leaderboard RPC (aggregates live from player_matches)
+          let rpcRows = null;
+          let rpcError = null;
+          ({ data: rpcRows, error: rpcError } = await supabase
+            .rpc('get_player_leaderboard', { season_id_param: targetSeasonId }));
+          if (rpcError?.code === 'PGRST202') {
+            console.warn('[LB] get_player_leaderboard not in schema cache — redeploy fix_get_player_leaderboard_position.sql');
           }
-          
-          if (leaderboardError) {
-            console.error('Error loading leaderboard RPC:', leaderboardError);
+          if (rpcError) {
+            console.error('Error loading get_player_leaderboard:', rpcError);
             fullLeaderboard = [];
-          } else if (!leaderboardData || leaderboardData.length === 0) {
-            // If RPC returns empty, try player_season_recap as fallback
-            const { data: recapData, error: recapError } = await supabase
-              .from('player_season_recap')
-              .select('*')
-              .eq('season_id', targetSeasonId)
-              .order('total_points', { ascending: false });
-            
-            if (!recapError && recapData && recapData.length > 0) {
-              fullLeaderboard = recapData.map((recap, index) => ({
-                player_id: recap.player_id,
-                player_name: recap.player_name,
-                team_id: recap.team_id,
-                team_name: recap.team_name,
-                matches_played: recap.matches_played,
-                matches_won: recap.wins,
-                total_points: recap.total_points,
-                average_points: recap.points_per_match,
-                average_gross_score: recap.avg_gross,
-                average_net_score: null,
-                low_gross_score: null,
-                low_net_score: null,
-                player_position: recap.position,
-                overall_rank: recap.final_rank_overall || (index + 1),
-                rank: recap.final_rank_overall || (index + 1),
-                win_percentage: recap.matches_played > 0 
-                  ? Math.round((recap.wins / recap.matches_played) * 100 * 100) / 100 
-                  : 0
-              }));
-            } else {
-              // Last fallback: calculate from player_matches directly
-              const { data: playerMatchesData, error: pmError } = await supabase
-                .rpc('get_season_leaderboard', { p_season_id: targetSeasonId });
-              
-              if (!pmError && playerMatchesData && playerMatchesData.length > 0) {
-                fullLeaderboard = playerMatchesData.map((row, index) => ({
-                  player_id: row.player_id,
-                  player_name: row.player_name,
-                  team_id: row.team_id,
-                  team_name: row.team_name,
-                  matches_played: row.matches_played || 0,
-                  matches_won: row.matches_won || 0,
-                  total_points: row.total_points || 0,
-                  average_points: row.average_points || 0,
-                  average_gross_score: row.average_gross_score || 0,
-                  average_net_score: row.average_net_score || 0,
-                  low_gross_score: row.low_gross_score,
-                  low_net_score: row.low_net_score,
-                  player_position: index + 1,
-                  overall_rank: index + 1,
-                  rank: index + 1,
-                  win_percentage: row.win_percentage || 0
-                }));
-              } else {
-                fullLeaderboard = [];
-              }
-            }
+          } else if (!rpcRows || rpcRows.length === 0) {
+            fullLeaderboard = [];
           } else {
-            // Transform to match expected format
-            fullLeaderboard = leaderboardData?.map((row, index) => ({
+            fullLeaderboard = rpcRows.map((row, index) => ({
               player_id: row.player_id,
               player_name: row.player_name,
               team_id: row.team_id,
               team_name: row.team_name,
-              matches_played: row.matches_played,
-              matches_won: row.matches_won,
-              total_points: row.total_points,
-              average_points: row.average_points,
-              average_gross_score: row.average_gross_score,
-              average_net_score: row.average_net_score,
-              low_gross_score: row.low_gross_score,
-              low_net_score: row.low_net_score,
-              player_position: row.position_rank,
+              team_position: row.team_position,
+              matches_played: row.matches_played || 0,
+              matches_won: row.matches_won || 0,
+              total_points: row.total_points || 0,
+              average_points: row.average_points || 0,
+              average_gross_score: row.average_gross_score || 0,
+              average_net_score: row.average_net_score || 0,
+              low_gross_score: row.low_gross_score || null,
+              low_net_score: row.low_net_score || null,
+              player_position: row.team_position,
               overall_rank: row.overall_rank || (index + 1),
               rank: row.overall_rank || (index + 1),
-              win_percentage: row.win_percentage || 0
-            })) || [];
+              win_percentage: row.win_percentage || 0,
+            }));
           }
         }
       } else {
-        // Load current season data as fallback using RPC
-        const { data: leaderboardData, error: leaderboardError } = await supabase
-          .rpc('get_player_leaderboard', { season_id_param: targetSeasonId });
-        
-        if (leaderboardError) {
-          console.error('Error loading leaderboard view:', leaderboardError);
-          fullLeaderboard = [];
-        } else {
-          fullLeaderboard = leaderboardData?.map((row, index) => ({
-            player_id: row.player_id,
-            player_name: row.player_name,
-            team_id: row.team_id,
-            team_name: row.team_name,
-            matches_played: row.matches_played,
-            matches_won: row.matches_won,
-            total_points: row.total_points,
-            average_points: row.average_points,
-            average_gross_score: row.average_gross_score,
-            average_net_score: row.average_net_score,
-            low_gross_score: row.low_gross_score,
-            low_net_score: row.low_net_score,
-            player_position: row.position_rank,
-            overall_rank: row.overall_rank || (index + 1),
-            rank: row.overall_rank || (index + 1),
-            win_percentage: row.win_percentage || 0
-          })) || [];
-        }
+        // No season resolved — nothing to show
+        fullLeaderboard = [];
       }
       
       setLeaderboardData(fullLeaderboard);
@@ -255,39 +168,321 @@ export default function LeaderboardScreen({ navigation }) {
     }
   };
 
+  // Load team leaderboard + week-over-week match results
+  const loadTeamLeaderboard = async (seasonId = null) => {
+    try {
+      setIsLoadingTeams(true);
+      const targetSeasonId = seasonId || selectedSeasonId || currentSeason?.id;
+      if (!targetSeasonId) return;
+
+      // Get team standings from the view
+      const { data: teamRows, error: teamError } = await supabase
+        .from('team_leaderboard_view')
+        .select('team_id, team_name, total_points, matches_won, matches_played, rank')
+        .eq('season_id', targetSeasonId)
+        .order('rank', { ascending: true });
+
+      if (teamError) {
+        console.error('Error loading team leaderboard:', teamError);
+      } else {
+        setTeamLeaderboardData(teamRows || []);
+      }
+
+      // Get week-over-week match results: completed matches with team names and scores
+      const { data: matchRows, error: matchError } = await supabase
+        .from('matches')
+        .select(`
+          id,
+          week_number,
+          date,
+          home_team_id,
+          away_team_id,
+          home_team:teams!matches_home_team_id_fkey(id, name),
+          away_team:teams!matches_away_team_id_fkey(id, name)
+        `)
+        .eq('season_id', targetSeasonId)
+        .eq('status', 'completed')
+        .order('week_number', { ascending: true });
+
+      if (matchError) {
+        console.error('Error loading match results:', matchError);
+        setTeamWeeklyData([]);
+        return;
+      }
+
+      if (!matchRows || matchRows.length === 0) {
+        setTeamWeeklyData([]);
+        return;
+      }
+
+      // For each match, calculate team scores from team_leaderboard_view logic
+      // by querying player_matches directly
+      const matchIds = matchRows.map(m => m.id);
+      const { data: pmRows } = await supabase
+        .from('player_matches')
+        .select('match_id, player_id, points, opponent_points')
+        .in('match_id', matchIds);
+
+      // Get team_players for all teams in these matches to map player -> team
+      const allTeamIds = [...new Set(matchRows.flatMap(m => [m.home_team_id, m.away_team_id]))];
+      const { data: tpRows } = await supabase
+        .from('team_players')
+        .select('player_id, team_id')
+        .in('team_id', allTeamIds);
+
+      const tpMap = new Map(); // player_id -> team_id (for these specific teams)
+      (tpRows || []).forEach(tp => tpMap.set(tp.player_id, tp.team_id));
+
+      // Build week results
+      const weeklyResults = matchRows.map(match => {
+        const matchPms = (pmRows || []).filter(pm => pm.match_id === match.id);
+
+        // Collect points per team
+        const teamPoints = { [match.home_team_id]: [], [match.away_team_id]: [] };
+        matchPms.forEach(pm => {
+          const playerTeam = tpMap.get(pm.player_id);
+          if (playerTeam === match.home_team_id || playerTeam === match.away_team_id) {
+            if (pm.points != null) teamPoints[playerTeam].push(parseFloat(pm.points));
+            // opponent goes to the other team
+            const oppTeam = playerTeam === match.home_team_id ? match.away_team_id : match.home_team_id;
+            if (pm.opponent_points != null) teamPoints[oppTeam].push(parseFloat(pm.opponent_points));
+          }
+        });
+
+        // Best 4 of 6
+        const best4 = (pts) => pts.sort((a, b) => b - a).slice(0, 4).reduce((s, p) => s + p, 0);
+        const homeScore = best4([...teamPoints[match.home_team_id]]);
+        const awayScore = best4([...teamPoints[match.away_team_id]]);
+
+        return {
+          match_id: match.id,
+          week_number: match.week_number,
+          date: match.date,
+          home_team_id: match.home_team_id,
+          home_team_name: match.home_team?.name || 'Home',
+          away_team_id: match.away_team_id,
+          away_team_name: match.away_team?.name || 'Away',
+          home_score: homeScore,
+          away_score: awayScore,
+          winner: homeScore > awayScore ? 'home' : awayScore > homeScore ? 'away' : 'tie',
+        };
+      });
+
+      setTeamWeeklyData(weeklyResults);
+    } catch (err) {
+      console.error('Error in loadTeamLeaderboard:', err);
+    } finally {
+      setIsLoadingTeams(false);
+    }
+  };
+
   // Load leaderboard data on component mount
   useEffect(() => {
     loadLeaderboard();
   }, []);
+
+  // Load team data when tab switches to teams
+  useEffect(() => {
+    if (activeTab === 'teams' && teamLeaderboardData.length === 0) {
+      loadTeamLeaderboard();
+    }
+  }, [activeTab]);
 
   // Handle season change
   const handleSeasonChange = (seasonId) => {
     setSelectedSeasonId(seasonId);
     setShowSeasonModal(false);
     loadLeaderboard(seasonId);
+    loadTeamLeaderboard(seasonId);
   };
 
   // Get selected season name for display
   const selectedSeasonName = seasons.find(s => s.id === selectedSeasonId)?.name || 'Select Season';
 
   // Filter leaderboard by position if selected (only for team-based seasons)
-  const filteredLeaderboard = currentSeason?.season_type !== 'individual' && selectedPosition && selectedPosition !== 'All' 
-    ? leaderboardData.filter(player => {
-        const positionNumber = parseInt(selectedPosition);
-        const playerPosition = player.team_position;
-        const match = playerPosition === positionNumber;
-        return match;
-      })
+  const filteredLeaderboard = currentSeason?.season_type !== 'individual' && selectedPosition && selectedPosition !== 'All'
+    ? leaderboardData.filter(player => parseInt(player.team_position) === parseInt(selectedPosition))
     : leaderboardData;
 
   // Tablet detection (approximate)
   const isTablet = Math.min(Dimensions.get('window').width, Dimensions.get('window').height) >= 600;
   const overlayWidth = isTablet ? '45%' : '37.5%';
 
+  const renderPlayersTab = () => {
+    return (
+    <>
+      {/* Position Filter - always visible for team-based seasons when data exists */}
+      {currentSeason?.season_type !== 'individual' && leaderboardData.length > 0 && (
+        <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}>
+          <Text style={CommonStyles.filterLabel}>Position:</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 50 }}>
+            {['All', '1', '2', '3', '4', '5', '6'].map((pos) => (
+              <EnhancedButton
+                key={pos}
+                title={pos === 'All' ? 'All' : `Pos ${pos}`}
+                variant={selectedPosition === pos ? 'primary' : 'outline'}
+                size="small"
+                onPress={() => setSelectedPosition(pos)}
+                style={{ marginRight: Spacing.sm, minWidth: 60 }}
+              />
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {error ? (
+        <View style={CommonStyles.emptyContainer}>
+          <Text style={CommonStyles.emptyTitle}>Something went wrong</Text>
+          <Text style={CommonStyles.emptyText}>{error}</Text>
+        </View>
+      ) : filteredLeaderboard.length === 0 && leaderboardData.length === 0 ? (
+        <View style={CommonStyles.emptyContainer}>
+          <Text style={CommonStyles.emptyTitle}>🏌️ No Data Yet</Text>
+          <Text style={CommonStyles.emptyText}>
+            The leaderboard will populate as players complete matches and earn points.
+          </Text>
+        </View>
+      ) : filteredLeaderboard.length === 0 ? (
+        <View style={CommonStyles.emptyContainer}>
+          <Text style={CommonStyles.emptyTitle}>No Players at Position {selectedPosition}</Text>
+          <Text style={CommonStyles.emptyText}>No players found for this position. Try a different filter.</Text>
+        </View>
+      ) : (
+        filteredLeaderboard.map((player, index) => (
+          <EnhancedCard
+            key={`${player.player_id}-${index}`}
+            style={[
+              { marginBottom: Spacing.sm },
+              Platform.OS === 'ios' ? { backgroundColor: 'rgba(255,255,255,0.62)' } : null,
+            ]}
+          >
+            <View style={[CommonStyles.row, CommonStyles.spaceBetween]}>
+              <View style={[CommonStyles.row, { flex: 1 }]}>
+                <View style={styles.rankBadge}>
+                  <Text style={styles.rankBadgeText}>#{player.rank != null && player.rank > 0 ? player.rank : index + 1}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <PlayerLink
+                    playerId={player.player_id}
+                    playerName={player.player_name || 'Unknown Player'}
+                    navigation={navigation}
+                  />
+                  <Text style={CommonStyles.listItemDetails}>
+                    {player.team_name ? `${player.team_name}` : ''}
+                    {player.team_position ? ` · Pos ${player.team_position}` : ''}
+                  </Text>
+                  <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
+                    {player.matches_played || 0} played · {player.matches_won || 0} wins
+                  </Text>
+                </View>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={[CommonStyles.listItemPointsText, { fontSize: Typography.lg, fontWeight: '700' }]}>
+                  {player.total_points || 0}
+                </Text>
+                <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>pts</Text>
+              </View>
+            </View>
+          </EnhancedCard>
+        ))
+      )}
+    </>
+  );
+  };
+
+  const renderTeamsTab = () => {
+    if (isLoadingTeams) {
+      return <LoadingSpinner text="Loading team standings..." color={Colors.primary} />;
+    }
+    return (
+      <>
+        {/* Team Standings */}
+        {teamLeaderboardData.length > 0 && (
+          <>
+            <Text style={styles.sectionHeader}>Season Standings</Text>
+            {teamLeaderboardData.map((team, index) => (
+              <EnhancedCard
+                key={team.team_id}
+                style={[
+                  { marginBottom: Spacing.sm },
+                  Platform.OS === 'ios' ? { backgroundColor: 'rgba(255,255,255,0.62)' } : null,
+                ]}
+              >
+                <View style={[CommonStyles.row, CommonStyles.spaceBetween]}>
+                  <View style={[CommonStyles.row, { flex: 1 }]}>
+                    <View style={[styles.rankBadge, { backgroundColor: index === 0 ? '#f59e0b' : Colors.primary }]}>
+                      <Text style={styles.rankBadgeText}>#{team.rank || index + 1}</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[CommonStyles.listItemTitle, { fontWeight: '700' }]}>{team.team_name}</Text>
+                      <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
+                        {team.matches_played || 0} matches · {team.matches_won || 0} wins
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={[CommonStyles.listItemPointsText, { fontSize: Typography.lg, fontWeight: '700' }]}>
+                      {parseFloat(team.total_points || 0).toFixed(1)}
+                    </Text>
+                    <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>pts</Text>
+                  </View>
+                </View>
+              </EnhancedCard>
+            ))}
+          </>
+        )}
+
+        {/* Week-over-week results */}
+        {teamWeeklyData.length > 0 && (
+          <>
+            <Text style={styles.sectionHeader}>Match Results</Text>
+            {teamWeeklyData.map((match) => (
+              <EnhancedCard
+                key={match.match_id}
+                style={[
+                  { marginBottom: Spacing.sm },
+                  Platform.OS === 'ios' ? { backgroundColor: 'rgba(255,255,255,0.62)' } : null,
+                ]}
+              >
+                <View style={styles.matchWeekHeader}>
+                  <Text style={styles.matchWeekLabel}>Week {match.week_number}</Text>
+                  <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>{match.date}</Text>
+                </View>
+                <View style={styles.matchScoreRow}>
+                  <View style={[styles.matchTeamBlock, match.winner === 'home' && styles.winnerBlock]}>
+                    <Text style={styles.matchTeamName} numberOfLines={1}>{match.home_team_name}</Text>
+                    <Text style={styles.matchScore}>{match.home_score.toFixed(1)}</Text>
+                    {match.winner === 'home' && <Text style={styles.winBadge}>WIN</Text>}
+                  </View>
+                  <Text style={styles.vsText}>vs</Text>
+                  <View style={[styles.matchTeamBlock, styles.matchTeamBlockRight, match.winner === 'away' && styles.winnerBlock]}>
+                    <Text style={styles.matchTeamName} numberOfLines={1}>{match.away_team_name}</Text>
+                    <Text style={styles.matchScore}>{match.away_score.toFixed(1)}</Text>
+                    {match.winner === 'away' && <Text style={styles.winBadge}>WIN</Text>}
+                  </View>
+                </View>
+                {match.winner === 'tie' && (
+                  <Text style={styles.tieText}>TIE</Text>
+                )}
+              </EnhancedCard>
+            ))}
+          </>
+        )}
+
+        {teamLeaderboardData.length === 0 && teamWeeklyData.length === 0 && (
+          <View style={CommonStyles.emptyContainer}>
+            <Text style={CommonStyles.emptyTitle}>No Team Data Yet</Text>
+            <Text style={CommonStyles.emptyText}>Team standings will appear after matches are completed.</Text>
+          </View>
+        )}
+      </>
+    );
+  };
+
   return (
     <View style={CommonStyles.container}>
       <StatusBar style="auto" />
-      
+
       {/* Header */}
       <View style={CommonStyles.header}>
         <View style={CommonStyles.headerSpacer} />
@@ -295,12 +490,25 @@ export default function LeaderboardScreen({ navigation }) {
         <View style={CommonStyles.headerSpacer} />
       </View>
 
+      {/* Tabs */}
+      <View style={styles.tabBar}>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'players' && styles.activeTab]}
+          onPress={() => setActiveTab('players')}
+        >
+          <Text style={[styles.tabText, activeTab === 'players' && styles.activeTabText]}>Players</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'teams' && styles.activeTab]}
+          onPress={() => setActiveTab('teams')}
+        >
+          <Text style={[styles.tabText, activeTab === 'teams' && styles.activeTabText]}>Teams</Text>
+        </TouchableOpacity>
+      </View>
+
       {/* Loading or Content */}
-      {isLoadingLeaderboard ? (
-        <LoadingSpinner 
-          text="Loading leaderboard..."
-          color={Colors.primary}
-        />
+      {isLoadingLeaderboard && activeTab === 'players' ? (
+        <LoadingSpinner text="Loading leaderboard..." color={Colors.primary} />
       ) : (
         <ScrollView
           style={[CommonStyles.scrollContent, { backgroundColor: 'transparent' }]}
@@ -309,7 +517,10 @@ export default function LeaderboardScreen({ navigation }) {
               refreshing={refreshing}
               onRefresh={async () => {
                 setRefreshing(true);
-                await loadLeaderboard(selectedSeasonId || null);
+                await Promise.all([
+                  loadLeaderboard(selectedSeasonId || null),
+                  loadTeamLeaderboard(selectedSeasonId || null),
+                ]);
                 setRefreshing(false);
               }}
               colors={[Colors.primary]}
@@ -317,7 +528,7 @@ export default function LeaderboardScreen({ navigation }) {
             />
           }
         >
-          {/* Season Selector - Always show when seasons are available */}
+          {/* Season Selector */}
           {seasons.length > 0 && (
             <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}>
               <Text style={CommonStyles.filterLabel}>Season:</Text>
@@ -334,89 +545,7 @@ export default function LeaderboardScreen({ navigation }) {
             </View>
           )}
 
-          {filteredLeaderboard && filteredLeaderboard.length > 0 ? (
-            <>
-              {/* Position Filter - Only show for team-based seasons */}
-              {currentSeason?.season_type !== 'individual' && (
-                <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}>
-                  <Text style={CommonStyles.filterLabel}>Position:</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 50 }}>
-                    {['All', '1', '2', '3', '4', '5', '6'].map((pos) => (
-                      <EnhancedButton
-                        key={pos}
-                        title={pos === 'All' ? 'All Players' : `Position ${pos}`}
-                        variant={selectedPosition === pos ? 'primary' : 'outline'}
-                        size="small"
-                        onPress={() => setSelectedPosition(pos)}
-                        style={{ marginRight: Spacing.sm, minWidth: 80 }}
-                      />
-                    ))}
-                  </ScrollView>
-                </View>
-              )}
-
-              {/* Leaderboard List */}
-              {filteredLeaderboard.map((player, index) => (
-                <EnhancedCard
-                  key={`${player.player_id}-${index}`}
-                  style={[
-                    { marginBottom: Spacing.sm },
-                    Platform.OS === 'ios' ? { backgroundColor: 'rgba(255,255,255,0.62)' } : null,
-                  ]}
-                >
-                  <View style={[CommonStyles.row, CommonStyles.spaceBetween]}>
-                    <View style={[CommonStyles.row, { flex: 1 }]}>
-                      <View style={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: 20,
-                        backgroundColor: Colors.primary,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        marginRight: Spacing.md
-                      }}>
-                        <Text style={{
-                          color: Colors.white,
-                          fontSize: Typography.md,
-                          fontWeight: '600'
-                        }}>#{player.rank || index + 1}</Text>
-                      </View>
-                      
-                      <View style={{ flex: 1 }}>
-                        <PlayerLink 
-                          playerId={player.player_id}
-                          playerName={player.player_name || 'Unknown Player'}
-                          navigation={navigation}
-                        />
-                        <Text style={CommonStyles.listItemDetails}>
-                          Position: {player.team_position || 'N/A'}
-                        </Text>
-                      </View>
-                    </View>
-                    
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={[CommonStyles.listItemPointsText, { fontSize: Typography.lg, fontWeight: '700' }]}>
-                        {player.total_points || 0}
-                      </Text>
-                      <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>points</Text>
-                    </View>
-                  </View>
-                </EnhancedCard>
-              ))}
-            </>
-          ) : error ? (
-            <View style={CommonStyles.emptyContainer}>
-              <Text style={CommonStyles.emptyTitle}>Something went wrong</Text>
-              <Text style={CommonStyles.emptyText}>{error}</Text>
-            </View>
-          ) : (
-            <View style={CommonStyles.emptyContainer}>
-              <Text style={CommonStyles.emptyTitle}>🏌️ No Data Yet</Text>
-              <Text style={CommonStyles.emptyText}>
-                The leaderboard will populate as players complete matches and earn points.
-              </Text>
-            </View>
-          )}
+          {activeTab === 'players' ? renderPlayersTab() : renderTeamsTab()}
         </ScrollView>
       )}
 
@@ -463,15 +592,13 @@ export default function LeaderboardScreen({ navigation }) {
       {/* Local overlays to ensure visibility above native-stack modal on iOS */}
       {Platform.OS === 'ios' && (
         <>
-          {/* Subtle centered watermark overlay */}
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { justifyContent: 'center', alignItems: 'center', zIndex: 1 }]}> 
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { justifyContent: 'center', alignItems: 'center', zIndex: 1 }]}>
             <Image
               source={require('../../assets/saps_512.png')}
               resizeMode="contain"
               style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.05 }}
             />
           </View>
-          {/* Keep menu overlays above */}
           <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 2 }]}>
             <HamburgerButton />
             <GlobalMenu />
@@ -483,6 +610,114 @@ export default function LeaderboardScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
+  // Tabs
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  tab: {
+    flex: 1,
+    paddingVertical: Spacing.sm + 2,
+    alignItems: 'center',
+  },
+  activeTab: {
+    borderBottomWidth: 2,
+    borderBottomColor: Colors.primary,
+  },
+  tabText: {
+    fontSize: Typography.body,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  activeTabText: {
+    color: Colors.primary,
+    fontWeight: '700',
+  },
+  // Rank badge
+  rankBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: Spacing.md,
+  },
+  rankBadgeText: {
+    color: Colors.white,
+    fontSize: Typography.sm,
+    fontWeight: '600',
+  },
+  // Section headers
+  sectionHeader: {
+    fontSize: Typography.h3,
+    fontWeight: '700',
+    color: Colors.text,
+    marginBottom: Spacing.sm,
+    marginTop: Spacing.xs,
+  },
+  // Match score rows
+  matchWeekHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.sm,
+  },
+  matchWeekLabel: {
+    fontSize: Typography.body,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  matchScoreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  matchTeamBlock: {
+    flex: 1,
+    alignItems: 'flex-start',
+    padding: Spacing.sm,
+    borderRadius: 8,
+  },
+  matchTeamBlockRight: {
+    alignItems: 'flex-end',
+  },
+  winnerBlock: {
+    backgroundColor: 'rgba(34,197,94,0.1)',
+  },
+  matchTeamName: {
+    fontSize: Typography.sm,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  matchScore: {
+    fontSize: Typography.lg,
+    fontWeight: '800',
+    color: Colors.primary,
+    marginTop: 2,
+  },
+  winBadge: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#16a34a',
+    marginTop: 2,
+  },
+  vsText: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+    marginHorizontal: Spacing.xs,
+  },
+  tieText: {
+    textAlign: 'center',
+    fontSize: Typography.sm,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    marginTop: Spacing.xs,
+  },
+  // Season selector
   seasonSelector: {
     backgroundColor: Colors.surface,
     borderRadius: 8,

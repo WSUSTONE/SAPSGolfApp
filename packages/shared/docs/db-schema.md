@@ -2065,7 +2065,9 @@ View that provides season-by-season player statistics data. This view aggregates
 
 ### player_season_statistics
 
-Table that stores comprehensive season-specific player statistics and rankings. This is the primary table used for leaderboard functionality.
+**Live active-season table** for player statistics and rankings. Updated throughout the season as matches are completed. When a season ends, data is snapshotted into `player_season_recap` via `finalize_season_recap()`.
+
+**Note:** This table does NOT store `team_position` (lineup position 1–6). Position must be looked up at query time by joining `team_players` on `(player_id, team_id)`. The mobile leaderboard uses the `get_player_leaderboard` RPC instead of querying this table directly, as the RPC aggregates live from `player_matches` and handles the position join correctly.
 
 | Column | Type | Nullable | Default | Description |
 |--------|------|----------|---------|-------------|
@@ -2073,8 +2075,8 @@ Table that stores comprehensive season-specific player statistics and rankings. 
 | player_id | uuid | NO | | Foreign key to players.id |
 | season_id | uuid | NO | | Foreign key to seasons.id |
 | team_id | uuid | NO | | Foreign key to teams.id |
-| player_name | text | NO | | Player name |
-| team_name | text | NO | | Team name |
+| player_name | text | NO | | Player name (denormalized) |
+| team_name | text | NO | | Team name (denormalized) |
 | matches_played | integer | YES | 0 | Number of matches played |
 | matches_won | integer | YES | 0 | Number of matches won |
 | total_points | numeric | YES | 0 | Total points earned |
@@ -2083,21 +2085,24 @@ Table that stores comprehensive season-specific player statistics and rankings. 
 | average_net_score | numeric | YES | 0 | Average net score |
 | low_gross_score | numeric | YES | 0 | Lowest gross score |
 | low_net_score | numeric | YES | 0 | Lowest net score |
-| final_rank | integer | YES | 0 | Final season ranking position |
-| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
-| average_gross_score | numeric | YES | 0 | Average gross score |
-| average_net_score | numeric | YES | 0 | Average net score |
-| position | integer | YES | 0 | Player position/ranking |
+| final_rank | integer | YES | 0 | Current season ranking (recalculated by `recalculate_season_rankings`) |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |
 
-**Relationships:**
-- Belongs to `players` (via `player_id`)
+**Constraints:**
+- `UNIQUE(player_id, season_id)` — one row per player per season
 
-**Usage:**
-- Updated automatically from completed matches via backend pipeline
-- Source data for player leaderboards and statistics
-- Used by `player_statistics` view for read operations
+**Relationships:**
+- `player_id` references `players(id)` ON DELETE CASCADE
+- `season_id` references `seasons(id)`
+- `team_id` references `teams(id)`
+
+**Lifecycle:**
+- Populated/updated by `refresh_player_season_statistics(player_id, season_id)` — called automatically when `player_matches` are completed
+- Rankings recalculated by `recalculate_season_rankings(season_id)`
+- At season end, snapshotted to `player_season_recap` via `finalize_season_recap(season_id)`
+
+**Used by:** `playerRepository.ts` (player profile stats). Mobile `LeaderboardScreen.js` uses `get_player_leaderboard` RPC for the active season leaderboard instead.
 
 ### player_statistics
 
@@ -2312,59 +2317,63 @@ FROM matches m
 
 ### player_matches_extended
 
-Pre-joins player, team, and match data to provide a comprehensive view of player matches with all related information.
+View that pre-joins `player_matches` with player names, team assignments (season-scoped), match details, course, and tee information. Rebuilt 2026-02-19 to fix incorrect player names and team assignments.
 
 #### Schema
 
 | Column | Type | Nullable | Description |
 |--------|------|----------|-------------|
-| id | uuid | NO | Player match ID (from player_matches) |
-| match_id | uuid | NO | Reference to matches.id |
-| player_id | uuid | NO | Player's ID |
+| id | uuid | YES | Player match ID (from player_matches) |
+| match_id | uuid | YES | Reference to matches.id |
+| player_id | uuid | YES | Player's ID |
 | opponent_id | uuid | YES | Opponent's player ID |
 | tee_time | text | YES | Scheduled tee time |
-| tee_id | uuid | YES | **DEPRECATED** - Reference to tees.id (use player_tee_id/opponent_tee_id) |
-| player_tee_id | uuid | YES | Reference to tees.id - tee used by this player |
-| opponent_tee_id | uuid | YES | Reference to tees.id - tee used by opponent |
-| position | integer | NO | Player's position in the match |
-| nine_played | text | NO | NinePlayed enum value (front/back) |
+| tee_id | uuid | YES | **DEPRECATED** alias for player_tee_id — kept for backward compatibility |
+| player_tee_id | uuid | YES | Reference to tees.id — tee used by this player |
+| opponent_tee_id | uuid | YES | Reference to tees.id — tee used by opponent |
+| position | integer | YES | Lineup slot (1–6) for this match — same for both player and opponent since they always face same-position opponents |
+| nine_played | text | YES | NinePlayed enum value (front/back) |
 | gross_score | numeric | YES | Player's gross score |
 | net_score | numeric | YES | Player's net score |
-| points | numeric | YES | Points earned |
+| points | numeric | YES | Points earned by player |
 | opponent_gross_score | numeric | YES | Opponent's gross score |
 | opponent_net_score | numeric | YES | Opponent's net score |
-| opponent_points | numeric | YES | Opponent's points |
-| created_at | timestamp | YES | Record creation timestamp |
-| updated_at | timestamp | YES | Record update timestamp |
-| date | date | YES | Match date |
+| opponent_points | numeric | YES | Points earned by opponent |
+| player_handicap | numeric | YES | Player's handicap at time of match |
+| opponent_handicap | numeric | YES | Opponent's handicap at time of match |
+| player_handicap_index | numeric | YES | Alias for player_handicap |
+| opponent_handicap_index | numeric | YES | Alias for opponent_handicap |
+| scorecard_image_url | text | YES | Public URL of uploaded scorecard photo |
+| status | text | YES | Player match status |
+| created_at | timestamptz | YES | Record creation timestamp |
+| updated_at | timestamptz | YES | Record update timestamp |
+| date | date | YES | Match date (from matches) |
 | week_number | integer | YES | Week number of the match |
-| status | text | YES | Match status |
+| match_status | text | YES | Match-level status (from matches) |
 | course_id | uuid | YES | Reference to courses.id |
+| season_id | uuid | YES | Reference to seasons.id |
+| home_team_id | uuid | YES | Home team ID (from matches) |
+| away_team_id | uuid | YES | Away team ID (from matches) |
 | course_name | text | YES | Course name |
-
-| player_name | text | YES | Player's full name |
-| player_handicap | numeric | YES | Player's handicap index |
-| opponent_name | text | YES | Opponent's full name |
-| opponent_handicap | numeric | YES | Opponent's handicap index |
-| team_id | uuid | YES | Player's team ID |
-| team_name | text | YES | Player's team name |
-| opponent_team_id | uuid | YES | Opponent's team ID |
-| opponent_team_name | text | YES | Opponent's team name |
-| opponent_actual_team_id | uuid | YES | Opponent's actual team ID |
-| opponent_actual_team_name | text | YES | Opponent's actual team name |
+| player_name | text | YES | Player's full name (from players table) |
+| opponent_name | text | YES | Opponent's full name (from players table) |
+| team_id | uuid | YES | Player's team ID for this season |
+| team_name | text | YES | Player's team name for this season |
+| opponent_team_id | uuid | YES | Opponent's team ID for this season |
+| opponent_team_name | text | YES | Opponent's team name for this season |
+| opponent_actual_team_id | uuid | YES | Alias for opponent_team_id (backward compatibility) |
+| opponent_actual_team_name | text | YES | Alias for opponent_team_name (backward compatibility) |
 | player_tee_name | text | YES | Name of the tee used by this player |
 | opponent_tee_name | text | YES | Name of the tee used by opponent |
-| scorecard_image_url | text | YES | Public URL of uploaded scorecard photo |
+
+#### Key Design Notes
+- **`player_name` / `opponent_name`** come directly from the `players` table via `player_id` / `opponent_id` — not from `team_players`.
+- **Team assignment is season-scoped:** `team_players` is joined using `team_id IN (SELECT id FROM teams WHERE season_id = m.season_id)` to prevent players who have been on different teams across seasons from getting the wrong team.
+- **`position`** is taken directly from `player_matches.position` — it represents the lineup slot (1–6) and applies to both player and opponent since they always face same-position opponents.
+- **`tee_id`** is a deprecated alias for `player_tee_id`, kept for backward compatibility.
 
 #### Description
-This view combines data from multiple tables to provide a complete picture of player matches, including:
-- Player and opponent details
-- Team information for both players
-- Match scheduling and status
-- Scoring information
-- Course and season details
-
-The view is designed to simplify queries that need to display or analyze match data by pre-joining the relevant tables.
+This view simplifies queries that need complete player match data by pre-joining all relevant tables. It is the primary source for match history, upcoming matches, and in-progress match lookups in the application.
 
 ### leaderboard_view (Materialized)
 
