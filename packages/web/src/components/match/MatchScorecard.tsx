@@ -238,119 +238,110 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {/* Player Score Row */}
-            <ScoreRow
-              player={{
-                id: playerMatch.player_id,
-                name: playerMatch.player_name || 'Player',
-                handicap: playerMatch.player_handicap ?? 0
-              }}
-              fullHandicap={playerMatch.player_handicap ?? 0}
-              ninePlayed={playerMatch.nine_played}
-              scores={playerScores}
-              isEditable={canEditScores && !saving}
-              isEditing={editingScore?.playerId === playerMatch.player_id}
-              editingScore={editingScore}
-              strokeHoles={playerStrokeHoles}
-              holes={holes.map(hole => ({
-                hole_number: hole.number || 0,
+            {/* Normalize holes to positional 1-9 for ScoreRow/PointsRow lookup.
+                Back nine holes have hole.number 10-18 but ScoreRow iterates 1-9. */}
+            {(() => {
+              const normalizedHoles = holes.map((hole, idx) => ({
+                hole_number: idx + 1,
                 par: hole.par || 4,
-                stroke_index: hole.strokeIndex || 1
-              }))}
-              total={playerTotal}
-              onScoreClick={(holeNumber, score, playerId) => {
-                setEditingScore({ 
-                  holeNumber: holeNumber as HoleNumber,
-                  score: score,
-                  playerId
-                });
-              }}
-              onScoreChange={(value) => {
-                if (!editingScore) return;
-                setEditingScore({
-                  ...editingScore,
-                  score: value
-                });
-              }}
-              onScoreSave={(holeNumber: number, score: string, playerId: string) => {
-                handleScoreSave(holeNumber as HoleNumber, score, playerId);
-              }}
-              onEditCancel={() => setEditingScore(null)}
-            />
-            
-            {/* Player Points Row */}
-            <PointsRow
-              playerName={playerMatch.player_name || 'Player'}
-              playerScores={playerScores}
-              opponentScores={opponentScores}
-              playerStrokeHoles={playerStrokeHoles}
-              opponentStrokeHoles={opponentStrokeHoles}
-              holes={holes.map(hole => ({
-                hole_number: hole.number || 0,
-                par: hole.par || 4,
-                stroke_index: hole.strokeIndex || 1
-              }))}
-              isPlayerRow={true}
-            />
+                stroke_index: hole.strokeIndex || 1,
+              }));
+              return (
+                <>
+                  {/* Player Score Row */}
+                  <ScoreRow
+                    player={{
+                      id: playerMatch.player_id,
+                      name: playerMatch.player_name || 'Player',
+                      handicap: playerMatch.player_handicap ?? 0
+                    }}
+                    fullHandicap={playerMatch.player_handicap ?? 0}
+                    ninePlayed={playerMatch.nine_played}
+                    scores={playerScores}
+                    isEditable={canEditScores && !saving}
+                    isEditing={editingScore?.playerId === playerMatch.player_id}
+                    editingScore={editingScore}
+                    strokeHoles={playerStrokeHoles}
+                    holes={normalizedHoles}
+                    total={playerTotal}
+                    onScoreClick={(holeNumber, score, playerId) => {
+                      setEditingScore({ 
+                        holeNumber: holeNumber as HoleNumber,
+                        score: score,
+                        playerId
+                      });
+                    }}
+                    onScoreChange={(value) => {
+                      if (!editingScore) return;
+                      setEditingScore({ ...editingScore, score: value });
+                    }}
+                    onScoreSave={(holeNumber: number, score: string, playerId: string) => {
+                      handleScoreSave(holeNumber as HoleNumber, score, playerId);
+                    }}
+                    onEditCancel={() => setEditingScore(null)}
+                  />
 
-            {/* Opponent Score Row */}
-            {playerMatch.opponent_id && (
-              <>
-                <ScoreRow
-                  player={{
-                    id: playerMatch.opponent_id,
-                    name: playerMatch.opponent_name?.trim() || 'Opponent',
-                    handicap: playerMatch.opponent_handicap ?? 0
-                  }}
-                  fullHandicap={playerMatch.opponent_handicap ?? 0}
-                  ninePlayed={playerMatch.nine_played}
-                  scores={opponentScores}
-                  isEditable={canEditScores && !saving}
-                  isEditing={editingScore?.playerId === playerMatch.opponent_id}
-                  editingScore={editingScore}
-                  strokeHoles={opponentStrokeHoles}
-                  holes={holes.map(hole => ({
-                    hole_number: hole.number || 0,
-                    par: hole.par || 4,
-                    stroke_index: hole.strokeIndex || 1
-                  }))}
-                  total={opponentTotal}
-                  onScoreClick={(holeNumber, score, playerId) => {
-                    setEditingScore({ 
-                      holeNumber: holeNumber as HoleNumber,
-                      score: score,
-                      playerId
-                    });
-                  }}
-                  onScoreChange={(value) => {
-                    if (!editingScore) return;
-                    setEditingScore({
-                      ...editingScore,
-                      score: value
-                    });
-                  }}
-                  onScoreSave={(holeNumber: number, score: string, playerId: string) => {
-                   handleScoreSave(holeNumber as HoleNumber, score, playerId);
-                 }}
-                  onEditCancel={() => setEditingScore(null)}
-                />
-                
-                {/* Opponent Points Row */}
-                <PointsRow
-                  playerName={playerMatch.opponent_name?.trim() || 'Opponent'}
-                  playerScores={playerScores}
-                  opponentScores={opponentScores}
-                  playerStrokeHoles={playerStrokeHoles}
-                  opponentStrokeHoles={opponentStrokeHoles}
-                  holes={holes.map(hole => ({
-                    hole_number: hole.number || 0,
-                    par: hole.par || 4,
-                    stroke_index: hole.strokeIndex || 1
-                  }))}
-                  isPlayerRow={false}
-                />
-              </>
-            )}
+                  {/* Player Points Row */}
+                  <PointsRow
+                    playerName={playerMatch.player_name || 'Player'}
+                    playerScores={playerScores}
+                    opponentScores={opponentScores}
+                    playerStrokeHoles={playerStrokeHoles}
+                    opponentStrokeHoles={opponentStrokeHoles}
+                    holes={normalizedHoles}
+                    isPlayerRow={true}
+                  />
+
+                  {/* Opponent Score Row */}
+                  {playerMatch.opponent_id && (
+                    <>
+                      <ScoreRow
+                        player={{
+                          id: playerMatch.opponent_id,
+                          name: playerMatch.opponent_name?.trim() || 'Opponent',
+                          handicap: playerMatch.opponent_handicap ?? 0
+                        }}
+                        fullHandicap={playerMatch.opponent_handicap ?? 0}
+                        ninePlayed={playerMatch.nine_played}
+                        scores={opponentScores}
+                        isEditable={canEditScores && !saving}
+                        isEditing={editingScore?.playerId === playerMatch.opponent_id}
+                        editingScore={editingScore}
+                        strokeHoles={opponentStrokeHoles}
+                        holes={normalizedHoles}
+                        total={opponentTotal}
+                        onScoreClick={(holeNumber, score, playerId) => {
+                          setEditingScore({ 
+                            holeNumber: holeNumber as HoleNumber,
+                            score: score,
+                            playerId
+                          });
+                        }}
+                        onScoreChange={(value) => {
+                          if (!editingScore) return;
+                          setEditingScore({ ...editingScore, score: value });
+                        }}
+                        onScoreSave={(holeNumber: number, score: string, playerId: string) => {
+                          handleScoreSave(holeNumber as HoleNumber, score, playerId);
+                        }}
+                        onEditCancel={() => setEditingScore(null)}
+                      />
+
+                      {/* Opponent Points Row */}
+                      <PointsRow
+                        playerName={playerMatch.opponent_name?.trim() || 'Opponent'}
+                        playerScores={playerScores}
+                        opponentScores={opponentScores}
+                        playerStrokeHoles={playerStrokeHoles}
+                        opponentStrokeHoles={opponentStrokeHoles}
+                        holes={normalizedHoles}
+                        isPlayerRow={false}
+                      />
+                    </>
+                  )}
+                </>
+              );
+            })()}
 
             {/* Result Row */}
             <TableRow>

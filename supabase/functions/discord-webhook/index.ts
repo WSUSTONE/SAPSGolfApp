@@ -28,6 +28,13 @@ interface DiscordPayload {
   timestamp?: string
   author?: string
   fields?: Array<{ name: string; value: string; inline?: boolean }>
+  // scores_finalized extras
+  homeTeam?: string
+  awayTeam?: string
+  homeScore?: number
+  awayScore?: number
+  playerName?: string
+  opponentName?: string
 }
 
 // Route event types to the correct channel webhook
@@ -86,9 +93,28 @@ serve(async (req) => {
 
     const emoji = emojiMap[type] || emojiMap.general
 
+    // Build embed fields — for scores_finalized use a structured field layout
+    let embedFields: Array<{ name: string; value: string; inline?: boolean }> = []
+    let description = body
+
+    if (type === 'scores_finalized' && payload.homeTeam && payload.awayTeam) {
+      const hs = payload.homeScore ?? 0
+      const as_ = payload.awayScore ?? 0
+
+      description = ''
+
+      embedFields = [
+        { name: 'Teams', value: `**${payload.homeTeam}** vs **${payload.awayTeam}**`, inline: false },
+        { name: `${payload.homeTeam}`, value: `**${hs}** pts`, inline: true },
+        { name: `${payload.awayTeam}`, value: `**${as_}** pts`, inline: true },
+      ]
+    } else if (fields && fields.length > 0) {
+      embedFields = fields
+    }
+
     const embed: Record<string, unknown> = {
       title: `${emoji} ${title}`,
-      description: body,
+      description,
       color: colorMap[severity] ?? colorMap.info,
       timestamp: timestamp || new Date().toISOString(),
       footer: {
@@ -97,7 +123,7 @@ serve(async (req) => {
     }
 
     if (url) embed.url = url
-    if (fields && fields.length > 0) embed.fields = fields
+    if (embedFields.length > 0) embed.fields = embedFields
 
     const discordBody = {
       username: 'Saps Bot',

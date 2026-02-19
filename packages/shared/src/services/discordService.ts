@@ -18,6 +18,13 @@ export interface DiscordNotification {
   severity?: 'info' | 'warning' | 'error';
   author?: string;
   fields?: Array<{ name: string; value: string; inline?: boolean }>;
+  // scores_finalized structured data (used by Edge Function for rich embed)
+  homeTeam?: string;
+  awayTeam?: string;
+  homeScore?: number;
+  awayScore?: number;
+  playerName?: string;
+  opponentName?: string;
 }
 
 export class DiscordService {
@@ -65,7 +72,7 @@ export class DiscordService {
   }
 
   async notifyScoresFinalized(
-    matchInfo: { homeTeam: string; awayTeam: string; homeScore: number; awayScore: number; week: number }
+    matchInfo: { homeTeam: string; awayTeam: string; homeScore: number; awayScore: number; week: number; playerName?: string; opponentName?: string }
   ) {
     const winner = matchInfo.homeScore > matchInfo.awayScore
       ? matchInfo.homeTeam
@@ -73,14 +80,25 @@ export class DiscordService {
         ? matchInfo.awayTeam
         : 'Tie';
 
+    const weekLabel = matchInfo.week > 0 ? `Week ${matchInfo.week}` : 'Match';
+    const player = matchInfo.playerName || matchInfo.homeTeam;
+    const opponent = matchInfo.opponentName || matchInfo.awayTeam;
+    const resultTitle = matchInfo.homeScore > matchInfo.awayScore
+      ? `${player} defeats ${opponent}`
+      : matchInfo.awayScore > matchInfo.homeScore
+        ? `${opponent} defeats ${player}`
+        : `${player} ties ${opponent}`;
     return this.notify({
       type: 'scores_finalized',
-      title: `Week ${matchInfo.week} Scores Finalized`,
-      body: `**${matchInfo.homeTeam}** ${matchInfo.homeScore} - ${matchInfo.awayScore} **${matchInfo.awayTeam}**`,
+      title: `${weekLabel} • ${resultTitle}`,
+      body: winner === 'Tie' ? `🤝 It's a tie!` : `🏆 ${winner} wins!`,
       severity: 'info',
-      fields: [
-        { name: 'Result', value: winner === 'Tie' ? 'Tied!' : `${winner} wins!`, inline: true },
-      ],
+      homeTeam: matchInfo.homeTeam,
+      awayTeam: matchInfo.awayTeam,
+      homeScore: matchInfo.homeScore,
+      awayScore: matchInfo.awayScore,
+      playerName: matchInfo.playerName,
+      opponentName: matchInfo.opponentName,
     });
   }
 

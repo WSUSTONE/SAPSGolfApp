@@ -201,6 +201,7 @@ export interface MatchDetails {
   away_team_id: string;
   season_id: string;
   course_id: string;
+  week_number?: number;
   player_matches: PlayerMatchup[];
 }
 

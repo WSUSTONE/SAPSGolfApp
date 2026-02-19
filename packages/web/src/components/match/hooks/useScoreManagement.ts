@@ -340,12 +340,16 @@ export const useScoreManagement = ({
     // Notify Discord about scores finalized (non-blocking)
     try {
       const discord = serviceFactory.getDiscordService();
+      // Fetch match details for accurate team names and week number
+      const matchDetails = await serviceFactory.getMatchesService().getMatchDetails(playerMatch.match_id);
       await discord.notifyScoresFinalized({
-        homeTeam: playerMatch.team_name || 'Team A',
-        awayTeam: playerMatch.opponent_team_name || 'Team B',
+        homeTeam: matchDetails?.home_team_name || playerMatch.team_name || 'Home Team',
+        awayTeam: matchDetails?.away_team_name || playerMatch.opponent_team_name || 'Away Team',
         homeScore: totalPoints.player1Points,
         awayScore: totalPoints.player2Points,
-        week: playerMatch.week_number || 0,
+        week: playerMatch.week_number || matchDetails?.week_number || 0,
+        playerName: playerMatch.player_name,
+        opponentName: playerMatch.opponent_name,
       });
     } catch (discordErr) {
       console.warn('[ScoreManagement] Discord notification failed (non-blocking):', discordErr);

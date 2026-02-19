@@ -118,6 +118,7 @@ export class MatchesService {
         away_team_id: matchData.away_team_id,
         season_id: matchData.season_id,
         course_id: matchData.course_id,
+        week_number: matchData.week_number,
       } as MatchDetails;
     } catch (error) {
       this.logger('Error fetching match details (catch)', error);
