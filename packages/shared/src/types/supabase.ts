@@ -5294,6 +5294,7 @@ export type Database = {
           player_tee_name: string
           points: number
           position: number
+          scorecard_image_url: string | null
           status: string
           team_id: string
           team_name: string

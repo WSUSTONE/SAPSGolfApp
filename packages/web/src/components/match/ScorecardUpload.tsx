@@ -16,6 +16,8 @@ import {
   Delete as DeleteIcon,
   ZoomIn as ZoomInIcon,
   Close as CloseIcon,
+  ExpandMore as ExpandMoreIcon,
+  ExpandLess as ExpandLessIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 
@@ -43,6 +45,7 @@ export const ScorecardUpload: React.FC<ScorecardUploadProps> = ({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [expanded, setExpanded] = useState(!existingImageUrl);
 
   const uploadFile = useCallback(async (file: File) => {
     if (!supabase || !file) return;
@@ -82,14 +85,19 @@ export const ScorecardUpload: React.FC<ScorecardUploadProps> = ({
 
       const publicUrl = urlData.publicUrl;
 
-      // Save URL to player_matches record
-      const { error: updateError } = await supabase
-        .from('player_matches')
-        .update({ scorecard_image_url: publicUrl } as any)
-        .eq('id', playerMatchId);
+      // Save URL to player_matches record via RPC (bypasses RLS)
+      const { error: updateError } = await (supabase as any)
+        .rpc('update_scorecard_image_url', {
+          p_player_match_id: playerMatchId,
+          p_image_url: publicUrl,
+        });
 
-      if (updateError) throw updateError;
+      if (updateError) {
+        console.error('[ScorecardUpload] RPC update error:', updateError);
+        throw updateError;
+      }
 
+      setExpanded(true);
       onImageUploaded(publicUrl);
     } catch (err: any) {
       console.error('[ScorecardUpload] Upload failed:', err);
@@ -122,14 +130,15 @@ export const ScorecardUpload: React.FC<ScorecardUploadProps> = ({
         await supabase.storage.from(BUCKET_NAME).remove([filePath]);
       }
 
-      // Clear URL from player_matches record
-      const { error: updateError } = await supabase
-        .from('player_matches')
-        .update({ scorecard_image_url: null } as any)
-        .eq('id', playerMatchId);
+      // Clear URL from player_matches record via RPC (bypasses RLS)
+      const { error: updateError } = await (supabase as any)
+        .rpc('remove_scorecard_image_url', {
+          p_player_match_id: playerMatchId,
+        });
 
       if (updateError) throw updateError;
 
+      setExpanded(false);
       onImageRemoved();
     } catch (err: any) {
       console.error('[ScorecardUpload] Remove failed:', err);
@@ -141,17 +150,32 @@ export const ScorecardUpload: React.FC<ScorecardUploadProps> = ({
 
   return (
     <Paper sx={{ p: 2, mb: 2 }}>
-      <Typography variant="subtitle1" fontWeight="bold" gutterBottom>
-        Scorecard Photo
-      </Typography>
+      <Box
+        sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', mb: expanded ? 1 : 0 }}
+        onClick={() => setExpanded(prev => !prev)}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant="subtitle1" fontWeight="bold">
+            Scorecard Photo
+          </Typography>
+          {existingImageUrl && !expanded && (
+            <Typography variant="caption" color="success.main" fontWeight="medium">
+              ✓ Photo linked
+            </Typography>
+          )}
+        </Box>
+        <IconButton size="small">
+          {expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+        </IconButton>
+      </Box>
 
-      {error && (
+      {expanded && error && (
         <Alert severity="error" sx={{ mb: 1 }} onClose={() => setError(null)}>
           {error}
         </Alert>
       )}
 
-      {existingImageUrl ? (
+      {expanded && existingImageUrl ? (
         // Display uploaded image
         <Box>
           <Box
@@ -218,7 +242,7 @@ export const ScorecardUpload: React.FC<ScorecardUploadProps> = ({
             </Box>
           )}
         </Box>
-      ) : canEdit ? (
+      ) : expanded && canEdit ? (
         // Upload buttons
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
           <Button
@@ -238,11 +262,11 @@ export const ScorecardUpload: React.FC<ScorecardUploadProps> = ({
             Upload Image
           </Button>
         </Box>
-      ) : (
+      ) : expanded ? (
         <Typography variant="body2" color="text.secondary">
           No scorecard photo uploaded
         </Typography>
-      )}
+      ) : null}
 
       {/* Hidden file inputs */}
       <input

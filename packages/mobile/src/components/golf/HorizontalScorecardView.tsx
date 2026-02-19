@@ -9,6 +9,7 @@ import {
   Dimensions,
   Animated,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing } from '../../styles/theme';
 import ScorePad from './ScorePad';
 import ScorecardPhoto from './ScorecardPhoto';
@@ -405,7 +406,11 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityLabel="Scorecard photo"
           >
-            <Text style={styles.cameraIcon}>{scorecardImageUrl ? '📷' : '📸'}</Text>
+            <Ionicons
+              name={scorecardImageUrl ? 'camera' : 'camera-outline'}
+              size={22}
+              color={scorecardImageUrl ? '#22c55e' : 'rgba(255,255,255,0.75)'}
+            />
           </TouchableOpacity>
           <Animated.View style={[styles.cameraTooltip, { opacity: tooltipOpacity }]} pointerEvents="none">
             <Text style={styles.cameraTooltipText}>{scorecardImageUrl ? 'View / change photo' : 'Add scorecard photo'}</Text>
@@ -673,6 +678,18 @@ const styles = StyleSheet.create({
   cameraButton: {
     paddingHorizontal: 8,
     paddingVertical: 4,
+    position: 'relative',
+  },
+  cameraUploadedDot: {
+    position: 'absolute',
+    top: 2,
+    right: 6,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: '#22c55e',
+    borderWidth: 1.5,
+    borderColor: '#fff',
   },
   cameraIcon: {
     fontSize: 20,

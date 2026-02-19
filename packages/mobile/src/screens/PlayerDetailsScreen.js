@@ -93,6 +93,10 @@ export default function PlayerDetailsScreen({ route, navigation }) {
     );
   }
 
+  const initials = playerData?.name
+    ? playerData.name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()
+    : '?';
+
   return (
     <View style={CommonStyles.container}>
       <StatusBar style="auto" />
@@ -115,60 +119,68 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       >
         {playerData && (
           <>
-            {/* Player Profile Header Card */}
+            {/* Player Profile Header */}
             <EnhancedCard style={{ marginBottom: Spacing.md }}>
-              <View style={[CommonStyles.row, { alignItems: 'center' }]}>
+              <View style={{ alignItems: 'center', paddingVertical: Spacing.sm }}>
+                {/* Avatar */}
                 <View style={{
-                  width: 56,
-                  height: 56,
-                  borderRadius: 28,
+                  width: 72,
+                  height: 72,
+                  borderRadius: 36,
                   backgroundColor: Colors.primary,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  marginRight: Spacing.md,
-                  flexShrink: 0,
+                  marginBottom: Spacing.sm,
+                  shadowColor: '#000',
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: 0.15,
+                  shadowRadius: 4,
+                  elevation: 3,
                 }}>
-                  <Text style={{ color: Colors.white, fontSize: Typography.xl, fontWeight: '700' }}>
-                    {playerData.name ? playerData.name.charAt(0).toUpperCase() : '?'}
+                  <Text style={{ color: Colors.white, fontSize: 28, fontWeight: '700' }}>
+                    {initials}
                   </Text>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: Typography.lg, fontWeight: '700', color: Colors.textPrimary, marginBottom: 4 }}>
-                    {playerData.name || 'Unknown Player'}
-                  </Text>
-                  <StatusBadge status="active" text="Active Player" size="small" />
-                </View>
-              </View>
-            </EnhancedCard>
-
-            {/* Player Stats Card */}
-            <EnhancedCard style={{ marginBottom: Spacing.md }}>
-              <Text style={[CommonStyles.sectionTitle, { marginBottom: Spacing.sm }]}>Player Info</Text>
-
-              <View style={[CommonStyles.row, CommonStyles.spaceBetween, { paddingVertical: Spacing.xs }]}>
-                <Text style={CommonStyles.cardDetail}>Handicap Index</Text>
-                <Text style={[CommonStyles.cardDetail, { fontWeight: '700', color: Colors.textPrimary }]}>
-                  {playerData.index != null ? Number(playerData.index).toFixed(1) : 'N/A'}
+                <Text style={{ fontSize: Typography.xl, fontWeight: '700', color: Colors.textPrimary, marginBottom: 6 }}>
+                  {playerData.name || 'Unknown Player'}
                 </Text>
+                <StatusBadge status="active" text="Active Player" size="small" />
               </View>
 
-              {playerData.years_active != null && playerData.years_active > 0 && (
-                <View style={[CommonStyles.row, CommonStyles.spaceBetween, { paddingVertical: Spacing.xs }]}>
-                  <Text style={CommonStyles.cardDetail}>Years Active</Text>
-                  <Text style={[CommonStyles.cardDetail, { fontWeight: '700', color: Colors.textPrimary }]}>
-                    {playerData.years_active}
+              {/* Stat tiles row */}
+              <View style={{ flexDirection: 'row', marginTop: Spacing.md, gap: Spacing.sm }}>
+                <View style={{
+                  flex: 1, backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
+                  borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
+                }}>
+                  <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.primary }}>
+                    {playerData.index != null ? Number(playerData.index).toFixed(1) : '—'}
                   </Text>
+                  <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>Handicap</Text>
                 </View>
-              )}
-
-              {playerData.date_of_birth && (
-                <View style={[CommonStyles.row, CommonStyles.spaceBetween, { paddingVertical: Spacing.xs }]}>
-                  <Text style={CommonStyles.cardDetail}>Date of Birth</Text>
-                  <Text style={[CommonStyles.cardDetail, { fontWeight: '700', color: Colors.textPrimary }]}>
-                    {formatDateLocal(playerData.date_of_birth)}
-                  </Text>
-                </View>
-              )}
+                {playerData.years_active != null && playerData.years_active > 0 && (
+                  <View style={{
+                    flex: 1, backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
+                    borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
+                  }}>
+                    <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.primary }}>
+                      {playerData.years_active}
+                    </Text>
+                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>Yrs Active</Text>
+                  </View>
+                )}
+                {playerData.date_of_birth && (
+                  <View style={{
+                    flex: 1, backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
+                    borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
+                  }}>
+                    <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.primary }}>
+                      {new Date().getFullYear() - new Date(playerData.date_of_birth).getFullYear()}
+                    </Text>
+                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>Age</Text>
+                  </View>
+                )}
+              </View>
             </EnhancedCard>
 
             {/* Contact Card */}
@@ -178,34 +190,61 @@ export default function PlayerDetailsScreen({ route, navigation }) {
 
                 {playerData.email && (
                   <TouchableOpacity
-                    style={[CommonStyles.row, { alignItems: 'center', paddingVertical: Spacing.xs }]}
+                    style={{
+                      flexDirection: 'row', alignItems: 'center',
+                      paddingVertical: 12, borderBottomWidth: playerData.phone || playerData.discord_handle ? 1 : 0,
+                      borderBottomColor: Colors.gray200 || '#eee',
+                    }}
                     onPress={() => handleEmailPress(playerData.email)}
+                    activeOpacity={0.6}
                   >
-                    <Text style={{ fontSize: Typography.md, marginRight: Spacing.sm, width: 24 }}>📧</Text>
-                    <Text style={{ fontSize: Typography.sm, color: Colors.primary, textDecorationLine: 'underline', flex: 1 }}>
-                      {playerData.email}
-                    </Text>
+                    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#e8f5e9', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
+                      <Text style={{ fontSize: 18 }}>📧</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 1 }}>Email</Text>
+                      <Text style={{ fontSize: Typography.sm, color: Colors.primary, textDecorationLine: 'underline' }}>
+                        {playerData.email}
+                      </Text>
+                    </View>
+                    <Text style={{ color: Colors.textSecondary, fontSize: 18 }}>›</Text>
                   </TouchableOpacity>
                 )}
 
                 {playerData.phone && (
                   <TouchableOpacity
-                    style={[CommonStyles.row, { alignItems: 'center', paddingVertical: Spacing.xs }]}
+                    style={{
+                      flexDirection: 'row', alignItems: 'center',
+                      paddingVertical: 12, borderBottomWidth: playerData.discord_handle ? 1 : 0,
+                      borderBottomColor: Colors.gray200 || '#eee',
+                    }}
                     onPress={() => handlePhonePress(playerData.phone)}
+                    activeOpacity={0.6}
                   >
-                    <Text style={{ fontSize: Typography.md, marginRight: Spacing.sm, width: 24 }}>📞</Text>
-                    <Text style={{ fontSize: Typography.sm, color: Colors.primary, textDecorationLine: 'underline', flex: 1 }}>
-                      {playerData.phone}
-                    </Text>
+                    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#e8f5e9', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
+                      <Text style={{ fontSize: 18 }}>📞</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 1 }}>Phone</Text>
+                      <Text style={{ fontSize: Typography.sm, color: Colors.primary, textDecorationLine: 'underline' }}>
+                        {playerData.phone}
+                      </Text>
+                    </View>
+                    <Text style={{ color: Colors.textSecondary, fontSize: 18 }}>›</Text>
                   </TouchableOpacity>
                 )}
 
                 {playerData.discord_handle && (
-                  <View style={[CommonStyles.row, { alignItems: 'center', paddingVertical: Spacing.xs }]}>
-                    <Text style={{ fontSize: Typography.md, marginRight: Spacing.sm, width: 24 }}>💬</Text>
-                    <Text style={{ fontSize: Typography.sm, color: Colors.textSecondary, flex: 1 }}>
-                      {playerData.discord_handle}
-                    </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
+                    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#e8eaf6', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
+                      <Text style={{ fontSize: 18 }}>💬</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 1 }}>Discord</Text>
+                      <Text style={{ fontSize: Typography.sm, color: Colors.textPrimary }}>
+                        {playerData.discord_handle}
+                      </Text>
+                    </View>
                   </View>
                 )}
               </EnhancedCard>

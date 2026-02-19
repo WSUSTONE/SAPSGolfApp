@@ -7,6 +7,7 @@ import {
   Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing } from '../../styles/theme';
 import ScorePad from './ScorePad';
 import { CommonStyles } from '../../styles/CommonStyles';
@@ -291,7 +292,11 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityLabel="Scorecard photo"
           >
-            <Text style={styles.cameraButtonText}>{scorecardImageUrl ? '📷' : '📸'}</Text>
+            <Ionicons
+              name={scorecardImageUrl ? 'camera' : 'camera-outline'}
+              size={24}
+              color={scorecardImageUrl ? '#22c55e' : 'rgba(255,255,255,0.75)'}
+            />
           </TouchableOpacity>
           <Animated.View style={[styles.cameraTooltip, { opacity: tooltipOpacity }]} pointerEvents="none">
             <Text style={styles.cameraTooltipText}>{scorecardImageUrl ? 'View / change photo' : 'Add scorecard photo'}</Text>
@@ -546,12 +551,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
-  cameraButtonText: {
-    fontSize: 22,
-  },
   cameraTooltip: {
     position: 'absolute',
     top: 30,
+// ... (rest of the code remains the same)
     right: 0,
     backgroundColor: 'rgba(0,0,0,0.75)',
     borderRadius: 6,

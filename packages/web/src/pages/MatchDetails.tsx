@@ -26,7 +26,7 @@ import {
   Tooltip,
   IconButton,
 } from '@mui/material';
-import { ArrowBack, PlayArrow, TrendingUp } from '@mui/icons-material';
+import { ArrowBack, PlayArrow, TrendingUp, CameraAlt } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { useMatchDetails } from '../hooks/MatchDetailsHook';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
@@ -268,36 +268,43 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
               <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' } }}>{pair.opponent.hcp}</TableCell>
               <TableCell>
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                  {pair.opponent.id === highlightPlayerId ? 
-                    <Typography fontWeight="bold">{pair.opponent.name}</Typography> : 
-                    <Typography>{pair.opponent.name}</Typography>
+                  {pair.opponent.id === highlightPlayerId ?
+                    <Typography fontWeight="bold" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.opponent.name}</Typography> :
+                    <Typography sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.opponent.name}</Typography>
                   }
                   {renderLeadingIndicator(isOpponentLeading)}
                 </Box>
               </TableCell>
               <TableCell align="center" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
-                {!isCompleted && match.status !== MatchStatus.InProgress && (
-                  <Tooltip title="Start Match" arrow>
-                    <IconButton
-                      size="small"
-                      color="primary"
-                      onClick={(e) => {
-                        e.stopPropagation(); // Prevent row click
-                        onStartMatch?.();
-                      }}
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
+                  {pair.playerMatch?.scorecard_image_url && (
+                    <Tooltip title="Scorecard photo uploaded" arrow>
+                      <CameraAlt sx={{ fontSize: 16, color: 'success.main' }} />
+                    </Tooltip>
+                  )}
+                  {!isCompleted && match.status !== MatchStatus.InProgress && (
+                    <Tooltip title="Start Match" arrow>
+                      <IconButton
+                        size="small"
+                        color="primary"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onStartMatch?.();
+                        }}
+                      >
+                        <PlayArrow />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                  {match.status === MatchStatus.InProgress && (
+                    <Typography
+                      variant="body2"
+                      color={pair.player.status === MatchStatus.Completed ? 'success.main' : 'primary.main'}
                     >
-                      <PlayArrow />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {match.status === MatchStatus.InProgress && (
-                  <Typography 
-                    variant="body2" 
-                    color={pair.player.status === MatchStatus.Completed ? "success.main" : "primary.main"}
-                  >
-                    {pair.player.status === MatchStatus.Completed ? "Completed" : "In Progress"}
-                  </Typography>
-                )}
+                      {pair.player.status === MatchStatus.Completed ? 'Completed' : 'In Progress'}
+                    </Typography>
+                  )}
+                </Box>
               </TableCell>
               </TableRow>
             </Tooltip>

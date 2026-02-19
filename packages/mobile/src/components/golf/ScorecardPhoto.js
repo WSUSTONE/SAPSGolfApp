@@ -100,11 +100,12 @@ const ScorecardPhoto = ({ playerMatchId, existingImageUrl, canEdit, onImageChang
 
       const publicUrl = urlData.publicUrl;
 
-      // Save URL to player_matches record
+      // Save URL to player_matches record via RPC (bypasses RLS)
       const { error: updateError } = await supabase
-        .from('player_matches')
-        .update({ scorecard_image_url: publicUrl })
-        .eq('id', playerMatchId);
+        .rpc('update_scorecard_image_url', {
+          p_player_match_id: playerMatchId,
+          p_image_url: publicUrl,
+        });
 
       if (updateError) throw updateError;
 
@@ -139,11 +140,11 @@ const ScorecardPhoto = ({ playerMatchId, existingImageUrl, canEdit, onImageChang
                 }
               }
 
-              // Clear URL from player_matches record
+              // Clear URL from player_matches record via RPC (bypasses RLS)
               const { error: updateError } = await supabase
-                .from('player_matches')
-                .update({ scorecard_image_url: null })
-                .eq('id', playerMatchId);
+                .rpc('remove_scorecard_image_url', {
+                  p_player_match_id: playerMatchId,
+                });
 
               if (updateError) throw updateError;
 
