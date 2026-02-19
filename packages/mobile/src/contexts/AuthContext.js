@@ -411,22 +411,55 @@ export const AuthProvider = ({ children }) => {
 
   // Admin status is now managed via state and checked properly in loadPlayerData
 
-  // Impersonate another player (admin only)
+  // Impersonate another player (admin only) — does a full data reload for the target
   const impersonatePlayer = async (targetPlayer) => {
     if (!isAdmin) return;
-    
+    if (!targetPlayer) return;
+
     try {
-      if (targetPlayer) {
-        setOriginalPlayer(player);
-        setOriginalPlayerData(playerData);
-        setImpersonatedPlayer(targetPlayer);
-        setPlayer(targetPlayer);
-        setPlayerData({ ...playerData, player: targetPlayer });
-        setIsImpersonating(true);
-        log(`🎭 Now impersonating: ${targetPlayer.name}`);
+      // Save original state before switching
+      setOriginalPlayer(player);
+      setOriginalPlayerData(playerData);
+      setIsImpersonating(true);
+      setImpersonatedPlayer(targetPlayer);
+
+      // Full data reload for the target player
+      const dashboardService = serviceFactory.getDashboardService();
+      const matchesService = serviceFactory.getMatchesService();
+
+      const [dashboardData, playerMatches] = await Promise.all([
+        dashboardService.getPlayerDashboardData({ id: targetPlayer.id }),
+        matchesService.getPlayerMatchesByPlayerId(targetPlayer.id),
+      ]);
+
+      const { upcomingMatches, completedMatches, lastCompletedMatch } = processMatches(playerMatches);
+      const { entry: playerLeaderboardEntry, teamInfo: lbTeamInfo } =
+        calcLeaderboardStats(targetPlayer, completedMatches, playerMatches);
+
+      let teamInfo = lbTeamInfo;
+      if (!teamInfo) {
+        teamInfo = await loadTeamInfoForSeason(supabase, targetPlayer.id);
       }
+
+      const impersonatedPlayerRecord = dashboardData?.player || targetPlayer;
+      setPlayer(impersonatedPlayerRecord);
+      setPlayerData({
+        ...dashboardData,
+        upcomingMatches: upcomingMatches.slice(0, 5),
+        recentMatches: completedMatches.slice(0, 5),
+        lastCompletedMatch,
+        playerLeaderboardEntry,
+        teamInfo,
+      });
+
+      log(`🎭 Now impersonating: ${impersonatedPlayerRecord.name} (full data loaded)`);
     } catch (error) {
       console.error('Failed to impersonate player:', error);
+      // Roll back on failure
+      setIsImpersonating(false);
+      setImpersonatedPlayer(null);
+      setOriginalPlayer(null);
+      setOriginalPlayerData(null);
     }
   };
 

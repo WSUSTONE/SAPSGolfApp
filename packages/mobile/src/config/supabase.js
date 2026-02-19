@@ -237,6 +237,25 @@ export const matchesService = {
     return await this.getPlayerMatches(playerId);
   },
 
+  async updateMatchStatus(matchId, status) {
+    try {
+      const { data, error } = await supabase
+        .rpc('update_match_status', {
+          p_match_id: matchId,
+          p_status: status,
+        });
+
+      if (error) {
+        console.error('Error updating match status:', error);
+        return null;
+      }
+      return data;
+    } catch (error) {
+      console.error('updateMatchStatus error:', error);
+      return null;
+    }
+  },
+
   async getMatchDetails(matchId) {
     try {
       // Use RLS function to get all player matches for a specific match

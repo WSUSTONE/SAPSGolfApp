@@ -27,12 +27,14 @@ import TournamentMatchCard from '../components/golf/TournamentMatchCard';
 import OpponentInfo from '../components/golf/OpponentInfo';
 import { formatDateLocal } from '../utils/dateUtils';
 import { notificationService } from '../services/notificationService';
+import { useChatContext } from '../contexts/ChatContext';
 import packageJson from '../../package.json';
 
 // Dashboard Screen Component
 export default function DashboardScreen({ navigation }) {
   const { user, player, playerData, isLoading, isLinked } = useAuth();
   const { toggleMenu } = useMenu();
+  const { openChat } = useChatContext();
   const insets = useSafeAreaInsets();
   const [isStartingMatch, setIsStartingMatch] = useState(false);
   const [tournamentMatches, setTournamentMatches] = useState([]);
@@ -183,6 +185,8 @@ export default function DashboardScreen({ navigation }) {
       const updatedMatch = await matchesService.updateMatchStatus(matchId, MATCH_STATUS.IN_PROGRESS);
       
       if (updatedMatch) {
+        // Merge updated status back into the local match object
+        const startedMatch = { ...match, status: MATCH_STATUS.IN_PROGRESS };
         Alert.alert(
           'Match Started!',
           `${match.match_name || match.name || 'Match'} has been started. You can now enter scores.`,
@@ -190,7 +194,7 @@ export default function DashboardScreen({ navigation }) {
             {
               text: 'Enter Scores',
               onPress: () => {
-                openScoringScreen(match);
+                openScoringScreen(startedMatch);
               }
             },
             {
@@ -199,9 +203,6 @@ export default function DashboardScreen({ navigation }) {
             }
           ]
         );
-        
-        // Refresh player data to reflect the status change
-        // The AuthContext should automatically refresh, but we can trigger it if needed
       } else {
         Alert.alert('Error', 'Failed to start the match. Please try again.');
       }
@@ -215,7 +216,11 @@ export default function DashboardScreen({ navigation }) {
 
   // Function to open the scoring screen for a match
   const openScoringScreen = (match) => {
-    navigation.navigate('ScoringScreen', { match });
+    const normalizedMatch = {
+      ...match,
+      tee_id: match.player_tee_id || match.tee_id,
+    };
+    navigation.navigate('ScoringScreen', { match: normalizedMatch });
   };
 
   // Calculate strokes given/received based on handicap difference
@@ -347,8 +352,15 @@ export default function DashboardScreen({ navigation }) {
                 <Text style={CommonStyles.headerSubtitle}>Welcome back! Ready to play?</Text>
               )}
             </View>
-            {/* Right placeholder to preserve centered title; sign out now in GlobalMenu */}
-            <View style={{ width: 40 }} />
+            {/* Chat assistant button */}
+            <TouchableOpacity
+              onPress={openChat}
+              style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
+              accessibilityLabel="Open chat assistant"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text style={{ fontSize: 22 }}>💬</Text>
+            </TouchableOpacity>
           </View>
         </View>
 

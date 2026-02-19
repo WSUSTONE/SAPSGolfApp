@@ -49,8 +49,7 @@ import GlobalMenu from './src/components/ui/GlobalMenu';
 import HamburgerButton from './src/components/ui/HamburgerButton';
 import { navigationRef } from './src/navigation/navigationRef';
 import { Provider as PaperProvider } from 'react-native-paper';
-import ChatFab from './src/components/chat/ChatFab';
-import ChatAssistantModal from './src/components/chat/ChatAssistantModal';
+import { ChatProvider, useChatContext } from './src/contexts/ChatContext';
 import { supabase } from './src/config/supabase';
 import { getApp } from '@react-native-firebase/app';
 import { initializeAppCheck, ReactNativeFirebaseAppCheckProvider } from '@react-native-firebase/app-check';
@@ -133,17 +132,27 @@ function ScoringScreenWrapper({ route, navigation }) {
   );
 }
 
-// All styles have been moved to CommonStyles.js for better maintainability
+// Chat icon button for native headers
+function ChatHeaderButton() {
+  const { openChat } = useChatContext();
+  return (
+    <TouchableOpacity
+      onPress={openChat}
+      style={{ marginRight: 12, padding: 4 }}
+      accessibilityLabel="Open chat assistant"
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+    >
+      <Text style={{ fontSize: 20 }}>💬</Text>
+    </TouchableOpacity>
+  );
+}
 
 // Main App component that handles authentication state
 function AppContent() {
   const { user, player, playerData, isLoading, isLinked, isAdmin, adminModeEnabled } = useAuth();
   const insets = useSafeAreaInsets();
   console.log('WATERMARK status', { isLoading, isAuthenticated: !!user, isLinked });
-  const [chatVisible, setChatVisible] = useState(false);
   const [banner, setBanner] = useState(null);
-
-  const activePersona = isAdmin && adminModeEnabled ? 'admin' : 'mobile_golfer';
 
   // Fetch active banner
   useEffect(() => {
@@ -277,17 +286,14 @@ function AppContent() {
       <NavigationContainer ref={navigationRef}>
         <Stack.Navigator 
           initialRouteName="Dashboard"
-          screenOptions={{
-            headerShown: true, // Show native headers with back arrows
-            headerStyle: {
-              backgroundColor: Colors.primary,
-            },
+          screenOptions={({ navigation: _nav }) => ({
+            headerShown: true,
+            headerStyle: { backgroundColor: Colors.primary },
             headerTintColor: '#fff',
-            headerTitleStyle: {
-              fontWeight: 'bold',
-            },
+            headerTitleStyle: { fontWeight: 'bold' },
             animation: 'slide_from_right',
-          }}
+            headerRight: () => <ChatHeaderButton />,
+          })}
         >
           <Stack.Screen 
             name="Dashboard" 
@@ -476,12 +482,6 @@ function AppContent() {
           style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.103 }}
         />
       </View>
-      <ChatFab onPress={() => setChatVisible(true)} />
-      <ChatAssistantModal
-        visible={chatVisible}
-        persona={activePersona}
-        onDismiss={() => setChatVisible(false)}
-      />
     </View>
   );
 }
@@ -579,7 +579,9 @@ export default function App() {
       <PaperProvider>
         <AuthProvider>
           <MenuProvider>
-            <AppContent />
+            <ChatProvider>
+              <AppContent />
+            </ChatProvider>
           </MenuProvider>
         </AuthProvider>
       </PaperProvider>
