@@ -16,25 +16,11 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
   const loadDraftInfo = async () => {
     try {
       const { serviceFactory } = await import('../config/supabase');
-      
-      // Check if there's an active team-based season (only team-based seasons have drafts)
-      const { supabase } = await import('../config/supabase');
-      const { data: teamBasedSeason } = await supabase
-        .from('seasons')
-        .select('*')
-        .eq('is_active', true)
-        .eq('season_type', 'team_based')
-        .limit(1);
-
-      // Only load draft for team-based seasons
-      if (teamBasedSeason && teamBasedSeason.length > 0) {
-        const draftService = serviceFactory.getDraftService();
-        const result = await draftService.getActiveSeasonDraft();
-        if (result.success && result.data?.draft) {
-          setDraftInfo(result.data);
-        }
+      const draftService = serviceFactory.getDraftService();
+      const result = await draftService.getActiveSeasonDraft();
+      if (result.success && result.data?.draft) {
+        setDraftInfo(result.data);
       }
-      // For individual/tournament seasons, don't show draft card at all
     } catch (error) {
       console.error('Error loading draft:', error);
     } finally {
@@ -78,34 +64,35 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
 
     return (
       <View style={[completedStyles.banner, { marginBottom: Spacing.md }]}>
-        <View style={completedStyles.bannerHeader}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text style={{ fontSize: 22 }}>🏆</Text>
-            <View>
-              <Text style={completedStyles.bannerTitle}>
-                {draft.season_name} Draft Complete
+        <View style={completedStyles.row}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+            <Text style={{ fontSize: 20 }}>🏆</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={completedStyles.bannerTitle} numberOfLines={1}>
+                Draft Complete
               </Text>
-              <Text style={completedStyles.bannerSub}>
-                {draft.team_count} teams • 6 rounds
+              <Text style={completedStyles.bannerTitle} numberOfLines={1}>
+                {draft.season_name}
               </Text>
+              {playerInDraft && playerTeamName ? (
+                <Text style={completedStyles.bannerSub} numberOfLines={2}>
+                  You're on {playerTeamName}
+                </Text>
+              ) : (
+                <Text style={completedStyles.bannerSub}>
+                  {draft.team_count} teams • 6 rounds
+                </Text>
+              )}
             </View>
           </View>
+          <EnhancedButton
+            title="Results"
+            onPress={handleDraftPress}
+            variant="primary"
+            style={completedStyles.button}
+            textStyle={completedStyles.buttonText}
+          />
         </View>
-
-        {playerInDraft && playerTeamName && (
-          <View style={completedStyles.teamBox}>
-            <Text style={completedStyles.teamBoxText}>
-              🏌️ You were drafted to {playerTeamName}
-            </Text>
-          </View>
-        )}
-
-        <EnhancedButton
-          title="View Draft Results"
-          onPress={handleDraftPress}
-          variant="outline"
-          style={completedStyles.button}
-        />
       </View>
     );
   }
@@ -158,8 +145,10 @@ const completedStyles = StyleSheet.create({
     borderRadius: 12,
     padding: Spacing.md,
   },
-  bannerHeader: {
-    marginBottom: Spacing.sm,
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   bannerTitle: {
     fontSize: 15,
@@ -171,19 +160,17 @@ const completedStyles = StyleSheet.create({
     color: 'rgba(255,255,255,0.8)',
     marginTop: 2,
   },
-  teamBox: {
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    borderRadius: 8,
-    padding: Spacing.sm,
-    marginBottom: Spacing.sm,
-  },
-  teamBoxText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#fff',
-  },
   button: {
-    borderColor: 'rgba(255,255,255,0.7)',
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    minWidth: 80,
+  },
+  buttonText: {
+    color: '#2e7d32',
+    fontWeight: '700',
+    fontSize: 14,
   },
 });
 

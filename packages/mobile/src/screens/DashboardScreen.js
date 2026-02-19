@@ -411,8 +411,8 @@ export default function DashboardScreen({ navigation }) {
           </View>
         </View>
 
-        {/* Draft Priority - only shown when a current-season draft exists and is not completed */}
-        <DraftCard navigation={navigation} hideWhenCompleted={true} />
+        {/* Draft Card - shown for active and completed drafts */}
+        <DraftCard navigation={navigation} />
 
         {/* Next Match - Priority #1 */}
         {playerData?.upcomingMatches && playerData.upcomingMatches.length > 0 ? (

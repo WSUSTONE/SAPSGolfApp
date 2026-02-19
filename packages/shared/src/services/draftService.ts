@@ -365,7 +365,8 @@ export class DraftService {
   }> {
     try {
       // Get active team-based season (only team-based seasons have drafts)
-      const { data: seasons, error: seasonError } = await this.supabase
+      // Fall back to most recent team-based season so completed drafts still show
+      const { data: activeSeasons, error: seasonError } = await this.supabase
         .from('seasons')
         .select('*')
         .eq('is_active', true)
@@ -373,11 +374,22 @@ export class DraftService {
         .limit(1);
 
       if (seasonError) throw seasonError;
-      if (!seasons || seasons.length === 0) {
-        return { success: true, data: undefined };
+
+      let activeSeason = activeSeasons && activeSeasons.length > 0 ? activeSeasons[0] : null;
+
+      if (!activeSeason) {
+        const { data: recentSeasons } = await this.supabase
+          .from('seasons')
+          .select('*')
+          .eq('season_type', 'team_based')
+          .order('created_at', { ascending: false })
+          .limit(1);
+        activeSeason = recentSeasons && recentSeasons.length > 0 ? recentSeasons[0] : null;
       }
 
-      const activeSeason = seasons[0];
+      if (!activeSeason) {
+        return { success: true, data: undefined };
+      }
 
       // Get draft for active season
       const draftResult = await this.getDraftBySeasonId(activeSeason.id);

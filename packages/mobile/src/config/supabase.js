@@ -1102,38 +1102,79 @@ export const serviceFactory = {
     return {
       async getActiveSeasonDraft() {
         try {
-          // First get the active season
-          const { data: seasons, error: seasonError } = await supabase
+          // Try active team-based season first, fall back to most recent
+          const { data: activeSeasons, error: seasonError } = await supabase
             .from('seasons')
-            .select('id')
+            .select('id, name')
             .eq('is_active', true)
+            .eq('season_type', 'team_based')
             .limit(1);
-          
+
           if (seasonError) throw seasonError;
-          if (!seasons || seasons.length === 0) {
-            return { success: false, error: 'No active season found' };
+
+          let activeSeason = activeSeasons && activeSeasons.length > 0 ? activeSeasons[0] : null;
+
+          if (!activeSeason) {
+            const { data: recentSeasons } = await supabase
+              .from('seasons')
+              .select('id, name')
+              .eq('season_type', 'team_based')
+              .order('created_at', { ascending: false })
+              .limit(1);
+            activeSeason = recentSeasons && recentSeasons.length > 0 ? recentSeasons[0] : null;
           }
-          
-          const activeSeasonId = seasons[0].id;
-          
-          // Then get the draft for that season
+
+          if (!activeSeason) {
+            return { success: true, data: undefined };
+          }
+
+          // Get the draft for that season
           const { data: drafts, error: draftError } = await supabase
             .from('drafts')
             .select('*')
-            .eq('season_id', activeSeasonId)
+            .eq('season_id', activeSeason.id)
             .limit(1);
-          
+
           if (draftError) throw draftError;
-          
+
           const draft = drafts && drafts.length > 0 ? drafts[0] : null;
-          
-          return { 
-            success: true, 
+          if (!draft) return { success: true, data: undefined };
+
+          // Get current user's player info for team membership
+          const { data: { user } } = await supabase.auth.getUser();
+          let playerInDraft = false;
+          let playerTeamName;
+
+          if (user) {
+            const { data: mapping } = await supabase
+              .from('player_auth_mappings')
+              .select('player_id')
+              .eq('auth_user_id', user.id)
+              .limit(1);
+
+            if (mapping && mapping.length > 0) {
+              const { data: teamPlayers } = await supabase
+                .from('team_players')
+                .select('team_id, teams!inner(id, name, season_id)')
+                .eq('player_id', mapping[0].player_id)
+                .eq('teams.season_id', activeSeason.id)
+                .limit(1);
+
+              if (teamPlayers && teamPlayers.length > 0) {
+                playerInDraft = true;
+                playerTeamName = teamPlayers[0].teams?.name;
+              }
+            }
+          }
+
+          return {
+            success: true,
             data: {
-              draft,
-              season: { id: activeSeasonId },
-              playerInDraft: !!draft,
-              isPlayersTurn: false // We'll determine this in getDraftState
+              draft: { ...draft, season_name: activeSeason.name },
+              season: activeSeason,
+              playerInDraft,
+              playerTeamName,
+              isPlayersTurn: false,
             }
           };
         } catch (error) {
