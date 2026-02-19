@@ -116,36 +116,133 @@ export class LeaderboardService {
   }
 
   /**
-   * Get the complete player leaderboard with detailed statistics
-   * Uses optimized get_player_leaderboard RPC function
+   * Get the complete player leaderboard with detailed statistics.
+   * Builds from team_players (all roster members) + player_matches (completed stats).
+   * This ensures all players appear even if they have no completed matches yet.
    */
   async getPlayerLeaderboard(seasonId?: string): Promise<PlayerLeaderboardEntry[]> {
     try {
-      console.log('Fetching player leaderboard data using RPC function...');
-      
-      // Try the RPC function with correct parameter name
-      const { data, error } = await (this.supabase as any).rpc('get_player_leaderboard', {
-        season_id_param: seasonId || null
+      // Step 1: Get all teams for this season
+      let teamsQuery = this.supabase.from('teams').select('id, name');
+      if (seasonId) teamsQuery = teamsQuery.eq('season_id', seasonId);
+      const { data: seasonTeams, error: teamsError } = await teamsQuery;
+      if (teamsError) throw teamsError;
+
+      const seasonTeamIds = (seasonTeams || []).map(t => t.id);
+      const teamNameMap = new Map<string, string>((seasonTeams || []).map(t => [t.id, t.name]));
+
+      // Step 2: Get all players on those teams with their position and handicap index
+      const { data: teamPlayers, error: tpError } = seasonTeamIds.length > 0
+        ? await this.supabase
+            .from('team_players')
+            .select('player_id, team_id, position, players!inner(id, name, index)')
+            .in('team_id', seasonTeamIds)
+        : { data: [], error: null };
+      if (tpError) throw tpError;
+
+      // Build a map of player_id -> team/position/name/index
+      const rosterMap = new Map<string, {
+        player_id: string; player_name: string; player_index: number;
+        team_id: string; team_name: string; team_position: number;
+      }>();
+      (teamPlayers || []).forEach((row: any) => {
+        const player = row.players as { id: string; name: string; index: number } | null;
+        const teamName = teamNameMap.get(row.team_id);
+        if (player && teamName) {
+          rosterMap.set(row.player_id, {
+            player_id: row.player_id,
+            player_name: player.name,
+            player_index: player.index ?? 0,
+            team_id: row.team_id,
+            team_name: teamName,
+            team_position: row.position ?? 0,
+          });
+        }
       });
-      
-      if (error) {
-        console.error('RPC get_player_leaderboard error:', error);
-        console.log('RPC function may not exist or has wrong parameters, falling back to legacy method');
-        throw error;
-      }
-      
-      console.log('RPC returned data:', data);
-      
-      // Return empty array if no data - this is valid for seasons with no completed matches
-      if (!data || data.length === 0) {
-        console.log('No leaderboard data found from RPC - no completed matches in this season yet');
-        return [];
-      }
-      
-      console.log(`✅ RPC SUCCESS: Generated leaderboard with ${data.length} players`);
-      return data as PlayerLeaderboardEntry[];
+
+      // Step 3: Get completed match stats for the season in one query
+      let matchQuery = this.supabase
+        .from('player_matches')
+        .select('player_id, opponent_id, points, opponent_points, gross_score, net_score, opponent_gross_score, opponent_net_score, matches!inner(season_id, status)')
+        .eq('matches.status', 'completed');
+      if (seasonId) matchQuery = matchQuery.eq('matches.season_id', seasonId);
+      const { data: matchRows, error: matchError } = await matchQuery;
+      if (matchError) throw matchError;
+
+      // Aggregate stats per player
+      const statsMap = new Map<string, {
+        total_points: number; matches_played: number; matches_won: number;
+        gross_scores: number[]; net_scores: number[];
+      }>();
+
+      const ensureStats = (pid: string) => {
+        if (!statsMap.has(pid)) {
+          statsMap.set(pid, { total_points: 0, matches_played: 0, matches_won: 0, gross_scores: [], net_scores: [] });
+        }
+        return statsMap.get(pid)!;
+      };
+
+      (matchRows || []).forEach((row: any) => {
+        if (row.player_id) {
+          const s = ensureStats(row.player_id);
+          s.matches_played++;
+          s.total_points += row.points ?? 0;
+          if ((row.points ?? 0) > (row.opponent_points ?? 0)) s.matches_won++;
+          if (row.gross_score) s.gross_scores.push(row.gross_score);
+          if (row.net_score) s.net_scores.push(row.net_score);
+        }
+        if (row.opponent_id) {
+          const s = ensureStats(row.opponent_id);
+          s.matches_played++;
+          s.total_points += row.opponent_points ?? 0;
+          if ((row.opponent_points ?? 0) > (row.points ?? 0)) s.matches_won++;
+          if (row.opponent_gross_score) s.gross_scores.push(row.opponent_gross_score);
+          if (row.opponent_net_score) s.net_scores.push(row.opponent_net_score);
+        }
+      });
+
+      // Step 4: Build leaderboard entries for every roster player
+      const entries: PlayerLeaderboardEntry[] = Array.from(rosterMap.values()).map(roster => {
+        const stats = statsMap.get(roster.player_id);
+        const grossScores = stats?.gross_scores ?? [];
+        const netScores = stats?.net_scores ?? [];
+        return {
+          player_id: roster.player_id,
+          player_name: roster.player_name,
+          player_index: roster.player_index,
+          team_id: roster.team_id,
+          team_name: roster.team_name,
+          team_position: roster.team_position,
+          matches_played: stats?.matches_played ?? 0,
+          matches_won: stats?.matches_won ?? 0,
+          total_points: stats?.total_points ?? 0,
+          average_points: stats && stats.matches_played > 0
+            ? Math.round((stats.total_points / stats.matches_played) * 100) / 100 : 0,
+          average_gross_score: grossScores.length > 0
+            ? Math.round((grossScores.reduce((a, b) => a + b, 0) / grossScores.length) * 100) / 100 : 0,
+          average_net_score: netScores.length > 0
+            ? Math.round((netScores.reduce((a, b) => a + b, 0) / netScores.length) * 100) / 100 : 0,
+          low_gross_score: grossScores.length > 0 ? Math.min(...grossScores) : null,
+          low_net_score: netScores.length > 0 ? Math.min(...netScores) : null,
+          player_position: roster.team_position,
+          overall_rank: 0,
+        };
+      });
+
+      // Sort by total_points desc, then average_points desc, then player_name asc
+      entries.sort((a, b) => {
+        if (b.total_points !== a.total_points) return b.total_points - a.total_points;
+        if (b.average_points !== a.average_points) return b.average_points - a.average_points;
+        return a.player_name.localeCompare(b.player_name);
+      });
+
+      // Assign ranks
+      entries.forEach((e, i) => { e.overall_rank = i + 1; });
+
+      console.log(`✅ Leaderboard built: ${entries.length} players`);
+      return entries;
     } catch (error) {
-      console.error('Error in getPlayerLeaderboard RPC, using legacy fallback:', error);
+      console.error('Error in getPlayerLeaderboard, using legacy fallback:', error);
       return await this.getPlayerLeaderboardLegacy(seasonId);
     }
   }
@@ -410,109 +507,38 @@ export class LeaderboardService {
   }
 
   /**
-   * Get the team leaderboard with team statistics
-   * @param seasonId Optional season ID to filter by
-   * @returns Array of team leaderboard entries
+   * Get the team leaderboard with team statistics.
+   * Uses team_leaderboard_view which calculates best-4-of-6 from player_matches.points.
+   * Teams with no completed matches are included with zero stats.
    */
   async getTeamLeaderboard(seasonId?: string): Promise<TeamLeaderboardEntry[]> {
     try {
-      // First try to use the optimized view if available
-      let query = this.supabase
-        .from('team_leaderboard_view' as any)  // Type assertion to bypass type checking
-        .select('*')
-        .order('rank', { ascending: true });
-
-      if (seasonId) {
-        query = query.eq('season_id', seasonId);
-      }
-
-      const { data: leaderboardData, error: viewError } = await query;
-
-      if (!viewError) {
-        // The view executed successfully, return its data (even if empty)
-        return (leaderboardData || []) as unknown as TeamLeaderboardEntry[];
-      }
-
-      // The view failed, log a warning and fall back to manual calculation
-      console.warn(
-        'Team leaderboard view query failed, falling back to manual calculation. Error:',
-        viewError
-      );
-      
-      // Get all teams for the season
-      const { data: teamsData, error: teamsError } = await this.supabase
-        .from('teams')
-        .select('*')
-        .order('name');
-        
+      // Get all teams for this season (to include teams with no matches yet)
+      let teamsQuery = this.supabase.from('teams').select('id, name, season_id').order('name');
+      if (seasonId) teamsQuery = teamsQuery.eq('season_id', seasonId);
+      const { data: teamsData, error: teamsError } = await teamsQuery;
       if (teamsError) throw teamsError;
-      
       const teams = teamsData || [];
-      if (teams.length === 0) {
-        return [];
-      }
-      
-      // Get all players for the season using the leaderboard view
-      let playerQuery = this.supabase
-        .from('leaderboard_view' as any)
-        .select('*');
-        
-      if (seasonId) {
-        playerQuery = playerQuery.eq('season_id', seasonId);
-      }
-      
-      const { data: playersData, error: playersError } = await playerQuery;
-      if (playersError) throw playersError;
-      
-      // Cast the raw player data to any to handle type mismatch
-      const players = (playersData || []) as any[];
-      
-      if (players.length === 0) {
-        return [];
-      }
-      
-      // Get all matches for the season
-      let matchesQuery = this.supabase
-        .from('matches')
-        .select('id, home_team_id, away_team_id, home_team_score, away_team_score, status, season_id')
-        .eq('status', 'completed');
-        
-      if (seasonId) {
-        matchesQuery = matchesQuery.eq('season_id', seasonId);
-      }
-      
-      const { data: matches, error: matchesError } = await matchesQuery;
-      if (matchesError) throw matchesError;
-      
-      // Calculate team statistics
-      const teamStats = teams.map(team => {
-        const teamMatches = matches?.filter(match => 
-          match.home_team_id === team.id || match.away_team_id === team.id
-        ) || [];
-        
-        const matchesPlayed = teamMatches.length;
-        const matchesWon = teamMatches.filter(match => {
-          if (match.home_team_id === team.id) {
-            return (match.home_team_score ?? 0) > (match.away_team_score ?? 0);
-          } else {
-            return (match.away_team_score ?? 0) > (match.home_team_score ?? 0);
-          }
-        }).length;
-        
-        const totalPoints = teamMatches.reduce((sum, match) => {
-          if (match.home_team_id === team.id) {
-            return sum + (match.home_team_score ?? 0);
-          } else {
-            return sum + (match.away_team_score ?? 0);
-          }
-        }, 0);
-        
-        // Get player count by counting players in this team
-        const playerCount = players.filter(p => p.team_id === team.id).length;
-        const winPercentage = matchesPlayed > 0 
-          ? Math.round((matchesWon / matchesPlayed) * 100 * 100) / 100 
-          : 0;
-        
+      if (teams.length === 0) return [];
+
+      // Query the view for teams with completed matches
+      let viewQuery = this.supabase
+        .from('team_leaderboard_view' as any)
+        .select('team_id, team_name, season_id, total_points, matches_won, matches_played, rank');
+      if (seasonId) viewQuery = viewQuery.eq('season_id', seasonId);
+      const { data: viewRows, error: viewError } = await viewQuery;
+      if (viewError) throw viewError;
+
+      // Build a map from view results
+      const viewMap = new Map<string, any>();
+      (viewRows || []).forEach((row: any) => viewMap.set(row.team_id, row));
+
+      // Merge: all season teams, using view stats where available, zeros otherwise
+      const teamStats: TeamLeaderboardEntry[] = teams.map(team => {
+        const v = viewMap.get(team.id);
+        const totalPoints = v ? parseFloat(v.total_points) : 0;
+        const matchesWon = v ? parseInt(v.matches_won) : 0;
+        const matchesPlayed = v ? parseInt(v.matches_played) : 0;
         return {
           team_id: team.id,
           team_name: team.name,
@@ -520,21 +546,19 @@ export class LeaderboardService {
           matches_played: matchesPlayed,
           matches_won: matchesWon,
           total_points: totalPoints,
-          player_count: playerCount,
-          win_percentage: winPercentage,
-          rank: 0 // Will be calculated after sorting
+          player_count: 0,
+          win_percentage: matchesPlayed > 0 ? Math.round((matchesWon / matchesPlayed) * 10000) / 100 : 0,
+          rank: 0,
         } as TeamLeaderboardEntry;
       });
-      
-      // Sort by total points and assign ranks
-      const sortedTeams = [...teamStats].sort((a: TeamLeaderboardEntry, b: TeamLeaderboardEntry) => 
-        b.total_points - a.total_points
+
+      teamStats.sort((a, b) =>
+        b.total_points !== a.total_points
+          ? b.total_points - a.total_points
+          : b.matches_won - a.matches_won
       );
-      
-      return sortedTeams.map((team, index) => ({
-        ...team,
-        rank: index + 1
-      }));
+
+      return teamStats.map((team, index) => ({ ...team, rank: index + 1 }));
     } catch (error) {
       console.error('Error in getTeamLeaderboard:', error);
       throw error;

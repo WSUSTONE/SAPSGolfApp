@@ -264,6 +264,7 @@ const AdminScoreEntry: React.FC = () => {
     
     try {
       const matchesService = serviceFactory.getMatchesService();
+      const scoreService = serviceFactory.getScoreService();
       
       // Format scores for RPC
       const formattedScores = scorecard.holes.map(hole => ({
@@ -276,6 +277,13 @@ const AdminScoreEntry: React.FC = () => {
       
       if (result.success) {
         const totals = calculateTotals();
+
+        // Update the single player_matches row with all totals and points
+        const updateResult = await matchesService.updatePlayerMatchTotals(selectedMatch, totals);
+        if (!updateResult.success) {
+          showNotification(`Warning: scores saved but totals update failed: ${updateResult.error}`, 'warning');
+        }
+
         showNotification(
           `Scores saved! ${scorecard.player_name}: ${totals.playerPoints} pts, ${scorecard.opponent_name}: ${totals.opponentPoints} pts`,
           'success'

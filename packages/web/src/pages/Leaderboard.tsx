@@ -95,6 +95,8 @@ const Leaderboard: React.FC = () => {
   const [cachedPotGameEntries, setCachedPotGameEntries] = useState<PlayerPotGameEntry[]>([]);
 
   // --- Data Fetching ---
+  // Accept explicit seasonId OR fall back to the freshly-loaded active season.
+  // Never read selectedSeasonId from closure to avoid stale-closure bugs.
   const loadData = async (seasonId?: string) => {
     const startTime = performance.now();
     logLeaderboard('Starting data load');
@@ -102,39 +104,38 @@ const Leaderboard: React.FC = () => {
     try {
       setLoading(true);
       
-      // Load all seasons for the selector
+      // Load all seasons and active season in parallel
       const seasonsStart = performance.now();
-      const seasons = await historicalDataService.getSeasons();
+      const [seasons, activeSeason] = await Promise.all([
+        historicalDataService.getSeasons(),
+        leaderboardService.getCurrentSeason(),
+      ]);
       logLeaderboard('Seasons loaded', { durationMs: (performance.now() - seasonsStart).toFixed(2) });
       setAllSeasons(seasons);
-      
-      // Determine which season to load
-      const seasonStart = performance.now();
-      const activeSeason = await leaderboardService.getCurrentSeason();
-      logLeaderboard('Active season loaded', { durationMs: (performance.now() - seasonStart).toFixed(2) });
       setCurrentSeason(activeSeason);
-      
-      const targetSeasonId = seasonId || selectedSeasonId || activeSeason?.id;
-      
-      // Find the target season to check if it's active
-      const targetSeason = allSeasons.find(s => s.id === targetSeasonId);
-      
-      // Check if this is a historical season (inactive season that should use recap tables)
-      const isHistoricalSeason = targetSeason && !targetSeason.is_active;
+
+      const targetSeasonId = seasonId || activeSeason?.id;
+
+      // Set the selector to the resolved season immediately
+      if (targetSeasonId) {
+        setSelectedSeasonId(targetSeasonId);
+      }
+
+      // Use the freshly-fetched seasons list (not stale state) for historical check
+      const targetSeason = seasons.find(s => s.id === targetSeasonId);
+      const isHistoricalSeason = targetSeason ? !targetSeason.is_active : false;
       
       let players: PlayerLeaderboardEntry[] = [];
       let teamsData: TeamLeaderboardEntry[] = [];
       
       const leaderboardStart = performance.now();
       if (isHistoricalSeason) {
-        // Load historical data from season recap tables (for archived/inactive seasons)
         logLeaderboard('Loading historical leaderboard data', { seasonId: targetSeasonId });
         [players, teamsData] = await Promise.all([
           historicalDataService.getHistoricalPlayerLeaderboard(targetSeasonId!),
           historicalDataService.getHistoricalTeamLeaderboard(targetSeasonId!)
         ]);
       } else {
-        // Load current/active season data from live tables using optimized RPC
         logLeaderboard('Loading active leaderboard data', { seasonId: targetSeasonId });
         [players, teamsData] = await Promise.all([
           leaderboardService.getPlayerLeaderboard(targetSeasonId),
@@ -143,7 +144,6 @@ const Leaderboard: React.FC = () => {
       }
       logLeaderboard('Player/team leaderboards loaded', { durationMs: (performance.now() - leaderboardStart).toFixed(2) });
       
-      // Fetch pot game entries and weeks in parallel
       const potGamesStart = performance.now();
       const [potEntries, weeks] = await Promise.all([
         leaderboardService.getPlayerPotGameEntries(targetSeasonId),
@@ -154,7 +154,6 @@ const Leaderboard: React.FC = () => {
       setPlayerLeaderboard(players);
       setTeamLeaderboard(teamsData);
       
-      // Derive unique teams from player leaderboard instead of separate query
       const uniqueTeams = Array.from(
         new Map(
           players
@@ -165,7 +164,7 @@ const Leaderboard: React.FC = () => {
       setTeams(uniqueTeams);
       
       setPotGameEntries(potEntries);
-      setCachedPotGameEntries(potEntries); // Cache for week entries
+      setCachedPotGameEntries(potEntries);
       setSeasonWeeks(weeks);
       const nextWeekNumber: number | '' = weeks.length === 0
         ? ''
@@ -173,11 +172,6 @@ const Leaderboard: React.FC = () => {
             ? selectedWeekNumber
             : weeks[0].week_number);
       setSelectedWeekNumber(nextWeekNumber);
-
-      // Update selected season if not already set
-      if (targetSeasonId && !selectedSeasonId) {
-        setSelectedSeasonId(targetSeasonId);
-      }
       
       logLeaderboard('Total load time', { durationMs: (performance.now() - startTime).toFixed(2) });
     } catch (err: any) {
@@ -279,7 +273,6 @@ const Leaderboard: React.FC = () => {
   };
 
   const handleSeasonChange = async (seasonId: string) => {
-    setSelectedSeasonId(seasonId);
     await loadData(seasonId);
   };
 
@@ -374,7 +367,6 @@ const Leaderboard: React.FC = () => {
     { id: 'overall_rank', label: 'Rank' },
     { id: 'player_name', label: 'Player' },
     { id: 'total_points', label: 'Total Points' },
-    { id: 'team_position', label: 'Position' },
   ];
 
   const teamSortableColumns: { id: TeamSortField; label: string }[] = [
@@ -383,6 +375,8 @@ const Leaderboard: React.FC = () => {
     { id: 'total_points', label: 'Total Points' },
     { id: 'matches_won', label: 'Wins' },
   ];
+
+  const showTeamColumns = currentSeason?.season_type !== 'individual';
 
   return (
     <Box sx={{ width: '100%', p: { xs: 1, sm: 2, md: 3 } }}>
@@ -434,6 +428,8 @@ const Leaderboard: React.FC = () => {
           {currentSeason?.season_type !== 'individual' && <Tab icon={<GroupIcon />} label="Teams" />}
         </Tabs>
       </Paper>
+      {/* Reset tab to Players if Teams tab disappears (individual season) */}
+      {currentSeason?.season_type === 'individual' && tabValue === 2 && (() => { setTabValue(0); return null; })()}
 
       <TabPanel value={tabValue} index={0}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: { xs: 1, sm: 2 } }}>
@@ -486,6 +482,8 @@ const Leaderboard: React.FC = () => {
                     </TableSortLabel>
                   </TableCell>
                 ))}
+                {showTeamColumns && <TableCell>Team</TableCell>}
+                {showTeamColumns && <TableCell>Position</TableCell>}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -501,7 +499,9 @@ const Leaderboard: React.FC = () => {
                     />
                   </TableCell>
                   <TableCell>{player.total_points}</TableCell>
-                  <TableCell>{player.team_position}</TableCell>
+                  {showTeamColumns && <TableCell>{player.team_name ?? '-'}</TableCell>}
+                  {showTeamColumns && <TableCell>{player.team_position ?? '-'}</TableCell>}
+                  {!showTeamColumns && <TableCell>{player.team_position ?? '-'}</TableCell>}
                 </TableRow>
               ))}
             </TableBody>
@@ -534,7 +534,7 @@ const Leaderboard: React.FC = () => {
               <TableBody>
                 {sortedPotGameEntries.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} align="center">No players are currently in the pot game.</TableCell>
+                    <TableCell colSpan={5} align="center">No players are currently in the pot game.</TableCell>
                   </TableRow>
                 ) : (
                   sortedPotGameEntries.map(entry => (

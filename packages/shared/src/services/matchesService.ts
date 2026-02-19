@@ -1084,6 +1084,69 @@ export class MatchesService {
   }
 
   /**
+   * Update a single player_matches row with final totals and points (admin score entry).
+   * Used when there is no mirror opponent row — one row per pairing.
+   */
+  public async updatePlayerMatchTotals(playerMatchId: string, totals: {
+    playerGross: number;
+    playerNet: number;
+    opponentGross: number;
+    opponentNet: number;
+    playerPoints: number;
+    opponentPoints: number;
+  }): Promise<{ success: boolean; error?: string }> {
+    try {
+      const { data, error } = await (this.supabase as any).rpc('update_player_match_totals', {
+        p_player_match_id: playerMatchId,
+        p_gross_score: totals.playerGross,
+        p_net_score: totals.playerNet,
+        p_opponent_gross_score: totals.opponentGross,
+        p_opponent_net_score: totals.opponentNet,
+        p_points: totals.playerPoints,
+        p_opponent_points: totals.opponentPoints,
+      });
+      if (error) return { success: false, error: error.message };
+      if (data && !data.success) return { success: false, error: data.error };
+      return { success: true };
+    } catch (err: any) {
+      console.error('[UpdateTotals] exception:', err);
+      return { success: false, error: err.message };
+    }
+  }
+
+  /**
+   * Get the player_match id for a specific player in a match (used to find opponent's row)
+   */
+  public async getOpponentPlayerMatchId(matchId: string, opponentPlayerId: string, currentPlayerId?: string): Promise<string | null> {
+    try {
+      // First try: find row where player_id = opponentPlayerId
+      const { data: byPlayer } = await this.supabase
+        .from('player_matches')
+        .select('id, player_id, opponent_id')
+        .eq('match_id', matchId)
+        .eq('player_id', opponentPlayerId)
+        .limit(1);
+      if (byPlayer && byPlayer.length > 0) return (byPlayer[0] as any).id;
+
+      // Fallback: find row where opponent_id = currentPlayerId (mirror row)
+      if (currentPlayerId) {
+        const { data: byOpponent } = await this.supabase
+          .from('player_matches')
+          .select('id, player_id, opponent_id')
+          .eq('match_id', matchId)
+          .eq('opponent_id', currentPlayerId)
+          .neq('player_id', currentPlayerId)
+          .limit(1);
+        if (byOpponent && byOpponent.length > 0) return (byOpponent[0] as any).id;
+      }
+
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Save scores for a player match
    */
   public async savePlayerMatchScores(playerMatchId: string, scores: any[]): Promise<{ success: boolean; data?: any; error?: string }> {
