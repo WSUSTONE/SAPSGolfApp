@@ -1,5 +1,5 @@
 import React from 'react';
-import { TableRow, TableCell, TextField, Typography } from '@mui/material';
+import { TableRow, TableCell, TextField, Typography, Tooltip } from '@mui/material';
 import { HoleNumber, PlayerScores } from '@saps-golf/shared/types/scoreTypes';
 import { formatHandicapForDisplay } from '@saps-golf/shared/utils/handicapUtils';
 import { calculateNetScore } from '@saps-golf/shared/utils/scoreCalculations';
@@ -134,18 +134,6 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
   return (
     <TableRow>
       <TableCell>
-        <Typography 
-          variant="caption" 
-          sx={{ 
-            color: 'text.secondary',
-            fontSize: '0.65rem',
-            fontStyle: 'italic',
-            display: 'block',
-            mb: 0.5
-          }}
-        >
-          Max
-        </Typography>
         <Typography variant="body2" noWrap>
           {player.name}
           {player.handicap != null && (
@@ -222,84 +210,28 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
                 }}
               />
             ) : (
-              <div style={{ 
-                display: 'flex', 
-                flexDirection: 'column', 
-                alignItems: 'center',
-                minHeight: '55px',
-                justifyContent: 'center',
-                width: '100%'
-              }}>
-                {/* Max score indicator - at top */}
-                <div style={{ 
-                  height: '14px', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  justifyContent: 'center',
-                  minWidth: '30px'
-                }}>
-                  <Typography 
-                    variant="caption" 
-                    sx={{ 
-                      color: 'text.secondary',
-                      fontSize: '0.65rem',
-                      lineHeight: 1,
-                      fontStyle: 'italic'
-                    }}
-                  >
-                    {getMaxScore(holeNumber)}
-                  </Typography>
-                </div>
-                {/* Fixed-height container for stroke indicators */}
-                <div style={{ 
-                  height: '12px', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  justifyContent: 'center',
-                  minWidth: '20px'
-                }}>
+              <Tooltip title={`Max: ${getMaxScore(holeNumber)}`} placement="top" arrow>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '36px' }}>
                   {strokeCount > 0 && (
-                    <Typography 
-                      variant="caption" 
-                      sx={{ 
-                        color: 'green',
-                        fontSize: '0.7rem',
-                        lineHeight: 1,
-                        fontFamily: 'monospace',
-                        letterSpacing: '1px'
-                      }}
-                    >
-                      {'*'.repeat(strokeCount)}
+                    <Typography variant="caption" sx={{ color: 'success.main', fontSize: '0.65rem', lineHeight: 1, letterSpacing: '1px' }}>
+                      {'●'.repeat(strokeCount)}
                     </Typography>
                   )}
-                </div>
-                {/* Fixed-height container for scores */}
-                <div style={{ 
-                  height: '20px', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  justifyContent: 'center',
-                  minWidth: '30px'
-                }}>
-                  <Typography 
-                    variant="body2" 
-                    sx={{ 
-                      color: score !== null ? getScoreColor(score, holeNumber) : 'inherit',
-                      fontWeight: score !== null ? 'bold' : 'normal',
-                      fontSize: '0.875rem', // Consistent font size
-                      fontFamily: 'monospace', // Monospace for consistent character width
-                      textAlign: 'center',
-                      lineHeight: 1
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: score !== null ? getScoreColor(score, holeNumber) : 'text.disabled',
+                      fontWeight: score !== null ? 700 : 400,
+                      fontSize: '0.875rem',
+                      lineHeight: 1.2,
                     }}
                   >
                     {score !== null ? (
-                      strokeCount > 0 ? 
-                        `${score}/${calculateNetScore(score, strokeCount)}` : 
-                        score.toString().padStart(1, ' ') // Ensure consistent spacing
-                    ) : '0'}
+                      strokeCount > 0 ? `${score}/${calculateNetScore(score, strokeCount)}` : score
+                    ) : '–'}
                   </Typography>
                 </div>
-              </div>
+              </Tooltip>
             )}
           </TableCell>
         );

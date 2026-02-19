@@ -119,6 +119,27 @@ Stores player-specific match data including scores, handicaps, and scorecard ima
 - `player_tee_id` references `tees(id)`
 - `opponent_tee_id` references `tees(id)`
 
+### player_matches_extended (view)
+
+A read-only view that joins `player_matches` with `players`, `matches`, `courses`, `teams`, and related tables to expose a flat, fully-resolved row per player matchup. Used by the `get_player_match_by_id` RPC and the `player_matches_extended` Supabase query path.
+
+**Key columns exposed (in addition to all `player_matches` columns):**
+
+| Column | Source | Description |
+|--------|--------|-------------|
+| player_name | players | Player's full name |
+| opponent_name | players | Opponent's full name |
+| course_name | courses | Course name |
+| team_name | teams | Player's team name |
+| opponent_team_name | teams | Opponent's team name |
+| date | matches | Match date |
+| week_number | matches | Season week number |
+| scorecard_image_url | player_matches | URL to uploaded scorecard photo in Supabase Storage |
+
+**Notes:**
+- `scorecard_image_url` was added to this view (2026-02-19) to ensure it is returned by `get_player_match_by_id`. The previous RPC used an explicit column list that omitted this field.
+- Always query via the RPC or this view — do not query `player_matches` directly for display purposes.
+
 ### scores
 
 Stores individual hole scores for players in matches. Each row represents a single hole score for a player in a specific match.

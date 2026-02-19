@@ -511,6 +511,58 @@ const { data, error } = await supabase.rpc('create_player_for_signup' as any, {
 **Returns:** TABLE with next match details  
 **Description:** Detailed information about player's next match including opponent and course data.
 
+### `get_player_match_by_id(p_player_match_id uuid)`
+
+**Parameters:**
+- `p_player_match_id` (uuid): The `player_matches.id` to look up
+
+**Returns:** `SETOF player_matches_extended`  
+**Security:** SECURITY DEFINER  
+**Description:** Returns the full extended player match row for a given `player_matches.id`, including all columns from the `player_matches_extended` view (player/opponent names, course, handicaps, scores, points, `scorecard_image_url`, etc.).
+
+> **Note (2026-02-19):** Previously returned an explicit column list that omitted `scorecard_image_url`. Replaced with `SELECT * FROM player_matches_extended` so all view columns are always returned automatically.
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('get_player_match_by_id', {
+  p_player_match_id: '<player-match-uuid>'
+});
+```
+
+### `update_scorecard_image_url(p_player_match_id uuid, p_image_url text)`
+
+**Parameters:**
+- `p_player_match_id` (uuid): The `player_matches.id` to update
+- `p_image_url` (text): Public URL of the uploaded scorecard image in Supabase Storage
+
+**Returns:** void  
+**Security:** SECURITY DEFINER (bypasses RLS — storage upload already enforces auth)  
+**Description:** Sets `scorecard_image_url` on a `player_matches` row and updates `updated_at`. Raises an exception if the row is not found.
+
+**Usage:**
+```ts
+await (supabase as any).rpc('update_scorecard_image_url', {
+  p_player_match_id: '<player-match-uuid>',
+  p_image_url: 'https://…/scorecard.jpg'
+});
+```
+
+### `remove_scorecard_image_url(p_player_match_id uuid)`
+
+**Parameters:**
+- `p_player_match_id` (uuid): The `player_matches.id` to clear
+
+**Returns:** void  
+**Security:** SECURITY DEFINER  
+**Description:** Sets `scorecard_image_url` to NULL on a `player_matches` row and updates `updated_at`. Silent no-op if the row is not found.
+
+**Usage:**
+```ts
+await (supabase as any).rpc('remove_scorecard_image_url', {
+  p_player_match_id: '<player-match-uuid>'
+});
+```
+
 ## Scoring Functions
 
 ### `calc_point_value(...)`

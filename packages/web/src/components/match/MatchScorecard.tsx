@@ -216,7 +216,15 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
           {playerMatch.tee_time && (
             <>
               <Typography variant="body2" color="text.secondary">·</Typography>
-              <Typography variant="body2" color="text.secondary">{playerMatch.tee_time}</Typography>
+              <Typography variant="body2" color="text.secondary">
+                {(() => {
+                  try {
+                    const d = new Date(playerMatch.tee_time);
+                    if (!isNaN(d.getTime())) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  } catch {}
+                  return playerMatch.tee_time;
+                })()}
+              </Typography>
             </>
           )}
         </Box>
@@ -250,7 +258,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
       <TableContainer component={Paper} sx={{ mb: 2, borderRadius: 2 }}>
         <Table size="small">
           <TableHead>
-            <TableRow sx={{ backgroundColor: 'primary.main' }}>
+            <TableRow sx={{ bgcolor: 'primary.main' }}>
               <TableCell sx={{ color: 'white', fontWeight: 700 }}>Hole</TableCell>
               {holes.map(hole => (
                 <TableCell key={hole.number} align="center" sx={{ color: 'white', fontWeight: 700 }}>{hole.number}</TableCell>
