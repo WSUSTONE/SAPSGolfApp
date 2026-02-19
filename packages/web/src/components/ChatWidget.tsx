@@ -142,9 +142,9 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ persona = 'web_golfer' }
         aria-label="chat"
         sx={{
           position: 'fixed',
-          bottom: 24,
-          right: 24,
-          zIndex: 1000,
+          bottom: 16,
+          right: 16,
+          zIndex: 1300,
         }}
         onClick={() => setIsOpen(!isOpen)}
       >
@@ -157,15 +157,15 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ persona = 'web_golfer' }
           elevation={8}
           sx={{
             position: 'fixed',
-            bottom: 96,
-            right: 24,
+            bottom: 88,
+            right: 16,
             width: 380,
-            maxWidth: 'calc(100vw - 48px)',
+            maxWidth: 'calc(100vw - 32px)',
             height: 500,
-            maxHeight: 'calc(100vh - 150px)',
+            maxHeight: 'calc(100vh - 120px)',
             display: 'flex',
             flexDirection: 'column',
-            zIndex: 999,
+            zIndex: 1299,
             borderRadius: 2,
             overflow: 'hidden',
           }}

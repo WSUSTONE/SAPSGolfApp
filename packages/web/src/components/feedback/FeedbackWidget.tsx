@@ -81,9 +81,9 @@ export const FeedbackWidget: React.FC = () => {
         aria-label="feedback"
         sx={{
           position: 'fixed',
-          bottom: 96,
-          right: 24,
-          zIndex: 1000,
+          bottom: 80,
+          right: 16,
+          zIndex: 1300,
           bgcolor: 'secondary.main',
           '&:hover': { bgcolor: 'secondary.dark' },
         }}
