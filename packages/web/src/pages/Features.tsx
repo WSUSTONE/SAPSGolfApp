@@ -53,7 +53,7 @@ const playerFeatures: FeatureCard[] = [
     icon: <EmojiEventsIcon fontSize="large" color="primary" />,
     title: 'Points & Match Results',
     description:
-      'USGA-compliant Stableford-style points are calculated automatically per hole. See your running match result, final points tally, and who won — all without manual math.',
+      'Custom match scoring and point calculation is handled automatically per hole. See your running match result, final points tally, and who won — no manual math required.',
     chips: ['Web', 'Mobile'],
   },
   {
@@ -125,6 +125,13 @@ const playerFeatures: FeatureCard[] = [
     description:
       'A dedicated iOS and Android app gives you full access to scoring, schedules, and your profile on the go. Optimized for use on the course — even in landscape mode.',
     chips: ['Mobile'],
+  },
+  {
+    icon: <EmojiEventsIcon fontSize="large" color="primary" />,
+    title: 'Annual Draft',
+    description:
+      'Participate in the annual player draft live from the app. Watch picks happen in real time, see which team you\'re drafted to, and follow the full draft board as it unfolds.',
+    chips: ['Web', 'Mobile'],
   },
   {
     icon: <ChatIcon fontSize="large" color="primary" />,
