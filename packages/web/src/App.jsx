@@ -48,6 +48,7 @@ const GetMobileApp = React.lazy(() => import('./pages/GetMobileApp'));
 const HowTos = React.lazy(() => import('./pages/HowTos'));
 const PlayerQuickStart = React.lazy(() => import('./pages/PlayerQuickStart'));
 const Support = React.lazy(() => import('./pages/Support'));
+const Features = React.lazy(() => import('./pages/Features'));
 
 // Course management
 const CourseForm = React.lazy(() => import('./pages/admin/CourseForm'));
@@ -155,6 +156,7 @@ function App() {
           <Route path="/tournaments/:id" element={<TournamentDetails />} />
           <Route path="/tournaments/:tournamentId/session-match/:sessionMatchId" element={<TournamentSessionMatch />} />
           <Route path="/how-tos" element={<HowTos />} />
+          <Route path="/features" element={<Features />} />
           <Route path="/how-tos/player-quick-start" element={<PlayerQuickStart />} />
           <Route path="/admin/draft/:draftId" element={<DraftView />} />
           <Route path="/season" element={<Season />} />

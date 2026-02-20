@@ -154,6 +154,7 @@ export default function Layout() {
     { text: 'Tournaments', icon: <EventIcon />, path: '/tournaments' },
     { text: 'Leaderboard', icon: <EmojiEventsIcon />, path: '/leaderboard' },
     { text: 'Historical Stats', icon: <HistoryIcon />, path: '/historical-stats' },
+    { text: 'Features', icon: <DescriptionIcon />, path: '/features' },
     { text: 'How-Tos', icon: <MenuBookIcon />, path: '/how-tos' },
     { text: 'Rules & Bylaws', icon: <GavelIcon />, path: '/rulesandbylaws' },
     { text: 'Get Mobile App', icon: <PhoneIphoneIcon />, path: '/get-mobile-app' },
