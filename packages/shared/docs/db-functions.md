@@ -53,15 +53,17 @@ These functions compute a player's 9-hole handicap index using the last up to 20
 
 ### `get_player_last_20_gross(p_player_id uuid)`
 
-**Returns:** TABLE(match_id uuid, round_date date, course_id uuid, course_name text, tee_id uuid, tee_name text, gross_total integer)
+**Returns:** TABLE(match_id uuid, round_date date, course_id uuid, course_name text, tee_id uuid, tee_name text, nine_played text, gross_total integer)
 
 **Description:**
-Returns the last up to 20 nine-hole gross totals for the player with basic context (date, course, tee).
+Returns the last up to 20 nine-hole gross totals for the player with basic context (date, course, tee, and which nine was played).
 
 - Source of truth: `public.player_matches.gross_score` for the player and match.
 - Includes only rows where `player_matches.gross_score` is NOT NULL.
 - Does NOT require the parent team match (`public.matches.status`) to be `completed`.
-- Relaxed completion requirement: includes matches with a gross score, even if the parent team match is not completed.
+- `nine_played` is passed through from `player_matches.nine_played` so downstream differential functions know whether to use front or back nine rating/slope.
+
+> **Updated 2026-02-25:** Added `nine_played` to the result set.
 
 **Usage (Supabase JS):**
 ```ts
@@ -72,12 +74,24 @@ const { data, error } = await supabase.rpc('get_player_last_20_gross' as any, {
 
 ### `get_player_9h_differentials(p_player_id uuid)`
 
-**Returns:** TABLE(match_id uuid, round_date date, course_name text, tee_name text, gross_total integer, rating numeric, slope integer, differential numeric)
+**Returns:** TABLE(match_id uuid, round_date date, course_name text, tee_name text, nine_played text, gross_total integer, rating numeric, slope integer, differential numeric)
 
 **Description:**
-Augments `get_player_last_20_gross` with tee rating/slope and computes 9H differential per round using:
+Augments `get_player_last_20_gross` with the correct per-nine tee rating/slope and computes the 9-hole differential per round.
 
-`((gross_total - (rating / 2.0)) * 113.0 / slope)` rounded to 2 decimals. Null when rating/slope is missing or invalid.
+**Formula:**
+```
+differential = ROUND((gross_total - nine_rating) * 113.0 / nine_slope, 2)
+```
+
+**Rating/slope resolution (per row):**
+- `nine_played = 'front'` → uses `tees.front_nine_rating` / `tees.front_nine_slope`
+- `nine_played = 'back'`  → uses `tees.back_nine_rating`  / `tees.back_nine_slope`
+- Legacy fallback (per-nine columns NULL) → uses `tees.rating / 2.0` / `tees.slope`
+
+Returns NULL differential when slope ≤ 0 or rating is unavailable.
+
+> **Updated 2026-02-25:** Previously used `(rating / 2.0)` and the 18-hole `slope` for all rows, which gave inaccurate results when front and back nines have different ratings/slopes. Now uses the dedicated `front_nine_*` / `back_nine_*` columns on `tees` directly (no division needed since those are already 9-hole values).
 
 **Usage:**
 ```ts
@@ -123,19 +137,108 @@ const { data, error } = await supabase.rpc('update_player_index_from_gross' as a
 **Returns:** TABLE(player_id uuid, player_name text, new_index numeric, updated boolean)
 
 **Description:**
-Admin utility: iterates all players and calls `update_player_index_from_gross` so the same gate/blend/cap policy is applied. Returns one row per player with the resulting stored index and a boolean indicating non-null result.
+Admin utility: iterates all active players and calls `update_player_index_combined` so the same gate/blend/cap policy and tournament blending is applied. Returns one row per player with the resulting stored index and a boolean indicating non-null result.
+
+> **Updated 2026-02-26:** Now calls `update_player_index_combined` instead of `update_player_index_from_gross` to include tournament score weighting.
 
 **Usage:**
 ```ts
 const { data, error } = await supabase.rpc('update_all_player_indexes' as any);
 ```
 
-### `get_player_handicap_card(p_player_id uuid)`
+---
 
-**Returns:** TABLE(round_date date, course_name text, tee_name text, gross_total integer, differential numeric)
+## Combined Handicap Index Functions
+
+These functions extend the base match-play index to include 18-hole tournament scores, blended using season-level weight configuration stored on the `seasons` table.
+
+### Season Config Columns (on `seasons` table)
+
+| Column | Type | Default | Description |
+|--------|------|---------|-------------|
+| `handicap_match_weight` | numeric(4,3) | 0.660 | Weight applied to match-play index (0–1) |
+| `handicap_tournament_weight` | numeric(4,3) | 0.340 | Weight applied to tournament index (0–1) |
+| `handicap_tournament_best_n` | integer | NULL | Take only the best N tournament differentials. NULL = use all |
+| `handicap_tournament_last_m` | integer | NULL | Only consider the last M tournament rounds. NULL = use all |
+
+### `get_player_tournament_differentials(p_player_id uuid, p_season_id uuid)`
+
+**Returns:** TABLE(tournament_score_id uuid, tournament_name text, round_date date, gross_total integer, rating numeric, slope integer, differential_18h numeric, differential_9h_eq numeric)
 
 **Description:**
-Returns the last up to 20 nine-hole rounds with computed differentials suitable for rendering a "handicap card" view. Ordered by date desc.
+Returns 18-hole tournament differentials for a player in a specific season, applying the season's `last_m` and `best_n` constraints.
+
+- Joins `tournament_scores` → `tournament_players` → `tournaments` → `tournament_rounds` → `tees`
+- Uses full 18-hole `tees.rating` and `tees.slope` (tournaments are always 18-hole)
+- `differential_18h = ROUND((gross - rating) * 113 / slope, 2)`
+- `differential_9h_eq = ROUND(differential_18h / 2.0, 2)` — converted for blending with 9h match index
+- Applies `last_m` first (most recent M rounds), then `best_n` (lowest N differentials)
+- Returns NULL differential when slope ≤ 0 or rating is missing
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('get_player_tournament_differentials' as any, {
+  p_player_id: '<player-uuid>',
+  p_season_id: '<season-uuid>'
+});
+```
+
+### `compute_player_tournament_index(p_player_id uuid, p_season_id uuid)`
+
+**Returns:** numeric (9h-equivalent tournament index) or null
+
+**Description:**
+Averages the `differential_9h_eq` values from `get_player_tournament_differentials`, multiplies by 0.96, and truncates to 1 decimal. Returns NULL if the player has no tournament scores for the season. Even a single tournament round will produce a value.
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('compute_player_tournament_index' as any, {
+  p_player_id: '<player-uuid>',
+  p_season_id: '<season-uuid>'
+});
+```
+
+### `update_player_index_combined(p_player_id uuid)`
+
+**Returns:** numeric (new stored index) or null
+
+**Description:**
+The primary index update function. Blends match-play and tournament indexes using the active season's weight config, applies a ±1.0 cap on movement, truncates to 1 decimal, and writes `players.index`.
+
+**Blend logic:**
+- If no tournament scores → `combined = match_index` (pure match play, unchanged behaviour)
+- If no match scores → `combined = tournament_index` (edge case)
+- If both present → `combined = (match_index × match_weight) + (tournament_index × tournament_weight)`
+- Cap: movement clamped to ±1.0 from the currently stored index
+- Returns NULL only if both components are NULL (player has zero scored rounds)
+
+**Example (defaults: 66/34):**
+```
+match_index      = 3.3  (from 9h match play)
+tournament_index = 5.0  (9h-equivalent of 18h tournament scores)
+combined_raw     = 3.3 × 0.66 + 5.0 × 0.34 = 2.178 + 1.700 = 3.878 → 3.8
+capped           = min(3.3 + 1.0, max(3.3 - 1.0, 3.8)) = 3.8  (within ±1.0)
+```
+
+**Usage:**
+```ts
+const { data, error } = await supabase.rpc('update_player_index_combined' as any, {
+  p_player_id: '<player-uuid>'
+});
+```
+
+**Triggers that call this function automatically:**
+- `trigger_update_player_index_on_gross` — fires when `player_matches.gross_score` is set (match completion)
+- `trigger_update_index_on_tournament_score` — fires when `tournament_scores.gross_score` is inserted or updated
+
+### `get_player_handicap_card(p_player_id uuid)`
+
+**Returns:** TABLE(round_date date, course_name text, tee_name text, nine_played text, gross_total integer, differential numeric)
+
+**Description:**
+Returns the last up to 20 nine-hole rounds with computed differentials suitable for rendering a "handicap card" view. Ordered by date desc. Differentials are computed using the correct per-nine rating/slope (see `get_player_9h_differentials`).
+
+> **Updated 2026-02-25:** Added `nine_played` to the result set.
 
 **Usage:**
 ```ts

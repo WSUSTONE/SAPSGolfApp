@@ -2238,6 +2238,10 @@ export type Database = {
           created_by: string | null
           creator: string | null
           end_date: string
+          handicap_match_weight: number
+          handicap_tournament_best_n: number | null
+          handicap_tournament_last_m: number | null
+          handicap_tournament_weight: number
           id: string
           is_active: boolean | null
           name: string
@@ -2250,6 +2254,10 @@ export type Database = {
           created_by?: string | null
           creator?: string | null
           end_date: string
+          handicap_match_weight?: number
+          handicap_tournament_best_n?: number | null
+          handicap_tournament_last_m?: number | null
+          handicap_tournament_weight?: number
           id?: string
           is_active?: boolean | null
           name: string
@@ -2262,6 +2270,10 @@ export type Database = {
           created_by?: string | null
           creator?: string | null
           end_date?: string
+          handicap_match_weight?: number
+          handicap_tournament_best_n?: number | null
+          handicap_tournament_last_m?: number | null
+          handicap_tournament_weight?: number
           id?: string
           is_active?: boolean | null
           name?: string
@@ -4443,6 +4455,10 @@ export type Database = {
         Args: { p_player_id: string }
         Returns: number
       }
+      compute_player_tournament_index: {
+        Args: { p_player_id: string; p_season_id: string }
+        Returns: number
+      }
       confirm_match_scorecard: {
         Args: {
           p_confirmed_by: string
@@ -5146,6 +5162,7 @@ export type Database = {
           differential: number
           gross_total: number
           match_id: string
+          nine_played: string
           rating: number
           round_date: string
           slope: number
@@ -5198,10 +5215,10 @@ export type Database = {
       get_player_handicap_card: {
         Args: { p_player_id: string }
         Returns: {
-          adjusted_gross_total: number
           course_name: string
           differential: number
           gross_total: number
+          nine_played: string
           round_date: string
           tee_name: string
         }[]
@@ -5217,6 +5234,7 @@ export type Database = {
           course_name: string
           gross_total: number
           match_id: string
+          nine_played: string
           round_date: string
           tee_id: string
           tee_name: string
@@ -6130,13 +6148,17 @@ export type Database = {
         Returns: undefined
       }
       update_all_player_indexes: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           new_index: number
           player_id: string
           player_name: string
           updated: boolean
         }[]
+      }
+      update_player_index_combined: {
+        Args: { p_player_id: string }
+        Returns: number
       }
       update_banner_message: {
         Args: {
@@ -6224,6 +6246,19 @@ export type Database = {
       update_player_index_from_gross: {
         Args: { p_player_id: string }
         Returns: number
+      }
+      get_player_tournament_differentials: {
+        Args: { p_player_id: string; p_season_id: string }
+        Returns: {
+          differential_18h: number
+          differential_9h_eq: number
+          gross_total: number
+          rating: number
+          round_date: string
+          slope: number
+          tournament_name: string
+          tournament_score_id: string
+        }[]
       }
       update_player_match_handicaps: {
         Args: {

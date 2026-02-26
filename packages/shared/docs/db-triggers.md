@@ -96,6 +96,102 @@ EXECUTE PROCEDURE public.trg_enforce_player_unique_per_season();
 - Surfaces a clear constraint violation (23505) that client code can catch and report.
 - Works in tandem with `public.save_team(...)` which inserts/updates `team_players`. See `packages/shared/docs/db-functions.md` for details.
 
+## Handicap Index Triggers
+
+### `trigger_update_player_index_on_gross`
+
+**Table:** player_matches  
+**Events:** AFTER UPDATE  
+**For Each:** ROW  
+**Function:** trg_update_index_on_gross_set()  
+**Added:** 2026-02-25
+
+**Description:**
+Automatically calls `update_player_index_from_gross` for both the player and opponent when a match is completed (i.e., when `gross_score` transitions from NULL to NOT NULL on a `player_matches` row).
+
+**Trigger Logic:**
+1. Fires on every UPDATE of `player_matches`
+2. Checks if `OLD.gross_score IS NULL AND NEW.gross_score IS NOT NULL` — only acts on the first time a gross score is written
+3. Calls `update_player_index_from_gross(NEW.player_id)` to update the primary player's index
+4. Calls `update_player_index_from_gross(NEW.opponent_id)` to update the opponent's index
+5. The gate/blend/cap policy inside `update_player_index_from_gross` ensures the index only changes when enough valid rounds exist
+
+**SQL Definition:**
+```sql
+CREATE OR REPLACE FUNCTION public.trg_update_index_on_gross_set()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
+BEGIN
+  IF OLD.gross_score IS NULL AND NEW.gross_score IS NOT NULL THEN
+    PERFORM public.update_player_index_from_gross(NEW.player_id);
+    IF NEW.opponent_id IS NOT NULL THEN
+      PERFORM public.update_player_index_from_gross(NEW.opponent_id);
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trigger_update_player_index_on_gross
+  AFTER UPDATE ON public.player_matches
+  FOR EACH ROW
+  EXECUTE FUNCTION public.trg_update_index_on_gross_set();
+```
+
+**Impact:**
+- Indexes are now updated automatically as match scores are confirmed — no admin manual trigger required
+- Both players in a matchup get their index refreshed from a single event
+- Calls `update_player_index_combined` (not `update_player_index_from_gross`) so tournament score weighting is included
+
+### `trigger_update_index_on_tournament_score`
+
+**Table:** tournament_scores  
+**Events:** AFTER INSERT OR UPDATE  
+**For Each:** ROW  
+**Function:** trg_update_index_on_tournament_score()  
+**Added:** 2026-02-26
+
+**Description:**
+Automatically calls `update_player_index_combined` for a player when a tournament gross score is inserted or changed. This ensures that as tournament results come in, player indexes are immediately recalculated with the blended match+tournament weighting.
+
+**Trigger Logic:**
+1. Resolves `player_id` from `tournament_players` using `NEW.tournament_player_id`
+2. Fires on INSERT when `gross_score IS NOT NULL`
+3. Fires on UPDATE when `gross_score` changes to a non-null value
+4. Calls `update_player_index_combined(player_id)` — uses active season weights (default 66% match / 34% tournament)
+
+**SQL Definition:**
+```sql
+CREATE OR REPLACE FUNCTION public.trg_update_index_on_tournament_score()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
+DECLARE
+  v_player_id uuid;
+BEGIN
+  SELECT tp.player_id INTO v_player_id
+    FROM public.tournament_players tp
+   WHERE tp.id = NEW.tournament_player_id;
+
+  IF v_player_id IS NULL THEN RETURN NEW; END IF;
+
+  IF (TG_OP = 'INSERT' AND NEW.gross_score IS NOT NULL)
+  OR (TG_OP = 'UPDATE' AND OLD.gross_score IS DISTINCT FROM NEW.gross_score AND NEW.gross_score IS NOT NULL)
+  THEN
+    PERFORM public.update_player_index_combined(v_player_id);
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trigger_update_index_on_tournament_score
+  AFTER INSERT OR UPDATE ON public.tournament_scores
+  FOR EACH ROW
+  EXECUTE FUNCTION public.trg_update_index_on_tournament_score();
+```
+
+**Impact:**
+- Tournament scores affect a player's index as soon as they are entered, not just after manual admin recalc
+- Works in tandem with `trigger_update_player_index_on_gross` so both score sources keep `players.index` current
+- If the active season has no tournament weight configured (NULL), the function defaults to 66/34
+
 ## Future Triggers
 
 Additional triggers may be added for:

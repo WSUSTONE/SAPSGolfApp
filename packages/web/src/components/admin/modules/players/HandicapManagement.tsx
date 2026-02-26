@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Box,
   Typography,
@@ -24,6 +24,7 @@ import {
   Divider,
   ToggleButton,
   ToggleButtonGroup,
+  Grid,
 } from '@mui/material';
 import {
   Save as SaveIcon,
@@ -35,6 +36,7 @@ import {
   Add as AddIcon,
   Delete as DeleteIcon,
   CompareArrows as CompareIcon,
+  Tune as TuneIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 
@@ -50,6 +52,16 @@ interface PlayerHandicap {
 
 interface EditState {
   [playerId: string]: number;
+}
+
+interface SeasonHcpConfig {
+  id: string;
+  name: string;
+  is_active: boolean;
+  handicap_match_weight: number;
+  handicap_tournament_weight: number;
+  handicap_tournament_best_n: number | null;
+  handicap_tournament_last_m: number | null;
 }
 
 interface CourseOption {
@@ -119,6 +131,11 @@ const HandicapManagement: React.FC = () => {
   const [recalculating, setRecalculating] = useState<Record<string, boolean>>({});
   const [recalcAllLoading, setRecalcAllLoading] = useState(false);
 
+  // Season Handicap Config state
+  const [hcpConfig, setHcpConfig] = useState<SeasonHcpConfig | null>(null);
+  const [hcpConfigEdits, setHcpConfigEdits] = useState<Partial<SeasonHcpConfig>>({});
+  const [savingConfig, setSavingConfig] = useState(false);
+
   // Course HCP Preview state
   const [courses, setCourses] = useState<CourseOption[]>([]);
   const [previewCourseId, setPreviewCourseId] = useState<string>('');
@@ -152,13 +169,18 @@ const HandicapManagement: React.FC = () => {
   const fetchSeasons = async () => {
     if (!supabase) return;
     try {
-      const { data } = await supabase
+      const { data } = await (supabase as any)
         .from('seasons')
-        .select('id, name, is_active')
+        .select('id, name, is_active, handicap_match_weight, handicap_tournament_weight, handicap_tournament_best_n, handicap_tournament_last_m')
         .order('created_at', { ascending: false });
       setSeasons(data || []);
-      const active = data?.find((s: any) => s.is_active);
-      if (active) setSelectedSeason(active.id);
+      const active = (data as any[])?.find((s: any) => s.is_active);
+      const initial = active || (data as any[])?.[0];
+      if (initial) {
+        setSelectedSeason(initial.id);
+        setHcpConfig(initial as SeasonHcpConfig);
+        setHcpConfigEdits({});
+      }
     } catch (err) {
       console.error('Error fetching seasons:', err);
     }
@@ -247,8 +269,13 @@ const HandicapManagement: React.FC = () => {
   useEffect(() => {
     if (selectedSeason) {
       fetchTeePreferences(selectedSeason);
+      const found = seasons.find((s: any) => s.id === selectedSeason);
+      if (found) {
+        setHcpConfig(found as SeasonHcpConfig);
+        setHcpConfigEdits({});
+      }
     }
-  }, [selectedSeason]);
+  }, [selectedSeason, seasons]);
 
   useEffect(() => {
     if (previewCourseId && supabase) fetchTeesForCourse(previewCourseId);
@@ -390,6 +417,35 @@ const HandicapManagement: React.FC = () => {
       setError(err.message || 'Failed to recalculate all handicaps');
     } finally {
       setRecalcAllLoading(false);
+    }
+  };
+
+  const handleHcpConfigChange = useCallback(<K extends keyof SeasonHcpConfig>(field: K, value: SeasonHcpConfig[K]) => {
+    setHcpConfigEdits(prev => ({ ...prev, [field]: value }));
+  }, []);
+
+  const handleSaveHcpConfig = async () => {
+    if (!supabase || !hcpConfig) return;
+    const updates = { ...hcpConfigEdits };
+    if (Object.keys(updates).length === 0) return;
+    setSavingConfig(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const { error: updateError } = await (supabase as any)
+        .from('seasons')
+        .update(updates)
+        .eq('id', hcpConfig.id);
+      if (updateError) throw updateError;
+      const merged = { ...hcpConfig, ...updates };
+      setHcpConfig(merged);
+      setSeasons(prev => prev.map((s: any) => s.id === hcpConfig.id ? { ...s, ...updates } : s));
+      setHcpConfigEdits({});
+      setSuccessMsg('Season handicap config saved.');
+    } catch (err: any) {
+      setError(err.message || 'Failed to save handicap config');
+    } finally {
+      setSavingConfig(false);
     }
   };
 
@@ -591,6 +647,132 @@ const HandicapManagement: React.FC = () => {
           </TableBody>
         </Table>
       </TableContainer>
+
+      {/* ── Season Handicap Config ── */}
+      <Box sx={{ mt: 4 }}>
+        <Divider sx={{ mb: 3 }} />
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+          <TuneIcon color="primary" />
+          <Typography variant="h6">Season Handicap Config</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ ml: 1 }}>
+            Combined index blending weights per season
+          </Typography>
+        </Box>
+        {hcpConfig ? (
+          <Paper variant="outlined" sx={{ p: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+              <Typography variant="subtitle2">Season:</Typography>
+              <FormControl size="small" sx={{ minWidth: 200 }}>
+                <Select
+                  value={hcpConfig.id}
+                  onChange={(e) => setSelectedSeason(e.target.value)}
+                >
+                  {seasons.map((s: any) => (
+                    <MenuItem key={s.id} value={s.id}>
+                      {s.name}{s.is_active ? ' (Active)' : ''}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              {hcpConfig.is_active && (
+                <Chip label="Active Season" color="success" size="small" variant="outlined" />
+              )}
+            </Box>
+            <Grid container spacing={2} alignItems="flex-start">
+              <Grid item xs={12} sm={6} md={3}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Match Play Weight"
+                  type="number"
+                  helperText="0–1 decimal (e.g. 0.66 = 66%)"
+                  value={hcpConfigEdits.handicap_match_weight ?? hcpConfig.handicap_match_weight}
+                  onChange={(e) => handleHcpConfigChange('handicap_match_weight', parseFloat(e.target.value))}
+                  inputProps={{ step: 0.01, min: 0, max: 1 }}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6} md={3}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Tournament Weight"
+                  type="number"
+                  helperText="0–1 decimal (e.g. 0.34 = 34%). Weights should sum to 1."
+                  value={hcpConfigEdits.handicap_tournament_weight ?? hcpConfig.handicap_tournament_weight}
+                  onChange={(e) => handleHcpConfigChange('handicap_tournament_weight', parseFloat(e.target.value))}
+                  inputProps={{ step: 0.01, min: 0, max: 1 }}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6} md={3}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Best N Tournament Rounds"
+                  type="number"
+                  helperText="Use best N differentials from tournament pool. Leave empty for all."
+                  value={
+                    hcpConfigEdits.handicap_tournament_best_n !== undefined
+                      ? (hcpConfigEdits.handicap_tournament_best_n ?? '')
+                      : (hcpConfig.handicap_tournament_best_n ?? '')
+                  }
+                  onChange={(e) =>
+                    handleHcpConfigChange(
+                      'handicap_tournament_best_n',
+                      e.target.value === '' ? null : parseInt(e.target.value, 10)
+                    )
+                  }
+                  inputProps={{ step: 1, min: 1 }}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6} md={3}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Look-back M Rounds"
+                  type="number"
+                  helperText="Only consider last M tournament rounds. Leave empty for all."
+                  value={
+                    hcpConfigEdits.handicap_tournament_last_m !== undefined
+                      ? (hcpConfigEdits.handicap_tournament_last_m ?? '')
+                      : (hcpConfig.handicap_tournament_last_m ?? '')
+                  }
+                  onChange={(e) =>
+                    handleHcpConfigChange(
+                      'handicap_tournament_last_m',
+                      e.target.value === '' ? null : parseInt(e.target.value, 10)
+                    )
+                  }
+                  inputProps={{ step: 1, min: 1 }}
+                />
+              </Grid>
+            </Grid>
+            <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={savingConfig ? <CircularProgress size={14} /> : <SaveIcon />}
+                onClick={handleSaveHcpConfig}
+                disabled={savingConfig || Object.keys(hcpConfigEdits).length === 0}
+              >
+                {savingConfig ? 'Saving…' : 'Save Config'}
+              </Button>
+              {Object.keys(hcpConfigEdits).length > 0 && (
+                <Button size="small" onClick={() => setHcpConfigEdits({})} disabled={savingConfig}>
+                  Discard
+                </Button>
+              )}
+              <Typography variant="caption" color="text.secondary">
+                Blend: match ×{' '}
+                {Math.round((hcpConfigEdits.handicap_match_weight ?? hcpConfig.handicap_match_weight) * 100)}%
+                {' '}+ tournament ×{' '}
+                {Math.round((hcpConfigEdits.handicap_tournament_weight ?? hcpConfig.handicap_tournament_weight) * 100)}%
+              </Typography>
+            </Box>
+          </Paper>
+        ) : (
+          <Alert severity="info">No season selected.</Alert>
+        )}
+      </Box>
 
       {/* ── Course HCP Preview ── */}
       <Box sx={{ mt: 4 }}>

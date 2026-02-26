@@ -2217,11 +2217,21 @@ Maps historical player records to authentication user accounts. This table solve
 | end_date | date | NO | | Season end date |
 | is_active | boolean | YES | false | Whether season is active |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
+| handicap_match_weight | numeric(4,3) | NO | 0.660 | Weight applied to match-play index in combined handicap blend (0–1) |
+| handicap_tournament_weight | numeric(4,3) | NO | 0.340 | Weight applied to tournament index in combined handicap blend (0–1) |
+| handicap_tournament_best_n | integer | YES | NULL | Use only the best N tournament differentials. NULL = use all available |
+| handicap_tournament_last_m | integer | YES | NULL | Only look at the last M tournament rounds. NULL = use all available |
 
 **Season Types:**
 - `team_based`: Traditional 6-player teams competing against each other
 - `individual`: Head-to-head matches between individual players (using single-player teams)
 - `tournament`: Special tournament events with custom formats
+
+**Handicap Weight Notes:**
+- `handicap_match_weight` + `handicap_tournament_weight` should sum to 1.0 (enforced by convention, not a DB constraint)
+- If a player has no tournament scores for the season, `players.index` is based purely on match play regardless of weights
+- Changing weights only affects future index recalculations — past `players.index` values are preserved per-row snapshots
+- Added 2026-02-26
 
 ### team_players
 
