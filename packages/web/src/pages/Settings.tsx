@@ -526,7 +526,7 @@ const Settings = () => {
                           }}
                         >
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                            {row.round_date ? new Date(row.round_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'N/A'}
+                            {row.round_date ? new Date(row.round_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A'}
                           </TableCell>
                           <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{row.course_name || 'N/A'}</TableCell>
                           <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{row.tee_name || 'N/A'}</TableCell>

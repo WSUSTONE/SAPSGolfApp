@@ -131,7 +131,7 @@ const PlayerRoundsManagement: React.FC<PlayerRoundsManagementProps> = ({
       label: 'Date',
       priority: 'high',
       minWidth: 100,
-      format: (value) => new Date(value).toLocaleDateString(),
+      format: (value) => new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
     },
     {
       id: 'course_name',

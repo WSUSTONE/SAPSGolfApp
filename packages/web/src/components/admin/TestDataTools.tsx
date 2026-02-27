@@ -713,7 +713,7 @@ const TestDataTools: React.FC = () => {
                               const wasAdjusted = row.gross_total !== null && row.adjusted_gross_total !== null && row.gross_total !== row.adjusted_gross_total;
                               return (
                                 <TableRow key={`${row.round_date}-${idx}`} sx={{ backgroundColor: bg, '& td': { opacity } }}>
-                                  <TableCell sx={{ typography: 'caption' }}>{row.round_date || ''}</TableCell>
+                                  <TableCell sx={{ typography: 'caption' }}>{row.round_date ? new Date(row.round_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : ''}</TableCell>
                                   <TableCell sx={{ typography: 'caption' }}>{row.course_name || ''}</TableCell>
                                   <TableCell sx={{ typography: 'caption' }}>{row.tee_name || ''}</TableCell>
                                   <TableCell sx={{ typography: 'caption' }} align="right">{row.gross_total ?? ''}</TableCell>

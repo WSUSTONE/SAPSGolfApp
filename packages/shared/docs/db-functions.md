@@ -249,6 +249,63 @@ const { data, error } = await supabase.rpc('get_player_handicap_card' as any, {
 
 ## Match Management Functions
 
+### `recalculate_player_match_handicaps(p_match_id uuid)`
+
+**Parameters:**
+- `p_match_id` (uuid): Team match ID
+
+**Returns:** jsonb `{ rows_updated: integer }`
+
+**Description:**
+Recalculates `player_handicap` and `opponent_handicap` for every `player_matches` row in the given team match using current `players.index` values and the correct 9-hole tee slope.
+
+Formula: `ROUND(index × slope / 113 / 2)`
+
+- Resolves front/back nine slope from `tees.front_nine_slope` / `tees.back_nine_slope` based on `nine_played`; falls back to full `slope` then 113 if missing
+- Uses `opponent_tee_id` for opponent slope, falls back to `player_tee_id`
+- SECURITY DEFINER to bypass RLS
+
+**Usage:**
+```ts
+const { data } = await (supabase as any).rpc('recalculate_player_match_handicaps', {
+  p_match_id: '<match-uuid>'
+});
+// data.rows_updated: number of player_matches rows updated
+```
+
+---
+
+### `start_week(p_week_number integer, p_season_id uuid)`
+
+**Parameters:**
+- `p_week_number` (integer): Week number to start
+- `p_season_id` (uuid, optional): Season ID to scope the operation. NULL = all seasons
+
+**Returns:** jsonb `{ player_matches_updated: integer, matches_updated: integer }`
+
+**Description:**
+Recalculates and locks handicaps for all player matches in a given week, then transitions match status from `scheduled` → `upcoming`.
+
+Steps:
+1. Finds all matches for the week (filtered by season if provided) with status `scheduled` or `upcoming`
+2. Calls `recalculate_player_match_handicaps()` for each match
+3. Updates `matches.status = 'upcoming'` where status was `scheduled`
+
+- SECURITY DEFINER to bypass RLS
+- Called by the admin **Start Week** button in Player Match Management
+
+**Usage:**
+```ts
+const { data } = await (supabase as any).rpc('start_week', {
+  p_week_number: 1,
+  p_season_id: '<season-uuid>'
+});
+// data.player_matches_updated: total player_matches rows with updated handicaps
+// data.matches_updated: number of matches transitioned to 'upcoming'
+```
+
+---
+
 ### `batch_update_player_match_handicaps(p_updates jsonb)`
 
 **Parameters:**
