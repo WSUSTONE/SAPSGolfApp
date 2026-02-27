@@ -18,6 +18,7 @@ import {
   Gavel as GavelIcon,
   Accessibility as AccessibilityIcon,
   Notifications as NotificationsIcon,
+  AccountBalance as AccountBalanceIcon,
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -42,6 +43,7 @@ import BannerManagement from './admin/BannerManagement';
 import DraftManagement from '../components/admin/modules/drafts/DraftManagement';
 import HandicapManagement from '../components/admin/modules/players/HandicapManagement';
 import NotificationManagement from '../components/admin/modules/notifications/NotificationManagement';
+import BoardMemberManagement from '../components/admin/modules/board/BoardMemberManagement';
 
 const Admin = () => {
   // Define tabs configuration
@@ -153,6 +155,12 @@ const Admin = () => {
       icon: <NotificationsIcon />,
       component: <NotificationManagement />,
       slug: 'notifications',
+    },
+    {
+      label: 'Board Members',
+      icon: <AccountBalanceIcon />,
+      component: <BoardMemberManagement />,
+      slug: 'board-members',
     },
   ]), []);
 

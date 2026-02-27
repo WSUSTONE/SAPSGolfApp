@@ -12,6 +12,8 @@ import {
   Chip,
   Alert,
   FormControlLabel,
+  Popover,
+  Divider,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -22,6 +24,8 @@ import {
   Timeline as TimelineIcon,
   GolfCourse as GolfCourseIcon,
   MergeType as MergeIcon,
+  AttachMoney as DuesIcon,
+  MoneyOff as UnpaidIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import ResponsiveTable, { TableColumn } from '../../common/ResponsiveTable';
@@ -72,6 +76,15 @@ const defaultSideGamesState: SideGamesState = {
   amountPaid: 0,
 };
 
+type SignupRecord = { id: string; player_id: string; paid_in_full: boolean; amount_paid: number };
+type TeePrefRecord = { player_id: string; preferred_tee_name: string; use_age_adjusted_tee: boolean };
+
+const TEE_COLORS: Record<string, string> = {
+  Blue: '#1565c0',
+  White: '#9e9e9e',
+  Yellow: '#f9a825',
+};
+
 const PlayerManagement: React.FC = () => {
   const { adminService, players, seasons, playerSideGames, fetchData, showNotification, showConfirmDialog, handleDeleteItem } = useAdmin();
   const supabase = useSupabase();
@@ -96,6 +109,118 @@ const PlayerManagement: React.FC = () => {
   const activeSeason = seasons.find(season => season.is_active);
   const activeSeasonId = activeSeason?.id;
 
+  // Season signups (dues) state — keyed by player_id
+  const [signups, setSignups] = useState<Record<string, SignupRecord>>({});
+  const [currentDues, setCurrentDues] = useState<{ paidInFull: boolean; amountPaid: number }>({ paidInFull: false, amountPaid: 0 });
+
+  // Dues popover state for inline editing
+  const [duesAnchorEl, setDuesAnchorEl] = useState<HTMLElement | null>(null);
+  const [duesPopoverPlayer, setDuesPopoverPlayer] = useState<Player | null>(null);
+  const [duesPopoverAmount, setDuesPopoverAmount] = useState<string>('');
+  const [duesPopoverPaid, setDuesPopoverPaid] = useState<boolean>(false);
+  const [duesSaving, setDuesSaving] = useState(false);
+
+  const handleOpenDuesPopover = (e: React.MouseEvent<HTMLElement>, player: Player) => {
+    e.stopPropagation();
+    const signup = signups[player.id];
+    setDuesPopoverPlayer(player);
+    setDuesPopoverAmount(signup?.amount_paid?.toString() ?? '0');
+    setDuesPopoverPaid(signup?.paid_in_full ?? false);
+    setDuesAnchorEl(e.currentTarget);
+  };
+
+  const handleCloseDuesPopover = () => {
+    setDuesAnchorEl(null);
+    setDuesPopoverPlayer(null);
+    setDuesSaving(false);
+  };
+
+  const handleSaveDuesPopover = async () => {
+    if (!supabase || !activeSeasonId || !duesPopoverPlayer) return;
+    setDuesSaving(true);
+    const amount = parseFloat(duesPopoverAmount) || 0;
+    console.log('[Dues] Calling admin_update_player_dues RPC:', {
+      p_player_id: duesPopoverPlayer.id,
+      p_season_id: activeSeasonId,
+      p_paid_in_full: duesPopoverPaid,
+      p_amount_paid: amount,
+    });
+    const { data, error } = await supabase.rpc('admin_update_player_dues' as any, {
+      p_player_id: duesPopoverPlayer.id,
+      p_season_id: activeSeasonId,
+      p_paid_in_full: duesPopoverPaid,
+      p_amount_paid: amount,
+    });
+    console.log('[Dues] RPC response:', { data, error });
+    const result = data as any;
+    if (!error && result?.success) {
+      setSignups(prev => ({
+        ...prev,
+        [duesPopoverPlayer.id]: {
+          id: result.signup_id,
+          player_id: duesPopoverPlayer.id,
+          paid_in_full: duesPopoverPaid,
+          amount_paid: amount,
+        },
+      }));
+    } else {
+      showNotification(result?.message || error?.message || 'Failed to save dues', 'error');
+    }
+    handleCloseDuesPopover();
+  };
+
+  // Tee preferences state — keyed by player_id
+  const [teePrefs, setTeePrefs] = useState<Record<string, TeePrefRecord>>({});
+
+  const loadSignupsAndTeePrefs = React.useCallback(async () => {
+    if (!supabase || !activeSeasonId) return;
+    // Load signups
+    const { data: signupData, error: signupErr } = await supabase
+      .from('season_signups')
+      .select('id, player_id, paid_in_full, amount_paid')
+      .eq('season_id', activeSeasonId);
+    if (!signupErr && signupData) {
+      const map: Record<string, SignupRecord> = {};
+      for (const row of signupData as SignupRecord[]) map[row.player_id] = row;
+      setSignups(map);
+    }
+    // Load tee preferences
+    const { data: teeData, error: teeErr } = await supabase
+      .from('player_season_tee_preferences')
+      .select('player_id, preferred_tee_name, use_age_adjusted_tee')
+      .eq('season_id', activeSeasonId);
+    if (!teeErr && teeData) {
+      const map: Record<string, TeePrefRecord> = {};
+      for (const row of teeData as TeePrefRecord[]) map[row.player_id] = row;
+      setTeePrefs(map);
+    }
+  }, [supabase, activeSeasonId]);
+
+  React.useEffect(() => { loadSignupsAndTeePrefs(); }, [loadSignupsAndTeePrefs]);
+
+  const handleSaveDues = async (playerId: string) => {
+    if (!supabase || !activeSeasonId) return;
+    if (!currentDues.paidInFull && currentDues.amountPaid === 0 && !signups[playerId]) return;
+    const { data, error } = await supabase.rpc('admin_update_player_dues' as any, {
+      p_player_id: playerId,
+      p_season_id: activeSeasonId,
+      p_paid_in_full: currentDues.paidInFull,
+      p_amount_paid: currentDues.amountPaid,
+    });
+    const result = data as any;
+    if (!error && result?.success) {
+      setSignups(prev => ({
+        ...prev,
+        [playerId]: {
+          id: result.signup_id,
+          player_id: playerId,
+          paid_in_full: currentDues.paidInFull,
+          amount_paid: currentDues.amountPaid,
+        },
+      }));
+    }
+  };
+
   // Define table columns
   const playerColumns: TableColumn<Player>[] = [
     {
@@ -119,21 +244,36 @@ const PlayerManagement: React.FC = () => {
     },
     {
       id: 'age',
-      label: 'Age / Tee Eligibility',
+      label: 'Age / Tee',
       priority: 'low',
       minWidth: 180,
       format: (_, player) => {
         const age = calculateAge(player.date_of_birth);
-        if (age === null) return '-';
-        const eligibilityText = getTeeEligibilityText(age);
+        const pref = teePrefs[player.id];
+        const teeName = pref?.use_age_adjusted_tee ? pref.preferred_tee_name : null;
         return (
-          <Box>
-            <Typography variant="body2" component="div">
-              {age} years old
-            </Typography>
-            <Typography variant="caption" color="text.secondary" component="div">
-              {eligibilityText}
-            </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Box>
+              {age !== null ? (
+                <Typography variant="body2" component="div">
+                  {age} yrs
+                </Typography>
+              ) : (
+                <Typography variant="body2" color="text.secondary" component="div">—</Typography>
+              )}
+            </Box>
+            <Chip
+              label={teeName || 'Default'}
+              size="small"
+              sx={{
+                fontWeight: 'bold',
+                color: teeName ? '#fff' : 'text.secondary',
+                bgcolor: teeName ? TEE_COLORS[teeName] || 'grey.500' : 'action.hover',
+                border: teeName ? 'none' : '1px dashed',
+                borderColor: 'divider',
+                minWidth: 64,
+              }}
+            />
           </Box>
         );
       },
@@ -162,6 +302,37 @@ const PlayerManagement: React.FC = () => {
         </Box>
       ),
       mobileLabel: 'Status',
+    },
+    {
+      id: 'id',
+      label: activeSeason ? `Dues (${activeSeason.name})` : 'Dues',
+      priority: 'medium',
+      align: 'center',
+      minWidth: 130,
+      format: (_, player) => {
+        const signup = signups[player.id];
+        const paid = signup?.paid_in_full ?? false;
+        const amount = signup?.amount_paid ?? 0;
+        const hasSignup = !!signup;
+        return (
+          <Tooltip title="Click to edit dues">
+            <Box
+              onClick={(e) => handleOpenDuesPopover(e, player)}
+              sx={{ cursor: 'pointer', display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 0.25 }}
+            >
+              <Chip
+                label={paid ? 'Paid in Full' : hasSignup && amount > 0 ? 'Partial' : 'Unpaid'}
+                color={paid ? 'success' : hasSignup && amount > 0 ? 'info' : 'warning'}
+                size="small"
+                icon={paid ? <DuesIcon /> : <UnpaidIcon />}
+              />
+              {hasSignup && amount > 0 && (
+                <Typography variant="caption" color="text.secondary">${amount.toFixed(2)}</Typography>
+              )}
+            </Box>
+          </Tooltip>
+        );
+      },
     },
   ];
 
@@ -196,10 +367,16 @@ const PlayerManagement: React.FC = () => {
         hasPaid: sideGames?.has_paid ?? false,
         amountPaid: sideGames?.amount_paid ?? 0,
       });
+      const signup = signups[player.id];
+      setCurrentDues({
+        paidInFull: signup?.paid_in_full ?? false,
+        amountPaid: signup?.amount_paid ?? 0,
+      });
     } else {
       setCurrentPlayer({ name: '', email: '', index: 0 });
       setEditMode(false);
       setCurrentSideGames(defaultSideGamesState);
+      setCurrentDues({ paidInFull: false, amountPaid: 0 });
     }
     setOpenDialog(true);
   };
@@ -320,9 +497,11 @@ const PlayerManagement: React.FC = () => {
         if (!sideGamesResult.success) {
           throw new Error(sideGamesResult.error?.message || 'Failed to update player side games');
         }
+        await handleSaveDues(savedPlayerId);
       }
 
       await fetchData();
+      await loadSignupsAndTeePrefs();
       showNotification(
         `Player ${editMode ? 'updated' : 'created'} successfully`, 
         'success'
@@ -666,6 +845,33 @@ const PlayerManagement: React.FC = () => {
               />
             </Box>
           </Grid>
+          {activeSeasonId && (
+            <Grid item xs={12}>
+              <Typography variant="h6" gutterBottom>
+                Dues — {activeSeason?.name}
+              </Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={currentDues.paidInFull}
+                      onChange={(_, checked) => setCurrentDues(prev => ({ ...prev, paidInFull: checked }))}
+                      color="success"
+                    />
+                  }
+                  label="Paid in Full"
+                />
+                <ResponsiveTextField
+                  label="Amount Paid ($)"
+                  type="number"
+                  value={currentDues.amountPaid ? currentDues.amountPaid.toString() : ''}
+                  onChange={(value) => setCurrentDues(prev => ({ ...prev, amountPaid: parseFloat(value) || 0 }))}
+                  placeholder="0.00"
+                />
+              </Box>
+            </Grid>
+          )}
+
           <Grid item xs={12} sm={6}>
             <Box>
               <TextField
@@ -755,6 +961,57 @@ const PlayerManagement: React.FC = () => {
           )}
         </ResponsiveDialog>
       )}
+      {/* Dues Popover — inline amount editor */}
+      <Popover
+        open={Boolean(duesAnchorEl)}
+        anchorEl={duesAnchorEl}
+        onClose={handleCloseDuesPopover}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'center' }}
+      >
+        <Box sx={{ p: 2, width: 220 }}>
+          <Typography variant="subtitle2" gutterBottom>
+            {duesPopoverPlayer?.name}
+          </Typography>
+          <Divider sx={{ mb: 1.5 }} />
+          <FormControlLabel
+            control={
+              <Switch
+                checked={duesPopoverPaid}
+                onChange={(_, checked) => setDuesPopoverPaid(checked)}
+                color="success"
+                size="small"
+              />
+            }
+            label="Paid in Full"
+            sx={{ mb: 1, display: 'flex' }}
+          />
+          <TextField
+            label="Amount Paid ($)"
+            type="number"
+            fullWidth
+            size="small"
+            value={duesPopoverAmount}
+            onChange={(e) => setDuesPopoverAmount(e.target.value)}
+            inputProps={{ min: 0, step: '0.01' }}
+            sx={{ mb: 1.5 }}
+          />
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button size="small" onClick={handleCloseDuesPopover} fullWidth>
+              Cancel
+            </Button>
+            <Button
+              size="small"
+              variant="contained"
+              onClick={handleSaveDuesPopover}
+              disabled={duesSaving}
+              fullWidth
+            >
+              {duesSaving ? 'Saving...' : 'Save'}
+            </Button>
+          </Box>
+        </Box>
+      </Popover>
     </Box>
   );
 };

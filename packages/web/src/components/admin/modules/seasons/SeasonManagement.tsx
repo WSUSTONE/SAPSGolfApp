@@ -43,7 +43,7 @@ interface SeasonFormData {
   season_type?: 'team_based' | 'individual' | 'tournament';
 }
 const SeasonManagement: React.FC = () => {
-  const { adminService, seasons, players, fetchData, showNotification, showConfirmDialog } = useAdmin();
+  const { adminService, seasons, players, fetchData, showNotification } = useAdmin();
   const supabase = useSupabase();
   
   // Component for showing Start Draft button when time has arrived
@@ -111,6 +111,13 @@ const SeasonManagement: React.FC = () => {
   const [selectedSeasonForReset, setSelectedSeasonForReset] = useState<Season | null>(null);
   const [resetPreviewData, setResetPreviewData] = useState<any>(null);
   const [isResetting, setIsResetting] = useState(false);
+
+  // Season delete state
+  const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
+  const [selectedSeasonForDelete, setSelectedSeasonForDelete] = useState<Season | null>(null);
+  const [deletePreviewData, setDeletePreviewData] = useState<any>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteConfirmName, setDeleteConfirmName] = useState('');
 
   // Individual season setup state
   const [openIndividualSetup, setOpenIndividualSetup] = useState(false);
@@ -196,16 +203,63 @@ const SeasonManagement: React.FC = () => {
     }
   };
 
-  // Handle delete confirmation
-  const handleDeleteSeason = async (_id: string, name: string) => {
-    const confirmed = await showConfirmDialog(
-      'Delete Season',
-      `Are you sure you want to delete ${name}? This action cannot be undone.`
-    );
+  // Open delete dialog and load preview
+  const handleDeleteSeason = async (season: Season) => {
+    if (!supabase) {
+      showNotification('Supabase client not available', 'error');
+      return;
+    }
+    setSelectedSeasonForDelete(season);
+    setDeletePreviewData(null);
+    setDeleteConfirmName('');
+    setIsDeleting(false);
+    try {
+      const resetService = new SeasonResetService(supabase) as any;
+      const previewResult = await resetService.previewSeasonDelete(season.id);
+      if (previewResult.success) {
+        setDeletePreviewData(previewResult.data);
+      } else {
+        showNotification(`Failed to load preview: ${previewResult.message}`, 'error');
+      }
+    } catch (error) {
+      showNotification(error instanceof Error ? error.message : 'Failed to load preview', 'error');
+    }
+    setOpenDeleteDialog(true);
+  };
 
-    if (!confirmed) return;
-    // This would call handleDeleteItem from context if we had deleteSeason implemented
-    showNotification('Delete season functionality is not yet implemented', 'warning');
+  const handleCloseDeleteDialog = () => {
+    setOpenDeleteDialog(false);
+    setSelectedSeasonForDelete(null);
+    setDeletePreviewData(null);
+    setDeleteConfirmName('');
+    setIsDeleting(false);
+  };
+
+  const handleExecuteDelete = async () => {
+    if (!supabase || !selectedSeasonForDelete) return;
+    if (deleteConfirmName.trim() !== selectedSeasonForDelete.name) {
+      showNotification('Season name does not match', 'error');
+      return;
+    }
+    setIsDeleting(true);
+    try {
+      const resetService = new SeasonResetService(supabase) as any;
+      const result = await resetService.deleteSeason(selectedSeasonForDelete.id);
+      if (result.success) {
+        showNotification(
+          `Season "${selectedSeasonForDelete.name}" deleted. ${result.data?.totalRecordsDeleted || 0} records removed.`,
+          'success'
+        );
+        handleCloseDeleteDialog();
+        await fetchData();
+      } else {
+        showNotification(`Failed to delete season: ${result.message}`, 'error');
+      }
+    } catch (error) {
+      showNotification(error instanceof Error ? error.message : 'Failed to delete season', 'error');
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   // Fetch draft statuses for all seasons
@@ -656,7 +710,7 @@ const SeasonManagement: React.FC = () => {
                   <IconButton 
                     size="small"
                     aria-label="delete" 
-                    onClick={() => handleDeleteSeason(season.id, season.name)}
+                    onClick={() => handleDeleteSeason(season)}
                   >
                     <DeleteIcon />
                   </IconButton>
@@ -878,6 +932,74 @@ const SeasonManagement: React.FC = () => {
             startIcon={isResetting ? undefined : <ResetIcon />}
           >
             {isResetting ? 'Resetting...' : 'Yes, Reset Season'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Delete Season Dialog */}
+      <Dialog open={openDeleteDialog} onClose={handleCloseDeleteDialog} maxWidth="md" fullWidth>
+        <DialogTitle>
+          <Box sx={{ display: 'flex', alignItems: 'center', color: 'error.main' }}>
+            <WarningIcon sx={{ mr: 1 }} />
+            Delete Season: {selectedSeasonForDelete?.name}
+          </Box>
+        </DialogTitle>
+        <DialogContent>
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="h6" gutterBottom color="error">
+              ⚠️ DANGER: This permanently deletes the season and ALL related data!
+            </Typography>
+
+            {deletePreviewData ? (
+              <Box sx={{ mt: 2, mb: 2 }}>
+                <Typography variant="body2" sx={{ mb: 1 }}>
+                  <strong>Records that will be deleted: {deletePreviewData.totalRecords.toLocaleString()}</strong>
+                  {' '}(plus the season record itself)
+                </Typography>
+                <Box sx={{ maxHeight: 240, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1, p: 1 }}>
+                  {Object.entries(deletePreviewData.recordCounts)
+                    .filter(([_, count]) => (count as number) > 0)
+                    .sort(([_, a], [__, b]) => (b as number) - (a as number))
+                    .map(([table, count]) => (
+                      <Box key={table} sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
+                        <Typography variant="body2">{table}</Typography>
+                        <Typography variant="body2" fontWeight="bold">{(count as number).toLocaleString()} records</Typography>
+                      </Box>
+                    ))}
+                </Box>
+              </Box>
+            ) : (
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Loading preview...</Typography>
+            )}
+
+            <Box sx={{ mt: 2, p: 2, bgcolor: 'error.light', borderRadius: 1, border: 1, borderColor: 'error.main' }}>
+              <Typography variant="body2" color="error.contrastText" gutterBottom>
+                <strong>To confirm, type the season name exactly:</strong>
+              </Typography>
+              <Typography variant="body2" color="error.contrastText" sx={{ fontFamily: 'monospace', mb: 1 }}>
+                {selectedSeasonForDelete?.name}
+              </Typography>
+              <TextField
+                fullWidth
+                size="small"
+                placeholder="Type season name to confirm"
+                value={deleteConfirmName}
+                onChange={(e) => setDeleteConfirmName(e.target.value)}
+                sx={{ bgcolor: 'background.paper', borderRadius: 1 }}
+              />
+            </Box>
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleCloseDeleteDialog}>Cancel</Button>
+          <Button
+            onClick={handleExecuteDelete}
+            variant="contained"
+            color="error"
+            disabled={isDeleting || deleteConfirmName.trim() !== selectedSeasonForDelete?.name}
+            startIcon={isDeleting ? undefined : <DeleteIcon />}
+          >
+            {isDeleting ? 'Deleting...' : 'Delete Season Permanently'}
           </Button>
         </DialogActions>
       </Dialog>

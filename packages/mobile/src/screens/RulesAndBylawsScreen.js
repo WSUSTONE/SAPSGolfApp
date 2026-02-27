@@ -13,41 +13,29 @@ import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyle
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
-import { serviceFactory } from '../config/supabase';
+import { serviceFactory, supabase } from '../config/supabase';
 
-const STATIC_SECTIONS = [
-  {
-    key: 'board',
-    title: '👥 Board Members',
-    bulletPoints: [
-      'President – Nick Wampach',
-      'Membership Chairman – Mark Wittmeyer',
-      'Handicap Chairman – Bryan Asbury',
-      'Treasurer – RC Mitchell',
-      'Secretary – Kevin White',
-      'Prize Chairman – Nick Tyler',
-      'Midyear Chairman – Luke Shanahan',
-      'Year End Chairman – Ian Borman',
-      'Hospitality Chairman – Brian Paleck',
-      'HCP Chairman Assistant (non-voting) – Juston Morgan',
-    ],
-  },
-  {
-    key: 'costs',
-    title: '💰 Cost Breakdown',
-    description:
-      'SAPS dues cover the full season: league fees, green fees, and optional pot games. Payments can be split into installments with the treasurer if needed.',
-    bulletPoints: [
-      'Season total: $680 (first payment 2/15, remaining 5/15)',
-      'Checks: payable to “SAPS Golf League” (Mark Wittmeyer, 1696 NE 27th Terrace, Gresham, OR 97030)',
-      'Electronic payments: RC Mitchell (rmitch3950@aol.com · 360-430-4306)',
-      'Venmo: @RamaMitchell · PayPal: rmitch3950@aol.com · CashApp: $TeslaRama',
-      'Optional Games: KP $20, Gross/Net Pot $100 (due 4/15)',
-      'Mid-Year Tournament: ~$140 (due 6/3)',
-      'Horse Race: $10 per player (6/24 and 7/8)',
-    ],
-  },
-];
+const PLACEHOLDER_BOARD = {
+  key: 'board',
+  title: '👥 Board Members',
+  bulletPoints: [],
+};
+
+const COST_SECTION = {
+  key: 'costs',
+  title: '💰 Cost Breakdown',
+  description:
+    'SAPS dues cover the full season: league fees, green fees, and optional pot games. Payments can be split into installments with the treasurer if needed.',
+  bulletPoints: [
+    'Season total: $680 (first payment 2/15, remaining 5/15)',
+    'Checks: payable to "SAPS Golf League" (Mark Wittmeyer, 1696 NE 27th Terrace, Gresham, OR 97030)',
+    'Electronic payments: RC Mitchell (rmitch3950@aol.com · 360-430-4306)',
+    'Venmo: @RamaMitchell · PayPal: rmitch3950@aol.com · CashApp: $TeslaRama',
+    'Optional Games: KP $20, Gross/Net Pot $100 (due 4/15)',
+    'Mid-Year Tournament: ~$140 (due 6/3)',
+    'Horse Race: $10 per player (6/24 and 7/8)',
+  ],
+};
 
 const DOCUMENT_SECTIONS = [
   {
@@ -82,6 +70,39 @@ const RulesAndBylawsScreen = ({ navigation }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const [downloadingDoc, setDownloadingDoc] = useState(null);
+  const [boardBullets, setBoardBullets] = useState([]);
+
+  // Load board members from DB
+  useEffect(() => {
+    let mounted = true;
+    const loadBoard = async () => {
+      try {
+        const { data } = await supabase
+          .from('board_members')
+          .select('position_title, is_voting, player:players(name)')
+          .eq('is_active', true)
+          .order('display_order', { ascending: true });
+        if (mounted && data) {
+          setBoardBullets(
+            data.map((m) => {
+              const name = m.player?.name || 'TBD';
+              const suffix = m.is_voting ? '' : ' (non-voting)';
+              return `${m.position_title}${suffix} – ${name}`;
+            })
+          );
+        }
+      } catch (err) {
+        console.error('[RulesAndBylaws] Failed to load board members', err);
+      }
+    };
+    loadBoard();
+    return () => { mounted = false; };
+  }, []);
+
+  const staticSections = useMemo(() => [
+    { ...PLACEHOLDER_BOARD, bulletPoints: boardBullets.length > 0 ? boardBullets : PLACEHOLDER_BOARD.bulletPoints },
+    COST_SECTION,
+  ], [boardBullets]);
 
   const documentsService = useMemo(() => serviceFactory.getDocumentsService(), []);
   const docTypes = useMemo(() => DOCUMENT_SECTIONS.map((section) => section.docType), []);
@@ -231,7 +252,7 @@ const RulesAndBylawsScreen = ({ navigation }) => {
 
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
-      {STATIC_SECTIONS.map(renderStaticSection)}
+      {staticSections.map(renderStaticSection)}
       {DOCUMENT_SECTIONS.map(renderDocumentSection)}
     </ScrollView>
   );

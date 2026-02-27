@@ -34,6 +34,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams, ServiceFactory } from '@saps-golf/shared';
 import { useSupabase } from '../../contexts/SupabaseContext';
+import TournamentScoreImport from '../../components/admin/modules/tournaments/TournamentScoreImport';
 
 // Use any for the tournaments prop to allow for both interfaces
 interface AdminTournamentsProps {
@@ -404,6 +405,11 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Historical Score Import */}
+      <Paper elevation={2} sx={{ mt: 3, p: 3 }}>
+        <TournamentScoreImport />
+      </Paper>
     </Box>
   );
 };

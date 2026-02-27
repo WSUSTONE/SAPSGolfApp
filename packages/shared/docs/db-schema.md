@@ -209,31 +209,35 @@ Stores individual hole scores for players in matches, including tournament round
 
 ### tournament_scores
 
-Stores aggregated scores and standings for players in tournament rounds (individual stroke play).
+Stores hole-by-hole scores for players in tournament rounds.
 
 | Column | Type | Nullable | Default | Description |
 |--------|------|----------|---------|-------------|
 | id | uuid | NO | uuid_generate_v4() | Primary key |
 | tournament_id | uuid | NO | | Foreign key to tournaments.id |
+| round_id | uuid | NO | | Foreign key to tournament_rounds.id |
 | player_id | uuid | NO | | Foreign key to players.id |
-| tournament_round_id | uuid | NO | | Foreign key to tournament_rounds.id |
-| total_gross_score | integer | YES | | Total gross score for the round |
-| total_net_score | integer | YES | | Total net score for the round |
-| total_points_earned | numeric(8,2) | YES | 0 | Total points earned in the round |
-| position | integer | YES | | Player's position/ranking in the round |
-| tiebreaker_info | text | YES | | Additional tiebreaker information |
-| created_at | timestamptz | NO | NOW() | When the record was created |
-| updated_at | timestamptz | NO | NOW() | When the record was last updated |
+| team_id | uuid | YES | | Foreign key to tournament_teams.id |
+| hole_number | integer | NO | | Hole number (1-18) |
+| score | integer | NO | | Player's score for this hole |
+| created_at | timestamptz | YES | now() | When the record was created |
+| updated_at | timestamptz | YES | now() | When the record was last updated |
 
 **Relationships:**
-- `tournament_id` references `tournaments(id)`
-- `player_id` references `players(id)`
-- `tournament_round_id` references `tournament_rounds(id)`
+- `tournament_id` references `tournaments(id)` ON DELETE CASCADE
+- `round_id` references `tournament_rounds(id)` ON DELETE CASCADE
+- `player_id` references `players(id)` ON DELETE CASCADE
+- `team_id` references `tournament_teams(id)` ON DELETE SET NULL
+
+**Constraints:**
+- `hole_number` CHECK: between 1 and 18
+- Unique constraint on `(round_id, player_id, hole_number)`
 
 **Indexes:**
 - Primary key on `id`
-- Unique constraint on `(tournament_id, player_id, tournament_round_id)`
-- Indexes on `tournament_id`, `player_id`, and `tournament_round_id`
+
+**Triggers:**
+- `trigger_update_index_on_tournament_score`: AFTER INSERT/UPDATE calls `trg_update_index_on_tournament_score()`
 
 ### tournament_hole_scores
 
@@ -2456,12 +2460,40 @@ Checks if a given player is an administrator. This function is marked as `SECURI
 - **p_player_id**: The UUID of the player to check.
 - **Returns**: `boolean` - `true` if the player is an admin, otherwise `false`.
 
+### admin_upsert_board_member(p_id uuid, p_position_title text, p_player_id uuid, p_is_voting boolean, p_is_active boolean, p_start_date date, p_end_date date, p_display_order integer)
+
+Creates or updates a `board_members` row via a `SECURITY DEFINER` function for admin UI usage.
+
+- **p_id**: Optional row id; when NULL, inserts a new position.
+- **p_position_title**: Position title (required).
+- **p_player_id**: Optional assigned player id.
+- **p_is_voting** / **p_is_active**: Flags for board role behavior.
+- **p_start_date** / **p_end_date**: Optional assignment dates.
+- **p_display_order**: Optional manual display order.
+- **Returns**: `jsonb` with `success` and `id` (or error message).
+
+### admin_delete_board_member(p_id uuid)
+
+Deletes a board member position via a `SECURITY DEFINER` admin function.
+
+- **p_id**: Board member row id.
+- **Returns**: `jsonb` with `success` and deleted `id` (or error message).
+
+### admin_swap_board_member_order(p_member_a_id uuid, p_member_b_id uuid)
+
+Swaps `display_order` between two `board_members` rows via a `SECURITY DEFINER` admin function.
+
+- **p_member_a_id**: First row id.
+- **p_member_b_id**: Second row id.
+- **Returns**: `jsonb` with `success` (or error message).
+
 ## Foreign Key Relationships
 
 The following foreign key relationships are defined in the database schema:
 
 | Table | Column | References Table | References Column |
 |-------|--------|-----------------|------------------|
+| board_members | player_id | players | id |
 | admins | player_id | players | id |
 | course_data | course_id | courses | id |
 | course_data | tee_id | tees | id |
@@ -2496,8 +2528,33 @@ The following foreign key relationships are defined in the database schema:
 | tournament_scores | team_id | tournament_teams | id |
 | tournament_scores | tournament_id | tournaments | id |
 | tournament_teams | tournament_id | tournaments | id |
+| tournament_individual_configs | tournament_id | tournaments | id |
+| tournament_days | tournament_id | tournaments | id |
+| tournament_days | course_id | courses | id |
+| tournament_sessions | tournament_day_id | tournament_days | id |
+| tournament_sessions | course_id | courses | id |
+| tournament_session_matches | tournament_id | tournaments | id |
+| tournament_session_matches | tournament_day_id | tournament_days | id |
+| tournament_session_matches | tournament_session_id | tournament_sessions | id |
+| tournament_session_matches | home_team_id | tournament_teams | id |
+| tournament_session_matches | away_team_id | tournament_teams | id |
+| tournament_session_matches | course_id | courses | id |
+| tournament_match_results | session_match_id | tournament_session_matches | id |
+| tournament_match_results | tournament_id | tournaments | id |
+| tournament_match_results | home_team_id | tournament_teams | id |
+| tournament_match_results | away_team_id | tournament_teams | id |
+| tournament_match_results | winning_team_id | tournament_teams | id |
+| tournament_match_results | home_confirmed_by | players | id |
+| tournament_match_results | away_confirmed_by | players | id |
+| tournament_player_match_scores | session_match_id | tournament_session_matches | id |
+| tournament_player_match_scores | tournament_id | tournaments | id |
+| tournament_player_match_scores | player_id | players | id |
+| tournament_player_match_scores | tournament_player_id | tournament_players | id |
+| tournament_player_match_scores | team_id | tournament_teams | id |
+| tournament_player_match_scores | tee_id | tees | id |
 | tournaments | course_id | courses | id |
 | tournaments | season_id | seasons | id |
+| tournaments | user_id | auth.users | id |
 
 These foreign key relationships ensure referential integrity in the database and define the connections between related tables. They are crucial for understanding how data is related across the schema and for writing efficient queries using proper joins.
 
@@ -2841,133 +2898,9 @@ $$;
 
 ## Tournament Schema
 
-The following tables support tournament functionality in the SAPS Golf App.
-
-### tournaments
-
-Stores information about golf tournaments.
-
-| Column | Type | Nullable | Default | Description |
-|--------|------|----------|---------|-------------|
-| id | uuid | NO | uuid_generate_v4() | Primary key |
-| name | text | NO | | Tournament name |
-| start_date | date | NO | | Tournament start date |
-| end_date | date | YES | | Tournament end date |
-| description | text | YES | | Tournament description |
-| location | text | YES | | Tournament location |
-| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | now() | Record update timestamp |
-| status | text | NO | 'upcoming'::text | Tournament status (upcoming/in_progress/completed/canceled) |
-| course_id | uuid | NO | | Foreign key to courses.id |
-| season_id | uuid | NO | | Foreign key to seasons.id |
-| is_test | boolean | NO | false | Flag to mark test tournaments (hidden from regular users) |
-
-**Relationships:**
-- Belongs to `courses` (via `course_id`)
-- Belongs to `seasons` (via `season_id`)
-- Has many `tournament_teams`, `tournament_players`, `tournament_rounds`, and `tournament_scores`
-
-### tournament_teams
-
-Stores information about teams participating in tournaments.
-
-| Column | Type | Nullable | Default | Description |
-|--------|------|----------|---------|-------------|
-| id | uuid | NO | gen_random_uuid() | Primary key |
-| tournament_id | uuid | NO | | Foreign key to tournaments.id |
-| team_id | uuid | NO | | Foreign key to teams.id |
-| name | text | NO | | Team name for the tournament |
-| position | integer | YES | | Seed or rank in the tournament |
-| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | now() | Record update timestamp |
-| score | numeric | YES | 0 | Team's total score |
-| points | numeric | YES | 0 | Team's total points |
-| points_to_win | numeric(5,2) | YES | | Points needed for this team to win (e.g., 15 for challenger, 14 for defending champ) |
-| is_defending_champion | boolean | YES | false | True if this team won the previous year |
-| current_points | numeric(6,2) | YES | 0 | Running total of points earned in this tournament |
-| color | text | YES | | Hex color code for team display (e.g., #1976d2 for blue) |
-
-**Relationships:**
-- Belongs to `tournaments` (via `tournament_id`)
-- Belongs to `teams` (via `team_id`)
-- Has many `tournament_players`
-
-**Notes:**
-- For Team Cup events, `points_to_win` allows different targets per team (defending champion advantage)
-- `current_points` is automatically updated via trigger when match results are saved
-
-### tournament_players
-
-Stores information about players participating in tournaments.
-
-| Column | Type | Nullable | Default | Description |
-|--------|------|----------|---------|-------------|
-| id | uuid | NO | gen_random_uuid() | Primary key |
-| tournament_id | uuid | NO | | Foreign key to tournaments.id |
-| team_id | uuid | YES | | Foreign key to tournament_teams.id |
-| player_id | uuid | NO | | Foreign key to players.id |
-| position | integer | YES | | Player's position/seed in the tournament |
-| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | now() | Record update timestamp |
-| total_score | integer | YES | 0 | Player's total tournament score |
-| total_points | numeric | YES | 0 | Player's total tournament points |
-| index_override | numeric | YES | | Player's 18-hole tournament handicap override |
-| is_active | boolean | NO | true | Whether the player is active for the tournament |
-
-**Relationships:**
-- Belongs to `tournaments` (via `tournament_id`)
-- Belongs to `tournament_teams` (via `team_id`)
-- Belongs to `players` (via `player_id`)
-- Has many `tournament_scores`
-
-### tournament_rounds
-
-Stores information about rounds within a tournament.
-
-| Column | Type | Nullable | Default | Description |
-|--------|------|----------|---------|-------------|
-| id | uuid | NO | gen_random_uuid() | Primary key |
-| tournament_id | uuid | NO | | Foreign key to tournaments.id |
-| round_number | integer | NO | | Round number within tournament |
-| date | date | NO | | Date of the round |
-| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | now() | Record update timestamp |
-| status | text | NO | 'upcoming'::text | Round status (upcoming/in_progress/completed) |
-| tee_id | uuid | YES | | Foreign key to tees.id |
-| course_id | uuid | YES | | Foreign key to courses.id |
-
-**Relationships:**
-- Belongs to `tournaments` (via `tournament_id`)
-- Belongs to `courses` (via `course_id`)
-- Belongs to `tees` (via `tee_id`)
-- Has many `tournament_scores`
-
-### tournament_scores
-
-Stores individual scores for players in tournament rounds.
-
-| Column | Type | Nullable | Default | Description |
-|--------|------|----------|---------|-------------|
-| id | uuid | NO | gen_random_uuid() | Primary key |
-| tournament_id | uuid | NO | | Foreign key to tournaments.id |
-| tournament_round_id | uuid | NO | | Foreign key to tournament_rounds.id |
-| tournament_player_id | uuid | NO | | Foreign key to tournament_players.id |
-| gross_score | integer | YES | | Player's gross score for the round |
-| net_score | integer | YES | | Player's net score for the round |
-| created_at | timestamp with time zone | YES | now() | Record creation timestamp |
-| updated_at | timestamp with time zone | YES | now() | Record update timestamp |
-| points | numeric | YES | 0 | Points earned in this round |
-
-**Relationships:**
-- Belongs to `tournaments` (via `tournament_id`)
-- Belongs to `tournament_rounds` (via `tournament_round_id`)
-- Belongs to `tournament_players` (via `tournament_player_id`)
-```
-
-**Usage:**
-```sql
-SELECT populate_player_matches_for_week(1);
-```
+> **Tournament tables have been moved to a dedicated file: [`db-schema-tournaments.md`](./db-schema-tournaments.md)**
+>
+> Tables: `tournaments`, `tournament_teams`, `tournament_players`, `tournament_rounds`, `tournament_scores`, `tournament_round_results`, `tournament_individual_configs`, `tournament_days`, `tournament_sessions`, `tournament_session_matches`, `tournament_match_results`, `tournament_player_match_scores`, `tournament_hole_scores`, `tournament_player_points`, `tournament_team_configs`
 
 ### player_next_match_view
 

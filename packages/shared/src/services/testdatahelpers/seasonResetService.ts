@@ -151,6 +151,62 @@ export class SeasonResetService {
   }
 
   /**
+   * Permanently deletes a season and ALL related data (matches, teams, drafts, etc.)
+   * then deletes the season record itself. No name restriction — UI must confirm.
+   */
+  async deleteSeason(seasonId: string): Promise<TestDataOperationResult<{
+    seasonName: string;
+    recordsDeleted: { [tableName: string]: number };
+    totalRecordsDeleted: number;
+  }>> {
+    try {
+      console.log(`🗑️ Starting full delete for season: ${seasonId}`);
+
+      const { data, error } = await this.supabase.rpc('delete_season' as any, {
+        p_season_id: seasonId
+      });
+
+      if (error) {
+        console.error('❌ RPC delete_season failed:', error);
+        throw error;
+      }
+
+      const result = data as any;
+      if (!result?.success) {
+        throw new Error(result?.message || 'RPC function returned failure');
+      }
+
+      console.log(`🎉 Season deleted: ${result.total_records_deleted} records removed`);
+
+      return createSuccessResult(
+        {
+          seasonName: result.season_name,
+          recordsDeleted: result.records_deleted_by_table || {},
+          totalRecordsDeleted: result.total_records_deleted || 0,
+        },
+        result.message || `Season "${result.season_name}" deleted successfully.`
+      );
+    } catch (error) {
+      return createErrorResult(
+        error as Error,
+        `Failed to delete season: ${(error as Error).message}`
+      );
+    }
+  }
+
+  /**
+   * Gets a preview of what would be deleted if a season were deleted.
+   * Reuses the same preview RPC as reset (same data scope minus the season row itself).
+   */
+  async previewSeasonDelete(seasonId: string): Promise<TestDataOperationResult<{
+    seasonName: string;
+    recordCounts: { [tableName: string]: number };
+    totalRecords: number;
+  }>> {
+    return this.previewSeasonReset(seasonId);
+  }
+
+  /**
    * Lists all test seasons (seasons with "test" in the name)
    */
   async getTestSeasons(): Promise<TestDataOperationResult<Array<{ id: string; name: string; is_active: boolean; created_at: string }>>> {

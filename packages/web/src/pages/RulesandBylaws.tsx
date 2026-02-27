@@ -22,7 +22,7 @@ import {
   Description as DescriptionIcon,
 } from '@mui/icons-material';
 import { Link as RouterLink } from 'react-router-dom';
-import { JSX, useCallback, useEffect, useState } from 'react';
+import { JSX, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSupabase } from '../contexts/SupabaseContext';
 import {
   DOCUMENTS_BUCKET,
@@ -67,6 +67,36 @@ const RulesandBylawsPage = () => {
   });
   const [documentsLoading, setDocumentsLoading] = useState(true);
   const [documentsError, setDocumentsError] = useState<string | null>(null);
+
+  // Board members from DB
+  const [boardMembers, setBoardMembers] = useState<{ position_title: string; is_voting: boolean; player: { name: string } | null }[]>([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    const loadBoard = async () => {
+      try {
+        const { data } = await (supabase
+          .from('board_members' as any)
+          .select('position_title, is_voting, player:players(name)')
+          .eq('is_active', true)
+          .order('display_order', { ascending: true }) as any);
+        if (isMounted && data) setBoardMembers(data);
+      } catch (err) {
+        console.error('[RulesandBylaws] Failed to load board members', err);
+      }
+    };
+    loadBoard();
+    return () => { isMounted = false; };
+  }, [supabase]);
+
+  const boardMemberLines = useMemo(
+    () => boardMembers.map((m) => {
+      const name = m.player?.name || 'TBD';
+      const suffix = m.is_voting ? '' : ' (non-voting)';
+      return `${m.position_title}${suffix} – ${name}`;
+    }),
+    [boardMembers]
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -139,18 +169,7 @@ const RulesandBylawsPage = () => {
       chip: 'Leadership',
       content: (
         <List dense>
-          {[
-            'President – Nick Wampach',
-            'Membership Chairman – Mark Wittmeyer',
-            'Handicap Chairman – Bryan Asbury',
-            'Treasurer – RC Mitchell',
-            'Secretary – Kevin White',
-            'Prize Chairman – Nick Tyler',
-            'Midyear Chairman – Luke Shanahan',
-            'Year End Chairman – Ian Borman',
-            'Hospitality Chairman – Brian Paleck',
-            'HCP Chairman Assistant (non-voting) – Juston Morgan',
-          ].map((role) => (
+          {boardMemberLines.map((role) => (
             <ListItem key={role} disableGutters>
               <ListItemText primary={role} />
             </ListItem>
