@@ -420,7 +420,7 @@ const HandicapManagement: React.FC = () => {
     }
   };
 
-  const handleHcpConfigChange = useCallback(<K extends keyof SeasonHcpConfig>(field: K, value: SeasonHcpConfig[K]) => {
+  const handleHcpConfigChange = useCallback((field: keyof SeasonHcpConfig, value: any) => {
     setHcpConfigEdits(prev => ({ ...prev, [field]: value }));
   }, []);
 
@@ -432,17 +432,27 @@ const HandicapManagement: React.FC = () => {
     setError(null);
     setSuccessMsg(null);
     try {
-      const { error: updateError } = await (supabase as any)
+      // Clean up the updates to remove undefined values
+      const cleanUpdates: any = {};
+      Object.entries(updates).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+          cleanUpdates[key] = value;
+        }
+      });
+      
+      const { error: updateError } = await supabase
         .from('seasons')
-        .update(updates)
+        .update(cleanUpdates)
         .eq('id', hcpConfig.id);
+      
       if (updateError) throw updateError;
-      const merged = { ...hcpConfig, ...updates };
+      const merged = { ...hcpConfig, ...cleanUpdates };
       setHcpConfig(merged);
-      setSeasons(prev => prev.map((s: any) => s.id === hcpConfig.id ? { ...s, ...updates } : s));
+      setSeasons(prev => prev.map((s: any) => s.id === hcpConfig.id ? { ...s, ...cleanUpdates } : s));
       setHcpConfigEdits({});
       setSuccessMsg('Season handicap config saved.');
     } catch (err: any) {
+      console.error('Error saving handicap config:', err);
       setError(err.message || 'Failed to save handicap config');
     } finally {
       setSavingConfig(false);
