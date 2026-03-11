@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,14 +6,15 @@ import {
   ScrollView,
   RefreshControl,
   Linking,
+  StyleSheet,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import { CommonStyles, Colors, Spacing, Typography, BorderRadius } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
-import { playerService } from '../config/supabase';
+import { playerService, supabase } from '../config/supabase';
 import { formatDateLocal } from '../utils/dateUtils';
 
 // PlayerDetails Screen Component
@@ -23,17 +24,46 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [indexBreakdown, setIndexBreakdown] = useState(null);
+  const [tournamentCard, setTournamentCard] = useState(null);
+  const [tournamentExpanded, setTournamentExpanded] = useState(false);
+  const [matchPlayCard, setMatchPlayCard] = useState([]);
+  const [matchPlayExpanded, setMatchPlayExpanded] = useState(false);
 
   const loadPlayerData = useCallback(async () => {
     try {
       setIsLoading(true);
       setError(null);
       
-      const { data: player, error: playerError } = await playerService.getPlayerByUserId(playerId);
-      if (playerError) {
-        throw playerError;
+      const [playerResult, breakdownResult, tournamentResult, matchPlayResult] = await Promise.all([
+        playerService.getPlayerByUserId(playerId),
+        supabase.rpc('get_player_index_breakdown', { p_player_id: playerId }),
+        supabase.rpc('get_player_tournament_handicap_card', { p_player_id: playerId }),
+        supabase.rpc('get_player_handicap_card', { p_player_id: playerId }),
+      ]);
+
+      if (playerResult.error) {
+        throw playerResult.error;
       }
-      setPlayerData(player);
+      setPlayerData(playerResult.data);
+
+      if (!breakdownResult.error && breakdownResult.data) {
+        setIndexBreakdown(breakdownResult.data);
+      } else {
+        setIndexBreakdown(null);
+      }
+
+      if (!tournamentResult.error && tournamentResult.data) {
+        setTournamentCard(tournamentResult.data);
+      } else {
+        setTournamentCard(null);
+      }
+
+      if (!matchPlayResult.error && matchPlayResult.data) {
+        setMatchPlayCard(Array.isArray(matchPlayResult.data) ? matchPlayResult.data : []);
+      } else {
+        setMatchPlayCard([]);
+      }
     } catch (err) {
       console.error('Error loading player data:', err);
       setError('Failed to load player details. Please try again.');
@@ -46,6 +76,23 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   useEffect(() => {
     loadPlayerData();
   }, [loadPlayerData]);
+
+  // Match play handicap card: determine best 8 differentials
+  const matchPlayUsedSet = useMemo(() => {
+    const diffs = matchPlayCard
+      .map((r, i) => ({ i, d: r?.differential ?? Number.POSITIVE_INFINITY }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 8)
+      .map((x) => x.i);
+    return new Set(diffs);
+  }, [matchPlayCard]);
+
+  // Pad to 20 tiles (4x5 grid)
+  const matchPlayTiles = useMemo(() => {
+    const rows = (matchPlayCard || []).slice(0, 20);
+    const padCount = Math.max(0, 20 - rows.length);
+    return [...rows, ...Array.from({ length: padCount }, () => ({ __empty: true }))];
+  }, [matchPlayCard]);
 
   const handleEmailPress = (email) => {
     if (email) {
@@ -183,6 +230,211 @@ export default function PlayerDetailsScreen({ route, navigation }) {
               </View>
             </EnhancedCard>
 
+            {/* Index Breakdown Card */}
+            {indexBreakdown && (indexBreakdown.match_index != null || indexBreakdown.tournament_index != null) && (
+              <EnhancedCard style={{ marginBottom: Spacing.md }}>
+                <Text style={[CommonStyles.sectionTitle, { marginBottom: Spacing.sm }]}>Index Breakdown</Text>
+
+                <View style={{ flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.sm }}>
+                  {/* Match Index */}
+                  <View style={{
+                    flex: 1, backgroundColor: '#e8f5e9', borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
+                  }}>
+                    <Text style={{ fontSize: 20, fontWeight: '800', color: '#2e7d32' }}>
+                      {indexBreakdown.match_index != null ? Number(indexBreakdown.match_index).toFixed(1) : 'N/A'}
+                    </Text>
+                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>
+                      Match × {(indexBreakdown.match_weight * 100).toFixed(0)}%
+                    </Text>
+                  </View>
+
+                  {/* Tournament Index */}
+                  <View style={{
+                    flex: 1,
+                    backgroundColor: indexBreakdown.tournament_source === 'historical' ? '#fff3e0' : indexBreakdown.tournament_source === 'real' ? '#e3f2fd' : '#f5f5f5',
+                    borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
+                  }}>
+                    <Text style={{
+                      fontSize: 20, fontWeight: '800',
+                      color: indexBreakdown.tournament_source === 'historical' ? '#e65100' : indexBreakdown.tournament_source === 'real' ? '#1565c0' : Colors.textSecondary,
+                    }}>
+                      {indexBreakdown.tournament_index != null ? Number(indexBreakdown.tournament_index).toFixed(1) : 'N/A'}
+                    </Text>
+                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>
+                      Tourn × {(indexBreakdown.tournament_weight * 100).toFixed(0)}%
+                    </Text>
+                    {indexBreakdown.tournament_source !== 'none' && (
+                      <View style={{
+                        marginTop: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8,
+                        backgroundColor: indexBreakdown.tournament_source === 'historical' ? '#ff9800' : '#4caf50',
+                      }}>
+                        <Text style={{ fontSize: 9, color: '#fff', fontWeight: '700' }}>
+                          {indexBreakdown.tournament_source === 'historical' ? 'HISTORICAL' : 'LIVE'}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+
+                  {/* Combined */}
+                  <View style={{
+                    flex: 1, backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
+                    borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
+                    borderWidth: 2, borderColor: Colors.primary,
+                  }}>
+                    <Text style={{ fontSize: 20, fontWeight: '800', color: Colors.primary }}>
+                      {indexBreakdown.stored_index != null ? Number(indexBreakdown.stored_index).toFixed(1) : 'N/A'}
+                    </Text>
+                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>Combined</Text>
+                  </View>
+                </View>
+
+                {indexBreakdown.tournament_count > 0 && (
+                  <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, textAlign: 'center' }}>
+                    Based on {indexBreakdown.tournament_count} tournament round{indexBreakdown.tournament_count !== 1 ? 's' : ''}
+                  </Text>
+                )}
+              </EnhancedCard>
+            )}
+
+            {/* Match Play Rounds Card (collapsible) */}
+            {matchPlayCard.length > 0 && (
+              <EnhancedCard style={{ marginBottom: Spacing.md }}>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setMatchPlayExpanded((prev) => !prev)}
+                  style={{ flexDirection: 'row', alignItems: 'center' }}
+                >
+                  <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Match Play Rounds</Text>
+                  <Text style={{ fontSize: 18, color: Colors.textSecondary }}>
+                    {matchPlayExpanded ? '▲' : '▼'}
+                  </Text>
+                </TouchableOpacity>
+
+                {!matchPlayExpanded && (
+                  <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 4 }}>
+                    {matchPlayCard.length} round{matchPlayCard.length !== 1 ? 's' : ''} · Tap to expand
+                  </Text>
+                )}
+
+                {matchPlayExpanded && (
+                  <View style={{ marginTop: Spacing.sm }}>
+                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: Spacing.sm }}>
+                      Best 8 differentials highlighted in green. Orange border = adjusted score.
+                    </Text>
+                    <View style={mpStyles.grid}>
+                      {matchPlayTiles.map((row, idx) => {
+                        const isEmpty = row.__empty;
+                        const used = !isEmpty && matchPlayUsedSet.has(idx) && row?.differential != null;
+                        const wasAdjusted = !isEmpty && row?.gross_total != null && row?.adjusted_gross_total != null && row.gross_total !== row.adjusted_gross_total;
+                        return (
+                          <View key={idx} style={mpStyles.tileWrapper}>
+                            <View style={[
+                              mpStyles.tile,
+                              used ? mpStyles.tileUsed : null,
+                              isEmpty ? mpStyles.tileEmpty : null,
+                              wasAdjusted ? mpStyles.tileAdjusted : null,
+                            ]}>
+                              {isEmpty ? (
+                                <Text style={mpStyles.emptyText}>—</Text>
+                              ) : (
+                                <>
+                                  <Text style={[mpStyles.diffValue, used ? mpStyles.diffUsed : null]}>
+                                    {row?.differential != null ? row.differential.toFixed(1) : '—'}
+                                  </Text>
+                                  <Text style={mpStyles.metaText} numberOfLines={1}>
+                                    {row?.gross_total ? `Gross ${row.gross_total}` : ''}
+                                  </Text>
+                                  {wasAdjusted && (
+                                    <Text style={[mpStyles.metaText, mpStyles.adjustedText]} numberOfLines={1}>
+                                      Adj {row.adjusted_gross_total}
+                                    </Text>
+                                  )}
+                                  <Text style={mpStyles.metaText} numberOfLines={1}>
+                                    {row?.tee_name || ''}
+                                  </Text>
+                                  <Text style={mpStyles.dateText} numberOfLines={1}>
+                                    {row?.round_date ? formatDateLocal(row.round_date) : ''}
+                                  </Text>
+                                </>
+                              )}
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
+              </EnhancedCard>
+            )}
+
+            {/* Tournament Rounds Card (collapsible) */}
+            {tournamentCard && tournamentCard.length > 0 && (
+              <EnhancedCard style={{ marginBottom: Spacing.md }}>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setTournamentExpanded((prev) => !prev)}
+                  style={{ flexDirection: 'row', alignItems: 'center' }}
+                >
+                  <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Tournament Rounds</Text>
+                  {indexBreakdown?.tournament_source === 'historical' && (
+                    <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: '#ff9800', marginRight: 8 }}>
+                      <Text style={{ fontSize: 10, color: '#fff', fontWeight: '700' }}>HISTORICAL</Text>
+                    </View>
+                  )}
+                  {indexBreakdown?.tournament_source === 'real' && (
+                    <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: '#4caf50', marginRight: 8 }}>
+                      <Text style={{ fontSize: 10, color: '#fff', fontWeight: '700' }}>LIVE</Text>
+                    </View>
+                  )}
+                  <Text style={{ fontSize: 18, color: Colors.textSecondary }}>
+                    {tournamentExpanded ? '▲' : '▼'}
+                  </Text>
+                </TouchableOpacity>
+
+                {!tournamentExpanded && (
+                  <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 4 }}>
+                    {tournamentCard.length} round{tournamentCard.length !== 1 ? 's' : ''} · Tap to expand
+                  </Text>
+                )}
+
+                {tournamentExpanded && (
+                  <View style={{ marginTop: Spacing.sm }}>
+                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: Spacing.sm }}>
+                      Best 8 differentials highlighted. {indexBreakdown?.tournament_source === 'historical' ? 'Historical rounds shown in chronological order.' : ''}
+                    </Text>
+                    <View style={mpStyles.grid}>
+                      {tournamentCard.map((row, idx) => (
+                        <View key={`t-${row.row_id}-${idx}`} style={mpStyles.tileWrapper}>
+                          <View style={[
+                            mpStyles.tile,
+                            row.is_used ? mpStyles.tileUsed : null,
+                          ]}>
+                            <Text style={[mpStyles.diffValue, row.is_used ? mpStyles.diffUsed : null]}>
+                              {row.differential_9h != null ? Number(row.differential_9h).toFixed(1) : '—'}
+                            </Text>
+                            <Text style={mpStyles.metaText} numberOfLines={1}>
+                              Gross {row.gross_score}
+                            </Text>
+                            <Text style={mpStyles.metaText} numberOfLines={1}>
+                              {row.rating}/{row.slope}
+                            </Text>
+                            <Text style={mpStyles.metaText} numberOfLines={1}>
+                              {row.source === 'historical' ? row.course_nickname : row.tournament_name}
+                            </Text>
+                            {row.round_date && row.source !== 'historical' && (
+                              <Text style={mpStyles.dateText} numberOfLines={1}>
+                                {formatDateLocal(row.round_date)}
+                              </Text>
+                            )}
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                )}
+              </EnhancedCard>
+            )}
+
             {/* Contact Card */}
             {(playerData.email || playerData.phone || playerData.discord_handle) && (
               <EnhancedCard style={{ marginBottom: Spacing.md }}>
@@ -255,3 +507,62 @@ export default function PlayerDetailsScreen({ route, navigation }) {
     </View>
   );
 }
+
+const mpStyles = StyleSheet.create({
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginHorizontal: -4,
+  },
+  tileWrapper: {
+    width: '25%',
+    paddingHorizontal: 4,
+    marginBottom: 8,
+  },
+  tile: {
+    backgroundColor: Colors.backgroundCard || '#fff',
+    borderRadius: BorderRadius?.card || 8,
+    borderWidth: 1,
+    borderColor: Colors.borderLight || '#ddd',
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    minHeight: 88,
+  },
+  tileUsed: {
+    backgroundColor: Colors.successLight || '#e8f5e9',
+    borderColor: Colors.success || '#4caf50',
+  },
+  tileAdjusted: {
+    borderColor: '#FF8C00',
+    borderWidth: 2,
+  },
+  tileEmpty: {
+    opacity: 0.5,
+  },
+  diffValue: {
+    fontSize: Typography.lg || 16,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  diffUsed: {
+    color: Colors.success || '#4caf50',
+  },
+  metaText: {
+    fontSize: Typography.xs || 10,
+    color: Colors.textSecondary,
+  },
+  adjustedText: {
+    color: '#FF8C00',
+    fontWeight: '600',
+  },
+  dateText: {
+    marginTop: 2,
+    fontSize: Typography.xs || 10,
+    color: Colors.textMuted || Colors.textSecondary,
+  },
+  emptyText: {
+    fontSize: Typography.lg || 16,
+    color: Colors.textLight || '#ccc',
+  },
+});

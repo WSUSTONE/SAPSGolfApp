@@ -30,13 +30,13 @@ import TeamsBrowserScreen from './src/screens/TeamsBrowserScreen';
 import TeamResultsScreen from './src/screens/TeamResultsScreen';
 import ScoringScreen from './src/screens/ScoringScreen';
 import PlayerDetailsScreen from './src/screens/PlayerDetailsScreen';
-import InformationScreen from './src/screens/InformationScreen';
 import DraftStatusScreen from './src/screens/DraftStatusScreen';
 import DraftPickerScreen from './src/screens/DraftPickerScreen';
 import DraftResultsScreen from './src/screens/DraftResultsScreen';
 import TournamentsScreen from './src/screens/TournamentsScreen';
 import TournamentDetailsScreen from './src/screens/TournamentDetailsScreen';
 import TournamentScorecardScreen from './src/screens/TournamentScorecardScreen';
+import PlayerDirectoryScreen from './src/screens/PlayerDirectoryScreen';
 import NotificationsScreen from './src/screens/NotificationsScreen';
 import FeedbackScreen from './src/screens/FeedbackScreen';
 import SeasonSignupScreen from './src/screens/SeasonSignupScreen';
@@ -363,10 +363,10 @@ function AppContent() {
             }}
           />
           <Stack.Screen 
-            name="Information" 
-            component={InformationScreen} 
+            name="PlayerDirectory" 
+            component={PlayerDirectoryScreen} 
             options={{ 
-              title: 'Information',
+              title: 'Players',
               animation: 'slide_from_right'
             }}
           />

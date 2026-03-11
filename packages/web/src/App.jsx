@@ -24,6 +24,7 @@ const Settings = React.lazy(() => import('./pages/Settings'));
 const PlayerSetup = React.lazy(() => import('./pages/PlayerSetup'));
 const Admin = React.lazy(() => import('./pages/Admin'));
 const PlayerDetails = React.lazy(() => import('./pages/PlayerDetails'));
+const PlayerDirectory = React.lazy(() => import('./pages/PlayerDirectory'));
 const NotFound = React.lazy(() => import('./pages/NotFound'));
 const RulesandBylawsPage = React.lazy(() => import('./pages/RulesandBylaws'));
 const CodeOfConductPage = React.lazy(() => import('./pages/CodeOfConduct'));
@@ -140,6 +141,7 @@ function App() {
           <Route path="/matches" element={<Matches />} />
           <Route path="/matchDetails/:id" element={<MatchDetails />} />
           <Route path="/matchDetails/:id/scorecard" element={<MatchScorecard />} />
+          <Route path="/players" element={<PlayerDirectory />} />
           <Route path="/players/:playerId" element={<PlayerDetails />} />
           <Route path="/teams" element={<Teams />} />
           <Route path="/teams/:id" element={<Teams />} />

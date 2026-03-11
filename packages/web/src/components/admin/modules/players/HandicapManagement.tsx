@@ -373,7 +373,7 @@ const HandicapManagement: React.FC = () => {
     setSuccessMsg(null);
 
     try {
-      const { data, error: rpcError } = await supabase.rpc('update_player_index_from_gross' as any, {
+      const { data, error: rpcError } = await supabase.rpc('update_player_index_combined' as any, {
         p_player_id: playerId,
       });
 

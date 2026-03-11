@@ -147,6 +147,8 @@ export default function Layout() {
 
   const menuItems = [
     { text: 'Dashboard', icon: <DashboardIcon />, path: '/' },
+    ...(player?.id ? [{ text: 'My Profile', icon: <PersonSearchIcon />, path: `/players/${player.id}` }] : []),
+    { text: 'Players', icon: <PeopleIcon />, path: '/players' },
     { text: 'Season Signup', icon: <HowToRegIcon />, path: '/season' },
     { text: 'Matches', icon: <SportsGolfIcon />, path: '/matches' },
     { text: 'Teams', icon: <PeopleIcon />, path: '/teams' },
@@ -159,7 +161,7 @@ export default function Layout() {
     { text: 'Rules & Bylaws', icon: <GavelIcon />, path: '/rulesandbylaws' },
     { text: 'Get Mobile App', icon: <PhoneIphoneIcon />, path: '/get-mobile-app' },
     { text: 'Support', icon: <HelpOutlineIcon />, path: '/support' },
-    { text: 'Information', icon: <SettingsIcon />, path: '/settings' },
+    { text: 'Settings', icon: <SettingsIcon />, path: '/settings' },
   ];
 
   // Admin status is now handled by AuthContext

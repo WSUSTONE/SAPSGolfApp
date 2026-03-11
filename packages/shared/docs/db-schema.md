@@ -3507,3 +3507,47 @@ Stores captain pre-selected player wishlists for upcoming draft picks. Allows ca
 - Admins can view/manage any queue entries
 
 ---
+
+### historical_tournament_scores
+
+Stores legacy 9-hole tournament scores imported from the 2025 SAPS HCP Worksheet. Used as a **fallback** by `get_player_tournament_differentials` when a player has zero real `tournament_round_results` for a given season. Once real tournament data accumulates the historical rows are automatically ignored.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| player_id | uuid | NO | | Foreign key to players.id |
+| season_id | uuid | YES | | Foreign key to seasons.id |
+| round_number | integer | NO | | Round ordering (1 = newest, 20 = oldest) |
+| course_nickname | text | NO | | Short name from spreadsheet ("sat", "Friday", "widgi", etc.) |
+| gross_score | integer | NO | | 9-hole gross score |
+| rating | numeric(5,2) | NO | | 9-hole course rating |
+| slope | integer | NO | | Slope rating |
+| differential | numeric(6,2) | NO | | 9-hole differential: (gross - rating) * 113 / slope |
+| source | text | NO | '2025 SAPS HCP Worksheet' | Import source identifier |
+| created_at | timestamptz | NO | now() | Record creation timestamp |
+| updated_at | timestamptz | NO | now() | Record update timestamp |
+
+**Relationships:**
+- `player_id` → `players(id)` ON DELETE CASCADE
+- `season_id` → `seasons(id)` ON DELETE SET NULL
+
+**Indexes:**
+- Primary key on `id`
+- Composite index on `(player_id, season_id)`
+- Composite index on `(player_id, round_number)`
+
+**RLS Policies:**
+- Authenticated users can SELECT
+- Service role has full access
+- Admins can INSERT/UPDATE/DELETE (via player_auth_mappings → admins check)
+
+**Admin RPC Functions:**
+- `import_historical_tournament_9h_score(text, integer, text, integer, numeric, integer, numeric, text)` — resolves player by name, inserts one row
+- `import_historical_tournament_9h_scores_batch(jsonb)` — batch wrapper accepting JSON array
+- `admin_clear_historical_tournament_scores()` — deletes all rows (admin-only)
+
+**Pipeline Integration:**
+- `get_player_tournament_differentials(uuid, uuid)` checks for real `tournament_round_results` first; if none exist, falls back to `historical_tournament_scores`
+- Historical 9h differentials are returned as `differential_9h_eq` directly (already 9-hole scale) and `differential_18h` is the value × 2 for display consistency
+
+---

@@ -19,7 +19,9 @@ import {
   TableBody,
   TableCell,
   TableHead,
-  TableRow
+  TableRow,
+  Chip,
+  Divider
 } from '@mui/material';
 import { 
   AddCircle as AddIcon, 
@@ -62,10 +64,36 @@ const TestDataTools: React.FC = () => {
     adjusted_gross_total: number | null;
     differential: number | null;
   };
+  type IndexBreakdown = {
+    match_index: number | null;
+    tournament_index: number | null;
+    tournament_source: 'real' | 'historical' | 'none';
+    tournament_count: number;
+    match_weight: number;
+    tournament_weight: number;
+    combined_raw: number | null;
+    stored_index: number | null;
+    season_id: string | null;
+    season_name: string | null;
+  };
+  type TournamentCardRow = {
+    row_id: string;
+    source: 'real' | 'historical';
+    tournament_name: string;
+    round_date: string | null;
+    course_nickname: string;
+    gross_score: number;
+    rating: number;
+    slope: number;
+    differential_9h: number;
+    is_used: boolean;
+  };
   const [players, setPlayers] = useState<Array<{ id: string; name: string; index: number | null }>>([]);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>('');
   const [handicapCard, setHandicapCard] = useState<HandicapCardRow[] | null>(null);
   const [cardLoading, setCardLoading] = useState<boolean>(false);
+  const [indexBreakdown, setIndexBreakdown] = useState<IndexBreakdown | null>(null);
+  const [tournamentCard, setTournamentCard] = useState<TournamentCardRow[] | null>(null);
 
   // Initialize the TestDataManagementService
   const testDataService = new TestDataManagementService(supabase);
@@ -204,16 +232,36 @@ const TestDataTools: React.FC = () => {
     if (!selectedPlayerId) return;
     setCardLoading(true);
     try {
-      const result = await testDataService.getPlayerHandicapCard(selectedPlayerId);
-      if (result.success) {
-        setHandicapCard(result.data || []);
+      // Fetch match card, index breakdown, and tournament card in parallel
+      const [cardResult, breakdownResult, tournamentResult] = await Promise.all([
+        testDataService.getPlayerHandicapCard(selectedPlayerId),
+        supabase.rpc('get_player_index_breakdown' as any, { p_player_id: selectedPlayerId }),
+        supabase.rpc('get_player_tournament_handicap_card' as any, { p_player_id: selectedPlayerId }),
+      ]);
+
+      if (cardResult.success) {
+        setHandicapCard(cardResult.data || []);
       } else {
         setHandicapCard(null);
-        showNotification(`Error: ${result.message}`, 'error');
+        showNotification(`Error: ${cardResult.message}`, 'error');
+      }
+
+      if (!breakdownResult.error && breakdownResult.data) {
+        setIndexBreakdown(breakdownResult.data as unknown as IndexBreakdown);
+      } else {
+        setIndexBreakdown(null);
+      }
+
+      if (!tournamentResult.error && tournamentResult.data) {
+        setTournamentCard(tournamentResult.data as unknown as TournamentCardRow[]);
+      } else {
+        setTournamentCard(null);
       }
     } catch (err: any) {
       logger('Error fetching handicap card', err);
       setHandicapCard(null);
+      setIndexBreakdown(null);
+      setTournamentCard(null);
       showNotification(`Error: ${err?.message || 'Failed to fetch handicap card'}`, 'error');
     } finally {
       setCardLoading(false);
@@ -636,6 +684,8 @@ const TestDataTools: React.FC = () => {
                 onChange={(_e, val) => {
                   setSelectedPlayerId(val?.id || '');
                   setHandicapCard(null);
+                  setIndexBreakdown(null);
+                  setTournamentCard(null);
                 }}
                 renderInput={(params) => <TextField {...params} label="Player" placeholder="Search players" size="small" />}
                 sx={{ minWidth: 280, flex: 1 }}
@@ -681,6 +731,63 @@ const TestDataTools: React.FC = () => {
               )}
               {!cardLoading && handicapCard && (
                 <Box>
+                  {/* Index Breakdown Summary */}
+                  {indexBreakdown && (
+                    <Box sx={{ mb: 2, p: 2, bgcolor: 'grey.50', borderRadius: 1, border: '1px solid', borderColor: 'divider' }}>
+                      <Typography variant="subtitle2" gutterBottom>Combined Index Breakdown</Typography>
+                      <Stack direction="row" spacing={3} flexWrap="wrap" useFlexGap>
+                        <Box>
+                          <Typography variant="caption" color="text.secondary">Match Index</Typography>
+                          <Typography variant="body2" fontWeight="bold">
+                            {indexBreakdown.match_index != null ? indexBreakdown.match_index.toFixed(1) : 'N/A'}
+                            <Typography component="span" variant="caption" color="text.secondary"> × {(indexBreakdown.match_weight * 100).toFixed(0)}%</Typography>
+                          </Typography>
+                        </Box>
+                        <Box>
+                          <Typography variant="caption" color="text.secondary">
+                            Tournament Index
+                            {indexBreakdown.tournament_source !== 'none' && (
+                              <Chip
+                                label={indexBreakdown.tournament_source === 'historical' ? 'Historical' : 'Real'}
+                                size="small"
+                                color={indexBreakdown.tournament_source === 'historical' ? 'warning' : 'success'}
+                                sx={{ ml: 0.5, height: 16, fontSize: '0.65rem' }}
+                              />
+                            )}
+                          </Typography>
+                          <Typography variant="body2" fontWeight="bold">
+                            {indexBreakdown.tournament_index != null ? indexBreakdown.tournament_index.toFixed(1) : 'N/A'}
+                            <Typography component="span" variant="caption" color="text.secondary">
+                              {indexBreakdown.tournament_index != null
+                                ? ` × ${(indexBreakdown.tournament_weight * 100).toFixed(0)}% (${indexBreakdown.tournament_count} rounds)`
+                                : ' (no data)'}
+                            </Typography>
+                          </Typography>
+                        </Box>
+                        <Divider orientation="vertical" flexItem />
+                        <Box>
+                          <Typography variant="caption" color="text.secondary">Combined Raw</Typography>
+                          <Typography variant="body2" fontWeight="bold">
+                            {indexBreakdown.combined_raw != null ? indexBreakdown.combined_raw.toFixed(1) : 'N/A'}
+                          </Typography>
+                        </Box>
+                        <Box>
+                          <Typography variant="caption" color="text.secondary">Stored Index</Typography>
+                          <Typography variant="body2" fontWeight="bold" color="primary">
+                            {indexBreakdown.stored_index != null ? indexBreakdown.stored_index.toFixed(1) : 'N/A'}
+                          </Typography>
+                        </Box>
+                      </Stack>
+                      {indexBreakdown.season_name && (
+                        <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                          Season: {indexBreakdown.season_name}
+                        </Typography>
+                      )}
+                    </Box>
+                  )}
+
+                  {/* Match Play Rounds */}
+                  <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Match Play Rounds (Last 20)</Typography>
                   {/* compute used set */}
                   {(() => {
                     const annotated = handicapCard.map((r, idx) => ({ ...r, _idx: idx }));
@@ -691,7 +798,7 @@ const TestDataTools: React.FC = () => {
                     return (
                       <>
                         <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
-                          Highlighted rows are the {usedCount} lowest differentials used to compute the index.
+                          Highlighted rows are the {usedCount} lowest differentials used to compute the match index.
                         </Typography>
                         <Table size="small">
                           <TableHead>
@@ -736,6 +843,71 @@ const TestDataTools: React.FC = () => {
                       </>
                     );
                   })()}
+
+                  {/* Tournament Rounds */}
+                  {tournamentCard && tournamentCard.length > 0 && (
+                    <Box sx={{ mt: 3 }}>
+                      <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+                        Tournament Rounds
+                        {indexBreakdown?.tournament_source === 'historical' && (
+                          <Chip label="Historical Data" size="small" color="warning" sx={{ ml: 1, height: 18, fontSize: '0.65rem' }} />
+                        )}
+                        {indexBreakdown?.tournament_source === 'real' && (
+                          <Chip label="Real Data" size="small" color="success" sx={{ ml: 1, height: 18, fontSize: '0.65rem' }} />
+                        )}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
+                        {(() => {
+                          const usedCount = tournamentCard.filter(r => r.is_used).length;
+                          return `${usedCount} best differential(s) used for tournament index. Highlighted rows are included.`;
+                        })()}
+                      </Typography>
+                      <Table size="small">
+                        <TableHead>
+                          <TableRow>
+                            <TableCell sx={{ typography: 'caption' }}>Source</TableCell>
+                            <TableCell sx={{ typography: 'caption' }}>Tournament / Course</TableCell>
+                            <TableCell sx={{ typography: 'caption' }} align="right">Gross</TableCell>
+                            <TableCell sx={{ typography: 'caption' }} align="right">Rating</TableCell>
+                            <TableCell sx={{ typography: 'caption' }} align="right">Slope</TableCell>
+                            <TableCell sx={{ typography: 'caption' }} align="right">Diff (9h)</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {tournamentCard.map((row, idx) => {
+                            const bg = row.is_used ? 'info.light' : undefined;
+                            const opacity = row.is_used ? 0.25 : 1;
+                            return (
+                              <TableRow key={`t-${row.row_id}-${idx}`} sx={{ backgroundColor: bg, '& td': { opacity } }}>
+                                <TableCell sx={{ typography: 'caption' }}>
+                                  <Chip
+                                    label={row.source === 'historical' ? 'Hist' : 'Real'}
+                                    size="small"
+                                    color={row.source === 'historical' ? 'warning' : 'success'}
+                                    sx={{ height: 16, fontSize: '0.6rem' }}
+                                  />
+                                </TableCell>
+                                <TableCell sx={{ typography: 'caption' }}>
+                                  {row.source === 'historical' ? row.course_nickname : row.tournament_name}
+                                </TableCell>
+                                <TableCell sx={{ typography: 'caption' }} align="right">{row.gross_score}</TableCell>
+                                <TableCell sx={{ typography: 'caption' }} align="right">{row.rating}</TableCell>
+                                <TableCell sx={{ typography: 'caption' }} align="right">{row.slope}</TableCell>
+                                <TableCell sx={{ typography: 'caption' }} align="right">{row.differential_9h?.toFixed(2)}</TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </Box>
+                  )}
+                  {tournamentCard && tournamentCard.length === 0 && (
+                    <Box sx={{ mt: 2 }}>
+                      <Typography variant="caption" color="text.secondary">
+                        No tournament rounds found for this player in the active season.
+                      </Typography>
+                    </Box>
+                  )}
                 </Box>
               )}
             </Box>

@@ -64,9 +64,7 @@ export default function PlayerSetupScreen({ navigation }) {
         // Player profile exists - check if already claimed
         if (emailStatus.is_claimed) {
           // Already linked - this shouldn't happen, but handle it
-          Alert.alert('Profile Already Linked', 'Your account is already linked to a player profile.', [
-            { text: 'OK', onPress: () => navigation.replace('Main') }
-          ]);
+          Alert.alert('Profile Already Linked', 'Your account is already linked to a player profile.');
           return;
         }
         
@@ -127,8 +125,7 @@ export default function PlayerSetupScreen({ navigation }) {
 
       Alert.alert(
         'Profile Claimed!',
-        'Your player profile has been successfully linked. Welcome back!',
-        [{ text: 'OK', onPress: () => navigation.replace('Main') }]
+        'Your player profile has been successfully linked. Welcome back!'
       );
     } catch (err) {
       setError(err.message || 'Failed to claim player profile.');
@@ -188,8 +185,7 @@ export default function PlayerSetupScreen({ navigation }) {
 
       Alert.alert(
         'Profile Created!',
-        'Your player profile has been created successfully. Your account is pending admin approval.',
-        [{ text: 'OK', onPress: () => navigation.replace('Main') }]
+        'Your player profile has been created successfully. Your account is pending admin approval.'
       );
     } catch (err) {
       setError(err.message || 'Failed to create player profile.');

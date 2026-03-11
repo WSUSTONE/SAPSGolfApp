@@ -538,7 +538,7 @@ export class TestDataManagementService {
 
   async updatePlayerIndexFromGross(playerId: string): Promise<TestDataOperationResult<{ index: number | null }>> {
     try {
-      const { data, error } = await this.supabase.rpc('update_player_index_from_gross', {
+      const { data, error } = await this.supabase.rpc('update_player_index_combined' as any, {
         p_player_id: playerId
       });
       if (error) {

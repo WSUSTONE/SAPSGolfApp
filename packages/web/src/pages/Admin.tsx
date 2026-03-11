@@ -1,5 +1,6 @@
 // Admin page with new context and layout
-import { useEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo } from 'react';
+import { CircularProgress } from '@mui/material';
 import {
   CalendarMonth as CalendarMonthIcon,
   GolfCourse as GolfCourseIcon,
@@ -44,6 +45,7 @@ import DraftManagement from '../components/admin/modules/drafts/DraftManagement'
 import HandicapManagement from '../components/admin/modules/players/HandicapManagement';
 import NotificationManagement from '../components/admin/modules/notifications/NotificationManagement';
 import BoardMemberManagement from '../components/admin/modules/board/BoardMemberManagement';
+const HistoricalTournament9hImport = lazy(() => import('../components/admin/modules/tournaments/HistoricalTournament9hImport'));
 
 const Admin = () => {
   // Define tabs configuration
@@ -161,6 +163,12 @@ const Admin = () => {
       icon: <AccountBalanceIcon />,
       component: <BoardMemberManagement />,
       slug: 'board-members',
+    },
+    {
+      label: 'Historical Scores',
+      icon: <EmojiEventsIcon />,
+      component: <Suspense fallback={<CircularProgress />}><HistoricalTournament9hImport /></Suspense>,
+      slug: 'historical-scores',
     },
   ]), []);
 

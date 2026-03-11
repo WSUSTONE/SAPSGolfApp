@@ -115,6 +115,19 @@ export default function GlobalMenu() {
           <Text style={styles.itemText}>🏠 Dashboard</Text>
         </TouchableOpacity>
 
+        {player?.id && (
+          <TouchableOpacity
+            style={styles.item}
+            onPress={() => go('PlayerDetails', { playerId: player.id, playerName: player.name })}
+          >
+            <Text style={styles.itemText}>👤 My Profile</Text>
+          </TouchableOpacity>
+        )}
+
+        <TouchableOpacity style={styles.item} onPress={() => go('PlayerDirectory')}>
+          <Text style={styles.itemText}>📋 Players</Text>
+        </TouchableOpacity>
+
         <TouchableOpacity style={styles.item} onPress={() => go('Leaderboard')}>
           <Text style={styles.itemText}>🏆 Leaderboard</Text>
         </TouchableOpacity>
@@ -147,10 +160,6 @@ export default function GlobalMenu() {
               </View>
             )}
           </View>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.item} onPress={() => go('Information')}>
-          <Text style={styles.itemText}>ℹ️ Information</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.item} onPress={() => go('RulesAndBylaws')}>
