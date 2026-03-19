@@ -102,7 +102,7 @@ const SeasonManagement: React.FC = () => {
   // Draft initialization state
   const [openDraftDialog, setOpenDraftDialog] = useState(false);
   const [selectedSeasonForDraft, setSelectedSeasonForDraft] = useState<Season | null>(null);
-  const [teamCount, setTeamCount] = useState<8 | 12 | 16>(12);
+  const [teamCount, setTeamCount] = useState<8 | 12 | 16 | 18>(12);
   const [activePlayers, setActivePlayers] = useState<number>(0);
   const [draftDate, setDraftDate] = useState<string>('');
   const [draftStatuses, setDraftStatuses] = useState<Record<string, string>>({});
@@ -822,7 +822,7 @@ const SeasonManagement: React.FC = () => {
               fullWidth
               label="Number of Teams"
               value={teamCount}
-              onChange={(e) => setTeamCount(Number(e.target.value) as 8 | 12 | 16)}
+              onChange={(e) => setTeamCount(Number(e.target.value) as 8 | 12 | 16 | 18)}
               SelectProps={{
                 native: true,
               }}
@@ -830,6 +830,7 @@ const SeasonManagement: React.FC = () => {
               <option value={8}>8 Teams (48 players required)</option>
               <option value={12}>12 Teams (72 players required)</option>
               <option value={16}>16 Teams (96 players required)</option>
+              <option value={18}>18 Teams (108 players required)</option>
             </TextField>
 
             <TextField

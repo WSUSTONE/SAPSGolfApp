@@ -81,7 +81,7 @@ export class DraftService {
    */
   async scheduleDraft(
     seasonId: string,
-    teamCount: 8 | 12 | 16,
+    teamCount: 8 | 12 | 16 | 18,
     draftDate: Date
   ): Promise<{ success: boolean; draft_id?: string; error?: string }> {
     try {
@@ -123,7 +123,7 @@ export class DraftService {
   }
   async initializeDraft(
     seasonId: string,
-    teamCount: 8 | 12 | 16
+    teamCount: 8 | 12 | 16 | 18
   ): Promise<{ success: boolean; draft_id?: string; error?: string }> {
     try {
       const { data, error } = await this.supabase.rpc('initialize_draft' as any, {
