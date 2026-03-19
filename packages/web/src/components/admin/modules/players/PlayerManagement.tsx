@@ -95,6 +95,8 @@ const PlayerManagement: React.FC = () => {
   const [currentPlayer, setCurrentPlayer] = useState<Partial<Player>>({});
   const [searchTerm, setSearchTerm] = useState('');
   const [activeFilter, setActiveFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [sortField, setSortField] = useState<string>('name');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [currentSideGames, setCurrentSideGames] = useState<SideGamesState>(defaultSideGamesState);
   
   // Rounds management state
@@ -221,6 +223,11 @@ const PlayerManagement: React.FC = () => {
     }
   };
 
+  const handleSort = (field: string) => {
+    setSortDirection(prev => sortField === field ? (prev === 'asc' ? 'desc' : 'asc') : 'asc');
+    setSortField(field);
+  };
+
   // Define table columns
   const playerColumns: TableColumn<Player>[] = [
     {
@@ -228,18 +235,21 @@ const PlayerManagement: React.FC = () => {
       label: 'Name',
       priority: 'high',
       minWidth: 150,
+      sortable: true,
     },
     {
       id: 'email',
       label: 'Email',
       priority: 'high',
       minWidth: 200,
+      sortable: true,
     },
     {
       id: 'index',
       label: 'Handicap',
       priority: 'medium',
       minWidth: 100,
+      sortable: true,
       format: (value) => value || '-',
     },
     {
@@ -284,6 +294,7 @@ const PlayerManagement: React.FC = () => {
       priority: 'high',
       align: 'center',
       minWidth: 120,
+      sortable: true,
       format: (_, player) => (
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
           <Tooltip title={player.is_active ? 'Click to deactivate (exclude from draft)' : 'Click to activate (include in draft)'}>
@@ -342,17 +353,33 @@ const PlayerManagement: React.FC = () => {
   const inactivePlayers = totalPlayers - activePlayers;
 
   // Filter players based on search term and active status
-  const filteredPlayers = players.filter(player => {
-    const matchesSearch = player.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      player.email?.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    const matchesActiveFilter = 
-      activeFilter === 'all' ? true :
-      activeFilter === 'active' ? player.is_active :
-      !player.is_active;
-    
-    return matchesSearch && matchesActiveFilter;
-  });
+  const filteredPlayers = players
+    .filter(player => {
+      const matchesSearch = player.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        player.email?.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesActiveFilter =
+        activeFilter === 'all' ? true :
+        activeFilter === 'active' ? player.is_active :
+        !player.is_active;
+      return matchesSearch && matchesActiveFilter;
+    })
+    .sort((a, b) => {
+      const dir = sortDirection === 'asc' ? 1 : -1;
+      const aVal = a[sortField as keyof Player];
+      const bVal = b[sortField as keyof Player];
+      if (aVal === null || aVal === undefined) return 1;
+      if (bVal === null || bVal === undefined) return -1;
+      if (typeof aVal === 'string' && typeof bVal === 'string') {
+        return aVal.localeCompare(bVal) * dir;
+      }
+      if (typeof aVal === 'number' && typeof bVal === 'number') {
+        return (aVal - bVal) * dir;
+      }
+      if (typeof aVal === 'boolean' && typeof bVal === 'boolean') {
+        return (Number(bVal) - Number(aVal)) * dir;
+      }
+      return 0;
+    });
 
   // Open dialog for adding or editing a player
   const handleOpenDialog = (player?: Player) => {
@@ -682,6 +709,9 @@ const PlayerManagement: React.FC = () => {
         emptyMessage="No players found"
         mobileCardTitle={(player) => player.name}
         mobileCardSubtitle={(player) => player.email}
+        sortField={sortField}
+        sortDirection={sortDirection}
+        onSort={handleSort}
         renderActions={(player) => (
           <TableActions
             actions={[

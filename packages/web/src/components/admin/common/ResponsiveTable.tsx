@@ -9,6 +9,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   Paper,
   Typography,
   useTheme,
@@ -27,7 +28,10 @@ export interface TableColumn<T = any> {
   format?: (value: any, row: T) => React.ReactNode;
   mobileLabel?: string; // Custom label for mobile cards
   hideOnMobile?: boolean; // Explicitly hide on mobile
+  sortable?: boolean; // Enable column sorting
 }
+
+export type SortDirection = 'asc' | 'desc';
 
 export interface ResponsiveTableProps<T = any> {
   columns: TableColumn<T>[];
@@ -39,6 +43,9 @@ export interface ResponsiveTableProps<T = any> {
   renderActions?: (row: T) => React.ReactNode;
   mobileCardTitle?: (row: T) => string;
   mobileCardSubtitle?: (row: T) => string;
+  sortField?: string;
+  sortDirection?: SortDirection;
+  onSort?: (field: string) => void;
 }
 
 const ResponsiveTable = <T extends Record<string, any>>({
@@ -51,6 +58,9 @@ const ResponsiveTable = <T extends Record<string, any>>({
   renderActions,
   mobileCardTitle,
   mobileCardSubtitle,
+  sortField,
+  sortDirection = 'asc',
+  onSort,
 }: ResponsiveTableProps<T>) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
@@ -74,9 +84,20 @@ const ResponsiveTable = <T extends Record<string, any>>({
                 sx={{ 
                   fontWeight: 'bold',
                   backgroundColor: 'background.paper',
+                  cursor: column.sortable ? 'pointer' : 'default',
                 }}
               >
-                {column.label}
+                {column.sortable && onSort ? (
+                  <TableSortLabel
+                    active={sortField === column.id}
+                    direction={sortField === column.id ? sortDirection : 'asc'}
+                    onClick={() => onSort(column.id)}
+                  >
+                    {column.label}
+                  </TableSortLabel>
+                ) : (
+                  column.label
+                )}
               </TableCell>
             ))}
             {renderActions && (
