@@ -88,13 +88,13 @@ const ProtectedRoute = ({ children }) => {
 
 // Admin route component
 const AdminRoute = ({ children }) => {
-  const { user, isLoading } = useAuth();
+  const { user, isAdmin, isLoading } = useAuth();
   
   if (isLoading) {
     return <div>Loading...</div>;
   }
   
-  if (!user || user.app_metadata?.role !== 'admin') {
+  if (!user || !isAdmin) {
     return <Navigate to="/" replace />;
   }
   
