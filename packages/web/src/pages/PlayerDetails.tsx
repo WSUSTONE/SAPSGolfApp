@@ -341,7 +341,9 @@ const PlayerDetails: React.FC = () => {
               <Typography variant="caption" color="text.secondary">Match Index</Typography>
               <Typography variant="body2" fontWeight="bold">
                 {indexBreakdown.match_index != null ? indexBreakdown.match_index.toFixed(1) : 'N/A'}
-                <Typography component="span" variant="caption" color="text.secondary"> × {(indexBreakdown.match_weight * 100).toFixed(0)}%</Typography>
+                <Typography component="span" variant="caption" color="text.secondary">
+                  {' × '}{indexBreakdown.tournament_index != null ? `${(indexBreakdown.match_weight * 100).toFixed(0)}%` : '100%'}
+                </Typography>
               </Typography>
             </Box>
             <Box>
