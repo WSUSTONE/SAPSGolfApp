@@ -284,7 +284,7 @@ export class SchedulingService {
         const rpcClient = this.supabase as SupabaseClient<any>;
         const { data: coursesDataRaw, error: coursesError } = await rpcClient
             .rpc('get_courses_by_name', {
-                course_names: ['Greenback Course', 'Great Blue Course']
+                course_names: ['Herron Lakes - Greenback (2026)', 'Herron Lakes - Great Blue (2026)']
             });
         const coursesData = Array.isArray(coursesDataRaw) ? coursesDataRaw : [];
 
@@ -293,8 +293,8 @@ export class SchedulingService {
         }
 
         const schedule = await this.generateRoundRobinSchedule(teams);
-        const greenCourse = coursesData.find((c: any) => typeof c.name === 'string' && c.name.includes('Green'));
-        const blueCourse = coursesData.find((c: any) => typeof c.name === 'string' && c.name.includes('Blue'));
+        const greenCourse = coursesData.find((c: any) => typeof c.name === 'string' && c.name.includes('Greenback'));
+        const blueCourse = coursesData.find((c: any) => typeof c.name === 'string' && c.name.includes('Great Blue'));
 
         if (!greenCourse || !blueCourse) {
             throw new Error('Could not identify both Green and Blue courses.');

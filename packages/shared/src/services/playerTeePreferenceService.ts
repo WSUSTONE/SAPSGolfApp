@@ -7,13 +7,24 @@ export interface PlayerTeeEligibilityInfo {
   eligible_for_white: boolean;
   eligible_for_yellow: boolean;
   current_preference: string | null;
+  current_preference_tee_id: string | null;
   uses_age_adjusted: boolean;
   preference_locked: boolean;
 }
 
 export interface TeePreferenceUpdate {
-  preferred_tee_name: 'Blue' | 'White' | 'Yellow';
+  preferred_tee_id: string | null;
   use_age_adjusted_tee: boolean;
+}
+
+export interface AvailableTeeOption {
+  tee_id: string;
+  tee_name: string;
+  slope: number;
+  rating: number;
+  label: string;
+  description: string;
+  is_default_for_position: boolean;
 }
 
 /**
@@ -60,7 +71,7 @@ export class PlayerTeePreferenceService {
       const { data, error } = await this.supabase.rpc('update_player_tee_preference', {
         p_player_id: playerId,
         p_season_id: seasonId,
-        p_preferred_tee_name: preference.preferred_tee_name,
+        p_preferred_tee_id: preference.preferred_tee_id,
         p_use_age_adjusted_tee: preference.use_age_adjusted_tee,
         p_admin_override: adminOverride
       });
@@ -174,6 +185,7 @@ export class PlayerTeePreferenceService {
             eligible_for_white: false,
             eligible_for_yellow: false,
             current_preference: null,
+            current_preference_tee_id: null,
             uses_age_adjusted: false,
             preference_locked: false
           }
@@ -198,53 +210,115 @@ export class PlayerTeePreferenceService {
     const age = eligibilityInfo.current_age;
     
     if (eligibilityInfo.eligible_for_yellow) {
-      return `Age ${age} - Eligible for Yellow tees`;
+      return `Age ${age} - Eligible for Grey (Senior) tees`;
     } else if (eligibilityInfo.eligible_for_white) {
       const yearsToYellow = eligibilityInfo.years_until_yellow_tee;
-      return `Age ${age} - Eligible for White tees (${yearsToYellow} years until Yellow)`;
+      return `Age ${age} - Eligible for Blue tees (${yearsToYellow} years until Grey)`;
     } else {
       const yearsToWhite = eligibilityInfo.years_until_white_tee;
-      return `Age ${age} - ${yearsToWhite} years until White tees`;
+      return `Age ${age} - ${yearsToWhite} years until Blue tees`;
     }
   }
 
   /**
    * Helper function to get available tee options for a player
    */
-  getAvailableTeeOptions(eligibilityInfo: PlayerTeeEligibilityInfo, position: number): Array<{
-    value: 'Blue' | 'White' | 'Yellow';
-    label: string;
-    description: string;
-  }> {
-    const options: Array<{
-      value: 'Blue' | 'White' | 'Yellow';
-      label: string;
-      description: string;
-    }> = [];
+  async getAvailableTeeOptions(
+    playerId: string,
+    seasonId: string,
+    position: number
+  ): Promise<AvailableTeeOption[]> {
+    const options: AvailableTeeOption[] = [];
     
-    // Position-based default
-    const defaultTee = position <= 3 ? 'Blue' as const : 'White' as const;
-    options.push({
-      value: defaultTee,
-      label: `${defaultTee} (Default for position ${position})`,
-      description: `Standard tee for positions ${position <= 3 ? '1-3' : '4-6'}`
-    });
+    try {
+      // Get season tee mappings for the player's position group
+      let positionGroup: number;
+      if (position <= 3) {
+        positionGroup = 1; // Positions 1-3
+      } else if (position <= 6) {
+        positionGroup = 2; // Positions 4-6
+      } else {
+        positionGroup = 3; // Seniors/Forward tees
+      }
+      
+      const { data: mappings } = await this.supabase
+        .from('season_tee_mappings')
+        .select(`
+          tee_id,
+          tees!inner(name, slope, rating),
+          position_group
+        `)
+        .eq('season_id', seasonId)
+        .eq('position_group', positionGroup);
+        
+      // Get tee details separately since innerJoin is not available
+      const mappingIds = mappings?.map(m => m.tee_id) || [];
+      let teeDetails: any[] = [];
+      
+      if (mappingIds.length > 0) {
+        const { data: tees } = await this.supabase
+          .from('tees')
+          .select('id, name, slope, rating')
+          .in('id', mappingIds);
+        teeDetails = tees || [];
+      }
 
-    // Age-based options
-    if (eligibilityInfo.eligible_for_white && defaultTee !== 'White') {
-      options.push({
-        value: 'White' as const,
-        label: 'White (Age 60+)',
-        description: 'Available due to age eligibility'
-      });
-    }
+      if (mappings && mappings.length > 0) {
+        // Add all available tees for this position group
+        for (const mapping of mappings) {
+          const teeDetail = teeDetails.find(t => t.id === mapping.tee_id);
+          
+          if (teeDetail) {
+            // Determine if this is the default tee (first one or based on slope)
+            const isDefault = mapping.position_group === 1 
+              ? teeDetail.name === 'BURGUNDY'  // Default for position 1
+              : mapping.position_group === 2 
+                ? teeDetail.name === 'BLUE'     // Default for position 2
+                : teeDetail.name === 'GREY';    // Default for position 3
+            
+            options.push({
+              tee_id: mapping.tee_id,
+              tee_name: teeDetail.name,
+              slope: teeDetail.slope,
+              rating: teeDetail.rating,
+              label: `${teeDetail.name}${isDefault ? ' (Default)' : ''}`,
+              description: `Available for positions ${
+                mapping.position_group === 1 ? '1-3' : 
+                mapping.position_group === 2 ? '4-6' : 
+                'Seniors/Forward'
+              }`,
+              is_default_for_position: isDefault
+            });
+          }
+        }
+      }
 
-    if (eligibilityInfo.eligible_for_yellow) {
-      options.push({
-        value: 'Yellow' as const,
-        label: 'Yellow (Age 70+)',
-        description: 'Available due to age eligibility'
-      });
+      // Get player's current age-adjusted preference if eligible
+      const eligibilityInfo = await this.getPlayerTeeEligibilityInfo(playerId, seasonId);
+      
+      if (eligibilityInfo?.uses_age_adjusted && eligibilityInfo?.current_preference_tee_id) {
+        // Get details of current preference tee
+        const { data: currentTee } = await this.supabase
+          .from('tees')
+          .select('id, name, slope, rating')
+          .eq('id', eligibilityInfo.current_preference_tee_id)
+          .single();
+          
+        if (currentTee && !options.find(opt => opt.tee_id === currentTee.id)) {
+          options.push({
+            tee_id: currentTee.id,
+            tee_name: currentTee.name,
+            slope: currentTee.slope,
+            rating: currentTee.rating,
+            label: `${currentTee.name} (Age-adjusted preference)`,
+            description: 'Age-eligible tee based on player preference',
+            is_default_for_position: false
+          });
+        }
+      }
+
+    } catch (error) {
+      console.error('Error getting available tee options:', error);
     }
 
     return options;

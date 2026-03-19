@@ -33,6 +33,7 @@ import { SeasonResetService } from '@saps-golf/shared/services/testdatahelpers/s
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import IndividualSeasonSetup from './IndividualSeasonSetup';
+import SeasonTeeMappings from './SeasonTeeMappings';
 
 interface SeasonFormData {
   id?: string;
@@ -725,6 +726,9 @@ const SeasonManagement: React.FC = () => {
         </List>
       </Paper>
 
+      {/* Season Tee Mappings */}
+      <SeasonTeeMappings />
+
       {/* Season Dialog */}
       <Dialog open={openDialog} onClose={handleCloseDialog}>
         <DialogTitle>
@@ -1025,7 +1029,8 @@ const SeasonManagement: React.FC = () => {
           )}
         </DialogContent>
       </Dialog>
-    </Box>
+
+      </Box>
   );
 };
 

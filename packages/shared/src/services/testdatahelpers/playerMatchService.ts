@@ -96,15 +96,41 @@ export class PlayerMatchService {
     }
   }
 
-  async getTeeForCourse(courseId: string, teeColor: string = 'Blue'): Promise<any | null> {
+  async getTeeForCourse(courseId: string, seasonId?: string, positionGroup?: number): Promise<any | null> {
     try {
-      console.log(`Looking for tees for course ID: '${courseId}' with color: '${teeColor}'`);
+      console.log(`Looking for tees for course ID: '${courseId}'${seasonId ? ` with season: '${seasonId}'` : ''}${positionGroup ? ` for position group: ${positionGroup}` : ''}`);
       
+      // If season and position group provided, use season tee mappings
+      if (seasonId && positionGroup) {
+        const { data: mapping } = await this.supabase
+          .from('season_tee_mappings')
+          .select('tee_id')
+          .eq('season_id', seasonId)
+          .eq('course_id', courseId)
+          .eq('position_group', positionGroup)
+          .single();
+          
+        if (mapping) {
+          const { data: tee } = await this.supabase
+            .from('tees')
+            .select('id, name, color, slope, rating, course_id, created_at, updated_at')
+            .eq('id', mapping.tee_id)
+            .single();
+            
+          if (tee) {
+            console.log(`Found season-mapped tee: ${tee.name} (ID: ${tee.id})`);
+            return tee;
+          }
+        }
+      }
+      
+      // Fallback to getting all tees for the course
       const { data: tees, error: teeError } = await this.supabase
         .from('tees')
         .select('id, name, color, slope, rating, course_id, created_at, updated_at')
         .eq('course_id', courseId)
-        .not('course_id', 'is', null);
+        .not('course_id', 'is', null)
+        .order('name');
 
       if (teeError) {
         console.error(`Error fetching tees for course ${courseId}:`, teeError);
@@ -116,30 +142,10 @@ export class PlayerMatchService {
         return null;
       }
 
-      console.log(`Found ${tees.length} tees for course ${courseId}:`, tees.map(t => `${t.color} (${t.id})`));
+      console.log(`Found ${tees.length} tees for course ${courseId}:`, tees.map(t => `${t.name} (${t.id})`));
 
-      // Try exact match first
-      let matchingTee = tees.find(tee => 
-        tee.color && tee.color.toLowerCase() === teeColor.toLowerCase()
-      );
-
-      if (matchingTee) {
-        console.log(`Found exact match for ${teeColor}: ${matchingTee.color} (ID: ${matchingTee.id})`);
-        return matchingTee;
-      }
-
-      // Try partial match
-      matchingTee = tees.find(tee => 
-        tee.color && tee.color.toLowerCase().includes(teeColor.toLowerCase())
-      );
-
-      if (matchingTee) {
-        console.log(`Found partial match for ${teeColor}: ${matchingTee.color} (ID: ${matchingTee.id})`);
-        return matchingTee;
-      }
-
-      // Fallback to first tee
-      console.log(`No match found for ${teeColor}, using first available: ${tees[0].color} (ID: ${tees[0].id})`);
+      // Return the first tee (alphabetically by name) as default
+      console.log(`Using first available tee: ${tees[0].name} (ID: ${tees[0].id})`);
       return tees[0];
 
     } catch (error) {

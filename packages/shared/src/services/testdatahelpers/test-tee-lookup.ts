@@ -36,49 +36,61 @@ async function testTeeLookup() {
   console.log(`\n2. Testing getTeeForCourse with course ID: ${testCourseId}`);
 
   try {
-    // Test with default 'Blue' tee
-    console.log('\n   Testing with default Blue tee...');
-    const blueTee = await playerMatchService.getTeeForCourse(testCourseId);
-    if (blueTee) {
-      console.log('   ✓ Blue tee found:', {
-        id: blueTee.id,
-        name: blueTee.name,
-        color: blueTee.color,
-        slope: blueTee.slope,
-        rating: blueTee.rating
+    // Get active season for testing
+    const { data: seasons } = await supabase
+      .from('seasons')
+      .select('id, name')
+      .eq('is_active', true)
+      .limit(1);
+    
+    const activeSeason = seasons?.[0];
+    
+    // Test with default tee (no season mapping)
+    console.log('\n   Testing with default tee (no season mapping)...');
+    const defaultTee = await playerMatchService.getTeeForCourse(testCourseId);
+    if (defaultTee) {
+      console.log('   ✓ Default tee found:', {
+        id: defaultTee.id,
+        name: defaultTee.name,
+        color: defaultTee.color,
+        slope: defaultTee.slope,
+        rating: defaultTee.rating
       });
     } else {
-      console.log('   ✗ Blue tee not found');
+      console.log('   ✗ Default tee not found');
     }
 
-    // Test with specific 'White' tee
-    console.log('\n   Testing with White tee...');
-    const whiteTee = await playerMatchService.getTeeForCourse(testCourseId, 'White');
-    if (whiteTee) {
-      console.log('   ✓ White tee found:', {
-        id: whiteTee.id,
-        name: whiteTee.name,
-        color: whiteTee.color,
-        slope: whiteTee.slope,
-        rating: whiteTee.rating
-      });
-    } else {
-      console.log('   ✗ White tee not found');
-    }
+    // Test with season mapping (if active season exists)
+    if (activeSeason) {
+      console.log('\n   Testing with season mapping for position group 1...');
+      const seasonTee1 = await playerMatchService.getTeeForCourse(testCourseId, activeSeason.id, 1);
+      if (seasonTee1) {
+        console.log('   ✓ Season tee (positions 1-3) found:', {
+          id: seasonTee1.id,
+          name: seasonTee1.name,
+          color: seasonTee1.color,
+          slope: seasonTee1.slope,
+          rating: seasonTee1.rating
+        });
+      } else {
+        console.log('   ✗ Season tee (positions 1-3) not found');
+      }
 
-    // Test with non-existent tee color
-    console.log('\n   Testing with non-existent Purple tee...');
-    const purpleTee = await playerMatchService.getTeeForCourse(testCourseId, 'Purple');
-    if (purpleTee) {
-      console.log('   ✓ Fallback tee found:', {
-        id: purpleTee.id,
-        name: purpleTee.name,
-        color: purpleTee.color,
-        slope: purpleTee.slope,
-        rating: purpleTee.rating
-      });
+      console.log('\n   Testing with season mapping for position group 2...');
+      const seasonTee2 = await playerMatchService.getTeeForCourse(testCourseId, activeSeason.id, 2);
+      if (seasonTee2) {
+        console.log('   ✓ Season tee (positions 4-6) found:', {
+          id: seasonTee2.id,
+          name: seasonTee2.name,
+          color: seasonTee2.color,
+          slope: seasonTee2.slope,
+          rating: seasonTee2.rating
+        });
+      } else {
+        console.log('   ✗ Season tee (positions 4-6) not found');
+      }
     } else {
-      console.log('   ✗ No fallback tee found');
+      console.log('\n   No active season found, skipping season mapping tests');
     }
 
   } catch (error) {

@@ -17,11 +17,12 @@ export function extendMatchesService() {
     teams: Team[]
   ) {
     try {
-      // Get Heron Lakes courses (Great Blue and Greenback)
+      // Get all active courses for the season
       const { data: courses, error: courseError } = await this.getSupabaseClient()
         .from('courses')
         .select('id, name')
-        .or('name.ilike.%Great Blue%,name.ilike.%Greenback%');
+        .eq('is_active', true)
+        .order('name');
       
       if (courseError) {
         console.error('Error fetching courses:', courseError);
@@ -29,41 +30,22 @@ export function extendMatchesService() {
       }
       
       if (!courses || courses.length === 0) {
-        console.error('No Heron Lakes courses found in database');
-        return { success: false, error: 'No Heron Lakes courses available. Please create Great Blue and Greenback courses first.' };
+        console.error('No active courses found in database');
+        return { success: false, error: 'No active courses available. Please create and activate courses first.' };
       }
       
-      // Find Great Blue and Greenback courses
-      // Match "Great Blue" specifically (not just "blue")
-      const greatBlueCourse = courses.find((c: any) => 
-        c.name.toLowerCase().includes('great blue') || 
-        c.name.toLowerCase().includes('blue course')
-      );
+      // Use all active courses in alphabetical order for scheduling
+      // This provides flexibility for any course configuration
+      const courseIds = courses.map((c: any) => c.id);
       
-      // Match "Greenback" specifically (not just "green")
-      const greenbackCourse = courses.find((c: any) => 
-        c.name.toLowerCase().includes('greenback') || 
-        c.name.toLowerCase().includes('green back')
-      );
-      
-      // Build course array in specific order: Great Blue first, Greenback second
-      // This ensures Week 1 = Great Blue, Week 2 = Greenback, Week 3 = Great Blue, etc.
-      const courseIds = [];
-      if (greatBlueCourse) {
-        courseIds.push(greatBlueCourse.id);
-        console.log('Week 1, 3, 5... will use:', greatBlueCourse.name);
-      }
-      if (greenbackCourse) {
-        courseIds.push(greenbackCourse.id);
-        console.log('Week 2, 4, 6... will use:', greenbackCourse.name);
-      }
+      console.log('Courses available for scheduling:', courses.map((c: any) => c.name).join(', '));
       
       if (courseIds.length === 0) {
-        return { success: false, error: 'Could not identify Great Blue or Greenback courses.' };
+        return { success: false, error: 'No active courses available for scheduling.' };
       }
       
       if (courseIds.length === 1) {
-        console.warn('Only one Heron Lakes course found. All matches will use the same course.');
+        console.warn('Only one active course found. All matches will use the same course.');
       }
       
       // Generate matches using the helper function with alternating courses
