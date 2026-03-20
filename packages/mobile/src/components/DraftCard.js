@@ -8,10 +8,49 @@ import StatusBadge from './ui/StatusBadge';
 const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
   const [draftInfo, setDraftInfo] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [countdown, setCountdown] = useState('');
 
   useEffect(() => {
     loadDraftInfo();
   }, []);
+
+  useEffect(() => {
+    const draft = draftInfo?.draft;
+    if (!draft?.draft_date || draft.status === 'completed') {
+      setCountdown('');
+      return;
+    }
+
+    const updateCountdown = () => {
+      const now = new Date().getTime();
+      const draftTime = new Date(draft.draft_date).getTime();
+      const distance = draftTime - now;
+
+      if (distance < 0) {
+        setCountdown('Draft has started!');
+        return;
+      }
+
+      const days = Math.floor(distance / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+      const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+      const seconds = Math.floor((distance % (1000 * 60)) / 1000);
+
+      if (days > 0) {
+        setCountdown(`${days}d ${hours}h ${minutes}m`);
+      } else if (hours > 0) {
+        setCountdown(`${hours}h ${minutes}m ${seconds}s`);
+      } else if (minutes > 0) {
+        setCountdown(`${minutes}m ${seconds}s`);
+      } else {
+        setCountdown(`${seconds}s`);
+      }
+    };
+
+    updateCountdown();
+    const interval = setInterval(updateCountdown, 1000);
+    return () => clearInterval(interval);
+  }, [draftInfo?.draft?.draft_date, draftInfo?.draft?.status]);
 
   const loadDraftInfo = async () => {
     try {
@@ -54,7 +93,31 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
     return null; // Don't show draft card if no draft exists
   }
 
-  const { draft, playerInDraft, playerTeamName } = draftInfo;
+  const { draft, playerInDraft, playerTeamName, playerPositionBucket, isPlayersTurn } = draftInfo;
+
+  const formatDraftDate = (dateString) => {
+    if (!dateString) return 'Date TBD';
+    return new Date(dateString).toLocaleString('en-US', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  };
+
+  const participationText = playerPositionBucket
+    ? `🎯 Position bucket ${playerPositionBucket}`
+    : playerTeamName
+      ? `🏆 You're on ${playerTeamName}!`
+      : "You're participating in this draft";
+
+  const completedParticipationText = playerPositionBucket
+    ? `Position bucket ${playerPositionBucket}`
+    : playerTeamName
+      ? `You're on ${playerTeamName}`
+      : 'You participated in this draft';
 
   // Summary layout for completed drafts
   if (draft.status === 'completed') {
@@ -74,9 +137,9 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
               <Text style={completedStyles.bannerTitle} numberOfLines={1}>
                 {draft.season_name}
               </Text>
-              {playerInDraft && playerTeamName ? (
+              {playerInDraft ? (
                 <Text style={completedStyles.bannerSub} numberOfLines={2}>
-                  You're on {playerTeamName}
+                  {completedParticipationText}
                 </Text>
               ) : (
                 <Text style={completedStyles.bannerSub}>
@@ -86,7 +149,7 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
             </View>
           </View>
           <EnhancedButton
-            title="Results"
+            title="View Results"
             onPress={handleDraftPress}
             variant="primary"
             style={completedStyles.button}
@@ -104,7 +167,7 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
       priority={draft.status === 'in_progress'}
       onPress={handleDraftPress}
     >
-      <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.sm }]}>
+      <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.sm }]}> 
         <StatusBadge 
           status={draft.status === 'setup' ? 'scheduled' : draft.status} 
           size="sm" 
@@ -114,10 +177,22 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
         </Text>
       </View>
 
-      {playerInDraft && playerTeamName && (
-        <View style={[CommonStyles.infoRow, { marginBottom: Spacing.sm }]}>
-          <Text style={[CommonStyles.cardDetail, { fontWeight: '600' }]}>
-            🏆 You're on {playerTeamName}!
+      {draft.draft_date && (
+        <View style={{ marginBottom: Spacing.sm }}>
+          <Text style={[CommonStyles.caption, { marginBottom: 4 }]}>🗓️ {formatDraftDate(draft.draft_date)}</Text>
+          {countdown ? (
+            <Text style={[CommonStyles.cardDetail, { fontWeight: '700', color: Colors.primary }]}>
+              {draft.status === 'in_progress' ? 'Draft Started: ' : 'Starts In: '}
+              {countdown}
+            </Text>
+          ) : null}
+        </View>
+      )}
+
+      {playerInDraft && (
+        <View style={[CommonStyles.infoRow, { marginBottom: Spacing.sm }]}> 
+          <Text style={[CommonStyles.cardDetail, { fontWeight: '600' }]}> 
+            {participationText}
           </Text>
         </View>
       )}
@@ -130,9 +205,15 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
 
       {draft.status === 'in_progress' && (
         <View style={{ marginTop: Spacing.sm }}>
-          <Text style={[CommonStyles.caption, { fontWeight: 'bold', color: Colors.primary }]}>
-            🔥 Draft is live! Tap to view progress
-          </Text>
+          {isPlayersTurn ? (
+            <Text style={[CommonStyles.caption, { fontWeight: 'bold', color: Colors.error || '#d32f2f' }]}> 
+              🔥 Your Team's Turn to Pick!
+            </Text>
+          ) : (
+            <Text style={[CommonStyles.caption, { fontWeight: 'bold', color: Colors.primary }]}> 
+              🔥 Draft is live! Tap to view progress
+            </Text>
+          )}
         </View>
       )}
     </EnhancedCard>

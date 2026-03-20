@@ -16,13 +16,15 @@ interface DraftCardProps {
   playerInDraft: boolean;
   isPlayersTurn?: boolean;
   playerTeamName?: string;
+  playerPositionBucket?: number;
 }
 
 export const DraftCard: React.FC<DraftCardProps> = ({ 
   draft, 
   playerInDraft, 
   isPlayersTurn,
-  playerTeamName 
+  playerTeamName,
+  playerPositionBucket
 }) => {
   const navigate = useNavigate();
   const [countdown, setCountdown] = useState<string>('');
@@ -98,6 +100,18 @@ export const DraftCard: React.FC<DraftCardProps> = ({
     }
   };
 
+  const participationText = playerPositionBucket
+    ? `🎯 Position bucket ${playerPositionBucket}`
+    : playerTeamName
+      ? `🏆 You're on ${playerTeamName}!`
+      : "You're participating in this draft";
+
+  const completedParticipationText = playerPositionBucket
+    ? `Position bucket ${playerPositionBucket}`
+    : playerTeamName
+      ? `You're on ${playerTeamName}`
+      : 'You participated in this draft';
+
   // Compact row for completed drafts
   if (draft.status === 'completed') {
     return (
@@ -109,9 +123,9 @@ export const DraftCard: React.FC<DraftCardProps> = ({
               <Typography variant="body2" fontWeight="bold" sx={{ lineHeight: 1.2 }}>
                 {draft.season_name} Draft Complete
               </Typography>
-              {playerInDraft && playerTeamName && (
+              {playerInDraft && (
                 <Typography variant="caption" color="text.secondary">
-                  You're on {playerTeamName}
+                  {completedParticipationText}
                 </Typography>
               )}
             </Box>
@@ -202,12 +216,12 @@ export const DraftCard: React.FC<DraftCardProps> = ({
           {draft.team_count} Teams • Round {draft.current_round} of 6
         </Typography>
         
-        {playerInDraft && playerTeamName && (
+        {playerInDraft && (
           <Box sx={{ mt: 1, p: 1.5, bgcolor: 'rgba(255, 255, 255, 0.1)', borderRadius: 1 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
               <TrophyIcon fontSize="small" />
               <Typography variant="body2" fontWeight="bold">
-                You're on {playerTeamName}!
+                {participationText}
               </Typography>
             </Box>
             {isPlayersTurn && draft.status === 'in_progress' && (
