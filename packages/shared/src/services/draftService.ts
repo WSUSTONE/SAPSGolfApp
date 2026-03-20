@@ -388,6 +388,7 @@ export class DraftService {
       playerInDraft: boolean;
       isPlayersTurn: boolean;
       playerTeamName?: string;
+      playerPositionBucket?: number;
     };
     error?: string;
   }> {
@@ -462,28 +463,31 @@ export class DraftService {
 
       const playerId = mapping[0].player_id;
 
-      // Check if player is in any team for this season
-      const { data: teamPlayers } = await this.supabase
-        .from('team_players')
+      // Check if player is assigned to a draft team for this draft
+      const { data: playerDraftAssignments } = await this.supabase
+        .from('draft_picks' as any)
         .select(`
           team_id,
-          teams!inner (
+          position_bucket,
+          teams (
             id,
-            name,
-            season_id
+            name
           )
         `)
+        .eq('draft_id', draft.id)
         .eq('player_id', playerId)
-        .eq('teams.season_id', activeSeason.id)
+        .not('team_id', 'is', null)
         .limit(1);
 
-      const playerInDraft = Boolean(teamPlayers && teamPlayers.length > 0);
+      const playerInDraft = Boolean(playerDraftAssignments && playerDraftAssignments.length > 0);
       let playerTeamName: string | undefined;
+      let playerPositionBucket: number | undefined;
       let isPlayersTurn = false;
 
       if (playerInDraft) {
-        const teamInfo = teamPlayers![0] as any;
-        playerTeamName = teamInfo.teams.name;
+        const teamInfo = playerDraftAssignments![0] as any;
+        playerTeamName = teamInfo.teams?.name;
+        playerPositionBucket = teamInfo.position_bucket ?? undefined;
 
         if (draft.status === 'in_progress') {
           // Check if it's this team's turn (handle snake draft direction)
@@ -518,7 +522,8 @@ export class DraftService {
           season: activeSeason,
           playerInDraft,
           isPlayersTurn,
-          playerTeamName
+          playerTeamName,
+          playerPositionBucket
         }
       };
     } catch (error: any) {

@@ -270,6 +270,7 @@ const Dashboard = () => {
                   playerInDraft={draftInfo.playerInDraft}
                   isPlayersTurn={draftInfo.isPlayersTurn}
                   playerTeamName={draftInfo.playerTeamName}
+                  playerPositionBucket={draftInfo.playerPositionBucket}
                 />
               </Grid>
             )}

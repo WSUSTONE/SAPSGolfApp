@@ -63,8 +63,21 @@ export default function PlayerSetupScreen({ navigation }) {
       if (emailStatus?.player_exists && emailStatus.player_id) {
         // Player profile exists - check if already claimed
         if (emailStatus.is_claimed) {
-          // Already linked - this shouldn't happen, but handle it
-          Alert.alert('Profile Already Linked', 'Your account is already linked to a player profile.');
+          // If this auth user is already mapped, suppress noisy popup and let auth context settle.
+          const { data: existingMapping } = await supabase
+            .from('player_auth_mappings')
+            .select('player_id')
+            .eq('auth_user_id', user.id)
+            .limit(1);
+
+          const linkedToCurrentUser = Boolean(existingMapping && existingMapping.length > 0);
+
+          if (!linkedToCurrentUser) {
+            setError('This player profile is already linked to another account. Please contact an administrator.');
+          }
+
+          setShowClaimOption(false);
+          setShowCreateForm(false);
           return;
         }
         
