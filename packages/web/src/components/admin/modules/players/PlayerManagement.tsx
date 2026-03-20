@@ -14,6 +14,7 @@ import {
   FormControlLabel,
   Popover,
   Divider,
+  Avatar,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -83,6 +84,11 @@ const TEE_COLORS: Record<string, string> = {
   Blue: '#1565c0',
   White: '#9e9e9e',
   Yellow: '#f9a825',
+};
+
+const getInitials = (name: string): string => {
+  if (!name) return '?';
+  return name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 };
 
 const PlayerManagement: React.FC = () => {
@@ -236,6 +242,14 @@ const PlayerManagement: React.FC = () => {
       priority: 'high',
       minWidth: 150,
       sortable: true,
+      format: (value, player) => (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <Avatar sx={{ bgcolor: 'primary.main', width: 32, height: 32, fontSize: '0.75rem' }}>
+            {getInitials(player?.name ?? '')}
+          </Avatar>
+          <Typography variant="body2" fontWeight={500}>{value as string}</Typography>
+        </Box>
+      ),
     },
     {
       id: 'email',
@@ -700,6 +714,10 @@ const PlayerManagement: React.FC = () => {
           variant={activeFilter === 'inactive' ? 'filled' : 'outlined'}
         />
       </Box>
+
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        Showing {filteredPlayers.length} of {totalPlayers} players
+      </Typography>
 
       {/* Players Table */}
       <ResponsiveTable

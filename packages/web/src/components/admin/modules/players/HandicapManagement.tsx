@@ -25,6 +25,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Grid,
+  Avatar,
 } from '@mui/material';
 import {
   Save as SaveIcon,
@@ -37,6 +38,9 @@ import {
   Delete as DeleteIcon,
   CompareArrows as CompareIcon,
   Tune as TuneIcon,
+  People as PeopleIcon,
+  CheckCircle as CheckCircleIcon,
+  Cancel as CancelIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 
@@ -93,6 +97,11 @@ interface HcpScenario {
   nine: NineSelection;
   teeData: TeeOption;
 }
+
+const getInitials = (name: string): string => {
+  if (!name) return '?';
+  return name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
+};
 
 function calcCourseHcp(index: number, slope: number, rating: number, par: number): number {
   return Math.max(0, Math.round((index * slope / 113) + (rating - par)));
@@ -507,7 +516,7 @@ const HandicapManagement: React.FC = () => {
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>{error}</Alert>}
       {successMsg && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSuccessMsg(null)}>{successMsg}</Alert>}
 
-      <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap' }}>
+      <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
         <TextField
           size="small"
           placeholder="Search players..."
@@ -522,18 +531,6 @@ const HandicapManagement: React.FC = () => {
           }}
           sx={{ minWidth: 220 }}
         />
-        <FormControl size="small" sx={{ minWidth: 120 }}>
-          <InputLabel>Status</InputLabel>
-          <Select
-            value={filterActive}
-            label="Status"
-            onChange={(e) => setFilterActive(e.target.value as any)}
-          >
-            <MenuItem value="all">All</MenuItem>
-            <MenuItem value="active">Active</MenuItem>
-            <MenuItem value="inactive">Inactive</MenuItem>
-          </Select>
-        </FormControl>
         <FormControl size="small" sx={{ minWidth: 180 }}>
           <InputLabel>Tee Prefs Season</InputLabel>
           <Select
@@ -548,6 +545,33 @@ const HandicapManagement: React.FC = () => {
             ))}
           </Select>
         </FormControl>
+      </Box>
+
+      <Box sx={{ mb: 2, display: 'flex', gap: 1 }}>
+        <Chip
+          label={`All (${players.length})`}
+          icon={<PeopleIcon />}
+          onClick={() => setFilterActive('all')}
+          color={filterActive === 'all' ? 'primary' : 'default'}
+          variant={filterActive === 'all' ? 'filled' : 'outlined'}
+          size="small"
+        />
+        <Chip
+          label={`Active (${players.filter(p => p.is_active).length})`}
+          icon={<CheckCircleIcon />}
+          onClick={() => setFilterActive('active')}
+          color={filterActive === 'active' ? 'success' : 'default'}
+          variant={filterActive === 'active' ? 'filled' : 'outlined'}
+          size="small"
+        />
+        <Chip
+          label={`Inactive (${players.filter(p => !p.is_active).length})`}
+          icon={<CancelIcon />}
+          onClick={() => setFilterActive('inactive')}
+          color={filterActive === 'inactive' ? 'default' : 'default'}
+          variant={filterActive === 'inactive' ? 'filled' : 'outlined'}
+          size="small"
+        />
       </Box>
 
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
@@ -575,8 +599,15 @@ const HandicapManagement: React.FC = () => {
               return (
                 <TableRow key={player.id} hover>
                   <TableCell>
-                    <Typography variant="body2" fontWeight={500}>{player.name}</Typography>
-                    <Typography variant="caption" color="text.secondary">{player.email}</Typography>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                      <Avatar sx={{ bgcolor: 'primary.main', width: 32, height: 32, fontSize: '0.75rem' }}>
+                        {getInitials(player.name)}
+                      </Avatar>
+                      <Box>
+                        <Typography variant="body2" fontWeight={500}>{player.name}</Typography>
+                        <Typography variant="caption" color="text.secondary">{player.email}</Typography>
+                      </Box>
+                    </Box>
                   </TableCell>
                   <TableCell>
                     <Chip

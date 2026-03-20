@@ -11,6 +11,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   Paper,
   Avatar,
   CircularProgress,
@@ -32,8 +33,15 @@ const PlayerDirectory: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortField, setSortField] = useState<'name' | 'index' | 'years_active'>('name');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const navigate = useNavigate();
   const supabase = useSupabase();
+
+  const handleSort = (field: 'name' | 'index' | 'years_active') => {
+    setSortDir(prev => sortField === field ? (prev === 'asc' ? 'desc' : 'asc') : 'asc');
+    setSortField(field);
+  };
 
   useEffect(() => {
     const loadPlayers = async () => {
@@ -59,10 +67,16 @@ const PlayerDirectory: React.FC = () => {
   }, [supabase]);
 
   const filteredPlayers = useMemo(() => {
-    if (!searchQuery.trim()) return players;
-    const q = searchQuery.toLowerCase();
-    return players.filter((p) => p.name?.toLowerCase().includes(q));
-  }, [players, searchQuery]);
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = q ? players.filter((p) => p.name?.toLowerCase().includes(q)) : players;
+    return [...filtered].sort((a, b) => {
+      const dir = sortDir === 'asc' ? 1 : -1;
+      if (sortField === 'name') return (a.name || '').localeCompare(b.name || '') * dir;
+      if (sortField === 'index') return ((a.index ?? Infinity) - (b.index ?? Infinity)) * dir;
+      if (sortField === 'years_active') return ((a.years_active ?? 0) - (b.years_active ?? 0)) * dir;
+      return 0;
+    });
+  }, [players, searchQuery, sortField, sortDir]);
 
   const handlePlayerClick = (playerId: string) => {
     navigate(`/players/${playerId}`);
@@ -116,13 +130,43 @@ const PlayerDirectory: React.FC = () => {
         </Alert>
       )}
 
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        Showing {filteredPlayers.length} of {players.length} players
+      </Typography>
+
       <TableContainer component={Paper}>
-        <Table>
+        <Table size="small">
           <TableHead>
             <TableRow>
-              <TableCell>Player</TableCell>
-              <TableCell align="center">Handicap Index</TableCell>
-              <TableCell align="center">Years Active</TableCell>
+              <TableCell>
+                <TableSortLabel
+                  active={sortField === 'name'}
+                  direction={sortField === 'name' ? sortDir : 'asc'}
+                  onClick={() => handleSort('name')}
+                >
+                  Player
+                </TableSortLabel>
+              </TableCell>
+              <TableCell align="center">
+                <TableSortLabel
+                  active={sortField === 'index'}
+                  direction={sortField === 'index' ? sortDir : 'asc'}
+                  onClick={() => handleSort('index')}
+                  sx={{ justifyContent: 'center', width: '100%' }}
+                >
+                  Handicap Index
+                </TableSortLabel>
+              </TableCell>
+              <TableCell align="center">
+                <TableSortLabel
+                  active={sortField === 'years_active'}
+                  direction={sortField === 'years_active' ? sortDir : 'asc'}
+                  onClick={() => handleSort('years_active')}
+                  sx={{ justifyContent: 'center', width: '100%' }}
+                >
+                  Years Active
+                </TableSortLabel>
+              </TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -143,11 +187,11 @@ const PlayerDirectory: React.FC = () => {
                   sx={{ cursor: 'pointer' }}
                 >
                   <TableCell>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                      <Avatar sx={{ bgcolor: 'primary.main', width: 36, height: 36 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                      <Avatar sx={{ bgcolor: 'primary.main', width: 32, height: 32, fontSize: '0.75rem' }}>
                         {getInitials(player.name)}
                       </Avatar>
-                      <Typography variant="body1" fontWeight={500}>
+                      <Typography variant="body2" fontWeight={500}>
                         {player.name}
                       </Typography>
                     </Box>
