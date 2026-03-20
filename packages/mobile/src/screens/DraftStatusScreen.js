@@ -288,6 +288,51 @@ export default function DraftStatusScreen({ route, navigation }) {
   const picksUntilMyTurn = calculatePicksUntilMyTurn();
   const isMyTurn = picksUntilMyTurn === 0;
   const isCompleted = draftState?.draft.status === 'completed';
+  const isPreStart = draftState?.draft.status === 'scheduled' || draftState?.draft.status === 'setup';
+
+  const playersByPositionPreview = useMemo(() => {
+    if (!draftState) return {};
+
+    const grouped = {};
+    const seen = new Set();
+
+    (draftState.teams || []).forEach((team) => {
+      (team.picks || []).forEach((pick) => {
+        if (!pick?.player_id || seen.has(pick.player_id)) return;
+        seen.add(pick.player_id);
+
+        const pos = pick.position_bucket;
+        if (!grouped[pos]) grouped[pos] = [];
+        grouped[pos].push({
+          player_id: pick.player_id,
+          player_name: pick.player_name || 'Unknown',
+          handicap_index: pick.handicap_index ?? 0,
+          source: 'team',
+          team_name: team.name,
+        });
+      });
+    });
+
+    (draftState.available_players || []).forEach((player) => {
+      if (!player?.player_id || seen.has(player.player_id)) return;
+      seen.add(player.player_id);
+
+      const pos = player.player_position || player.position_bucket;
+      if (!grouped[pos]) grouped[pos] = [];
+      grouped[pos].push({
+        player_id: player.player_id,
+        player_name: player.player_name || 'Unknown',
+        handicap_index: player.handicap_index ?? 0,
+        source: 'pool',
+      });
+    });
+
+    Object.values(grouped).forEach((players) => {
+      players.sort((a, b) => (a.handicap_index ?? 0) - (b.handicap_index ?? 0));
+    });
+
+    return grouped;
+  }, [draftState]);
 
   // Admin can always pick when draft is in progress; captain can pick on their turn
   const canPick = !isCompleted && draftState?.draft.status === 'in_progress' && (
@@ -430,6 +475,9 @@ export default function DraftStatusScreen({ route, navigation }) {
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{ padding: Spacing.md }}
+          showsVerticalScrollIndicator
+          alwaysBounceVertical
+          nestedScrollEnabled
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />
           }
@@ -437,12 +485,44 @@ export default function DraftStatusScreen({ route, navigation }) {
           {/* Draft Complete Status */}
           {isCompleted && (
             <EnhancedCard style={{ marginBottom: Spacing.md }}>
-              <Text style={[CommonStyles.title, { color: Colors.success, textAlign: 'center' }]}>
+              <Text style={[CommonStyles.title, { color: Colors.success, textAlign: 'center' }]}> 
                 Draft Complete!
               </Text>
-              <Text style={[CommonStyles.bodyText, { textAlign: 'center', marginTop: Spacing.sm }]}>
+              <Text style={[CommonStyles.bodyText, { textAlign: 'center', marginTop: Spacing.sm }]}> 
                 All teams have been filled. Good luck in the season!
               </Text>
+            </EnhancedCard>
+          )}
+
+          {isPreStart && (
+            <EnhancedCard style={{ marginBottom: Spacing.md }}>
+              <Text style={[CommonStyles.subtitle, { marginBottom: Spacing.xs }]}>Players by Position</Text>
+              <Text style={[CommonStyles.caption, { marginBottom: Spacing.md }]}>Pre-start preview of assigned and pooled players by position.</Text>
+
+              {[1, 2, 3, 4, 5, 6].map((pos) => {
+                const players = playersByPositionPreview[pos] || [];
+                return (
+                  <View key={pos} style={styles.previewPositionBlock}>
+                    <View style={styles.previewPositionHeader}>
+                      <Text style={[CommonStyles.bodyText, { fontWeight: '700' }]}>Position {pos}</Text>
+                      <Text style={CommonStyles.caption}>{players.length} players</Text>
+                    </View>
+
+                    {players.length === 0 ? (
+                      <Text style={[CommonStyles.caption, { fontStyle: 'italic', color: Colors.textSecondary }]}>No players assigned yet.</Text>
+                    ) : (
+                      players.map((p) => (
+                        <View key={p.player_id} style={styles.previewPlayerRow}>
+                          <Text style={[CommonStyles.bodyText, { flex: 1 }]} numberOfLines={1}>{p.player_name}</Text>
+                          <Text style={CommonStyles.caption}>
+                            {(p.source === 'team' ? p.team_name : 'Draft Pool')} • Hdcp {(p.handicap_index ?? 0).toFixed(1)}
+                          </Text>
+                        </View>
+                      ))
+                    )}
+                  </View>
+                );
+              })}
             </EnhancedCard>
           )}
 
@@ -787,10 +867,19 @@ export default function DraftStatusScreen({ route, navigation }) {
 
       {/* ====== BOARD TAB ====== */}
       {activeTab === 'board' && draftState && (
-        <View style={{ flex: 1 }}>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingBottom: Spacing.lg }}
+          showsVerticalScrollIndicator
+          alwaysBounceVertical
+          nestedScrollEnabled
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />
+          }
+        >
           {/* Current Pick Banner */}
           {draftState.draft.status !== 'completed' && draftState.current_team && (
-            <View style={[styles.bannerCard, { backgroundColor: Colors.info }]}>
+            <View style={[styles.bannerCard, { backgroundColor: Colors.info }]}> 
               <View style={styles.bannerMetaRow}>
                 <Text style={styles.bannerLabel}>CURRENT PICK</Text>
                 <Text style={styles.bannerMeta}>
@@ -812,14 +901,12 @@ export default function DraftStatusScreen({ route, navigation }) {
           {/* Horizontal Scrolling Team Columns */}
           <ScrollView
             horizontal
-            showsHorizontalScrollIndicator={false}
+            showsHorizontalScrollIndicator
             snapToInterval={TEAM_CARD_WIDTH + Spacing.md}
             decelerationRate="fast"
             contentContainerStyle={styles.teamScrollContent}
             onScrollBeginDrag={() => setSwipeHintVisible(false)}
-            refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />
-            }
+            nestedScrollEnabled
           >
             {draftState.teams.map((team, index) => {
               const isCurrent = isCurrentTeam(team);
@@ -940,177 +1027,200 @@ export default function DraftStatusScreen({ route, navigation }) {
               </View>
             </View>
           )}
-        </View>
+        </ScrollView>
       )}
     </View>
   );
+
 }
 
-const styles = StyleSheet.create({
-  // Tab switcher
-  tabContainer: {
-    flexDirection: 'row',
-    marginHorizontal: Spacing.md,
-    marginTop: Spacing.sm,
-    marginBottom: Spacing.xs,
-    backgroundColor: Colors.lightGray,
-    borderRadius: 8,
-    padding: 2,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: Spacing.sm,
-    alignItems: 'center',
-    borderRadius: 6,
-  },
-  tabActive: {
-    backgroundColor: '#fff',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  tabText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  tabTextActive: {
-    color: Colors.primary,
-  },
-  // Success toast
-  successToast: {
-    backgroundColor: Colors.success,
-    marginHorizontal: Spacing.md,
-    marginTop: Spacing.xs,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  successToastText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 15,
-  },
-  // Filter chips
-  filterChip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    marginRight: Spacing.sm,
-    borderRadius: 20,
-    backgroundColor: Colors.lightGray,
-  },
-  filterChipActive: {
-    backgroundColor: Colors.primary,
-  },
-  filterChipText: {
-    color: Colors.text,
-    fontWeight: '600',
-  },
-  filterChipTextActive: {
-    color: '#fff',
-  },
-  // Player row
-  playerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.sm,
-    marginBottom: Spacing.xs,
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: Colors.border,
-  },
-  playerRowSelected: {
-    backgroundColor: Colors.primaryLight,
-    borderColor: Colors.primary,
-  },
-  playerRowQueued: {
-    backgroundColor: '#fff8e1',
-    borderColor: '#ffb300',
-  },
-  // Search input
-  searchInput: {
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: 8,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    marginBottom: Spacing.md,
-    fontSize: 14,
-    color: Colors.text,
-    backgroundColor: '#fff',
-  },
-  // Board tab styles
-  bannerCard: {
-    marginHorizontal: Spacing.md,
-    marginTop: Spacing.sm,
-    borderRadius: BorderRadius?.card || 8,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    alignItems: 'stretch',
-  },
-  bannerMetaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  bannerLabel: {
-    color: '#fff',
-    fontSize: 12,
-    letterSpacing: 1,
-  },
-  bannerMeta: {
-    color: '#fff',
-    fontSize: 12,
-    opacity: 0.85,
-  },
-  bannerTeam: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: '700',
-    marginTop: Spacing.xs,
-  },
-  teamScrollContent: {
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.md,
-  },
-  teamHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  teamBadge: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius?.button || 8,
-  },
-  teamBadgeText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.5,
-  },
-  // Swipe hint
-  swipeHintContainer: {
-    position: 'absolute',
-    bottom: Spacing.lg,
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-  },
-  swipeHintPill: {
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
-    borderRadius: 20,
-  },
-  swipeHintText: {
-    color: '#fff',
-    fontSize: 12,
-  },
-});
+  const styles = StyleSheet.create({
+    // Tab switcher
+    tabContainer: {
+      flexDirection: 'row',
+      marginHorizontal: Spacing.md,
+      marginTop: Spacing.sm,
+      marginBottom: Spacing.xs,
+      backgroundColor: Colors.lightGray,
+      borderRadius: 8,
+      padding: 2,
+    },
+    tab: {
+      flex: 1,
+      paddingVertical: Spacing.sm,
+      alignItems: 'center',
+      borderRadius: 6,
+    },
+    tabActive: {
+      backgroundColor: '#fff',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.1,
+      shadowRadius: 2,
+      elevation: 2,
+    },
+    tabText: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: Colors.textSecondary,
+    },
+    tabTextActive: {
+      color: Colors.primary,
+    },
+    // Success toast
+    successToast: {
+      backgroundColor: Colors.success,
+      marginHorizontal: Spacing.md,
+      marginTop: Spacing.xs,
+      paddingVertical: Spacing.sm,
+      paddingHorizontal: Spacing.md,
+      borderRadius: 8,
+      alignItems: 'center',
+    },
+    successToastText: {
+      color: '#fff',
+      fontWeight: '700',
+      fontSize: 15,
+    },
+    // Filter chips
+    filterChip: {
+      paddingHorizontal: Spacing.md,
+      paddingVertical: Spacing.sm,
+      marginRight: Spacing.sm,
+      borderRadius: 20,
+      backgroundColor: Colors.lightGray,
+    },
+    filterChipActive: {
+      backgroundColor: Colors.primary,
+    },
+    filterChipText: {
+      color: Colors.text,
+      fontWeight: '600',
+    },
+    filterChipTextActive: {
+      color: '#fff',
+    },
+    // Player row
+    playerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: Spacing.sm,
+      paddingHorizontal: Spacing.sm,
+      marginBottom: Spacing.xs,
+      backgroundColor: '#f8f9fa',
+      borderRadius: 8,
+      borderWidth: 2,
+      borderColor: Colors.border,
+    },
+    playerRowSelected: {
+      backgroundColor: Colors.primaryLight,
+      borderColor: Colors.primary,
+    },
+    playerRowQueued: {
+      backgroundColor: '#fff8e1',
+      borderColor: '#ffb300',
+    },
+    // Search input
+    searchInput: {
+      borderWidth: 1,
+      borderColor: Colors.border,
+      borderRadius: 8,
+      paddingHorizontal: Spacing.md,
+      paddingVertical: Spacing.sm,
+      marginBottom: Spacing.md,
+      fontSize: 14,
+      color: Colors.text,
+      backgroundColor: '#fff',
+    },
+    // Board tab styles
+    bannerCard: {
+      marginHorizontal: Spacing.md,
+      marginTop: Spacing.sm,
+      borderRadius: BorderRadius?.card || 8,
+      paddingVertical: Spacing.sm,
+      paddingHorizontal: Spacing.md,
+      alignItems: 'stretch',
+    },
+    bannerMetaRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    bannerLabel: {
+      color: '#fff',
+      fontSize: 12,
+      letterSpacing: 1,
+    },
+    bannerMeta: {
+      color: '#fff',
+      fontSize: 12,
+      opacity: 0.85,
+    },
+    bannerTeam: {
+      color: '#fff',
+      fontSize: 18,
+      fontWeight: '700',
+      marginTop: Spacing.xs,
+    },
+    teamScrollContent: {
+      paddingVertical: Spacing.md,
+      paddingHorizontal: Spacing.md,
+    },
+    teamHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    teamBadge: {
+      backgroundColor: 'rgba(255,255,255,0.2)',
+      paddingHorizontal: Spacing.sm,
+      paddingVertical: Spacing.xs,
+      borderRadius: BorderRadius?.button || 8,
+    },
+    teamBadgeText: {
+      color: '#fff',
+      fontSize: 12,
+      fontWeight: '600',
+      letterSpacing: 0.5,
+    },
+    // Swipe hint
+    swipeHintContainer: {
+      position: 'absolute',
+      bottom: Spacing.lg,
+      left: 0,
+      right: 0,
+      alignItems: 'center',
+    },
+    swipeHintPill: {
+      backgroundColor: 'rgba(0,0,0,0.7)',
+      paddingHorizontal: Spacing.lg,
+      paddingVertical: Spacing.sm,
+      borderRadius: 20,
+    },
+    swipeHintText: {
+      color: '#fff',
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    previewPositionBlock: {
+      borderWidth: 1,
+      borderColor: Colors.border,
+      borderRadius: BorderRadius.md,
+      padding: Spacing.sm,
+      marginBottom: Spacing.sm,
+      backgroundColor: '#fff',
+    },
+    previewPositionHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: Spacing.xs,
+    },
+    previewPlayerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: Spacing.sm,
+      paddingVertical: 4,
+    },
+  });

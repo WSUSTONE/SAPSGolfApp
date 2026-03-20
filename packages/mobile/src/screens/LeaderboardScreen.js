@@ -7,7 +7,6 @@ import {
   Alert,
   Platform,
   StyleSheet,
-  Image,
   Dimensions,
   TouchableOpacity,
   Modal,
@@ -304,10 +303,6 @@ export default function LeaderboardScreen({ navigation }) {
     ? leaderboardData.filter(player => parseInt(player.team_position) === parseInt(selectedPosition))
     : leaderboardData;
 
-  // Tablet detection (approximate)
-  const isTablet = Math.min(Dimensions.get('window').width, Dimensions.get('window').height) >= 600;
-  const overlayWidth = isTablet ? '45%' : '37.5%';
-
   const renderPlayersTab = () => {
     return (
     <>
@@ -591,19 +586,10 @@ export default function LeaderboardScreen({ navigation }) {
 
       {/* Local overlays to ensure visibility above native-stack modal on iOS */}
       {Platform.OS === 'ios' && (
-        <>
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { justifyContent: 'center', alignItems: 'center', zIndex: 1 }]}>
-            <Image
-              source={require('../../assets/saps_512.png')}
-              resizeMode="contain"
-              style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.05 }}
-            />
-          </View>
-          <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 2 }]}>
-            <HamburgerButton />
-            <GlobalMenu />
-          </View>
-        </>
+        <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 2 }]}> 
+          <HamburgerButton />
+          <GlobalMenu />
+        </View>
       )}
     </View>
   );

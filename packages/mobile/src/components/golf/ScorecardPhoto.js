@@ -11,12 +11,25 @@ import {
   Dimensions,
   ScrollView,
 } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../config/supabase';
 import { Colors } from '../../styles/CommonStyles';
 
 const BUCKET_NAME = 'scorecard-images';
+
+let imagePickerModule = null;
+
+const getImagePickerModule = async () => {
+  if (imagePickerModule) return imagePickerModule;
+
+  try {
+    imagePickerModule = await import('expo-image-picker');
+    return imagePickerModule;
+  } catch (error) {
+    console.error('[ScorecardPhoto] expo-image-picker native module unavailable:', error);
+    return null;
+  }
+};
 
 const ScorecardPhoto = ({ playerMatchId, existingImageUrl, canEdit, onImageChanged, triggerOpen, onTriggerHandled }) => {
   const [imageUrl, setImageUrl] = useState(existingImageUrl || null);
@@ -31,6 +44,15 @@ const ScorecardPhoto = ({ playerMatchId, existingImageUrl, canEdit, onImageChang
   }, [existingImageUrl]);
 
   const requestPermissions = useCallback(async (useCamera) => {
+    const ImagePicker = await getImagePickerModule();
+    if (!ImagePicker) {
+      Alert.alert(
+        'Photo Feature Unavailable',
+        'Photo capture is not available in this build. Please reinstall/update the app.'
+      );
+      return false;
+    }
+
     if (useCamera) {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
@@ -50,6 +72,9 @@ const ScorecardPhoto = ({ playerMatchId, existingImageUrl, canEdit, onImageChang
   const pickImage = useCallback(async (useCamera) => {
     const hasPermission = await requestPermissions(useCamera);
     if (!hasPermission) return;
+
+    const ImagePicker = await getImagePickerModule();
+    if (!ImagePicker) return;
 
     const options = {
       mediaTypes: ['images'],

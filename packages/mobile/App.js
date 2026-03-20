@@ -7,13 +7,11 @@ import {
   Alert,
   ActivityIndicator,
   Dimensions,
-  ImageBackground,
-  Image,
   Platform,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as useLatestCallbackModule from 'use-latest-callback';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -150,8 +148,6 @@ function ChatHeaderButton() {
 // Main App component that handles authentication state
 function AppContent() {
   const { user, player, playerData, isLoading, isLinked, isAdmin, adminModeEnabled } = useAuth();
-  const insets = useSafeAreaInsets();
-  console.log('WATERMARK status', { isLoading, isAuthenticated: !!user, isLinked });
   const [banner, setBanner] = useState(null);
 
   // Fetch active banner
@@ -187,12 +183,7 @@ function AppContent() {
     return undefined;
   }, [user, playerData]);
 
-  // Tablet detection for watermark scaling (approximate threshold)
-  const isTablet = Math.min(Dimensions.get('window').width, Dimensions.get('window').height) >= 600;
-  const overlayWidth = isTablet ? '45%' : '37.5%';
-
   if (isLoading) {
-    console.log(`WATERMARK: Loading FINAL (overlay ${overlayWidth}, opacity 0.103)`);
     return (
       <View style={{ flex: 1 }}>
         <StatusBar style="auto" />
@@ -200,38 +191,20 @@ function AppContent() {
           <ActivityIndicator size="large" color="#34C759" />
           <Text style={CommonStyles.loadingText}>Connecting to SAPS Golf...</Text>
         </View>
-        {/* Subtle centered watermark overlay */}
-        <View pointerEvents="none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, bottom: insets.bottom, justifyContent: 'center', alignItems: 'center' }}>
-          <Image
-            source={require('./assets/saps_512.png')}
-            resizeMode="contain"
-            style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.103 }}
-          />
-        </View>
       </View>
     );
   }
 
   if (!user) {
-    console.log(`WATERMARK: Login FINAL (overlay ${overlayWidth}, opacity 0.103)`);
     return (
       <View style={{ flex: 1 }}>
         <LoginScreen onLoginSuccess={() => {}} />
-        {/* Subtle centered watermark overlay */}
-        <View pointerEvents="none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, bottom: insets.bottom, justifyContent: 'center', alignItems: 'center' }}>
-          <Image
-            source={require('./assets/saps_512.png')}
-            resizeMode="contain"
-            style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.103 }}
-          />
-        </View>
       </View>
     );
   }
 
   // If user is authenticated but not linked to a player profile, show PlayerSetup
   if (user && !isLinked) {
-    console.log(`WATERMARK: PlayerSetup (overlay ${overlayWidth}, opacity 0.103)`);
     return (
       <View style={{ flex: 1 }}>
         <NavigationContainer ref={navigationRef}>
@@ -259,19 +232,10 @@ function AppContent() {
             />
           </Stack.Navigator>
         </NavigationContainer>
-        {/* Subtle centered watermark overlay */}
-        <View pointerEvents="none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, bottom: insets.bottom, justifyContent: 'center', alignItems: 'center' }}>
-          <Image
-            source={require('./assets/saps_512.png')}
-            resizeMode="contain"
-            style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.103 }}
-          />
-        </View>
       </View>
     );
   }
 
-  console.log(`WATERMARK: Auth FINAL (overlay ${overlayWidth}, opacity 0.103; no background)`);
   return (
     <View style={{ flex: 1 }}>
       {/* Admin-managed banner */}
@@ -474,14 +438,6 @@ function AppContent() {
         {/* Global menu overlay */}
         <GlobalMenu />
       </NavigationContainer>
-      {/* Subtle centered watermark overlay */}
-      <View pointerEvents="none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, bottom: insets.bottom, justifyContent: 'center', alignItems: 'center' }}>
-        <Image
-          source={require('./assets/saps_512.png')}
-          resizeMode="contain"
-          style={{ width: overlayWidth, aspectRatio: 1, opacity: 0.103 }}
-        />
-      </View>
     </View>
   );
 }

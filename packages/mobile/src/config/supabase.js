@@ -1159,10 +1159,12 @@ export const serviceFactory = {
           const draft = drafts && drafts.length > 0 ? drafts[0] : null;
           if (!draft) return { success: true, data: undefined };
 
-          // Get current user's player info for team membership
+          // Get current user's player info for draft participation
           const { data: { user } } = await supabase.auth.getUser();
           let playerInDraft = false;
           let playerTeamName;
+          let playerPositionBucket = null;
+          let isPlayersTurn = false;
 
           if (user) {
             const { data: mapping } = await supabase
@@ -1172,16 +1174,42 @@ export const serviceFactory = {
               .limit(1);
 
             if (mapping && mapping.length > 0) {
-              const { data: teamPlayers } = await supabase
-                .from('team_players')
-                .select('team_id, teams!inner(id, name, season_id)')
+              const { data: playerDraftAssignments } = await supabase
+                .from('draft_picks')
+                .select('team_id, position_bucket, teams(id, name)')
+                .eq('draft_id', draft.id)
                 .eq('player_id', mapping[0].player_id)
-                .eq('teams.season_id', activeSeason.id)
+                .not('team_id', 'is', null)
                 .limit(1);
 
-              if (teamPlayers && teamPlayers.length > 0) {
+              if (playerDraftAssignments && playerDraftAssignments.length > 0) {
                 playerInDraft = true;
-                playerTeamName = teamPlayers[0].teams?.name;
+                playerTeamName = playerDraftAssignments[0].teams?.name;
+                playerPositionBucket = playerDraftAssignments[0].position_bucket ?? null;
+
+                if (draft.status === 'in_progress') {
+                  const teamInfo = playerDraftAssignments[0];
+                  const { data: teams } = await supabase
+                    .from('teams')
+                    .select('id, created_at')
+                    .eq('season_id', activeSeason.id)
+                    .order('created_at', { ascending: true });
+
+                  if (teams && teams.length > 0) {
+                    const sortedTeams = [...teams].sort((a, b) =>
+                      new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()
+                    );
+
+                    let currentTeam;
+                    if (draft.snake_direction === 'forward') {
+                      currentTeam = sortedTeams[draft.current_pick_index];
+                    } else {
+                      currentTeam = [...sortedTeams].reverse()[draft.current_pick_index];
+                    }
+
+                    isPlayersTurn = currentTeam?.id === teamInfo.team_id;
+                  }
+                }
               }
             }
           }
@@ -1193,7 +1221,8 @@ export const serviceFactory = {
               season: activeSeason,
               playerInDraft,
               playerTeamName,
-              isPlayersTurn: false,
+              playerPositionBucket,
+              isPlayersTurn,
             }
           };
         } catch (error) {
