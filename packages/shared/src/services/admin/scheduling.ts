@@ -128,24 +128,17 @@ export class SchedulingService {
         const { data: courseDataRaw, error: courseError } = await rpcClient.rpc('get_course_by_id', { course_id: courseId });
         const courseData = Array.isArray(courseDataRaw) ? courseDataRaw[0] : courseDataRaw;
 
-        // Note: Using get_course_tees as a fallback since get_blue_tee is not yet in TypeScript definitions
-        // In production, this should be properly typed with updated definitions
+        // Get course tees - use the first available tee as a default
+        // Position-specific tees are resolved by get_player_tee_for_match RPC at match time
         const { data: teesRaw, error: teeError } = await rpcClient
             .rpc('get_course_tees', { p_course_id: courseId });
         const tees = Array.isArray(teesRaw) ? teesRaw : [];
             
-        // Process the returned tee data to find a suitable blue tee or alternative
         let teeData = null;
         if (tees && Array.isArray(tees) && tees.length > 0) {
-            // First try to find a tee by name instead of color
-            const blueTee = tees.find(tee => tee.name?.toLowerCase().includes('blue'));
-            
-            // If no blue tee, use the first available tee
-            const selectedTee = blueTee || tees[0];
-            
-            // Extract just the data we need (slope and id)
+            const selectedTee = tees[0];
             teeData = { 
-                slope: selectedTee.slope || 113, // Default to 113 if missing
+                slope: selectedTee.slope || 113,
                 id: selectedTee.id 
             };
         }

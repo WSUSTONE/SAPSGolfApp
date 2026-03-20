@@ -40,6 +40,8 @@ The database consists of the following main tables:
 - **team_season_recap** - Snapshot of team results and standings for a season
 - **player_season_recap** - Snapshot of player results and rankings for a season
 - **player_season_tee_preferences** - Player tee preferences based on age eligibility
+- **season_tee_mappings** - Maps position groups to tees per season and course
+- **season_tee_age_overrides** - Configurable age-based tee overrides per season and course
 - **website_feedback** - Stores site feedback submitted through the public widget
 
 ## Detailed Schema
@@ -647,16 +649,91 @@ Tracks player signups for upcoming seasons, including payment status.
 - `get_player_season_signup(p_season_id)`: Check if current user is signed up
 - `update_season_signup_payment(p_signup_id, p_amount_paid, p_paid_in_full)`: Admin-only payment update
 
+### season_tee_mappings
+
+Maps position groups to tees per season and course. Determines which tee a player uses based on their team position.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| season_id | uuid | NO | | Foreign key to seasons.id |
+| course_id | uuid | NO | | Foreign key to courses.id |
+| position_group | integer | NO | | Position group (1=positions 1-3, 2=positions 4-6, 3=seniors/forward) |
+| tee_id | uuid | NO | | Foreign key to tees.id |
+| created_at | timestamptz | YES | now() | When the record was created |
+| updated_at | timestamptz | YES | now() | When the record was last updated |
+
+**Relationships:**
+- `season_id` references `seasons(id)` ON DELETE CASCADE
+- `course_id` references `courses(id)` ON DELETE CASCADE
+- `tee_id` references `tees(id)` ON DELETE CASCADE
+
+**Constraints:**
+- `position_group` CHECK: IN (1, 2, 3)
+- `season_tee_mappings_unique_group` UNIQUE(season_id, course_id, position_group)
+
+**Indexes:**
+- Primary key on `id`
+
+**Row Level Security:**
+- Enabled
+- SELECT: authenticated users
+- ALL: service_role / admins
+
+**RPCs:**
+- `get_season_tee_mappings(p_season_id)`: Returns all tee mappings for a season
+- `admin_upsert_season_tee_mapping(p_season_id, p_course_id, p_position_group, p_tee_id)`: Upsert a mapping
+- `admin_delete_season_tee_mapping(p_season_id, p_course_id, p_position_group)`: Delete a mapping
+
+### season_tee_age_overrides
+
+Configurable age-based tee overrides per season and course. Replaces the legacy hard-coded age 60→White, 70→Yellow logic with admin-configurable rows.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| season_id | uuid | NO | | Foreign key to seasons.id |
+| course_id | uuid | NO | | Foreign key to courses.id |
+| tee_id | uuid | NO | | Foreign key to tees.id |
+| min_age | integer | NO | | Minimum age to qualify for this tee |
+| priority | integer | NO | 0 | Higher = preferred when multiple thresholds match |
+| created_at | timestamptz | NO | now() | When the record was created |
+| updated_at | timestamptz | NO | now() | When the record was last updated |
+
+**Relationships:**
+- `season_id` references `seasons(id)` ON DELETE CASCADE
+- `course_id` references `courses(id)` ON DELETE CASCADE
+- `tee_id` references `tees(id)` ON DELETE CASCADE
+
+**Constraints:**
+- `min_age` CHECK: > 0
+- `UNIQUE(season_id, course_id, min_age)`: One override per age threshold per season/course
+
+**Indexes:**
+- Primary key on `id`
+- `idx_season_tee_age_overrides_lookup` on `(season_id, course_id, min_age)`
+
+**Row Level Security:**
+- Enabled
+- SELECT: authenticated users
+- ALL: service_role
+
+**RPCs:**
+- `get_season_tee_age_overrides(p_season_id)`: Returns all age overrides for a season
+- `admin_upsert_season_tee_age_override(p_season_id, p_course_id, p_tee_id, p_min_age, p_priority)`: Upsert an override
+- `admin_delete_season_tee_age_override(p_season_id, p_course_id, p_min_age)`: Delete an override
+
 ### player_season_tee_preferences
 
-Stores player tee preferences based on age eligibility for each season. Allows players 60+ to use White tees and 70+ to use Yellow tees.
+Stores player tee preferences for each season. Players eligible by age can opt into an age-adjusted tee via `season_tee_age_overrides` instead of their position-based default from `season_tee_mappings`.
 
 | Column | Type | Nullable | Default | Description |
 |--------|------|----------|---------|-------------|
 | id | uuid | NO | gen_random_uuid() | Primary key |
 | player_id | uuid | NO | | Foreign key to players.id |
 | season_id | uuid | NO | | Foreign key to seasons.id |
-| preferred_tee_name | text | NO | | Tee name: 'Blue', 'White', or 'Yellow' |
+| preferred_tee_id | uuid | YES | | Foreign key to tees.id — authoritative tee preference |
+| preferred_tee_name | text | YES | | Legacy tee name (being phased out) |
 | use_age_adjusted_tee | boolean | NO | false | Whether to use age-based tee vs position-based |
 | is_locked | boolean | NO | false | Locked after season starts (admin-only changes) |
 | created_at | timestamptz | YES | now() | When the record was created |
@@ -665,9 +742,9 @@ Stores player tee preferences based on age eligibility for each season. Allows p
 **Relationships:**
 - `player_id` references `players(id)` ON DELETE CASCADE
 - `season_id` references `seasons(id)` ON DELETE CASCADE
+- `preferred_tee_id` references `tees(id)`
 
 **Constraints:**
-- `preferred_tee_name` CHECK: IN ('Blue', 'White', 'Yellow')
 - `UNIQUE(player_id, season_id)`: One preference per player per season
 
 **Indexes:**
@@ -675,11 +752,17 @@ Stores player tee preferences based on age eligibility for each season. Allows p
 - Index on `(player_id, season_id)` for lookups
 - Index on `season_id` for season-wide operations
 
-**Age-Based Tee Rules:**
-- **Age 60+**: Eligible for White tees (even if position 1-3)
-- **Age 70+**: Eligible for Yellow tees (regardless of position)
-- **Default**: Position-based (1-3: Blue, 4-6: White)
-- **Preference Lock**: Locked when season starts, admin-only changes after
+**Tee Assignment Flow:**
+1. Default tee comes from `season_tee_mappings` based on player's position group
+2. If `use_age_adjusted_tee = true` and `preferred_tee_id` is set, that tee overrides the default
+3. Age eligibility is determined by `season_tee_age_overrides` (admin-configurable per season/course)
+4. Preference is locked when season starts; only admins can change after lock
+
+**RPCs:**
+- `get_player_tee_eligibility_info(p_player_id, p_season_id)`: Returns age, eligible overrides, current preference
+- `update_player_tee_preference(p_player_id, p_season_id, p_preferred_tee_id, p_use_age_adjusted_tee, p_admin_override)`: Upsert preference
+- `get_player_tee_for_match(p_player_id, p_season_id, p_course_id, p_position)`: Returns resolved tee_id for a match
+- `get_player_age_eligible_tee(p_player_id, p_season_id, p_course_id)`: Returns age-eligible tee_id (or NULL)
 
 **Row Level Security:**
 - Enabled
