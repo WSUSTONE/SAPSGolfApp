@@ -1177,6 +1177,59 @@ const { data, error } = await supabase.rpc('schedule_draft' as any, {
 });
 ```
 
+### `schedule_draft_with_champion(p_season_id uuid, p_team_count integer, p_draft_date timestamptz, p_champion_players jsonb)`
+
+**Parameters:**
+- `p_season_id` (uuid): Season to schedule draft for
+- `p_team_count` (integer): TOTAL number of teams including the defending champion team (e.g., 18)
+- `p_draft_date` (timestamptz): When draft is scheduled to start
+- `p_champion_players` (jsonb): Array of 6 champion players, format: `[{position_bucket: 1, player_id: "uuid"}, ...]`
+
+**Returns:** json `{success: boolean, draft_id?: uuid, error?: string}`  
+**Description:** Creates a draft with a pre-assigned "Defending Champions" team. The 6 champion players are excluded from the pool, and the remaining active players are distributed into equal position groups for the other (N-1) teams.
+
+**Process:**
+1. Validates that exactly 6 champion players are provided
+2. Creates draft record with `team_count = p_team_count - 1` (so snake draft cycles only non-champion teams)
+3. Creates (N-1) numbered regular teams ("01", "02", etc.)
+4. Assigns captains (position 1) to regular teams from lowest handicap non-champion players
+5. Creates draft pool (positions 2-6) with remaining non-champion players, distributed equally per position
+6. Creates "Defending Champions" team LAST (highest created_at → beyond snake range)
+7. Pre-fills all 6 champion positions with the specified players (marked as picked)
+
+**Champion Team Design:**
+- Created after all regular teams so it has the highest `created_at` timestamp
+- Team index = `p_team_count - 1` (e.g., index 17 for 18 teams)
+- Snake draft cycles `0..(p_team_count - 2)`, never reaching the champion team
+- All 6 positions pre-filled; team does not participate in the draft
+
+**Player Distribution (18-team example with champions):**
+- Champion team: 6 pre-assigned players (positions 1-6)
+- Regular teams (17 total): Draft from pool of remaining active players
+  - Position 1: 17 captains (pre-assigned to teams)
+  - Position 2-6: 17 players each (in draft pool)
+
+**Security:** Admin-only operation via SECURITY DEFINER
+
+**Usage:**
+```ts
+const championPlayers = [
+  { position_bucket: 1, player_id: 'captain-uuid' },
+  { position_bucket: 2, player_id: 'player2-uuid' },
+  { position_bucket: 3, player_id: 'player3-uuid' },
+  { position_bucket: 4, player_id: 'player4-uuid' },
+  { position_bucket: 5, player_id: 'player5-uuid' },
+  { position_bucket: 6, player_id: 'player6-uuid' },
+];
+
+const { data, error } = await supabase.rpc('schedule_draft_with_champion' as any, {
+  p_season_id: 'season-uuid',
+  p_team_count: 18,
+  p_draft_date: new Date().toISOString(),
+  p_champion_players: JSON.stringify(championPlayers)
+});
+```
+
 ### `initialize_draft(p_season_id uuid, p_team_count integer)`
 
 **Parameters:**

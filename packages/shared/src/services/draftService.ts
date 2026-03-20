@@ -102,6 +102,34 @@ export class DraftService {
   }
 
   /**
+   * Schedule a draft with a pre-built defending champion team.
+   * The 6 champion players are pre-assigned; remaining teams draft normally.
+   */
+  async scheduleDraftWithChampion(
+    seasonId: string,
+    teamCount: 8 | 12 | 16 | 18,
+    draftDate: Date,
+    championPlayers: Array<{ position_bucket: number; player_id: string }>
+  ): Promise<{ success: boolean; draft_id?: string; error?: string }> {
+    try {
+      const { data, error } = await this.supabase.rpc('schedule_draft_with_champion' as any, {
+        p_season_id: seasonId,
+        p_team_count: teamCount,
+        p_draft_date: draftDate.toISOString(),
+        p_champion_players: JSON.stringify(championPlayers)
+      });
+
+      if (error) throw error;
+
+      const result = data as { success: boolean; draft_id?: string; error?: string };
+      return result;
+    } catch (error: any) {
+      console.error('Error scheduling draft with champion:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
    * Randomize team order for a season
    */
   async randomizeTeamOrder(

@@ -3400,7 +3400,7 @@ Stores draft session information and status for team-based seasons.
 |--------|------|----------|---------|-------------|
 | id | uuid | NO | gen_random_uuid() | Primary key |
 | season_id | uuid | NO | | Foreign key to seasons.id |
-| team_count | integer | NO | | Number of teams (8, 12, or 16) |
+| team_count | integer | NO | | Number of teams (2-20, typically 8, 12, 16, or 18) |
 | status | text | NO | 'setup' | Draft status (setup, scheduled, in_progress, completed, cancelled) |
 | current_round | integer | NO | 1 | Current draft round (1-6) |
 | current_pick_index | integer | NO | 0 | Current pick index within round |
@@ -3413,7 +3413,7 @@ Stores draft session information and status for team-based seasons.
 - `season_id` → `seasons(id)` (ON DELETE CASCADE)
 
 **Constraints:**
-- `team_count` CHECK: team_count IN (8, 12, 16)
+- `team_count` CHECK: team_count BETWEEN 2 AND 20
 - `status` CHECK: status IN ('setup', 'scheduled', 'in_progress', 'completed', 'cancelled')
 - `snake_direction` CHECK: snake_direction IN ('forward', 'reverse')
 - `current_round` CHECK: current_round BETWEEN 1 AND 6

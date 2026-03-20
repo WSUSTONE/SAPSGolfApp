@@ -15,7 +15,14 @@ import {
   Dialog,
   DialogTitle,
   DialogContent,
-  DialogActions
+  DialogActions,
+  Select,
+  MenuItem,
+  FormControl,
+  InputLabel,
+  Divider,
+  Chip,
+  Alert
 } from '@mui/material';
 import { 
   Add as AddIcon, 
@@ -106,6 +113,20 @@ const SeasonManagement: React.FC = () => {
   const [activePlayers, setActivePlayers] = useState<number>(0);
   const [draftDate, setDraftDate] = useState<string>('');
   const [draftStatuses, setDraftStatuses] = useState<Record<string, string>>({});
+
+  // Defending champion state
+  const [draftStep, setDraftStep] = useState<1 | 2>(1);
+  const [useChampion, setUseChampion] = useState(false);
+  type ChampionSlot = { position_bucket: number; player_id: string; label: string };
+  const defaultChampionSlots: ChampionSlot[] = [
+    { position_bucket: 1, player_id: '', label: 'Position 1 – Captain' },
+    { position_bucket: 2, player_id: '', label: 'Position 2' },
+    { position_bucket: 3, player_id: '', label: 'Position 3' },
+    { position_bucket: 4, player_id: '', label: 'Position 4' },
+    { position_bucket: 5, player_id: '', label: 'Position 5' },
+    { position_bucket: 6, player_id: '', label: 'Position 6' },
+  ];
+  const [championSlots, setChampionSlots] = useState<ChampionSlot[]>(defaultChampionSlots);
 
   // Season reset state
   const [openResetDialog, setOpenResetDialog] = useState(false);
@@ -322,6 +343,9 @@ const SeasonManagement: React.FC = () => {
     setSelectedSeasonForDraft(null);
     setTeamCount(12);
     setDraftDate('');
+    setDraftStep(1);
+    setUseChampion(false);
+    setChampionSlots(defaultChampionSlots);
   };
 
   // Randomize team order for a season
@@ -393,7 +417,21 @@ const SeasonManagement: React.FC = () => {
       return;
     }
 
-    // Validate player count
+    // Validate champion slots if enabled
+    if (useChampion) {
+      const unfilled = championSlots.filter(s => !s.player_id);
+      if (unfilled.length > 0) {
+        showNotification('Please select a player for every champion position.', 'error');
+        return;
+      }
+      const ids = championSlots.map(s => s.player_id);
+      if (new Set(ids).size !== ids.length) {
+        showNotification('Each champion position must have a different player.', 'error');
+        return;
+      }
+    }
+
+    // Validate player count (champion players count toward total)
     if (activePlayers < teamCount * 6) {
       showNotification(
         `Not enough active players. Need at least ${teamCount * 6} players (${teamCount} teams × 6 players), but only ${activePlayers} are active.`,
@@ -404,11 +442,43 @@ const SeasonManagement: React.FC = () => {
 
     try {
       const draftService = new DraftService(supabase);
-      
+      const scheduledDate = draftDate ? new Date(draftDate) : new Date();
+
+      if (useChampion) {
+        // Schedule with defending champion pre-built team
+        const result = await draftService.scheduleDraftWithChampion(
+          selectedSeasonForDraft.id,
+          teamCount,
+          scheduledDate,
+          championSlots.map(s => ({ position_bucket: s.position_bucket, player_id: s.player_id }))
+        );
+
+        if (!result.success) {
+          throw new Error(result.error || 'Failed to schedule draft with champion');
+        }
+
+        showNotification(
+          `Draft scheduled with Defending Champions team! ${teamCount - 1} teams will draft.`,
+          'success'
+        );
+
+        try {
+          const discord = new DiscordService(supabase as any);
+          await discord.notifyDraftReminder({
+            draftDate: scheduledDate.toLocaleString(),
+            seasonName: selectedSeasonForDraft.name,
+          });
+        } catch (discordErr) {
+          console.warn('[SeasonManagement] Discord notification failed (non-blocking):', discordErr);
+        }
+
+        handleCloseDraftDialog();
+        await fetchData();
+        return;
+      }
+
       if (draftDate) {
         // Schedule draft for future date
-        const scheduledDate = new Date(draftDate);
-        
         const result = await draftService.scheduleDraft(
           selectedSeasonForDraft.id, 
           teamCount,
@@ -803,72 +873,211 @@ const SeasonManagement: React.FC = () => {
         </DialogActions>
       </Dialog>
 
-      {/* Draft Setup Dialog */}
-      <Dialog open={openDraftDialog} onClose={handleCloseDraftDialog}>
+      {/* Draft Setup Dialog — 2-step */}
+      <Dialog
+        open={openDraftDialog}
+        onClose={handleCloseDraftDialog}
+        maxWidth="sm"
+        fullWidth
+      >
         <DialogTitle>
           Schedule Draft for {selectedSeasonForDraft?.name}
+          <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+            (Step {draftStep} of {useChampion ? 2 : 1})
+          </Typography>
         </DialogTitle>
+
         <DialogContent>
-          <Box sx={{ mt: 2 }}>
-            <Typography variant="body2" color="textSecondary" gutterBottom>
-              Active Players: <strong>{activePlayers}</strong>
-            </Typography>
-            <Typography variant="body2" color="textSecondary" sx={{ mb: 3 }}>
-              Each team will have 6 players (1 per Position)
-            </Typography>
-            
-            <TextField
-              select
-              fullWidth
-              label="Number of Teams"
-              value={teamCount}
-              onChange={(e) => setTeamCount(Number(e.target.value) as 8 | 12 | 16 | 18)}
-              SelectProps={{
-                native: true,
-              }}
-            >
-              <option value={8}>8 Teams (48 players required)</option>
-              <option value={12}>12 Teams (72 players required)</option>
-              <option value={16}>16 Teams (96 players required)</option>
-              <option value={18}>18 Teams (108 players required)</option>
-            </TextField>
-
-            <TextField
-              fullWidth
-              label="Draft Date & Time"
-              type="datetime-local"
-              value={draftDate}
-              onChange={(e) => setDraftDate(e.target.value)}
-              sx={{ mt: 2 }}
-              InputLabelProps={{
-                shrink: true,
-              }}
-              helperText="Schedule when the draft will take place. Leave empty to start immediately."
-            />
-
-            <Box sx={{ mt: 2, p: 2, bgcolor: 'info.light', borderRadius: 1 }}>
-              <Typography variant="body2">
-                <strong>Required:</strong> {teamCount * 6} active players<br />
-                <strong>Available:</strong> {activePlayers} players<br />
-                {activePlayers >= teamCount * 6 ? (
-                  <span style={{ color: 'green' }}>✓ Ready to draft</span>
-                ) : (
-                  <span style={{ color: 'red' }}>✗ Need {(teamCount * 6) - activePlayers} more players</span>
-                )}
+          {/* ─── Step 1: Team count, date, champion toggle ─── */}
+          {draftStep === 1 && (
+            <Box sx={{ mt: 2 }}>
+              <Typography variant="body2" color="textSecondary" gutterBottom>
+                Active Players: <strong>{activePlayers}</strong> &nbsp;|&nbsp;
+                Each team needs 6 players
               </Typography>
+
+              <TextField
+                select
+                fullWidth
+                label="Number of Teams"
+                value={teamCount}
+                onChange={(e) => setTeamCount(Number(e.target.value) as 8 | 12 | 16 | 18)}
+                sx={{ mt: 2 }}
+                SelectProps={{ native: true }}
+              >
+                <option value={8}>8 Teams (48 players required)</option>
+                <option value={12}>12 Teams (72 players required)</option>
+                <option value={16}>16 Teams (96 players required)</option>
+                <option value={18}>18 Teams (108 players required)</option>
+              </TextField>
+
+              <TextField
+                fullWidth
+                label="Draft Date & Time"
+                type="datetime-local"
+                value={draftDate}
+                onChange={(e) => setDraftDate(e.target.value)}
+                sx={{ mt: 2 }}
+                InputLabelProps={{ shrink: true }}
+                helperText="Leave empty to start immediately."
+              />
+
+              <Box sx={{ mt: 2, p: 2, bgcolor: 'info.light', borderRadius: 1 }}>
+                <Typography variant="body2">
+                  <strong>Required:</strong> {teamCount * 6} active players&nbsp;&nbsp;
+                  <strong>Available:</strong> {activePlayers} players&nbsp;&nbsp;
+                  {activePlayers >= teamCount * 6
+                    ? <span style={{ color: 'green' }}>✓ Ready</span>
+                    : <span style={{ color: 'red' }}>✗ Need {teamCount * 6 - activePlayers} more</span>
+                  }
+                </Typography>
+              </Box>
+
+              <Divider sx={{ my: 2 }} />
+
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={useChampion}
+                    onChange={(_, v) => {
+                      setUseChampion(v);
+                      if (!v) setChampionSlots(defaultChampionSlots);
+                    }}
+                    color="warning"
+                  />
+                }
+                label={
+                  <Box>
+                    <Typography variant="body1" fontWeight="bold">
+                      Include Defending Champions
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      The winning team from last season keeps all 6 players.
+                      They are pre-built and skip the draft.
+                    </Typography>
+                  </Box>
+                }
+              />
+
+              {useChampion && (
+                <Alert severity="info" sx={{ mt: 1 }}>
+                  Click <strong>Next</strong> to assign the 6 champion players.
+                  The remaining {teamCount - 1} teams will draft normally.
+                </Alert>
+              )}
             </Box>
-          </Box>
+          )}
+
+          {/* ─── Step 2: Champion player selection ─── */}
+          {draftStep === 2 && (() => {
+            const activePlayerList = players
+              .filter(p => p.is_active)
+              .sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+
+            return (
+              <Box sx={{ mt: 2 }}>
+                <Typography variant="subtitle1" fontWeight="bold" gutterBottom>
+                  Defending Champions — Assign Players
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  Assign one active player to each of the 6 position slots.
+                  Positions can be freely assigned regardless of handicap — place players
+                  in whichever slot fits this season's team balance.
+                  Once confirmed, these 6 players are removed from the regular pool and
+                  the remaining active players are re-sorted into equal position groups
+                  for the other {teamCount - 1} teams.
+                </Typography>
+
+                {championSlots.map((slot, idx) => {
+                  const otherSelected = new Set(
+                    championSlots
+                      .filter((_, i) => i !== idx)
+                      .map(s => s.player_id)
+                      .filter(Boolean)
+                  );
+
+                  return (
+                    <FormControl fullWidth key={slot.position_bucket} sx={{ mb: 2 }}>
+                      <InputLabel>{slot.label}</InputLabel>
+                      <Select
+                        value={slot.player_id}
+                        label={slot.label}
+                        onChange={(e) => {
+                          const updated = championSlots.map((s, i) =>
+                            i === idx ? { ...s, player_id: e.target.value as string } : s
+                          );
+                          setChampionSlots(updated);
+                        }}
+                      >
+                        <MenuItem value=""><em>— Select player —</em></MenuItem>
+                        {activePlayerList.map(p => (
+                          <MenuItem
+                            key={p.id}
+                            value={p.id}
+                            disabled={otherSelected.has(p.id)}
+                          >
+                            {p.name}
+                            <Typography
+                              component="span"
+                              variant="caption"
+                              color="text.secondary"
+                              sx={{ ml: 1 }}
+                            >
+                              (Hdcp {p.index?.toFixed(1) ?? 'N/A'})
+                            </Typography>
+                            {otherSelected.has(p.id) && (
+                              <Chip label="Selected" size="small" sx={{ ml: 1 }} />
+                            )}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  );
+                })}
+
+                {(() => {
+                  const filled = championSlots.filter(s => s.player_id).length;
+                  const allFilled = filled === 6;
+                  return (
+                    <Box sx={{ p: 1.5, bgcolor: allFilled ? 'success.light' : 'action.hover', borderRadius: 1 }}>
+                      <Typography variant="body2">
+                        {filled} / 6 positions filled
+                        {allFilled && ' ✓ Ready to schedule'}
+                      </Typography>
+                    </Box>
+                  );
+                })()}
+              </Box>
+            );
+          })()}
         </DialogContent>
+
         <DialogActions>
           <Button onClick={handleCloseDraftDialog}>Cancel</Button>
-          <Button 
-            onClick={handleInitializeDraft} 
-            variant="contained" 
-            color="primary"
-            disabled={activePlayers < teamCount * 6}
-          >
-            {draftDate ? 'Schedule Draft' : 'Schedule Draft Now'}
-          </Button>
+          {draftStep === 2 && (
+            <Button onClick={() => setDraftStep(1)}>Back</Button>
+          )}
+          {draftStep === 1 && useChampion ? (
+            <Button
+              variant="contained"
+              onClick={() => setDraftStep(2)}
+              disabled={activePlayers < teamCount * 6}
+            >
+              Next: Pick Champions
+            </Button>
+          ) : (
+            <Button
+              onClick={handleInitializeDraft}
+              variant="contained"
+              color="primary"
+              disabled={
+                activePlayers < teamCount * 6 ||
+                (draftStep === 2 && championSlots.some(s => !s.player_id))
+              }
+            >
+              {draftDate ? 'Schedule Draft' : 'Schedule Draft Now'}
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
 
