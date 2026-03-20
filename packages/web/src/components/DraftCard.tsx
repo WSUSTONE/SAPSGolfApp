@@ -100,14 +100,14 @@ export const DraftCard: React.FC<DraftCardProps> = ({
     }
   };
 
-  const participationText = playerPositionBucket
-    ? `🎯 Position bucket ${playerPositionBucket}`
-    : playerTeamName
-      ? `🏆 You're on ${playerTeamName}!`
+  const participationText = playerPositionBucket === 1
+    ? "You're drafting!"
+    : playerPositionBucket
+      ? `You're in position ${playerPositionBucket}, waiting your turn to get picked.`
       : "You're participating in this draft";
 
   const completedParticipationText = playerPositionBucket
-    ? `Position bucket ${playerPositionBucket}`
+    ? `Position ${playerPositionBucket}`
     : playerTeamName
       ? `You're on ${playerTeamName}`
       : 'You participated in this draft';

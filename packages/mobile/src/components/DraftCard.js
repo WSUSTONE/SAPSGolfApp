@@ -107,16 +107,18 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
     });
   };
 
-  const participationText = playerPositionBucket
-    ? `🎯 Position bucket ${playerPositionBucket}`
-    : playerTeamName
-      ? `🏆 You're on ${playerTeamName}!`
-      : "You're participating in this draft";
+  
 
-  const completedParticipationText = playerPositionBucket
-    ? `Position bucket ${playerPositionBucket}`
-    : playerTeamName
-      ? `You're on ${playerTeamName}`
+  const participationText = playerPositionBucket === 1
+      ? "You're drafting!"
+      : playerPositionBucket
+        ? `You're in position ${playerPositionBucket}, waiting your turn to get picked.`
+        : "You're participating in this draft";
+
+  const completedParticipationText = playerTeamName
+    ? `You're on ${playerTeamName}`
+    : playerPositionBucket
+      ? `Position ${playerPositionBucket}`
       : 'You participated in this draft';
 
   // Summary layout for completed drafts
