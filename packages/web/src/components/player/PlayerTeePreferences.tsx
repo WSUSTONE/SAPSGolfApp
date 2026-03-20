@@ -15,27 +15,34 @@ import {
   Chip,
   Divider
 } from '@mui/material';
-import { PlayerTeePreferenceService, PlayerTeeEligibilityInfo } from '@saps-golf/shared/services/playerTeePreferenceService';
+import {
+  PlayerTeePreferenceService,
+  PlayerTeeEligibilityInfo,
+  AvailableTeeOption
+} from '@saps-golf/shared/services/playerTeePreferenceService';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 
 interface PlayerTeePreferencesProps {
-  playerId?: string; // If not provided, uses current user's player
-  seasonId?: string; // If not provided, uses active season
-  isAdminView?: boolean; // If true, shows admin controls
-  onPreferenceUpdated?: () => void; // Callback when preference is updated
+  playerId?: string;
+  seasonId?: string;
+  position?: number;
+  isAdminView?: boolean;
+  onPreferenceUpdated?: () => void;
 }
 
 export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
   playerId,
   seasonId,
+  position = 1,
   isAdminView = false,
   onPreferenceUpdated
 }) => {
   const { player } = useAuth();
   const supabase = useSupabase();
   const [eligibilityInfo, setEligibilityInfo] = useState<PlayerTeeEligibilityInfo | null>(null);
-  const [selectedTee, setSelectedTee] = useState<'Blue' | 'White' | 'Yellow'>('Blue');
+  const [availableTees, setAvailableTees] = useState<AvailableTeeOption[]>([]);
+  const [selectedTeeId, setSelectedTeeId] = useState<string | null>(null);
   const [useAgeAdjusted, setUseAgeAdjusted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -47,30 +54,31 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
 
   useEffect(() => {
     if (currentPlayerId) {
-      loadEligibilityInfo();
+      loadData();
     }
-  }, [currentPlayerId, seasonId]);
+  }, [currentPlayerId, seasonId, position]);
 
-  const loadEligibilityInfo = async () => {
-    if (!currentPlayerId) return;
+  const loadData = async () => {
+    if (!currentPlayerId || !seasonId) return;
 
     setLoading(true);
     setError(null);
 
     try {
-      const info = await teePreferenceService.getPlayerTeeEligibilityInfo(
-        currentPlayerId,
-        seasonId
-      );
+      const [info, teeOptions] = await Promise.all([
+        teePreferenceService.getPlayerTeeEligibilityInfo(currentPlayerId, seasonId),
+        teePreferenceService.getAvailableTeeOptions(currentPlayerId, seasonId, position)
+      ]);
 
       if (info) {
         setEligibilityInfo(info);
-        setSelectedTee((info.current_preference as 'Blue' | 'White' | 'Yellow') || 'Blue');
+        setSelectedTeeId(info.current_preference_tee_id || null);
         setUseAgeAdjusted(info.uses_age_adjusted);
       }
+      setAvailableTees(teeOptions);
     } catch (err) {
       setError('Failed to load tee preference information');
-      console.error('Error loading eligibility info:', err);
+      console.error('Error loading tee data:', err);
     } finally {
       setLoading(false);
     }
@@ -91,15 +99,15 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
         currentPlayerId,
         seasonId,
         {
-          preferred_tee_name: selectedTee,
+          preferred_tee_id: useAgeAdjusted ? selectedTeeId : null,
           use_age_adjusted_tee: useAgeAdjusted
         },
-        isAdminView // Admin override if this is admin view
+        isAdminView
       );
 
       if (result.success) {
         setSuccess('Tee preference updated successfully');
-        await loadEligibilityInfo(); // Reload to get updated info
+        await loadData();
         onPreferenceUpdated?.();
       } else {
         setError(result.error || 'Failed to update tee preference');
@@ -112,46 +120,13 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
     }
   };
 
-  const getAvailableTeeOptions = (): Array<{
-    value: 'Blue' | 'White' | 'Yellow';
-    label: string;
-    description: string;
-    available: boolean;
-  }> => {
-    if (!eligibilityInfo) return [];
+  // Determine if player has any age-eligible override tees
+  const hasAgeEligibleTees = (eligibilityInfo?.eligible_age_overrides || []).some(o => o.eligible);
 
-    const options: Array<{
-      value: 'Blue' | 'White' | 'Yellow';
-      label: string;
-      description: string;
-      available: boolean;
-    }> = [
-      {
-        value: 'Blue' as const,
-        label: 'Blue Tees',
-        description: 'Standard for positions 1-3',
-        available: true
-      },
-      {
-        value: 'White' as const,
-        label: 'White Tees',
-        description: 'Standard for positions 4-6, or age 60+',
-        available: true
-      }
-    ];
-
-    // Add Yellow tees if eligible
-    if (eligibilityInfo.eligible_for_yellow) {
-      options.push({
-        value: 'Yellow' as const,
-        label: 'Yellow Tees',
-        description: 'Available for age 70+',
-        available: true
-      });
-    }
-
-    return options;
-  };
+  // Tees available when age-adjusted is selected (age overrides only)
+  const ageAdjustedTees = availableTees.filter(t => !t.is_default_for_position);
+  // Default position tee for display
+  const defaultTee = availableTees.find(t => t.is_default_for_position);
 
   if (loading) {
     return (
@@ -175,8 +150,6 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
     );
   }
 
-  const teeOptions = getAvailableTeeOptions();
-
   return (
     <Card>
       <CardContent>
@@ -187,41 +160,27 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
         {/* Age and Eligibility Info */}
         <Box mb={2}>
           <Typography variant="body2" color="text.secondary" gutterBottom>
-            {eligibilityInfo.current_age 
-              ? `Current Age: ${eligibilityInfo.current_age}` 
-              : 'Age information not available'
-            }
+            {teePreferenceService.getTeeEligibilityDisplayText(eligibilityInfo)}
           </Typography>
           
           <Box display="flex" gap={1} flexWrap="wrap" mb={1}>
-            {eligibilityInfo.eligible_for_white && (
-              <Chip 
-                label="Eligible for White Tees" 
-                color="primary" 
-                size="small" 
-              />
-            )}
-            {eligibilityInfo.eligible_for_yellow && (
-              <Chip 
-                label="Eligible for Yellow Tees" 
-                color="secondary" 
-                size="small" 
-              />
-            )}
-            {!eligibilityInfo.eligible_for_white && eligibilityInfo.years_until_white_tee && (
-              <Chip 
-                label={`${eligibilityInfo.years_until_white_tee} years until White tees`} 
-                variant="outlined" 
-                size="small" 
-              />
-            )}
-            {!eligibilityInfo.eligible_for_yellow && eligibilityInfo.years_until_yellow_tee && (
-              <Chip 
-                label={`${eligibilityInfo.years_until_yellow_tee} years until Yellow tees`} 
-                variant="outlined" 
-                size="small" 
-              />
-            )}
+            {(eligibilityInfo.eligible_age_overrides || []).map((override, idx) => (
+              override.eligible ? (
+                <Chip 
+                  key={idx}
+                  label={`Eligible for ${override.tee_name} tees (${override.min_age}+)`}
+                  color="primary" 
+                  size="small" 
+                />
+              ) : override.years_until != null ? (
+                <Chip 
+                  key={idx}
+                  label={`${override.years_until} years until ${override.tee_name} tees`}
+                  variant="outlined" 
+                  size="small" 
+                />
+              ) : null
+            ))}
           </Box>
         </Box>
 
@@ -235,7 +194,7 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
         )}
 
         {/* Age-Adjusted Tee Checkbox */}
-        {(eligibilityInfo.eligible_for_white || eligibilityInfo.eligible_for_yellow) && (
+        {hasAgeEligibleTees && (
           <Box mb={2}>
             <FormControlLabel
               control={
@@ -254,30 +213,27 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
         )}
 
         {/* Tee Selection */}
-        {useAgeAdjusted && (
+        {useAgeAdjusted && ageAdjustedTees.length > 0 && (
           <FormControl component="fieldset" sx={{ mb: 2 }}>
             <FormLabel component="legend">Select Your Preferred Tee</FormLabel>
             <RadioGroup
-              value={selectedTee}
-              onChange={(e) => setSelectedTee(e.target.value as 'Blue' | 'White' | 'Yellow')}
+              value={selectedTeeId || ''}
+              onChange={(e) => setSelectedTeeId(e.target.value)}
             >
-              {teeOptions.map((option) => (
+              {ageAdjustedTees.map((option) => (
                 <FormControlLabel
-                  key={option.value}
-                  value={option.value}
+                  key={option.tee_id}
+                  value={option.tee_id}
                   control={<Radio />}
                   label={
                     <Box>
                       <Typography variant="body1">{option.label}</Typography>
                       <Typography variant="body2" color="text.secondary">
-                        {option.description}
+                        Slope: {option.slope} | Rating: {option.rating}
                       </Typography>
                     </Box>
                   }
-                  disabled={
-                    (eligibilityInfo.preference_locked && !isAdminView) ||
-                    (option.value === 'Yellow' && !eligibilityInfo.eligible_for_yellow)
-                  }
+                  disabled={eligibilityInfo.preference_locked && !isAdminView}
                 />
               ))}
             </RadioGroup>
@@ -288,9 +244,11 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
         <Box mb={2}>
           <Typography variant="body2" color="text.secondary">
             <strong>Current Selection:</strong>{' '}
-            {useAgeAdjusted 
-              ? `${selectedTee} tees (age-adjusted)`
-              : 'Position-based tees (Blue for positions 1-3, White for positions 4-6)'
+            {useAgeAdjusted && selectedTeeId
+              ? `${availableTees.find(t => t.tee_id === selectedTeeId)?.tee_name || 'Selected'} tees (age-adjusted)`
+              : defaultTee
+                ? `${defaultTee.tee_name} tees (position-based default)`
+                : 'Position-based tees'
             }
           </Typography>
         </Box>

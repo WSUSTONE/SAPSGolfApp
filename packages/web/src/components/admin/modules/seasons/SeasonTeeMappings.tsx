@@ -133,16 +133,18 @@ const MappingDialog: React.FC<MappingDialogProps> = ({
     }
   };
 
-  const filteredTees = tees.filter(tee => {
-    // Filter tees by selected course
-    const matches = selectedCourseId === '' || tee.course_id === selectedCourseId;
-    console.log('SeasonTeeMappings - Filtering tee:', {
-      tee: tee,
-      selectedCourseId,
-      matches
-    });
-    return matches;
-  });
+  // Filter by course and deduplicate by tee name (keep highest rating = 18-hole version)
+  const filteredTees = (() => {
+    const courseTees = tees.filter(tee => selectedCourseId === '' || tee.course_id === selectedCourseId);
+    const byName = new Map<string, Tee>();
+    for (const tee of courseTees) {
+      const existing = byName.get(tee.name);
+      if (!existing || tee.rating > existing.rating) {
+        byName.set(tee.name, tee);
+      }
+    }
+    return Array.from(byName.values());
+  })();
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
