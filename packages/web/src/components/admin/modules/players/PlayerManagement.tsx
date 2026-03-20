@@ -793,7 +793,32 @@ const PlayerManagement: React.FC = () => {
               placeholder="e.g., johnsmith"
             />
           </Grid>
+          <Grid item xs={12} sm={6}>
+            <Box>
+              <TextField
+                fullWidth
+                label="Date of Birth"
+                type="date"
+                value={currentPlayer.date_of_birth || ''}
+                onChange={(e) => setCurrentPlayer({ ...currentPlayer, date_of_birth: e.target.value })}
+                InputLabelProps={{ shrink: true }}
+                variant="outlined"
+              />
+              {currentPlayer.date_of_birth && (
+                <Box sx={{ mt: 0.5 }}>
+                  <Typography variant="caption" color="text.secondary">
+                    Age: {calculateAge(currentPlayer.date_of_birth)} years old
+                  </Typography>
+                  {'  '}
+                  <Typography variant="caption" color="primary">
+                    {getTeeEligibilityText(calculateAge(currentPlayer.date_of_birth))}
+                  </Typography>
+                </Box>
+              )}
+            </Box>
+          </Grid>
           <Grid item xs={12}>
+            <Divider sx={{ mt: 1, mb: 2 }} />
             <Typography variant="h6" gutterBottom>
               Side Games
             </Typography>
@@ -902,34 +927,6 @@ const PlayerManagement: React.FC = () => {
             </Grid>
           )}
 
-          <Grid item xs={12} sm={6}>
-            <Box>
-              <TextField
-                fullWidth
-                label="Date of Birth"
-                type="date"
-                value={currentPlayer.date_of_birth || ''}
-                onChange={(e) => setCurrentPlayer({ 
-                  ...currentPlayer, 
-                  date_of_birth: e.target.value 
-                })}
-                InputLabelProps={{ shrink: true }}
-                variant="outlined"
-              />
-              {currentPlayer.date_of_birth && (
-                <Box sx={{ mt: 1 }}>
-                  <Typography variant="caption" color="text.secondary">
-                    Age: {calculateAge(currentPlayer.date_of_birth)} years old
-                  </Typography>
-                  <br />
-                  <Typography variant="caption" color="primary">
-                    {getTeeEligibilityText(calculateAge(currentPlayer.date_of_birth))}
-                  </Typography>
-                </Box>
-              )}
-            </Box>
-          </Grid>
-          
           {/* Tee Preferences Section - Only show for existing players */}
           {editMode && currentPlayer.id && (
             <Grid item xs={12}>

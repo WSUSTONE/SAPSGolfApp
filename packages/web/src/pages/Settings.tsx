@@ -114,8 +114,22 @@ const Settings = () => {
   const [cardLoading, setCardLoading] = useState<boolean>(false);
   const [indexBreakdown, setIndexBreakdown] = useState<IndexBreakdown | null>(null);
   const [tournamentCard, setTournamentCard] = useState<TournamentCardRow[] | null>(null);
+  const [activeSeasonId, setActiveSeasonId] = useState<string | null>(null);
 
   const testDataService = React.useMemo(() => new TestDataManagementService(supabase), [supabase]);
+
+  useEffect(() => {
+    const fetchActiveSeason = async () => {
+      const { data } = await supabase
+        .from('seasons')
+        .select('id')
+        .eq('is_active', true)
+        .limit(1)
+        .single();
+      if (data?.id) setActiveSeasonId(data.id);
+    };
+    fetchActiveSeason();
+  }, [supabase]);
 
   const loadProfile = useCallback(async () => {
     if (!user?.id) {
@@ -696,11 +710,11 @@ const Settings = () => {
 
       {/* Tee Preferences Section */}
       {isLinked && player?.id && (
-        <PlayerTeePreferences 
+        <PlayerTeePreferences
           playerId={player.id}
+          seasonId={activeSeasonId ?? undefined}
           onPreferenceUpdated={() => {
             logSettings('Tee preference updated');
-            // Optionally reload data or show success message
           }}
         />
       )}
