@@ -515,7 +515,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                         <View key={p.player_id} style={styles.previewPlayerRow}>
                           <Text style={[CommonStyles.bodyText, { flex: 1 }]} numberOfLines={1}>{p.player_name}</Text>
                           <Text style={CommonStyles.caption}>
-                            {(p.source === 'team' ? p.team_name : 'Draft Pool')} • Hdcp {(p.handicap_index ?? 0).toFixed(1)}
+                            {(p.source === 'team' ? p.team_name : 'Draft Pool')} • Index {(p.handicap_index ?? 0).toFixed(1)}
                           </Text>
                         </View>
                       ))
