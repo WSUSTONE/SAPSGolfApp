@@ -51,6 +51,12 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
 
   const currentPlayerId = playerId || player?.id;
   const teePreferenceService = new PlayerTeePreferenceService(supabase);
+  const eligibilityOverrides = (((eligibilityInfo as any)?.eligible_age_overrides) || []) as Array<{
+    tee_name: string;
+    min_age: number;
+    eligible: boolean;
+    years_until: number | null;
+  }>;
 
   useEffect(() => {
     if (currentPlayerId) {
@@ -120,8 +126,17 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
     }
   };
 
-  // Determine if player has any age-eligible override tees
-  const hasAgeEligibleTees = (eligibilityInfo?.eligible_age_overrides || []).some(o => o.eligible);
+  // Determine if player can use age-adjusted options
+  const hasAgeEligibleOverrideTees = eligibilityOverrides.some(o => o.eligible);
+  const hasMappedForwardTees = availableTees.some(t => !t.is_default_for_position);
+  const isAgeEligibleByThreshold = (eligibilityInfo?.current_age ?? 0) >= 60;
+  const canUseAgeAdjustedTees = isAdminView || isAgeEligibleByThreshold || hasAgeEligibleOverrideTees;
+  const hasAgeAdjustedChoices = hasMappedForwardTees || hasAgeEligibleOverrideTees;
+  const showAgeAdjustedToggle = useAgeAdjusted || isAdminView || (canUseAgeAdjustedTees && hasAgeAdjustedChoices);
+  const currentAge = eligibilityInfo?.current_age ?? null;
+  const yearsUntil60 = currentAge == null ? null : Math.max(0, 60 - currentAge);
+  const yearsUntil70 = currentAge == null ? null : Math.max(0, 70 - currentAge);
+  const disableAgeAdjustedToggle = (currentAge != null && currentAge < 60) || (eligibilityInfo?.preference_locked && !isAdminView);
 
   // Tees available when age-adjusted is selected (age overrides only)
   const ageAdjustedTees = availableTees.filter(t => !t.is_default_for_position);
@@ -162,25 +177,35 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
           <Typography variant="body2" color="text.secondary" gutterBottom>
             {teePreferenceService.getTeeEligibilityDisplayText(eligibilityInfo)}
           </Typography>
+          <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+            Age-adjusted rules: 60+ can use forward (positions 4-6) mapping; 70+ can also use senior tees when configured.
+          </Typography>
           
           <Box display="flex" gap={1} flexWrap="wrap" mb={1}>
-            {(eligibilityInfo.eligible_age_overrides || []).map((override, idx) => (
-              override.eligible ? (
-                <Chip 
-                  key={idx}
-                  label={`Eligible for ${override.tee_name} tees (${override.min_age}+)`}
-                  color="primary" 
-                  size="small" 
-                />
-              ) : override.years_until != null ? (
-                <Chip 
-                  key={idx}
-                  label={`${override.years_until} years until ${override.tee_name} tees`}
-                  variant="outlined" 
-                  size="small" 
-                />
-              ) : null
-            ))}
+            <Chip
+              label={
+                yearsUntil60 == null
+                  ? '60+ forward tee mapping eligibility unavailable'
+                  : yearsUntil60 === 0
+                    ? 'Eligible now for 60+ forward tee mapping'
+                    : `${yearsUntil60} years until 60+ forward tee mapping`
+              }
+              color={yearsUntil60 === 0 ? 'primary' : 'default'}
+              variant={yearsUntil60 === 0 ? 'filled' : 'outlined'}
+              size="small"
+            />
+            <Chip
+              label={
+                yearsUntil70 == null
+                  ? '70+ senior tee mapping eligibility unavailable'
+                  : yearsUntil70 === 0
+                    ? 'Eligible now for 70+ senior tee mapping'
+                    : `${yearsUntil70} years until 70+ senior tee mapping`
+              }
+              color={yearsUntil70 === 0 ? 'primary' : 'default'}
+              variant={yearsUntil70 === 0 ? 'filled' : 'outlined'}
+              size="small"
+            />
           </Box>
         </Box>
 
@@ -193,21 +218,27 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
           </Alert>
         )}
 
+        {useAgeAdjusted && ageAdjustedTees.length === 0 && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            No senior/forward tee choices are configured for this season. Uncheck age-adjusted to use normal position-based tees.
+          </Alert>
+        )}
+
         {/* Age-Adjusted Tee Checkbox */}
-        {hasAgeEligibleTees && (
+        {showAgeAdjustedToggle && (
           <Box mb={2}>
             <FormControlLabel
               control={
                 <Checkbox
                   checked={useAgeAdjusted}
                   onChange={(e) => setUseAgeAdjusted(e.target.checked)}
-                  disabled={eligibilityInfo.preference_locked && !isAdminView}
+                  disabled={disableAgeAdjustedToggle}
                 />
               }
               label="Use age-adjusted tee selection"
             />
             <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>
-              Check this box to use tees based on your age eligibility instead of your team position
+              Check this box to use age-adjusted mapping (60+: forward tees, 70+: senior tees if configured)
             </Typography>
           </Box>
         )}
@@ -246,6 +277,8 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
             <strong>Current Selection:</strong>{' '}
             {useAgeAdjusted && selectedTeeId
               ? `${availableTees.find(t => t.tee_id === selectedTeeId)?.tee_name || 'Selected'} tees (age-adjusted)`
+              : useAgeAdjusted
+                ? 'Senior/forward tee mapping (age-adjusted)'
               : defaultTee
                 ? `${defaultTee.tee_name} tees (position-based default)`
                 : 'Position-based tees'

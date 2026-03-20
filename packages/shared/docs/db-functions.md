@@ -580,7 +580,7 @@ This sequence guarantees no transient duplicates on `(team_id, position)` while 
 
 ## Player Data Functions
 
-### `create_player_for_signup(p_name text, p_email text, p_phone text, p_index numeric, p_date_of_birth text, p_years_active integer)`
+### `create_player_for_signup(p_name text, p_email text, p_phone text, p_index numeric, p_date_of_birth text, p_year_joined integer)`
 
 **Parameters:**
 - `p_name` (text): Player's full name
@@ -588,7 +588,7 @@ This sequence guarantees no transient duplicates on `(team_id, position)` while 
 - `p_phone` (text, optional): Player's phone number
 - `p_index` (numeric, default 0): Player's handicap index
 - `p_date_of_birth` (text, optional): Player's date of birth
-- `p_years_active` (integer, default 0): Years active in SAPS
+- `p_year_joined` (integer, optional): Calendar year the player joined SAPS
 
 **Returns:** json `{id: uuid}`  
 **Description:** Creates a new player record during self-service signup. Uses SECURITY DEFINER to bypass RLS policies.
@@ -609,7 +609,7 @@ const { data, error } = await supabase.rpc('create_player_for_signup' as any, {
   p_phone: '555-1234',
   p_index: 12.5,
   p_date_of_birth: '1990-01-01',
-  p_years_active: 5
+  p_year_joined: 2021
 });
 // Returns: { id: 'uuid-of-new-player' }
 ```
@@ -826,38 +826,39 @@ SELECT * FROM update_player_score(
 - Keeps stable orientation per pairing
 - Returns JSON payload with `matches_processed`, `player_matches_created`, `season_type`, and `nine_to_play`
 
-**Updated Behavior:** Now uses `get_player_tee_for_match()` to assign individual tees based on:
-- Player age eligibility (60+ for White, 70+ for Yellow)
-- Player preference settings
-- Fallback to position-based assignment (1-3: Blue, 4-6: White)
+**Updated Behavior:** Uses `get_player_tee_for_match()` to assign individual tees based on:
+- Position-based season mapping (group 1 for positions 1-3, group 2 for positions 4-6)
+- Optional age-adjusted player preference
+- 60+ players use forward/group-2 mapping when age-adjusted is enabled
+- 70+ players can use senior/group-3 mappings (or explicit senior tee selection)
+- Fallback to group 2 mapping when group 3 is not configured
 
 ## Player Tee Preference Functions
 
 ### `get_player_tee_eligibility_info(p_player_id uuid, p_season_id uuid)`
 
 **Returns:** TABLE with eligibility information  
-**Description:** Returns comprehensive tee eligibility info for a player including current age, years until eligibility, and current preferences.
+**Description:** Returns player age, age-tier tee options (60+ forward/group-2 and 70+ senior/group-3), and current preference state.
 
 **Returns:**
-- `current_age` - Player's age as of season start
-- `years_until_white_tee` - Years until age 60 (White tee eligibility)
-- `years_until_yellow_tee` - Years until age 70 (Yellow tee eligibility)
-- `eligible_for_white` - Boolean eligibility for White tees
-- `eligible_for_yellow` - Boolean eligibility for Yellow tees
-- `current_preference` - Current tee preference ('Blue', 'White', 'Yellow')
+- `current_age` - Player's current age
+- `eligible_age_overrides` - JSON array of age-tier mappings (60+ forward/group-2 and 70+ senior/group-3) with `eligible`/`years_until`
+- `current_preference` - Current preferred tee name (if set)
+- `current_preference_tee_id` - Current preferred tee id (if set)
 - `uses_age_adjusted` - Whether using age-based vs position-based tees
 - `preference_locked` - Whether preferences are locked for the season
 
-### `update_player_tee_preference(p_player_id uuid, p_season_id uuid, p_preferred_tee_name text, p_use_age_adjusted_tee boolean, p_admin_override boolean)`
+### `update_player_tee_preference(p_player_id uuid, p_season_id uuid, p_preferred_tee_id uuid, p_use_age_adjusted_tee boolean, p_admin_override boolean)`
 
 **Returns:** Boolean success  
 **Description:** Updates a player's tee preference with validation and permission checks.
 
 **Validation:**
-- Validates tee name is 'Blue', 'White', or 'Yellow'
-- Checks age eligibility for requested tee
+- Player can update own preference; admins can override
 - Enforces lock status (admin override required if locked)
-- Prevents invalid age/tee combinations
+- Requires DOB and age 60+ when enabling age-adjusted tees (unless admin override)
+- Requires age 70+ for explicit `preferred_tee_id` senior tee selection (unless admin override)
+- Stores `preferred_tee_id` and backfills legacy `preferred_tee_name`
 
 ### `get_player_tee_for_match(p_player_id uuid, p_season_id uuid, p_course_id uuid, p_position integer)`
 
@@ -865,11 +866,12 @@ SELECT * FROM update_player_score(
 **Description:** Determines the actual tee ID a player should use for a specific match.
 
 **Logic:**
-1. Check player's season tee preference
-2. If using age-adjusted tees, return preferred tee
-3. Otherwise, use position-based default (1-3: Blue, 4-6: White)
-4. Map tee name to actual course tee ID
-5. Fallback to course default if mapping fails
+1. Resolve position-based mapping (group 1 for positions 1-3, else group 2)
+2. Load player's season preference
+3. If age-adjusted is enabled and player is 70+, prefer course-matching `preferred_tee_id`
+4. If age-adjusted is enabled and player is 70+, use season group 3 (senior) mapping when available
+5. If age-adjusted is enabled and player is 60+, use season group 2 (forward) mapping
+6. Else return position-based mapping
 
 ### `lock_tee_preferences_for_season(p_season_id uuid)`
 
@@ -902,7 +904,7 @@ SELECT public.finalize_season_recap('00000000-0000-0000-0000-000000000000'::uuid
 SELECT public.finalize_season_recap('00000000-0000-0000-0000-000000000000'::uuid, true);
 ```
 
-### `update_own_profile(p_name text, p_phone text, p_date_of_birth text, p_years_active integer, p_discord_handle text)`
+### `update_own_profile(p_name text, p_phone text, p_date_of_birth text, p_year_joined integer, p_discord_handle text)`
 
 **Returns:** SETOF players  
 **Security:** DEFINER  
@@ -912,7 +914,7 @@ SELECT public.finalize_season_recap('00000000-0000-0000-0000-000000000000'::uuid
 - `p_name` (text) — Player display name
 - `p_phone` (text) — Phone number
 - `p_date_of_birth` (text) — Date of birth (cast to date internally)
-- `p_years_active` (integer) — Years active in SAPS
+- `p_year_joined` (integer) — Calendar year joined SAPS
 - `p_discord_handle` (text) — Discord username for league notifications
 
 **Notes:**

@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useServiceFactory } from '../hooks/useServiceFactory';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
+import { useAuth } from '../contexts/AuthContext';
 import { Season, PlayerProfile, PlayerSeasonStats } from '@saps-golf/shared';
 import { ContactInfo } from '../components/ContactInfo';
 import {
@@ -38,6 +39,7 @@ import {
   CalendarToday as CalendarIcon
 } from '@mui/icons-material';
 import { format } from 'date-fns';
+import { PlayerTeePreferences } from '../components/player/PlayerTeePreferences';
 
 type MatchHistoryRow = {
   match_id: string;
@@ -74,10 +76,23 @@ const StatCard = ({ title, value, icon }: StatCardProps) => (
 const PlayerDetails: React.FC = () => {
   const navigate = useNavigate();
   const { playerId } = useParams<{ playerId: string }>();
+  const { player, isAdmin } = useAuth();
   const serviceFactory = useServiceFactory();
   const supabase = useSupabase();
   const log = useDebugLogger('core', 'PlayerDetails');
   const playerService = useMemo(() => serviceFactory.getPlayerService(), [serviceFactory]);
+
+  const getYearsInLeague = (yearJoined?: number | null) => {
+    if (!yearJoined) return null;
+    return Math.max(0, new Date().getFullYear() - yearJoined);
+  };
+
+  const resolveJoinYear = (record: any): number | null => {
+    if (!record) return null;
+    if (record.year_joined != null) return Number(record.year_joined);
+    if (record.years_active != null) return new Date().getFullYear() - Number(record.years_active);
+    return null;
+  };
 
   type IndexBreakdown = {
     match_index: number | null;
@@ -123,6 +138,7 @@ const PlayerDetails: React.FC = () => {
   const [tournamentExpanded, setTournamentExpanded] = useState(false);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null);
+  const [activeSeasonId, setActiveSeasonId] = useState<string | null>(null);
   const [seasonStats, setSeasonStats] = useState<PlayerSeasonStats | null>(null);
   const [currentSeasonStats, setCurrentSeasonStats] = useState<PlayerSeasonStats | null>(null);
   const [matchHistory, setMatchHistory] = useState<MatchHistoryRow[]>([]);
@@ -143,12 +159,18 @@ const PlayerDetails: React.FC = () => {
 
         // Fetch player data using available PlayerRepository methods
         // Note: PlayerRepository is returned by getPlayerService() until PlayerService is implemented
-        const [playerProfile, playerSeasons, breakdownResult, tournamentResult, matchPlayResult] = await Promise.all([
+        const [playerProfile, playerSeasons, breakdownResult, tournamentResult, matchPlayResult, activeSeasonRes] = await Promise.all([
           playerService.getPlayerById(playerId),
           [] as Season[], // TODO: Add seasons fetching when method is available
           supabase.rpc('get_player_index_breakdown' as any, { p_player_id: playerId }),
           supabase.rpc('get_player_tournament_handicap_card' as any, { p_player_id: playerId }),
           supabase.rpc('get_player_handicap_card' as any, { p_player_id: playerId }),
+          supabase
+            .from('seasons')
+            .select('id')
+            .eq('is_active', true)
+            .limit(1)
+            .single(),
         ]);
         
         setProfile(playerProfile);
@@ -171,6 +193,7 @@ const PlayerDetails: React.FC = () => {
           setMatchPlayCard([]);
         }
         setSeasons(playerSeasons);
+        setActiveSeasonId(activeSeasonRes.data?.id ?? null);
         setSelectedSeason(null);
         setSeasonStats(null);
         setCurrentSeasonStats(null);
@@ -249,6 +272,7 @@ const PlayerDetails: React.FC = () => {
   }
 
   const stats = seasonStats || currentSeasonStats;
+  const canManageTeePreferences = isAdmin || player?.id === profile.id;
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
@@ -318,8 +342,8 @@ const PlayerDetails: React.FC = () => {
             <Typography variant="body1">{profile.index?.toFixed(1) || 'N/A'}</Typography>
           </Grid>
           <Grid item xs={12} sm={6}>
-            <Typography variant="subtitle2" color="text.secondary">Years Active</Typography>
-            <Typography variant="body1">{profile.years_active || 'N/A'}</Typography>
+            <Typography variant="subtitle2" color="text.secondary">Years in League</Typography>
+            <Typography variant="body1">{getYearsInLeague(resolveJoinYear(profile as any)) ?? 'N/A'}</Typography>
           </Grid>
           {profile.date_of_birth && (
             <Grid item xs={12}>
@@ -331,6 +355,26 @@ const PlayerDetails: React.FC = () => {
           )}
         </Grid>
       </Paper>
+
+      {/* Tee Preferences */}
+      {canManageTeePreferences && (
+        <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
+          {activeSeasonId ? (
+            <PlayerTeePreferences
+              playerId={profile.id}
+              seasonId={activeSeasonId}
+              isAdminView={isAdmin}
+              onPreferenceUpdated={() => {
+                log('Tee preference updated from player details');
+              }}
+            />
+          ) : (
+            <Alert severity="warning">
+              No active season found. Tee preferences require an active season.
+            </Alert>
+          )}
+        </Paper>
+      )}
 
       {/* Index Breakdown */}
       {indexBreakdown && (indexBreakdown.match_index != null || indexBreakdown.tournament_index != null) && (

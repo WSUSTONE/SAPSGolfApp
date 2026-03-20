@@ -30,7 +30,7 @@ interface Player {
   index?: number;
   date_of_birth?: string;
   is_active: boolean;
-  years_active?: number;
+  year_joined?: number;
   created_at: string;
   updated_at: string;
 }
@@ -169,7 +169,7 @@ export const createAuthHelpers = (supabase: SupabaseClient) => {
           // Default values for optional fields
           phone: '',
           index: 0,
-          years_active: 0
+          year_joined: new Date().getFullYear()
         };
 
         const { data: createdPlayer, error: createError } = await supabase

@@ -15,7 +15,7 @@ export interface PlayerProfile {
   phone?: string | null;
   date_of_birth?: string | null;
   index?: number;
-  years_active?: number | null;
+  year_joined?: number | null;
   is_active?: boolean;
   discord_handle?: string | null;
   created_at?: string | null;

@@ -41,6 +41,10 @@ import { TestDataManagementService } from '@saps-golf/shared/services/testDataMa
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { PlayerTeePreferences } from '../components/player/PlayerTeePreferences';
 
+type SettingsPlayer = Player & {
+  year_joined?: number | null;
+};
+
 const Settings = () => {
   const { user, player, isLinked, signOut } = useAuth();
   const supabase = useSupabase();
@@ -48,16 +52,16 @@ const Settings = () => {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [playerProfile, setPlayerProfile] = useState<Player | null>(null);
+  const [playerProfile, setPlayerProfile] = useState<SettingsPlayer | null>(null);
   const [isNewUser, setIsNewUser] = useState(false);
 
-  const [formData, setFormData] = useState<Partial<Player>>({
+  const [formData, setFormData] = useState<Partial<SettingsPlayer>>({
     name: '',
     email: '',
     phone: null,
     index: 0,
     date_of_birth: null,
-    years_active: 0,
+    year_joined: null,
     discord_handle: null,
   });
 
@@ -156,16 +160,21 @@ const Settings = () => {
       }
       
       if (profile) {
-        setPlayerProfile(profile);
+        const profileRecord = profile as any;
+        setPlayerProfile(profileRecord as SettingsPlayer);
         setIsNewUser(false);
         setFormData({
-          name: profile.name || '',
-          email: profile.email || user.email || '',
-          phone: profile.phone,
-          index: profile.index ?? 0,
-          date_of_birth: profile.date_of_birth ? profile.date_of_birth.split('T')[0] : null,
-          years_active: profile.years_active ?? 0,
-          discord_handle: profile.discord_handle || null,
+          name: profileRecord.name || '',
+          email: profileRecord.email || user.email || '',
+          phone: profileRecord.phone,
+          index: profileRecord.index ?? 0,
+          date_of_birth: profileRecord.date_of_birth ? profileRecord.date_of_birth.split('T')[0] : null,
+          year_joined:
+            profileRecord.year_joined
+            ?? (profileRecord.years_active != null
+              ? new Date().getFullYear() - Number(profileRecord.years_active)
+              : null),
+          discord_handle: profileRecord.discord_handle || null,
         });
       } else {
         setIsNewUser(true);
@@ -175,7 +184,7 @@ const Settings = () => {
           phone: null,
           index: 0,
           date_of_birth: null,
-          years_active: 0,
+          year_joined: null,
           discord_handle: null,
         });
       }
@@ -187,7 +196,7 @@ const Settings = () => {
         severity: 'error',
       });
       setIsNewUser(true); 
-      setFormData((prev: Partial<Player>) => ({ ...prev, email: user.email || ''}));
+      setFormData((prev: Partial<SettingsPlayer>) => ({ ...prev, email: user.email || ''}));
     } finally {
       setLoading(false);
     }
@@ -249,7 +258,7 @@ const Settings = () => {
   const handleFormChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value, type, checked } = e.target;
     const newValue = type === 'checkbox' ? checked : value;
-    setFormData((prev: Partial<Player>) => ({
+    setFormData((prev: Partial<SettingsPlayer>) => ({
       ...prev,
       [name]: newValue,
     }));
@@ -288,7 +297,7 @@ const Settings = () => {
           p_name: formData.name || null,
           p_phone: formData.phone || null,
           p_date_of_birth: formData.date_of_birth || null,
-          p_years_active: formData.years_active ?? null,
+          p_year_joined: formData.year_joined ?? null,
           p_discord_handle: formData.discord_handle || null,
         });
 
@@ -475,10 +484,10 @@ const Settings = () => {
             <Grid item xs={12} sm={6}>
               <TextField
                 fullWidth
-                label="Years Active"
-                name="years_active"
+                label="Year Joined"
+                name="year_joined"
                 type="number"
-                value={formData.years_active || 0}
+                value={formData.year_joined || ''}
                 onChange={handleFormChange}
                 disabled
                 helperText="Managed by administrators"

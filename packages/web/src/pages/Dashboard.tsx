@@ -30,6 +30,18 @@ const Dashboard = () => {
   const [draftInfo, setDraftInfo] = useState<any>(null);
   const logDashboard = useDebugLogger('ui', 'Dashboard');
 
+  const getYearsInLeague = (yearJoined?: number | null) => {
+    if (!yearJoined) return null;
+    return Math.max(0, new Date().getFullYear() - yearJoined);
+  };
+
+  const resolveJoinYear = (record: any): number | null => {
+    if (!record) return null;
+    if (record.year_joined != null) return Number(record.year_joined);
+    if (record.years_active != null) return new Date().getFullYear() - Number(record.years_active);
+    return null;
+  };
+
   useEffect(() => {
     const loadData = async () => {
       try {
@@ -67,8 +79,11 @@ const Dashboard = () => {
           email: player.email ?? undefined,
           index: player.index ?? undefined,
           phone: player.phone ?? undefined,
-          years_active: player.years_active ?? undefined,
         };
+        const fallbackJoinYear = resolveJoinYear(player as any);
+        if (fallbackJoinYear != null) {
+          (fallbackPlayerInfo as any).year_joined = fallbackJoinYear;
+        }
         setPlayerInfo(playerData ?? fallbackPlayerInfo);
         setPlayerTeamInfo(teamInfo);
 
@@ -325,7 +340,7 @@ const Dashboard = () => {
                     <strong>Handicap Index:</strong> {playerInfo.index?.toFixed(1) || 'Not set'}
                   </Typography>
                   <Typography variant="body2">
-                    <strong>Years in SAPS:</strong> {playerInfo.years_active ?? 'N/A'}
+                    <strong>Years in SAPS:</strong> {getYearsInLeague(resolveJoinYear(playerInfo as any)) ?? 'N/A'}
                   </Typography>
                   {playerTeamInfo && (
                     <>

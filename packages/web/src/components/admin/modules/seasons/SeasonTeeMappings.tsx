@@ -194,6 +194,14 @@ const MappingDialog: React.FC<MappingDialogProps> = ({
                   </Typography>
                 </Box>
               </MenuItem>
+              <MenuItem value={3}>
+                <Box>
+                  <Typography variant="body2">Senior/Forward (Age-Adjusted)</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Used when players opt into age-adjusted tee assignments
+                  </Typography>
+                </Box>
+              </MenuItem>
             </Select>
           </FormControl>
 
@@ -434,7 +442,7 @@ const SeasonTeeMappings: React.FC = () => {
           <ul style={{ margin: 0, paddingLeft: 20 }}>
             <li><strong>Positions 1-3 (Harder/Back Tees):</strong> Better players play more challenging tees</li>
             <li><strong>Positions 4-6 (Easier/Forward Tees):</strong> Higher handicap players play easier tees</li>
-            <li><strong>Age-adjusted preferences:</strong> Players 60+ may opt for easier tees regardless of position</li>
+            <li><strong>Senior/Forward mapping:</strong> Configure position group 3 for players using age-adjusted preferences</li>
           </ul>
         </Typography>
       </Alert>
@@ -508,9 +516,21 @@ const SeasonTeeMappings: React.FC = () => {
                     <TableCell>{mapping.course_name}</TableCell>
                     <TableCell>
                       <Chip
-                        label={mapping.position_group === 1 ? 'Positions 1-3' : 'Positions 4-6'}
+                        label={
+                          mapping.position_group === 1
+                            ? 'Positions 1-3'
+                            : mapping.position_group === 2
+                              ? 'Positions 4-6'
+                              : 'Senior/Forward'
+                        }
                         size="small"
-                        color={mapping.position_group === 1 ? 'primary' : 'secondary'}
+                        color={
+                          mapping.position_group === 1
+                            ? 'primary'
+                            : mapping.position_group === 2
+                              ? 'secondary'
+                              : 'warning'
+                        }
                       />
                     </TableCell>
                     <TableCell>{mapping.tee_name}</TableCell>

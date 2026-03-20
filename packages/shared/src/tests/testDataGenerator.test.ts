@@ -264,7 +264,7 @@ describe('TestDataManagementService - Data Generation', () => {
         index: 10 + i,
         phone: '123-456-7890',
         date_of_birth: '1990-01-01',
-        years_active: 2,
+        year_joined: 2024,
         is_active: true,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -273,7 +273,7 @@ describe('TestDataManagementService - Data Generation', () => {
       // Default success mock implementation
       supabaseMock.from.mockImplementation((tableName: string) => {
         if (tableName === 'teams') {
-          return { 
+          return {
             select: jest.fn().mockReturnThis(),
             eq: jest.fn().mockResolvedValue({ data: mockTeams, error: null })
           };
@@ -282,7 +282,7 @@ describe('TestDataManagementService - Data Generation', () => {
           const playerQueryMock = {
             not: jest.fn().mockResolvedValue({ data: mockPlayers.filter(p => !p.name.includes('[test]')), error: null }),
           };
-          return { 
+          return {
             select: jest.fn(() => playerQueryMock),
           };
         }
@@ -305,6 +305,7 @@ describe('TestDataManagementService - Data Generation', () => {
       const createdRecords = result.data!.createdTeamPlayerRecords;
 
       const nonTestPlayers = mockPlayers.filter(p => !p.name.includes('[test]'));
+      
       expect(createdRecords.length).toBe(mockTeams.length * playersPerTeam);
       expect(createdRecords.length).toBeLessThanOrEqual(nonTestPlayers.length);
 
@@ -331,15 +332,15 @@ describe('TestDataManagementService - Data Generation', () => {
       supabaseMock.from.mockImplementation((tableName: string) => {
         if (tableName === 'teams') {
           // This call happens first and should succeed
-          return { 
+          return {
             select: jest.fn().mockReturnThis(),
             eq: jest.fn().mockResolvedValue({ data: mockTeams, error: null })
           };
         }
         if (tableName === 'players') {
           // This is the call that we want to fail
-          return { 
-            select: jest.fn().mockReturnValue({ 
+          return {
+            select: jest.fn().mockReturnValue({
               not: jest.fn().mockResolvedValue({ data: null, error: mockError })
             })
           };
@@ -363,9 +364,9 @@ describe('TestDataManagementService - Data Generation', () => {
       const mockError = { message: 'Error fetching teams', details: 'DB error', hint: '', code: '500' };
       supabaseMock.from.mockImplementation((tableName: string) => {
         if (tableName === 'teams') {
-          return { 
-            select: jest.fn().mockReturnThis(), 
-            eq: jest.fn().mockResolvedValue({ data: null, error: mockError }) 
+          return {
+            select: jest.fn().mockReturnThis(),
+            eq: jest.fn().mockResolvedValue({ data: null, error: mockError })
           };
         }
         return { from: jest.fn().mockReturnThis() }; // Fallback
@@ -382,19 +383,19 @@ describe('TestDataManagementService - Data Generation', () => {
       const mockError = { message: 'Insert failed', details: 'DB error', hint: '', code: '500' };
       supabaseMock.from.mockImplementation((tableName: string) => {
         if (tableName === 'teams') {
-          return { 
+          return {
             select: jest.fn().mockReturnThis(),
             eq: jest.fn().mockResolvedValue({ data: mockTeams, error: null })
           };
         }
         if (tableName === 'players') {
-          return { 
+          return {
             select: jest.fn().mockResolvedValue({ data: mockPlayers, error: null })
           };
         }
         if (tableName === 'team_players') {
           return {
-            insert: jest.fn().mockReturnValue({ 
+            insert: jest.fn().mockReturnValue({
               select: jest.fn().mockResolvedValue({ data: null, error: mockError })
             }),
           };
@@ -413,14 +414,14 @@ describe('TestDataManagementService - Data Generation', () => {
       const fewPlayers = mockPlayers.slice(0, 3); // Not enough for a full team
       supabaseMock.from.mockImplementation((tableName: string) => {
         if (tableName === 'players') {
-          return { 
-            select: jest.fn().mockReturnValue({ 
+          return {
+            select: jest.fn().mockReturnValue({
               not: jest.fn().mockResolvedValue({ data: fewPlayers, error: null })
             })
           };
         }
         if (tableName === 'teams') {
-          return { 
+          return {
             select: jest.fn().mockReturnThis(),
             eq: jest.fn().mockResolvedValue({ data: mockTeams, error: null })
           };
@@ -449,14 +450,14 @@ describe('TestDataManagementService - Data Generation', () => {
     it('should return success with message if no players are found', async () => {
       supabaseMock.from.mockImplementation((tableName: string) => {
         if (tableName === 'players') {
-          return { 
-            select: jest.fn().mockReturnValue({ 
+          return {
+            select: jest.fn().mockReturnValue({
               not: jest.fn().mockResolvedValue({ data: [], error: null })
             })
           };
         }
         if (tableName === 'teams') {
-          return { 
+          return {
             select: jest.fn().mockReturnThis(),
             eq: jest.fn().mockResolvedValue({ data: mockTeams, error: null })
           };
@@ -472,14 +473,14 @@ describe('TestDataManagementService - Data Generation', () => {
     it('should return success with message if no teams are found', async () => {
       supabaseMock.from.mockImplementation((tableName: string) => {
         if (tableName === 'teams') {
-          return { 
-            select: jest.fn().mockReturnThis(), 
-            eq: jest.fn().mockResolvedValue({ data: [], error: null }) 
+          return {
+            select: jest.fn().mockReturnThis(),
+            eq: jest.fn().mockResolvedValue({ data: [], error: null })
           };
         }
         // Player mock is not strictly needed but good practice
         if (tableName === 'players') {
-          return { 
+          return {
             select: jest.fn().mockResolvedValue({ data: mockPlayers, error: null })
           };
         }
@@ -501,7 +502,7 @@ describe('TestDataManagementService - Data Generation', () => {
     it('should not assign test players when includeTestPlayers is false', async () => {
       const result = await service.assignPlayersToAllTeamsInSeason(seasonId, 1, false);
       const nonTestPlayers = mockPlayers.filter(p => !p.name.includes('[test]'));
-      
+
       expect(result.success).toBe(true);
       const createdRecords = result.data!.createdTeamPlayerRecords;
       expect(createdRecords.length).toBe(mockTeams.length * 1);
@@ -513,5 +514,4 @@ describe('TestDataManagementService - Data Generation', () => {
       expect(assignedTestPlayer).toBe(false);
     });
   });
-
 });

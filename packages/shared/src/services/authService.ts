@@ -158,7 +158,7 @@ export function createAuthService(supabase: SupabaseClient): AuthService {
           if (playerData.phone !== undefined) updatePayload.phone = playerData.phone;
           if (playerData.index !== undefined) updatePayload.index = playerData.index;
           if (playerData.date_of_birth !== undefined) updatePayload.date_of_birth = playerData.date_of_birth;
-          if (playerData.years_active !== undefined) updatePayload.years_active = playerData.years_active;
+          if (playerData.year_joined !== undefined) updatePayload.year_joined = playerData.year_joined;
           if (playerData.is_active !== undefined) updatePayload.is_active = playerData.is_active;
 
           if (Object.keys(updatePayload).length > 1) {
@@ -180,7 +180,7 @@ export function createAuthService(supabase: SupabaseClient): AuthService {
             p_phone: playerData.phone || null,
             p_index: playerData.index ?? 0,
             p_date_of_birth: playerData.date_of_birth || null,
-            p_years_active: playerData.years_active ?? 0,
+            p_year_joined: playerData.year_joined ?? new Date().getFullYear(),
           }) as { data: { id: string } | null; error: any };
 
           if (createError || !newPlayer) {

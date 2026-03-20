@@ -21,8 +21,8 @@ export interface Player {
   /** Date of birth */
   date_of_birth: string | null;
   
-  /** Years active in SAPS */
-  years_active: number | null;
+  /** Calendar year the player joined the league */
+  year_joined: number | null;
   
   /** Timestamp when the record was created */
   created_at: string | null;

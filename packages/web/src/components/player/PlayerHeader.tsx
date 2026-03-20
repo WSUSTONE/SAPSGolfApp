@@ -10,8 +10,13 @@ import PersonIcon from '@mui/icons-material/Person';
 import CustomGrid from '../CustomGrid';
 import { Player } from '@saps-golf/shared';
 
+type PlayerWithJoinYear = Omit<Player, 'years_active' | 'year_joined'> & {
+  year_joined?: number | null;
+  years_active?: number | null;
+};
+
 interface PlayerHeaderProps {
-  playerData: Player;
+  playerData: PlayerWithJoinYear;
   isCurrentUser: boolean;
   isLoading: boolean;
   onEditProfile?: () => void;
@@ -26,6 +31,15 @@ const PlayerHeader: React.FC<PlayerHeaderProps> = ({
   isLoading,
   onEditProfile 
 }) => {
+  const joinYear =
+    playerData.year_joined
+    ?? (playerData.years_active != null
+      ? new Date().getFullYear() - Number(playerData.years_active)
+      : null);
+  const yearsInLeague = joinYear != null
+    ? Math.max(0, new Date().getFullYear() - Number(joinYear))
+    : null;
+
   // Calculate season stats for display
   const seasonStats = {
     wins: 12,
@@ -62,7 +76,7 @@ const PlayerHeader: React.FC<PlayerHeaderProps> = ({
           Index: {playerData.index}
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Years Active: {playerData.years_active || 'N/A'}
+          Year Joined: {joinYear ?? 'N/A'}
         </Typography>
         {isCurrentUser && onEditProfile && (
           <Button variant="outlined" size="small" sx={{ mt: 1 }} onClick={onEditProfile}>
@@ -93,13 +107,13 @@ const PlayerHeader: React.FC<PlayerHeaderProps> = ({
             </Box>
           </Box>
           
-          {playerData.years_active && (
+          {yearsInLeague != null && (
             <Box mt={2}>
               <Typography variant="body2" color="text.secondary">
-                Years Active in SAPS
+                Years in SAPS
               </Typography>
               <Chip 
-                label={`${playerData.years_active} years`} 
+                label={`${yearsInLeague} year${yearsInLeague === 1 ? '' : 's'}`} 
                 size="small" 
                 color="primary" 
                 sx={{ mt: 0.5 }}

@@ -79,6 +79,7 @@ const defaultSideGamesState: SideGamesState = {
 
 type SignupRecord = { id: string; player_id: string; paid_in_full: boolean; amount_paid: number };
 type TeePrefRecord = { player_id: string; preferred_tee_name: string; use_age_adjusted_tee: boolean };
+type PlayerWithYearJoined = Player & { year_joined?: number | null };
 
 const TEE_COLORS: Record<string, string> = {
   Blue: '#1565c0',
@@ -98,7 +99,7 @@ const PlayerManagement: React.FC = () => {
   
   const [openDialog, setOpenDialog] = useState(false);
   const [editMode, setEditMode] = useState(false);
-  const [currentPlayer, setCurrentPlayer] = useState<Partial<Player>>({});
+  const [currentPlayer, setCurrentPlayer] = useState<Partial<PlayerWithYearJoined>>({});
   const [searchTerm, setSearchTerm] = useState('');
   const [activeFilter, setActiveFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [sortField, setSortField] = useState<string>('name');
@@ -123,12 +124,16 @@ const PlayerManagement: React.FC = () => {
 
   // Dues popover state for inline editing
   const [duesAnchorEl, setDuesAnchorEl] = useState<HTMLElement | null>(null);
-  const [duesPopoverPlayer, setDuesPopoverPlayer] = useState<Player | null>(null);
+  const [duesPopoverPlayer, setDuesPopoverPlayer] = useState<PlayerWithYearJoined | null>(null);
   const [duesPopoverAmount, setDuesPopoverAmount] = useState<string>('');
   const [duesPopoverPaid, setDuesPopoverPaid] = useState<boolean>(false);
   const [duesSaving, setDuesSaving] = useState(false);
+  const [joinYearAnchorEl, setJoinYearAnchorEl] = useState<HTMLElement | null>(null);
+  const [joinYearPopoverPlayer, setJoinYearPopoverPlayer] = useState<PlayerWithYearJoined | null>(null);
+  const [joinYearInput, setJoinYearInput] = useState<string>('');
+  const [joinYearSaving, setJoinYearSaving] = useState(false);
 
-  const handleOpenDuesPopover = (e: React.MouseEvent<HTMLElement>, player: Player) => {
+  const handleOpenDuesPopover = (e: React.MouseEvent<HTMLElement>, player: PlayerWithYearJoined) => {
     e.stopPropagation();
     const signup = signups[player.id];
     setDuesPopoverPlayer(player);
@@ -175,6 +180,56 @@ const PlayerManagement: React.FC = () => {
       showNotification(result?.message || error?.message || 'Failed to save dues', 'error');
     }
     handleCloseDuesPopover();
+  };
+
+  const handleOpenJoinYearPopover = (e: React.MouseEvent<HTMLElement>, player: PlayerWithYearJoined) => {
+    e.stopPropagation();
+    setJoinYearPopoverPlayer(player);
+    setJoinYearInput(player.year_joined != null ? String(player.year_joined) : '');
+    setJoinYearAnchorEl(e.currentTarget);
+  };
+
+  const handleCloseJoinYearPopover = () => {
+    setJoinYearAnchorEl(null);
+    setJoinYearPopoverPlayer(null);
+    setJoinYearInput('');
+    setJoinYearSaving(false);
+  };
+
+  const handleSaveJoinYearPopover = async () => {
+    if (!supabase || !joinYearPopoverPlayer) return;
+    setJoinYearSaving(true);
+    const trimmed = joinYearInput.trim();
+    const parsedYear = trimmed === '' ? null : parseInt(trimmed, 10);
+    const currentYear = new Date().getFullYear();
+
+    if (parsedYear != null && (Number.isNaN(parsedYear) || parsedYear < 1900 || parsedYear > currentYear + 1)) {
+      showNotification(`Year joined must be between 1900 and ${currentYear + 1}`, 'error');
+      setJoinYearSaving(false);
+      return;
+    }
+
+    const { data, error } = await supabase.rpc('admin_update_player' as any, {
+      p_player_id: joinYearPopoverPlayer.id,
+      p_year_joined: parsedYear,
+    });
+
+    if (error) {
+      showNotification(error.message || 'Failed to save year joined', 'error');
+      setJoinYearSaving(false);
+      return;
+    }
+
+    const updatedPlayer = Array.isArray(data) ? data[0] : data;
+    if (!updatedPlayer) {
+      showNotification('No player was updated', 'error');
+      setJoinYearSaving(false);
+      return;
+    }
+
+    await fetchData();
+    showNotification(`${joinYearPopoverPlayer.name} year joined updated`, 'success');
+    handleCloseJoinYearPopover();
   };
 
   // Tee preferences state — keyed by player_id
@@ -235,7 +290,7 @@ const PlayerManagement: React.FC = () => {
   };
 
   // Define table columns
-  const playerColumns: TableColumn<Player>[] = [
+  const playerColumns: TableColumn<PlayerWithYearJoined>[] = [
     {
       id: 'name',
       label: 'Name',
@@ -303,6 +358,25 @@ const PlayerManagement: React.FC = () => {
       },
     },
     {
+      id: 'year_joined',
+      label: 'Year Joined',
+      priority: 'medium',
+      align: 'center',
+      minWidth: 120,
+      sortable: true,
+      format: (_, player) => (
+        <Tooltip title="Click to edit year joined">
+          <Chip
+            label={player.year_joined ?? '—'}
+            size="small"
+            onClick={(e) => handleOpenJoinYearPopover(e, player)}
+            variant={player.year_joined ? 'filled' : 'outlined'}
+            color={player.year_joined ? 'primary' : 'default'}
+          />
+        </Tooltip>
+      ),
+    },
+    {
       id: 'is_active',
       label: 'Status',
       priority: 'high',
@@ -367,7 +441,7 @@ const PlayerManagement: React.FC = () => {
   const inactivePlayers = totalPlayers - activePlayers;
 
   // Filter players based on search term and active status
-  const filteredPlayers = players
+  const filteredPlayers = (players as PlayerWithYearJoined[])
     .filter(player => {
       const matchesSearch = player.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         player.email?.toLowerCase().includes(searchTerm.toLowerCase());
@@ -396,7 +470,7 @@ const PlayerManagement: React.FC = () => {
     });
 
   // Open dialog for adding or editing a player
-  const handleOpenDialog = (player?: Player) => {
+  const handleOpenDialog = (player?: PlayerWithYearJoined) => {
     if (player) {
       setCurrentPlayer({ ...player });
       setEditMode(true);
@@ -414,7 +488,7 @@ const PlayerManagement: React.FC = () => {
         amountPaid: signup?.amount_paid ?? 0,
       });
     } else {
-      setCurrentPlayer({ name: '', email: '', index: 0 });
+      setCurrentPlayer({ name: '', email: '', index: 0, year_joined: null });
       setEditMode(false);
       setCurrentSideGames(defaultSideGamesState);
       setCurrentDues({ paidInFull: false, amountPaid: 0 });
@@ -454,6 +528,7 @@ const PlayerManagement: React.FC = () => {
           phone: currentPlayer.phone || undefined,
           index: currentPlayer.index || 0,
           date_of_birth: currentPlayer.date_of_birth || undefined,
+          year_joined: currentPlayer.year_joined ?? null,
           discord_handle: currentPlayer.discord_handle || null,
           updated_at: new Date().toISOString()
         };
@@ -461,13 +536,14 @@ const PlayerManagement: React.FC = () => {
         // Try using RPC function for admin update (bypasses RLS)
         if (supabase) {
           const { data: rpcResult, error: rpcError } = await supabase
-            .rpc('admin_update_player', {
+            .rpc('admin_update_player' as any, {
               p_player_id: currentPlayer.id,
               p_name: updateData.name,
               p_email: updateData.email,
               p_phone: updateData.phone,
               p_index: updateData.index,
-              p_date_of_birth: updateData.date_of_birth
+              p_date_of_birth: updateData.date_of_birth,
+              p_year_joined: updateData.year_joined
             });
 
           if (rpcError) {
@@ -513,9 +589,9 @@ const PlayerManagement: React.FC = () => {
           index: currentPlayer.index || 0,
           phone: currentPlayer.phone || null,
           date_of_birth: currentPlayer.date_of_birth || null,
-          years_active: currentPlayer.years_active || null,
+          year_joined: currentPlayer.year_joined ?? null,
           is_active: true
-        });
+        } as any);
       }
 
       if (!result.success) {
@@ -805,6 +881,18 @@ const PlayerManagement: React.FC = () => {
           </Grid>
           <Grid item xs={12} sm={6}>
             <ResponsiveTextField
+              label="Year Joined"
+              type="number"
+              value={currentPlayer.year_joined?.toString() || ''}
+              onChange={(value) => setCurrentPlayer({
+                ...currentPlayer,
+                year_joined: value ? parseInt(value, 10) : null
+              })}
+              placeholder="e.g., 2018"
+            />
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <ResponsiveTextField
               label="Discord Handle"
               value={currentPlayer.discord_handle || ''}
               onChange={(value) => setCurrentPlayer({ ...currentPlayer, discord_handle: value })}
@@ -1053,6 +1141,46 @@ const PlayerManagement: React.FC = () => {
               fullWidth
             >
               {duesSaving ? 'Saving...' : 'Save'}
+            </Button>
+          </Box>
+        </Box>
+      </Popover>
+
+      {/* Year Joined Popover — inline year editor */}
+      <Popover
+        open={Boolean(joinYearAnchorEl)}
+        anchorEl={joinYearAnchorEl}
+        onClose={handleCloseJoinYearPopover}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'center' }}
+      >
+        <Box sx={{ p: 2, width: 220 }}>
+          <Typography variant="subtitle2" gutterBottom>
+            {joinYearPopoverPlayer?.name}
+          </Typography>
+          <Divider sx={{ mb: 1.5 }} />
+          <TextField
+            label="Year Joined"
+            type="number"
+            fullWidth
+            size="small"
+            value={joinYearInput}
+            onChange={(e) => setJoinYearInput(e.target.value)}
+            inputProps={{ min: 1900, max: new Date().getFullYear() + 1 }}
+            sx={{ mb: 1.5 }}
+          />
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button size="small" onClick={handleCloseJoinYearPopover} fullWidth>
+              Cancel
+            </Button>
+            <Button
+              size="small"
+              variant="contained"
+              onClick={handleSaveJoinYearPopover}
+              disabled={joinYearSaving}
+              fullWidth
+            >
+              {joinYearSaving ? 'Saving...' : 'Save'}
             </Button>
           </Box>
         </Box>

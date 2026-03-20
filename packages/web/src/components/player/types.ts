@@ -7,7 +7,7 @@ export interface PlayerData {
   team_id?: string;
   team_name?: string;
   position?: number;
-  years_active?: number;
+  year_joined?: number;
   date_of_birth?: string;
 }
 

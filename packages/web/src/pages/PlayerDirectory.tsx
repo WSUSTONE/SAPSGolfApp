@@ -25,7 +25,7 @@ interface Player {
   id: string;
   name: string;
   index: number | null;
-  years_active: number | null;
+  year_joined: number | null;
 }
 
 const PlayerDirectory: React.FC = () => {
@@ -33,14 +33,19 @@ const PlayerDirectory: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortField, setSortField] = useState<'name' | 'index' | 'years_active'>('name');
+  const [sortField, setSortField] = useState<'name' | 'index' | 'years_in_league'>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const navigate = useNavigate();
   const supabase = useSupabase();
 
-  const handleSort = (field: 'name' | 'index' | 'years_active') => {
+  const handleSort = (field: 'name' | 'index' | 'years_in_league') => {
     setSortDir(prev => sortField === field ? (prev === 'asc' ? 'desc' : 'asc') : 'asc');
     setSortField(field);
+  };
+
+  const getYearsInLeague = (yearJoined: number | null) => {
+    if (!yearJoined) return null;
+    return Math.max(0, new Date().getFullYear() - yearJoined);
   };
 
   useEffect(() => {
@@ -49,12 +54,18 @@ const PlayerDirectory: React.FC = () => {
         setError(null);
         const { data, error: fetchError } = await supabase
           .from('players')
-          .select('id, name, index, years_active')
+          .select('id, name, index, year_joined')
           .eq('is_active', true)
           .order('name', { ascending: true });
 
         if (fetchError) throw fetchError;
-        setPlayers(data || []);
+        const normalizedPlayers = ((data as any[]) || []).map((row) => ({
+          id: row.id,
+          name: row.name,
+          index: row.index ?? null,
+          year_joined: row.year_joined ?? null,
+        }));
+        setPlayers(normalizedPlayers);
       } catch (err: any) {
         console.error('Error loading players:', err);
         setError('Failed to load players. Please try again.');
@@ -73,7 +84,9 @@ const PlayerDirectory: React.FC = () => {
       const dir = sortDir === 'asc' ? 1 : -1;
       if (sortField === 'name') return (a.name || '').localeCompare(b.name || '') * dir;
       if (sortField === 'index') return ((a.index ?? Infinity) - (b.index ?? Infinity)) * dir;
-      if (sortField === 'years_active') return ((a.years_active ?? 0) - (b.years_active ?? 0)) * dir;
+      if (sortField === 'years_in_league') {
+        return ((getYearsInLeague(a.year_joined) ?? -1) - (getYearsInLeague(b.year_joined) ?? -1)) * dir;
+      }
       return 0;
     });
   }, [players, searchQuery, sortField, sortDir]);
@@ -159,12 +172,12 @@ const PlayerDirectory: React.FC = () => {
               </TableCell>
               <TableCell align="center">
                 <TableSortLabel
-                  active={sortField === 'years_active'}
-                  direction={sortField === 'years_active' ? sortDir : 'asc'}
-                  onClick={() => handleSort('years_active')}
+                  active={sortField === 'years_in_league'}
+                  direction={sortField === 'years_in_league' ? sortDir : 'asc'}
+                  onClick={() => handleSort('years_in_league')}
                   sx={{ justifyContent: 'center', width: '100%' }}
                 >
-                  Years Active
+                  Years in League
                 </TableSortLabel>
               </TableCell>
             </TableRow>
@@ -206,7 +219,7 @@ const PlayerDirectory: React.FC = () => {
                   </TableCell>
                   <TableCell align="center">
                     <Typography variant="body2" color="text.secondary">
-                      {player.years_active || '—'}
+                      {getYearsInLeague(player.year_joined) ?? '—'}
                     </Typography>
                   </TableCell>
                 </TableRow>

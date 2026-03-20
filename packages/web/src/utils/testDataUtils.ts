@@ -37,8 +37,9 @@ export const randomBirthDate = (): string => {
   return `${year}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
 };
 
-export const randomYearsActive = (): number => {
-  return randomIndex(1, 31);
+export const randomYearJoined = (): number => {
+  const currentYear = new Date().getFullYear();
+  return randomIndex(currentYear - 30, currentYear + 1);
 };
 
 // Function to determine the appropriate tee for a player based on position

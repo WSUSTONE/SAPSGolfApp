@@ -117,7 +117,7 @@ export class PlayerRepository {
           phone: player.phone,
           index: player.index,
           date_of_birth: player.date_of_birth,
-          years_active: player.years_active,
+          year_joined: player.year_joined,
           is_active: player.is_active
         })
         .eq('id', player.id)
@@ -139,7 +139,7 @@ export class PlayerRepository {
           phone: player.phone,
           index: player.index,
           date_of_birth: player.date_of_birth,
-          years_active: player.years_active,
+          year_joined: player.year_joined,
           is_active: player.is_active,
         }])
         .select();

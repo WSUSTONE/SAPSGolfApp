@@ -24,6 +24,13 @@ export default function PlayerSetupScreen({ navigation }) {
   const [existingPlayer, setExistingPlayer] = useState(null);
   const [showClaimOption, setShowClaimOption] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
+
+  const resolveJoinYear = (playerRecord) => {
+    if (!playerRecord) return null;
+    if (playerRecord.year_joined != null) return Number(playerRecord.year_joined);
+    if (playerRecord.years_active != null) return new Date().getFullYear() - Number(playerRecord.years_active);
+    return null;
+  };
   
   const [form, setForm] = useState({
     name: user?.user_metadata?.full_name || '',
@@ -31,7 +38,7 @@ export default function PlayerSetupScreen({ navigation }) {
     phone: '',
     index: '0',
     dateOfBirth: '',
-    yearsActive: '0',
+    yearJoined: String(new Date().getFullYear()),
     discordHandle: '',
   });
 
@@ -87,7 +94,7 @@ export default function PlayerSetupScreen({ navigation }) {
             phone: playerData.phone || '',
             index: String(playerData.index || 0),
             dateOfBirth: playerData.date_of_birth ? playerData.date_of_birth.split('T')[0] : '',
-            yearsActive: String(playerData.years_active || 0),
+            yearJoined: String(resolveJoinYear(playerData) || new Date().getFullYear()),
             discordHandle: playerData.discord_handle || '',
           });
         }
@@ -156,7 +163,7 @@ export default function PlayerSetupScreen({ navigation }) {
         p_phone: form.phone.trim() || null,
         p_index: parseFloat(form.index) || 0,
         p_date_of_birth: form.dateOfBirth.trim() || null,
-        p_years_active: parseInt(form.yearsActive) || 0
+        p_year_joined: parseInt(form.yearJoined, 10) || null
       });
 
       if (createError || !newPlayer) {
@@ -258,8 +265,8 @@ export default function PlayerSetupScreen({ navigation }) {
                 <Text style={styles.profileValue}>{existingPlayer.index?.toFixed(1) || 'Not set'}</Text>
               </View>
               <View style={styles.profileDetail}>
-                <Text style={styles.profileLabel}>Years Active:</Text>
-                <Text style={styles.profileValue}>{existingPlayer.years_active || 0}</Text>
+                <Text style={styles.profileLabel}>Year Joined:</Text>
+                <Text style={styles.profileValue}>{resolveJoinYear(existingPlayer) || 'N/A'}</Text>
               </View>
             </View>
 
@@ -286,7 +293,7 @@ export default function PlayerSetupScreen({ navigation }) {
                   phone: '',
                   index: '0',
                   dateOfBirth: '',
-                  yearsActive: '0',
+                  yearJoined: String(new Date().getFullYear()),
                   discordHandle: '',
                 });
               }}
@@ -358,12 +365,12 @@ export default function PlayerSetupScreen({ navigation }) {
             </View>
 
             <View style={styles.inputContainer}>
-              <Text style={styles.label}>Years Active in SAPS</Text>
+              <Text style={styles.label}>Year Joined SAPS</Text>
               <TextInput
                 style={styles.input}
-                value={form.yearsActive}
-                onChangeText={(text) => setForm({ ...form, yearsActive: text })}
-                placeholder="0"
+                value={form.yearJoined}
+                onChangeText={(text) => setForm({ ...form, yearJoined: text })}
+                placeholder="YYYY"
                 keyboardType="number-pad"
               />
             </View>

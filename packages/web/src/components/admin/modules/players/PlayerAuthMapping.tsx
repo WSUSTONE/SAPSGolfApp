@@ -45,6 +45,11 @@ interface AuthUser {
   last_sign_in_at?: string;
 }
 
+type PlayerWithJoinYear = Omit<Player, 'years_active' | 'year_joined'> & {
+  year_joined?: number | null;
+  years_active?: number | null;
+};
+
 interface PlayerAuthMapping {
   id: string;
   player_id: string;
@@ -54,22 +59,29 @@ interface PlayerAuthMapping {
   linked_by: string;
   is_verified: boolean;
   notes?: string;
-  player?: Player;
+  player?: PlayerWithJoinYear;
   auth_user?: AuthUser;
 }
 
-interface UnlinkedPlayer extends Player {
+interface UnlinkedPlayer extends PlayerWithJoinYear {
   potential_matches?: AuthUser[];
 }
 
-const normalizePlayerRecord = (raw: any): Player => ({
+const normalizePlayerRecord = (raw: any): PlayerWithJoinYear => ({
   id: raw?.player_id ?? raw?.id ?? '',
   name: raw?.player_name ?? raw?.name ?? 'Unknown Player',
   email: raw?.player_email ?? raw?.email ?? 'unknown@example.com',
   phone: raw?.player_phone ?? raw?.phone ?? null,
   index: raw?.player_index ?? raw?.index ?? 0,
   date_of_birth: raw?.player_date_of_birth ?? raw?.date_of_birth ?? null,
-  years_active: raw?.player_years_active ?? raw?.years_active ?? null,
+  year_joined:
+    raw?.player_year_joined
+    ?? raw?.year_joined
+    ?? (raw?.player_years_active != null
+      ? new Date().getFullYear() - Number(raw.player_years_active)
+      : raw?.years_active != null
+        ? new Date().getFullYear() - Number(raw.years_active)
+        : null),
   created_at: raw?.player_created_at ?? raw?.created_at ?? null,
   updated_at: raw?.player_updated_at ?? raw?.updated_at ?? null,
   is_active: raw?.player_is_active ?? raw?.is_active ?? false,
@@ -95,7 +107,7 @@ const PlayerAuthMapping: React.FC = () => {
   
   // Dialog states
   const [linkDialog, setLinkDialog] = useState(false);
-  const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null);
+  const [selectedPlayer, setSelectedPlayer] = useState<PlayerWithJoinYear | null>(null);
   const [selectedAuthUser, setSelectedAuthUser] = useState<string>('');
   const [linkNotes, setLinkNotes] = useState('');
   
@@ -295,7 +307,7 @@ const PlayerAuthMapping: React.FC = () => {
     }
   };
 
-  const openLinkDialog = (player: Player) => {
+  const openLinkDialog = (player: PlayerWithJoinYear) => {
     setSelectedPlayer(player);
     setLinkDialog(true);
   };

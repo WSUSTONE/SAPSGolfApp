@@ -725,7 +725,7 @@ Configurable age-based tee overrides per season and course. Replaces the legacy 
 
 ### player_season_tee_preferences
 
-Stores player tee preferences for each season. Players eligible by age can opt into an age-adjusted tee via `season_tee_age_overrides` instead of their position-based default from `season_tee_mappings`.
+Stores player tee preferences for each season. Players eligible by age can opt into an age-adjusted tee that resolves through season tee mappings (position group 3: senior/forward).
 
 | Column | Type | Nullable | Default | Description |
 |--------|------|----------|---------|-------------|
@@ -753,16 +753,16 @@ Stores player tee preferences for each season. Players eligible by age can opt i
 - Index on `season_id` for season-wide operations
 
 **Tee Assignment Flow:**
-1. Default tee comes from `season_tee_mappings` based on player's position group
-2. If `use_age_adjusted_tee = true` and `preferred_tee_id` is set, that tee overrides the default
-3. Age eligibility is determined by `season_tee_age_overrides` (admin-configurable per season/course)
-4. Preference is locked when season starts; only admins can change after lock
+1. Default tee comes from `season_tee_mappings` based on player's position group (1-3 vs 4-6)
+2. If `use_age_adjusted_tee = true` and player is **60+**, tee resolution uses season `position_group = 2` (forward) mapping for handicap/tee assignment
+3. If `use_age_adjusted_tee = true` and player is **70+**, tee resolution can use player-selected `preferred_tee_id` (must be a season group-3 tee for that course), then falls back to season `position_group = 3` (senior), then group 2
+4. Player age eligibility is enforced when preferences are saved (60+ to enable age-adjusted; 70+ to select explicit senior tee unless admin override)
+5. Preference is locked when season starts; only admins can change after lock
 
 **RPCs:**
 - `get_player_tee_eligibility_info(p_player_id, p_season_id)`: Returns age, eligible overrides, current preference
 - `update_player_tee_preference(p_player_id, p_season_id, p_preferred_tee_id, p_use_age_adjusted_tee, p_admin_override)`: Upsert preference
 - `get_player_tee_for_match(p_player_id, p_season_id, p_course_id, p_position)`: Returns resolved tee_id for a match
-- `get_player_age_eligible_tee(p_player_id, p_season_id, p_course_id)`: Returns age-eligible tee_id (or NULL)
 
 **Row Level Security:**
 - Enabled
@@ -1733,7 +1733,7 @@ RETURNS TABLE (
   phone text,
   player_index numeric,
   date_of_birth date,
-  years_active integer,
+  year_joined integer,
   is_active boolean,
   created_at timestamptz,
   updated_at timestamptz
@@ -1748,7 +1748,7 @@ AS $$
     p.phone,
     p.index as player_index,
     p.date_of_birth,
-    p.years_active,
+    p.year_joined,
     COALESCE(p.is_active, true) as is_active,
     p.created_at,
     p.updated_at
@@ -2245,7 +2245,7 @@ View that provides read access to player performance statistics from the `player
 | phone | text | YES | | Contact phone number |
 | index | numeric | NO | | Player's handicap index |
 | date_of_birth | date | YES | | Date of birth |
-| years_active | integer | YES | | Years active in SAPS |
+| year_joined | integer | YES | | Calendar year player joined SAPS |
 | discord_handle | text | YES | | Player's Discord handle/username |
 | created_at | timestamp with time zone | YES | now() | Record creation timestamp |
 | updated_at | timestamp with time zone | YES | now() | Record update timestamp |

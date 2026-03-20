@@ -30,6 +30,19 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const [matchPlayCard, setMatchPlayCard] = useState([]);
   const [matchPlayExpanded, setMatchPlayExpanded] = useState(false);
 
+  const resolveYearsInLeague = (player) => {
+    if (!player) return null;
+
+    const joinYear = player.year_joined != null
+      ? Number(player.year_joined)
+      : player.years_active != null
+        ? new Date().getFullYear() - Number(player.years_active)
+        : null;
+
+    if (joinYear == null) return null;
+    return Math.max(0, new Date().getFullYear() - joinYear);
+  };
+
   const loadPlayerData = useCallback(async () => {
     try {
       setIsLoading(true);
@@ -143,6 +156,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const initials = playerData?.name
     ? playerData.name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()
     : '?';
+  const yearsInLeague = resolveYearsInLeague(playerData);
 
   return (
     <View style={CommonStyles.container}>
@@ -205,15 +219,15 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                   </Text>
                   <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>Handicap</Text>
                 </View>
-                {playerData.years_active != null && playerData.years_active > 0 && (
+                {yearsInLeague != null && (
                   <View style={{
                     flex: 1, backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
                     borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
                   }}>
                     <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.primary }}>
-                      {playerData.years_active}
+                      {yearsInLeague}
                     </Text>
-                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>Yrs Active</Text>
+                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>Years in SAPS</Text>
                   </View>
                 )}
                 {playerData.date_of_birth && (

@@ -29,7 +29,7 @@ describe('PlayerService', () => {
       is_active: true,
       is_admin: false, // Assuming this is handled by the service/DB despite not being in Player type
       date_of_birth: null, // Added to match Player type, assuming nullable
-      years_active: null,  // Added to match Player type, assuming nullable
+      year_joined: null,
     };
 
     mockPlayerOutput = {
@@ -44,7 +44,7 @@ describe('PlayerService', () => {
       // If is_admin is indeed part of the player record in DB and returned, Player type needs update.
       // For now, let's assume it's not part of the direct Player output from select based on current type.
       date_of_birth: null,
-      years_active: null,
+      year_joined: null,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     } as Player; // Cast to Player to ensure alignment

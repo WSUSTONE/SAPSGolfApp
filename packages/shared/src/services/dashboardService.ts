@@ -17,7 +17,7 @@ export interface PlayerInfo {
   is_active?: boolean;
   created_at?: string;
   updated_at?: string;
-  years_active?: number;
+  year_joined?: number;
 }
 
 /**
@@ -125,7 +125,7 @@ export class DashboardService {
         name: player.name,
         email: player.email,
         index: player.index,
-        years_active: player.years_active || undefined,
+        year_joined: player.year_joined || undefined,
         phone: player.phone || '',
         date_of_birth: player.date_of_birth || '',
         is_active: player.is_active !== undefined ? player.is_active : true,

@@ -23,7 +23,7 @@ interface ExistingPlayer {
   phone: string | null;
   index: number;
   date_of_birth: string | null;
-  years_active: number | null;
+  year_joined?: number | null;
 }
 
 const PlayerSetup: React.FC = () => {
@@ -37,7 +37,7 @@ const PlayerSetup: React.FC = () => {
     phone: '',
     index: 0,
     dateOfBirth: '',
-    yearsActive: 0,
+    yearJoined: new Date().getFullYear(),
     discordHandle: ''
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -90,16 +90,21 @@ const PlayerSetup: React.FC = () => {
             console.error('Failed to fetch player details:', playerError);
             setShowCreateForm(true);
           } else {
-            setExistingPlayer(playerData);
+            const playerRecord = playerData as any;
+            setExistingPlayer(playerRecord as ExistingPlayer);
             setShowClaimOption(true);
             setForm({
-              name: playerData.name || '',
-              email: playerData.email || user.email,
-              phone: playerData.phone || '',
-              index: playerData.index || 0,
-              dateOfBirth: playerData.date_of_birth ? playerData.date_of_birth.split('T')[0] : '',
-              yearsActive: playerData.years_active || 0,
-              discordHandle: playerData.discord_handle || ''
+              name: playerRecord.name || '',
+              email: playerRecord.email || user.email,
+              phone: playerRecord.phone || '',
+              index: playerRecord.index || 0,
+              dateOfBirth: playerRecord.date_of_birth ? playerRecord.date_of_birth.split('T')[0] : '',
+              yearJoined:
+                playerRecord.year_joined
+                ?? (playerRecord.years_active != null
+                  ? new Date().getFullYear() - Number(playerRecord.years_active)
+                  : new Date().getFullYear()),
+              discordHandle: playerRecord.discord_handle || ''
             });
           }
         } else {
@@ -186,7 +191,7 @@ const PlayerSetup: React.FC = () => {
         p_phone: getNullableString(form.phone),
         p_index: Number(form.index) || 0,
         p_date_of_birth: getNullableString(form.dateOfBirth),
-        p_years_active: Number(form.yearsActive) || 0
+        p_year_joined: Number(form.yearJoined) || new Date().getFullYear()
       }) as { data: { id: string } | null; error: any };
 
       if (createError || !newPlayer) {
@@ -276,7 +281,7 @@ const PlayerSetup: React.FC = () => {
                   <Typography><strong>Email:</strong> {existingPlayer.email}</Typography>
                   {existingPlayer.phone && <Typography><strong>Phone:</strong> {existingPlayer.phone}</Typography>}
                   <Typography><strong>Handicap Index:</strong> {existingPlayer.index?.toFixed(1) || 'Not set'}</Typography>
-                  <Typography><strong>Years Active:</strong> {existingPlayer.years_active || 0}</Typography>
+                  <Typography><strong>Year Joined:</strong> {existingPlayer.year_joined || 'Not set'}</Typography>
                 </Stack>
               </CardContent>
             </Card>
@@ -302,7 +307,7 @@ const PlayerSetup: React.FC = () => {
                     phone: '',
                     index: 0,
                     dateOfBirth: '',
-                    yearsActive: 0,
+                    yearJoined: new Date().getFullYear(),
                     discordHandle: ''
                   });
                 }}
@@ -367,10 +372,10 @@ const PlayerSetup: React.FC = () => {
                   InputLabelProps={{ shrink: true }}
                 />
                 <TextField
-                  label="Years Active in SAPS"
-                  name="yearsActive"
+                  label="Year Joined"
+                  name="yearJoined"
                   type="number"
-                  value={form.yearsActive}
+                  value={form.yearJoined}
                   onChange={handleChange}
                   fullWidth
                 />

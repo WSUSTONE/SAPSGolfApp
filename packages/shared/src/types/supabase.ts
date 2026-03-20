@@ -1963,7 +1963,7 @@ export type Database = {
           name: string
           phone: string | null
           updated_at: string | null
-          years_active: number | null
+          year_joined: number | null
           discord_handle: string | null
         }
         Insert: {
@@ -1976,7 +1976,7 @@ export type Database = {
           name: string
           phone?: string | null
           updated_at?: string | null
-          years_active?: number | null
+          year_joined?: number | null
           discord_handle?: string | null
         }
         Update: {
@@ -1989,7 +1989,7 @@ export type Database = {
           name?: string
           phone?: string | null
           updated_at?: string | null
-          years_active?: number | null
+          year_joined?: number | null
           discord_handle?: string | null
         }
         Relationships: []
@@ -4346,6 +4346,7 @@ export type Database = {
           p_name?: string
           p_phone?: string
           p_player_id: string
+          p_year_joined?: number
         }
         Returns: {
           created_at: string
@@ -4357,7 +4358,7 @@ export type Database = {
           name: string
           phone: string
           updated_at: string
-          years_active: number
+          year_joined: number
         }[]
       }
       apply_player_field_overrides: {
@@ -4572,7 +4573,7 @@ export type Database = {
           p_index?: number
           p_name: string
           p_phone?: string
-          p_years_active?: number
+          p_year_joined?: number
         }
         Returns: Json
       }
@@ -4845,7 +4846,7 @@ export type Database = {
           name: string
           phone: string | null
           updated_at: string | null
-          years_active: number | null
+          year_joined: number | null
         }[]
         SetofOptions: {
           from: "*"
@@ -4924,7 +4925,7 @@ export type Database = {
           name: string
           phone: string | null
           updated_at: string | null
-          years_active: number | null
+          year_joined: number | null
         }[]
         SetofOptions: {
           from: "*"
@@ -4955,7 +4956,7 @@ export type Database = {
           phone: string
           player_index: number
           updated_at: string
-          years_active: number
+          year_joined: number
         }[]
       }
       get_auth_id_from_player: {
@@ -5200,7 +5201,7 @@ export type Database = {
           phone: string
           team_id: string
           updated_at: string
-          years_active: number
+          year_joined: number
         }[]
       }
       get_player_details: {

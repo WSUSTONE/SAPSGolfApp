@@ -8,6 +8,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useFocusEffect } from '@react-navigation/native';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
@@ -20,12 +21,25 @@ export default function PlayerDirectoryScreen({ navigation }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [error, setError] = useState(null);
 
+  const resolveYearsInLeague = useCallback((player) => {
+    if (!player) return null;
+
+    const joinYear = player.year_joined != null
+      ? Number(player.year_joined)
+      : player.years_active != null
+        ? new Date().getFullYear() - Number(player.years_active)
+        : null;
+
+    if (joinYear == null) return null;
+    return Math.max(0, new Date().getFullYear() - joinYear);
+  }, []);
+
   const loadPlayers = useCallback(async () => {
     try {
       setError(null);
       const { data, error: fetchError } = await supabase
         .from('players')
-        .select('id, name, index, years_active')
+        .select('id, name, index, year_joined, years_active')
         .eq('is_active', true)
         .order('name', { ascending: true });
 
@@ -42,6 +56,12 @@ export default function PlayerDirectoryScreen({ navigation }) {
   useEffect(() => {
     loadPlayers();
   }, [loadPlayers]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadPlayers();
+    }, [loadPlayers])
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -63,6 +83,7 @@ export default function PlayerDirectoryScreen({ navigation }) {
   };
 
   const renderPlayer = ({ item }) => {
+    const yearsInLeague = resolveYearsInLeague(item);
     const initials = item.name
       ? item.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
       : '?';
@@ -109,9 +130,9 @@ export default function PlayerDirectoryScreen({ navigation }) {
           >
             {item.name}
           </Text>
-          {item.years_active > 0 && (
+          {yearsInLeague != null && (
             <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary }}>
-              {item.years_active} yr{item.years_active !== 1 ? 's' : ''} active
+              {yearsInLeague} yr{yearsInLeague !== 1 ? 's' : ''} in SAPS
             </Text>
           )}
         </View>
