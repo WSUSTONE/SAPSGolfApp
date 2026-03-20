@@ -160,6 +160,7 @@ function App() {
           <Route path="/how-tos" element={<HowTos />} />
           <Route path="/features" element={<Features />} />
           <Route path="/how-tos/player-quick-start" element={<PlayerQuickStart />} />
+          <Route path="/draft/:draftId" element={<DraftView />} />
           <Route path="/admin/draft/:draftId" element={<DraftView />} />
           <Route path="/season" element={<Season />} />
         </Route>

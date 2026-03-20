@@ -116,7 +116,7 @@ export class DraftService {
         p_season_id: seasonId,
         p_team_count: teamCount,
         p_draft_date: draftDate.toISOString(),
-        p_champion_players: JSON.stringify(championPlayers)
+        p_champion_players: championPlayers
       });
 
       if (error) throw error;

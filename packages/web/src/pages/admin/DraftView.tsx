@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Box, Typography, Paper, Button, Chip, Alert } from '@mui/material';
+import { Box, Typography, Paper, Button, Chip, Alert, Grid } from '@mui/material';
 import { ArrowBack as BackIcon, CalendarToday as CalendarIcon, Schedule as ScheduleIcon } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { DraftService } from '@saps-golf/shared';
@@ -12,7 +12,63 @@ export const DraftView: React.FC = () => {
   const navigate = useNavigate();
   const supabase = useSupabase();
   const [draft, setDraft] = useState<any>(null);
+  const [draftStatePreview, setDraftStatePreview] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+
+  const playersByPosition = useMemo(() => {
+    if (!draftStatePreview) return {} as Record<number, Array<{
+      player_id: string;
+      player_name: string;
+      handicap_index?: number;
+      source: 'team' | 'pool';
+      team_name?: string;
+    }>>;
+
+    const grouped: Record<number, Array<{
+      player_id: string;
+      player_name: string;
+      handicap_index?: number;
+      source: 'team' | 'pool';
+      team_name?: string;
+    }>> = {};
+
+    const seen = new Set<string>();
+
+    (draftStatePreview.teams || []).forEach((team: any) => {
+      (team.picks || []).forEach((pick: any) => {
+        if (!pick?.player_id || seen.has(pick.player_id)) return;
+        seen.add(pick.player_id);
+        const position = pick.position_bucket;
+        if (!grouped[position]) grouped[position] = [];
+        grouped[position].push({
+          player_id: pick.player_id,
+          player_name: pick.player_name || 'Unknown',
+          handicap_index: pick.handicap_index,
+          source: 'team',
+          team_name: team.name
+        });
+      });
+    });
+
+    (draftStatePreview.available_players || []).forEach((player: any) => {
+      if (!player?.player_id || seen.has(player.player_id)) return;
+      seen.add(player.player_id);
+      const position = player.player_position || player.position_bucket;
+      if (!grouped[position]) grouped[position] = [];
+      grouped[position].push({
+        player_id: player.player_id,
+        player_name: player.player_name || 'Unknown',
+        handicap_index: player.handicap_index,
+        source: 'pool'
+      });
+    });
+
+    Object.values(grouped).forEach((players) => {
+      players.sort((a, b) => (a.handicap_index ?? 0) - (b.handicap_index ?? 0));
+    });
+
+    return grouped;
+  }, [draftStatePreview]);
 
   useEffect(() => {
     const loadDraft = async () => {
@@ -23,6 +79,11 @@ export const DraftView: React.FC = () => {
         const result = await draftService.getDraftById(draftId);
         if (result.success && result.data) {
           setDraft(result.data);
+
+          const previewStateResult = await draftService.getDraftState(draftId, null);
+          if (previewStateResult.success && previewStateResult.data) {
+            setDraftStatePreview(previewStateResult.data);
+          }
         }
       } catch (error) {
         console.error('Error loading draft:', error);
@@ -149,6 +210,54 @@ export const DraftView: React.FC = () => {
                 The draft will begin at the scheduled time. An admin can start the draft manually if needed.
               </Typography>
             </Alert>
+          </Box>
+        )}
+
+        {(draft.status === 'scheduled' || draft.status === 'setup') && draftStatePreview && (
+          <Box sx={{ mt: 4 }}>
+            <Typography variant="h6" gutterBottom>
+              Players by Position
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Pre-start preview of assigned and pooled players by position bucket.
+            </Typography>
+
+            <Grid container spacing={2}>
+              {[1, 2, 3, 4, 5, 6].map((position) => {
+                const players = playersByPosition[position] || [];
+                return (
+                  <Grid item xs={12} md={6} key={position}>
+                    <Paper variant="outlined" sx={{ p: 2 }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                        <Typography variant="subtitle1" fontWeight="bold">
+                          Position {position}
+                        </Typography>
+                        <Chip size="small" label={`${players.length} players`} />
+                      </Box>
+
+                      {players.length === 0 ? (
+                        <Typography variant="body2" color="text.secondary" fontStyle="italic">
+                          No players currently assigned to this position.
+                        </Typography>
+                      ) : (
+                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                          {players.map((p) => (
+                            <Box key={p.player_id} sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+                              <Typography variant="body2">
+                                {p.player_name}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                                {p.source === 'team' ? p.team_name : 'Draft Pool'} • Hdcp {(p.handicap_index ?? 0).toFixed(1)}
+                              </Typography>
+                            </Box>
+                          ))}
+                        </Box>
+                      )}
+                    </Paper>
+                  </Grid>
+                );
+              })}
+            </Grid>
           </Box>
         )}
       </Paper>

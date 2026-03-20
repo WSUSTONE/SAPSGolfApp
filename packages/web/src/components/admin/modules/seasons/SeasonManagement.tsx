@@ -16,13 +16,9 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
-  Select,
-  MenuItem,
-  FormControl,
-  InputLabel,
   Divider,
-  Chip,
-  Alert
+  Alert,
+  Autocomplete
 } from '@mui/material';
 import { 
   Add as AddIcon, 
@@ -33,7 +29,8 @@ import {
   RestartAlt as ResetIcon,
   Warning as WarningIcon,
   PlayArrow as PlayArrowIcon,
-  Shuffle as ShuffleIcon
+  Shuffle as ShuffleIcon,
+  Cancel as CancelIcon
 } from '@mui/icons-material';
 import { Season, DraftService, DiscordService } from '@saps-golf/shared';
 import { SeasonResetService } from '@saps-golf/shared/services/testdatahelpers/seasonResetService';
@@ -295,7 +292,7 @@ const SeasonManagement: React.FC = () => {
       for (const season of seasons) {
         try {
           const result = await draftService.getDraftBySeasonId(season.id);
-          if (result.success && result.data) {
+          if (result.success && result.data && result.data.status !== 'cancelled') {
             statuses[season.id] = result.data.status;
           }
         } catch (error) {
@@ -321,7 +318,7 @@ const SeasonManagement: React.FC = () => {
     const draftService = new DraftService(supabase);
     const existingDraft = await draftService.getDraftBySeasonId(season.id);
     
-    if (existingDraft.success && existingDraft.data) {
+    if (existingDraft.success && existingDraft.data && existingDraft.data.status !== 'cancelled') {
       showNotification(
         `A draft already exists for this season (Status: ${existingDraft.data.status})`,
         'warning'
@@ -346,6 +343,41 @@ const SeasonManagement: React.FC = () => {
     setDraftStep(1);
     setUseChampion(false);
     setChampionSlots(defaultChampionSlots);
+  };
+
+  // Cancel a scheduled draft
+  const handleCancelDraft = async (season: Season) => {
+    if (!supabase) {
+      showNotification('Supabase client not available', 'error');
+      return;
+    }
+
+    if (!window.confirm('Are you sure you want to cancel this draft? You can re-schedule it later.')) return;
+
+    try {
+      const draftService = new DraftService(supabase);
+      const draftResult = await draftService.getDraftBySeasonId(season.id);
+
+      if (!draftResult.success || !draftResult.data) {
+        throw new Error('No draft found for this season');
+      }
+
+      const result = await draftService.cancelDraft(draftResult.data.id);
+
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to cancel draft');
+      }
+
+      showNotification('Draft cancelled successfully', 'success');
+      
+      const statuses = { ...draftStatuses };
+      delete statuses[season.id];
+      setDraftStatuses(statuses);
+      await fetchData();
+    } catch (error: any) {
+      console.error('Error cancelling draft:', error);
+      showNotification(error.message || 'Failed to cancel draft', 'error');
+    }
   };
 
   // Randomize team order for a season
@@ -730,6 +762,15 @@ const SeasonManagement: React.FC = () => {
                         Shuffle Teams
                       </Button>
                       <ScheduledDraftStartButton season={season} />
+                      <Button
+                        variant="outlined"
+                        color="error"
+                        size="small"
+                        startIcon={<CancelIcon />}
+                        onClick={() => handleCancelDraft(season)}
+                      >
+                        Cancel Draft
+                      </Button>
                     </Box>
                   )}
                   {season.season_type === 'individual' && (
@@ -995,43 +1036,41 @@ const SeasonManagement: React.FC = () => {
                       .map(s => s.player_id)
                       .filter(Boolean)
                   );
+                  const availablePlayers = activePlayerList.filter(p => !otherSelected.has(p.id));
+                  const selectedPlayer = activePlayerList.find(p => p.id === slot.player_id) || null;
 
                   return (
-                    <FormControl fullWidth key={slot.position_bucket} sx={{ mb: 2 }}>
-                      <InputLabel>{slot.label}</InputLabel>
-                      <Select
-                        value={slot.player_id}
-                        label={slot.label}
-                        onChange={(e) => {
-                          const updated = championSlots.map((s, i) =>
-                            i === idx ? { ...s, player_id: e.target.value as string } : s
-                          );
-                          setChampionSlots(updated);
-                        }}
-                      >
-                        <MenuItem value=""><em>— Select player —</em></MenuItem>
-                        {activePlayerList.map(p => (
-                          <MenuItem
-                            key={p.id}
-                            value={p.id}
-                            disabled={otherSelected.has(p.id)}
+                    <Autocomplete
+                      key={slot.position_bucket}
+                      options={availablePlayers}
+                      value={selectedPlayer}
+                      onChange={(_, newValue) => {
+                        const updated = championSlots.map((s, i) =>
+                          i === idx ? { ...s, player_id: newValue?.id || '' } : s
+                        );
+                        setChampionSlots(updated);
+                      }}
+                      getOptionLabel={(p) => `${p.name} (Hdcp ${p.index?.toFixed(1) ?? 'N/A'})`}
+                      isOptionEqualToValue={(option, value) => option.id === value.id}
+                      renderInput={(params) => (
+                        <TextField {...params} label={slot.label} />
+                      )}
+                      renderOption={(props, p) => (
+                        <li {...props} key={p.id}>
+                          {p.name}
+                          <Typography
+                            component="span"
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{ ml: 1 }}
                           >
-                            {p.name}
-                            <Typography
-                              component="span"
-                              variant="caption"
-                              color="text.secondary"
-                              sx={{ ml: 1 }}
-                            >
-                              (Hdcp {p.index?.toFixed(1) ?? 'N/A'})
-                            </Typography>
-                            {otherSelected.has(p.id) && (
-                              <Chip label="Selected" size="small" sx={{ ml: 1 }} />
-                            )}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
+                            (Hdcp {p.index?.toFixed(1) ?? 'N/A'})
+                          </Typography>
+                        </li>
+                      )}
+                      sx={{ mb: 2 }}
+                      fullWidth
+                    />
                   );
                 })}
 

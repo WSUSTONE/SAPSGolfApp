@@ -119,7 +119,7 @@ export const DraftCard: React.FC<DraftCardProps> = ({
           <Button
             variant="outlined"
             size="small"
-            onClick={() => navigate(`/admin/draft/${draft.id}`)}
+            onClick={() => navigate(`/draft/${draft.id}`)}
             sx={{ minWidth: 'auto', px: 1.5, whiteSpace: 'nowrap' }}
           >
             View Results
@@ -229,18 +229,22 @@ export const DraftCard: React.FC<DraftCardProps> = ({
       </Box>
 
       {/* Action Button */}
-      {draft.status !== 'setup' && (
+      {draft.status !== 'completed' && (
         <Button
           variant={draft.status === 'in_progress' ? 'contained' : 'outlined'}
           color={draft.status === 'in_progress' ? 'secondary' : 'primary'}
           fullWidth
-          onClick={() => navigate(`/admin/draft/${draft.id}`)}
+          onClick={() => navigate(`/draft/${draft.id}`)}
           sx={{
             color: draft.status === 'in_progress' ? 'white' : undefined,
             borderColor: draft.status === 'in_progress' ? 'white' : undefined
           }}
         >
-          {draft.status === 'in_progress' ? 'View Live Draft' : 'View Draft Results'}
+          {draft.status === 'in_progress'
+            ? 'View Live Draft'
+            : draft.status === 'scheduled' || draft.status === 'setup'
+              ? 'View Draft Details'
+              : 'View Draft'}
         </Button>
       )}
     </Paper>
