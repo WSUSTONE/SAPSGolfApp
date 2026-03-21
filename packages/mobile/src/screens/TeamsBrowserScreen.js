@@ -95,9 +95,9 @@ export default function TeamsBrowserScreen({ navigation, route }) {
           .select(`
             id,
             name,
-            team_players!inner (
+            team_players (
               position,
-              players!inner (
+              players (
                 id,
                 name
               )
