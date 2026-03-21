@@ -478,6 +478,17 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   // Queue helpers
   const queuedPlayerIds = new Set(draftQueue.map((q) => q.player_id));
   const isInQueue = (pid: string) => queuedPlayerIds.has(pid);
+  const draftedPlayerNamesById = useMemo(() => {
+    const nameMap = new Map<string, string>();
+    teams.forEach((team) => {
+      team.picks.forEach((pick) => {
+        if (pick.player_id && pick.player_name && !nameMap.has(pick.player_id)) {
+          nameMap.set(pick.player_id, pick.player_name);
+        }
+      });
+    });
+    return nameMap;
+  }, [teams]);
 
   // Group filtered available players by position
   const playersByBucket: Record<number, AvailableDraftPlayer[]> = {};
@@ -745,6 +756,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                       const qPlayer = available_players.find(p => p.player_id === qItem.player_id);
                       const isAvailable = !!qPlayer;
                       const isQueueSelected = selectedPlayer === qItem.player_id;
+                      const queuePlayerName = qPlayer?.player_name || draftedPlayerNamesById.get(qItem.player_id) || 'Unknown Player';
                       return (
                         <Card
                           key={qItem.id}
@@ -765,7 +777,7 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                             </Typography>
                             <Box sx={{ flex: 1 }}>
                               <Typography variant="body2" fontWeight="bold" sx={{ textDecoration: isAvailable ? 'none' : 'line-through' }}>
-                                {qPlayer?.player_name || 'Drafted'}
+                                {queuePlayerName}
                                 {isQueueSelected && ' ✓'}
                               </Typography>
                               {qPlayer && (

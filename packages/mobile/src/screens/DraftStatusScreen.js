@@ -334,6 +334,18 @@ export default function DraftStatusScreen({ route, navigation }) {
     return grouped;
   }, [draftState]);
 
+  const draftedPlayerNamesById = useMemo(() => {
+    const nameMap = new Map();
+    (draftState?.teams || []).forEach((team) => {
+      (team.picks || []).forEach((pick) => {
+        if (pick?.player_id && pick?.player_name && !nameMap.has(pick.player_id)) {
+          nameMap.set(pick.player_id, pick.player_name);
+        }
+      });
+    });
+    return nameMap;
+  }, [draftState?.teams]);
+
   // Admin can always pick when draft is in progress; captain can pick on their turn
   const canPick = !isCompleted && draftState?.draft.status === 'in_progress' && (
     isAdminMode || (isTeamCaptain && isMyTurn)
@@ -593,6 +605,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                         const qPlayer = draftState.available_players.find(p => p.player_id === qItem.player_id);
                         const isAvailable = !!qPlayer;
                         const isSelected = selectedPlayer?.player_id === qItem.player_id;
+                        const queuePlayerName = qPlayer?.player_name || draftedPlayerNamesById.get(qItem.player_id) || 'Unknown Player';
                         return (
                           <TouchableOpacity
                             key={qItem.id}
@@ -619,7 +632,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                                 fontWeight: '600',
                                 textDecorationLine: isAvailable ? 'none' : 'line-through',
                               }]}>
-                                {qPlayer?.player_name || 'Drafted'}
+                                {queuePlayerName}
                               </Text>
                               {qPlayer && (
                                 <Text style={CommonStyles.caption}>
