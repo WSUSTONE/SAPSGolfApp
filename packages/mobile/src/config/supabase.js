@@ -1272,7 +1272,8 @@ export const serviceFactory = {
           // Map picks to include player_name at top level
           const picksWithNames = (allPicks || []).map(pick => ({
             ...pick,
-            player_name: pick.players?.name || null
+            player_name: pick.players?.name || null,
+            handicap_index: pick.players?.index ?? 0,
           }));
 
           // Separate assigned picks (on teams) from pool players
