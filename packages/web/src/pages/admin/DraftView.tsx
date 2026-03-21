@@ -63,8 +63,42 @@ export const DraftView: React.FC = () => {
       });
     });
 
-    Object.values(grouped).forEach((players) => {
-      players.sort((a, b) => (a.handicap_index ?? 0) - (b.handicap_index ?? 0));
+    const teams = draftStatePreview.teams || [];
+    const teamCount = Number(draftStatePreview.draft?.team_count);
+    const draftingTeams = Number.isFinite(teamCount) && teamCount > 0
+      ? teams.slice(0, teamCount)
+      : teams;
+    const draftOrderIndex = new Map<string, number>(
+      draftingTeams.map((team: any, index: number) => [team.id, index])
+    );
+
+    Object.entries(grouped).forEach(([positionKey, players]) => {
+      const position = Number(positionKey);
+
+      if (position === 1) {
+        players.sort((a, b) => {
+          if (a.source === 'team' && b.source === 'team') {
+            const aOrder = draftOrderIndex.get(
+              (draftStatePreview.teams || []).find((t: any) => t.name === a.team_name)?.id || ''
+            );
+            const bOrder = draftOrderIndex.get(
+              (draftStatePreview.teams || []).find((t: any) => t.name === b.team_name)?.id || ''
+            );
+
+            if (aOrder != null && bOrder != null) return aOrder - bOrder;
+            if (aOrder != null) return -1;
+            if (bOrder != null) return 1;
+            return a.player_name.localeCompare(b.player_name);
+          }
+
+          if (a.source === 'team') return -1;
+          if (b.source === 'team') return 1;
+
+          return (a.handicap_index ?? 0) - (b.handicap_index ?? 0);
+        });
+      } else {
+        players.sort((a, b) => (a.handicap_index ?? 0) - (b.handicap_index ?? 0));
+      }
     });
 
     return grouped;
@@ -241,13 +275,13 @@ export const DraftView: React.FC = () => {
                         </Typography>
                       ) : (
                         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                          {players.map((p) => (
+                          {players.map((p, playerIndex) => (
                             <Box key={p.player_id} sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
                               <Typography variant="body2">
-                                {p.player_name}
+                                {position === 1 ? `${playerIndex + 1}. ${p.player_name}` : p.player_name}
                               </Typography>
                               <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-                                {p.source === 'team' ? p.team_name : 'Draft Pool'} • Hdcp {(p.handicap_index ?? 0).toFixed(1)}
+                                {p.source === 'team' ? p.team_name : 'Draft Pool'} • Index {(p.handicap_index ?? 0).toFixed(1)}
                               </Typography>
                             </Box>
                           ))}
