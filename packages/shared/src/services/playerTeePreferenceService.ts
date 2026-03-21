@@ -214,19 +214,32 @@ export class PlayerTeePreferenceService {
 
     const age = eligibilityInfo.current_age;
     const overrides = eligibilityInfo.eligible_age_overrides || [];
-    const has60 = overrides.some(o => o.min_age === 60 && o.eligible);
-    const has70 = overrides.some(o => o.min_age === 70 && o.eligible);
 
-    if (has70) {
-      return `Age ${age} - Eligible for 60+ forward tees and 70+ senior tees`;
+    if (overrides.length === 0) {
+      return `Age ${age} - No age-based tee overrides configured`;
     }
 
-    if (has60) {
-      return `Age ${age} - Eligible for 60+ forward tee mapping`;
+    const eligible = overrides
+      .filter(o => o.eligible)
+      .sort((a, b) => a.min_age - b.min_age);
+
+    if (eligible.length > 0) {
+      const details = eligible
+        .map(o => `${o.min_age}+ (${o.tee_name})`)
+        .join(', ');
+      return `Age ${age} - Eligible overrides: ${details}`;
     }
 
-    const yearsUntil60 = Math.max(0, 60 - age);
-    return `Age ${age} - ${yearsUntil60} year${yearsUntil60 === 1 ? '' : 's'} until 60+ forward tee eligibility`;
+    const nextOverride = overrides
+      .filter(o => o.years_until != null)
+      .sort((a, b) => (a.years_until as number) - (b.years_until as number))[0];
+
+    if (nextOverride && nextOverride.years_until != null) {
+      const years = Math.max(0, nextOverride.years_until);
+      return `Age ${age} - ${years} year${years === 1 ? '' : 's'} until ${nextOverride.min_age}+ override (${nextOverride.tee_name})`;
+    }
+
+    return `Age ${age} - No age-based overrides currently available`;
   }
 
   /**

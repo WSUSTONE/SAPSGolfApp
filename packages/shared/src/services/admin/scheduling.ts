@@ -273,25 +273,50 @@ export class SchedulingService {
      * creating the team match and then the associated player matches.
      */
     async createTeamMatchesFromSchedule(season: { id: string; start_date: string }, teams: Team[]): Promise<void> {
-        // Use the get_courses_by_name RPC function to retrieve courses with proper RLS handling
         const rpcClient = this.supabase as SupabaseClient<any>;
-        const { data: coursesDataRaw, error: coursesError } = await rpcClient
-            .rpc('get_courses_by_name', {
-                course_names: ['Herron Lakes - Greenback (2026)', 'Herron Lakes - Great Blue (2026)']
-            });
-        const coursesData = Array.isArray(coursesDataRaw) ? coursesDataRaw : [];
 
-        if (coursesError || coursesData.length < 2) {
-            throw new Error('Could not find both Green and Blue courses. Error: ' + (coursesError?.message || 'No courses returned'));
+        const { data: seasonMappings, error: mappingsError } = await rpcClient
+            .from('season_tee_mappings')
+            .select('course_id')
+            .eq('season_id', season.id);
+
+        if (mappingsError) {
+            throw new Error(`Failed to load season tee mappings: ${mappingsError.message}`);
+        }
+
+        const mappedCourseIds = Array.from(new Set((seasonMappings || []).map((m: any) => m.course_id).filter(Boolean)));
+
+        let coursesData: Array<{ id: string; name: string }> = [];
+
+        if (mappedCourseIds.length > 0) {
+            const { data: mappedCourses, error: mappedCoursesError } = await this.supabase
+                .from('courses')
+                .select('id, name')
+                .in('id', mappedCourseIds)
+                .order('name');
+
+            if (mappedCoursesError) {
+                throw new Error(`Failed to load mapped courses: ${mappedCoursesError.message}`);
+            }
+
+            coursesData = (mappedCourses || []) as Array<{ id: string; name: string }>;
+        }
+
+        if (coursesData.length === 0) {
+            const { data: activeCourses, error: activeCoursesError } = await this.supabase
+                .from('courses')
+                .select('id, name')
+                .eq('is_active', true)
+                .order('name');
+
+            if (activeCoursesError || !activeCourses || activeCourses.length === 0) {
+                throw new Error('Could not find any active courses for schedule generation.');
+            }
+
+            coursesData = activeCourses as Array<{ id: string; name: string }>;
         }
 
         const schedule = await this.generateRoundRobinSchedule(teams);
-        const greenCourse = coursesData.find((c: any) => typeof c.name === 'string' && c.name.includes('Greenback'));
-        const blueCourse = coursesData.find((c: any) => typeof c.name === 'string' && c.name.includes('Great Blue'));
-
-        if (!greenCourse || !blueCourse) {
-            throw new Error('Could not identify both Green and Blue courses.');
-        }
 
         for (const [roundIndex, round] of schedule.entries()) {
             const weekNumber = roundIndex + 1;
@@ -299,13 +324,11 @@ export class SchedulingService {
             matchDate.setDate(matchDate.getDate() + roundIndex * 7);
             const matchDateString = matchDate.toISOString().split('T')[0];
 
-            const useGreenCourse = weekNumber % 2 !== 0; // Odd weeks on Green
-            const course = useGreenCourse ? greenCourse : blueCourse;
-            const isPositions1to3OnFront = Math.floor(roundIndex / 2) % 2 === 0;
+            const course = coursesData[roundIndex % coursesData.length];
 
             for (const match of round) {
                 try {
-                    const createdTeamMatch = await this.createTeamMatch(match.home.id, match.away.id, matchDateString, course.id, weekNumber, season.id);
+                    await this.createTeamMatch(match.home.id, match.away.id, matchDateString, course.id, weekNumber, season.id);
                 } catch (error) {
                     console.error(`Error creating team match for ${match.home.name} vs ${match.away.name} in week ${weekNumber}:`, error);
                     continue;
