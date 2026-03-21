@@ -105,6 +105,7 @@ const PlayerManagement: React.FC = () => {
   const [sortField, setSortField] = useState<string>('name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [currentSideGames, setCurrentSideGames] = useState<SideGamesState>(defaultSideGamesState);
+  const [sideGamesSaving, setSideGamesSaving] = useState(false);
   
   // Rounds management state
   const [roundsDialogOpen, setRoundsDialogOpen] = useState(false);
@@ -503,6 +504,42 @@ const PlayerManagement: React.FC = () => {
     setCurrentSideGames(defaultSideGamesState);
   };
 
+  const handleSaveSideGames = async () => {
+    if (!adminService) {
+      showNotification('Admin service is not available', 'error');
+      return;
+    }
+
+    const targetPlayerId = currentPlayer.id || currentSideGames.playerId;
+    if (!targetPlayerId) {
+      showNotification('Save player profile first before saving side games', 'warning');
+      return;
+    }
+
+    try {
+      setSideGamesSaving(true);
+      const sideGamesResult = await adminService.setPlayerSideGames({
+        playerId: targetPlayerId,
+        inPotGame: currentSideGames.inPotGame,
+        inKpGame: currentSideGames.inKpGame,
+        hasPaid: currentSideGames.hasPaid,
+        amountPaid: currentSideGames.amountPaid,
+      });
+
+      if (!sideGamesResult.success) {
+        throw new Error(sideGamesResult.error?.message || 'Failed to update player side games');
+      }
+
+      await fetchData();
+      showNotification('Side games updated successfully', 'success');
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to update side games';
+      showNotification(errorMessage, 'error');
+    } finally {
+      setSideGamesSaving(false);
+    }
+  };
+
   // Save the player (create or update)
   const handleSavePlayer = async () => {
     if (!adminService) {
@@ -604,16 +641,6 @@ const PlayerManagement: React.FC = () => {
       }
 
       if (savedPlayerId) {
-        const sideGamesResult = await adminService.setPlayerSideGames({
-          playerId: savedPlayerId,
-          inPotGame: currentSideGames.inPotGame,
-          inKpGame: currentSideGames.inKpGame,
-          hasPaid: currentSideGames.hasPaid,
-          amountPaid: currentSideGames.amountPaid,
-        });
-        if (!sideGamesResult.success) {
-          throw new Error(sideGamesResult.error?.message || 'Failed to update player side games');
-        }
         await handleSaveDues(savedPlayerId);
       }
 
@@ -1004,6 +1031,19 @@ const PlayerManagement: React.FC = () => {
                 placeholder="0.00"
                 disabled={!currentSideGames.hasPaid}
               />
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
+                <Button
+                  variant="outlined"
+                  size="small"
+                  onClick={handleSaveSideGames}
+                  disabled={sideGamesSaving || !editMode || !currentPlayer.id}
+                >
+                  {sideGamesSaving ? 'Saving...' : 'Save Side Games'}
+                </Button>
+                <Typography variant="caption" color="text.secondary">
+                  Saved separately from player profile
+                </Typography>
+              </Box>
             </Box>
           </Grid>
           {activeSeasonId && (
