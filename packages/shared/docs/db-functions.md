@@ -1263,13 +1263,14 @@ const { data, error } = await supabase.rpc('initialize_draft' as any, {
 - `p_season_id` (uuid): Season to randomize team order for
 
 **Returns:** json `{success: boolean, team_count?: integer, error?: string}`  
-**Description:** Randomizes team names to shuffle draft order before starting.
+**Description:** Randomizes draft order before starting by reordering team `created_at` and renaming regular teams.
 
 **Process:**
-1. Counts teams for the season
-2. Assigns random order numbers to teams
-3. Updates team names with new order ("Team 01", "Team 02", etc.)
-4. Maintains leading zero formatting for teams 1-9
+1. Validates the latest draft for the season is still `scheduled`
+2. Detects champion-mode drafts (`total teams = draft.team_count + 1`)
+3. Randomizes non-champion teams and updates their names with zero-padded order (`"01"`, `"02"`, etc.)
+4. Updates `teams.created_at` in randomized sequence so snake draft order actually changes
+5. Keeps the locked champion team in the last draft-order slot when champion mode is active
 
 **Security:** Admin-only operation via SECURITY DEFINER
 

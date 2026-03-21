@@ -1152,6 +1152,8 @@ export const serviceFactory = {
             .from('drafts')
             .select('*')
             .eq('season_id', activeSeason.id)
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
             .limit(1);
 
           if (draftError) throw draftError;
@@ -1278,9 +1280,17 @@ export const serviceFactory = {
           const poolPicks = picksWithNames.filter(pick => 
             pick.team_id === null && pick.picked_at === null && pick.position_bucket > 1
           );
+
+          const participatingTeamIds = new Set(
+            assignedPicks
+              .map((pick) => pick.team_id)
+              .filter((teamId) => Boolean(teamId))
+          );
+
+          const teamsForDraft = (teams || []).filter((team) => participatingTeamIds.has(team.id));
           
           // Organize assigned picks by team
-          const teamsWithPicks = (teams || []).map(team => ({
+          const teamsWithPicks = teamsForDraft.map(team => ({
             id: team.id,
             name: team.name,
             picks: assignedPicks.filter(pick => pick.team_id === team.id)
@@ -1288,15 +1298,23 @@ export const serviceFactory = {
           
           // Determine current team based on snake direction
           let currentTeam;
-          if (draft.status === 'in_progress' && teams) {
-            const sortedTeams = [...teams].sort((a, b) => 
+          if (draft.status === 'in_progress' && teamsForDraft.length > 0) {
+            const sortedTeams = [...teamsForDraft].sort((a, b) => 
               new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
             );
+
+            // team_count is the number of drafting teams; in champion mode this excludes
+            // the pre-filled champion team which is intentionally created last.
+            const draftOrderTeams = sortedTeams.slice(0, Number(draft.team_count) || sortedTeams.length);
+
+            if (draftOrderTeams.length === 0) {
+              return { success: false, error: 'No draft-order teams found for current draft' };
+            }
     
             if (draft.snake_direction === 'forward') {
-              currentTeam = sortedTeams[draft.current_pick_index];
+              currentTeam = draftOrderTeams[draft.current_pick_index];
             } else {
-              currentTeam = [...sortedTeams].reverse()[draft.current_pick_index];
+              currentTeam = [...draftOrderTeams].reverse()[draft.current_pick_index];
             }
           }
           

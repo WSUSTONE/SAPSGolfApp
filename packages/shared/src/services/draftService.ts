@@ -233,8 +233,16 @@ export class DraftService {
         pick.team_id === null && pick.picked_at === null && pick.position_bucket > 1
       );
 
+      const participatingTeamIds = new Set(
+        assignedPicks
+          .map((pick: any) => pick.team_id)
+          .filter((teamId: string | null) => Boolean(teamId))
+      );
+
+      const teamsForDraft = (teams || []).filter((team: any) => participatingTeamIds.has(team.id));
+
       // Organize assigned picks by team
-      const teamsWithPicks = (teams || []).map(team => ({
+      const teamsWithPicks = teamsForDraft.map(team => ({
         id: team.id,
         name: team.name,
         picks: assignedPicks.filter((pick: any) => pick.team_id === team.id) as unknown as DraftPick[]
@@ -242,15 +250,23 @@ export class DraftService {
 
       // Determine current team based on snake direction
       let currentTeam;
-      if (draftData.status === 'in_progress' && teams) {
-        const sortedTeams = [...teams].sort((a: any, b: any) => 
+      if (draftData.status === 'in_progress' && teamsForDraft.length > 0) {
+        const sortedTeams = [...teamsForDraft].sort((a: any, b: any) => 
           new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
         );
 
+        // team_count is the number of drafting teams; in champion mode this excludes
+        // the pre-filled champion team which is intentionally created last.
+        const draftOrderTeams = sortedTeams.slice(0, Number(draftData.team_count) || sortedTeams.length);
+
+        if (draftOrderTeams.length === 0) {
+          return { success: false, error: 'No draft-order teams found for current draft' };
+        }
+
         if (draftData.snake_direction === 'forward') {
-          currentTeam = sortedTeams[draftData.current_pick_index];
+          currentTeam = draftOrderTeams[draftData.current_pick_index];
         } else {
-          currentTeam = [...sortedTeams].reverse()[draftData.current_pick_index];
+          currentTeam = [...draftOrderTeams].reverse()[draftData.current_pick_index];
         }
       }
 
@@ -364,6 +380,8 @@ export class DraftService {
         .from('drafts' as any)
         .select('*')
         .eq('season_id', seasonId)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
         .limit(1);
 
       if (error) throw error;
