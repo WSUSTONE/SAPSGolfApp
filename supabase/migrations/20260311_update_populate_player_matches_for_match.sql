@@ -10,6 +10,7 @@ DROP FUNCTION IF EXISTS public.populate_player_matches_for_week CASCADE;
 -- Create the updated populate_player_matches_for_match function with flexible tee mappings
 CREATE OR REPLACE FUNCTION public.populate_player_matches_for_match(
   p_match_id uuid,
+  p_nine_to_play text DEFAULT NULL,
   p_first_tee_time time DEFAULT NULL,
   p_tee_time_gap_minutes integer DEFAULT 8
 )
@@ -23,6 +24,7 @@ DECLARE
   v_season_id uuid;
   v_course_id uuid;
   v_nine_to_play integer DEFAULT 9;
+  v_nine_mode text := COALESCE(NULLIF(lower(p_nine_to_play), ''), 'mixed');
   v_tee_time_counter integer DEFAULT 0;
   v_result json;
   v_player_matches_created integer DEFAULT 0;
@@ -126,22 +128,46 @@ BEGIN
       
       -- Insert player match for player 1
       INSERT INTO public.player_matches (
-        match_id, session_id, player_id, opponent_id, team_id, opponent_team_id,
-        player_position, opponent_position, tee_id, tee_time, created_at, updated_at
+        match_id, player_id, opponent_id, position, nine_played,
+        player_tee_id, opponent_tee_id, tee_time, created_at, updated_at
       ) VALUES (
-        p_match_id, v_session_id, v_match.player1_id, v_match.player2_id,
-        v_match.team1_id, v_match.team2_id, v_match.player1_position, v_match.player2_position,
-        v_player1_tee_id, v_player1_tee_time, now(), now()
+        p_match_id,
+        v_match.player1_id,
+        v_match.player2_id,
+        v_match.player1_position,
+        CASE
+          WHEN v_nine_mode = 'front' THEN 'front'
+          WHEN v_nine_mode = 'back' THEN 'back'
+          WHEN v_match.player1_position <= 3 THEN 'front'
+          ELSE 'back'
+        END,
+        v_player1_tee_id,
+        v_player2_tee_id,
+        v_player1_tee_time,
+        now(),
+        now()
       );
       
       -- Insert player match for player 2
       INSERT INTO public.player_matches (
-        match_id, session_id, player_id, opponent_id, team_id, opponent_team_id,
-        player_position, opponent_position, tee_id, tee_time, created_at, updated_at
+        match_id, player_id, opponent_id, position, nine_played,
+        player_tee_id, opponent_tee_id, tee_time, created_at, updated_at
       ) VALUES (
-        p_match_id, v_session_id, v_match.player2_id, v_match.player1_id,
-        v_match.team2_id, v_match.team1_id, v_match.player2_position, v_match.player1_position,
-        v_player2_tee_id, v_player2_tee_time, now(), now()
+        p_match_id,
+        v_match.player2_id,
+        v_match.player1_id,
+        v_match.player2_position,
+        CASE
+          WHEN v_nine_mode = 'front' THEN 'front'
+          WHEN v_nine_mode = 'back' THEN 'back'
+          WHEN v_match.player2_position <= 3 THEN 'front'
+          ELSE 'back'
+        END,
+        v_player2_tee_id,
+        v_player1_tee_id,
+        v_player2_tee_time,
+        now(),
+        now()
       );
       
       v_player_matches_created := v_player_matches_created + 2;
@@ -176,8 +202,9 @@ GRANT EXECUTE ON FUNCTION public.populate_player_matches_for_match TO authentica
 
 -- Update populate_player_matches_for_week to use the new function
 CREATE OR REPLACE FUNCTION public.populate_player_matches_for_week(
-  p_season_id uuid,
   p_week_number integer,
+  p_season_id uuid DEFAULT NULL,
+  p_nine_to_play text DEFAULT NULL,
   p_first_tee_time time DEFAULT NULL,
   p_tee_time_gap_minutes integer DEFAULT 8
 )
@@ -187,6 +214,8 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
+  v_resolved_season_id uuid;
+  v_match_id uuid;
   v_matches_processed integer DEFAULT 0;
   v_total_player_matches_created integer DEFAULT 0;
   v_week_start_date date;
@@ -195,32 +224,52 @@ DECLARE
   v_season_type text;
   v_nine_to_play integer;
 BEGIN
+  v_resolved_season_id := p_season_id;
+
+  IF v_resolved_season_id IS NULL THEN
+    SELECT s.id
+      INTO v_resolved_season_id
+    FROM public.seasons s
+    WHERE COALESCE(s.is_active, false) = true
+    ORDER BY s.start_date DESC NULLS LAST
+    LIMIT 1;
+  END IF;
+
+  IF v_resolved_season_id IS NULL THEN
+    RAISE EXCEPTION 'No season_id provided and no active season found';
+  END IF;
+
   -- Get season info
   SELECT s.season_type, s.nine_to_play INTO v_season_type, v_nine_to_play
     FROM public.seasons s
-   WHERE s.id = p_season_id;
+   WHERE s.id = v_resolved_season_id;
    
   -- Calculate week dates
   v_week_start_date := (
     SELECT (s.start_date + ((p_week_number - 1) || ' weeks')::interval)
     FROM public.seasons s
-   WHERE s.id = p_season_id
+   WHERE s.id = v_resolved_season_id
   );
-  v_week_end_date := v_week_start_date + 6 days;
+  v_week_end_date := v_week_start_date + INTERVAL '6 days';
   
   -- Process each match in the week
-  FOR v_matches_processed IN 
+  FOR v_match_id IN 
     SELECT id FROM public.matches 
-    WHERE season_id = p_season_id 
+    WHERE season_id = v_resolved_season_id 
       AND date >= v_week_start_date 
       AND date <= v_week_end_date
   LOOP
+    v_matches_processed := v_matches_processed + 1;
+
     DECLARE
       v_match_result json;
     BEGIN
       -- Call the updated populate_player_matches_for_match function
       v_match_result := public.populate_player_matches_for_match(
-        v_matches_processed, p_first_tee_time, p_tee_time_gap_minutes
+        v_match_id,
+        p_nine_to_play,
+        p_first_tee_time,
+        p_tee_time_gap_minutes
       );
       
       -- Add to total if successful
@@ -234,7 +283,7 @@ BEGIN
   -- Build result JSON
   v_result := json_build_object(
     'success', true,
-    'season_id', p_season_id,
+    'season_id', v_resolved_season_id,
     'week_number', p_week_number,
     'week_start_date', v_week_start_date,
     'week_end_date', v_week_end_date,
@@ -249,7 +298,7 @@ EXCEPTION WHEN OTHERS THEN
   RETURN json_build_object(
     'success', false,
     'error', SQLERRM,
-    'season_id', p_season_id,
+    'season_id', v_resolved_season_id,
     'week_number', p_week_number
   );
 END;
