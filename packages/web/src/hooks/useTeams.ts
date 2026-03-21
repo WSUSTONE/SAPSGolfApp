@@ -61,17 +61,81 @@ export const useTeams = (seasonId?: string) => {
 
         if (error) throw error;
 
+        const assignedByTeam = new Map<string, Array<{
+          player_id: string;
+          player_name: string;
+          player_index: number;
+          position: number;
+        }>>();
+
+        const { data: latestDrafts, error: latestDraftError } = await supabase
+          .from('drafts')
+          .select('id')
+          .eq('season_id', seasonId)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .limit(1);
+
+        if (latestDraftError) throw latestDraftError;
+
+        const latestDraftId = latestDrafts && latestDrafts.length > 0 ? latestDrafts[0].id : null;
+
+        if (latestDraftId) {
+          const { data: assignedPicks, error: assignedPicksError } = await supabase
+            .from('draft_picks')
+            .select(`
+              team_id,
+              player_id,
+              position_bucket,
+              players (
+                name,
+                index
+              )
+            `)
+            .eq('draft_id', latestDraftId)
+            .not('team_id', 'is', null)
+            .order('position_bucket', { ascending: true });
+
+          if (assignedPicksError) throw assignedPicksError;
+
+          (assignedPicks || []).forEach((pick: any) => {
+            const teamId = pick.team_id as string | null;
+            const playerId = pick.player_id as string | null;
+            if (!teamId || !playerId) return;
+
+            const entry = {
+              player_id: playerId,
+              player_name: pick.players?.name || 'Unknown',
+              player_index: pick.players?.index || 0,
+              position: pick.position_bucket || 0,
+            };
+
+            if (!assignedByTeam.has(teamId)) {
+              assignedByTeam.set(teamId, []);
+            }
+            assignedByTeam.get(teamId)!.push(entry);
+          });
+        }
+
         // Transform the data to match DisplayTeam format
         const transformedTeams: DisplayTeam[] = (data || []).map(team => ({
           id: team.id,
           name: team.name,
-          team_players: (team.team_players || []).map(tp => ({
-            id: tp.id,
-            player_id: tp.player_id,
-            player_name: tp.players?.name || 'Unknown',
-            player_index: tp.players?.index || 0,
-            position: tp.position,
-          }))
+          team_players: (team.team_players || []).length > 0
+            ? (team.team_players || []).map(tp => ({
+              id: tp.id,
+              player_id: tp.player_id,
+              player_name: tp.players?.name || 'Unknown',
+              player_index: tp.players?.index || 0,
+              position: tp.position,
+            }))
+            : (assignedByTeam.get(team.id) || []).map((tp, idx) => ({
+              id: `draft-pick-${team.id}-${idx}`,
+              player_id: tp.player_id,
+              player_name: tp.player_name,
+              player_index: tp.player_index,
+              position: tp.position,
+            }))
         }));
 
         setTeams(transformedTeams);

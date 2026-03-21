@@ -112,19 +112,70 @@ export default function TeamsBrowserScreen({ navigation, route }) {
         
         teams = currentTeams || [];
       }
+
+      // During scheduled/in-progress drafts, teams may have assigned players in draft_picks
+      // before team_players is finalized. Load those as a fallback roster for display.
+      const draftAssignedNamesByTeam = new Map();
+      const { data: latestDrafts, error: latestDraftError } = await supabase
+        .from('drafts')
+        .select('id, status')
+        .eq('season_id', targetSeasonId)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(1);
+
+      if (latestDraftError) {
+        throw latestDraftError;
+      }
+
+      const latestDraft = latestDrafts && latestDrafts.length > 0 ? latestDrafts[0] : null;
+
+      if (latestDraft) {
+        const { data: assignedPicks, error: assignedPicksError } = await supabase
+          .from('draft_picks')
+          .select('team_id, position_bucket, players(name)')
+          .eq('draft_id', latestDraft.id)
+          .not('team_id', 'is', null)
+          .order('position_bucket', { ascending: true });
+
+        if (assignedPicksError) {
+          throw assignedPicksError;
+        }
+
+        (assignedPicks || []).forEach((pick) => {
+          const teamId = pick.team_id;
+          const playerName = pick.players?.name;
+          if (!teamId || !playerName) return;
+
+          if (!draftAssignedNamesByTeam.has(teamId)) {
+            draftAssignedNamesByTeam.set(teamId, []);
+          }
+
+          draftAssignedNamesByTeam.get(teamId).push(playerName);
+        });
+      }
       
       // Transform the data to include player count and YOUR TEAM indicator
       // CRITICAL FIX: Use player's actual team for "YOUR TEAM", not current viewing context
       const playerActualTeamId = playerData?.teamInfo?.team_id;
       
-      const transformedTeams = teams?.map(team => ({
-        id: team.id,
-        name: team.name,
-        playerCount: team.team_players?.length || 0,
-        isCurrentTeam: team.id === playerActualTeamId,
-        isBeingViewed: team.id === currentTeamId,
-        playerNames: team.team_players?.slice(0, 3).map(tp => tp.players?.name) || [],
-      })) || [];
+      const transformedTeams = teams?.map(team => {
+        const rosterNames = (team.team_players || [])
+          .map(tp => tp.players?.name)
+          .filter(Boolean);
+
+        const draftNames = draftAssignedNamesByTeam.get(team.id) || [];
+        const displayNames = rosterNames.length > 0 ? rosterNames : draftNames;
+
+        return {
+          id: team.id,
+          name: team.name,
+          playerCount: displayNames.length,
+          isCurrentTeam: team.id === playerActualTeamId,
+          isBeingViewed: team.id === currentTeamId,
+          playerNames: displayNames.slice(0, 3),
+        };
+      }) || [];
       
       // Sort teams with YOUR TEAM first, then alphabetically
       transformedTeams.sort((a, b) => {

@@ -1268,9 +1268,10 @@ const { data, error } = await supabase.rpc('initialize_draft' as any, {
 **Process:**
 1. Validates the latest draft for the season is still `scheduled`
 2. Detects champion-mode drafts (`total teams = draft.team_count + 1`)
-3. Randomizes non-champion teams and updates their names with zero-padded order (`"01"`, `"02"`, etc.)
-4. Updates `teams.created_at` in randomized sequence so snake draft order actually changes
-5. Keeps the locked champion team in the last draft-order slot when champion mode is active
+3. Randomizes non-champion teams and updates their names to the captain's last name (position bucket 1)
+4. Falls back to `Captain TBD` if a captain name is unavailable
+5. Updates `teams.created_at` in randomized sequence so snake draft order actually changes
+6. Keeps the locked champion team in the last draft-order slot when champion mode is active
 
 **Security:** Admin-only operation via SECURITY DEFINER
 
