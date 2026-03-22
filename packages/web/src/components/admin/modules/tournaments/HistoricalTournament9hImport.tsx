@@ -33,6 +33,7 @@ import { useSupabase } from '../../../../contexts/SupabaseContext';
 
 interface ParsedRound {
   player_name: string;
+  source_sheet_name: string;
   round_number: number;
   course_nickname: string;
   gross_score: number;
@@ -47,6 +48,7 @@ interface ImportResult {
   result: {
     success: boolean;
     error?: string;
+    error_code?: string;
     id?: string;
     player_id?: string;
   };
@@ -69,6 +71,16 @@ type PlayerOverrides = Record<string, { player_id: string; display_name: string 
 
 const SKIP_SHEETS = ['2025 SAPS Teams', 'Main Sheet'];
 const BATCH_SIZE = 200; // rows per RPC call
+
+function isPlayerMappingError(result: ImportResult['result']): boolean {
+  if (result.success) return false;
+  if (result.error_code === 'player_not_found' || result.error_code === 'ambiguous_player_alias') {
+    return true;
+  }
+
+  const msg = (result.error || '').toLowerCase();
+  return msg.includes('player not found') || msg.includes('ambiguous player alias');
+}
 
 /**
  * Get a cell value as a number, returning NaN for empty/non-numeric.
@@ -115,6 +127,7 @@ function parsePlayerSheet(
     if (roundNum && score && rating && slope && !isNaN(diff)) {
       rounds.push({
         player_name: fullName,
+        source_sheet_name: sheetName,
         round_number: roundNum,
         course_nickname: course,
         gross_score: score,
@@ -252,6 +265,7 @@ const HistoricalTournament9hImport: React.FC = () => {
 
         const payload = batch.map((row) => ({
           player_name: row.player_name,
+          player_alias: row.source_sheet_name,
           round_number: row.round_number,
           course_nickname: row.course_nickname,
           gross_score: row.gross_score,
@@ -308,10 +322,14 @@ const HistoricalTournament9hImport: React.FC = () => {
     setClearing(true);
     try {
       const { data, error } = await supabase.rpc(
-        'admin_clear_historical_tournament_scores' as any,
-        {}
+        'admin_clear_historical_tournament_scores' as any
       );
-      if (error) throw error;
+      if (error) {
+        const details = [error.message, error.details, error.hint, error.code]
+          .filter(Boolean)
+          .join(' | ');
+        throw new Error(details || 'Clear failed');
+      }
       const result = data as any;
       if (!result?.success) throw new Error(result?.error || 'Clear failed');
       setParseError(null);
@@ -332,13 +350,32 @@ const HistoricalTournament9hImport: React.FC = () => {
     if (!batchResult) return [];
     const names = new Set<string>();
     for (const r of batchResult.results) {
-      if (!r.result.success && r.result.error?.includes('Player not found')) {
+      if (isPlayerMappingError(r.result)) {
         const csvRow = parsedRows[r.row - 1];
         if (csvRow) names.add(csvRow.player_name);
       }
     }
     return [...names].sort();
   }, [batchResult, parsedRows]);
+
+  const failedPlayerMeta = React.useMemo(() => {
+    const meta = new Map<string, { rounds: number; sheet: string }>();
+
+    for (const row of parsedRows) {
+      if (!failedPlayerNames.includes(row.player_name)) continue;
+      const existing = meta.get(row.player_name);
+      if (existing) {
+        existing.rounds += 1;
+      } else {
+        meta.set(row.player_name, {
+          rounds: 1,
+          sheet: row.source_sheet_name,
+        });
+      }
+    }
+
+    return meta;
+  }, [failedPlayerNames, parsedRows]);
 
   // Retry import for rows that failed due to player-not-found, using overrides
   const handleRetryFailed = async () => {
@@ -347,7 +384,7 @@ const HistoricalTournament9hImport: React.FC = () => {
     // Get rows that failed with player-not-found AND have an override set
     const retryRows: { row_idx: number; round: ParsedRound; override_player_id: string }[] = [];
     for (const r of batchResult.results) {
-      if (!r.result.success && r.result.error?.includes('Player not found')) {
+      if (isPlayerMappingError(r.result)) {
         const csvRow = parsedRows[r.row - 1];
         if (csvRow && playerOverrides[csvRow.player_name]) {
           retryRows.push({
@@ -402,8 +439,7 @@ const HistoricalTournament9hImport: React.FC = () => {
           results: prev.results.map((r) => {
             const csvRow = parsedRows[r.row - 1];
             if (
-              !r.result.success &&
-              r.result.error?.includes('Player not found') &&
+              isPlayerMappingError(r.result) &&
               csvRow &&
               playerOverrides[csvRow.player_name]
             ) {
@@ -585,13 +621,14 @@ const HistoricalTournament9hImport: React.FC = () => {
                         <TableHead>
                           <TableRow>
                             <TableCell>Excel Name</TableCell>
+                            <TableCell>Sheet Tab</TableCell>
                             <TableCell>Rounds</TableCell>
                             <TableCell sx={{ minWidth: 280 }}>Link to Player</TableCell>
                           </TableRow>
                         </TableHead>
                         <TableBody>
                           {failedPlayerNames.map((excelName) => {
-                            const roundCount = parsedRows.filter((r) => r.player_name === excelName).length;
+                            const playerMeta = failedPlayerMeta.get(excelName);
                             const override = playerOverrides[excelName];
                             return (
                               <TableRow key={excelName}>
@@ -613,7 +650,8 @@ const HistoricalTournament9hImport: React.FC = () => {
                                     />
                                   )}
                                 </TableCell>
-                                <TableCell>{roundCount}</TableCell>
+                                <TableCell>{playerMeta?.sheet || '—'}</TableCell>
+                                <TableCell>{playerMeta?.rounds || 0}</TableCell>
                                 <TableCell>
                                   <Autocomplete
                                     size="small"

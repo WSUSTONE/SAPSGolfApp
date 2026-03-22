@@ -111,6 +111,11 @@ const PlayerMerge: React.FC = () => {
         if (value !== undefined) {
           (overrides as any)[selection.field] = value;
         }
+      } else if (selection.source === 'target' && targetPlayer) {
+        const value = targetPlayer[selection.field as keyof Player];
+        if (value !== undefined) {
+          (overrides as any)[selection.field] = value;
+        }
       } else if (selection.source === 'custom' && selection.customValue !== undefined) {
         if (selection.field === 'handicap_index') {
           overrides[selection.field] = parseFloat(selection.customValue) || null;
@@ -122,7 +127,7 @@ const PlayerMerge: React.FC = () => {
     });
     
     return overrides;
-  }, [fieldSelections, sourcePlayer]);
+  }, [fieldSelections, sourcePlayer, targetPlayer]);
 
   // Preview merge (dry run)
   const handlePreview = async () => {
