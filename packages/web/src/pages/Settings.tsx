@@ -36,7 +36,7 @@ type SettingsPlayer = Player & {
 };
 
 const Settings = () => {
-  const { user, player, isLinked, signOut } = useAuth();
+  const { user, player, isLinked, signOut, refreshUser } = useAuth();
   const supabase = useSupabase();
   const logSettings = useDebugLogger('core', 'SettingsPage');
 
@@ -70,6 +70,12 @@ const Settings = () => {
   });
   const [deleteAccountDialog, setDeleteAccountDialog] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+
+  const getNullableString = (value?: string | null): string | null => {
+    if (value == null) return null;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  };
 
   const loadProfile = useCallback(async () => {
     if (!user?.id) {
@@ -163,11 +169,6 @@ const Settings = () => {
       return;
     }
 
-    if (!isLinked || !player?.id) {
-      setNotification({ open: true, message: 'Account not linked to player profile. Contact administrator.', severity: 'error' });
-      return;
-    }
-
     if (!formData.name && isNewUser) {
       setNotification({ open: true, message: 'Name is required to create a profile.', severity: 'error' });
       return;
@@ -176,9 +177,54 @@ const Settings = () => {
     setSaving(true);
     try {
       if (isNewUser) {
-        setNotification({ open: true, message: 'Cannot create new profiles. Contact administrator for account linking.', severity: 'error' });
-        return;
+        const normalizedEmail = (formData.email || user.email || '').trim().toLowerCase();
+        if (!normalizedEmail) {
+          throw new Error('Email is required to create a profile.');
+        }
+
+        const { data: newPlayer, error: createError } = await supabase.rpc('create_player_for_signup' as any, {
+          p_name: (formData.name || '').trim(),
+          p_email: normalizedEmail,
+          p_phone: getNullableString(formData.phone as string | null | undefined),
+          p_index: Number(formData.index) || 0,
+          p_date_of_birth: getNullableString(formData.date_of_birth as string | null | undefined),
+          p_year_joined: Number(formData.year_joined) || new Date().getFullYear(),
+        }) as { data: { id: string } | null; error: any };
+
+        if (createError || !newPlayer) {
+          throw new Error(createError?.message || 'Failed to create player profile');
+        }
+
+        if (getNullableString(formData.discord_handle as string | null | undefined)) {
+          const { error: discordError } = await supabase
+            .from('players')
+            .update({ discord_handle: getNullableString(formData.discord_handle as string | null | undefined) })
+            .eq('id', newPlayer.id);
+
+          if (discordError) {
+            throw new Error(discordError.message || 'Profile created but failed to save Discord handle');
+          }
+        }
+
+        const { error: linkError } = await supabase.rpc('link_player_to_auth' as any, {
+          p_player_id: newPlayer.id,
+          p_auth_user_id: user.id,
+          p_email: user.email,
+          p_notes: 'Self-service profile create from settings',
+        });
+
+        if (linkError) {
+          throw new Error(linkError.message || 'Failed to link player profile');
+        }
+
+        await refreshUser();
+        setIsNewUser(false);
+        setNotification({ open: true, message: 'Profile created successfully', severity: 'success' });
       } else {
+        if (!isLinked || !player?.id) {
+          throw new Error('Account is not linked to a player profile.');
+        }
+
         // Update existing player profile via RPC
         const { data: updatedRows, error } = await supabase.rpc('update_own_profile' as any, {
           p_name: formData.name || null,
@@ -268,19 +314,15 @@ const Settings = () => {
     );
   }
 
-  if (!isLinked) {
-    return (
-      <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-        <Alert severity="warning">
-          Your account is not linked to a player profile. Please contact an administrator to link your account.
-        </Alert>
-      </Box>
-    );
-  }
-
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
       <Typography variant="h4" gutterBottom sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}>Settings</Typography>
+
+      {!isLinked && (
+        <Alert severity="warning" sx={{ mb: { xs: 2, sm: 3 } }}>
+          Your account is not yet linked to a player profile. Complete the Profile Information form below to create one.
+        </Alert>
+      )}
 
       <Alert severity="info" sx={{ mb: { xs: 2, sm: 3 } }}>
         Profile stats, handicap cards, and tee preferences are now shown on My Profile.
@@ -317,7 +359,7 @@ const Settings = () => {
                 type="email"
                 value={formData.email || ''}
                 onChange={handleFormChange}
-                disabled
+                disabled={!isNewUser}
                 InputProps={{
                   startAdornment: (
                     <InputAdornment position="start">
