@@ -276,11 +276,16 @@ export class PlayerService {
         dryRun: boolean = false
     ): Promise<AdminOperationResult<PlayerMergeResult>> {
         try {
+            const rpcFieldOverrides: Record<string, unknown> = { ...fieldOverrides };
+            if (fieldOverrides.index !== undefined && rpcFieldOverrides.handicap_index === undefined) {
+                rpcFieldOverrides.handicap_index = fieldOverrides.index;
+            }
+
             // Note: RPC type will be available after running migration and regenerating types
             const { data, error } = await (this.supabase as any).rpc('merge_players', {
                 p_source_player_id: sourcePlayerId,
                 p_target_player_id: targetPlayerId,
-                p_field_overrides: fieldOverrides,
+                p_field_overrides: rpcFieldOverrides,
                 p_preferred_auth_user_id: preferredAuthUserId ?? null,
                 p_dry_run: dryRun
             });
@@ -320,6 +325,7 @@ export interface PlayerMergeFieldOverrides {
     name?: string;
     email?: string | null;
     phone?: string | null;
+    index?: number | null;
     handicap_index?: number | null;
     date_of_birth?: string | null;
 }
