@@ -37,7 +37,7 @@ const PlayerHeader: React.FC<PlayerHeaderProps> = ({
       ? new Date().getFullYear() - Number(playerData.years_active)
       : null);
   const yearsInLeague = joinYear != null
-    ? Math.max(0, new Date().getFullYear() - Number(joinYear))
+    ? Math.max(0, new Date().getFullYear() - Number(joinYear) + 1)
     : null;
 
   // Calculate season stats for display

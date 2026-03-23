@@ -91,9 +91,21 @@ export class PlayerRepository {
    */
   async getPlayerById(id: string): Promise<Player | null> {
     try {
+      // Prefer direct table read to avoid stale RPC schemas/legacy fields.
+      const { data: directData, error: directError } = await this.supabase
+        .from('players')
+        .select('*')
+        .eq('id', id)
+        .single();
+
+      if (!directError && directData) {
+        return directData as Player;
+      }
+
+      // Fallback for environments still relying on legacy RPC behavior.
       const { data, error } = await this.supabase
         .rpc('get_player_by_id', { p_player_id: id });
-        
+
       if (error) throw error;
       // Return the first item since the function returns an array
       return Array.isArray(data) ? data[0] as Player : null;

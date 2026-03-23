@@ -141,6 +141,7 @@ export async function getPlayerFromAuth(
           email,
           phone,
           index,
+          year_joined,
           is_active,
           created_at,
           updated_at

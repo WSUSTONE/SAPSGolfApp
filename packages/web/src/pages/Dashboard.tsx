@@ -32,7 +32,7 @@ const Dashboard = () => {
 
   const getYearsInLeague = (yearJoined?: number | null) => {
     if (!yearJoined) return null;
-    return Math.max(0, new Date().getFullYear() - yearJoined);
+    return Math.max(0, new Date().getFullYear() - yearJoined + 1);
   };
 
   const resolveJoinYear = (record: any): number | null => {
@@ -82,9 +82,19 @@ const Dashboard = () => {
         };
         const fallbackJoinYear = resolveJoinYear(player as any);
         if (fallbackJoinYear != null) {
-          (fallbackPlayerInfo as any).year_joined = fallbackJoinYear;
+          fallbackPlayerInfo.year_joined = fallbackJoinYear;
         }
-        setPlayerInfo(playerData ?? fallbackPlayerInfo);
+
+        // Some RPC paths can omit year_joined; preserve it from auth-linked player context.
+        const mergedPlayerInfo: PlayerInfo = {
+          ...fallbackPlayerInfo,
+          ...(playerData ?? {}),
+        };
+        if (resolveJoinYear(mergedPlayerInfo as any) == null && fallbackJoinYear != null) {
+          mergedPlayerInfo.year_joined = fallbackJoinYear;
+        }
+
+        setPlayerInfo(mergedPlayerInfo);
         setPlayerTeamInfo(teamInfo);
 
         // Load matches and draft info in parallel for maximum speed

@@ -84,7 +84,7 @@ const PlayerDetails: React.FC = () => {
 
   const getYearsInLeague = (yearJoined?: number | null) => {
     if (!yearJoined) return null;
-    return Math.max(0, new Date().getFullYear() - yearJoined);
+    return Math.max(0, new Date().getFullYear() - yearJoined + 1);
   };
 
   const resolveJoinYear = (record: any): number | null => {
