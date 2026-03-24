@@ -1,5 +1,53 @@
 import { Team } from '../types';
 
+export type ScheduleCourseRotation = 'weekly' | 'per_match';
+
+export interface GenerateRoundRobinOptions {
+  courseRotation?: ScheduleCourseRotation;
+  matchDayOfWeek?: number;
+}
+
+const clampDayOfWeek = (value: number): number => {
+  if (!Number.isFinite(value)) return 0;
+  const normalized = Math.trunc(value);
+  if (normalized < 0) return 0;
+  if (normalized > 6) return 6;
+  return normalized;
+};
+
+const parseLocalDate = (dateString: string): Date => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateString);
+  if (match) {
+    const year = Number(match[1]);
+    const monthIndex = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    // Noon local avoids DST/UTC edge-case drift around midnight.
+    return new Date(year, monthIndex, day, 12, 0, 0, 0);
+  }
+
+  const parsed = new Date(dateString);
+  if (!Number.isNaN(parsed.getTime())) {
+    parsed.setHours(12, 0, 0, 0);
+  }
+  return parsed;
+};
+
+const formatLocalDate = (value: Date): string => {
+  const year = value.getFullYear();
+  const month = `${value.getMonth() + 1}`.padStart(2, '0');
+  const day = `${value.getDate()}`.padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const getFirstMatchDateForWeekday = (seasonStart: Date, dayOfWeek: number): Date => {
+  const firstMatchDate = new Date(seasonStart);
+  const targetDay = clampDayOfWeek(dayOfWeek);
+  const currentDay = firstMatchDate.getDay();
+  const deltaDays = (targetDay - currentDay + 7) % 7;
+  firstMatchDate.setDate(firstMatchDate.getDate() + deltaDays);
+  return firstMatchDate;
+};
+
 /**
  * Helper function to generate a round-robin schedule
  * @param season The season to generate a schedule for
@@ -10,10 +58,14 @@ import { Team } from '../types';
 export function generateRoundRobinSchedule(
   season: { id: string; start_date: string },
   teams: Team[],
-  courseIds?: string | string[]
+  courseIds?: string | string[],
+  options?: GenerateRoundRobinOptions
 ): any[] {
   const matches = [];
   const teamCount = teams.length;
+  const courseRotation = options?.courseRotation || 'weekly';
+  const seasonStartDate = parseLocalDate(season.start_date);
+  const selectedMatchDayOfWeek = clampDayOfWeek(options?.matchDayOfWeek ?? seasonStartDate.getDay());
   
   // Convert courseIds to array for easier handling
   const courseIdArray = courseIds 
@@ -32,7 +84,16 @@ export function generateRoundRobinSchedule(
   const fixedTeam = teamsCopy.shift();
   
   // Start date for scheduling
-  const startDate = new Date(season.start_date);
+  const startDate = getFirstMatchDateForWeekday(seasonStartDate, selectedMatchDayOfWeek);
+  let globalMatchIndex = 0;
+
+  const getCourseId = (round: number, matchIndex: number): string | undefined => {
+    if (courseIdArray.length === 0) return undefined;
+    if (courseRotation === 'per_match') {
+      return courseIdArray[matchIndex % courseIdArray.length];
+    }
+    return courseIdArray[round % courseIdArray.length];
+  };
   
   // Generate rounds
   for (let round = 0; round < totalRounds; round++) {
@@ -46,17 +107,18 @@ export function generateRoundRobinSchedule(
         season_id: season.id,
         home_team_id: round % 2 === 0 ? fixedTeam.id : teamsCopy[0].id,
         away_team_id: round % 2 === 0 ? teamsCopy[0].id : fixedTeam.id,
-        date: roundDate.toISOString(),
+        date: formatLocalDate(roundDate),
         status: 'scheduled',
         week_number: round + 1
       };
       
-      // Add course_id - alternate between courses if multiple provided
-      if (courseIdArray.length > 0) {
-        matchData.course_id = courseIdArray[round % courseIdArray.length];
+      const courseId = getCourseId(round, globalMatchIndex);
+      if (courseId) {
+        matchData.course_id = courseId;
       }
       
       matches.push(matchData);
+      globalMatchIndex += 1;
     }
     
     // Match the rest of the teams
@@ -70,17 +132,18 @@ export function generateRoundRobinSchedule(
           season_id: season.id,
           home_team_id: round % 2 === 0 ? teamsCopy[homeIdx].id : teamsCopy[awayIdx].id,
           away_team_id: round % 2 === 0 ? teamsCopy[awayIdx].id : teamsCopy[homeIdx].id,
-          date: roundDate.toISOString(),
+          date: formatLocalDate(roundDate),
           status: 'scheduled',
           week_number: round + 1
         };
         
-        // Add course_id - alternate between courses if multiple provided
-        if (courseIdArray.length > 0) {
-          matchData.course_id = courseIdArray[round % courseIdArray.length];
+        const courseId = getCourseId(round, globalMatchIndex);
+        if (courseId) {
+          matchData.course_id = courseId;
         }
         
         matches.push(matchData);
+        globalMatchIndex += 1;
       }
     }
     

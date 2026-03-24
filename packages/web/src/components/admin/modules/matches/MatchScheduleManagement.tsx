@@ -36,6 +36,8 @@ import {
   FormHelperText,
   Tooltip,
   Stack,
+  Checkbox,
+  ListItemText,
 } from '@mui/material';
 import {
   Edit as EditIcon,
@@ -92,6 +94,44 @@ type SeasonMatchRow = TeamMatch & {
   away_team_name?: string | null;
   course_name?: string | null;
 };
+
+type ScheduleViewMode = 'weekly' | 'detailed';
+
+type WeeklyScheduleRow = {
+  week: number;
+  date: string | null;
+  courseId: string | null;
+  availableCourseIds: string[];
+  courseLabel: string;
+  statusLabel: string;
+  matchupLabels: string[];
+  matchCount: number;
+};
+
+const WEEKDAY_OPTIONS: Array<{ value: number; label: string }> = [
+  { value: 0, label: 'Sunday' },
+  { value: 1, label: 'Monday' },
+  { value: 2, label: 'Tuesday' },
+  { value: 3, label: 'Wednesday' },
+  { value: 4, label: 'Thursday' },
+  { value: 5, label: 'Friday' },
+  { value: 6, label: 'Saturday' },
+];
+
+const getLocalWeekdayFromDateString = (dateString?: string | null): number => {
+  if (!dateString) return new Date().getDay();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateString);
+  if (match) {
+    const year = Number(match[1]);
+    const monthIndex = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    return new Date(year, monthIndex, day, 12, 0, 0, 0).getDay();
+  }
+  const parsed = new Date(dateString);
+  return Number.isNaN(parsed.getTime()) ? new Date().getDay() : parsed.getDay();
+};
+
+type ScheduleCourseRotation = 'weekly' | 'per_match';
 
 type CourseTeeInfo = Tee & {
   par_total?: number | null;
@@ -163,6 +203,12 @@ const MatchScheduleManagement: React.FC = () => {
   const [matchDialog, setMatchDialog] = useState(false);
   const [generateDialog, setGenerateDialog] = useState(false);
   const [editMode, setEditMode] = useState(false);
+  const [scheduleCourseRotation, setScheduleCourseRotation] = useState<ScheduleCourseRotation>('weekly');
+  const [mappedSeasonCourses, setMappedSeasonCourses] = useState<Array<{ id: string; name: string }>>([]);
+  const [selectedScheduleCourseIds, setSelectedScheduleCourseIds] = useState<string[]>([]);
+  const [firstScheduleCourseId, setFirstScheduleCourseId] = useState<string>('');
+  const [matchDayOfWeek, setMatchDayOfWeek] = useState<number>(1);
+  const [mappedCoursesLoading, setMappedCoursesLoading] = useState(false);
   const [currentMatch, setCurrentMatch] = useState<MatchFormData>({
     season_id: '',
     home_team_id: '',
@@ -176,6 +222,8 @@ const MatchScheduleManagement: React.FC = () => {
   // Search and filter states
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [scheduleViewMode, setScheduleViewMode] = useState<ScheduleViewMode>('weekly');
+  const [weekCourseSelections, setWeekCourseSelections] = useState<Record<number, string>>({});
   const [tournamentLoading, setTournamentLoading] = useState(false);
   const [sessionMatchDialog, setSessionMatchDialog] = useState(false);
   const [sessionMatchForm, setSessionMatchForm] = useState<SessionMatchFormState>({
@@ -210,6 +258,67 @@ const MatchScheduleManagement: React.FC = () => {
       setSelectedSeason(activeSeason.id);
     }
   }, [seasons, selectedSeason]);
+
+  const loadSeasonMappedCourses = useCallback(async (): Promise<Array<{ id: string; name: string }>> => {
+    if (!selectedSeason || !supabase) {
+      setMappedSeasonCourses([]);
+      setSelectedScheduleCourseIds([]);
+      return [];
+    }
+
+    setMappedCoursesLoading(true);
+    try {
+      const { data: seasonMappings, error } = await supabase
+        .from('season_tee_mappings' as any)
+        .select('course_id')
+        .eq('season_id', selectedSeason);
+
+      if (error) {
+        throw error;
+      }
+
+      const mappedCourseIds = Array.from(
+        new Set((seasonMappings || []).map((mapping: any) => mapping.course_id).filter(Boolean))
+      );
+
+      const mappedCourses = mappedCourseIds
+        .map((courseId) => courses.find((course) => course.id === courseId))
+        .filter(Boolean)
+        .map((course) => ({ id: course!.id, name: course!.name }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+      setMappedSeasonCourses(mappedCourses);
+      setSelectedScheduleCourseIds((currentSelected) => {
+        const validSelected = currentSelected.filter((courseId) => mappedCourses.some((course) => course.id === courseId));
+        return validSelected.length > 0 ? validSelected : mappedCourses.map((course) => course.id);
+      });
+
+      return mappedCourses;
+    } catch (error) {
+      console.error('Error loading season tee mapping courses:', error);
+      showNotification('Failed to load season tee mapping courses', 'error');
+      setMappedSeasonCourses([]);
+      setSelectedScheduleCourseIds([]);
+      return [];
+    } finally {
+      setMappedCoursesLoading(false);
+    }
+  }, [selectedSeason, supabase, courses, showNotification]);
+
+  useEffect(() => {
+    void loadSeasonMappedCourses();
+  }, [loadSeasonMappedCourses]);
+
+  useEffect(() => {
+    if (selectedScheduleCourseIds.length === 0) {
+      setFirstScheduleCourseId('');
+      return;
+    }
+
+    if (!selectedScheduleCourseIds.includes(firstScheduleCourseId)) {
+      setFirstScheduleCourseId(selectedScheduleCourseIds[0]);
+    }
+  }, [selectedScheduleCourseIds, firstScheduleCourseId]);
 
   const loadSeasonData = async () => {
     if (!selectedSeason) return;
@@ -379,7 +488,7 @@ const MatchScheduleManagement: React.FC = () => {
 
   // ==================== SCHEDULE TAB FUNCTIONS ====================
 
-  const handleOpenGenerateDialog = () => {
+  const handleOpenGenerateDialog = async () => {
     if (!selectedSeason) {
       showNotification('Please select a season first', 'warning');
       return;
@@ -390,6 +499,15 @@ const MatchScheduleManagement: React.FC = () => {
       return;
     }
 
+    const mappedCourses = await loadSeasonMappedCourses();
+    if (mappedCourses.length === 0) {
+      showNotification('No courses are configured in Season Tee Mappings for this season', 'warning');
+      return;
+    }
+
+    setFirstScheduleCourseId((current) => current || mappedCourses[0]?.id || '');
+    setMatchDayOfWeek(getLocalWeekdayFromDateString(currentSeason?.start_date));
+
     setGenerateDialog(true);
   };
 
@@ -399,13 +517,23 @@ const MatchScheduleManagement: React.FC = () => {
       return;
     }
 
+    if (selectedScheduleCourseIds.length === 0) {
+      showNotification('Select at least one mapped course to generate a schedule', 'warning');
+      return;
+    }
+
     setLoading(true);
     
     try {
       const matchesService = serviceFactory.getMatchesService() as any;
       const season = { id: currentSeason.id, start_date: currentSeason.start_date };
       
-      const result = await matchesService.generateSchedule(season, seasonTeams);
+      const result = await matchesService.generateSchedule(season, seasonTeams, {
+        courseRotation: scheduleCourseRotation,
+        selectedCourseIds: selectedScheduleCourseIds,
+        firstCourseId: firstScheduleCourseId || undefined,
+        matchDayOfWeek,
+      });
       
       if (result.success) {
         showNotification(`Successfully generated ${result.data?.length || 0} matches`, 'success');
@@ -1155,6 +1283,165 @@ const MatchScheduleManagement: React.FC = () => {
     return matchesSearch && matchesStatus;
   });
 
+  const weeklyScheduleRows = useMemo<WeeklyScheduleRow[]>(() => {
+    const seasonTeamNames = new Map(seasonTeams.map((team) => [team.id, team.name]));
+
+    const groupedByWeek = new Map<number, {
+      date: string | null;
+      courseIds: Set<string>;
+      courses: Set<string>;
+      statuses: Set<string>;
+      matchupLabels: Set<string>;
+      matchCount: number;
+    }>();
+
+    for (const match of matches) {
+      const week = typeof match.week_number === 'number' ? match.week_number : 0;
+      if (!groupedByWeek.has(week)) {
+        groupedByWeek.set(week, {
+          date: match.date ?? null,
+          courseIds: new Set<string>(),
+          courses: new Set<string>(),
+          statuses: new Set<string>(),
+          matchupLabels: new Set<string>(),
+          matchCount: 0,
+        });
+      }
+
+      const group = groupedByWeek.get(week)!;
+      if (!group.date && match.date) {
+        group.date = match.date;
+      }
+
+      if (match.course_id) {
+        group.courseIds.add(match.course_id);
+      }
+      group.courses.add(match.course_name || 'TBD');
+      group.statuses.add(match.status || 'scheduled');
+      group.matchCount += 1;
+
+      const homeName = (match.home_team_id ? seasonTeamNames.get(match.home_team_id) : null) || match.home_team_name || 'TBD';
+      const awayName = (match.away_team_id ? seasonTeamNames.get(match.away_team_id) : null) || match.away_team_name || 'TBD';
+      group.matchupLabels.add(`${homeName} vs ${awayName}`);
+    }
+
+    return Array.from(groupedByWeek.entries())
+      .sort(([weekA], [weekB]) => weekA - weekB)
+      .map(([week, group]) => {
+        const courseLabel = group.courses.size === 1 ? Array.from(group.courses)[0] : `${group.courses.size} courses`;
+        const statusLabel = group.statuses.size === 1 ? Array.from(group.statuses)[0] : 'mixed';
+
+        return {
+          week,
+          date: group.date,
+          courseId: group.courseIds.size > 0 ? Array.from(group.courseIds)[0] : null,
+          availableCourseIds: Array.from(group.courseIds),
+          courseLabel,
+          statusLabel,
+          matchupLabels: Array.from(group.matchupLabels),
+          matchCount: group.matchCount,
+        };
+      });
+  }, [matches, seasonTeams]);
+
+  useEffect(() => {
+    setWeekCourseSelections((current) => {
+      const next: Record<number, string> = {};
+
+      for (const row of weeklyScheduleRows) {
+        const currentSelection = current[row.week];
+        if (currentSelection) {
+          next[row.week] = currentSelection;
+          continue;
+        }
+
+        if (row.courseId) {
+          next[row.week] = row.courseId;
+        }
+      }
+
+      return next;
+    });
+  }, [weeklyScheduleRows]);
+
+  const getCourseOptionsForWeek = useCallback((row: WeeklyScheduleRow) => {
+    if (mappedSeasonCourses.length > 0) {
+      return mappedSeasonCourses;
+    }
+
+    return row.availableCourseIds
+      .map((courseId) => {
+        const course = courses.find((item) => item.id === courseId);
+        return course ? { id: course.id, name: course.name } : null;
+      })
+      .filter((course): course is { id: string; name: string } => Boolean(course));
+  }, [mappedSeasonCourses, courses]);
+
+  const handleDeleteWeek = async (weekNumber: number) => {
+    if (!selectedSeason) {
+      showNotification('Please select a season first', 'warning');
+      return;
+    }
+
+    const confirmed = await showConfirmDialog(
+      `Remove Week ${weekNumber}`,
+      `Delete all matches for week ${weekNumber}? This cannot be undone.`,
+      'Remove Week',
+      'Cancel'
+    );
+
+    if (!confirmed) return;
+
+    setLoading(true);
+    try {
+      const matchesService = serviceFactory.getMatchesService() as any;
+      const result = await matchesService.deleteMatchesForWeek(selectedSeason, weekNumber);
+
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to remove week');
+      }
+
+      showNotification(`Removed week ${weekNumber}`, 'success');
+      await loadMatches();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to remove week';
+      showNotification(message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpdateWeekCourse = async (weekNumber: number) => {
+    if (!selectedSeason) {
+      showNotification('Please select a season first', 'warning');
+      return;
+    }
+
+    const selectedCourseId = weekCourseSelections[weekNumber];
+    if (!selectedCourseId) {
+      showNotification('Choose a course for this week first', 'warning');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const matchesService = serviceFactory.getMatchesService() as any;
+      const result = await matchesService.updateCourseForWeek(selectedSeason, weekNumber, selectedCourseId);
+
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to update week course');
+      }
+
+      showNotification(`Updated course for week ${weekNumber}`, 'success');
+      await loadMatches();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to update week course';
+      showNotification(message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // ==================== RENDER ====================
 
   return (
@@ -1219,7 +1506,18 @@ const MatchScheduleManagement: React.FC = () => {
             <Paper sx={{ p: 3, mb: 3 }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                 <Typography variant="h6">Season Overview</Typography>
-                <Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <FormControl size="small" sx={{ minWidth: 210 }}>
+                    <InputLabel>View</InputLabel>
+                    <Select
+                      value={scheduleViewMode}
+                      label="View"
+                      onChange={(e) => setScheduleViewMode(e.target.value as ScheduleViewMode)}
+                    >
+                      <MenuItem value="weekly">Weekly Team Summary</MenuItem>
+                      <MenuItem value="detailed">Detailed Match Rows</MenuItem>
+                    </Select>
+                  </FormControl>
                   <Button
                     variant="contained"
                     color="primary"
@@ -1296,38 +1594,123 @@ const MatchScheduleManagement: React.FC = () => {
                     <TableRow>
                       <TableCell>Week</TableCell>
                       <TableCell>Date</TableCell>
-                      <TableCell>Time</TableCell>
-                      <TableCell>Home Team</TableCell>
-                      <TableCell>Away Team</TableCell>
+                      {scheduleViewMode === 'weekly' ? (
+                        <>
+                          <TableCell>Team Matchups</TableCell>
+                          <TableCell>Matches</TableCell>
+                        </>
+                      ) : (
+                        <>
+                          <TableCell>Time</TableCell>
+                          <TableCell>Home Team</TableCell>
+                          <TableCell>Away Team</TableCell>
+                        </>
+                      )}
                       <TableCell>Course</TableCell>
                       <TableCell>Status</TableCell>
+                      {scheduleViewMode === 'weekly' && <TableCell>Actions</TableCell>}
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {matches.length > 0 ? (
-                      matches.map((match) => (
-                        <TableRow key={match.id}>
-                          <TableCell>{match.week_number || '-'}</TableCell>
-                          <TableCell>{formatDateLocal(match.date)}</TableCell>
-                          <TableCell>{formatTime(match.tee_time ?? null)}</TableCell>
-                          <TableCell>{match.home_team_name}</TableCell>
-                          <TableCell>{match.away_team_name}</TableCell>
-                          <TableCell>{match.course_name || 'TBD'}</TableCell>
-                          <TableCell>
-                            <Chip 
-                              label={match.status} 
-                              color={getStatusColor(match.status) as any}
-                              size="small"
-                            />
+                    {scheduleViewMode === 'weekly' ? (
+                      weeklyScheduleRows.length > 0 ? (
+                        weeklyScheduleRows.map((row) => (
+                          <TableRow key={`week-${row.week}`}>
+                            <TableCell>{row.week || '-'}</TableCell>
+                            <TableCell>{formatDateLocal(row.date)}</TableCell>
+                            <TableCell>
+                              <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">
+                                {row.matchupLabels.slice(0, 4).map((label) => (
+                                  <Chip key={`${row.week}-${label}`} label={label} size="small" variant="outlined" />
+                                ))}
+                                {row.matchupLabels.length > 4 && (
+                                  <Chip
+                                    label={`+${row.matchupLabels.length - 4} more`}
+                                    size="small"
+                                    variant="outlined"
+                                  />
+                                )}
+                              </Stack>
+                            </TableCell>
+                            <TableCell>{row.matchCount}</TableCell>
+                            <TableCell>{row.courseLabel}</TableCell>
+                            <TableCell>
+                              <Chip
+                                label={row.statusLabel}
+                                color={getStatusColor(row.statusLabel) as any}
+                                size="small"
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
+                                <FormControl size="small" sx={{ minWidth: 170 }}>
+                                  <InputLabel>Week Course</InputLabel>
+                                  <Select
+                                    value={weekCourseSelections[row.week] || ''}
+                                    label="Week Course"
+                                    onChange={(event) => {
+                                      const value = event.target.value;
+                                      setWeekCourseSelections((current) => ({
+                                        ...current,
+                                        [row.week]: value,
+                                      }));
+                                    }}
+                                  >
+                                    {getCourseOptionsForWeek(row).map((course) => (
+                                      <MenuItem key={`${row.week}-${course.id}`} value={course.id}>
+                                        {course.name}
+                                      </MenuItem>
+                                    ))}
+                                  </Select>
+                                </FormControl>
+                                <Button size="small" variant="outlined" onClick={() => handleUpdateWeekCourse(row.week)}>
+                                  Set Course
+                                </Button>
+                                <Button
+                                  size="small"
+                                  color="error"
+                                  variant="outlined"
+                                  onClick={() => handleDeleteWeek(row.week)}
+                                >
+                                  Remove Week
+                                </Button>
+                              </Stack>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      ) : (
+                        <TableRow>
+                          <TableCell colSpan={7} align="center">
+                            No matches found for this season
                           </TableCell>
                         </TableRow>
-                      ))
+                      )
                     ) : (
-                      <TableRow>
-                        <TableCell colSpan={8} align="center">
-                          No matches found for this season
-                        </TableCell>
-                      </TableRow>
+                      matches.length > 0 ? (
+                        matches.map((match) => (
+                          <TableRow key={match.id}>
+                            <TableCell>{match.week_number || '-'}</TableCell>
+                            <TableCell>{formatDateLocal(match.date)}</TableCell>
+                            <TableCell>{formatTime(match.tee_time ?? null)}</TableCell>
+                            <TableCell>{match.home_team_name}</TableCell>
+                            <TableCell>{match.away_team_name}</TableCell>
+                            <TableCell>{match.course_name || 'TBD'}</TableCell>
+                            <TableCell>
+                              <Chip
+                                label={match.status}
+                                color={getStatusColor(match.status) as any}
+                                size="small"
+                              />
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      ) : (
+                        <TableRow>
+                          <TableCell colSpan={7} align="center">
+                            No matches found for this season
+                          </TableCell>
+                        </TableRow>
+                      )
                     )}
                   </TableBody>
                 </Table>
@@ -1691,13 +2074,110 @@ const MatchScheduleManagement: React.FC = () => {
               <ul>
                 <li>Create matches for all teams in a round-robin format</li>
                 <li>Assign week numbers starting from the season start date</li>
-                <li>You can edit match details (courses, times) after generation</li>
+                <li>Use only courses configured in Season Tee Mappings</li>
+                <li>Create team vs team matches only (player matches are not auto-created)</li>
               </ul>
             </Alert>
+
+            <FormControl fullWidth sx={{ mt: 2 }}>
+              <InputLabel>Course Rotation</InputLabel>
+              <Select
+                value={scheduleCourseRotation}
+                label="Course Rotation"
+                onChange={(event) => setScheduleCourseRotation(event.target.value as ScheduleCourseRotation)}
+              >
+                <MenuItem value="weekly">Weekly (same course for all matches in a week)</MenuItem>
+                <MenuItem value="per_match">Per Match (alternate course every matchup)</MenuItem>
+              </Select>
+              <FormHelperText>Controls how selected mapped courses are rotated through the generated schedule.</FormHelperText>
+            </FormControl>
+
+            <FormControl fullWidth sx={{ mt: 2 }} disabled={mappedCoursesLoading}>
+              <InputLabel>Mapped Courses</InputLabel>
+              <Select
+                multiple
+                value={selectedScheduleCourseIds}
+                label="Mapped Courses"
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setSelectedScheduleCourseIds(typeof value === 'string' ? value.split(',') : value);
+                }}
+                renderValue={(selected) => {
+                  const selectedIds = selected as string[];
+                  return mappedSeasonCourses
+                    .filter((course) => selectedIds.includes(course.id))
+                    .map((course) => course.name)
+                    .join(', ');
+                }}
+              >
+                {mappedSeasonCourses.map((course) => (
+                  <MenuItem key={course.id} value={course.id}>
+                    <Checkbox checked={selectedScheduleCourseIds.includes(course.id)} />
+                    <ListItemText primary={course.name} />
+                  </MenuItem>
+                ))}
+              </Select>
+              <FormHelperText>
+                Pick one or more courses from this season's tee mappings.
+              </FormHelperText>
+            </FormControl>
+
+            <FormControl
+              fullWidth
+              sx={{ mt: 2 }}
+              disabled={mappedCoursesLoading || selectedScheduleCourseIds.length <= 1}
+            >
+              <InputLabel>Starting Course</InputLabel>
+              <Select
+                value={firstScheduleCourseId}
+                label="Starting Course"
+                onChange={(event) => setFirstScheduleCourseId(event.target.value)}
+              >
+                {mappedSeasonCourses
+                  .filter((course) => selectedScheduleCourseIds.includes(course.id))
+                  .map((course) => (
+                    <MenuItem key={course.id} value={course.id}>
+                      {course.name}
+                    </MenuItem>
+                  ))}
+              </Select>
+              <FormHelperText>
+                Choose which selected course to use first when schedule rotation begins.
+              </FormHelperText>
+            </FormControl>
+
+            <FormControl fullWidth sx={{ mt: 2 }}>
+              <InputLabel>Match Day</InputLabel>
+              <Select
+                value={matchDayOfWeek}
+                label="Match Day"
+                onChange={(event) => setMatchDayOfWeek(Number(event.target.value))}
+              >
+                {WEEKDAY_OPTIONS.map((option) => (
+                  <MenuItem key={option.value} value={option.value}>
+                    {option.label}
+                  </MenuItem>
+                ))}
+              </Select>
+              <FormHelperText>
+                Generated rounds will be set to this weekday each week.
+              </FormHelperText>
+            </FormControl>
+
+            {mappedSeasonCourses.length === 0 && !mappedCoursesLoading && (
+              <Alert severity="warning" sx={{ mt: 2 }}>
+                No mapped courses found for this season. Configure Season Tee Mappings first.
+              </Alert>
+            )}
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setGenerateDialog(false)}>Cancel</Button>
-            <Button onClick={handleGenerateSchedule} variant="contained" color="primary">
+            <Button
+              onClick={handleGenerateSchedule}
+              variant="contained"
+              color="primary"
+              disabled={mappedCoursesLoading || selectedScheduleCourseIds.length === 0}
+            >
               Generate
             </Button>
           </DialogActions>

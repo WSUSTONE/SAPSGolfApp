@@ -1,11 +1,98 @@
 import { MatchesService } from './matchesService';
 import { Season, Team } from '../types';
-import { generateRoundRobinSchedule } from './matchesService.extensions';
+import {
+  generateRoundRobinSchedule,
+  GenerateRoundRobinOptions,
+} from './matchesService.extensions';
+
+interface GenerateScheduleOptions extends GenerateRoundRobinOptions {
+  selectedCourseIds?: string[];
+  firstCourseId?: string;
+}
 
 /**
  * Add the new methods to the MatchesService prototype
  */
 export function extendMatchesService() {
+  const deleteMatchesByIds = async (supabase: any, matchIds: string[]) => {
+    if (matchIds.length === 0) {
+      return { success: true };
+    }
+
+    const { data: playerMatches, error: playerMatchQueryError } = await supabase
+      .from('player_matches')
+      .select('id')
+      .in('match_id', matchIds);
+
+    if (playerMatchQueryError) {
+      return { success: false, error: playerMatchQueryError.message };
+    }
+
+    const playerMatchIds = (playerMatches || []).map((pm: any) => pm.id);
+
+    // Remove dependent rows first to avoid FK delete failures.
+    const { error: scoreDeleteError } = await supabase
+      .from('scores')
+      .delete()
+      .in('match_id', matchIds);
+
+    if (scoreDeleteError) {
+      return { success: false, error: scoreDeleteError.message };
+    }
+
+    if (playerMatchIds.length > 0) {
+      const { error: scoreByPlayerMatchDeleteError } = await supabase
+        .from('scores')
+        .delete()
+        .in('id', playerMatchIds);
+
+      if (scoreByPlayerMatchDeleteError) {
+        return { success: false, error: scoreByPlayerMatchDeleteError.message };
+      }
+    }
+
+    const dependentTables: Array<{ table: string; column: string }> = [
+      { table: 'match_edit_history', column: 'match_id' },
+      { table: 'match_edit_log', column: 'match_id' },
+      { table: 'calendar_events', column: 'match_id' },
+    ];
+
+    for (const dependency of dependentTables) {
+      const { error } = await supabase
+        .from(dependency.table as any)
+        .delete()
+        .in(dependency.column as any, matchIds);
+
+      if (error) {
+        // Some environments may not have optional audit tables yet.
+        if (error.code === '42P01' || error.code === '42501') {
+          continue;
+        }
+        return { success: false, error: error.message };
+      }
+    }
+
+    const { error: playerMatchDeleteError } = await supabase
+      .from('player_matches')
+      .delete()
+      .in('match_id', matchIds);
+
+    if (playerMatchDeleteError) {
+      return { success: false, error: playerMatchDeleteError.message };
+    }
+
+    const { error: matchDeleteError } = await supabase
+      .from('matches')
+      .delete()
+      .in('id', matchIds);
+
+    if (matchDeleteError) {
+      return { success: false, error: matchDeleteError.message };
+    }
+
+    return { success: true };
+  };
+
   /**
    * Generate a round-robin schedule for a season
    * @param season The season to generate a schedule for
@@ -14,42 +101,96 @@ export function extendMatchesService() {
    */
   MatchesService.prototype.generateSchedule = async function(
     season: { id: string; start_date: string },
-    teams: Team[]
+    teams: Team[],
+    options?: GenerateScheduleOptions
   ) {
     try {
-      // Get all active courses for the season
-      const { data: courses, error: courseError } = await this.getSupabaseClient()
+      const supabase = this.getSupabaseClient();
+
+      // Use only courses configured for this season via season_tee_mappings.
+      // This prevents schedule generation from spreading matches across unrelated courses.
+      const { data: seasonMappings, error: mappingsError } = await supabase
+        .from('season_tee_mappings')
+        .select('course_id')
+        .eq('season_id', season.id);
+
+      if (mappingsError) {
+        console.error('Error fetching season tee mappings:', mappingsError);
+        return { success: false, error: `Failed to load season course mappings: ${mappingsError.message}` };
+      }
+
+      const mappedCourseIds = Array.from(
+        new Set((seasonMappings || []).map((m: any) => m.course_id).filter(Boolean))
+      );
+
+      if (mappedCourseIds.length === 0) {
+        return {
+          success: false,
+          error:
+            'No courses are configured for this season. Please set Season Tee Mappings before generating a schedule.',
+        };
+      }
+
+      const { data: courses, error: courseError } = await supabase
         .from('courses')
         .select('id, name')
-        .eq('is_active', true)
+        .in('id', mappedCourseIds)
         .order('name');
-      
+
       if (courseError) {
-        console.error('Error fetching courses:', courseError);
-        return { success: false, error: `Failed to fetch courses: ${courseError.message}` };
+        console.error('Error fetching mapped courses:', courseError);
+        return { success: false, error: `Failed to fetch mapped courses: ${courseError.message}` };
       }
-      
+
       if (!courses || courses.length === 0) {
-        console.error('No active courses found in database');
-        return { success: false, error: 'No active courses available. Please create and activate courses first.' };
+        return {
+          success: false,
+          error:
+            'No valid courses were found for this season mappings. Please verify Season Tee Mappings and courses.',
+        };
       }
       
-      // Use all active courses in alphabetical order for scheduling
-      // This provides flexibility for any course configuration
-      const courseIds = courses.map((c: any) => c.id);
-      
-      console.log('Courses available for scheduling:', courses.map((c: any) => c.name).join(', '));
-      
-      if (courseIds.length === 0) {
-        return { success: false, error: 'No active courses available for scheduling.' };
+      const mappedCourseIdSet = new Set(courses.map((c: any) => c.id));
+
+      let selectedMappedCourseIds = (options?.selectedCourseIds || []).filter((courseId) =>
+        mappedCourseIdSet.has(courseId)
+      );
+
+      if (options?.selectedCourseIds && options.selectedCourseIds.length > 0 && selectedMappedCourseIds.length === 0) {
+        return {
+          success: false,
+          error: 'Selected courses are not valid for this season. Please choose courses from this season\'s tee mappings.',
+        };
+      }
+
+      // Use selected mapped courses if provided; otherwise use all mapped courses.
+      const courseIds = selectedMappedCourseIds.length > 0
+        ? selectedMappedCourseIds
+        : courses.map((c: any) => c.id);
+
+      let orderedCourseIds = [...courseIds];
+      if (options?.firstCourseId && orderedCourseIds.includes(options.firstCourseId)) {
+        orderedCourseIds = [
+          options.firstCourseId,
+          ...orderedCourseIds.filter((courseId) => courseId !== options.firstCourseId),
+        ];
       }
       
-      if (courseIds.length === 1) {
-        console.warn('Only one active course found. All matches will use the same course.');
+      console.log('Mapped courses available for scheduling:', courses.map((c: any) => c.name).join(', '));
+      
+      if (orderedCourseIds.length === 0) {
+        return { success: false, error: 'No courses available for scheduling.' };
+      }
+      
+      if (orderedCourseIds.length === 1) {
+        console.warn('Only one mapped course found. All matches will use the same course.');
       }
       
       // Generate matches using the helper function with alternating courses
-      const matches = generateRoundRobinSchedule(season, teams, courseIds);
+      const matches = generateRoundRobinSchedule(season, teams, orderedCourseIds, {
+        courseRotation: options?.courseRotation || 'weekly',
+        matchDayOfWeek: options?.matchDayOfWeek,
+      });
       
       if (matches.length === 0) {
         return { success: false, error: 'Failed to generate schedule: insufficient teams' };
@@ -120,19 +261,125 @@ export function extendMatchesService() {
    */
   MatchesService.prototype.deleteMatchesForSeason = async function(seasonId: string) {
     try {
-      // Use the existing from method to access the database
-      const { error } = await this.getSupabaseClient()
+      const supabase = this.getSupabaseClient();
+
+      const { data: rpcData, error: rpcError } = await supabase.rpc('admin_delete_matches_for_season', {
+        p_season_id: seasonId,
+      });
+
+      if (!rpcError) {
+        if (rpcData?.success) {
+          return { success: true };
+        }
+        return { success: false, error: rpcData?.error || rpcData?.message || 'Failed to delete matches for season' };
+      }
+
+      // Fallback for environments where the RPC migration has not been applied yet.
+      if (rpcError.code !== '42883') {
+        return { success: false, error: rpcError.message };
+      }
+
+      // Fast path: if DB-level cascades are configured in this environment,
+      // this clears the season in one operation.
+      const { error: directDeleteError } = await supabase
         .from('matches')
         .delete()
         .eq('season_id', seasonId);
+
+      if (!directDeleteError) {
+        return { success: true };
+      }
+
+      const { data: seasonMatches, error: matchQueryError } = await supabase
+        .from('matches')
+        .select('id')
+        .eq('season_id', seasonId);
+
+      if (matchQueryError) {
+        return { success: false, error: matchQueryError.message };
+      }
+
+      const matchIds = (seasonMatches || []).map((m: any) => m.id);
+      return deleteMatchesByIds(supabase, matchIds);
+    } catch (error) {
+      return { success: false, error: 'Failed to delete matches for season' };
+    }
+  };
+
+  MatchesService.prototype.deleteMatchesForWeek = async function(seasonId: string, weekNumber: number) {
+    try {
+      const supabase = this.getSupabaseClient();
+
+      const { data: rpcData, error: rpcError } = await supabase.rpc('admin_delete_matches_for_week', {
+        p_season_id: seasonId,
+        p_week_number: weekNumber,
+      });
+
+      if (!rpcError) {
+        if (rpcData?.success) {
+          return { success: true };
+        }
+        return { success: false, error: rpcData?.error || rpcData?.message || 'Failed to delete matches for week' };
+      }
+
+      // Fallback for environments where the RPC migration has not been applied yet.
+      if (rpcError.code !== '42883') {
+        return { success: false, error: rpcError.message };
+      }
+
+      const { data: weekMatches, error: weekMatchQueryError } = await supabase
+        .from('matches')
+        .select('id')
+        .eq('season_id', seasonId)
+        .eq('week_number', weekNumber);
+
+      if (weekMatchQueryError) {
+        return { success: false, error: weekMatchQueryError.message };
+      }
+
+      const matchIds = (weekMatches || []).map((m: any) => m.id);
+      return deleteMatchesByIds(supabase, matchIds);
+    } catch (error) {
+      return { success: false, error: 'Failed to delete matches for week' };
+    }
+  };
+
+  MatchesService.prototype.updateCourseForWeek = async function(seasonId: string, weekNumber: number, courseId: string) {
+    try {
+      const supabase = this.getSupabaseClient();
+
+      const { data: rpcData, error: rpcError } = await supabase.rpc('admin_update_week_course', {
+        p_season_id: seasonId,
+        p_week_number: weekNumber,
+        p_course_id: courseId,
+      });
+
+      if (!rpcError) {
+        if (rpcData?.success) {
+          return { success: true, data: rpcData };
+        }
+        return { success: false, error: rpcData?.error || rpcData?.message || 'Failed to update week course' };
+      }
+
+      // Fallback for environments where the RPC migration has not been applied yet.
+      if (rpcError.code !== '42883') {
+        return { success: false, error: rpcError.message };
+      }
+
+      const { data, error } = await supabase
+        .from('matches')
+        .update({ course_id: courseId })
+        .eq('season_id', seasonId)
+        .eq('week_number', weekNumber)
+        .select('id');
 
       if (error) {
         return { success: false, error: error.message };
       }
 
-      return { success: true };
+      return { success: true, data: data || [] };
     } catch (error) {
-      return { success: false, error: 'Failed to delete matches for season' };
+      return { success: false, error: 'Failed to update week course' };
     }
   };
 
@@ -295,13 +542,30 @@ declare module './matchesService' {
     // Add the schedule generation method
     generateSchedule(
       season: { id: string; start_date: string },
-      teams: Team[]
+      teams: Team[],
+      options?: {
+        courseRotation?: 'weekly' | 'per_match';
+        selectedCourseIds?: string[];
+        firstCourseId?: string;
+        matchDayOfWeek?: number;
+      }
     ): Promise<{ success: boolean; data?: any[]; error?: string }>;
     
     
     deleteMatchesForSeason(
       seasonId: string
     ): Promise<{ success: boolean; error?: string }>;
+
+    deleteMatchesForWeek(
+      seasonId: string,
+      weekNumber: number
+    ): Promise<{ success: boolean; error?: string }>;
+
+    updateCourseForWeek(
+      seasonId: string,
+      weekNumber: number,
+      courseId: string
+    ): Promise<{ success: boolean; data?: any; error?: string }>;
     
     trueUpPlayerMatches(
       matchId: string

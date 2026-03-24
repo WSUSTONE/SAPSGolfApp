@@ -303,17 +303,7 @@ export class SchedulingService {
         }
 
         if (coursesData.length === 0) {
-            const { data: activeCourses, error: activeCoursesError } = await this.supabase
-                .from('courses')
-                .select('id, name')
-                .eq('is_active', true)
-                .order('name');
-
-            if (activeCoursesError || !activeCourses || activeCourses.length === 0) {
-                throw new Error('Could not find any active courses for schedule generation.');
-            }
-
-            coursesData = activeCourses as Array<{ id: string; name: string }>;
+            throw new Error('No courses are configured for this season. Please set Season Tee Mappings before generating a schedule.');
         }
 
         const schedule = await this.generateRoundRobinSchedule(teams);

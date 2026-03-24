@@ -19,6 +19,7 @@ const ANDROID_JOIN_TESTING_URL = import.meta.env.VITE_ANDROID_JOIN_TESTING_URL |
 const IOS_TESTFLIGHT_APPSTORE_URL = import.meta.env.VITE_IOS_TESTFLIGHT_URL || 'https://apps.apple.com/us/app/testflight/id899247664';
 const IOS_INVITE_EMAIL = import.meta.env.VITE_IOS_INVITE_EMAIL || 'justonmorgan@gmail.com';
 const IOS_INVITE_SUBJECT = "I'd like to opt into iOS testing of SAPS app.";
+const ANDROID_INVITE_SUBJECT = "I'd like to opt into Android testing of SAPS app.";
 
 type DetectedPlatform = 'android' | 'ios' | 'unknown';
 
@@ -39,6 +40,15 @@ const GetMobileApp: React.FC = () => {
     const subject = encodeURIComponent(IOS_INVITE_SUBJECT);
     const body = encodeURIComponent(
       `Hi Juston,\n\n${IOS_INVITE_SUBJECT}\n\nMy Apple ID email is: (fill in)\n\nThanks!`
+    );
+
+    return `mailto:${IOS_INVITE_EMAIL}?subject=${subject}&body=${body}`;
+  }, []);
+
+  const androidInviteMailtoHref = useMemo(() => {
+    const subject = encodeURIComponent(ANDROID_INVITE_SUBJECT);
+    const body = encodeURIComponent(
+      `Hi Juston,\n\n${ANDROID_INVITE_SUBJECT}\n\nMy Google Play email is: (fill in)\n\nThanks!`
     );
 
     return `mailto:${IOS_INVITE_EMAIL}?subject=${subject}&body=${body}`;
@@ -95,6 +105,9 @@ const GetMobileApp: React.FC = () => {
 
             <Typography variant="body2" sx={{ mt: 2 }}>
               If the Play Store says you don’t have access yet, make sure you first joined the testing program using the link above.
+              {' '}If you still cannot access it, email{' '}
+              <MuiLink href={androidInviteMailtoHref}>{IOS_INVITE_EMAIL}</MuiLink>{' '}
+              with your Google Play email so you can be added as a tester.
             </Typography>
           </Paper>
         </Grid>

@@ -189,6 +189,11 @@ const Support: React.FC = () => {
                       View on Play Store
                     </Button>
                   </Stack>
+
+                  <Typography variant="body2" color="text.secondary">
+                    If access is still blocked after joining testing, email {SUPPORT_EMAIL} with your Google Play email
+                    so you can be added as an Android tester.
+                  </Typography>
                 </Stack>
               </Paper>
 

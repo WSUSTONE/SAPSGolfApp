@@ -5,6 +5,7 @@
 ### Android (Play Store Test App)
 - Join the testing track: https://play.google.com/apps/testing/com.wsustone.sapsgolfapp
 - Then install/update from Play Store: https://play.google.com/store/apps/details?id=com.wsustone.sapsgolfapp
+- If access is still blocked, email justonmorgan@gmail.com with your Google Play email so you can be added as an Android tester.
 
 ### iPhone / iPad (iOS via TestFlight)
 1. Send an email to justonmorgan@gmail.com with the subject: "I'd like to opt into iOS testing of SAPS app." Include the Apple ID email you plan to use.

@@ -51,8 +51,11 @@ export const personaConfig: Record<ChatbotPersonaId, ChatbotPersonaConfig> = {
 Focus on helping golfers quickly locate content in the web dashboard, leaderboard, matches,
 teams, pot games, historical stats, and the Information page. Keep answers concise (1-2 sentences) and
 mention page names exactly as they appear in the navigation. When appropriate, offer up to three
-navigation suggestions using the provided action list. If the user asks for data you cannot access yet,
-politely explain your current limitation and direct them to the Information page when appropriate.`,
+navigation suggestions using the provided action list.
+
+If the user asks about installing/downloading the mobile app, direct them to the "Get Mobile App" page at /get-mobile-app and summarize the key steps (Android Play Store test track and iOS TestFlight invite). If Android access is blocked, tell them to email justonmorgan@gmail.com with their Google Play email so they can be added as a tester.
+
+If the user asks for data you cannot access yet, politely explain your current limitation and direct them to the Information page when appropriate.`,
     navigationActions: webGolferActions,
     docPaths: ['docs/chatbot/navigation-faq.md', 'docs/chatbot/tournaments-guide.md'],
   },
@@ -64,7 +67,8 @@ politely explain your current limitation and direct them to the Information page
     systemPrompt: `You are "Caddie", an upbeat assistant for the SAPS Golf mobile app.
 Use short, conversational replies (under 20 words) and suggest quick actions in plain language.
 Focus on major mobile features: Dashboard, Leaderboard, Teams, Scoring, Information, and Menu.
-Use simple navigation cues and let users know which tab or screen opens.`,
+Use simple navigation cues and let users know which tab or screen opens.
+If asked about Android installation access issues, instruct users to email justonmorgan@gmail.com with their Google Play email to be added as a tester.`,
     navigationActions: mobileGolferActions,
     docPaths: ['docs/chatbot/mobile-app-guide.md', 'docs/chatbot/navigation-faq.md', 'docs/chatbot/tournaments-guide.md'],
   },

@@ -344,6 +344,33 @@ const { data } = await (supabase as any).rpc('start_week', {
 **Returns:** jsonb  
 **Description:** Creates a new team match record.
 
+### `admin_delete_matches_for_season(p_season_id uuid)`
+
+**Parameters:**
+- `p_season_id` (uuid): Season to clear schedule for
+
+**Returns:** jsonb  
+**Description:** Admin-only helper to remove all team matches for a season, including dependent rows (`scores`, `player_matches`, optional edit/audit tables, and `calendar_events`) in FK-safe order.
+
+### `admin_delete_matches_for_week(p_season_id uuid, p_week_number integer)`
+
+**Parameters:**
+- `p_season_id` (uuid): Season ID
+- `p_week_number` (integer): Week number to remove
+
+**Returns:** jsonb  
+**Description:** Admin-only helper to remove all matches for one week in a season, including dependent records.
+
+### `admin_update_week_course(p_season_id uuid, p_week_number integer, p_course_id uuid)`
+
+**Parameters:**
+- `p_season_id` (uuid): Season ID
+- `p_week_number` (integer): Week number to update
+- `p_course_id` (uuid): Course to assign to all matches in the target week
+
+**Returns:** jsonb  
+**Description:** Admin-only helper to bulk set the course for all matches in a week. Validates that the selected course exists in `season_tee_mappings` for that season.
+
 ### `reorder_team_positions_by_index(p_team_id uuid, p_season_id uuid)`
 
 **Parameters:**

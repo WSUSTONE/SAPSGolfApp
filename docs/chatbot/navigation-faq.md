@@ -33,6 +33,7 @@
 - Install instructions live here: /get-mobile-app
 - Android testing track: https://play.google.com/apps/testing/com.wsustone.sapsgolfapp
 - Android Play Store listing: https://play.google.com/store/apps/details?id=com.wsustone.sapsgolfapp
+- If Android access is blocked, email justonmorgan@gmail.com with your Google Play email so you can be added as a tester.
 - iOS (TestFlight): Email justonmorgan@gmail.com with subject "I'd like to opt into iOS testing of SAPS app." and include your Apple ID email. Install TestFlight: https://apps.apple.com/us/app/testflight/id899247664
 
 ## Historical Stats
