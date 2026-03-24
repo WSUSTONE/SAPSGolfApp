@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useSupabase } from '../contexts/SupabaseContext';
 
 interface ActiveBanner {
@@ -13,6 +13,24 @@ export const useActiveBanner = () => {
   const supabase = useSupabase();
   const [banner, setBanner] = useState<ActiveBanner | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const fetchActiveBanner = useCallback(async () => {
+    try {
+      const { data, error } = await supabase.rpc('get_active_banner');
+
+      if (error) {
+        console.error('Error fetching active banner:', error);
+        setBanner(null);
+      } else {
+        setBanner(data && data.length > 0 ? (data[0] as ActiveBanner) : null);
+      }
+    } catch (err) {
+      console.error('Error fetching active banner:', err);
+      setBanner(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [supabase]);
 
   useEffect(() => {
     fetchActiveBanner();
@@ -37,25 +55,7 @@ export const useActiveBanner = () => {
     return () => {
       subscription.unsubscribe();
     };
-  }, [supabase]);
-
-  const fetchActiveBanner = async () => {
-    try {
-      const { data, error } = await supabase.rpc('get_active_banner');
-
-      if (error) {
-        console.error('Error fetching active banner:', error);
-        setBanner(null);
-      } else {
-        setBanner(data && data.length > 0 ? data[0] : null);
-      }
-    } catch (err) {
-      console.error('Error fetching active banner:', err);
-      setBanner(null);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [supabase, fetchActiveBanner]);
 
   return { banner, loading };
 };
