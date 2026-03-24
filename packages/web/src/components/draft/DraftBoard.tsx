@@ -403,6 +403,21 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
     }
   };
 
+  // ALL HOOKS MUST BE BEFORE EARLY RETURNS
+  // Build map of drafted players (used later in rendering)
+  const draftedPlayerNamesById = useMemo(() => {
+    if (!draftState?.teams) return new Map<string, string>();
+    const nameMap = new Map<string, string>();
+    draftState.teams.forEach((team) => {
+      team.picks.forEach((pick) => {
+        if (pick.player_id && pick.player_name && !nameMap.has(pick.player_id)) {
+          nameMap.set(pick.player_id, pick.player_name);
+        }
+      });
+    });
+    return nameMap;
+  }, [draftState?.teams]);
+
   if (loading) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
@@ -478,17 +493,6 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
   // Queue helpers
   const queuedPlayerIds = new Set(draftQueue.map((q) => q.player_id));
   const isInQueue = (pid: string) => queuedPlayerIds.has(pid);
-  const draftedPlayerNamesById = useMemo(() => {
-    const nameMap = new Map<string, string>();
-    teams.forEach((team) => {
-      team.picks.forEach((pick) => {
-        if (pick.player_id && pick.player_name && !nameMap.has(pick.player_id)) {
-          nameMap.set(pick.player_id, pick.player_name);
-        }
-      });
-    });
-    return nameMap;
-  }, [teams]);
 
   // Group filtered available players by position
   const playersByBucket: Record<number, AvailableDraftPlayer[]> = {};
