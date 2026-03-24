@@ -158,7 +158,14 @@ export const useTeams = (seasonId?: string) => {
           };
         });
 
-        setTeams(transformedTeams);
+        // If a draft exists and has assigned picks, only show teams participating in that draft.
+        // This avoids showing historical/placeholder season teams (e.g., many "Captain TBD" rows).
+        const hasAssignedDraftTeams = assignedByTeam.size > 0;
+        const filteredTeams = hasAssignedDraftTeams
+          ? transformedTeams.filter((team) => assignedByTeam.has(team.id))
+          : transformedTeams;
+
+        setTeams(filteredTeams);
 
       } catch (err) {
         log('Error fetching teams:', err);
