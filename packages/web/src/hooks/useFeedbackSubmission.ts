@@ -12,62 +12,15 @@ type SubmitFeedbackArgs = {
   message: string;
 };
 
-const hashText = async (text: string): Promise<string | null> => {
-  if (!text) return null;
-  try {
-    if (typeof crypto !== 'undefined' && crypto.subtle) {
-      const encoder = new TextEncoder();
-      const data = encoder.encode(text);
-      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
-    }
-  } catch (error) {
-    console.warn('[useFeedbackSubmission] Failed to hash text', error);
-  }
-  return null;
-};
-
-const fetchClientIp = async (): Promise<string | null> => {
-  const endpoints = [
-    'https://api.ipify.org?format=json',
-    'https://api64.ipify.org?format=json',
-  ];
-
-  for (const endpoint of endpoints) {
-    try {
-      const response = await fetch(endpoint);
-      if (!response.ok) continue;
-      const data = await response.json();
-      if (data?.ip) return data.ip as string;
-    } catch (error) {
-      console.warn('[useFeedbackSubmission] Failed to fetch IP from', endpoint, error);
-    }
-  }
-  return null;
-};
-
 export const useFeedbackSubmission = () => {
   const supabase = useSupabase();
-  const [ipHash, setIpHash] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cooldownMs, setCooldownMs] = useState(0);
   const cooldownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    let isMounted = true;
-    (async () => {
-      const ip = await fetchClientIp();
-      if (!ip || !isMounted) return;
-      const hashed = await hashText(ip);
-      if (isMounted && hashed) {
-        setIpHash(hashed);
-      }
-    })();
-
     return () => {
-      isMounted = false;
       if (cooldownTimerRef.current) {
         clearInterval(cooldownTimerRef.current);
       }
@@ -126,11 +79,11 @@ export const useFeedbackSubmission = () => {
       setError(null);
 
       const payload: Database['public']['Functions']['submit_feedback']['Args'] = {
-        p_email: email?.trim() || null,
-        p_category: category?.trim() || null,
+        p_email: email?.trim() || undefined,
+        p_category: category?.trim() || undefined,
         p_message: trimmedMessage,
-        p_user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : null,
-        p_ip_hash: ipHash,
+        p_user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+        p_ip_hash: undefined,
         p_metadata: {
           path: typeof window !== 'undefined' ? window.location.pathname : null,
           url: typeof window !== 'undefined' ? window.location.href : null,
@@ -143,7 +96,7 @@ export const useFeedbackSubmission = () => {
       };
 
       try {
-        const { error: rpcError } = await supabase.rpc('submit_feedback', payload);
+        const { error: rpcError } = await supabase.rpc('submit_feedback', payload as any);
         if (rpcError) {
           throw rpcError;
         }
@@ -160,7 +113,7 @@ export const useFeedbackSubmission = () => {
         setIsSubmitting(false);
       }
     },
-    [supabase, cooldownSeconds, ipHash],
+    [supabase, cooldownSeconds],
   );
 
   return {
