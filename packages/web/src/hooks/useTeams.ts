@@ -117,26 +117,46 @@ export const useTeams = (seasonId?: string) => {
           });
         }
 
-        // Transform the data to match DisplayTeam format
-        const transformedTeams: DisplayTeam[] = (data || []).map(team => ({
-          id: team.id,
-          name: team.name,
-          team_players: (team.team_players || []).length > 0
-            ? (team.team_players || []).map(tp => ({
-              id: tp.id,
-              player_id: tp.player_id,
-              player_name: tp.players?.name || 'Unknown',
-              player_index: tp.players?.index || 0,
-              position: tp.position,
-            }))
-            : (assignedByTeam.get(team.id) || []).map((tp, idx) => ({
-              id: `draft-pick-${team.id}-${idx}`,
-              player_id: tp.player_id,
-              player_name: tp.player_name,
-              player_index: tp.player_index,
-              position: tp.position,
-            }))
-        }));
+        // Transform the data to match DisplayTeam format.
+        // Prefer assigned draft picks when available because team_players can be stale/incomplete
+        // immediately after draft finalization.
+        const transformedTeams: DisplayTeam[] = (data || []).map(team => {
+          const assignedRoster = assignedByTeam.get(team.id) || [];
+          const tableRoster = (team.team_players || []).map(tp => ({
+            id: tp.id,
+            player_id: tp.player_id,
+            player_name: tp.players?.name || 'Unknown',
+            player_index: tp.players?.index || 0,
+            position: tp.position,
+          }));
+
+          const useAssignedRoster = assignedRoster.length > 0;
+          const roster = useAssignedRoster
+            ? assignedRoster.map((tp, idx) => ({
+                id: `draft-pick-${team.id}-${idx}`,
+                player_id: tp.player_id,
+                player_name: tp.player_name,
+                player_index: tp.player_index,
+                position: tp.position,
+              }))
+            : tableRoster;
+
+          let displayTeamName = team.name;
+          if ((team.name || '').trim().toLowerCase() === 'captain tbd' && assignedRoster.length > 0) {
+            const captain = assignedRoster.find((p) => p.position === 1);
+            if (captain?.player_name) {
+              const nameParts = captain.player_name.trim().split(/\s+/);
+              const captainLastName = nameParts.length > 1 ? nameParts[nameParts.length - 1] : captain.player_name;
+              displayTeamName = captainLastName;
+            }
+          }
+
+          return {
+            id: team.id,
+            name: displayTeamName,
+            team_players: roster,
+          };
+        });
 
         setTeams(transformedTeams);
 
