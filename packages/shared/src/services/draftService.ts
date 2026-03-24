@@ -257,7 +257,13 @@ export class DraftService {
 
         // team_count is the number of drafting teams; in champion mode this excludes
         // the pre-filled champion team which is intentionally created last.
-        const draftOrderTeams = sortedTeams.slice(0, Number(draftData.team_count) || sortedTeams.length);
+        // Filter out teams that already have a full roster (6 players)
+        const draftOrderTeams = sortedTeams
+          .slice(0, Number(draftData.team_count) || sortedTeams.length)
+          .filter((team: any) => {
+            const teamPickCount = assignedPicks.filter((p: any) => p.team_id === team.id).length;
+            return teamPickCount < 6; // Only include teams that need more players
+          });
 
         if (draftOrderTeams.length === 0) {
           return { success: false, error: 'No draft-order teams found for current draft' };
