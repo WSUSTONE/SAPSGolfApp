@@ -941,7 +941,7 @@ export class MatchesService {
   /**
    * Generate player matches for a specific week
    */
-  public async generatePlayerMatchesForWeek(weekNumber: number, seasonId?: string, nineToPlay?: 'front' | 'back', firstTeeTime?: string, teeTimeGapMinutes?: number): Promise<{ success: boolean; data?: any; error?: string }> {
+  public async generatePlayerMatchesForWeek(weekNumber: number, seasonId?: string, nineToPlay?: 'front' | 'back', firstTeeTime?: string, teeTimeGapMinutes?: number, positionNines?: Record<string, string>): Promise<{ success: boolean; data?: any; error?: string }> {
     try {
       console.log(`[GeneratePlayerMatches] Starting generation for week ${weekNumber}`);
       console.log(`[GeneratePlayerMatches] Season ID: ${seasonId || 'using active season'}`);
@@ -960,6 +960,9 @@ export class MatchesService {
       if (teeTimeGapMinutes != null && !isNaN(teeTimeGapMinutes)) {
         params.p_tee_time_gap_minutes = teeTimeGapMinutes;
       }
+      if (positionNines && Object.keys(positionNines).length > 0) {
+        params.p_position_nines = positionNines;
+      }
 
       console.log('[GeneratePlayerMatches] Calling RPC with params:', params);
 
@@ -976,6 +979,41 @@ export class MatchesService {
     } catch (error) {
       console.error('[GeneratePlayerMatches] ❌ Exception caught:', error);
       return { success: false, error: 'Failed to generate player matches' };
+    }
+  }
+
+  /**
+   * Swap entire player match groups between tee time slots
+   */
+  public async swapPlayerMatchGroups(sourceNine: 'front' | 'back', sourceTeeTime: string, targetNine: 'front' | 'back', targetTeeTime: string, weekNumber?: number, seasonId?: string): Promise<{ success: boolean; data?: any; error?: string }> {
+    try {
+      console.log(`[SwapPlayerMatchGroups] Swapping groups: ${sourceNine} ${sourceTeeTime} -> ${targetNine} ${targetTeeTime}`);
+      console.log(`[SwapPlayerMatchGroups] Week: ${weekNumber || 'current'}`);
+      console.log(`[SwapPlayerMatchGroups] Season ID: ${seasonId || 'using active season'}`);
+
+      const params: Record<string, unknown> = {
+        p_source_nine: sourceNine,
+        p_source_tee_time: sourceTeeTime,
+        p_target_nine: targetNine,
+        p_target_tee_time: targetTeeTime,
+        p_week_number: weekNumber,
+        p_season_id: seasonId || null,
+      };
+
+      console.log('[SwapPlayerMatchGroups] Calling RPC with params:', params);
+
+      const { data, error } = await (this.supabase as any).rpc('admin_swap_player_match_groups', params);
+
+      if (error) {
+        console.error('[SwapPlayerMatchGroups] ❌ RPC returned error:', error);
+        return { success: false, error: error.message };
+      }
+
+      console.log('[SwapPlayerMatchGroups] ✅ Successfully swapped groups:', data);
+      return { success: true, data };
+    } catch (error) {
+      console.error('[SwapPlayerMatchGroups] ❌ Exception caught:', error);
+      return { success: false, error: 'Failed to swap player match groups' };
     }
   }
 
@@ -1056,6 +1094,71 @@ export class MatchesService {
     } catch (error) {
       console.error('Error in updatePlayerMatchTeeTime:', error);
       return { success: false, error: 'Failed to update tee time' };
+    }
+  }
+
+  /**
+   * Move a player match pair (both sides) to a new tee time.
+   * Uses admin RPC that updates both the player and mirror opponent row.
+   */
+  public async movePlayerMatchPair(playerMatchId: string, newTeeTime: string): Promise<{ success: boolean; data?: any; error?: string }> {
+    try {
+      const { data, error } = await (this.supabase as any).rpc('admin_move_player_match_pair', {
+        p_player_match_id: playerMatchId,
+        p_new_tee_time: newTeeTime
+      });
+
+      if (error) {
+        // Fallback to single-row update if RPC not deployed yet
+        if (error.code === '42883') {
+          return this.updatePlayerMatchTeeTime(playerMatchId, newTeeTime);
+        }
+        return { success: false, error: error.message };
+      }
+
+      const result = Array.isArray(data) ? data[0] : data;
+      if (result && result.success === false) {
+        return { success: false, error: result.error };
+      }
+      return { success: true, data: result };
+    } catch (error) {
+      console.error('Error in movePlayerMatchPair:', error);
+      return { success: false, error: 'Failed to move player match pair' };
+    }
+  }
+
+  /**
+   * Update nine_played for a player match pair (both sides).
+   * Uses admin RPC that updates both the player and mirror opponent row.
+   */
+  public async updatePlayerMatchNine(playerMatchId: string, ninePlayed: 'front' | 'back'): Promise<{ success: boolean; data?: any; error?: string }> {
+    try {
+      const { data, error } = await (this.supabase as any).rpc('admin_update_player_match_nine', {
+        p_player_match_id: playerMatchId,
+        p_nine_played: ninePlayed
+      });
+
+      if (error) {
+        // Fallback to direct update if RPC not deployed yet
+        if (error.code === '42883') {
+          const { error: updateError } = await this.supabase
+            .from('player_matches')
+            .update({ nine_played: ninePlayed, updated_at: new Date().toISOString() })
+            .eq('id', playerMatchId);
+          if (updateError) return { success: false, error: updateError.message };
+          return { success: true };
+        }
+        return { success: false, error: error.message };
+      }
+
+      const result = Array.isArray(data) ? data[0] : data;
+      if (result && result.success === false) {
+        return { success: false, error: result.error };
+      }
+      return { success: true, data: result };
+    } catch (error) {
+      console.error('Error in updatePlayerMatchNine:', error);
+      return { success: false, error: 'Failed to update nine' };
     }
   }
 

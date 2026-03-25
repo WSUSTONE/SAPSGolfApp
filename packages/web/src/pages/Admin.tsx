@@ -20,6 +20,7 @@ import {
   Accessibility as AccessibilityIcon,
   Notifications as NotificationsIcon,
   AccountBalance as AccountBalanceIcon,
+  SwapHoriz as SwapHorizIcon,
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -33,6 +34,7 @@ import PlayerAuthMapping from '../components/admin/modules/players/PlayerAuthMap
 import TeamManagement from '../components/admin/modules/teams/TeamManagement';
 import MatchScheduleManagement from '../components/admin/modules/matches/MatchScheduleManagement';
 import PlayerMatchManagement from '../components/admin/modules/matches/PlayerMatchManagement';
+import NineSideManagement from '../components/admin/modules/matches/NineSideManagement';
 import AdminScoreEntry from '../components/admin/modules/matches/AdminScoreEntry';
 import TestDataTools from '../components/admin/TestDataTools';
 import DocumentsManagement from '../components/admin/modules/documents/DocumentsManagement';
@@ -97,6 +99,12 @@ const Admin = () => {
       icon: <PeopleIcon />,
       component: <PlayerMatchManagement />,
       slug: 'player-matches',
+    },
+    {
+      label: 'Nine-Side Management',
+      icon: <SwapHorizIcon />,
+      component: <NineSideManagement />,
+      slug: 'nine-side',
     },
     {
       label: 'Documents',

@@ -25,6 +25,9 @@ import {
   Card,
   CardContent,
   TextField,
+  ToggleButtonGroup,
+  ToggleButton,
+  Tooltip,
 } from '@mui/material';
 import {
   Edit as EditIcon,
@@ -34,10 +37,10 @@ import {
   AccessTime as TimeIcon,
   PlayArrow as StartIcon,
   Calculate as CalculateIcon,
+  SwapVert as MoveIcon,
+  ViewList as TeamViewIcon,
+  ViewModule as TeeTimeViewIcon,
 } from '@mui/icons-material';
-import { TimePicker } from '@mui/x-date-pickers/TimePicker';
-import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
 import { formatDateLocal } from '@saps-golf/shared';
@@ -71,20 +74,26 @@ const PlayerMatchManagement: React.FC = () => {
   const [generating, setGenerating] = useState(false);
   const [starting, setStarting] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
-  const [editDialog, setEditDialog] = useState(false);
   const [generateDialog, setGenerateDialog] = useState(false);
   const [startWeekDialog, setStartWeekDialog] = useState(false);
   const [editorDialog, setEditorDialog] = useState(false);
-  const [currentMatch, setCurrentMatch] = useState<PlayerMatch | null>(null);
   const [currentMatchId, setCurrentMatchId] = useState<string>('');
   const [currentPlayerMatchId, setCurrentPlayerMatchId] = useState<string | null>(null);
-  const [teeTime, setTeeTime] = useState<Date | null>(null);
   const [nineToPlay, setNineToPlay] = useState<'front' | 'back'>('front');
-  const [ninePositions1to3, setNinePositions1to3] = useState<'front' | 'back'>('front');
-  const [ninePositions4to6, setNinePositions4to6] = useState<'front' | 'back'>('back');
   const [usePositionSplit, setUsePositionSplit] = useState(false);
+  // Per-position nine mapping: position number -> 'front' | 'back'
+  const [positionNines, setPositionNines] = useState<Record<string, 'front' | 'back'>>({
+    '1': 'front', '2': 'front', '3': 'front',
+    '4': 'back', '5': 'back', '6': 'back',
+  });
   const [firstTeeTimeStr, setFirstTeeTimeStr] = useState<string>('');
   const [teeTimeGapStr, setTeeTimeGapStr] = useState<string>('8');
+  // View mode: 'team' groups by team match, 'teeTime' groups by tee time slot
+  const [viewMode, setViewMode] = useState<'team' | 'teeTime'>('team');
+  // Move dialog state
+  const [moveDialog, setMoveDialog] = useState(false);
+  const [moveTarget, setMoveTarget] = useState<PlayerMatch | null>(null);
+  const [moveNewTeeTime, setMoveNewTeeTime] = useState<string>('');
 
   useEffect(() => {
     if (seasons.length > 0 && !selectedSeason) {
@@ -168,15 +177,16 @@ const PlayerMatchManagement: React.FC = () => {
     try {
       const matchesService = serviceFactory.getMatchesService();
       
-      // For now, we only support individual matches (1v1)
-      // Use the single nine selection for all players
-      const selectedNine = usePositionSplit ? ninePositions1to3 : nineToPlay;
+      // When using per-position nines, send 'mixed' as the nine mode
+      // and pass the positionNines map so the RPC uses it
+      const selectedNine = usePositionSplit ? undefined : nineToPlay;
+      const resolvedPositionNines = usePositionSplit ? positionNines : undefined;
 
       // Format first tee time — value from <input type="time"> is already 'HH:MM'
       const resolvedFirstTeeTime = firstTeeTimeStr ? `${firstTeeTimeStr}:00` : undefined;
       const gapMinutes = Math.max(1, parseInt(teeTimeGapStr) || 8);
 
-      console.log('[Generate] firstTeeTime:', resolvedFirstTeeTime, '| gap:', gapMinutes, '| nine:', selectedNine);
+      console.log('[Generate] firstTeeTime:', resolvedFirstTeeTime, '| gap:', gapMinutes, '| nine:', selectedNine, '| positionNines:', resolvedPositionNines);
       
       const result = await matchesService.generatePlayerMatchesForWeek(
         selectedWeek,
@@ -184,6 +194,7 @@ const PlayerMatchManagement: React.FC = () => {
         selectedNine,
         resolvedFirstTeeTime,
         gapMinutes,
+        resolvedPositionNines,
       );
       
       if (result.success) {
@@ -240,19 +251,6 @@ const PlayerMatchManagement: React.FC = () => {
     }
   };
 
-  const handleEditTeeTime = (match: PlayerMatch) => {
-    setCurrentMatch(match);
-    if (match.tee_time) {
-      // Parse time string (HH:MM:SS)
-      const [hours, minutes] = match.tee_time.split(':').map(Number);
-      const date = new Date();
-      date.setHours(hours, minutes, 0, 0);
-      setTeeTime(date);
-    } else {
-      setTeeTime(null);
-    }
-    setEditDialog(true);
-  };
 
   const handleEditPlayerMatch = (match: PlayerMatch) => {
     setCurrentMatchId(match.match_id);
@@ -278,29 +276,57 @@ const PlayerMatchManagement: React.FC = () => {
     await loadPlayerMatches();
   };
 
-  const handleSaveTeeTime = async () => {
-    if (!currentMatch || !teeTime) return;
-    
+
+  const handleOpenMoveDialog = (match: PlayerMatch) => {
+    setMoveTarget(match);
+    // Pre-fill with current tee time in HH:MM format for the input
+    if (match.tee_time) {
+      const timePart = match.tee_time.includes('T')
+        ? match.tee_time.split('T')[1]
+        : match.tee_time.includes(' ')
+          ? match.tee_time.split(' ')[1]
+          : match.tee_time;
+      setMoveNewTeeTime(timePart.substring(0, 5));
+    } else {
+      setMoveNewTeeTime('');
+    }
+    setMoveDialog(true);
+  };
+
+  const handleMovePair = async () => {
+    if (!moveTarget || !moveNewTeeTime) return;
+
     try {
       const matchesService = serviceFactory.getMatchesService();
-      
-      // Format time as HH:MM:SS
-      const hours = String(teeTime.getHours()).padStart(2, '0');
-      const minutes = String(teeTime.getMinutes()).padStart(2, '0');
-      const timeString = `${hours}:${minutes}:00`;
-      
-      const result = await matchesService.updatePlayerMatchTeeTime(currentMatch.id, timeString);
-      
+      const timeString = `${moveNewTeeTime}:00`;
+      const result = await matchesService.movePlayerMatchPair(moveTarget.id, timeString);
+
       if (result.success) {
-        showNotification('Tee time updated successfully', 'success');
-        setEditDialog(false);
+        showNotification(`Moved pair to ${moveNewTeeTime}`, 'success');
+        setMoveDialog(false);
+        setMoveTarget(null);
         await loadPlayerMatches();
       } else {
-        throw new Error(result.error || 'Failed to update tee time');
+        throw new Error(result.error || 'Failed to move pair');
       }
     } catch (error) {
-      console.error('Error updating tee time:', error);
-      showNotification(error instanceof Error ? error.message : 'Error updating tee time', 'error');
+      showNotification(error instanceof Error ? error.message : 'Error moving pair', 'error');
+    }
+  };
+
+  const handleChangeNine = async (match: PlayerMatch, newNine: 'front' | 'back') => {
+    try {
+      const matchesService = serviceFactory.getMatchesService();
+      const result = await matchesService.updatePlayerMatchNine(match.id, newNine);
+
+      if (result.success) {
+        showNotification(`Nine changed to ${newNine}`, 'success');
+        await loadPlayerMatches();
+      } else {
+        throw new Error(result.error || 'Failed to update nine');
+      }
+    } catch (error) {
+      showNotification(error instanceof Error ? error.message : 'Error updating nine', 'error');
     }
   };
 
@@ -329,8 +355,21 @@ const PlayerMatchManagement: React.FC = () => {
     return `${displayHour}:${minutes} ${ampm}`;
   };
 
+  // Deduplicate: keep only one row per 1v1 pair (player side)
+  const deduplicatedMatches = (() => {
+    const seen = new Set<string>();
+    return playerMatches.filter((pm) => {
+      // Build a canonical key for the pair
+      const ids = [pm.player_id, pm.opponent_id || ''].sort().join('|');
+      const key = `${pm.match_id}|${ids}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  })();
+
   // Group matches by team match
-  const groupedMatches = playerMatches.reduce((acc, match) => {
+  const groupedMatches = deduplicatedMatches.reduce((acc, match) => {
     if (!acc[match.match_id]) {
       acc[match.match_id] = {
         matchInfo: {
@@ -347,8 +386,34 @@ const PlayerMatchManagement: React.FC = () => {
     return acc;
   }, {} as Record<string, { matchInfo: any; players: PlayerMatch[] }>);
 
+  // Group deduplicated matches by tee time for tee time view
+  const teeTimeGroups = (() => {
+    const groups: Record<string, PlayerMatch[]> = {};
+    deduplicatedMatches.forEach((pm) => {
+      const key = pm.tee_time || 'unassigned';
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(pm);
+    });
+    // Sort groups by time
+    return Object.entries(groups).sort(([a], [b]) => {
+      if (a === 'unassigned') return 1;
+      if (b === 'unassigned') return -1;
+      return a.localeCompare(b);
+    });
+  })();
+
+  // Collect distinct tee time slots for the move dialog dropdown
+  const availableTeeTimeSlots = [...new Set(
+    deduplicatedMatches
+      .map((pm) => pm.tee_time)
+      .filter(Boolean)
+      .map((t) => {
+        const timePart = t!.includes('T') ? t!.split('T')[1] : t!.includes(' ') ? t!.split(' ')[1] : t!;
+        return timePart.substring(0, 5);
+      })
+  )].sort();
+
   return (
-    <LocalizationProvider dateAdapter={AdapterDateFns}>
       <Box>
         <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
           <Box display="flex" alignItems="center" gap={1}>
@@ -431,7 +496,31 @@ const PlayerMatchManagement: React.FC = () => {
           </Button>
         </Box>
 
-        {/* Player Matches by Team Match */}
+        {/* View mode toggle */}
+        {playerMatches.length > 0 && (
+          <Box display="flex" alignItems="center" gap={2} mb={2}>
+            <ToggleButtonGroup
+              value={viewMode}
+              exclusive
+              onChange={(_, val) => { if (val) setViewMode(val); }}
+              size="small"
+            >
+              <ToggleButton value="team">
+                <Tooltip title="Group by Team Match"><TeamViewIcon sx={{ mr: 0.5 }} /></Tooltip>
+                Team
+              </ToggleButton>
+              <ToggleButton value="teeTime">
+                <Tooltip title="Group by Tee Time"><TeeTimeViewIcon sx={{ mr: 0.5 }} /></Tooltip>
+                Tee Time
+              </ToggleButton>
+            </ToggleButtonGroup>
+            <Typography variant="caption" color="text.secondary">
+              {deduplicatedMatches.length} pair{deduplicatedMatches.length !== 1 ? 's' : ''}
+            </Typography>
+          </Box>
+        )}
+
+        {/* Player Matches */}
         {loading ? (
           <Box display="flex" justifyContent="center" p={4}>
             <CircularProgress />
@@ -440,7 +529,8 @@ const PlayerMatchManagement: React.FC = () => {
           <Alert severity="info">
             No player matches found for this week. Click "Generate Player Matches" to create them.
           </Alert>
-        ) : (
+        ) : viewMode === 'team' ? (
+          /* ── TEAM VIEW ── */
           <Box>
             {Object.entries(groupedMatches).map(([matchId, { matchInfo, players }]) => (
               <Card key={matchId} sx={{ mb: 2 }}>
@@ -456,7 +546,7 @@ const PlayerMatchManagement: React.FC = () => {
                     </Box>
                     <Box display="flex" alignItems="center" gap={2}>
                       <Typography variant="caption" color="text.secondary">
-                        {players.length} player match{players.length !== 1 ? 'es' : ''}
+                        {players.length} pair{players.length !== 1 ? 's' : ''}
                       </Typography>
                       <Button
                         size="small"
@@ -472,6 +562,7 @@ const PlayerMatchManagement: React.FC = () => {
                     <Table size="small">
                       <TableHead>
                         <TableRow>
+                          <TableCell>Pos</TableCell>
                           <TableCell>Player</TableCell>
                           <TableCell>Opponent</TableCell>
                           <TableCell>Nine</TableCell>
@@ -483,6 +574,7 @@ const PlayerMatchManagement: React.FC = () => {
                       <TableBody>
                         {players.map((match) => (
                           <TableRow key={match.id}>
+                            <TableCell>{(match as any).position || '-'}</TableCell>
                             <TableCell>{match.player_name}</TableCell>
                             <TableCell>{match.opponent_name || 'TBD'}</TableCell>
                             <TableCell>
@@ -490,6 +582,8 @@ const PlayerMatchManagement: React.FC = () => {
                                 label={match.nine_played === 'front' ? 'Front' : 'Back'}
                                 size="small"
                                 variant="outlined"
+                                onClick={() => handleChangeNine(match, match.nine_played === 'front' ? 'back' : 'front')}
+                                sx={{ cursor: 'pointer' }}
                               />
                             </TableCell>
                             <TableCell>
@@ -508,22 +602,91 @@ const PlayerMatchManagement: React.FC = () => {
                               />
                             </TableCell>
                             <TableCell align="right">
-                              <Box display="flex" gap={1} justifyContent="flex-end">
-                                <IconButton
-                                  size="small"
-                                  onClick={() => handleEditPlayerMatch(match)}
-                                  title="Edit Player Match"
-                                  color="primary"
-                                >
-                                  <EditIcon fontSize="small" />
-                                </IconButton>
-                                <IconButton
-                                  size="small"
-                                  onClick={() => handleEditTeeTime(match)}
-                                  title="Quick Set Tee Time"
-                                >
-                                  <TimeIcon fontSize="small" />
-                                </IconButton>
+                              <Box display="flex" gap={0.5} justifyContent="flex-end">
+                                <Tooltip title="Edit Player Match">
+                                  <IconButton size="small" onClick={() => handleEditPlayerMatch(match)} color="primary">
+                                    <EditIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                                <Tooltip title="Move to Different Tee Time">
+                                  <IconButton size="small" onClick={() => handleOpenMoveDialog(match)}>
+                                    <MoveIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                              </Box>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </CardContent>
+              </Card>
+            ))}
+          </Box>
+        ) : (
+          /* ── TEE TIME VIEW ── */
+          <Box>
+            {teeTimeGroups.map(([teeTimeKey, pairs]) => (
+              <Card key={teeTimeKey} sx={{ mb: 2 }}>
+                <CardContent>
+                  <Box display="flex" justifyContent="space-between" alignItems="center" mb={1}>
+                    <Box display="flex" alignItems="center" gap={1}>
+                      <TimeIcon color="primary" />
+                      <Typography variant="h6">
+                        {teeTimeKey === 'unassigned' ? 'No Tee Time' : formatTime(teeTimeKey)}
+                      </Typography>
+                    </Box>
+                    <Chip label={`${pairs.length} pair${pairs.length !== 1 ? 's' : ''}`} size="small" />
+                  </Box>
+
+                  <TableContainer>
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>Pos</TableCell>
+                          <TableCell>Player vs Opponent</TableCell>
+                          <TableCell>Teams</TableCell>
+                          <TableCell>Nine</TableCell>
+                          <TableCell align="right">Actions</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {pairs.map((pm) => (
+                          <TableRow key={pm.id}>
+                            <TableCell>{(pm as any).position || '-'}</TableCell>
+                            <TableCell>
+                              <Typography variant="body2">
+                                {pm.player_name} <span style={{ color: '#888' }}>vs</span> {pm.opponent_name || 'TBD'}
+                              </Typography>
+                            </TableCell>
+                            <TableCell>
+                              <Typography variant="caption" color="text.secondary">
+                                {pm.home_team_name} v {pm.away_team_name}
+                              </Typography>
+                            </TableCell>
+                            <TableCell>
+                              <Chip
+                                label={pm.nine_played === 'front' ? 'Front' : 'Back'}
+                                size="small"
+                                variant="outlined"
+                                color={pm.nine_played === 'front' ? 'primary' : 'secondary'}
+                                onClick={() => handleChangeNine(pm, pm.nine_played === 'front' ? 'back' : 'front')}
+                                sx={{ cursor: 'pointer' }}
+                              />
+                            </TableCell>
+                            <TableCell align="right">
+                              <Box display="flex" gap={0.5} justifyContent="flex-end">
+                                <Tooltip title="Edit Player Match">
+                                  <IconButton size="small" onClick={() => handleEditPlayerMatch(pm)} color="primary">
+                                    <EditIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                                <Tooltip title="Move to Different Tee Time">
+                                  <IconButton size="small" onClick={() => handleOpenMoveDialog(pm)} color="warning">
+                                    <MoveIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
                               </Box>
                             </TableCell>
                           </TableRow>
@@ -607,49 +770,58 @@ const PlayerMatchManagement: React.FC = () => {
                   </Select>
                 </FormControl>
               ) : (
-                // Different nines by position for team matches
+                // Per-position nine assignment
                 <Box>
                   <Typography variant="subtitle2" gutterBottom sx={{ mt: 2 }}>
-                    Team Match Configuration:
+                    Assign Nine per Position:
                   </Typography>
-                  <Grid container spacing={2}>
-                    <Grid item xs={12} md={6}>
-                      <FormControl fullWidth>
-                        <InputLabel>Positions 1-3</InputLabel>
-                        <Select
-                          value={ninePositions1to3}
-                          onChange={(e) => setNinePositions1to3(e.target.value as 'front' | 'back')}
-                          label="Positions 1-3"
-                        >
-                          <MenuItem value="front">Front Nine</MenuItem>
-                          <MenuItem value="back">Back Nine</MenuItem>
-                        </Select>
-                      </FormControl>
-                      <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
-                        Top 3 players from each team
-                      </Typography>
-                    </Grid>
-                    <Grid item xs={12} md={6}>
-                      <FormControl fullWidth>
-                        <InputLabel>Positions 4-6</InputLabel>
-                        <Select
-                          value={ninePositions4to6}
-                          onChange={(e) => setNinePositions4to6(e.target.value as 'front' | 'back')}
-                          label="Positions 4-6"
-                        >
-                          <MenuItem value="front">Front Nine</MenuItem>
-                          <MenuItem value="back">Back Nine</MenuItem>
-                        </Select>
-                      </FormControl>
-                      <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
-                        Bottom 3 players from each team
-                      </Typography>
-                    </Grid>
+                  <Grid container spacing={1}>
+                    {[1, 2, 3, 4, 5, 6].map((pos) => (
+                      <Grid item xs={6} sm={4} md={2} key={pos}>
+                        <FormControl fullWidth size="small">
+                          <InputLabel>Pos {pos}</InputLabel>
+                          <Select
+                            value={positionNines[String(pos)] || 'front'}
+                            onChange={(e) => setPositionNines(prev => ({
+                              ...prev,
+                              [String(pos)]: e.target.value as 'front' | 'back',
+                            }))}
+                            label={`Pos ${pos}`}
+                          >
+                            <MenuItem value="front">Front</MenuItem>
+                            <MenuItem value="back">Back</MenuItem>
+                          </Select>
+                        </FormControl>
+                      </Grid>
+                    ))}
                   </Grid>
-                  <Alert severity="warning" sx={{ mt: 2 }}>
+                  <Box display="flex" gap={1} mt={1}>
+                    <Button
+                      size="small"
+                      variant="text"
+                      onClick={() => setPositionNines({ '1': 'front', '2': 'front', '3': 'front', '4': 'back', '5': 'back', '6': 'back' })}
+                    >
+                      1-3 Front / 4-6 Back
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="text"
+                      onClick={() => setPositionNines({ '1': 'front', '2': 'front', '3': 'front', '4': 'front', '5': 'front', '6': 'front' })}
+                    >
+                      All Front
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="text"
+                      onClick={() => setPositionNines({ '1': 'back', '2': 'back', '3': 'back', '4': 'back', '5': 'back', '6': 'back' })}
+                    >
+                      All Back
+                    </Button>
+                  </Box>
+                  <Alert severity="info" sx={{ mt: 2 }}>
                     <Typography variant="caption">
-                      Note: Position-based configuration is for team matches only. 
-                      Individual matches will use the first nine selected.
+                      After generating, you can rearrange individual pairs between tee time slots
+                      and change nine assignments using the Tee Time view.
                     </Typography>
                   </Alert>
                 </Box>
@@ -707,32 +879,54 @@ const PlayerMatchManagement: React.FC = () => {
           </DialogActions>
         </Dialog>
 
-        {/* Edit Tee Time Dialog */}
-        <Dialog open={editDialog} onClose={() => setEditDialog(false)} maxWidth="sm" fullWidth>
-          <DialogTitle>Set Tee Time</DialogTitle>
+        {/* Move Pair to Different Tee Time Dialog */}
+        <Dialog open={moveDialog} onClose={() => setMoveDialog(false)} maxWidth="sm" fullWidth>
+          <DialogTitle>Move Pair to Different Tee Time</DialogTitle>
           <DialogContent>
-            {currentMatch && (
+            {moveTarget && (
               <Box sx={{ pt: 2 }}>
                 <Typography variant="body2" color="text.secondary" mb={2}>
-                  {currentMatch.player_name} vs {currentMatch.opponent_name || 'TBD'}
+                  {moveTarget.player_name} vs {moveTarget.opponent_name || 'TBD'}
+                  {moveTarget.tee_time && ` — currently ${formatTime(moveTarget.tee_time)}`}
                 </Typography>
-                <TimePicker
-                  label="Tee Time"
-                  value={teeTime}
-                  onChange={(newValue) => setTeeTime(newValue)}
-                  slotProps={{
-                    textField: {
-                      fullWidth: true
-                    }
-                  }}
+
+                <TextField
+                  label="New Tee Time"
+                  type="time"
+                  fullWidth
+                  value={moveNewTeeTime}
+                  onChange={(e) => setMoveNewTeeTime(e.target.value)}
+                  InputLabelProps={{ shrink: true }}
+                  sx={{ mb: 2 }}
                 />
+
+                {availableTeeTimeSlots.length > 0 && (
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" gutterBottom display="block">
+                      Or pick an existing slot:
+                    </Typography>
+                    <Box display="flex" flexWrap="wrap" gap={0.5}>
+                      {availableTeeTimeSlots.map((slot) => (
+                        <Chip
+                          key={slot}
+                          label={formatTime(slot)}
+                          size="small"
+                          variant={moveNewTeeTime === slot ? 'filled' : 'outlined'}
+                          color={moveNewTeeTime === slot ? 'primary' : 'default'}
+                          onClick={() => setMoveNewTeeTime(slot)}
+                          sx={{ cursor: 'pointer' }}
+                        />
+                      ))}
+                    </Box>
+                  </Box>
+                )}
               </Box>
             )}
           </DialogContent>
           <DialogActions>
-            <Button onClick={() => setEditDialog(false)}>Cancel</Button>
-            <Button onClick={handleSaveTeeTime} variant="contained" disabled={!teeTime}>
-              Save
+            <Button onClick={() => setMoveDialog(false)}>Cancel</Button>
+            <Button onClick={handleMovePair} variant="contained" disabled={!moveNewTeeTime}>
+              Move
             </Button>
           </DialogActions>
         </Dialog>
@@ -749,7 +943,6 @@ const PlayerMatchManagement: React.FC = () => {
           />
         )}
       </Box>
-    </LocalizationProvider>
   );
 };
 
