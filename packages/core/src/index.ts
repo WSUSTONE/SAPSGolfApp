@@ -1,5 +1,6 @@
 // Core type exports
 export * from './types';
+export type { LeagueConfig } from './types/leagueConfig';
 export * from './types/debug';
 export * from './types/matchInterfaces';
 export * from './types/scoreTypes';
