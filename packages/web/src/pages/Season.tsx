@@ -21,6 +21,7 @@ import {
 } from '@mui/material';
 import { CheckCircle as CheckCircleIcon } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
+import { useLeague } from '../contexts/LeagueContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 
@@ -51,6 +52,7 @@ interface PlayerSignup {
 
 const Season = () => {
   const { user, player, isLinked } = useAuth();
+  const { pages } = useLeague();
   const supabase = useSupabase();
   const log = useDebugLogger('seasons', 'SeasonPage');
   const rpc = useCallback(
@@ -284,8 +286,8 @@ const Season = () => {
           {user && isLinked ? (
             <Box>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                By signing up, you agree to follow the SAPS rules and guidelines for the
-                upcoming season. Please review the{' '}
+                By signing up, you agree to follow the league rules and guidelines for the
+                upcoming season.{pages.rulesAndBylaws && (<>{' '}Please review the{' '}
                 <a href="/rulesandbylaws" target="_blank" rel="noopener noreferrer">
                   Rules & Bylaws
                 </a>{' '}
@@ -293,7 +295,7 @@ const Season = () => {
                 <a href="/code-of-conduct" target="_blank" rel="noopener noreferrer">
                   Code of Conduct
                 </a>{' '}
-                before proceeding.
+                before proceeding.</>)}
               </Typography>
 
               <FormControlLabel

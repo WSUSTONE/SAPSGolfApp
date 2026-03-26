@@ -35,6 +35,11 @@ export interface LeagueConfig {
     };
   };
 
+  pages: {
+    rulesAndBylaws: boolean;   // /rulesandbylaws, /code-of-conduct, /rules, /bylaws
+    meetingMinutes: boolean;   // /admin/meeting-minutes + admin nav link
+  };
+
   players: {
     requiresDiscordHandle: boolean;
     requiresGhin: boolean;

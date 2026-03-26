@@ -30,6 +30,11 @@ export const sapsConfig: LeagueConfig = {
     },
   },
 
+  pages: {
+    rulesAndBylaws: true,
+    meetingMinutes: true,
+  },
+
   players: {
     requiresDiscordHandle: true,
     requiresGhin: true,

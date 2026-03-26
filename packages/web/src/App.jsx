@@ -2,8 +2,9 @@ import { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import './App.css';
 import { ServiceProvider } from './contexts/ServiceContext';
-import { useAuth } from './contexts/AuthContext';  
+import { useAuth } from './contexts/AuthContext';
 import { AdminProvider } from './contexts/AdminContext';
+import { useLeague } from './contexts/LeagueContext';
 
 // Lazy load pages for better performance
 import React from 'react';
@@ -102,6 +103,7 @@ const AdminRoute = ({ children }) => {
 };
 
 function App() {
+  const { pages } = useLeague();
   return (
     <Suspense fallback={<div>Loading...</div>}>
       <Routes>
@@ -150,10 +152,10 @@ function App() {
           <Route path="/historical-stats" element={<HistoricalStats />} />
           <Route path="/historical-stats/:seasonId" element={<HistoricalStats />} />
           <Route path="/settings" element={<Settings />} />
-          <Route path="/rulesandbylaws" element={<RulesandBylawsPage />} />
-          <Route path="/code-of-conduct" element={<CodeOfConductPage />} />
-          <Route path="/rules" element={<RulesPage />} />
-          <Route path="/bylaws" element={<BylawsPage />} />
+          {pages.rulesAndBylaws && <Route path="/rulesandbylaws" element={<RulesandBylawsPage />} />}
+          {pages.rulesAndBylaws && <Route path="/code-of-conduct" element={<CodeOfConductPage />} />}
+          {pages.rulesAndBylaws && <Route path="/rules" element={<RulesPage />} />}
+          {pages.rulesAndBylaws && <Route path="/bylaws" element={<BylawsPage />} />}
           <Route path="/tournaments" element={<Tournaments />} />
           <Route path="/tournaments/:id" element={<TournamentDetails />} />
           <Route path="/tournaments/:tournamentId/rounds/:roundId/scores" element={<TournamentScores />} />
@@ -178,7 +180,7 @@ function App() {
             </AdminProvider>
           </AdminRoute>
         )}>
-          <Route path="/admin/meeting-minutes" element={<MeetingMinutesPage />} />
+          {pages.meetingMinutes && <Route path="/admin/meeting-minutes" element={<MeetingMinutesPage />} />}
           <Route path="/admin/tournaments/new" element={<TournamentForm />} />
           <Route path="/admin/tournaments/edit/:id" element={<TournamentForm />} />
           <Route path="/admin/tournaments/:id/teams" element={<TournamentTeams />} />
