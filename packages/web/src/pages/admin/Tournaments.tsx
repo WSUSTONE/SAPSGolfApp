@@ -78,8 +78,8 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
         .from('tournaments')
         .select(`
           *,
-          seasons:season_id (name),
-          courses:course_id (name)
+          season:season_id (id, name),
+          course:course_id (id, name)
         `)
         .order('start_date', { ascending: false });
 

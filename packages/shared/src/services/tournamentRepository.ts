@@ -45,10 +45,7 @@ export class TournamentRepository {
   async getTournamentRoundById(id: string): Promise<TournamentRound | null> {
     const { data, error } = await this.supabase
       .from('tournament_rounds')
-      .select(`
-        *,
-        course:course_id (*)
-      `)
+      .select('*')
       .eq('id', id)
       .single();
 
@@ -57,7 +54,29 @@ export class TournamentRepository {
       return null;
     }
 
-    return data as TournamentRound;
+    const round = data as TournamentRound & { course_id?: string | null };
+
+    if (round.course_id) {
+      const { data: courseData, error: courseError } = await this.supabase
+        .from('courses')
+        .select('name, city, state, country')
+        .eq('id', round.course_id)
+        .maybeSingle();
+
+      if (!courseError && courseData) {
+        return {
+          ...round,
+          course: {
+            name: courseData.name ?? 'Unnamed Course',
+            city: courseData.city ?? undefined,
+            state: courseData.state ?? undefined,
+            country: courseData.country ?? undefined,
+          },
+        };
+      }
+    }
+
+    return round;
   }
 
   /**
@@ -157,17 +176,21 @@ export class TournamentRepository {
       return data?.[0] as PlayerScore;
     } else {
       // Insert new score
+      const insertPayload: Record<string, unknown> = {
+        tournament_id: score.tournament_id,
+        round_id: score.round_id,
+        player_id: score.player_id,
+        gross_score: score.gross_score,
+        net_score: score.net_score,
+        hole_scores: score.hole_scores,
+        dnf: score.dnf,
+      };
+      if (score.team_id) {
+        insertPayload.team_id = score.team_id;
+      }
       const { data, error } = await this.supabase
         .from('tournament_scores')
-        .insert([{
-          tournament_id: score.tournament_id,
-          round_id: score.round_id,
-          player_id: score.player_id,
-          gross_score: score.gross_score,
-          net_score: score.net_score,
-          hole_scores: score.hole_scores,
-          dnf: score.dnf
-        }])
+        .insert([insertPayload])
         .select();
 
       if (error) {

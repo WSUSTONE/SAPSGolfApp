@@ -1,48 +1,58 @@
 import React, { useEffect, useState } from 'react';
-import { 
-  Card, 
-  CardContent, 
-  Typography, 
-  Box, 
-  Chip, 
-  CircularProgress, 
+import {
+  Card,
+  CardContent,
+  Typography,
+  Box,
+  Chip,
+  CircularProgress,
   Divider,
   List,
   ListItem,
   ListItemText,
   ListItemIcon,
 } from '@mui/material';
-import { 
-  EmojiEvents as TrophyIcon, 
-  CalendarToday, 
+import {
+  EmojiEvents as TrophyIcon,
+  Event as EventIcon,
+  CalendarToday,
   SportsGolf,
   Group,
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { format } from 'date-fns';
-import { parseDateLocal, getMatchFormatLabel } from '@saps-golf/shared';
+import {
+  parseDateLocal,
+  getMatchFormatLabel,
+  computeTournamentStatus,
+  ScoringTypeLabels,
+} from '@saps-golf/shared';
 import { useNavigate } from 'react-router-dom';
 
 interface TournamentMatch {
   id: string;
   tournament_id: string;
   tournament_name: string;
-  tournament_day_id: string;
   day_date: string;
   session_name: string;
   match_format: string;
-  home_team_name: string;
-  away_team_name: string;
-  is_home_team: boolean;
   teammates: string[];
   opponents: string[];
   course_name?: string;
   tee_time?: string;
 }
 
+interface UpcomingTournament {
+  id: string;
+  name: string;
+  start_date: string;
+  scoring_type: string;
+}
+
 export const PlayerTournamentMatches: React.FC = () => {
   const [matches, setMatches] = useState<TournamentMatch[]>([]);
+  const [upcomingTournaments, setUpcomingTournaments] = useState<UpcomingTournament[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { player, isLinked, isAdmin, adminModeEnabled } = useAuth();
@@ -58,18 +68,14 @@ export const PlayerTournamentMatches: React.FC = () => {
 
       try {
         setLoading(true);
-        
-        // Query tournament_session_matches - fetch all and filter client-side for player
+
         const { data: sessionMatches, error: matchError } = await supabase
           .from('tournament_session_matches')
           .select(`
             id,
             tournament_id,
-            tournament_day_id,
-            tournament_session_id,
             match_format,
             metadata,
-            course_id,
             tee_time,
             tournaments (
               id,
@@ -78,24 +84,18 @@ export const PlayerTournamentMatches: React.FC = () => {
               is_test
             ),
             tournament_days (
-              id,
               date,
-              course_id,
               courses (
                 name
               )
             ),
             tournament_sessions (
-              id,
               name
             )
           `);
 
-        if (matchError) {
-          throw matchError;
-        }
-        
-        // Filter for matches containing this player
+        if (matchError) throw matchError;
+
         const playerMatches = (sessionMatches || []).filter((match: any) => {
           const metadata = match.metadata || {};
           const homePlayers = metadata.home_players || [];
@@ -106,13 +106,10 @@ export const PlayerTournamentMatches: React.FC = () => {
           );
         });
 
-        // Filter for active/upcoming tournaments only
         const upcomingMatches = playerMatches.filter((match: any) => {
           const tournament = match.tournaments;
-          if (!tournament) return false;
-          if (tournament.is_test) return false;
-
-          return tournament.status === 'upcoming' || tournament.status === 'in_progress';
+          if (!tournament || tournament.is_test) return false;
+          return tournament.status === 'scheduled' || tournament.status === 'in_progress';
         });
 
         const transformed: TournamentMatch[] = upcomingMatches.map((match: any) => {
@@ -120,11 +117,11 @@ export const PlayerTournamentMatches: React.FC = () => {
           const homePlayers = metadata.home_players || [];
           const awayPlayers = metadata.away_players || [];
           const isHome = homePlayers.some((p: any) => p.player_id === player.id);
-          
-          const teammates = isHome 
+
+          const teammates = isHome
             ? homePlayers.filter((p: any) => p.player_id !== player.id).map((p: any) => p.name)
             : awayPlayers.filter((p: any) => p.player_id !== player.id).map((p: any) => p.name);
-          
+
           const opponents = isHome
             ? awayPlayers.map((p: any) => p.name)
             : homePlayers.map((p: any) => p.name);
@@ -133,13 +130,9 @@ export const PlayerTournamentMatches: React.FC = () => {
             id: match.id,
             tournament_id: match.tournament_id,
             tournament_name: match.tournaments?.name || 'Tournament',
-            tournament_day_id: match.tournament_day_id,
             day_date: match.tournament_days?.date || '',
             session_name: match.tournament_sessions?.name || '',
             match_format: match.match_format || '',
-            home_team_name: metadata.home_team_name || 'Home',
-            away_team_name: metadata.away_team_name || 'Away',
-            is_home_team: isHome,
             teammates,
             opponents,
             course_name: match.tournament_days?.courses?.name,
@@ -147,8 +140,57 @@ export const PlayerTournamentMatches: React.FC = () => {
           };
         });
 
-        transformed.sort((a, b) => (parseDateLocal(a.day_date)?.getTime() || 0) - (parseDateLocal(b.day_date)?.getTime() || 0));
+        transformed.sort(
+          (a, b) => (parseDateLocal(a.day_date)?.getTime() || 0) - (parseDateLocal(b.day_date)?.getTime() || 0)
+        );
         setMatches(transformed);
+
+        const { data: playerTournamentRows, error: rosterError } = await supabase
+          .from('tournament_players')
+          .select(`
+            tournament_id,
+            tournaments (
+              id,
+              name,
+              status,
+              is_test,
+              start_date,
+              end_date,
+              scoring_type
+            )
+          `)
+          .eq('player_id', player.id)
+          .eq('is_active', true);
+
+        if (rosterError) throw rosterError;
+
+        const tournamentMap = new Map<string, UpcomingTournament>();
+        for (const row of (playerTournamentRows || []) as any[]) {
+          const tournament = row.tournaments;
+          if (!tournament || tournament.is_test) continue;
+
+          const derivedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
+          const isVisibleUpcoming =
+            tournament.status === 'scheduled' ||
+            tournament.status === 'in_progress' ||
+            derivedStatus === 'scheduled' ||
+            derivedStatus === 'in_progress';
+
+          if (!isVisibleUpcoming) continue;
+
+          tournamentMap.set(tournament.id, {
+            id: tournament.id,
+            name: tournament.name || 'Tournament',
+            start_date: tournament.start_date || '',
+            scoring_type: tournament.scoring_type || 'net',
+          });
+        }
+
+        const upcomingFromRoster = Array.from(tournamentMap.values()).sort(
+          (a, b) => (parseDateLocal(a.start_date)?.getTime() || 0) - (parseDateLocal(b.start_date)?.getTime() || 0)
+        );
+
+        setUpcomingTournaments(upcomingFromRoster);
       } catch (err: any) {
         console.error('Error fetching tournament matches:', err);
         setError('Failed to load tournament matches');
@@ -171,7 +213,6 @@ export const PlayerTournamentMatches: React.FC = () => {
     }
   };
 
-
   const formatTeeTime = (time: string | undefined) => {
     if (!time) return null;
     try {
@@ -192,6 +233,14 @@ export const PlayerTournamentMatches: React.FC = () => {
     }
   };
 
+  const handleTournamentClick = (tournamentId: string) => {
+    navigate(`/tournaments/${tournamentId}`);
+  };
+
+  const tournamentsWithoutScheduledMatches = upcomingTournaments.filter(
+    (tournament) => !matches.some((match) => match.tournament_id === tournament.id)
+  );
+
   if (loading) {
     return (
       <Card sx={{ height: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 100 }}>
@@ -210,8 +259,8 @@ export const PlayerTournamentMatches: React.FC = () => {
     );
   }
 
-  if (matches.length === 0) {
-    return null; // Don't show anything if no tournament matches
+  if (matches.length === 0 && tournamentsWithoutScheduledMatches.length === 0) {
+    return null;
   }
 
   return (
@@ -219,62 +268,119 @@ export const PlayerTournamentMatches: React.FC = () => {
       <CardContent sx={{ py: 1.5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
           <TrophyIcon color="primary" />
-          <Typography variant="h6">Tournament Matches</Typography>
+          <Typography variant="h6">Upcoming Tournaments</Typography>
         </Box>
-        
-        <List dense disablePadding>
-          {matches.map((match, index) => (
-            <React.Fragment key={match.id}>
-              {index > 0 && <Divider />}
-              <ListItem 
-                sx={{ 
-                  px: 0, 
-                  cursor: 'pointer',
-                  '&:hover': { bgcolor: 'action.hover' },
-                  borderRadius: 1,
-                }}
-                onClick={() => handleMatchClick(match)}
-              >
-                <ListItemIcon sx={{ minWidth: 36 }}>
-                  <SportsGolf fontSize="small" color="action" />
-                </ListItemIcon>
-                <ListItemText
-                  primary={
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                      <Typography variant="body2" fontWeight="bold">
-                        {match.tournament_name}
-                      </Typography>
-                      <Chip 
-                        label={getMatchFormatLabel(match.match_format)} 
-                        size="small" 
-                        variant="outlined"
-                        sx={{ height: 20, fontSize: '0.7rem' }}
-                      />
-                    </Box>
-                  }
-                  secondary={
-                    <Box component="span" sx={{ display: 'block' }}>
-                      <Typography variant="caption" color="text.secondary" component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <CalendarToday sx={{ fontSize: 12 }} />
-                        {formatDate(match.day_date)}
-                        {formatTeeTime(match.tee_time) && ` @ ${formatTeeTime(match.tee_time)}`}
-                        {match.session_name && ` • ${match.session_name}`}
-                        {match.course_name && ` • ${match.course_name}`}
-                      </Typography>
-                      <Typography variant="caption" component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
-                        <Group sx={{ fontSize: 12 }} />
-                        vs {match.opponents.join(' & ') || 'TBD'}
-                        {match.teammates.length > 0 && (
-                          <span style={{ color: '#666' }}> (with {match.teammates.join(' & ')})</span>
-                        )}
-                      </Typography>
-                    </Box>
-                  }
-                />
-              </ListItem>
-            </React.Fragment>
-          ))}
-        </List>
+
+        {matches.length > 0 && (
+          <>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
+              Scheduled Matches
+            </Typography>
+            <List dense disablePadding>
+              {matches.map((match, index) => (
+                <React.Fragment key={match.id}>
+                  {index > 0 && <Divider />}
+                  <ListItem
+                    sx={{
+                      px: 0,
+                      cursor: 'pointer',
+                      '&:hover': { bgcolor: 'action.hover' },
+                      borderRadius: 1,
+                    }}
+                    onClick={() => handleMatchClick(match)}
+                  >
+                    <ListItemIcon sx={{ minWidth: 36 }}>
+                      <SportsGolf fontSize="small" color="action" />
+                    </ListItemIcon>
+                    <ListItemText
+                      primary={
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                          <Typography variant="body2" fontWeight="bold">
+                            {match.tournament_name}
+                          </Typography>
+                          <Chip
+                            label={getMatchFormatLabel(match.match_format)}
+                            size="small"
+                            variant="outlined"
+                            sx={{ height: 20, fontSize: '0.7rem' }}
+                          />
+                        </Box>
+                      }
+                      secondary={
+                        <Box component="span" sx={{ display: 'block' }}>
+                          <Typography variant="caption" color="text.secondary" component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                            <CalendarToday sx={{ fontSize: 12 }} />
+                            {formatDate(match.day_date)}
+                            {formatTeeTime(match.tee_time) && ` @ ${formatTeeTime(match.tee_time)}`}
+                            {match.session_name && ` • ${match.session_name}`}
+                            {match.course_name && ` • ${match.course_name}`}
+                          </Typography>
+                          <Typography variant="caption" component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
+                            <Group sx={{ fontSize: 12 }} />
+                            vs {match.opponents.join(' & ') || 'TBD'}
+                            {match.teammates.length > 0 && (
+                              <span style={{ color: '#666' }}> (with {match.teammates.join(' & ')})</span>
+                            )}
+                          </Typography>
+                        </Box>
+                      }
+                    />
+                  </ListItem>
+                </React.Fragment>
+              ))}
+            </List>
+          </>
+        )}
+
+        {tournamentsWithoutScheduledMatches.length > 0 && (
+          <>
+            {matches.length > 0 && <Divider sx={{ my: 1 }} />}
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
+              Team Tournaments
+            </Typography>
+            <List dense disablePadding>
+              {tournamentsWithoutScheduledMatches.map((tournament, index) => (
+                <React.Fragment key={tournament.id}>
+                  {index > 0 && <Divider />}
+                  <ListItem
+                    sx={{
+                      px: 0,
+                      cursor: 'pointer',
+                      '&:hover': { bgcolor: 'action.hover' },
+                      borderRadius: 1,
+                    }}
+                    onClick={() => handleTournamentClick(tournament.id)}
+                  >
+                    <ListItemIcon sx={{ minWidth: 36 }}>
+                      <EventIcon fontSize="small" color="action" />
+                    </ListItemIcon>
+                    <ListItemText
+                      primary={
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                          <Typography variant="body2" fontWeight="bold">
+                            {tournament.name}
+                          </Typography>
+                          <Chip
+                            label={ScoringTypeLabels[tournament.scoring_type as keyof typeof ScoringTypeLabels] || tournament.scoring_type}
+                            size="small"
+                            variant="outlined"
+                            sx={{ height: 20, fontSize: '0.7rem' }}
+                          />
+                        </Box>
+                      }
+                      secondary={
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                          <CalendarToday sx={{ fontSize: 12 }} />
+                          Starts {formatDate(tournament.start_date)}
+                        </Typography>
+                      }
+                    />
+                  </ListItem>
+                </React.Fragment>
+              ))}
+            </List>
+          </>
+        )}
       </CardContent>
     </Card>
   );
