@@ -258,6 +258,11 @@ BEGIN
     END;
   END LOOP;
 
+  -- Calculate handicaps immediately so they are visible before start_week is called
+  IF v_player_matches_created > 0 THEN
+    PERFORM public.recalculate_player_match_handicaps(p_match_id);
+  END IF;
+
   v_result := json_build_object(
     'success',                true,
     'match_id',               p_match_id,
@@ -316,12 +321,13 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_resolved_season_id          uuid;
-  v_season_type                 text;
-  v_nine_mode                   text := COALESCE(NULLIF(lower(p_nine_to_play), ''), 'mixed');
-  v_matches_processed           integer;
+  v_resolved_season_id           uuid;
+  v_season_type                  text;
+  v_nine_mode                    text := COALESCE(NULLIF(lower(p_nine_to_play), ''), 'mixed');
+  v_matches_processed            integer;
   v_total_player_matches_created integer;
-  v_result                      json;
+  v_match_id                     uuid;
+  v_result                       json;
 BEGIN
   v_resolved_season_id := p_season_id;
 
@@ -444,6 +450,16 @@ BEGIN
     RETURNING 1
   )
   SELECT count(*) INTO v_total_player_matches_created FROM inserted;
+
+  -- Calculate handicaps immediately for each match so they are visible
+  -- before start_week is called
+  FOR v_match_id IN
+    SELECT id FROM public.matches
+     WHERE season_id   = v_resolved_season_id
+       AND week_number = p_week_number
+  LOOP
+    PERFORM public.recalculate_player_match_handicaps(v_match_id);
+  END LOOP;
 
   v_result := json_build_object(
     'success',                true,
