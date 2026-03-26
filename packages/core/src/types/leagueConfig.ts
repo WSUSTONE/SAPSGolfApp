@@ -1,7 +1,14 @@
+import type { ChatbotPersonaConfig } from '../chatbot/personaConfig';
+
 export interface LeagueConfig {
   id: string;
   name: string;
   shortName?: string;
+
+  chatbot: {
+    personas: Record<string, ChatbotPersonaConfig>;
+    defaultPersonaId: string;
+  };
 
   discord: {
     enabled: boolean;

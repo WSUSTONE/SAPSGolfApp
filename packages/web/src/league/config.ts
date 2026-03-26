@@ -1,9 +1,15 @@
 import type { LeagueConfig } from '@saps-golf/core';
+import { sapsPersonas, sapsDefaultPersonaId } from './personas';
 
 export const sapsConfig: LeagueConfig = {
   id: 'saps',
   name: 'SAPS Golf Association',
   shortName: 'SAPS',
+
+  chatbot: {
+    personas: sapsPersonas,
+    defaultPersonaId: sapsDefaultPersonaId,
+  },
 
   discord: {
     enabled: true,

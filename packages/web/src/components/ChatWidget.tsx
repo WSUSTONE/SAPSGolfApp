@@ -17,7 +17,7 @@ import {
   Chat as ChatIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
-import { personaConfig, defaultPersonaId, ChatbotPersonaId } from '../config/chatbotPersonas';
+import { useLeague } from '../contexts/LeagueContext';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -27,12 +27,16 @@ interface Message {
 }
 
 interface ChatWidgetProps {
-  persona?: ChatbotPersonaId;
+  persona?: string;
 }
 
-export const ChatWidget: React.FC<ChatWidgetProps> = ({ persona = 'web_golfer' }) => {
+export const ChatWidget: React.FC<ChatWidgetProps> = ({ persona }) => {
   const navigate = useNavigate();
-  const personaDefinition = useMemo(() => personaConfig[persona] || personaConfig[defaultPersonaId], [persona]);
+  const { chatbot } = useLeague();
+  const personaDefinition = useMemo(() => {
+    const id = persona ?? chatbot.defaultPersonaId;
+    return chatbot.personas[id] ?? chatbot.personas[chatbot.defaultPersonaId];
+  }, [persona, chatbot]);
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     {
