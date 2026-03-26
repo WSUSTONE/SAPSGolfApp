@@ -667,17 +667,31 @@ const TournamentDetails = () => {
             {tournament.season?.name}
           </Typography>
         </Box>
-        {isAdmin && (
-          <Button
-            variant="outlined"
-            component={Link}
-            to={`/admin/tournaments/edit/${tournament.id}`}
-            size={isMobile ? 'small' : 'medium'}
-            fullWidth={isMobile}
-          >
-            Edit Tournament
-          </Button>
-        )}
+        <Box sx={{ display: 'flex', gap: 1, width: { xs: '100%', sm: 'auto' }, flexWrap: 'wrap' }}>
+          {tournament.scoring_type === 'scramble_6' && rounds.map((round) => (
+            <Button
+              key={round.id}
+              variant="contained"
+              component={Link}
+              to={`/tournaments/${tournament.id}/rounds/${round.id}/scores`}
+              size={isMobile ? 'small' : 'medium'}
+              fullWidth={isMobile}
+            >
+              {rounds.length === 1 ? 'Team Scorecard' : `Scorecard – ${round.name || `Round ${round.round_number}`}`}
+            </Button>
+          ))}
+          {isAdmin && (
+            <Button
+              variant="outlined"
+              component={Link}
+              to={`/admin/tournaments/edit/${tournament.id}`}
+              size={isMobile ? 'small' : 'medium'}
+              fullWidth={isMobile}
+            >
+              Edit Tournament
+            </Button>
+          )}
+        </Box>
       </Box>
 
       <Paper elevation={2} sx={{ mb: { xs: 2, sm: 3 } }}>

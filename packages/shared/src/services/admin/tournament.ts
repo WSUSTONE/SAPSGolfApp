@@ -589,6 +589,33 @@ export class TournamentService {
         }
       }
 
+  async importSeasonTeams(
+    tournamentId: string
+  ): Promise<AdminOperationResult<{ teams_imported: number; players_imported: number }>> {
+    try {
+      const { data, error } = await this.supabase.rpc('import_season_teams_to_tournament' as any, {
+        p_tournament_id: tournamentId,
+      });
+
+      if (error) throw error;
+
+      const result = (data as { teams_imported: number; players_imported: number }) ?? { teams_imported: 0, players_imported: 0 };
+
+      return {
+        success: true,
+        data: result,
+        error: null,
+      };
+    } catch (error) {
+      console.error('Error importing season teams:', error);
+      return {
+        success: false,
+        data: null,
+        error: error as PostgrestError | Error,
+      };
+    }
+  }
+
   async createTournament(input: CreateTournamentInput): Promise<AdminOperationResult<SharedTournament>> {
     try {
       const payload: Record<string, any> = {
@@ -616,6 +643,20 @@ export class TournamentService {
       const createdTournament = (data as SharedTournament) || null;
       if (!createdTournament) {
         throw new Error('Tournament creation RPC returned no data');
+      }
+
+      if (input.exclude_from_index === true) {
+        const { error: excludeError } = await (this.supabase as unknown as SupabaseClient<any>).rpc(
+          'set_tournament_exclude_from_index',
+          {
+            p_tournament_id: createdTournament.id,
+            p_exclude: true,
+          }
+        );
+
+        if (excludeError) {
+          throw excludeError;
+        }
       }
 
       await this.handleOptionalConfigUpserts(createdTournament.id, input);
@@ -706,6 +747,8 @@ export class TournamentService {
         p_cut_line: config.cut_line ?? null,
         p_handicap_adjustment_rule: config.handicap_adjustment_rule ?? null,
         p_notes: config.notes ?? null,
+        p_hole_count: config.hole_count ?? null,
+        p_nine_hole_selection: config.nine_hole_selection ?? null,
       });
 
       if (error) throw error;

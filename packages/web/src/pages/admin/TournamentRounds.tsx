@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   Typography,
@@ -25,7 +25,11 @@ import {
   FormHelperText,
   Alert,
   Tooltip,
-  Grid
+  Grid,
+  Checkbox,
+  FormControlLabel,
+  FormGroup,
+  Divider,
 } from '@mui/material';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { LocalizationProvider, DatePicker } from '@mui/x-date-pickers';
@@ -36,12 +40,15 @@ import {
   ArrowBack as ArrowBackIcon,
   Score as ScoreIcon
 } from '@mui/icons-material';
-import { Tournament, TournamentRound, TournamentStatus, formatDateForDB } from '@saps-golf/shared';
+import { Tournament, TournamentRound, TournamentTeam, TournamentStatus, TEAM_SCORING_TYPES, formatDateForDB, parseDateLocal } from '@saps-golf/shared';
 import { useSupabase } from '../../contexts/SupabaseContext';
 
 type CourseOption = {
   id: string;
   name: string;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
 };
 
 const normalizeCourseDisplay = (course?: {
@@ -74,95 +81,184 @@ const TournamentRounds = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [rounds, setRounds] = useState<TournamentRound[]>([]);
   const [courses, setCourses] = useState<CourseOption[]>([]);
-  
+  const [teams, setTeams] = useState<TournamentTeam[]>([]);
+
   const [openRoundDialog, setOpenRoundDialog] = useState(false);
   const [currentRound, setCurrentRound] = useState<TournamentRound | null>(null);
   const [roundName, setRoundName] = useState('');
   const [roundDate, setRoundDate] = useState<Date | null>(new Date());
   const [roundNumber, setRoundNumber] = useState<number>(1);
   const [courseId, setCourseId] = useState('');
+  const [numHoles, setNumHoles] = useState<number>(18);
+  const [nineHoleSelection, setNineHoleSelection] = useState<'front' | 'back'>('front');
+  const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [deleteRoundDialogOpen, setDeleteRoundDialogOpen] = useState(false);
   const [roundToDelete, setRoundToDelete] = useState<TournamentRound | null>(null);
 
   const supabase = useSupabase();
 
-  useEffect(() => {
+  const fetchData = useCallback(async () => {
     if (!id) return;
-    
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        // Fetch tournament details
-        const { data: tournamentData, error: tournamentError } = await supabase
-          .from('tournaments')
+
+    setLoading(true);
+    try {
+      // Fetch tournament details
+      const { data: tournamentData, error: tournamentError } = await supabase
+        .from('tournaments')
+        .select('*')
+        .eq('id', id)
+        .single();
+
+      if (tournamentError) throw tournamentError;
+      const normalizedTournament = normalizeTournament(tournamentData);
+      setTournament(normalizedTournament);
+
+      // Fetch all courses
+      const { data: coursesData, error: coursesError } = await supabase
+        .from('courses')
+        .select('id, name, city, state, country')
+        .order('name');
+
+      if (coursesError) throw coursesError;
+      const normalizedCourses = (coursesData || []).map((course) => ({
+        id: course.id,
+        name: course.name ?? 'Unnamed Course',
+        city: course.city,
+        state: course.state,
+        country: course.country,
+      }));
+      setCourses(normalizedCourses);
+
+      // Fetch teams for team-based scoring types
+      if (
+        normalizedTournament.scoring_type &&
+        TEAM_SCORING_TYPES.includes(normalizedTournament.scoring_type as any)
+      ) {
+        const { data: teamsData, error: teamsError } = await supabase
+          .from('tournament_teams')
           .select('*')
-          .eq('id', id)
-          .single();
-        
-        if (tournamentError) throw tournamentError;
-        setTournament(normalizeTournament(tournamentData));
-        
-        // Fetch tournament rounds
-        const { data: roundsData, error: roundsError } = await supabase
-          .from('tournament_rounds')
-          .select(`
-            *,
-            course:course_id (id, name, city, state, country)
-          `)
           .eq('tournament_id', id)
-          .order('round_number', { ascending: true });
-        
-        if (roundsError) throw roundsError;
-        setRounds(((roundsData ?? []) as any[]).map((round) => normalizeTournamentRound(round)));
-
-        // Fetch all courses
-        const { data: coursesData, error: coursesError } = await supabase
-          .from('courses')
-          .select('id, name')
-          .order('name');
-        
-        if (coursesError) throw coursesError;
-        setCourses(
-          (coursesData || []).map((course) => ({
-            id: course.id,
-            name: course.name ?? 'Unnamed Course',
-          }))
-        );
-      } catch (error) {
-        console.error('Error fetching data:', error);
-      } finally {
-        setLoading(false);
+          .order('position', { ascending: true });
+        if (!teamsError) setTeams((teamsData ?? []) as TournamentTeam[]);
       }
-    };
 
+      // Fetch tournament rounds
+      const { data: roundsData, error: roundsError } = await supabase
+        .from('tournament_rounds')
+        .select('*')
+        .eq('tournament_id', id)
+        .order('round_number', { ascending: true });
+
+      if (roundsError) throw roundsError;
+
+      const courseById = new Map(normalizedCourses.map((course) => [course.id, course]));
+      setRounds(
+        ((roundsData ?? []) as any[]).map((round) => {
+          const course = round.course_id ? courseById.get(round.course_id) : undefined;
+          return normalizeTournamentRound({
+            ...round,
+            course: course
+              ? {
+                  name: course.name,
+                  city: course.city,
+                  state: course.state,
+                  country: course.country,
+                }
+              : undefined,
+          });
+        })
+      );
+    } catch (error) {
+      console.error('Error fetching data:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, [id, supabase]);
+
+  useEffect(() => {
     fetchData();
-  }, [id]);
+  }, [fetchData]);
 
   const openAddRoundDialog = () => {
     // Set the next round number
     const nextRoundNumber = rounds.length > 0 
       ? Math.max(...rounds.map(r => r.round_number)) + 1 
       : 1;
+
+    const sortedRounds = [...rounds].sort((a, b) => a.round_number - b.round_number);
+    const previousRound = sortedRounds.length > 0 ? sortedRounds[sortedRounds.length - 1] : null;
+    const defaultCourseId = previousRound?.course_id || tournament?.course_id || (courses.length === 1 ? courses[0].id : '');
+    const defaultRoundDate = parseDateLocal(tournament?.start_date) || new Date();
     
+    // Set default hole count based on tournament individual config
+    const defaultNumHoles = tournament?.individual_config?.hole_count === '9' ? 9 : 18;
+    const defaultNineHoleSelection: 'front' | 'back' =
+      tournament?.individual_config?.nine_hole_selection === 'back' ? 'back' : 'front';
+    const defaultRoundName = defaultNumHoles === 9
+      ? (defaultNineHoleSelection === 'back' ? 'Back 9' : 'Front 9')
+      : `Round ${nextRoundNumber}`;
+
     setCurrentRound(null);
-    setRoundName(tournament ? `Round ${nextRoundNumber}` : '');
-    setRoundDate(new Date());
+    setRoundName(defaultRoundName);
+    setRoundDate(defaultRoundDate);
     setRoundNumber(nextRoundNumber);
-    setCourseId(tournament?.course_id || '');
+    setCourseId(defaultCourseId);
+    setNumHoles(defaultNumHoles);
+    setNineHoleSelection(defaultNineHoleSelection);
+    // Default: all teams are playing
+    setSelectedTeamIds(teams.map((t) => t.id));
+    setSaveError(null);
     setErrors({});
     setOpenRoundDialog(true);
   };
 
-  const openEditRoundDialog = (round: TournamentRound) => {
+  const courseOptions = useMemo(() => {
+    const options = [...courses];
+
+    const addFallbackCourse = (id?: string | null, name?: string | null) => {
+      if (!id) return;
+      if (options.some((course) => course.id === id)) return;
+      options.unshift({
+        id,
+        name: name || 'Selected Course',
+      });
+    };
+
+    addFallbackCourse(
+      tournament?.course_id,
+      tournament?.course_id ? courses.find((course) => course.id === tournament.course_id)?.name : undefined
+    );
+    addFallbackCourse(currentRound?.course_id, currentRound?.course?.name);
+
+    return options;
+  }, [courses, tournament, currentRound]);
+
+  const openEditRoundDialog = async (round: TournamentRound) => {
     setCurrentRound(round);
     setRoundName(round.name || '');
-    setRoundDate(round.date ? new Date(round.date) : new Date());
+    setRoundDate(parseDateLocal(round.date) || new Date());
     setRoundNumber(round.round_number);
     setCourseId(round.course_id || '');
+    setNumHoles(round.num_holes ?? 18);
+    const inferredSelection: 'front' | 'back' =
+      (round.name || '').toLowerCase().includes('back') ? 'back' : 'front';
+    setNineHoleSelection(inferredSelection);
+
+    // Load existing team assignments for this round
+    const { data: assignedRows } = await supabase
+      .from('tournament_round_teams' as any)
+      .select('team_id')
+      .eq('round_id', round.id);
+    const assignedIds = (assignedRows ?? []).map((r: any) => r.team_id as string);
+    // If no rows exist yet, treat as "all teams assigned"
+    setSelectedTeamIds(assignedIds.length > 0 ? assignedIds : teams.map((t) => t.id));
+
+    setSaveError(null);
     setErrors({});
     setOpenRoundDialog(true);
   };
@@ -206,101 +302,67 @@ const TournamentRounds = () => {
 
   const handleSaveRound = async () => {
     if (!validateRoundForm() || !id) return;
-    
+
     try {
-      if (currentRound) {
-        // Update existing round
-        const { error } = await supabase
-          .from('tournament_rounds')
-          .update({ 
-            name: roundName,
-            date: formatDateForDB(roundDate)!,
-            round_number: roundNumber,
-            course_id: courseId
-          })
-          .eq('id', currentRound.id);
-        
-        if (error) throw error;
-        
-        // Update local state
-        setRounds((prev) =>
-          prev.map((round) => {
-            if (round.id !== currentRound.id) return round;
-            const selectedCourse = courses.find((c) => c.id === courseId);
-            return {
-              ...round,
-              name: roundName,
-              date: formatDateForDB(roundDate) || null,
-              round_number: roundNumber,
-              course_id: courseId,
-              course: normalizeCourseDisplay(
-                selectedCourse
-                  ? {
-                      name: selectedCourse.name,
-                    }
-                  : undefined
-              ),
-            };
-          })
-        );
-      } else {
-        // Create new round
-        const { data, error } = await supabase
-          .from('tournament_rounds')
-          .insert([{ 
-            tournament_id: id, 
-            name: roundName,
-            date: formatDateForDB(roundDate)!,
-            round_number: roundNumber,
-            course_id: courseId
-          }])
-          .select(`
-            *,
-            course:course_id (id, name)
-          `);
-        
-        if (error) throw error;
-        
-        // Update local state
-        if (data && data.length > 0) {
-          const insertedRound = normalizeTournamentRound(data[0]);
-          setRounds((prev) => [...prev, insertedRound]);
+      const { data, error } = await supabase.rpc('admin_upsert_tournament_round' as any, {
+        p_tournament_id: id,
+        p_round_id: currentRound?.id ?? null,
+        p_name: roundName,
+        p_date: formatDateForDB(roundDate)!,
+        p_round_number: roundNumber,
+        p_course_id: courseId || null,
+        p_num_holes: numHoles,
+        p_status: currentRound?.status ?? 'scheduled',
+      });
+
+      if (error) throw error;
+
+      const result = (data || {}) as { success?: boolean; message?: string; id?: string };
+      if (!result.success) throw new Error(result.message || 'Failed to save round');
+
+      // Sync team assignments if this is a team-based tournament
+      if (teams.length > 0) {
+        const roundId = currentRound?.id ?? result.id!;
+        const { error: deleteError } = await supabase
+          .from('tournament_round_teams' as any)
+          .delete()
+          .eq('round_id', roundId);
+        if (deleteError) throw deleteError;
+
+        if (selectedTeamIds.length > 0) {
+          const { error: insertError } = await supabase
+            .from('tournament_round_teams' as any)
+            .insert(selectedTeamIds.map((teamId) => ({ round_id: roundId, team_id: teamId })));
+          if (insertError) throw insertError;
         }
       }
-      
+
+      setSaveError(null);
+      await fetchData();
       closeRoundDialog();
     } catch (error) {
       console.error('Error saving round:', error);
+      setSaveError(error instanceof Error ? error.message : 'Failed to save round');
     }
   };
 
   const handleDeleteRound = async () => {
-    if (!roundToDelete) return;
+    if (!roundToDelete || !id) return;
     
     try {
-      // Check if there are scores for this round
-      const { data: scoresData, error: scoresError } = await supabase
-        .from('tournament_scores')
-        .select('id')
-        .eq('round_id', roundToDelete.id)
-        .limit(1);
-      
-      if (scoresError) throw scoresError;
-      
-      if (scoresData && scoresData.length > 0) {
-        throw new Error('Cannot delete round with existing scores');
-      }
-      
-      // Delete the round
-      const { error } = await supabase
-        .from('tournament_rounds')
-        .delete()
-        .eq('id', roundToDelete.id);
-      
+      const { data, error } = await supabase.rpc('admin_delete_tournament_round' as any, {
+        p_tournament_id: id,
+        p_round_id: roundToDelete.id,
+      });
+
       if (error) throw error;
-      
-      // Update local state
-      setRounds(rounds.filter(round => round.id !== roundToDelete.id));
+
+      const result = (data || {}) as { success?: boolean; message?: string };
+      if (!result.success) {
+        throw new Error(result.message || 'Failed to delete round');
+      }
+
+      await fetchData();
       closeDeleteRoundDialog();
     } catch (error) {
       console.error('Error deleting round:', error);
@@ -315,7 +377,9 @@ const TournamentRounds = () => {
 
   const formatDate = (dateString: string | null) => {
     if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleDateString();
+    const date = parseDateLocal(dateString);
+    if (!date) return 'N/A';
+    return date.toLocaleDateString();
   };
 
   if (loading) {
@@ -398,6 +462,7 @@ const TournamentRounds = () => {
                   <TableCell>Name</TableCell>
                   <TableCell>Date</TableCell>
                   <TableCell>Course</TableCell>
+                  <TableCell>Holes</TableCell>
                   <TableCell align="right">Actions</TableCell>
                 </TableRow>
               </TableHead>
@@ -408,6 +473,7 @@ const TournamentRounds = () => {
                     <TableCell>{round.name}</TableCell>
                     <TableCell>{formatDate(round.date)}</TableCell>
                     <TableCell>{round.course?.name || 'N/A'}</TableCell>
+                    <TableCell>{round.num_holes ?? 18}</TableCell>
                     <TableCell align="right">
                       <Tooltip title="Manage Scores">
                         <IconButton
@@ -499,6 +565,50 @@ const TournamentRounds = () => {
                 />
               </LocalizationProvider>
             </Grid>
+            <Grid item xs={12} sm={numHoles === 9 ? 6 : 6}>
+              <FormControl fullWidth margin="dense">
+                <InputLabel id="num-holes-select-label">Holes</InputLabel>
+                <Select
+                  labelId="num-holes-select-label"
+                  value={numHoles}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setNumHoles(val);
+                    // Auto-update name when switching hole count
+                    if (val === 9) {
+                      setRoundName(nineHoleSelection === 'back' ? 'Back 9' : 'Front 9');
+                    } else {
+                      const nextNum = currentRound?.round_number ?? roundNumber;
+                      setRoundName(`Round ${nextNum}`);
+                    }
+                  }}
+                  label="Holes"
+                >
+                  <MenuItem value={9}>9 Holes</MenuItem>
+                  <MenuItem value={18}>18 Holes</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+            {numHoles === 9 && (
+              <Grid item xs={12} sm={6}>
+                <FormControl fullWidth margin="dense">
+                  <InputLabel id="nine-hole-select-label">Nine Hole Selection</InputLabel>
+                  <Select
+                    labelId="nine-hole-select-label"
+                    value={nineHoleSelection}
+                    onChange={(e) => {
+                      const val = e.target.value as 'front' | 'back';
+                      setNineHoleSelection(val);
+                      setRoundName(val === 'back' ? 'Back 9' : 'Front 9');
+                    }}
+                    label="Nine Hole Selection"
+                  >
+                    <MenuItem value="front">Front 9 (Holes 1–9)</MenuItem>
+                    <MenuItem value="back">Back 9 (Holes 10–18)</MenuItem>
+                  </Select>
+                </FormControl>
+              </Grid>
+            )}
             <Grid item xs={12}>
               <FormControl fullWidth margin="dense" error={!!errors.courseId}>
                 <InputLabel id="course-select-label">Course</InputLabel>
@@ -508,7 +618,7 @@ const TournamentRounds = () => {
                   onChange={(e) => setCourseId(e.target.value as string)}
                   label="Course"
                 >
-                  {courses.map((course) => (
+                  {courseOptions.map((course) => (
                     <MenuItem key={course.id} value={course.id}>
                       {course.name}
                     </MenuItem>
@@ -517,8 +627,52 @@ const TournamentRounds = () => {
                 {errors.courseId && <FormHelperText>{errors.courseId}</FormHelperText>}
               </FormControl>
             </Grid>
+
+            {teams.length > 0 && (
+              <Grid item xs={12}>
+                <Divider sx={{ my: 1 }} />
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
+                  <Typography variant="subtitle2">Teams Playing This Round</Typography>
+                  <Box>
+                    <Button size="small" onClick={() => setSelectedTeamIds(teams.map((t) => t.id))}>
+                      All
+                    </Button>
+                    <Button size="small" onClick={() => setSelectedTeamIds([])}>
+                      None
+                    </Button>
+                  </Box>
+                </Box>
+                <FormGroup row sx={{ gap: 0 }}>
+                  {teams.map((team) => (
+                    <FormControlLabel
+                      key={team.id}
+                      sx={{ width: '50%', m: 0, pr: 1 }}
+                      control={
+                        <Checkbox
+                          size="small"
+                          checked={selectedTeamIds.includes(team.id)}
+                          onChange={(e) =>
+                            setSelectedTeamIds((prev) =>
+                              e.target.checked
+                                ? [...prev, team.id]
+                                : prev.filter((tid) => tid !== team.id)
+                            )
+                          }
+                        />
+                      }
+                      label={<Typography variant="body2">{team.name}</Typography>}
+                    />
+                  ))}
+                </FormGroup>
+              </Grid>
+            )}
           </Grid>
         </DialogContent>
+        {saveError && (
+          <Box sx={{ px: 3, pb: 1 }}>
+            <Alert severity="error" onClose={() => setSaveError(null)}>{saveError}</Alert>
+          </Box>
+        )}
         <DialogActions>
           <Button onClick={closeRoundDialog}>Cancel</Button>
           <Button onClick={handleSaveRound} color="primary">

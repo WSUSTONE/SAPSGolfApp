@@ -10,6 +10,7 @@ export type TournamentScoringType =
   | 'best_ball_4' 
   | 'scramble_2' 
   | 'scramble_4' 
+  | 'scramble_6' 
   | 'step_away_scramble' 
   | 'stableford_2' 
   | 'stableford_4';
@@ -51,6 +52,8 @@ export interface TournamentIndividualConfig {
   cut_line?: number | null;
   handicap_adjustment_rule?: string | null;
   notes?: string | null;
+  hole_count?: '9' | '18' | null;
+  nine_hole_selection?: 'front' | 'back' | null;
   created_at: string;
   updated_at: string;
 }
@@ -232,6 +235,9 @@ export interface Tournament {
   /** Optional individual config when format_category = 'individual' */
   individual_config?: TournamentIndividualConfig | null;
 
+  /** When true, scores from this tournament are excluded from handicap index calculations */
+  exclude_from_index?: boolean;
+
   /** Optional day/session breakdown */
   schedule?: TournamentDaySchedule[];
   
@@ -266,6 +272,7 @@ export interface CreateTournamentInput {
   description?: string;
   team_size?: number;
   course_id?: string;
+  exclude_from_index?: boolean;
   is_registration_open?: boolean;
   max_participants?: number;
   entry_fee?: number;
@@ -299,6 +306,8 @@ export interface UpsertTournamentIndividualConfigInput {
   cut_line?: number | null;
   handicap_adjustment_rule?: string | null;
   notes?: string | null;
+  hole_count?: '9' | '18' | null;
+  nine_hole_selection?: 'front' | 'back' | null;
 }
 
 export interface UpsertTournamentSessionInput {
@@ -471,6 +480,9 @@ export interface TournamentRound {
   /** Whether this is a practice round */
   is_practice_round?: boolean;
   
+  /** Number of holes for this round (9 or 18, default 18) */
+  num_holes?: number;
+  
   /** Timestamp when the record was created */
   created_at: string;
   
@@ -591,6 +603,7 @@ export const ScoringTypeLabels: Record<Tournament['scoring_type'], string> = {
   'best_ball_4': '4-Person Best Ball',
   'scramble_2': '2-Person Scramble',
   'scramble_4': '4-Person Scramble',
+  'scramble_6': '6-Man Scramble',
   'step_away_scramble': 'Step Away Scramble',
   'stableford_2': '2-Person Stableford',
   'stableford_4': '4-Person Stableford'
@@ -604,6 +617,7 @@ export const TEAM_SCORING_TYPES: TournamentScoringType[] = [
   'best_ball_4',
   'scramble_2',
   'scramble_4',
+  'scramble_6',
   'step_away_scramble',
   'stableford_2',
   'stableford_4'
@@ -634,6 +648,9 @@ export interface PlayerScore {
   
   /** ID of the player */
   player_id: string;
+
+  /** ID of the team (for team-based scoring like scramble_6) */
+  team_id?: string;
   
   /** Gross score for the round (total of all holes) */
   gross_score: number | null;
@@ -655,6 +672,7 @@ export const ScoringTypeTeamSize: Record<TournamentScoringType, number> = {
   'best_ball_4': 4,
   'scramble_2': 2,
   'scramble_4': 4,
+  'scramble_6': 6,
   'step_away_scramble': 2,
   'stableford_2': 2,
   'stableford_4': 4

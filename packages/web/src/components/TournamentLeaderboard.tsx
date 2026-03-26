@@ -203,7 +203,27 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
 
           // Process team scores based on scoring type
           const scoringType = tournament.scoring_type as ExtendedScoringType;
-          if (scoringType === 'combined_net' || scoringType === 'combined_gross') {
+          if (tournament.scoring_type === 'scramble_6') {
+            // Scramble 6: scores are stored per-team (one score row per team)
+            // Each score has a team_id or is keyed by the representative player
+            scores.forEach((score: any) => {
+              // Find which team this score belongs to
+              const player = players.find(p => p.player_id === score.player_id);
+              const teamId = score.team_id || player?.team_id;
+              if (!teamId || !teamScoresMap[teamId]) return;
+
+              // Add team members
+              const teamMembers = players.filter(p => p.team_id === teamId);
+              teamScoresMap[teamId].players = teamMembers.map(p => p.player_id);
+
+              if (!score.dnf) {
+                // Use net_score for scramble ranking (gross - team handicap)
+                const roundScore = score.net_score ?? score.gross_score ?? 0;
+                teamScoresMap[teamId].total_score += roundScore;
+                teamScoresMap[teamId].round_scores[score.round_id] = roundScore;
+              }
+            });
+          } else if (scoringType === 'combined_net' || scoringType === 'combined_gross') {
             // First, group players by team and sort by score
             const playersByTeam: { [teamId: string]: PlayerScore[] } = {};
             sortedPlayerScores.forEach(player => {

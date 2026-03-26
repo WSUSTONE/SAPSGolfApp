@@ -544,6 +544,11 @@ export interface SessionHandicapConfig {
   scrambleLowPct?: number;
   /** For scramble: percentage applied to high handicap player (default 0.15) */
   scrambleHighPct?: number;
+  /** For scramble with >2 players: ordered percentages from low to high handicap.
+   *  Overrides scrambleLowPct/scrambleHighPct when provided.
+   *  USGA defaults: 3-person [0.30,0.20,0.10], 4-person [0.25,0.20,0.15,0.10],
+   *  6-person (extrapolated) [0.25,0.20,0.15,0.10,0.05,0.05] */
+  scramblePercentages?: number[];
   /** For shamble: percentage applied to each player's index (default 0.80) */
   shamblePct?: number;
 }
@@ -608,6 +613,32 @@ export function calculateCourseHandicapFromIndex(index: number, options: CourseH
   return Math.round((adjustedIndex * slope) / 113 + (rating - par));
 }
 
+/**
+ * Return USGA-based scramble handicap percentages for a given team size.
+ * Official USGA values exist for 2/3/4 players; 5 and 6 are common extrapolations.
+ * Players are ordered from lowest to highest handicap index.
+ */
+export function getScramblePercentages(
+  teamSize: number,
+  lowPct = 0.35,
+  highPct = 0.15
+): number[] {
+  switch (teamSize) {
+    case 1: return [1.0];
+    case 2: return [lowPct, highPct];                       // USGA: 35% / 15%
+    case 3: return [0.30, 0.20, 0.10];                      // USGA: 30% / 20% / 10%
+    case 4: return [0.25, 0.20, 0.15, 0.10];                // USGA: 25% / 20% / 15% / 10%
+    case 5: return [0.25, 0.20, 0.15, 0.10, 0.05];          // Extrapolated
+    case 6: return [0.25, 0.20, 0.15, 0.10, 0.05, 0.05];   // Extrapolated
+    default: {
+      // For larger teams, use 6-person pattern and pad remaining with 0.05
+      const base = [0.25, 0.20, 0.15, 0.10, 0.05, 0.05];
+      while (base.length < teamSize) base.push(0.05);
+      return base;
+    }
+  }
+}
+
 export function calculateSessionHandicaps(
   players: PlayerIndexInput[],
   config: SessionHandicapConfig
@@ -647,25 +678,25 @@ export function calculateSessionHandicaps(
     }
 
     case 'scramble': {
-      // Team handicap = 35% of low + 15% of high (for 2-man; extend if needed)
-      const lowPlayer = sorted[0];
-      const highPlayer = sorted.length > 1 ? sorted[sorted.length - 1] : lowPlayer;
+      // Determine per-position percentages based on team size.
+      // USGA Appendix C defines 2/3/4-person; 6-person is extrapolated.
+      const pcts = config.scramblePercentages ?? getScramblePercentages(sorted.length, scrambleLowPct, scrambleHighPct);
 
-      const lowAdjusted = lowPlayer.index * scrambleLowPct;
-      const highAdjusted = highPlayer.index * scrambleHighPct;
-      const teamHandicap = Math.round(lowAdjusted + highAdjusted);  // Team handicap is rounded
-
-      const adjusted: AdjustedPlayerHandicap[] = players.map((p) => {
-        const isLow = p.playerId === lowPlayer.playerId;
-        const pct = isLow ? scrambleLowPct : scrambleHighPct;
+      let teamHandicapSum = 0;
+      const adjusted: AdjustedPlayerHandicap[] = sorted.map((p, i) => {
+        const pct = pcts[i] ?? pcts[pcts.length - 1]; // fallback to last %
+        const adj = p.index * pct;
+        teamHandicapSum += adj;
         return {
           playerId: p.playerId,
           name: p.name,
           index: p.index,
           adjustmentPct: pct,
-          adjustedIndex: p.index * pct,  // Keep decimal - rounding happens at stroke allocation
+          adjustedIndex: adj,  // Keep decimal - rounding happens at stroke allocation
         };
       });
+
+      const teamHandicap = Math.round(teamHandicapSum);  // Team handicap is rounded
 
       return { format, teamHandicap, players: adjusted };
     }

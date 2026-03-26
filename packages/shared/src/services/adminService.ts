@@ -853,6 +853,12 @@ async cleanupOrphanedPlayers() {
     return this.tournamentService.removePlayersFromTournament(tournamentId, tournamentPlayerIds);
   }
 
+  async importSeasonTeams(
+    tournamentId: string
+  ): Promise<AdminOperationResult<{ teams_imported: number; players_imported: number }>> {
+    return this.tournamentService.importSeasonTeams(tournamentId);
+  }
+
   async createTournament(input: CreateTournamentInput): Promise<AdminOperationResult<SharedTournament>> {
     return this.tournamentService.createTournament(input);
   }

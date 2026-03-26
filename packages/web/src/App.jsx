@@ -156,6 +156,7 @@ function App() {
           <Route path="/bylaws" element={<BylawsPage />} />
           <Route path="/tournaments" element={<Tournaments />} />
           <Route path="/tournaments/:id" element={<TournamentDetails />} />
+          <Route path="/tournaments/:tournamentId/rounds/:roundId/scores" element={<TournamentScores />} />
           <Route path="/tournaments/:tournamentId/session-match/:sessionMatchId" element={<TournamentSessionMatch />} />
           <Route path="/how-tos" element={<HowTos />} />
           <Route path="/features" element={<Features />} />

@@ -66,6 +66,8 @@ type IndividualConfigState = {
   cut_line?: string;
   handicap_adjustment_rule?: string;
   notes?: string;
+  hole_count?: '9' | '18';
+  nine_hole_selection?: 'front' | 'back';
 };
 
 type ScheduleSessionState = {
@@ -104,6 +106,7 @@ const FORMAT_SUBTYPE_OPTIONS: Record<TournamentFormatCategory, { value: Tourname
   individual: [
     { value: 'stroke_play', label: 'Stroke Play' },
     { value: 'match_play', label: 'Match Play' },
+    { value: 'scramble', label: 'Scramble' },
     { value: 'skins', label: 'Skins' },
   ],
   team: [
@@ -145,7 +148,14 @@ const TournamentForm = () => {
     roster_type: 'fixed',
     allow_substitutions: false,
   });
-  const [individualConfig, setIndividualConfig] = useState<IndividualConfigState>({});
+  const [individualConfig, setIndividualConfig] = useState<IndividualConfigState>({
+    tee_time_interval_minutes: '10',
+    cut_line: '',
+    handicap_adjustment_rule: '',
+    notes: '',
+    hole_count: '18',
+    nine_hole_selection: 'front',
+  });
   const [schedule, setSchedule] = useState<ScheduleDayState[]>([]);
   const [loading, setLoading] = useState(false);
   const [fetchingData, setFetchingData] = useState(false);
@@ -160,6 +170,11 @@ const TournamentForm = () => {
 
   const formatCategory = (tournament.format_category || 'individual') as TournamentFormatCategory;
   const isTeamCup = tournament.format_subtype === 'team_cup_play';
+  const courseSelectValue = useMemo(() => {
+    const selected = tournament.course_id;
+    if (!selected) return '';
+    return courses.some((course) => course.id === selected) ? selected : '';
+  }, [tournament.course_id, courses]);
   const steps = useMemo(
     () => (formatCategory === 'team' ? ['Basics & Format', 'Configuration', 'Schedule'] : ['Basics & Format', 'Configuration']),
     [formatCategory]
@@ -221,6 +236,7 @@ const TournamentForm = () => {
           format_subtype: (data.format_subtype as TournamentFormatSubtype) || 'stroke_play',
           start_date: data.start_date ?? undefined,
           end_date: data.end_date ?? undefined,
+          exclude_from_index: (data as any).exclude_from_index ?? false,
         };
         setTournament(normalized);
 
@@ -406,10 +422,14 @@ const TournamentForm = () => {
         if (teamSizeValue) {
           setTeamConfig((config) => ({ ...config, team_size: teamSizeValue }));
         }
+        // Auto-set exclude_from_index for scramble events
+        const excludeFromIndex = scoringType === 'scramble_6' ? true : prev.exclude_from_index;
         return {
           ...prev,
           scoring_type: scoringType,
           team_size: teamSizeValue ?? prev.team_size,
+          exclude_from_index: excludeFromIndex,
+          format_subtype: scoringType === 'scramble_6' ? 'scramble' : prev.format_subtype,
         };
       }
 
@@ -449,6 +469,22 @@ const TournamentForm = () => {
     } catch (error) {
       console.error('Error generating cup matches:', error);
       showNotification((error as Error)?.message || 'Failed to generate cup matches', 'error');
+    } finally {
+      setCupActionLoading(false);
+    }
+  };
+
+  const handleImportSeasonTeams = async () => {
+    if (!id || !adminService) return;
+    setCupActionLoading(true);
+    try {
+      const result = await adminService.importSeasonTeams(id);
+      if (!result.success) throw result.error ?? new Error('Failed to import teams');
+      const { teams_imported, players_imported } = result.data!;
+      showNotification(`Imported ${teams_imported} teams and ${players_imported} players from season`, 'success');
+    } catch (error) {
+      console.error('Error importing season teams:', error);
+      showNotification((error as Error)?.message || 'Failed to import season teams', 'error');
     } finally {
       setCupActionLoading(false);
     }
@@ -505,7 +541,7 @@ const TournamentForm = () => {
       return;
     }
 
-    const clamped = Math.max(2, Math.min(4, numeric)); // Match pairing is 2-4
+    const clamped = Math.max(2, Math.min(6, numeric)); // Match pairing is 2-6
     setTournament((prev) => ({ ...prev, team_size: clamped }));
   };
 
@@ -642,6 +678,8 @@ const TournamentForm = () => {
       cut_line: individualConfig.cut_line ? Number(individualConfig.cut_line) : undefined,
       handicap_adjustment_rule: individualConfig.handicap_adjustment_rule?.trim() || undefined,
       notes: individualConfig.notes?.trim() || undefined,
+      hole_count: individualConfig.hole_count || undefined,
+      nine_hole_selection: individualConfig.nine_hole_selection || undefined,
     };
   };
 
@@ -708,6 +746,10 @@ const TournamentForm = () => {
           format_subtype: tournament.format_subtype,
         };
         
+        // Include exclude_from_index
+        if (tournament.exclude_from_index !== undefined) {
+          updatePayload.exclude_from_index = tournament.exclude_from_index;
+        }
         // Only include optional fields if they have values
         if (tournament.description?.trim()) {
           updatePayload.description = tournament.description.trim();
@@ -736,6 +778,7 @@ const TournamentForm = () => {
           description: tournament.description?.trim() || undefined,
           team_size: tournament.team_size ?? undefined,
           course_id: tournament.course_id ?? undefined,
+          exclude_from_index: tournament.exclude_from_index ?? undefined,
           format_category: formatCategory,
           format_subtype: tournament.format_subtype,
           team_config: sanitizeTeamConfig(),
@@ -821,7 +864,7 @@ const TournamentForm = () => {
             <Select
               labelId="course-label"
               name="course_id"
-              value={tournament.course_id || ''}
+              value={courseSelectValue}
               onChange={handleInputChange}
               label="Course"
             >
@@ -865,6 +908,41 @@ const TournamentForm = () => {
           </FormControl>
         </Grid>
       )}
+      {/* Hole configuration for scramble tournaments */}
+      {tournament.scoring_type === 'scramble_6' && (
+        <>
+          <Grid item xs={12} sm={6}>
+            <FormControl fullWidth>
+              <InputLabel id="hole-count-label">Holes</InputLabel>
+              <Select
+                labelId="hole-count-label"
+                value={individualConfig.hole_count || '18'}
+                onChange={(e) => setIndividualConfig(prev => ({ ...prev, hole_count: e.target.value as '9' | '18' }))}
+                label="Holes"
+              >
+                <MenuItem value="9">9 Holes</MenuItem>
+                <MenuItem value="18">18 Holes</MenuItem>
+              </Select>
+            </FormControl>
+          </Grid>
+          {individualConfig.hole_count === '9' && (
+            <Grid item xs={12} sm={6}>
+              <FormControl fullWidth>
+                <InputLabel id="nine-hole-selection-label">9 Hole Selection</InputLabel>
+                <Select
+                  labelId="nine-hole-selection-label"
+                  value={individualConfig.nine_hole_selection || 'front'}
+                  onChange={(e) => setIndividualConfig(prev => ({ ...prev, nine_hole_selection: e.target.value as 'front' | 'back' }))}
+                  label="9 Hole Selection"
+                >
+                  <MenuItem value="front">Front 9 (Holes 1-9)</MenuItem>
+                  <MenuItem value="back">Back 9 (Holes 10-18)</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+          )}
+        </>
+      )}
       {/* Only show tournament-level team_size for non-Team Cup formats (e.g., fourball/foursomes) */}
       {formatCategory !== 'team' && (
         <Grid item xs={12} sm={6}>
@@ -872,7 +950,7 @@ const TournamentForm = () => {
             name="team_size"
             label="Team Size (per match)"
             type="number"
-            inputProps={{ min: 2, max: 4 }}
+            inputProps={{ min: 2, max: 6 }}
             value={tournament.team_size?.toString() ?? ''}
             onChange={(e) => handleTeamSizeInput(e.target.value)}
             fullWidth
@@ -1385,23 +1463,45 @@ const TournamentForm = () => {
       )}
 
       <Paper elevation={2} sx={{ p: 3 }}>
-        {formatCategory === 'team' && isEditMode && (
+        {isEditMode && (
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mb: 2 }}>
             <Stack direction="row" spacing={1}>
-              <Button
-                variant="outlined"
-                disabled={cupActionLoading}
-                onClick={handleGenerateCupMatches}
-              >
-                Generate Cup Matches
-              </Button>
-              <Button
-                variant="outlined"
-                disabled={cupActionLoading}
-                onClick={handleRecordCupPoints}
-              >
-                Record Points
-              </Button>
+              {id && formatCategory !== 'team' && (
+                <Button
+                  variant="outlined"
+                  disabled={cupActionLoading}
+                  onClick={() => navigate(`/admin/tournaments/${id}/rounds`)}
+                >
+                  Manage Rounds
+                </Button>
+              )}
+              {tournament.scoring_type === 'scramble_6' && (
+                <Button
+                  variant="outlined"
+                  disabled={cupActionLoading}
+                  onClick={handleImportSeasonTeams}
+                >
+                  Import Season Teams
+                </Button>
+              )}
+              {formatCategory === 'team' && (
+                <>
+                  <Button
+                    variant="outlined"
+                    disabled={cupActionLoading}
+                    onClick={handleGenerateCupMatches}
+                  >
+                    Generate Cup Matches
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    disabled={cupActionLoading}
+                    onClick={handleRecordCupPoints}
+                  >
+                    Record Points
+                  </Button>
+                </>
+              )}
             </Stack>
           </Box>
         )}
