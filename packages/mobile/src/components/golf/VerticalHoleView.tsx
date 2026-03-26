@@ -11,7 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing } from '../../styles/theme';
 import ScorePad from './ScorePad';
 import { CommonStyles } from '../../styles/CommonStyles';
-import { formatDateLocal } from '../../utils/dateUtils';
+import { formatDateLocal, formatTeeTime } from '../../utils/dateUtils';
 
 interface Player {
   id: string;
@@ -311,9 +311,8 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
             📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} · {match.course_name || match.course || 'Course'}
           </Text>
           <Text style={styles.matchContextText}>
-            📅 {match.tee_time
-              ? new Date(match.tee_time).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' at ' + new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-              : match.match_date ? formatDateLocal(match.match_date) : ''}
+            📅 {formatDateLocal(match.date || match.match_date)}
+            {match.tee_time ? ` at ${formatTeeTime(match.tee_time)}` : ''}
           </Text>
         </View>
       )}

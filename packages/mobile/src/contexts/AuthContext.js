@@ -69,8 +69,12 @@ const processMatches = (playerMatches) => {
       const wB = b.week_number ?? Number.MAX_SAFE_INTEGER;
       if (wA !== wB) return wA - wB;
 
-      return new Date(a.tee_time || a.match_date || a.created_at || 0).getTime()
-           - new Date(b.tee_time || b.match_date || b.created_at || 0).getTime();
+      // tee_time is a time-only string ("HH:MM:SS") — not a full timestamp.
+      // Sort by match date first, then by tee_time string (lexicographic is fine for HH:MM:SS).
+      const dateA = a.date || a.match_date || a.created_at || '';
+      const dateB = b.date || b.match_date || b.created_at || '';
+      if (dateA !== dateB) return dateA < dateB ? -1 : 1;
+      return (a.tee_time || '') < (b.tee_time || '') ? -1 : 1;
     });
 
   const lastCompletedMatch = completedMatches.length > 0 ? completedMatches[0] : null;
@@ -82,7 +86,7 @@ const processMatches = (playerMatches) => {
 const calcLeaderboardStats = (linkedPlayer, completedMatches, playerMatches) => {
   if (!playerMatches.length) return { entry: null, teamInfo: null };
 
-  const totalPoints = completedMatches.reduce((sum, m) => sum + (m.points_earned || 0), 0);
+  const totalPoints = completedMatches.reduce((sum, m) => sum + (m.points || 0), 0);
   const matchesPlayed = completedMatches.length;
 
   const entry = {
@@ -207,14 +211,25 @@ export const AuthProvider = ({ children }) => {
     const { data: { subscription } } = authService.onAuthStateChange(
       async (event, session) => {
         log('Auth state changed:', event, session?.user?.email);
+
+        // TOKEN_REFRESHED and INITIAL_SESSION are background/startup events.
+        // TOKEN_REFRESHED just rotates tokens — player data hasn't changed and
+        // re-running the full load risks a timeout that incorrectly clears state.
+        // INITIAL_SESSION is already handled by getInitialSession() above.
+        if (event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
+          setSession(session);
+          setUser(session?.user ?? null);
+          return;
+        }
+
         setIsLoading(true);
         setSession(session);
         setUser(session?.user ?? null);
-        
+
         if (session?.user) {
           try {
             const loadPromise = loadPlayerData(session.user.id);
-            const timeoutPromise = new Promise((_, reject) => 
+            const timeoutPromise = new Promise((_, reject) =>
               setTimeout(() => reject(new Error('Player data load timeout in auth listener')), 15000)
             );
             await Promise.race([loadPromise, timeoutPromise]);
@@ -227,7 +242,7 @@ export const AuthProvider = ({ children }) => {
           setIsLinked(false);
           setIsAdmin(false);
         }
-        
+
         setIsLoading(false);
       }
     );

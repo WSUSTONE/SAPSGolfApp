@@ -134,6 +134,29 @@ export function isDateToday(dateString) {
          date.getDate() === today.getDate();
 }
 
+/**
+ * Format a time-only string from the database (e.g. "15:00:00") into a
+ * human-readable 12-hour time (e.g. "3:00 PM").
+ *
+ * player_matches.tee_time is stored as a PostgreSQL TIME value and arrives
+ * as a plain "HH:MM:SS" string — NOT a full timestamp.  Passing it to
+ * `new Date()` produces an Invalid Date, so we parse it manually here.
+ *
+ * @param {string|null|undefined} timeString - Time string in "HH:MM:SS" or "HH:MM" format
+ * @returns {string|null} Formatted time string, or null if input is falsy
+ */
+export function formatTeeTime(timeString) {
+  if (!timeString) return null;
+  const parts = timeString.split(':');
+  if (parts.length < 2) return timeString;
+  const h = parseInt(parts[0], 10);
+  const m = parts[1].padStart(2, '0');
+  if (isNaN(h)) return timeString;
+  const period = h >= 12 ? 'PM' : 'AM';
+  const hour = h % 12 || 12;
+  return `${hour}:${m} ${period}`;
+}
+
 export function computeTournamentStatus(startDateString, endDateString, now = new Date()) {
   if (!startDateString || !endDateString) return 'scheduled';
 

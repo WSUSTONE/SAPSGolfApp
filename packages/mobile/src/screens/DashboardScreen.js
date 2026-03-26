@@ -25,7 +25,7 @@ import DraftCard from '../components/DraftCard';
 import { AdminModeToggle } from '../components/common/AdminModeToggle';
 import TournamentMatchCard from '../components/golf/TournamentMatchCard';
 import OpponentInfo from '../components/golf/OpponentInfo';
-import { formatDateLocal } from '../utils/dateUtils';
+import { formatDateLocal, formatTeeTime } from '../utils/dateUtils';
 import { notificationService } from '../services/notificationService';
 import { useChatContext } from '../contexts/ChatContext';
 import packageJson from '../../package.json';
@@ -461,13 +461,10 @@ export default function DashboardScreen({ navigation }) {
                     </View>
                     <View style={CommonStyles.infoRow}>
                       <Text style={CommonStyles.infoText}>
-                        📅 {match.tee_time
-                          ? new Date(match.tee_time).toLocaleDateString()
+                        📅 {match.date
+                          ? formatDateLocal(match.date)
                           : (match.match_date ? formatDateLocal(match.match_date) : '-')}
-                        {" "}at{" "}
-                        {match.tee_time
-                          ? new Date(match.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-                          : (match.tee_time_string || 'TBD')}
+                        {match.tee_time ? ` at ${formatTeeTime(match.tee_time)}` : ''}
                       </Text>
                     </View>
                     {/* Opponent Information */}
@@ -540,15 +537,14 @@ export default function DashboardScreen({ navigation }) {
             </View>
             <View style={CommonStyles.infoRow}>
               <Text style={CommonStyles.infoText}>
-                📅 {playerData.lastCompletedMatch.tee_time
-                  ? new Date(playerData.lastCompletedMatch.tee_time).toLocaleDateString()
+                📅 {playerData.lastCompletedMatch.date
+                  ? formatDateLocal(playerData.lastCompletedMatch.date)
                   : (playerData.lastCompletedMatch.match_date
                       ? formatDateLocal(playerData.lastCompletedMatch.match_date)
                       : '-')}
-                {" "}at{" "}
                 {playerData.lastCompletedMatch.tee_time
-                  ? new Date(playerData.lastCompletedMatch.tee_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-                  : (playerData.lastCompletedMatch.tee_time_string || 'TBD')}
+                  ? ` at ${formatTeeTime(playerData.lastCompletedMatch.tee_time)}`
+                  : ''}
               </Text>
             </View>
             {playerData.lastCompletedMatch.gross_score && (

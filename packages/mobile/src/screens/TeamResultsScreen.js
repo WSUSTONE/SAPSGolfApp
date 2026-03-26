@@ -286,18 +286,18 @@ export default function TeamResultsScreen({ navigation, route }) {
     // Use RLS data as-is - each record contains both player and opponent info
     const playerMatches = matchDetails.player_matches || [];
     
-    // Remove duplicates by using the first occurrence of each unique player match ID
+    // Remove duplicates by using the first occurrence of each unique player match ID.
+    // No team filter needed: get_player_matches_for_match is already scoped to this
+    // match, and with the single-record-per-pair model each record covers both sides.
     const uniquePlayerMatches = [];
     const seenIds = new Set();
-    
-    playerMatches
-      .filter(pm => !teamId || pm.team_id === teamId)
-      .forEach(pm => {
-        if (!seenIds.has(pm.id)) {
-          seenIds.add(pm.id);
-          uniquePlayerMatches.push(pm);
-        }
-      });
+
+    playerMatches.forEach(pm => {
+      if (!seenIds.has(pm.id)) {
+        seenIds.add(pm.id);
+        uniquePlayerMatches.push(pm);
+      }
+    });
     
     // Each RLS record is a complete matchup (player vs opponent)
     const playerPairs = uniquePlayerMatches.map(pm => ({
@@ -335,7 +335,7 @@ export default function TeamResultsScreen({ navigation, route }) {
                   // Essential match details
                   course_id: matchDetails?.course_id,
                   course_name: matchDetails?.course_name,
-                  nine_played: matchDetails?.nine_played,
+                  nine_played: pm.nine_played,
                   date: matchDetails?.date,
                   season_id: matchDetails?.season_id,
                   // PLAYER DATA - Required by ScoringScreen

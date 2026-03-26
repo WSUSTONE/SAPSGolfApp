@@ -237,6 +237,23 @@ export const matchesService = {
     return await this.getPlayerMatches(playerId);
   },
 
+  async getPlayerMatchesByWeek(seasonId, weekNumber) {
+    try {
+      const { data, error } = await supabase.rpc('get_player_matches_by_week', {
+        p_season_id: seasonId,
+        p_week_number: weekNumber,
+      });
+      if (error) {
+        console.error('Error loading weekly scores:', error);
+        return { success: false, error: error.message };
+      }
+      return { success: true, data: data || [] };
+    } catch (error) {
+      console.error('Error in getPlayerMatchesByWeek:', error);
+      return { success: false, error: 'Failed to load player matches' };
+    }
+  },
+
   async updateMatchStatus(matchId, status) {
     try {
       const { data, error } = await supabase
@@ -579,7 +596,7 @@ export const tournamentService = {
     try {
       const { data, error } = await supabase
         .from('tournament_rounds')
-        .select('*, course:courses(id, name)')
+        .select('*')
         .eq('tournament_id', tournamentId)
         .order('round_number');
       
