@@ -43,7 +43,7 @@ import {
 } from '@mui/icons-material';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
-import { formatDateLocal } from '@saps-golf/shared';
+import { formatDateLocal } from '@saps-golf/core';
 import PlayerMatchEditor from './PlayerMatchEditor';
 
 interface PlayerMatch {

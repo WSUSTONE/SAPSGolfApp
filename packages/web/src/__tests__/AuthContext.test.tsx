@@ -40,8 +40,8 @@ vi.mock('../contexts/ServiceContext', () => ({
   }),
 }));
 
-vi.mock('@saps-golf/shared', async () => {
-  const actual = await vi.importActual<typeof import('@saps-golf/shared')>('@saps-golf/shared');
+vi.mock('@saps-golf/core', async () => {
+  const actual = await vi.importActual<typeof import('@saps-golf/core')>('@saps-golf/core');
   return {
     ...actual,
     ServiceFactory: {
@@ -54,7 +54,7 @@ vi.mock('@saps-golf/shared', async () => {
   };
 });
 
-vi.mock('../../../shared/utils/player-auth-mapping', () => ({
+vi.mock('../../../core/utils/player-auth-mapping', () => ({
   getPlayerFromAuth: mockGetPlayerFromAuth,
 }));
 

@@ -1,8 +1,8 @@
 import React, { createContext, useContext, ReactNode } from 'react';
 import { SupabaseClient } from '@supabase/supabase-js';
-import { ServiceFactory } from '@saps-golf/shared';
+import { ServiceFactory } from '@saps-golf/core';
 import { SupabaseProvider } from './SupabaseContext';
-import { Database } from '@saps-golf/shared/types/supabase';
+import { Database } from '@saps-golf/core/types/supabase';
 
 export const ServiceContext = createContext<ServiceFactory | undefined>(undefined);
 

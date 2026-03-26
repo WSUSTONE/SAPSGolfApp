@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSupabase } from '../contexts/SupabaseContext';
-import type { Database } from '@saps-golf/shared/types/supabase';
+import type { Database } from '@saps-golf/core/types/supabase';
 
 const FEEDBACK_COOLDOWN_MS = 10_000;
 const MESSAGE_MIN = 5;

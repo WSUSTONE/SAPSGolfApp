@@ -1,10 +1,10 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
 import { Session, User, AuthChangeEvent } from '@supabase/supabase-js';
-import { Player, AuthResult } from '@saps-golf/shared';
+import { Player, AuthResult } from '@saps-golf/core';
 import { useServiceFactory } from '../contexts/ServiceContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { ServiceFactory } from '@saps-golf/shared';
-import { getPlayerFromAuth } from '../../../shared/utils/player-auth-mapping';
+import { ServiceFactory } from '@saps-golf/core';
+import { getPlayerFromAuth } from '../../../core/utils/player-auth-mapping';
 
 interface AuthContextType {
   user: User | null;

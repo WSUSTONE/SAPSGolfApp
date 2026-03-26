@@ -10,7 +10,7 @@ import {
   Button,
   CircularProgress
 } from '@mui/material';
-import { UpcomingMatch } from '@saps-golf/shared';
+import { UpcomingMatch } from '@saps-golf/core';
 
 interface UpcomingMatchesProps {
   matches: UpcomingMatch[];

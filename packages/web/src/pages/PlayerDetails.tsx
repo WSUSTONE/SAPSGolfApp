@@ -4,7 +4,7 @@ import { useServiceFactory } from '../hooks/useServiceFactory';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { useAuth } from '../contexts/AuthContext';
-import { Season, PlayerProfile, PlayerSeasonStats } from '@saps-golf/shared';
+import { Season, PlayerProfile, PlayerSeasonStats } from '@saps-golf/core';
 import { ContactInfo } from '../components/ContactInfo';
 import {
   Box,

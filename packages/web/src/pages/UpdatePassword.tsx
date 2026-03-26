@@ -17,7 +17,7 @@ import { Visibility, VisibilityOff } from '@mui/icons-material';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import SAPSLogo from '../components/SAPSLogo';
-import { validatePassword, validatePasswordMatch } from '@saps-golf/shared';
+import { validatePassword, validatePasswordMatch } from '@saps-golf/core';
 
 const UpdatePassword = () => {
   const [password, setPassword] = useState('');

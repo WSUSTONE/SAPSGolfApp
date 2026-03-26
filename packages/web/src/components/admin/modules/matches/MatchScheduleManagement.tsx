@@ -73,7 +73,7 @@ import {
   getHandicapFormatFromMatchFormat,
   PlayerIndexInput,
   DiscordService,
-} from '@saps-golf/shared';
+} from '@saps-golf/core';
 
 interface MatchFormData {
   id?: string;

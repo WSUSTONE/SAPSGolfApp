@@ -36,7 +36,7 @@ import {
   Refresh as RefreshIcon,
 } from '@mui/icons-material';
 import { useAdmin } from '../../../../contexts/AdminContext';
-import { Player } from '@saps-golf/shared';
+import { Player } from '@saps-golf/core';
 
 interface AuthUser {
   id: string;

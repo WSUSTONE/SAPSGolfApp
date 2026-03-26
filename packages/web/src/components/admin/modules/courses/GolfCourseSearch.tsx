@@ -26,7 +26,7 @@ import {
   IconButton,
 } from '@mui/material';
 import { ArrowBack } from '@mui/icons-material';
-import { searchGolfCourses, ApiCourseResponse, ApiTeeBox, CourseImportService, ImportTeeData, ImportCourseData } from '@saps-golf/shared';
+import { searchGolfCourses, ApiCourseResponse, ApiTeeBox, CourseImportService, ImportTeeData, ImportCourseData } from '@saps-golf/core';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 
 interface GolfCourseSearchProps {

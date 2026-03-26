@@ -32,7 +32,7 @@ import {
   Refresh as RefreshIcon
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { SeasonResetService, SeasonResetSummary } from '@saps-golf/shared/services/testdatahelpers/seasonResetService';
+import { SeasonResetService, SeasonResetSummary } from '@saps-golf/core/services/testdatahelpers/seasonResetService';
 
 interface TestSeason {
   id: string;

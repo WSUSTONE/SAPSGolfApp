@@ -33,7 +33,7 @@ import {
   TournamentRound,
   ScoringTypeLabels,
   ScoringTypeRequiresTeams
-} from '@saps-golf/shared';
+} from '@saps-golf/core';
 
 interface TournamentLeaderboardProps {
   tournament: Tournament;

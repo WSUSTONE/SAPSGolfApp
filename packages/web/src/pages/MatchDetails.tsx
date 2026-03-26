@@ -6,7 +6,7 @@ import {
   PlayerMatchView,
   MatchStatus,
   MatchDetails,
-} from '@saps-golf/shared';
+} from '@saps-golf/core';
 import {
   Box,
   Typography,

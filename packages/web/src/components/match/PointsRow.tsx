@@ -1,7 +1,7 @@
 import React from 'react';
 import { TableRow, TableCell, Typography } from '@mui/material';
-import { HoleNumber, PlayerScores } from '@saps-golf/shared/types/scoreTypes';
-import { calculateHolePoints, calculateNetScore, calculateTotalPoints } from '@saps-golf/shared/utils/scoreCalculations';
+import { HoleNumber, PlayerScores } from '@saps-golf/core/types/scoreTypes';
+import { calculateHolePoints, calculateNetScore, calculateTotalPoints } from '@saps-golf/core/utils/scoreCalculations';
 
 interface PointsRowProps {
   playerName: string;

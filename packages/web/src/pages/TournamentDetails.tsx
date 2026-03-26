@@ -48,7 +48,7 @@ import {
   parseDateLocal,
   getMatchFormatLabel,
   computeTournamentStatus,
-} from '@saps-golf/shared';
+} from '@saps-golf/core';
 
 interface TabPanelProps {
   children?: React.ReactNode;

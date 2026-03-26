@@ -8,7 +8,7 @@ import {
 } from '@mui/material';
 import PersonIcon from '@mui/icons-material/Person';
 import CustomGrid from '../CustomGrid';
-import { Player } from '@saps-golf/shared';
+import { Player } from '@saps-golf/core';
 
 type PlayerWithJoinYear = Omit<Player, 'years_active' | 'year_joined'> & {
   year_joined?: number | null;

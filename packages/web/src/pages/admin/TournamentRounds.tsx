@@ -40,7 +40,7 @@ import {
   ArrowBack as ArrowBackIcon,
   Score as ScoreIcon
 } from '@mui/icons-material';
-import { Tournament, TournamentRound, TournamentTeam, TournamentStatus, TEAM_SCORING_TYPES, formatDateForDB, parseDateLocal } from '@saps-golf/shared';
+import { Tournament, TournamentRound, TournamentTeam, TournamentStatus, TEAM_SCORING_TYPES, formatDateForDB, parseDateLocal } from '@saps-golf/core';
 import { useSupabase } from '../../contexts/SupabaseContext';
 
 type CourseOption = {

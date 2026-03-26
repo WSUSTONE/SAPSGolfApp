@@ -32,8 +32,8 @@ import {
   Shuffle as ShuffleIcon,
   Cancel as CancelIcon
 } from '@mui/icons-material';
-import { Season, DraftService, DiscordService } from '@saps-golf/shared';
-import { SeasonResetService } from '@saps-golf/shared/services/testdatahelpers/seasonResetService';
+import { Season, DraftService, DiscordService } from '@saps-golf/core';
+import { SeasonResetService } from '@saps-golf/core/services/testdatahelpers/seasonResetService';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import IndividualSeasonSetup from './IndividualSeasonSetup';

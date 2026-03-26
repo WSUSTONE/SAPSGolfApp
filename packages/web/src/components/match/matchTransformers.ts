@@ -1,5 +1,5 @@
 // src/components/match/matchTransformers.ts
-import { PlayerMatchExtended, NinePlayed, MatchStatus } from '@saps-golf/shared';
+import { PlayerMatchExtended, NinePlayed, MatchStatus } from '@saps-golf/core';
 
 /**
  * Defines the shape of a match object after transformation, suitable for UI components.

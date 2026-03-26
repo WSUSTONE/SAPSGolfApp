@@ -28,9 +28,9 @@ import {
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 // Import shared types and repositories
-import { ApiCourseResponse as ApiCourse } from '@saps-golf/shared/api/golfCourse';
-import { Course, Tee } from '@saps-golf/shared/types';
-import { ServiceFactory } from '@saps-golf/shared/services/serviceFactory';
+import { ApiCourseResponse as ApiCourse } from '@saps-golf/core/api/golfCourse';
+import { Course, Tee } from '@saps-golf/core/types';
+import { ServiceFactory } from '@saps-golf/core/services/serviceFactory';
 
 
 // Helper function to determine tee color from its name

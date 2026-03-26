@@ -13,7 +13,7 @@ import {
 import { Link as RouterLink } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import SAPSLogo from '../components/SAPSLogo';
-import { validateEmail } from '@saps-golf/shared';
+import { validateEmail } from '@saps-golf/core';
 
 const ResetPassword = () => {
   const [email, setEmail] = useState('');

@@ -32,7 +32,7 @@ import {
   Person as PersonIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../contexts/AuthContext';
-import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams, ServiceFactory } from '@saps-golf/shared';
+import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams, ServiceFactory } from '@saps-golf/core';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import TournamentScoreImport from '../../components/admin/modules/tournaments/TournamentScoreImport';
 

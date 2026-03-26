@@ -16,7 +16,7 @@ import { Visibility, VisibilityOff } from '@mui/icons-material';
 import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
 import SAPSLogo from '../components/SAPSLogo';
 import { useSupabase } from '../contexts/SupabaseContext';
-import { EmailAuthStatus, validatePassword, validatePasswordMatch, validateEmail } from '@saps-golf/shared';
+import { EmailAuthStatus, validatePassword, validatePasswordMatch, validateEmail } from '@saps-golf/core';
 
 const Register = () => {
   const location = useLocation();

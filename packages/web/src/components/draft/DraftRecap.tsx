@@ -29,7 +29,7 @@ import {
   Groups as GroupsIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { DraftService } from '@saps-golf/shared';
+import { DraftService } from '@saps-golf/core';
 
 interface DraftRecapProps {
   draftId: string;

@@ -3,9 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useServiceFactory } from '../hooks/useServiceFactory';
 import { PlayerLink } from '../components/PlayerLink';
-import { LeaderboardService } from '@saps-golf/shared';
+import { LeaderboardService } from '@saps-golf/core';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
-import { Season, PlayerLeaderboardEntry, TeamLeaderboardEntry, PlayerPotGameEntry, PlayerPotGameWeekEntry } from '@saps-golf/shared';
+import { Season, PlayerLeaderboardEntry, TeamLeaderboardEntry, PlayerPotGameEntry, PlayerPotGameWeekEntry } from '@saps-golf/core';
 import {
   Box,
   CircularProgress,

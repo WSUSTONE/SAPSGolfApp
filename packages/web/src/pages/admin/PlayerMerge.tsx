@@ -37,7 +37,7 @@ import {
   Refresh as RefreshIcon,
 } from '@mui/icons-material';
 import { useAdmin } from '../../contexts/AdminContext';
-import { Player, PlayerMergeFieldOverrides, PlayerReferenceCounts, PlayerMergeResult } from '@saps-golf/shared';
+import { Player, PlayerMergeFieldOverrides, PlayerReferenceCounts, PlayerMergeResult } from '@saps-golf/core';
 
 interface FieldSelection {
   field: keyof PlayerMergeFieldOverrides;

@@ -22,7 +22,7 @@ import ResponsiveTable, { TableColumn } from '../../common/ResponsiveTable';
 import ResponsiveDialog from '../../common/ResponsiveDialog';
 import { ResponsiveTextField, ResponsiveSelect, ResponsiveFormGrid, FormActions } from '../../common/ResponsiveForm';
 import TableActions, { createEditAction, createDeleteAction } from '../../common/TableActions';
-import { Player } from '@saps-golf/shared';
+import { Player } from '@saps-golf/core';
 import { useAdmin } from '../../../../contexts/AdminContext';
 
 // Types for manual rounds

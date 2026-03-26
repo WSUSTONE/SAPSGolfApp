@@ -33,8 +33,8 @@ import {
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useAdmin } from '../../contexts/AdminContext';
 import { useDebugLogger } from '../../contexts/DebugLoggingContext';
-import { TestDataManagementService } from '@saps-golf/shared/services/testDataManagementService';
-import type { Season } from '@saps-golf/shared/types/team';
+import { TestDataManagementService } from '@saps-golf/core/services/testDataManagementService';
+import type { Season } from '@saps-golf/core/types/team';
 
 const TestDataTools: React.FC = () => {
   const supabase = useSupabase();

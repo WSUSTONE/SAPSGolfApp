@@ -4,11 +4,11 @@ import { CalendarToday, SportsGolf, GolfCourse, Group, Face } from '@mui/icons-m
 import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
-import { PlayerNextMatch } from '@saps-golf/shared/types/matchInterfaces';
+import { PlayerNextMatch } from '@saps-golf/core/types/matchInterfaces';
 import { format } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import { ContactInfo } from './ContactInfo';
-import { calculateStrokesGiven } from '@saps-golf/shared';
+import { calculateStrokesGiven } from '@saps-golf/core';
 
 interface OpponentContact {
   phone?: string;

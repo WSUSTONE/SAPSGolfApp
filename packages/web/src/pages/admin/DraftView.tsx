@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { Box, Typography, Paper, Button, Chip, Alert, Grid } from '@mui/material';
 import { ArrowBack as BackIcon, CalendarToday as CalendarIcon, Schedule as ScheduleIcon } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { DraftService } from '@saps-golf/shared';
+import { DraftService } from '@saps-golf/core';
 import DraftBoard from '../../components/draft/DraftBoard';
 import DraftRecap from '../../components/draft/DraftRecap';
 

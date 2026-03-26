@@ -28,7 +28,7 @@ import {
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
-import type { Player } from '@saps-golf/shared/types/player';
+import type { Player } from '@saps-golf/core/types/player';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 
 type SettingsPlayer = Player & {

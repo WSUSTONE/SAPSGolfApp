@@ -25,8 +25,8 @@ import {
   Place as PlaceIcon,
   EmojiEvents as TrophyIcon
 } from '@mui/icons-material';
-import { AdminService } from '@saps-golf/shared/services/adminService';
-import { Tournament, ScoringTypeLabels, computeTournamentStatus, parseDateLocal } from '@saps-golf/shared';
+import { AdminService } from '@saps-golf/core/services/adminService';
+import { Tournament, ScoringTypeLabels, computeTournamentStatus, parseDateLocal } from '@saps-golf/core';
 import { useSupabase } from '../contexts/SupabaseContext';
 
 const Tournaments = () => {

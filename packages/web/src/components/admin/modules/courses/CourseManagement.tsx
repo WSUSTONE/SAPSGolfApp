@@ -27,7 +27,7 @@ import {
   Refresh as RefreshIcon,
   Add as AddIcon,
 } from '@mui/icons-material';
-import { Course } from '@saps-golf/shared';
+import { Course } from '@saps-golf/core';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import GolfCourseSearch from './GolfCourseSearch';
 

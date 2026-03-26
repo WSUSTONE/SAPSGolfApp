@@ -19,8 +19,8 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
-      "@saps-golf/shared": ["../shared/dist"],
-      "@saps-golf/shared/*": ["../shared/dist/*"]
+      "@saps-golf/core": ["../core/dist"],
+      "@saps-golf/core/*": ["../core/dist/*"]
     }
   },
   "include": ["src"],

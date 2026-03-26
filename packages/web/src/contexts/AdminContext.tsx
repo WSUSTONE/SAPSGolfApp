@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode, useEffect } from 'react';
-import { AdminService, Season, Course, Player, Team, PlayerSideGames, Tournament, TournamentDaySchedule, TournamentPlayer, UpsertTournamentPlayerPointInput } from '@saps-golf/shared';
+import { AdminService, Season, Course, Player, Team, PlayerSideGames, Tournament, TournamentDaySchedule, TournamentPlayer, UpsertTournamentPlayerPointInput } from '@saps-golf/core';
 import { useServiceFactory } from './ServiceContext';
 import { AlertColor } from '@mui/material';
 

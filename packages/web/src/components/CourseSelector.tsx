@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { ApiCourseResponse } from '@saps-golf/shared/api/golfCourse';
-import { searchGolfCourses } from '@saps-golf/shared';
+import { ApiCourseResponse } from '@saps-golf/core/api/golfCourse';
+import { searchGolfCourses } from '@saps-golf/core';
 import { 
   Box, 
   Button, 

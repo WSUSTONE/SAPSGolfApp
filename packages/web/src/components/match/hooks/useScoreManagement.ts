@@ -1,15 +1,15 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useServiceFactory } from '../../../contexts/ServiceContext';
-import { PlayerMatchExtended, NinePlayed } from '@saps-golf/shared';
-import { Hole, PlayerScores, HoleNumber } from '@saps-golf/shared/types/scoreTypes';
+import { PlayerMatchExtended, NinePlayed } from '@saps-golf/core';
+import { Hole, PlayerScores, HoleNumber } from '@saps-golf/core/types/scoreTypes';
 import { useDebugLogger } from '../../../contexts/DebugLoggingContext';
 import { 
   getStrokeCountsPerHole, 
   calculateHolePoints, 
   calculateNetScore, 
   calculateTotalPoints 
-} from '@saps-golf/shared/utils/scoreCalculations';
+} from '@saps-golf/core/utils/scoreCalculations';
 
 interface ScoreManagementState {
   saving: boolean;

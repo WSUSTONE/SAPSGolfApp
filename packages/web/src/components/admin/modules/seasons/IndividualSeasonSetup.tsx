@@ -21,7 +21,7 @@ import {
   Add as AddIcon,
   Remove as RemoveIcon,
 } from '@mui/icons-material';
-import { Player, Season } from '@saps-golf/shared';
+import { Player, Season } from '@saps-golf/core';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 

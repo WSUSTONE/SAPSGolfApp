@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { ServiceFactory } from '@saps-golf/shared';
+import { ServiceFactory } from '@saps-golf/core';
 import { ServiceContext } from '../contexts/ServiceContext';
 
 export const useServiceFactory = (): ServiceFactory => {

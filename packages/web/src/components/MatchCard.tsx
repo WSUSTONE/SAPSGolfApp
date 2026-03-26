@@ -4,7 +4,7 @@ import { Card, CardContent, Typography, Box, CardActionArea, Chip } from '@mui/m
 import { styled } from '@mui/material/styles';
 import { useNavigate } from 'react-router-dom';
 import { Schedule, GolfCourse } from '@mui/icons-material';
-import { MatchStatus, NinePlayed } from '@saps-golf/shared';
+import { MatchStatus, NinePlayed } from '@saps-golf/core';
 
 interface MatchCardProps {
   match: {

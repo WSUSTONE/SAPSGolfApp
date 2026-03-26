@@ -44,7 +44,7 @@ import {
   UpsertTournamentIndividualConfigInput,
   formatDateForDB,
   parseDateLocal,
-} from '@saps-golf/shared';
+} from '@saps-golf/core';
 import { SelectChangeEvent } from '@mui/material/Select';
 
 type TeamConfigState = {

@@ -20,7 +20,7 @@ import {
 import { Search as SearchIcon, Person as PersonIcon } from '@mui/icons-material';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { Player } from '@saps-golf/shared';
+import { Player } from '@saps-golf/core';
 
 interface PlayerImpersonationDialogProps {
   open: boolean;

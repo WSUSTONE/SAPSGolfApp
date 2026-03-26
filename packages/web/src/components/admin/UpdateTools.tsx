@@ -10,7 +10,7 @@ import {
 } from '@mui/material';
 import { Refresh as RefreshIcon } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { ServiceFactory } from '@saps-golf/shared';
+import { ServiceFactory } from '@saps-golf/core';
 
 interface UpdateToolsProps {
   setNotification: (notification: { show: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning' }) => void;

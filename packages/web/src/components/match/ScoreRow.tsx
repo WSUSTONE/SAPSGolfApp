@@ -1,8 +1,8 @@
 import React from 'react';
 import { TableRow, TableCell, TextField, Typography, Tooltip } from '@mui/material';
-import { HoleNumber, PlayerScores } from '@saps-golf/shared/types/scoreTypes';
-import { formatHandicapForDisplay } from '@saps-golf/shared/utils/handicapUtils';
-import { calculateNetScore } from '@saps-golf/shared/utils/scoreCalculations';
+import { HoleNumber, PlayerScores } from '@saps-golf/core/types/scoreTypes';
+import { formatHandicapForDisplay } from '@saps-golf/core/utils/handicapUtils';
+import { calculateNetScore } from '@saps-golf/core/utils/scoreCalculations';
 
 interface ScoreRowProps {
   player: {

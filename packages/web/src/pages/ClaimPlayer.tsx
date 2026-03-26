@@ -16,7 +16,7 @@ import { Visibility, VisibilityOff } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import SAPSLogo from '../components/SAPSLogo';
 import { useAuth } from '../contexts/AuthContext';
-import { validatePassword, validatePasswordMatch } from '@saps-golf/shared';
+import { validatePassword, validatePasswordMatch } from '@saps-golf/core';
 
 interface LocationState {
   email?: string;

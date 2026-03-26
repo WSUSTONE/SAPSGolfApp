@@ -25,7 +25,7 @@ export default defineConfig(({ command, mode }) => ({
   resolve: {
     alias: {
       // Alias shared package to source for both dev and production
-      '@saps-golf/shared': path.resolve(__dirname, '../shared/src'),
+      '@saps-golf/core': path.resolve(__dirname, '../core/src'),
       // React Native polyfills for web
       'react-native': 'react-native-web',
       '@react-native-async-storage/async-storage': path.resolve(__dirname, 'src/mocks/async-storage.ts'),
@@ -79,7 +79,7 @@ export default defineConfig(({ command, mode }) => ({
         /expo-random/,
         /@react-native-async-storage/,
         /react-native\/index\.js/,
-        /@saps-golf\/shared/
+        /@saps-golf\/core/
       ]
     },
     rollupOptions: {

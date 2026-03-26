@@ -33,7 +33,7 @@ import ResponsiveTable, { TableColumn } from '../../common/ResponsiveTable';
 import TableActions, { createEditAction, createDeleteAction } from '../../common/TableActions';
 import ResponsiveDialog from '../../common/ResponsiveDialog';
 import { ResponsiveTextField, ResponsiveFormGrid, FormActions } from '../../common/ResponsiveForm';
-import { Player } from '@saps-golf/shared';
+import { Player } from '@saps-golf/core';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import PlayerRoundsManagement from './PlayerRoundsManagement';

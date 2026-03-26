@@ -19,7 +19,7 @@ import {
   PlayerTeePreferenceService,
   PlayerTeeEligibilityInfo,
   AvailableTeeOption
-} from '@saps-golf/shared/services/playerTeePreferenceService';
+} from '@saps-golf/core/services/playerTeePreferenceService';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 

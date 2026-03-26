@@ -33,7 +33,7 @@ import {
   Clear as ClearIcon,
   Undo as UndoIcon
 } from '@mui/icons-material';
-import { DraftService, DiscordService, type AvailableDraftPlayer } from '@saps-golf/shared';
+import { DraftService, DiscordService, type AvailableDraftPlayer } from '@saps-golf/core';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useAuth } from '../../contexts/AuthContext';
 

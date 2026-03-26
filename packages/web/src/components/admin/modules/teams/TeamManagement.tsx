@@ -33,7 +33,7 @@ import {
   PersonRemove as PersonRemoveIcon,
   SwapHoriz as SwapHorizIcon,
 } from '@mui/icons-material';
-import { Team, Player, TeamPlayerInput } from '@saps-golf/shared';
+import { Team, Player, TeamPlayerInput } from '@saps-golf/core';
 import { useAdmin } from '../../../../contexts/AdminContext';
 
 // Define a combined player with position type

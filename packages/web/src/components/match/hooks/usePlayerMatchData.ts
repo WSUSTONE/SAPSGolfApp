@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useServiceFactory } from '../../../contexts/ServiceContext';
 import { useDebugLogger } from '../../../contexts/DebugLoggingContext';
-import { PlayerMatchExtended } from '@saps-golf/shared';
-import { Hole, PlayerScores, createEmptyScores } from '@saps-golf/shared/types/scoreTypes';
+import { PlayerMatchExtended } from '@saps-golf/core';
+import { Hole, PlayerScores, createEmptyScores } from '@saps-golf/core/types/scoreTypes';
 
 interface PlayerMatchData {
   playerMatch: PlayerMatchExtended | null;

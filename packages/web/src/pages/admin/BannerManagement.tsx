@@ -29,7 +29,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import AddIcon from '@mui/icons-material/Add';
 import { useSupabase } from '../../contexts/SupabaseContext';
-import { DiscordService } from '@saps-golf/shared';
+import { DiscordService } from '@saps-golf/core';
 
 interface BannerMessage {
   id: string;

@@ -2,8 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { PlayerLink } from '../components/PlayerLink';
-import { HistoricalDataService } from '@saps-golf/shared';
-import { Season } from '@saps-golf/shared';
+import { HistoricalDataService } from '@saps-golf/core';
+import { Season } from '@saps-golf/core';
 import {
   Box,
   CircularProgress,

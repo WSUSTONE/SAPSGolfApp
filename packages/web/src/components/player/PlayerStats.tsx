@@ -13,7 +13,7 @@ import {
   CircularProgress
 } from '@mui/material';
 import CustomGrid from '../CustomGrid';
-import { PlayerSeasonStats } from '@saps-golf/shared';
+import { PlayerSeasonStats } from '@saps-golf/core';
 
 interface PlayerStatsProps {
   playerStats: PlayerSeasonStats | null;

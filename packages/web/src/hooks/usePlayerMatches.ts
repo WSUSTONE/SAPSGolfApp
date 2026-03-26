@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { PlayerMatchExtended } from '@saps-golf/shared';
+import { PlayerMatchExtended } from '@saps-golf/core';
 import { useServiceFactory } from '../contexts/ServiceContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 

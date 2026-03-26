@@ -17,7 +17,7 @@ import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import SAPSLogo from '../components/SAPSLogo';
-import { EmailAuthStatus, validateEmail } from '@saps-golf/shared';
+import { EmailAuthStatus, validateEmail } from '@saps-golf/core';
 
 const Login = () => {
   const [email, setEmail] = useState('');

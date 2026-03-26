@@ -42,14 +42,14 @@ import {
   PersonAdd as PersonAddIcon
 } from '@mui/icons-material';
 import { useAdmin } from '../../contexts/AdminContext';
-import { normalizeTeamName } from '@saps-golf/shared';
+import { normalizeTeamName } from '@saps-golf/core';
 import type {
   Tournament,
   TournamentTeam,
   TournamentPlayer,
   TournamentDaySchedule,
-} from '@saps-golf/shared';
-import type { Player } from '@saps-golf/shared';
+} from '@saps-golf/core';
+import type { Player } from '@saps-golf/core';
 
 type LoadedTournament = Tournament & { schedule?: TournamentDaySchedule[] };
 

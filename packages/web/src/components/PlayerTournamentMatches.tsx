@@ -27,7 +27,7 @@ import {
   getMatchFormatLabel,
   computeTournamentStatus,
   ScoringTypeLabels,
-} from '@saps-golf/shared';
+} from '@saps-golf/core';
 import { useNavigate } from 'react-router-dom';
 
 interface TournamentMatch {

@@ -7,7 +7,7 @@ import React, {
   useState,
   type ReactNode,
 } from 'react';
-import { registerSharedLogger } from '@saps-golf/shared';
+import { registerSharedLogger } from '@saps-golf/core';
 
 export type DebugDomain =
   | 'core'

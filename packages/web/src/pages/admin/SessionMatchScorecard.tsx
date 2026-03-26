@@ -48,7 +48,7 @@ import {
   CourseHole,
   getHandicapFormatFromMatchFormat,
   getMatchFormatLabel,
-} from '@saps-golf/shared';
+} from '@saps-golf/core';
 
 interface PlayerHoleScores {
   [holeNumber: number]: number | null;

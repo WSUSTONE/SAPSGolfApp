@@ -1,5 +1,5 @@
 import React from 'react';
-import { MatchDetails } from '@saps-golf/shared';
+import { MatchDetails } from '@saps-golf/core';
 
 interface MatchHistoryProps {
   matches: MatchDetails[];

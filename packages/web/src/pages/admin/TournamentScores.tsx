@@ -39,7 +39,7 @@ import {
   TEAM_SCORING_TYPES,
   ScoringTypeRequiresTeams,
   PlayerScore,
-} from '@saps-golf/shared/types';
+} from '@saps-golf/core/types';
 
 import {
   calculateGrossScore,
@@ -50,7 +50,7 @@ import {
   CourseHole,
   TournamentRepository,
   parseDateLocal,
-} from '@saps-golf/shared';
+} from '@saps-golf/core';
 
 const TournamentScores = () => {
   const { tournamentId, roundId } = useParams<{ tournamentId: string; roundId: string }>();
