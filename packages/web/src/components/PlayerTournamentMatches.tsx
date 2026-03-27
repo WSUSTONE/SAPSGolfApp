@@ -11,6 +11,7 @@ import {
   ListItem,
   ListItemText,
   ListItemIcon,
+  Button,
 } from '@mui/material';
 import {
   EmojiEvents as TrophyIcon,
@@ -48,6 +49,8 @@ interface UpcomingTournament {
   name: string;
   start_date: string;
   scoring_type: string;
+  team_id?: string;
+  scorecardRounds?: { roundId: string; roundName: string }[];
 }
 
 export const PlayerTournamentMatches: React.FC = () => {
@@ -149,6 +152,7 @@ export const PlayerTournamentMatches: React.FC = () => {
           .from('tournament_players')
           .select(`
             tournament_id,
+            team_id,
             tournaments (
               id,
               name,
@@ -183,7 +187,42 @@ export const PlayerTournamentMatches: React.FC = () => {
             name: tournament.name || 'Tournament',
             start_date: tournament.start_date || '',
             scoring_type: tournament.scoring_type || 'net',
+            team_id: row.team_id ?? undefined,
           });
+        }
+
+        // For scramble_6 tournaments, fetch which rounds the player's team is assigned to
+        const scramble6 = Array.from(tournamentMap.values()).filter(
+          t => t.scoring_type === 'scramble_6' && t.team_id
+        );
+        if (scramble6.length > 0) {
+          const teamIds = scramble6.map(t => t.team_id!);
+
+          // Step 1: get round_ids assigned to the player's teams
+          const { data: rtRows } = await supabase
+            .from('tournament_round_teams' as any)
+            .select('round_id, team_id')
+            .in('team_id', teamIds);
+
+          const assignedRoundIds = (rtRows ?? []).map((r: any) => r.round_id as string);
+
+          // Step 2: get round details — if no specific assignments, show all rounds for the tournament
+          const { data: roundRows } = await supabase
+            .from('tournament_rounds' as any)
+            .select('id, name, round_number, tournament_id')
+            .in('tournament_id', scramble6.map(t => t.id));
+
+          for (const round of (roundRows ?? []) as any[]) {
+            // Skip if there are assignments and this round isn't one of them
+            if (assignedRoundIds.length > 0 && !assignedRoundIds.includes(round.id)) continue;
+            const t = tournamentMap.get(round.tournament_id);
+            if (!t) continue;
+            if (!t.scorecardRounds) t.scorecardRounds = [];
+            t.scorecardRounds.push({
+              roundId: round.id,
+              roundName: round.name || `Round ${round.round_number}`,
+            });
+          }
         }
 
         const upcomingFromRoster = Array.from(tournamentMap.values()).sort(
@@ -343,12 +382,7 @@ export const PlayerTournamentMatches: React.FC = () => {
                 <React.Fragment key={tournament.id}>
                   {index > 0 && <Divider />}
                   <ListItem
-                    sx={{
-                      px: 0,
-                      cursor: 'pointer',
-                      '&:hover': { bgcolor: 'action.hover' },
-                      borderRadius: 1,
-                    }}
+                    sx={{ px: 0, borderRadius: 1 }}
                     onClick={() => handleTournamentClick(tournament.id)}
                   >
                     <ListItemIcon sx={{ minWidth: 36 }}>
@@ -357,7 +391,7 @@ export const PlayerTournamentMatches: React.FC = () => {
                     <ListItemText
                       primary={
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                          <Typography variant="body2" fontWeight="bold">
+                          <Typography variant="body2" fontWeight="bold" sx={{ cursor: 'pointer' }}>
                             {tournament.name}
                           </Typography>
                           <Chip
@@ -369,10 +403,27 @@ export const PlayerTournamentMatches: React.FC = () => {
                         </Box>
                       }
                       secondary={
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                          <CalendarToday sx={{ fontSize: 12 }} />
-                          Starts {formatDate(tournament.start_date)}
-                        </Typography>
+                        <Box component="span">
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                            <CalendarToday sx={{ fontSize: 12 }} />
+                            Starts {formatDate(tournament.start_date)}
+                          </Typography>
+                          {tournament.scorecardRounds && tournament.scorecardRounds.length > 0 && (
+                            <Box sx={{ display: 'flex', gap: 0.5, mt: 0.5, flexWrap: 'wrap' }} onClick={e => e.stopPropagation()}>
+                              {tournament.scorecardRounds.map(r => (
+                                <Button
+                                  key={r.roundId}
+                                  size="small"
+                                  variant="contained"
+                                  sx={{ py: 0, height: 24, fontSize: '0.7rem' }}
+                                  onClick={() => navigate(`/tournaments/${tournament.id}/rounds/${r.roundId}/enter`)}
+                                >
+                                  {tournament.scorecardRounds!.length === 1 ? 'Enter Score' : `Enter – ${r.roundName}`}
+                                </Button>
+                              ))}
+                            </Box>
+                          )}
+                        </Box>
                       }
                     />
                   </ListItem>

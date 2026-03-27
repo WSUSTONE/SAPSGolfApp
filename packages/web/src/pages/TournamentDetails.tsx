@@ -107,13 +107,15 @@ const TournamentDetails = () => {
   const supabase = useSupabase();
   const adminService = useMemo(() => new AdminService(supabase), [supabase]);
   const { id } = useParams<{ id: string }>();
-  const { isAdmin: hasAdminRole, adminModeEnabled } = useAuth();
+  const { isAdmin: hasAdminRole, adminModeEnabled, player: authPlayer } = useAuth();
   const logger = useDebugLogger('tournaments', 'TournamentDetails');
   const [loading, setLoading] = useState(true);
   const [tournament, setTournament] = useState<SharedTournament | null>(null);
   const [players, setPlayers] = useState<SharedTournamentPlayer[]>([]);
   const [teams, setTeams] = useState<SharedTournamentTeam[]>([]);
   const [rounds, setRounds] = useState<SharedTournamentRound[]>([]);
+  // roundId -> set of teamIds assigned to that round
+  const [roundTeamIds, setRoundTeamIds] = useState<Record<string, string[]>>({});
   const [schedule, setSchedule] = useState<TournamentDaySchedule[]>([]);
   const [sessionMatches, setSessionMatches] = useState<Record<string, TournamentSessionMatch[]>>({});
   const [teamPoints, setTeamPoints] = useState<Record<string, number>>({});
@@ -214,7 +216,22 @@ const TournamentDetails = () => {
           // Get tournament rounds
           const roundsResult = await adminService.getTournamentRounds(id);
           if (roundsResult.success) {
-            setRounds(roundsResult.data || []);
+            const fetchedRounds = roundsResult.data || [];
+            setRounds(fetchedRounds);
+
+            // Fetch round→team assignments so we can show Enter Score only for the player's round
+            if (fetchedRounds.length > 0 && tournamentResult.data.scoring_type === 'scramble_6') {
+              const { data: rtRows } = await supabase
+                .from('tournament_round_teams' as any)
+                .select('round_id, team_id')
+                .in('round_id', fetchedRounds.map(r => r.id));
+              const map: Record<string, string[]> = {};
+              for (const row of (rtRows ?? []) as any[]) {
+                if (!map[row.round_id]) map[row.round_id] = [];
+                map[row.round_id].push(row.team_id);
+              }
+              setRoundTeamIds(map);
+            }
           } else {
             logger('Error fetching tournament rounds', roundsResult.error);
           }
@@ -667,31 +684,16 @@ const TournamentDetails = () => {
             {tournament.season?.name}
           </Typography>
         </Box>
-        <Box sx={{ display: 'flex', gap: 1, width: { xs: '100%', sm: 'auto' }, flexWrap: 'wrap' }}>
-          {tournament.scoring_type === 'scramble_6' && rounds.map((round) => (
-            <Button
-              key={round.id}
-              variant="contained"
-              component={Link}
-              to={`/tournaments/${tournament.id}/rounds/${round.id}/scores`}
-              size={isMobile ? 'small' : 'medium'}
-              fullWidth={isMobile}
-            >
-              {rounds.length === 1 ? 'Team Scorecard' : `Scorecard – ${round.name || `Round ${round.round_number}`}`}
-            </Button>
-          ))}
-          {isAdmin && (
-            <Button
-              variant="outlined"
-              component={Link}
-              to={`/admin/tournaments/edit/${tournament.id}`}
-              size={isMobile ? 'small' : 'medium'}
-              fullWidth={isMobile}
-            >
-              Edit Tournament
-            </Button>
-          )}
-        </Box>
+        {isAdmin && (
+          <Button
+            variant="outlined"
+            component={Link}
+            to={`/admin/tournaments/edit/${tournament.id}`}
+            size={isMobile ? 'small' : 'medium'}
+          >
+            Edit Tournament
+          </Button>
+        )}
       </Box>
 
       <Paper elevation={2} sx={{ mb: { xs: 2, sm: 3 } }}>
@@ -1643,15 +1645,29 @@ const TournamentDetails = () => {
                               size="small"
                             />
                           </TableCell>
-                          <TableCell align="right">
+                          <TableCell align="right" sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
+                            {tournament!.scoring_type === 'scramble_6' && (() => {
+                              const myTeamId = players.find(p => p.player_id === authPlayer?.id)?.team_id;
+                              const assigned = roundTeamIds[round.id];
+                              const inThisRound = myTeamId && (!assigned?.length || assigned.includes(myTeamId));
+                              return inThisRound ? (
+                                <Button
+                                  size="small"
+                                  variant="contained"
+                                  component={Link}
+                                  to={`/tournaments/${tournament!.id}/rounds/${round.id}/enter`}
+                                >
+                                  Enter Score
+                                </Button>
+                              ) : null;
+                            })()}
                             <Button
                               size="small"
                               variant="outlined"
                               component={Link}
-                              to={`/tournaments/${tournament!.id}/rounds/${round.id}`}
-                              disabled={round.status === 'scheduled'}
+                              to={`/tournaments/${tournament!.id}/rounds/${round.id}/scores`}
                             >
-                              View Scores
+                              Leaderboard
                             </Button>
                           </TableCell>
                         </TableRow>

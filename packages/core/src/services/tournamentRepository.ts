@@ -121,17 +121,14 @@ export class TournamentRepository {
    */
   async getCourseHoles(courseId: string): Promise<CourseHole[]> {
     const { data, error } = await this.supabase
-      .from('course_holes')
-      .select('*')
-      .eq('course_id', courseId)
-      .order('hole_number', { ascending: true });
+      .rpc('get_course_holes_by_course', { p_course_id: courseId });
 
     if (error) {
       console.error('Error fetching course holes:', error);
       return [];
     }
 
-    return data as CourseHole[];
+    return (data ?? []) as CourseHole[];
   }
 
   /**

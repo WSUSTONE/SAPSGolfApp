@@ -4,7 +4,7 @@ import { Card, CardContent, Typography, Box, CardActionArea, Chip } from '@mui/m
 import { styled } from '@mui/material/styles';
 import { useNavigate } from 'react-router-dom';
 import { Schedule, GolfCourse } from '@mui/icons-material';
-import { MatchStatus, NinePlayed } from '@saps-golf/core';
+import { MatchStatus, NinePlayed, parseDateLocal } from '@saps-golf/core';
 
 interface MatchCardProps {
   match: {
@@ -26,6 +26,12 @@ interface MatchCardProps {
     nine_played: NinePlayed;
   };
 }
+
+const formatTeeTime = (teeTime: string): string => {
+  const [h, m] = teeTime.split(':');
+  const hour = parseInt(h, 10);
+  return `${hour % 12 || 12}:${m} ${hour >= 12 ? 'PM' : 'AM'}`;
+};
 
 const StyledCard = styled(Card)(({ theme }) => ({
   marginBottom: theme.spacing(1.5),
@@ -100,7 +106,7 @@ const MatchCard: React.FC<MatchCardProps> = ({ match }) => {
             <Box display="flex" alignItems="center" gap={0.5}>
               <Schedule color="action" fontSize="small" />
               <CompactCaptionTypography variant="caption" color="textSecondary">
-                {new Date(match.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} • {match.tee_time}
+                {parseDateLocal(match.date)?.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} • {formatTeeTime(match.tee_time)}
               </CompactCaptionTypography>
             </Box>
           </Box>

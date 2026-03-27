@@ -10,7 +10,7 @@ import {
   Button,
   CircularProgress
 } from '@mui/material';
-import { UpcomingMatch } from '@saps-golf/core';
+import { UpcomingMatch, parseDateLocal } from '@saps-golf/core';
 
 interface UpcomingMatchesProps {
   matches: UpcomingMatch[];
@@ -28,7 +28,8 @@ const UpcomingMatches: React.FC<UpcomingMatchesProps> = ({
   const navigate = useNavigate();
 
   const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
+    const date = parseDateLocal(dateString);
+    if (!date) return dateString;
     return date.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',

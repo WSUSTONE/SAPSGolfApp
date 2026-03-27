@@ -32,7 +32,7 @@ import {
   Person as PersonIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../contexts/AuthContext';
-import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams, ServiceFactory } from '@saps-golf/core';
+import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams, ServiceFactory, parseDateLocal } from '@saps-golf/core';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import TournamentScoreImport from '../../components/admin/modules/tournaments/TournamentScoreImport';
 
@@ -184,7 +184,7 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
   };
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString(undefined, {
+    return parseDateLocal(dateString)?.toLocaleDateString(undefined, {
       year: 'numeric',
       month: 'short',
       day: 'numeric'

@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
-import { MatchStatus, Season, ServiceFactory } from '@saps-golf/core';
+import { MatchStatus, Season, ServiceFactory, parseDateLocal } from '@saps-golf/core';
 import { usePlayerMatches } from '../hooks/usePlayerMatches';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
@@ -76,13 +76,13 @@ export default function Matches() {
   const upcomingMatches = useMemo(() => {
     const filtered = matches.filter(m => m.status === MatchStatus.Scheduled || m.status === MatchStatus.InProgress || m.status === MatchStatus.Upcoming);
     // Sort by date ascending (closest first)
-    return filtered.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    return filtered.sort((a, b) => a.date.localeCompare(b.date));
   }, [matches]);
 
   const completedMatches = useMemo(() => {
     const filtered = matches.filter(m => m.status === MatchStatus.Completed);
     // Sort by date descending (most recent first)
-    return filtered.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    return filtered.sort((a, b) => b.date.localeCompare(a.date));
   }, [matches]);
 
   // Transform the matches data with proper typing
