@@ -18,7 +18,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import GolfCourseIcon from '@mui/icons-material/GolfCourse';
 import { useAuth } from '../../contexts/AuthContext';
-import { MatchStatus, NinePlayed } from '@saps-golf/core';
+import { MatchStatus, NinePlayed, parseDateLocal } from '@saps-golf/core';
 import { HoleNumber } from '@saps-golf/core/types/scoreTypes';
 import { getStrokeCountsPerHole } from '@saps-golf/core/utils/scoreCalculations';
 import { ScoreRow } from './ScoreRow';
@@ -211,7 +211,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
           </Typography>
           <Typography variant="body2" color="text.secondary">·</Typography>
           <Typography variant="body2" color="text.secondary">
-            {new Date(playerMatch.date).toLocaleDateString()}
+            {parseDateLocal(playerMatch.date)?.toLocaleDateString()}
           </Typography>
           {playerMatch.tee_time && (
             <>

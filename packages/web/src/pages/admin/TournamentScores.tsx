@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Typography,
   Box,
@@ -28,8 +28,10 @@ import {
   ArrowBack as ArrowBackIcon,
   Save as SaveIcon,
   Calculate as CalculateIcon,
-  Print as PrintIcon
-  } from '@mui/icons-material';
+  Print as PrintIcon,
+  Visibility as VisibilityIcon,
+} from '@mui/icons-material';
+import { IconButton, Tooltip } from '@mui/material';
   import { useSupabase } from '../../contexts/SupabaseContext';
 import { 
   Tournament, 
@@ -54,6 +56,7 @@ import {
 
 const TournamentScores = () => {
   const { tournamentId, roundId } = useParams<{ tournamentId: string; roundId: string }>();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [tournament, setTournament] = useState<Tournament | null>(null);
@@ -450,8 +453,8 @@ const TournamentScores = () => {
             <Table stickyHeader size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ minWidth: 200 }}>Player</TableCell>
-                  {ScoringTypeRequiresTeams(tournament.scoring_type) && (
+                  <TableCell sx={{ minWidth: 200 }}>{isScramble6 ? 'Team' : 'Player'}</TableCell>
+                  {!isScramble6 && ScoringTypeRequiresTeams(tournament.scoring_type) && (
                     <TableCell sx={{ minWidth: 150 }}>Team</TableCell>
                   )}
                   <TableCell align="center">DNF</TableCell>
@@ -485,13 +488,25 @@ const TournamentScores = () => {
                     return (
                       <TableRow key={group.team.id} hover>
                         <TableCell>
-                          <strong>{group.team.name}</strong>
-                          <Typography variant="caption" color="text.secondary" display="block">
-                            Team HCP: {group.teamHandicap}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary" display="block">
-                            {group.members.map(m => m.player?.name ?? '?').join(', ')}
-                          </Typography>
+                          <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+                            <Box>
+                              <strong>{group.team.name}</strong>
+                              <Typography variant="caption" color="text.secondary" display="block">
+                                Team HCP: {group.teamHandicap}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary" display="block">
+                                {group.members.map(m => m.player?.name ?? '?').join(', ')}
+                              </Typography>
+                            </Box>
+                            <Tooltip title="Open team scorecard">
+                              <IconButton
+                                size="small"
+                                onClick={() => navigate(`/tournaments/${tournamentId}/rounds/${roundId}/team/${group.team.id}/enter`)}
+                              >
+                                <VisibilityIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          </Box>
                         </TableCell>
 
                         <TableCell align="center">
@@ -641,8 +656,8 @@ const TournamentScores = () => {
             <Table>
               <TableHead>
                 <TableRow>
-                  <TableCell>Player</TableCell>
-                  {ScoringTypeRequiresTeams(tournament.scoring_type) && (
+                  <TableCell>{isScramble6 ? 'Team' : 'Player'}</TableCell>
+                  {!isScramble6 && ScoringTypeRequiresTeams(tournament.scoring_type) && (
                     <TableCell>Team</TableCell>
                   )}
                   <TableCell align="center">DNF</TableCell>

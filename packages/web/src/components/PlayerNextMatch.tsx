@@ -8,7 +8,7 @@ import { PlayerNextMatch } from '@saps-golf/core/types/matchInterfaces';
 import { format } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import { ContactInfo } from './ContactInfo';
-import { calculateStrokesGiven } from '@saps-golf/core';
+import { calculateStrokesGiven, parseDateLocal } from '@saps-golf/core';
 
 interface OpponentContact {
   phone?: string;
@@ -86,9 +86,16 @@ export const PlayerNextMatchComponent: React.FC = () => {
     navigateToMatch();
   };
 
+  const formatTeeTime = (teeTime: string): string => {
+    const [h, m] = teeTime.split(':');
+    const hour = parseInt(h, 10);
+    return `${hour % 12 || 12}:${m} ${hour >= 12 ? 'PM' : 'AM'}`;
+  };
+
   const formatDate = (dateString: string) => {
     try {
-      const date = new Date(dateString);
+      const date = parseDateLocal(dateString);
+      if (!date) return dateString;
       return format(date, 'EEEE, MMMM d, yyyy');
     } catch (err) {
       logger('Error formatting date', err);
@@ -178,7 +185,7 @@ export const PlayerNextMatchComponent: React.FC = () => {
               <Typography variant="body2" color="textSecondary" sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
                 <CalendarToday fontSize="small" sx={{ mr: 1 }} />
                 {formatDate(nextMatch.date)}
-                {nextMatch.tee_time ? ` • ${nextMatch.tee_time}` : ''}
+                {nextMatch.tee_time ? ` • ${formatTeeTime(nextMatch.tee_time)}` : ''}
               </Typography>
               <Typography variant="body2" color="textSecondary" component="div" sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
                 <GolfCourse fontSize="small" sx={{ mr: 1 }} />

@@ -39,6 +39,7 @@ import {
   CalendarToday as CalendarIcon
 } from '@mui/icons-material';
 import { format } from 'date-fns';
+import { parseDateLocal } from '@saps-golf/core';
 import { PlayerTeePreferences } from '../components/player/PlayerTeePreferences';
 
 type MatchHistoryRow = {
@@ -349,7 +350,7 @@ const PlayerDetails: React.FC = () => {
             <Grid item xs={12}>
               <Typography variant="subtitle2" color="text.secondary">Date of Birth</Typography>
               <Typography variant="body1">
-                {format(new Date(profile.date_of_birth), 'MMMM d, yyyy')}
+                {format(parseDateLocal(profile.date_of_birth)!, 'MMMM d, yyyy')}
               </Typography>
             </Grid>
           )}
@@ -507,7 +508,7 @@ const PlayerDetails: React.FC = () => {
                                 {row.tee_name || ''}
                               </Typography>
                               <Typography variant="caption" color="text.secondary" noWrap sx={{ fontSize: '0.65rem' }}>
-                                {row.round_date ? format(new Date(row.round_date), 'M/d/yy') : ''}
+                                {row.round_date ? format(parseDateLocal(row.round_date)!, 'M/d/yy') : ''}
                               </Typography>
                             </>
                           )}
@@ -687,7 +688,7 @@ const PlayerDetails: React.FC = () => {
               {matchHistory.map((match) => (
                 <TableRow key={match.match_id} hover>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                    {format(new Date(match.date), 'MMM d')}
+                    {format(parseDateLocal(match.date)!, 'MMM d')}
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{match.course_name}</TableCell>
                   <TableCell>{match.opponent_name}</TableCell>

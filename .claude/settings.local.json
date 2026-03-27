@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find /c/Users/justo/Code/SAPSGolfApp/packages/mobile -maxdepth 2 -name App.* -o -name index.* -o -name app.json)",
+      "Bash(grep -E '\\\\.\\(json|md|txt\\)$')",
+      "Bash(find /c/Users/justo/Code/SAPSGolfApp/supabase/migrations -name \"*.sql\" -exec grep -l \"course_data\\\\|course\\\\|hole_number\\\\|par\\\\|stroke_index\" {})"
+    ]
+  }
+}

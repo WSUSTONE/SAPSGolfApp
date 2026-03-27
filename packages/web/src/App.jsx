@@ -40,6 +40,8 @@ const TournamentForm = React.lazy(() => import('./pages/admin/TournamentForm'));
 const TournamentTeams = React.lazy(() => import('./pages/admin/TournamentTeams'));
 const TournamentRounds = React.lazy(() => import('./pages/admin/TournamentRounds'));
 const TournamentScores = React.lazy(() => import('./pages/admin/TournamentScores'));
+const TournamentScorecardViewer = React.lazy(() => import('./pages/TournamentScorecardViewer'));
+const TeamScorecard = React.lazy(() => import('./pages/TeamScorecard'));
 const SessionMatchScorecard = React.lazy(() => import('./pages/admin/SessionMatchScorecard'));
 const DraftView = React.lazy(() => import('./pages/admin/DraftView'));
 const PlayerMerge = React.lazy(() => import('./pages/admin/PlayerMerge'));
@@ -158,7 +160,9 @@ function App() {
           {pages.rulesAndBylaws && <Route path="/bylaws" element={<BylawsPage />} />}
           <Route path="/tournaments" element={<Tournaments />} />
           <Route path="/tournaments/:id" element={<TournamentDetails />} />
-          <Route path="/tournaments/:tournamentId/rounds/:roundId/scores" element={<TournamentScores />} />
+          <Route path="/tournaments/:tournamentId/rounds/:roundId/scores" element={<TournamentScorecardViewer />} />
+          <Route path="/tournaments/:tournamentId/rounds/:roundId/enter" element={<TeamScorecard />} />
+          <Route path="/tournaments/:tournamentId/rounds/:roundId/team/:teamId/enter" element={<TeamScorecard />} />
           {features.headToHeadMatchPlay && <Route path="/tournaments/:tournamentId/session-match/:sessionMatchId" element={<TournamentSessionMatch />} />}
           <Route path="/how-tos" element={<HowTos />} />
           <Route path="/features" element={<Features />} />

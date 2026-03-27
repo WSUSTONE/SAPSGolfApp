@@ -1,0 +1,311 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import {
+  Box, Typography, Paper, Table, TableBody, TableCell,
+  TableContainer, TableHead, TableRow, Button, CircularProgress, Chip,
+} from '@mui/material';
+import { ArrowBack as ArrowBackIcon, Print as PrintIcon, Refresh as RefreshIcon } from '@mui/icons-material';
+import { useSupabase } from '../contexts/SupabaseContext';
+import {
+  TournamentRepository,
+  calculateSessionHandicaps,
+  getScramblePercentages,
+  parseDateLocal,
+  TEAM_SCORING_TYPES,
+} from '@saps-golf/core';
+import type {
+  Tournament,
+  TournamentRound,
+  TournamentPlayer,
+  TournamentTeam,
+  PlayerScore,
+  CourseHole,
+  PlayerIndexInput,
+} from '@saps-golf/core';
+
+const TournamentScorecardViewer = () => {
+  const { tournamentId, roundId } = useParams<{ tournamentId: string; roundId: string }>();
+  const [loading, setLoading] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [tournament, setTournament] = useState<Tournament | null>(null);
+  const [round, setRound] = useState<TournamentRound | null>(null);
+  const [tournamentPlayers, setTournamentPlayers] = useState<TournamentPlayer[]>([]);
+  const [teams, setTeams] = useState<TournamentTeam[]>([]);
+  const [courseHoles, setCourseHoles] = useState<CourseHole[]>([]);
+  const [scores, setScores] = useState<PlayerScore[]>([]);
+
+  const supabase = useSupabase();
+  const tournamentRepo = useMemo(() => new TournamentRepository(supabase), [supabase]);
+
+  const isScramble6 = tournament?.scoring_type === 'scramble_6';
+
+  const displayedHoles = useMemo(() => {
+    const totalHoles = round?.num_holes ?? 18;
+    if (totalHoles === 9) {
+      const isBack = (round?.name || '').toLowerCase().includes('back');
+      return isBack ? courseHoles.slice(9, 18) : courseHoles.slice(0, 9);
+    }
+    return courseHoles.slice(0, totalHoles);
+  }, [courseHoles, round?.num_holes, round?.name]);
+
+  const teamGroups = useMemo(() => {
+    if (!isScramble6 || !teams.length || !tournamentPlayers.length) return [];
+    return teams.map(team => {
+      const members = tournamentPlayers
+        .filter(p => p.team_id === team.id)
+        .sort((a, b) => (a.index_override ?? 99) - (b.index_override ?? 99));
+      const representative = members[0];
+      const playerInputs: PlayerIndexInput[] = members.map(p => ({
+        playerId: p.player_id,
+        name: p.player?.name ?? 'Unknown',
+        index: p.index_override ?? 0,
+      }));
+      const { teamHandicap } = calculateSessionHandicaps(playerInputs, {
+        format: 'scramble',
+        scramblePercentages: getScramblePercentages(members.length),
+      });
+      return { team, members, representative, teamHandicap: teamHandicap ?? 0 };
+    });
+  }, [isScramble6, teams, tournamentPlayers]);
+
+  // Sort teams by net score ascending (lowest net wins)
+  const rankedGroups = useMemo(() => {
+    return [...teamGroups].sort((a, b) => {
+      const sA = scores.find(s => s.player_id === a.representative?.player_id);
+      const sB = scores.find(s => s.player_id === b.representative?.player_id);
+      const netA = sA?.net_score ?? sA?.gross_score ?? 999;
+      const netB = sB?.net_score ?? sB?.gross_score ?? 999;
+      return netA - netB;
+    });
+  }, [teamGroups, scores]);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      if (!tournamentId || !roundId) return;
+      setLoading(true);
+      try {
+        const [tournamentData, roundData, players, existingScores] = await Promise.all([
+          tournamentRepo.getTournamentById(tournamentId),
+          tournamentRepo.getTournamentRoundById(roundId),
+          tournamentRepo.getTournamentPlayers(tournamentId),
+          tournamentRepo.getTournamentRoundScores(roundId),
+        ]);
+
+        if (!tournamentData || !roundData) return;
+        setTournament(tournamentData);
+        setRound(roundData);
+        setTournamentPlayers(players);
+        setScores(existingScores);
+
+        if (tournamentData.scoring_type && TEAM_SCORING_TYPES.includes(tournamentData.scoring_type)) {
+          const teamsData = await tournamentRepo.getTournamentTeams(tournamentId);
+          const { data: roundTeamRows } = await supabase
+            .from('tournament_round_teams' as any)
+            .select('team_id')
+            .eq('round_id', roundId);
+          const assignedIds = (roundTeamRows ?? []).map((r: any) => r.team_id as string);
+          setTeams(assignedIds.length > 0
+            ? teamsData.filter(t => assignedIds.includes(t.id))
+            : teamsData);
+        }
+
+        if (roundData.course_id) {
+          setCourseHoles(await tournamentRepo.getCourseHoles(roundData.course_id));
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, [tournamentId, roundId, tournamentRepo, supabase, refreshKey]);
+
+  const totalPar = displayedHoles.reduce((s, h) => s + h.par, 0);
+  const isBackNine = (round?.name || '').toLowerCase().includes('back');
+  const nineLabel = isBackNine ? 'IN' : 'OUT';
+
+  if (loading) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (!tournament || !round) {
+    return (
+      <Box sx={{ p: 3, textAlign: 'center' }}>
+        <Typography variant="h6" color="error">Scorecard not found</Typography>
+        <Button component={Link} to="/tournaments" sx={{ mt: 2 }}>Back to Tournaments</Button>
+      </Box>
+    );
+  }
+
+  const cellSx = { px: { xs: 0.5, sm: 1 }, py: 0.75, textAlign: 'center' as const };
+
+  return (
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      {/* Nav row */}
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+        <Button startIcon={<ArrowBackIcon />} component={Link} to={`/tournaments/${tournamentId}`}>
+          Back
+        </Button>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <Button startIcon={<RefreshIcon />} onClick={() => setRefreshKey(k => k + 1)} variant="outlined" size="small" disabled={loading}>
+            Refresh
+          </Button>
+          <Button startIcon={<PrintIcon />} onClick={() => window.print()} variant="outlined" size="small">
+            Print
+          </Button>
+        </Box>
+      </Box>
+
+      {/* Tournament / round info */}
+      <Paper elevation={2} sx={{ p: { xs: 1.5, sm: 2 }, mb: 2 }}>
+        <Typography variant="h5" fontWeight="bold">{tournament.name}</Typography>
+        <Typography variant="subtitle1" color="text.secondary">
+          {[
+            round.name || `Round ${round.round_number}`,
+            round.course?.name,
+            round.date
+              ? parseDateLocal(round.date)?.toLocaleDateString(undefined, {
+                  weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+                })
+              : null,
+          ].filter(Boolean).join(' · ')}
+        </Typography>
+      </Paper>
+
+      {displayedHoles.length === 0 ? (
+        <Paper elevation={2} sx={{ p: 3, textAlign: 'center' }}>
+          <Typography color="text.secondary">No hole data available for this round.</Typography>
+        </Paper>
+      ) : (
+        <Paper elevation={2} sx={{ overflowX: 'auto' }}>
+          <TableContainer>
+            <Table size="small" sx={{ minWidth: 500 }}>
+              <TableHead>
+                {/* ── Hole numbers ── */}
+                <TableRow sx={{ bgcolor: 'primary.main' }}>
+                  <TableCell sx={{ ...cellSx, textAlign: 'left', minWidth: 160, color: 'primary.contrastText', fontWeight: 'bold' }}>
+                    HOLE
+                  </TableCell>
+                  {displayedHoles.map(h => (
+                    <TableCell key={h.hole_number} sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 36 }}>
+                      {h.hole_number}
+                    </TableCell>
+                  ))}
+                  <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 48 }}>{nineLabel}</TableCell>
+                  <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 44 }}>HCP</TableCell>
+                  <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 44 }}>NET</TableCell>
+                </TableRow>
+
+                {/* ── Par row ── */}
+                <TableRow sx={{ bgcolor: 'action.hover' }}>
+                  <TableCell sx={{ ...cellSx, textAlign: 'left', fontWeight: 'bold', color: 'text.secondary' }}>PAR</TableCell>
+                  {displayedHoles.map(h => (
+                    <TableCell key={h.hole_number} sx={{ ...cellSx, fontWeight: 'bold', color: 'text.secondary' }}>
+                      {h.par}
+                    </TableCell>
+                  ))}
+                  <TableCell sx={{ ...cellSx, fontWeight: 'bold', color: 'text.secondary' }}>{totalPar}</TableCell>
+                  <TableCell sx={cellSx} />
+                  <TableCell sx={cellSx} />
+                </TableRow>
+              </TableHead>
+
+              <TableBody>
+                {rankedGroups.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={displayedHoles.length + 4} sx={{ textAlign: 'center', py: 4 }}>
+                      <Typography color="text.secondary">No scores entered yet.</Typography>
+                    </TableCell>
+                  </TableRow>
+                )}
+
+                {rankedGroups.map((group, idx) => {
+                  const teamScore = scores.find(s => s.player_id === group.representative?.player_id);
+                  const gross = teamScore?.gross_score ?? null;
+                  const net = teamScore?.net_score ?? null;
+                  const holeScores: Record<number, number | null> = teamScore?.hole_scores ?? {};
+                  const dnf = teamScore?.dnf ?? false;
+                  const toPar = gross != null ? gross - totalPar : null;
+
+                  const isLeader = idx === 0 && net != null;
+                  const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : null;
+
+                  return (
+                    <TableRow
+                      key={group.team.id}
+                      sx={{
+                        bgcolor: isLeader ? 'success.light' : undefined,
+                        '&:hover': { filter: 'brightness(0.95)' },
+                      }}
+                    >
+                      {/* Team name */}
+                      <TableCell sx={{ ...cellSx, textAlign: 'left' }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                          {medal && <span>{medal}</span>}
+                          <Box>
+                            <Typography variant="body2" fontWeight="bold">{group.team.name}</Typography>
+                            <Typography variant="caption" color="text.secondary" display="block" noWrap>
+                              {group.members.map(m => m.player?.name ?? '?').join(', ')}
+                            </Typography>
+                          </Box>
+                          {dnf && <Chip label="DNF" size="small" color="error" sx={{ ml: 0.5 }} />}
+                        </Box>
+                      </TableCell>
+
+                      {/* Per-hole scores */}
+                      {displayedHoles.map(h => {
+                        const score = holeScores[h.hole_number] ?? null;
+                        const diff = score != null ? score - h.par : null;
+                        return (
+                          <TableCell
+                            key={h.hole_number}
+                            sx={{
+                              ...cellSx,
+                              fontWeight: 'bold',
+                              color:
+                                diff == null ? 'text.disabled'
+                                : diff <= -2 ? '#c0392b'     // eagle+ red
+                                : diff === -1 ? '#e74c3c'    // birdie lighter red
+                                : diff === 0 ? 'text.primary'
+                                : diff === 1 ? 'text.secondary'
+                                : 'warning.dark',            // double bogey+
+                            }}
+                          >
+                            {score ?? (dnf ? '—' : '')}
+                          </TableCell>
+                        );
+                      })}
+
+                      {/* OUT / IN gross */}
+                      <TableCell sx={{ ...cellSx, fontWeight: 'bold' }}>
+                        {dnf ? 'DNF' : (gross ?? '')}
+                        {toPar != null && (
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            {toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : `${toPar}`}
+                          </Typography>
+                        )}
+                      </TableCell>
+
+                      {/* Handicap */}
+                      <TableCell sx={{ ...cellSx, color: 'text.secondary' }}>{group.teamHandicap}</TableCell>
+
+                      {/* Net */}
+                      <TableCell sx={{ ...cellSx, fontWeight: 'bold', color: isLeader ? 'success.dark' : 'text.primary' }}>
+                        {dnf ? 'DNF' : (net ?? '')}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Paper>
+      )}
+    </Box>
+  );
+};
+
+export default TournamentScorecardViewer;

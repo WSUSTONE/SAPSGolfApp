@@ -28,6 +28,7 @@ import {
 } from '@mui/material';
 import { ArrowBack, PlayArrow, TrendingUp, CameraAlt } from '@mui/icons-material';
 import { format } from 'date-fns';
+import { parseDateLocal } from '@saps-golf/core';
 import { useMatchDetails } from '../hooks/MatchDetailsHook';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 
@@ -336,7 +337,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
 
 const MatchHeader: React.FC<{ match: MatchDetails }> = ({ match }) => {
   const isMatchLive = match.status === MatchStatus.InProgress;
-  const matchDate = new Date(match.date);
+  const matchDate = parseDateLocal(match.date)!;
   
   return (
     <Card elevation={3} sx={{ mb: { xs: 1, sm: 2 } }}>

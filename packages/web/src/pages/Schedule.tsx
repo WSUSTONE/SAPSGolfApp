@@ -19,6 +19,7 @@ import {
 } from '@mui/material';
 
 import { format } from 'date-fns';
+import { parseDateLocal } from '@saps-golf/core';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
@@ -273,7 +274,7 @@ const Schedule = () => {
       .map(([week, matches]) => ({
         week,
         weekDisplay: `Week ${week}${totalWeeks > 0 ? `-${totalWeeks}` : ''}`,
-        matches: matches.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+        matches: matches.sort((a, b) => a.date.localeCompare(b.date))
       }));
     
     setWeeklySchedule(weeklyData);
@@ -364,7 +365,7 @@ const Schedule = () => {
                       }}
                     >
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                        {format(new Date(match.date), 'MMM d')}
+                        {format(parseDateLocal(match.date)!, 'MMM d')}
                       </TableCell>
                       <TableCell>
                         <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'flex-start', sm: 'center' } }}>

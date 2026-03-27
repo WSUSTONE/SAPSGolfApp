@@ -38,7 +38,8 @@ import {
   Delete as DeleteIcon,
   Edit as EditIcon,
   ArrowBack as ArrowBackIcon,
-  Score as ScoreIcon
+  Score as ScoreIcon,
+  Visibility as VisibilityIcon,
 } from '@mui/icons-material';
 import { Tournament, TournamentRound, TournamentTeam, TournamentStatus, TEAM_SCORING_TYPES, formatDateForDB, parseDateLocal } from '@saps-golf/core';
 import { useSupabase } from '../../contexts/SupabaseContext';
@@ -313,29 +314,13 @@ const TournamentRounds = () => {
         p_course_id: courseId || null,
         p_num_holes: numHoles,
         p_status: currentRound?.status ?? 'scheduled',
+        p_team_ids: teams.length > 0 ? selectedTeamIds : null,
       });
 
       if (error) throw error;
 
       const result = (data || {}) as { success?: boolean; message?: string; id?: string };
       if (!result.success) throw new Error(result.message || 'Failed to save round');
-
-      // Sync team assignments if this is a team-based tournament
-      if (teams.length > 0) {
-        const roundId = currentRound?.id ?? result.id!;
-        const { error: deleteError } = await supabase
-          .from('tournament_round_teams' as any)
-          .delete()
-          .eq('round_id', roundId);
-        if (deleteError) throw deleteError;
-
-        if (selectedTeamIds.length > 0) {
-          const { error: insertError } = await supabase
-            .from('tournament_round_teams' as any)
-            .insert(selectedTeamIds.map((teamId) => ({ round_id: roundId, team_id: teamId })));
-          if (insertError) throw insertError;
-        }
-      }
 
       setSaveError(null);
       await fetchData();
@@ -475,6 +460,17 @@ const TournamentRounds = () => {
                     <TableCell>{round.course?.name || 'N/A'}</TableCell>
                     <TableCell>{round.num_holes ?? 18}</TableCell>
                     <TableCell align="right">
+                      <Tooltip title="Preview Scorecard">
+                        <IconButton
+                          color="default"
+                          component="a"
+                          href={`/tournaments/${id}/rounds/${round.id}/scores`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <VisibilityIcon />
+                        </IconButton>
+                      </Tooltip>
                       <Tooltip title="Manage Scores">
                         <IconButton
                           color="primary"
