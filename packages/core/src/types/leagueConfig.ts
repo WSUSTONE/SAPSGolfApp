@@ -5,6 +5,13 @@ export interface LeagueConfig {
   name: string;
   shortName?: string;
 
+  branding: {
+    appName: string;
+    shortName: string;
+    primaryColor: string;
+    faviconUrl: string;
+  };
+
   chatbot: {
     personas: Record<string, ChatbotPersonaConfig>;
     defaultPersonaId: string;

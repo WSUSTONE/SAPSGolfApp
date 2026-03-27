@@ -2,7 +2,11 @@
   "permissions": {
     "allow": [
       "Bash(npm run:*)",
-      "Read(//dev/**)"
+      "Read(//dev/**)",
+      "Bash(grep -r \"SAPS Golf\\\\|SAPS golf\\\\|saps golf\" /Users/justonmorgan/SAPSGolfApp/packages/web/src --include=\"*.{tsx,jsx,ts,js}\" -l)",
+      "Bash(grep -rn \"SAPS\\\\|1B5E20\\\\|#2E7D32\\\\|#388E3C\" /Users/justonmorgan/SAPSGolfApp/packages/web/src --include=\"*.{tsx,jsx,ts,js}\")",
+      "Bash(grep -rn \"SAPS\" /Users/justonmorgan/SAPSGolfApp/packages/web/src --include=\"*.{tsx,jsx,ts,js}\")",
+      "Bash(grep -rn \"SAPS Golf\\\\|SAPS golf\" /Users/justonmorgan/SAPSGolfApp/packages/web/src --include=\"*.{tsx,jsx,ts,js}\")"
     ]
   }
 }

@@ -53,6 +53,9 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
+// Apply league branding before first render
+document.title = sapsConfig.branding.appName;
+
 const container = document.getElementById('root');
 const root = createRoot(container);
 

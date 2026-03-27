@@ -6,6 +6,13 @@ export const sapsConfig: LeagueConfig = {
   name: 'SAPS Golf Association',
   shortName: 'SAPS',
 
+  branding: {
+    appName: 'SAPS Golf',
+    shortName: 'SAPS',
+    primaryColor: '#34C759',
+    faviconUrl: '/saps_512.png',
+  },
+
   chatbot: {
     personas: sapsPersonas,
     defaultPersonaId: sapsDefaultPersonaId,

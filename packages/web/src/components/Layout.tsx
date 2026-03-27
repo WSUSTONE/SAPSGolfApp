@@ -60,7 +60,7 @@ export default function Layout() {
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   
   const { user, player, signOut, isAdmin: hasAdminRole, adminModeEnabled, isImpersonating } = useAuth();
-  const { pages } = useLeague();
+  const { pages, branding } = useLeague();
   const supabase = useSupabase();
   const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -174,7 +174,7 @@ export default function Layout() {
     <div>
       <Toolbar>
         <Typography variant="h6" noWrap component="div">
-          SAPS Golf
+          {branding.appName}
         </Typography>
       </Toolbar>
       <Divider />
