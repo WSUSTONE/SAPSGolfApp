@@ -23,6 +23,7 @@ import {
   SwapHoriz as SwapHorizIcon,
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useLeague } from '../contexts/LeagueContext';
 
 // Import new components
 import { AdminProvider } from '../contexts/AdminContext';
@@ -50,6 +51,8 @@ import BoardMemberManagement from '../components/admin/modules/board/BoardMember
 const HistoricalTournament9hImport = lazy(() => import('../components/admin/modules/tournaments/HistoricalTournament9hImport'));
 
 const Admin = () => {
+  const { features, pages } = useLeague();
+
   // Define tabs configuration
   const tabConfigs = useMemo(() => ([
     {
@@ -82,42 +85,42 @@ const Admin = () => {
       component: <PlayerAuthMapping />,
       slug: 'player-auth',
     },
-    {
+    ...(features.teams ? [{
       label: 'Teams',
       icon: <GroupsIcon />,
       component: <TeamManagement />,
       slug: 'teams',
-    },
-    {
+    }] : []),
+    ...(features.headToHeadMatchPlay ? [{
       label: 'Match & Schedule',
       icon: <SportsIcon />,
       component: <MatchScheduleManagement />,
       slug: 'match-schedule',
-    },
-    {
+    }] : []),
+    ...(features.headToHeadMatchPlay ? [{
       label: 'Player Matches',
       icon: <PeopleIcon />,
       component: <PlayerMatchManagement />,
       slug: 'player-matches',
-    },
-    {
+    }] : []),
+    ...(features.headToHeadMatchPlay ? [{
       label: 'Nine-Side Management',
       icon: <SwapHorizIcon />,
       component: <NineSideManagement />,
       slug: 'nine-side',
-    },
-    {
+    }] : []),
+    ...(pages.rulesAndBylaws ? [{
       label: 'Documents',
       icon: <DescriptionIcon />,
       component: <DocumentsManagement />,
       slug: 'documents',
-    },
-    {
+    }] : []),
+    ...(features.headToHeadMatchPlay ? [{
       label: 'Score Entry',
       icon: <ScoreIcon />,
       component: <AdminScoreEntry />,
       slug: 'score-entry',
-    },
+    }] : []),
     {
       label: 'Test Data',
       icon: <BuildIcon />,
@@ -148,12 +151,12 @@ const Admin = () => {
       component: <BannerManagement />,
       slug: 'banners',
     },
-    {
+    ...(features.teamDraft ? [{
       label: 'Drafts',
       icon: <GavelIcon />,
       component: <DraftManagement />,
       slug: 'drafts',
-    },
+    }] : []),
     {
       label: 'Handicaps',
       icon: <AccessibilityIcon />,
@@ -166,19 +169,19 @@ const Admin = () => {
       component: <NotificationManagement />,
       slug: 'notifications',
     },
-    {
+    ...(pages.rulesAndBylaws ? [{
       label: 'Board Members',
       icon: <AccountBalanceIcon />,
       component: <BoardMemberManagement />,
       slug: 'board-members',
-    },
+    }] : []),
     {
       label: 'Historical Scores',
       icon: <EmojiEventsIcon />,
       component: <Suspense fallback={<CircularProgress />}><HistoricalTournament9hImport /></Suspense>,
       slug: 'historical-scores',
     },
-  ]), []);
+  ]), [features, pages]);
 
   const defaultSlug = tabConfigs[0]?.slug ?? 'courses';
   const navigate = useNavigate();

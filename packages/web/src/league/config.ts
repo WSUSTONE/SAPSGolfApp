@@ -23,6 +23,7 @@ export const sapsConfig: LeagueConfig = {
   },
 
   features: {
+    teams: true,
     teamDraft: true,
     teamCup: true,
     headToHeadMatchPlay: true,
@@ -38,6 +39,7 @@ export const sapsConfig: LeagueConfig = {
   },
 
   pages: {
+    seasonSignup: true,
     rulesAndBylaws: true,
     meetingMinutes: true,
   },

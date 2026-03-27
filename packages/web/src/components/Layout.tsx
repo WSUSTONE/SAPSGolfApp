@@ -60,7 +60,7 @@ export default function Layout() {
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   
   const { user, player, signOut, isAdmin: hasAdminRole, adminModeEnabled, isImpersonating } = useAuth();
-  const { pages, branding } = useLeague();
+  const { pages, features, branding } = useLeague();
   const supabase = useSupabase();
   const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -151,10 +151,10 @@ export default function Layout() {
     { text: 'Dashboard', icon: <DashboardIcon />, path: '/' },
     ...(player?.id ? [{ text: 'My Profile', icon: <PersonSearchIcon />, path: `/players/${player.id}` }] : []),
     { text: 'Players', icon: <PeopleIcon />, path: '/players' },
-    { text: 'Season Signup', icon: <HowToRegIcon />, path: '/season' },
-    { text: 'Matches', icon: <SportsGolfIcon />, path: '/matches' },
-    { text: 'Teams', icon: <PeopleIcon />, path: '/teams' },
-    { text: 'Schedule', icon: <SportsGolfIcon />, path: '/schedule' },
+    ...(pages.seasonSignup ? [{ text: 'Season Signup', icon: <HowToRegIcon />, path: '/season' }] : []),
+    ...(features.headToHeadMatchPlay ? [{ text: 'Matches', icon: <SportsGolfIcon />, path: '/matches' }] : []),
+    ...(features.teams ? [{ text: 'Teams', icon: <PeopleIcon />, path: '/teams' }] : []),
+    ...(features.headToHeadMatchPlay ? [{ text: 'Schedule', icon: <SportsGolfIcon />, path: '/schedule' }] : []),
     { text: 'Tournaments', icon: <EventIcon />, path: '/tournaments' },
     { text: 'Leaderboard', icon: <EmojiEventsIcon />, path: '/leaderboard' },
     { text: 'Historical Stats', icon: <HistoryIcon />, path: '/historical-stats' },

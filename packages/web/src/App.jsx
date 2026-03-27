@@ -103,7 +103,7 @@ const AdminRoute = ({ children }) => {
 };
 
 function App() {
-  const { pages } = useLeague();
+  const { pages, features } = useLeague();
   return (
     <Suspense fallback={<div>Loading...</div>}>
       <Routes>
@@ -140,14 +140,14 @@ function App() {
         <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/get-mobile-app" element={<GetMobileApp />} />
-          <Route path="/matches" element={<Matches />} />
-          <Route path="/matchDetails/:id" element={<MatchDetails />} />
-          <Route path="/matchDetails/:id/scorecard" element={<MatchScorecard />} />
+          {features.headToHeadMatchPlay && <Route path="/matches" element={<Matches />} />}
+          {features.headToHeadMatchPlay && <Route path="/matchDetails/:id" element={<MatchDetails />} />}
+          {features.headToHeadMatchPlay && <Route path="/matchDetails/:id/scorecard" element={<MatchScorecard />} />}
           <Route path="/players" element={<PlayerDirectory />} />
           <Route path="/players/:playerId" element={<PlayerDetails />} />
-          <Route path="/teams" element={<Teams />} />
-          <Route path="/teams/:id" element={<Teams />} />
-          <Route path="/schedule" element={<Schedule />} />
+          {features.teams && <Route path="/teams" element={<Teams />} />}
+          {features.teams && <Route path="/teams/:id" element={<Teams />} />}
+          {features.headToHeadMatchPlay && <Route path="/schedule" element={<Schedule />} />}
           <Route path="/leaderboard" element={<Leaderboard />} />
           <Route path="/historical-stats" element={<HistoricalStats />} />
           <Route path="/historical-stats/:seasonId" element={<HistoricalStats />} />
@@ -159,13 +159,13 @@ function App() {
           <Route path="/tournaments" element={<Tournaments />} />
           <Route path="/tournaments/:id" element={<TournamentDetails />} />
           <Route path="/tournaments/:tournamentId/rounds/:roundId/scores" element={<TournamentScores />} />
-          <Route path="/tournaments/:tournamentId/session-match/:sessionMatchId" element={<TournamentSessionMatch />} />
+          {features.headToHeadMatchPlay && <Route path="/tournaments/:tournamentId/session-match/:sessionMatchId" element={<TournamentSessionMatch />} />}
           <Route path="/how-tos" element={<HowTos />} />
           <Route path="/features" element={<Features />} />
           <Route path="/how-tos/player-quick-start" element={<PlayerQuickStart />} />
-          <Route path="/draft/:draftId" element={<DraftView />} />
-          <Route path="/admin/draft/:draftId" element={<DraftView />} />
-          <Route path="/season" element={<Season />} />
+          {features.teamDraft && <Route path="/draft/:draftId" element={<DraftView />} />}
+          {features.teamDraft && <Route path="/admin/draft/:draftId" element={<DraftView />} />}
+          {pages.seasonSignup && <Route path="/season" element={<Season />} />}
         </Route>
         
         {/* Admin panel routes - Admin component has its own AdminLayout, no need for Layout wrapper */}
@@ -186,7 +186,7 @@ function App() {
           <Route path="/admin/tournaments/:id/teams" element={<TournamentTeams />} />
           <Route path="/admin/tournaments/:id/rounds" element={<TournamentRounds />} />
           <Route path="/admin/tournaments/:tournamentId/rounds/:roundId/scores" element={<TournamentScores />} />
-          <Route path="/admin/tournaments/:tournamentId/session-match/:sessionMatchId/scorecard" element={<SessionMatchScorecard />} />
+          {features.headToHeadMatchPlay && <Route path="/admin/tournaments/:tournamentId/session-match/:sessionMatchId/scorecard" element={<SessionMatchScorecard />} />}
           <Route path="/admin/course/:id" element={<CourseForm />} />
           <Route path="/admin/players/merge" element={<PlayerMerge />} />
         </Route>

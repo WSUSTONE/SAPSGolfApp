@@ -23,6 +23,7 @@ export interface LeagueConfig {
   };
 
   features: {
+    teams: boolean;
     teamDraft: boolean;
     teamCup: boolean;
     headToHeadMatchPlay: boolean;
@@ -43,6 +44,7 @@ export interface LeagueConfig {
   };
 
   pages: {
+    seasonSignup: boolean;     // /season + nav item
     rulesAndBylaws: boolean;   // /rulesandbylaws, /code-of-conduct, /rules, /bylaws
     meetingMinutes: boolean;   // /admin/meeting-minutes + admin nav link
   };
