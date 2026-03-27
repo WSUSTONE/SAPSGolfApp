@@ -56,10 +56,10 @@ jobs:
           filters: |
             mobile:
               - 'packages/mobile/**'
-              - 'packages/shared/**'
+              - 'packages/core/**'
             web:
               - 'packages/web/**'
-              - 'packages/shared/**'
+              - 'packages/core/**'
 
       - name: Set outputs
         id: outputs-vars
@@ -91,14 +91,14 @@ jobs:
           cache: npm
           cache-dependency-path: |
             packages/mobile/package-lock.json
-            packages/shared/package-lock.json
+            packages/core/package-lock.json
 
       - name: Install dependencies
         working-directory: packages/mobile
         run: npm ci
 
-      - name: Build shared package
-        working-directory: packages/shared
+      - name: Build core package
+        working-directory: packages/core
         run: |
           npm ci
           npm run build
@@ -130,7 +130,7 @@ jobs:
           cache: npm
           cache-dependency-path: |
             packages/mobile/package-lock.json
-            packages/shared/package-lock.json
+            packages/core/package-lock.json
           
       - name: Install dependencies
         working-directory: packages/mobile
@@ -401,11 +401,11 @@ jobs:
           cache: npm
           cache-dependency-path: |
             packages/web/package-lock.json
-            packages/shared/package-lock.json
+            packages/core/package-lock.json
 
-      - name: 📦 Install deps (shared)
+      - name: 📦 Install deps (core)
         run: |
-          cd packages/shared
+          cd packages/core
           npm ci
           npm run build
 
@@ -438,11 +438,11 @@ jobs:
           cache: npm
           cache-dependency-path: |
             packages/web/package-lock.json
-            packages/shared/package-lock.json
+            packages/core/package-lock.json
 
-      - name: 📦 Install deps (shared)
+      - name: 📦 Install deps (core)
         run: |
-          cd packages/shared
+          cd packages/core
           npm ci
           npm run build
 
@@ -475,11 +475,11 @@ jobs:
           cache: npm
           cache-dependency-path: |
             packages/web/package-lock.json
-            packages/shared/package-lock.json
+            packages/core/package-lock.json
 
-      - name: 📦 Install deps (shared)
+      - name: 📦 Install deps (core)
         run: |
-          cd packages/shared
+          cd packages/core
           npm ci
           npm run build
 

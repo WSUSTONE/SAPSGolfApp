@@ -1,7 +1,7 @@
 import Groq from "groq-sdk";
 import { readFile, access } from "fs/promises";
 import path from "path";
-import { personaConfig, defaultPersonaId } from "@saps-golf/shared";
+import { sapsPersonas as personaConfig, sapsDefaultPersonaId as defaultPersonaId } from "../../src/league/personas";
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 

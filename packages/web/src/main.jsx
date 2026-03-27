@@ -7,6 +7,8 @@ import { AuthProvider } from './contexts/AuthContext';
 import { ServiceProvider } from './contexts/ServiceContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { DebugLoggingProvider } from './contexts/DebugLoggingContext';
+import { LeagueProvider } from './contexts/LeagueContext';
+import { sapsConfig } from './league/config';
 import App from './App.jsx';
 import './index.css';
 
@@ -51,6 +53,9 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
+// Apply league branding before first render
+document.title = sapsConfig.branding.appName;
+
 const container = document.getElementById('root');
 const root = createRoot(container);
 
@@ -58,18 +63,20 @@ root.render(
   <StrictMode>
     <BrowserRouter>
       <DebugLoggingProvider>
-        <ServiceProvider supabase={supabase}>
-          <AuthProvider>
-            <ThemeProvider>
-              <ErrorBoundary
-                FallbackComponent={ErrorFallback}
-                onReset={() => window.location.reload()}
-              >
-                <App />
-              </ErrorBoundary>
-            </ThemeProvider>
-          </AuthProvider>
-        </ServiceProvider>
+        <LeagueProvider config={sapsConfig}>
+          <ServiceProvider supabase={supabase}>
+            <AuthProvider>
+              <ThemeProvider>
+                <ErrorBoundary
+                  FallbackComponent={ErrorFallback}
+                  onReset={() => window.location.reload()}
+                >
+                  <App />
+                </ErrorBoundary>
+              </ThemeProvider>
+            </AuthProvider>
+          </ServiceProvider>
+        </LeagueProvider>
       </DebugLoggingProvider>
     </BrowserRouter>
   </StrictMode>

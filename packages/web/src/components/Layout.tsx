@@ -41,6 +41,7 @@ import {
 import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useLeague } from '../contexts/LeagueContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useTheme } from '../contexts/ThemeContext.tsx';
 import { AdminModeToggle } from './common/AdminModeToggle';
@@ -59,6 +60,7 @@ export default function Layout() {
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   
   const { user, player, signOut, isAdmin: hasAdminRole, adminModeEnabled, isImpersonating } = useAuth();
+  const { pages, branding } = useLeague();
   const supabase = useSupabase();
   const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -158,7 +160,7 @@ export default function Layout() {
     { text: 'Historical Stats', icon: <HistoryIcon />, path: '/historical-stats' },
     { text: 'Features', icon: <DescriptionIcon />, path: '/features' },
     { text: 'How-Tos', icon: <MenuBookIcon />, path: '/how-tos' },
-    { text: 'Rules & Bylaws', icon: <GavelIcon />, path: '/rulesandbylaws' },
+    ...(pages.rulesAndBylaws ? [{ text: 'Rules & Bylaws', icon: <GavelIcon />, path: '/rulesandbylaws' }] : []),
     { text: 'Get Mobile App', icon: <PhoneIphoneIcon />, path: '/get-mobile-app' },
     { text: 'Support', icon: <HelpOutlineIcon />, path: '/support' },
     { text: 'Settings', icon: <SettingsIcon />, path: '/settings' },
@@ -172,7 +174,7 @@ export default function Layout() {
     <div>
       <Toolbar>
         <Typography variant="h6" noWrap component="div">
-          SAPS Golf
+          {branding.appName}
         </Typography>
       </Toolbar>
       <Divider />
@@ -199,14 +201,16 @@ export default function Layout() {
                 <ListItemText primary="Admin" />
               </ListItemButton>
             </ListItem>
-            <ListItem disablePadding component={Link} to="/admin/meeting-minutes">
-              <ListItemButton>
-                <ListItemIcon>
-                  <DescriptionIcon />
-                </ListItemIcon>
-                <ListItemText primary="Meeting Minutes" />
-              </ListItemButton>
-            </ListItem>
+            {pages.meetingMinutes && (
+              <ListItem disablePadding component={Link} to="/admin/meeting-minutes">
+                <ListItemButton>
+                  <ListItemIcon>
+                    <DescriptionIcon />
+                  </ListItemIcon>
+                  <ListItemText primary="Meeting Minutes" />
+                </ListItemButton>
+              </ListItem>
+            )}
             <ListItem disablePadding>
               <ListItemButton onClick={() => setImpersonationDialogOpen(true)}>
                 <ListItemIcon>
