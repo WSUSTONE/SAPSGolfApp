@@ -757,6 +757,35 @@ export const tournamentService = {
     }
   },
 
+  // Get tournaments a player is registered for that are upcoming or in progress.
+  // This is the registration-level view — shown before session matches are posted.
+  async getPlayerRegisteredTournaments(playerId) {
+    try {
+      const { data, error } = await supabase
+        .from('tournament_players')
+        .select(`
+          tournament_id,
+          tournament:tournaments!inner(
+            id, name, start_date, end_date, status, format_category, description, is_test
+          )
+        `)
+        .eq('player_id', playerId)
+        .eq('is_active', true);
+
+      if (error) return { data: [], error };
+
+      const upcoming = (data || [])
+        .map(r => r.tournament)
+        .filter(t => t && !t.is_test && ['scheduled', 'in_progress'].includes(t.status))
+        .sort((a, b) => (a.start_date || '').localeCompare(b.start_date || ''));
+
+      return { data: upcoming, error: null };
+    } catch (error) {
+      console.error('Error fetching registered tournaments:', error);
+      return { data: [], error };
+    }
+  },
+
   // Get player's upcoming tournament matches
   async getPlayerTournamentMatches(playerId) {
     try {

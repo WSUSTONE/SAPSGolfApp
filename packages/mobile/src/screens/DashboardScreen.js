@@ -37,6 +37,7 @@ export default function DashboardScreen({ navigation }) {
   const { openChat } = useChatContext();
   const insets = useSafeAreaInsets();
   const [isStartingMatch, setIsStartingMatch] = useState(false);
+  const [registeredTournaments, setRegisteredTournaments] = useState([]);
   const [tournamentMatches, setTournamentMatches] = useState([]);
   const [loadingTournamentMatches, setLoadingTournamentMatches] = useState(false);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
@@ -62,13 +63,18 @@ export default function DashboardScreen({ navigation }) {
 
     try {
       const tournamentService = serviceFactory.getTournamentService();
-      const [{ data, error }, unreadCount] = await Promise.all([
+      const [{ data, error }, registeredResult, unreadCount] = await Promise.all([
         tournamentService.getPlayerTournamentMatches(player.id),
+        tournamentService.getPlayerRegisteredTournaments(player.id),
         notificationService.getUnreadCount(player.id),
       ]);
 
       if (!error && data) {
         setTournamentMatches(data);
+      }
+
+      if (registeredResult?.data) {
+        setRegisteredTournaments(registeredResult.data);
       }
 
       setUnreadNotificationCount(unreadCount || 0);
@@ -595,6 +601,57 @@ export default function DashboardScreen({ navigation }) {
             dense={true}
           >
             <Text style={CommonStyles.cardDetail}>No completed matches yet</Text>
+          </EnhancedCard>
+        )}
+
+        {/* My Tournaments Section - registered but no matches yet */}
+        {registeredTournaments.length > 0 && tournamentMatches.length === 0 && !loadingTournamentMatches && (
+          <EnhancedCard
+            title="🏅 My Tournaments"
+            priority={false}
+            size="md"
+          >
+            {registeredTournaments.map((tournament) => {
+              const dateRange = tournament.start_date
+                ? tournament.end_date && tournament.end_date !== tournament.start_date
+                  ? `${formatDateLocal(tournament.start_date)} – ${formatDateLocal(tournament.end_date)}`
+                  : formatDateLocal(tournament.start_date)
+                : 'Date TBD';
+              const statusColor = tournament.status === 'in_progress' ? Colors.success : Colors.primary;
+              const statusLabel = tournament.status === 'in_progress' ? 'In Progress' : 'Upcoming';
+              return (
+                <TouchableOpacity
+                  key={tournament.id}
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    navigation.navigate('TournamentDetails', {
+                      tournamentId: tournament.id,
+                      tournamentName: tournament.name,
+                    })
+                  }
+                  style={{
+                    paddingVertical: Spacing.sm,
+                    borderBottomWidth: 1,
+                    borderBottomColor: Colors.borderLight,
+                  }}
+                >
+                  <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.xs }]}>
+                    <Text style={[CommonStyles.cardValue, { flex: 1, marginRight: Spacing.sm }]} numberOfLines={1}>
+                      {tournament.name}
+                    </Text>
+                    <StatusBadge
+                      text={statusLabel}
+                      variant={tournament.status === 'in_progress' ? 'success' : 'info'}
+                      size="sm"
+                    />
+                  </View>
+                  <Text style={[CommonStyles.infoText, { color: statusColor }]}>📅 {dateRange}</Text>
+                  {tournament.format_category && (
+                    <Text style={CommonStyles.cardDetail}>{tournament.format_category}</Text>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
           </EnhancedCard>
         )}
 

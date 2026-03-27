@@ -263,7 +263,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
               {holes.map(hole => (
                 <TableCell key={hole.number} align="center" sx={{ color: 'white', fontWeight: 700 }}>{hole.number}</TableCell>
               ))}
-              <TableCell align="center" sx={{ color: 'white', fontWeight: 700 }}>{playerMatch.nine_played === NinePlayed.Front ? 'In' : 'Out'}</TableCell>
+              <TableCell align="center" sx={{ color: 'white', fontWeight: 700 }}>{playerMatch.nine_played === NinePlayed.Front ? 'Out' : 'In'}</TableCell>
             </TableRow>
             <TableRow sx={{ backgroundColor: 'rgba(25,118,210,0.08)' }}>
               <TableCell sx={{ fontWeight: 600, color: 'text.secondary', fontSize: '0.75rem' }}>Par</TableCell>
