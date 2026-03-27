@@ -198,7 +198,6 @@ export const PlayerTournamentMatches: React.FC = () => {
         if (scramble6.length > 0) {
           const teamIds = scramble6.map(t => t.team_id!);
 
-          // Step 1: get round_ids assigned to the player's teams
           const { data: rtRows } = await supabase
             .from('tournament_round_teams' as any)
             .select('round_id, team_id')
@@ -206,21 +205,19 @@ export const PlayerTournamentMatches: React.FC = () => {
 
           const assignedRoundIds = (rtRows ?? []).map((r: any) => r.round_id as string);
 
-          // Step 2: get round details — if no specific assignments, show all rounds for the tournament
           const { data: roundRows } = await supabase
             .from('tournament_rounds' as any)
-            .select('id, name, round_number, tournament_id')
+            .select('id, round_number, tournament_id')
             .in('tournament_id', scramble6.map(t => t.id));
 
           for (const round of (roundRows ?? []) as any[]) {
-            // Skip if there are assignments and this round isn't one of them
             if (assignedRoundIds.length > 0 && !assignedRoundIds.includes(round.id)) continue;
             const t = tournamentMap.get(round.tournament_id);
             if (!t) continue;
             if (!t.scorecardRounds) t.scorecardRounds = [];
             t.scorecardRounds.push({
               roundId: round.id,
-              roundName: round.name || `Round ${round.round_number}`,
+              roundName: `Round ${round.round_number}`,
             });
           }
         }
@@ -403,13 +400,13 @@ export const PlayerTournamentMatches: React.FC = () => {
                         </Box>
                       }
                       secondary={
-                        <Box component="span">
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        <span>
+                          <Typography variant="caption" color="text.secondary" component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                             <CalendarToday sx={{ fontSize: 12 }} />
                             Starts {formatDate(tournament.start_date)}
                           </Typography>
                           {tournament.scorecardRounds && tournament.scorecardRounds.length > 0 && (
-                            <Box sx={{ display: 'flex', gap: 0.5, mt: 0.5, flexWrap: 'wrap' }} onClick={e => e.stopPropagation()}>
+                            <span style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }} onClick={e => e.stopPropagation()}>
                               {tournament.scorecardRounds.map(r => (
                                 <Button
                                   key={r.roundId}
@@ -421,9 +418,9 @@ export const PlayerTournamentMatches: React.FC = () => {
                                   {tournament.scorecardRounds!.length === 1 ? 'Enter Score' : `Enter – ${r.roundName}`}
                                 </Button>
                               ))}
-                            </Box>
+                            </span>
                           )}
-                        </Box>
+                        </span>
                       }
                     />
                   </ListItem>
