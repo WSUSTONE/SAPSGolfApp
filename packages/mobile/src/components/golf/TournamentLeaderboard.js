@@ -14,7 +14,7 @@ import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonSt
  * Check if scoring type requires teams
  */
 const ScoringTypeRequiresTeams = (scoringType) => {
-  return ['combined_net', 'combined_gross', 'best_ball', 'scramble', 'team_cup'].includes(scoringType);
+  return ['combined_net', 'combined_gross', 'best_ball', 'scramble', 'scramble_6', 'team_cup'].includes(scoringType);
 };
 
 /**
@@ -211,7 +211,7 @@ export default function TournamentLeaderboard({
               });
             });
           });
-        } else if (scoringType === 'best_ball' || scoringType === 'scramble') {
+        } else if (scoringType === 'best_ball' || scoringType === 'scramble' || scoringType === 'scramble_6') {
           // For best ball or scramble, use best score per round
           const playersByTeam = {};
           sortedPlayerScores.forEach((player) => {
