@@ -267,14 +267,24 @@ function AppContent() {
               gestureEnabled: false   // Disable swipe back on root
             }}
           />
-          <Stack.Screen 
-            name="ScoringScreen" 
-            component={ScoringScreenWrapper} 
-            options={{ 
+          <Stack.Screen
+            name="ScoringScreen"
+            component={ScoringScreenWrapper}
+            options={({ navigation }) => ({
               title: 'Scorecard',
               presentation: 'fullScreenModal',
-              animation: 'slide_from_bottom'
-            }}
+              animation: 'slide_from_bottom',
+              headerLeft: () => (
+                <TouchableOpacity
+                  onPress={() => navigation.goBack()}
+                  style={{ marginLeft: 4, padding: 4 }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityLabel="Close scorecard"
+                >
+                  <Text style={{ color: '#fff', fontSize: 16 }}>Close</Text>
+                </TouchableOpacity>
+              ),
+            })}
           />
           <Stack.Screen 
             name="Leaderboard" 
