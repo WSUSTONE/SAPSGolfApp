@@ -40,9 +40,11 @@ import {
   SwapVert as MoveIcon,
   ViewList as TeamViewIcon,
   ViewModule as TeeTimeViewIcon,
+  Warning as WarningIcon,
 } from '@mui/icons-material';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
+import { useSupabase } from '../../../../contexts/SupabaseContext';
 import { formatDateLocal } from '@saps-golf/core';
 import PlayerMatchEditor from './PlayerMatchEditor';
 
@@ -54,6 +56,7 @@ interface PlayerMatch {
   opponent_id: string | null;
   opponent_name: string | null;
   tee_time: string | null;
+  tee_time_preference?: string | null;
   status: string;
   match_date: string;
   course_name: string;
@@ -66,6 +69,7 @@ interface PlayerMatch {
 const PlayerMatchManagement: React.FC = () => {
   const { seasons, showNotification } = useAdmin();
   const serviceFactory = useServiceFactory();
+  const supabase = useSupabase();
   
   const [selectedSeason, setSelectedSeason] = useState<string>('');
   const [selectedWeek, setSelectedWeek] = useState<number>(1);
@@ -94,6 +98,7 @@ const PlayerMatchManagement: React.FC = () => {
   const [moveDialog, setMoveDialog] = useState(false);
   const [moveTarget, setMoveTarget] = useState<PlayerMatch | null>(null);
   const [moveNewTeeTime, setMoveNewTeeTime] = useState<string>('');
+  const [prefMap, setPrefMap] = useState<Record<string, string | null>>({});
 
   useEffect(() => {
     if (seasons.length > 0 && !selectedSeason) {
@@ -107,6 +112,17 @@ const PlayerMatchManagement: React.FC = () => {
       loadPlayerMatches();
     }
   }, [selectedSeason, selectedWeek]);
+
+  useEffect(() => {
+    if (playerMatches.length === 0) { setPrefMap({}); return; }
+    const ids = [...new Set(playerMatches.flatMap(pm => [pm.player_id, pm.opponent_id].filter(Boolean) as string[]))];
+    supabase.from('players').select('id, tee_time_preference').in('id', ids).then(({ data }) => {
+      if (!data) return;
+      const map: Record<string, string | null> = {};
+      for (const p of data) map[p.id] = (p as any).tee_time_preference ?? null;
+      setPrefMap(map);
+    });
+  }, [playerMatches]);
 
   const loadPlayerMatches = async () => {
     if (!selectedSeason) return;
@@ -328,6 +344,17 @@ const PlayerMatchManagement: React.FC = () => {
     } catch (error) {
       showNotification(error instanceof Error ? error.message : 'Error updating nine', 'error');
     }
+  };
+
+  const getTeeTimeConflict = (playerId: string | null | undefined, teeTime: string | null | undefined): string | null => {
+    if (!playerId || !teeTime) return null;
+    const pref = prefMap[playerId];
+    if (!pref || pref === 'dont_care' || pref === 'other') return null;
+    const timePart = teeTime.includes('T') ? teeTime.split('T')[1] : teeTime.includes(' ') ? teeTime.split(' ')[1] : teeTime;
+    const hhmm = timePart.substring(0, 5);
+    if (pref === 'before_4pm' && hhmm >= '16:00') return 'Prefers before 4 PM';
+    if (pref === 'after_4pm' && hhmm < '16:00') return 'Prefers after 4 PM';
+    return null;
   };
 
   const getStatusColor = (status: string) => {
@@ -575,7 +602,16 @@ const PlayerMatchManagement: React.FC = () => {
                         {players.map((match) => (
                           <TableRow key={match.id}>
                             <TableCell>{(match as any).position || '-'}</TableCell>
-                            <TableCell>{match.player_name}</TableCell>
+                            <TableCell>
+                              <Box display="flex" alignItems="center" gap={0.5}>
+                                {getTeeTimeConflict(match.player_id, match.tee_time) && (
+                                  <Tooltip title={getTeeTimeConflict(match.player_id, match.tee_time)!}>
+                                    <WarningIcon sx={{ fontSize: 16, color: 'warning.main' }} />
+                                  </Tooltip>
+                                )}
+                                {match.player_name}
+                              </Box>
+                            </TableCell>
                             <TableCell>{match.opponent_name || 'TBD'}</TableCell>
                             <TableCell>
                               <Chip
@@ -656,9 +692,25 @@ const PlayerMatchManagement: React.FC = () => {
                           <TableRow key={pm.id}>
                             <TableCell>{(pm as any).position || '-'}</TableCell>
                             <TableCell>
-                              <Typography variant="body2">
-                                {pm.player_name} <span style={{ color: '#888' }}>vs</span> {pm.opponent_name || 'TBD'}
-                              </Typography>
+                              <Box display="flex" alignItems="center" gap={0.5} flexWrap="wrap">
+                                <Box display="flex" alignItems="center" gap={0.25}>
+                                  {getTeeTimeConflict(pm.player_id, pm.tee_time) && (
+                                    <Tooltip title={getTeeTimeConflict(pm.player_id, pm.tee_time)!}>
+                                      <WarningIcon sx={{ fontSize: 14, color: 'warning.main' }} />
+                                    </Tooltip>
+                                  )}
+                                  <Typography variant="body2">{pm.player_name}</Typography>
+                                </Box>
+                                <Typography variant="body2" color="text.secondary">vs</Typography>
+                                <Box display="flex" alignItems="center" gap={0.25}>
+                                  {getTeeTimeConflict(pm.opponent_id, pm.tee_time) && (
+                                    <Tooltip title={getTeeTimeConflict(pm.opponent_id, pm.tee_time)!}>
+                                      <WarningIcon sx={{ fontSize: 14, color: 'warning.main' }} />
+                                    </Tooltip>
+                                  )}
+                                  <Typography variant="body2">{pm.opponent_name || 'TBD'}</Typography>
+                                </Box>
+                              </Box>
                             </TableCell>
                             <TableCell>
                               <Typography variant="caption" color="text.secondary">
@@ -885,10 +937,34 @@ const PlayerMatchManagement: React.FC = () => {
           <DialogContent>
             {moveTarget && (
               <Box sx={{ pt: 2 }}>
-                <Typography variant="body2" color="text.secondary" mb={2}>
+                <Typography variant="body2" color="text.secondary" mb={1}>
                   {moveTarget.player_name} vs {moveTarget.opponent_name || 'TBD'}
                   {moveTarget.tee_time && ` — currently ${formatTime(moveTarget.tee_time)}`}
                 </Typography>
+
+                {/* Tee time preferences */}
+                {(() => {
+                  const playerPref = prefMap[moveTarget.player_id];
+                  const oppPref = moveTarget.opponent_id ? prefMap[moveTarget.opponent_id] : undefined;
+                  const prefLabel = (pref: string | null | undefined) => {
+                    if (!pref || pref === 'dont_care') return 'No preference';
+                    if (pref === 'before_4pm') return 'Before 4 PM';
+                    if (pref === 'after_4pm') return 'After 4 PM';
+                    return 'Other';
+                  };
+                  const hasPref = (playerPref && playerPref !== 'dont_care') || (oppPref && oppPref !== 'dont_care');
+                  if (!hasPref) return null;
+                  return (
+                    <Box display="flex" gap={1} flexWrap="wrap" mb={2}>
+                      {playerPref && playerPref !== 'dont_care' && (
+                        <Chip size="small" icon={<ScheduleIcon />} label={`${moveTarget.player_name}: ${prefLabel(playerPref)}`} variant="outlined" />
+                      )}
+                      {oppPref && oppPref !== 'dont_care' && (
+                        <Chip size="small" icon={<ScheduleIcon />} label={`${moveTarget.opponent_name}: ${prefLabel(oppPref)}`} variant="outlined" />
+                      )}
+                    </Box>
+                  );
+                })()}
 
                 <TextField
                   label="New Tee Time"
@@ -906,17 +982,30 @@ const PlayerMatchManagement: React.FC = () => {
                       Or pick an existing slot:
                     </Typography>
                     <Box display="flex" flexWrap="wrap" gap={0.5}>
-                      {availableTeeTimeSlots.map((slot) => (
-                        <Chip
-                          key={slot}
-                          label={formatTime(slot)}
-                          size="small"
-                          variant={moveNewTeeTime === slot ? 'filled' : 'outlined'}
-                          color={moveNewTeeTime === slot ? 'primary' : 'default'}
-                          onClick={() => setMoveNewTeeTime(slot)}
-                          sx={{ cursor: 'pointer' }}
-                        />
-                      ))}
+                      {availableTeeTimeSlots.map((slot) => {
+                        const playerConflict = getTeeTimeConflict(moveTarget.player_id, slot);
+                        const oppConflict = getTeeTimeConflict(moveTarget.opponent_id, slot);
+                        const hasConflict = !!(playerConflict || oppConflict);
+                        const isSelected = moveNewTeeTime === slot;
+                        const tooltipParts = [playerConflict, oppConflict].filter(Boolean);
+                        const chip = (
+                          <Chip
+                            key={slot}
+                            label={formatTime(slot)}
+                            size="small"
+                            variant={isSelected ? 'filled' : 'outlined'}
+                            color={isSelected ? 'primary' : hasConflict ? 'warning' : 'default'}
+                            icon={hasConflict ? <WarningIcon /> : undefined}
+                            onClick={() => setMoveNewTeeTime(slot)}
+                            sx={{ cursor: 'pointer' }}
+                          />
+                        );
+                        return tooltipParts.length > 0 ? (
+                          <Tooltip key={slot} title={tooltipParts.join(' · ')}>
+                            <span>{chip}</span>
+                          </Tooltip>
+                        ) : chip;
+                      })}
                     </Box>
                   </Box>
                 )}

@@ -18,6 +18,8 @@ export interface PlayerProfile {
   year_joined?: number | null;
   is_active?: boolean;
   discord_handle?: string | null;
+  tee_time_preference?: 'dont_care' | 'before_4pm' | 'after_4pm' | 'other' | null;
+  tee_time_preference_note?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
 }

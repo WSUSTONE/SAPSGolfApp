@@ -26,15 +26,8 @@ import {
   Cake as CakeIcon,
   Visibility as VisibilityIcon,
   VisibilityOff as VisibilityOffIcon,
-  Schedule as ScheduleIcon,
+  OpenInNew as OpenInNewIcon,
 } from '@mui/icons-material';
-import {
-  FormControl,
-  FormLabel,
-  RadioGroup,
-  FormControlLabel,
-  Radio,
-} from '@mui/material';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import type { Player } from '@saps-golf/core/types/player';
@@ -439,22 +432,25 @@ const Settings = () => {
 
       {/* Linked user: link to My Profile for edits */}
       {isLinked && player?.id && (
-        <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 }, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
-          <Box>
-            <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>Profile Information</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              Name, phone, date of birth, and other profile fields are managed on your profile page.
-            </Typography>
-          </Box>
-          <Button
-            component={Link}
-            to={`/players/${player.id}`}
-            variant="outlined"
-            endIcon={<OpenInNewIcon />}
-          >
-            Edit My Profile
-          </Button>
-        </Paper>
+        <>
+          <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 }, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+            <Box>
+              <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>Profile Information</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                Name, phone, date of birth, and other profile fields are managed on your profile page.
+              </Typography>
+            </Box>
+            <Button
+              component={Link}
+              to={`/players/${player.id}`}
+              variant="outlined"
+              endIcon={<OpenInNewIcon />}
+            >
+              Edit My Profile
+            </Button>
+          </Paper>
+
+        </>
       )}
 
       {/* Password Section */}

@@ -27,9 +27,10 @@ import {
   AccordionSummary,
   AccordionDetails,
 } from '@mui/material';
-import { SwapHoriz as SwapIcon, Refresh as RefreshIcon } from '@mui/icons-material';
+import { SwapHoriz as SwapIcon, Refresh as RefreshIcon, Warning as WarningIcon } from '@mui/icons-material';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
+import { useAdmin } from '../../../../contexts/AdminContext';
 
 interface NineSideSlot {
   match_id: string;
@@ -51,6 +52,7 @@ interface NineSideSlot {
     position: number;
     team_name: string;
     is_home: boolean;
+    tee_time_preference?: string | null;
   }>;
 }
 
@@ -162,31 +164,21 @@ const NineSideManagement: React.FC = () => {
   const serviceFactory = useServiceFactory();
   const matchesService = serviceFactory.getMatchesService();
   const { supabase } = useSupabase();
+  const { seasons } = useAdmin();
   const [slots, setSlots] = useState<NineSideSlot[]>([]);
+  const [prefMap, setPrefMap] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(false);
   const [swapDialog, setSwapDialog] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<NineSideSlot | null>(null);
   const [weekNumber, setWeekNumber] = useState<number>(1);
   const [seasonId, setSeasonId] = useState<string>('');
 
-  // Load seasons
+  // Sync season from context
   useEffect(() => {
-    const loadSeasons = async () => {
-      try {
-        const response = await fetch('/api/admin/seasons');
-        const data = await response.json();
-        const activeSeason = data.find((s: any) => s.is_active);
-        if (activeSeason) {
-          setSeasonId(activeSeason.id);
-        } else if (data && data.length > 0) {
-          setSeasonId(data[0].id);
-        }
-      } catch (error) {
-        console.error('Failed to load seasons:', error);
-      }
-    };
-    loadSeasons();
-  }, []);
+    if (seasons.length === 0) return;
+    const activeSeason = seasons.find((s) => s.is_active) || seasons[0];
+    if (activeSeason) setSeasonId(activeSeason.id);
+  }, [seasons]);
 
   // Load slots
   const loadSlots = async () => {
@@ -198,10 +190,23 @@ const NineSideManagement: React.FC = () => {
         .from('nine_side_tee_time_view')
         .select('*')
         .eq('week_number', weekNumber)
-        .order('nine_played', 'tee_time');
+        .order('nine_played', { ascending: true })
+      .order('tee_time', { ascending: true });
 
       if (error) throw error;
       setSlots(data || []);
+
+      if (data && data.length > 0) {
+        const ids = [...new Set((data as NineSideSlot[]).flatMap((slot) => slot.players.map((p) => p.player_id)))];
+        if (ids.length > 0) {
+          const { data: playerData } = await (supabase as any).from('players').select('id, tee_time_preference').in('id', ids);
+          if (playerData) {
+            const map: Record<string, string | null> = {};
+            for (const p of playerData) map[p.id] = p.tee_time_preference ?? null;
+            setPrefMap(map);
+          }
+        }
+      }
     } catch (error) {
       console.error('Failed to load nine-side slots:', error);
     } finally {
@@ -236,6 +241,16 @@ const NineSideManagement: React.FC = () => {
     }
   };
 
+  const getTeeTimeConflict = (playerId: string, teeTime: string | null): string | null => {
+    if (!teeTime) return null;
+    const pref = prefMap[playerId];
+    if (!pref || pref === 'dont_care' || pref === 'other') return null;
+    const hhmm = teeTime.substring(0, 5);
+    if (pref === 'before_4pm' && hhmm >= '16:00') return 'Prefers before 4 PM';
+    if (pref === 'after_4pm' && hhmm < '16:00') return 'Prefers after 4 PM';
+    return null;
+  };
+
   // Group slots by nine for better organization
   const frontSlots = slots.filter(slot => slot.nine_played === 'front');
   const backSlots = slots.filter(slot => slot.nine_played === 'back');
@@ -264,11 +279,18 @@ const NineSideManagement: React.FC = () => {
                 </Typography>
               </TableCell>
               <TableCell>
-                <Chip 
-                  label={slot.players_at_slot} 
-                  color={slot.players_at_slot === 4 ? 'success' : slot.players_at_slot > 4 ? 'warning' : 'error'}
-                  size="small"
-                />
+                <Box display="flex" alignItems="center" gap={1}>
+                  <Chip
+                    label={slot.players_at_slot}
+                    color={slot.players_at_slot === 4 ? 'success' : slot.players_at_slot > 4 ? 'warning' : 'error'}
+                    size="small"
+                  />
+                  {slot.players.some((p) => getTeeTimeConflict(p.player_id, slot.tee_time)) && (
+                    <Tooltip title={slot.players.filter((p) => getTeeTimeConflict(p.player_id, slot.tee_time)).map((p) => `${p.player_name}: ${getTeeTimeConflict(p.player_id, slot.tee_time)}`).join(', ')}>
+                      <WarningIcon sx={{ fontSize: 16, color: 'warning.main' }} />
+                    </Tooltip>
+                  )}
+                </Box>
               </TableCell>
               <TableCell>{slot.course_name}</TableCell>
               <TableCell>

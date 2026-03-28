@@ -28,7 +28,13 @@ import {
   Divider,
   Alert,
   Chip,
-  Stack
+  Stack,
+  TextField,
+  FormControl,
+  FormLabel,
+  RadioGroup,
+  FormControlLabel,
+  Radio,
 } from '@mui/material';
 import {
   PersonOutline as PersonIcon,
@@ -36,7 +42,9 @@ import {
   EmojiEvents as TrophyIcon,
   SportsTennis as GolfIcon,
   Timeline as ChartIcon,
-  CalendarToday as CalendarIcon
+  CalendarToday as CalendarIcon,
+  Save as SaveIcon,
+  Schedule as ScheduleIcon,
 } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { parseDateLocal } from '@saps-golf/core';
@@ -144,6 +152,15 @@ const PlayerDetails: React.FC = () => {
   const [currentSeasonStats, setCurrentSeasonStats] = useState<PlayerSeasonStats | null>(null);
   const [matchHistory, setMatchHistory] = useState<MatchHistoryRow[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [teeTimePref, setTeeTimePref] = useState<'dont_care' | 'before_4pm' | 'after_4pm' | 'other' | null>(null);
+  const [teeTimePrefNote, setTeeTimePrefNote] = useState<string>('');
+  const [savingTeeTimePref, setSavingTeeTimePref] = useState(false);
+  const [teeTimePrefAlert, setTeeTimePrefAlert] = useState<{ severity: 'success' | 'error'; message: string } | null>(null);
+
+  const [contactForm, setContactForm] = useState({ phone: '', email: '', date_of_birth: '', discord_handle: '' });
+  const [editingContact, setEditingContact] = useState(false);
+  const [savingContact, setSavingContact] = useState(false);
+  const [contactAlert, setContactAlert] = useState<{ severity: 'success' | 'error'; message: string } | null>(null);
 
   // Load player data
   useEffect(() => {
@@ -175,6 +192,16 @@ const PlayerDetails: React.FC = () => {
         ]);
         
         setProfile(playerProfile);
+        setTeeTimePref((playerProfile as any)?.tee_time_preference ?? null);
+        setTeeTimePrefNote((playerProfile as any)?.tee_time_preference_note ?? '');
+        setContactForm({
+          phone: playerProfile.phone ?? '',
+          email: playerProfile.email ?? '',
+          date_of_birth: (playerProfile as any)?.date_of_birth
+            ? (playerProfile as any).date_of_birth.split('T')[0]
+            : '',
+          discord_handle: (playerProfile as any)?.discord_handle ?? '',
+        });
 
         if (!breakdownResult.error && breakdownResult.data) {
           setIndexBreakdown(breakdownResult.data as unknown as IndexBreakdown);
@@ -243,6 +270,54 @@ const PlayerDetails: React.FC = () => {
   // Handle back navigation
   const handleBack = () => {
     navigate(-1);
+  };
+
+  const handleContactSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingContact(true);
+    setContactAlert(null);
+    try {
+      const { error } = await supabase.rpc('update_own_profile' as any, {
+        p_name: null,
+        p_phone: contactForm.phone || null,
+        p_date_of_birth: contactForm.date_of_birth || null,
+        p_year_joined: null,
+        p_discord_handle: contactForm.discord_handle || null,
+        p_tee_time_preference: null,
+        p_tee_time_preference_note: null,
+        p_email: contactForm.email || null,
+      });
+      if (error) throw error;
+      setProfile((prev: PlayerProfile | null) => prev ? { ...prev, phone: contactForm.phone || null, email: contactForm.email, date_of_birth: contactForm.date_of_birth || null, discord_handle: contactForm.discord_handle || null } : prev);
+      setContactAlert({ severity: 'success', message: 'Profile updated.' });
+    } catch (err: any) {
+      setContactAlert({ severity: 'error', message: err.message || 'Failed to save.' });
+    } finally {
+      setSavingContact(false);
+    }
+  };
+
+  const handleTeeTimePrefSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingTeeTimePref(true);
+    setTeeTimePrefAlert(null);
+    try {
+      const { error } = await supabase.rpc('update_own_profile' as any, {
+        p_name: null,
+        p_phone: null,
+        p_date_of_birth: null,
+        p_year_joined: null,
+        p_discord_handle: null,
+        p_tee_time_preference: teeTimePref || null,
+        p_tee_time_preference_note: teeTimePref === 'other' ? (teeTimePrefNote || null) : null,
+      });
+      if (error) throw error;
+      setTeeTimePrefAlert({ severity: 'success', message: 'Tee time preference saved.' });
+    } catch (err: any) {
+      setTeeTimePrefAlert({ severity: 'error', message: err.message || 'Failed to save preference.' });
+    } finally {
+      setSavingTeeTimePref(false);
+    }
   };
 
   if (loading) {
@@ -356,24 +431,115 @@ const PlayerDetails: React.FC = () => {
           )}
         </Grid>
       </Paper>
-
-      {/* Tee Preferences */}
-      {canManageTeePreferences && (
+      {/* Edit Contact Info */}
+      {(isAdmin || player?.id === profile.id) && (
         <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
-          {activeSeasonId ? (
-            <PlayerTeePreferences
-              playerId={profile.id}
-              seasonId={activeSeasonId}
-              isAdminView={isAdmin}
-              onPreferenceUpdated={() => {
-                log('Tee preference updated from player details');
-              }}
-            />
-          ) : (
-            <Alert severity="warning">
-              No active season found. Tee preferences require an active season.
-            </Alert>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Typography variant="subtitle1">Profile</Typography>
+            {!editingContact && (
+              <Button size="small" variant="outlined" onClick={() => setEditingContact(true)}>
+                Edit
+              </Button>
+            )}
+          </Box>
+          {editingContact && (
+            <Box component="form" onSubmit={async (e) => { await handleContactSave(e); setEditingContact(false); }} sx={{ mt: 1.5 }}>
+              <Grid container spacing={2}>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    fullWidth
+                    label="Phone"
+                    value={contactForm.phone}
+                    onChange={(e) => setContactForm((f) => ({ ...f, phone: e.target.value }))}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    fullWidth
+                    label="Email"
+                    type="email"
+                    value={contactForm.email}
+                    onChange={(e) => setContactForm((f) => ({ ...f, email: e.target.value }))}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    fullWidth
+                    label="Date of Birth"
+                    type="date"
+                    value={contactForm.date_of_birth}
+                    onChange={(e) => setContactForm((f) => ({ ...f, date_of_birth: e.target.value }))}
+                    InputLabelProps={{ shrink: true }}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    fullWidth
+                    label="Discord Handle"
+                    value={contactForm.discord_handle}
+                    onChange={(e) => setContactForm((f) => ({ ...f, discord_handle: e.target.value }))}
+                    placeholder="e.g., johnsmith"
+                    helperText="Optional — used for league notifications"
+                  />
+                </Grid>
+              </Grid>
+              {contactAlert && (
+                <Alert severity={contactAlert.severity} sx={{ mt: 1.5 }}>{contactAlert.message}</Alert>
+              )}
+              <Box sx={{ mt: 2, display: 'flex', gap: 1 }}>
+                <Button type="submit" variant="contained" startIcon={<SaveIcon />} disabled={savingContact}>
+                  {savingContact ? 'Saving...' : 'Save'}
+                </Button>
+                <Button variant="outlined" onClick={() => setEditingContact(false)} disabled={savingContact}>
+                  Cancel
+                </Button>
+              </Box>
+            </Box>
           )}
+        </Paper>
+      )}
+
+      {/* Tee Time Preference */}
+      {(isAdmin || player?.id === profile.id) && (
+        <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
+          <Box component="form" onSubmit={handleTeeTimePrefSave}>
+            <FormControl component="fieldset">
+              <FormLabel component="legend" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                <ScheduleIcon fontSize="small" />
+                <Typography variant="subtitle1">Tee Time Preference</Typography>
+              </FormLabel>
+              <RadioGroup
+                name="tee_time_preference"
+                value={teeTimePref || ''}
+                onChange={(e) => setTeeTimePref(e.target.value as typeof teeTimePref)}
+                row
+              >
+                <FormControlLabel value="dont_care" control={<Radio />} label="Don't care" />
+                <FormControlLabel value="before_4pm" control={<Radio />} label="Before 4:00 PM" />
+                <FormControlLabel value="after_4pm" control={<Radio />} label="After 4:00 PM" />
+                <FormControlLabel value="other" control={<Radio />} label="Other" />
+              </RadioGroup>
+            </FormControl>
+            {teeTimePref === 'other' && (
+              <TextField
+                fullWidth
+                label="Specify preferred time"
+                value={teeTimePrefNote}
+                onChange={(e) => setTeeTimePrefNote(e.target.value)}
+                placeholder="e.g., before 2pm, after 5pm"
+                helperText="Let the scheduler know your specific preference"
+                sx={{ mt: 1, maxWidth: 400 }}
+              />
+            )}
+            {teeTimePrefAlert && (
+              <Alert severity={teeTimePrefAlert.severity} sx={{ mt: 1 }}>{teeTimePrefAlert.message}</Alert>
+            )}
+            <Box sx={{ mt: 2 }}>
+              <Button type="submit" variant="contained" startIcon={<SaveIcon />} disabled={savingTeeTimePref}>
+                {savingTeeTimePref ? 'Saving...' : 'Save Preference'}
+              </Button>
+            </Box>
+          </Box>
         </Paper>
       )}
 
@@ -608,112 +774,28 @@ const PlayerDetails: React.FC = () => {
           )}
         </Paper>
       )}
-
-      {/* Season Selector */}
-      <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-          <Typography variant="subtitle1" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>Season:</Typography>
-          <Select
-            value={selectedSeason || ''}
-            onChange={handleSeasonChange}
-            size="small"
-            sx={{ minWidth: { xs: 150, sm: 200 } }}
-            disabled={refreshing || seasons.length === 0}
-          >
-            {seasons.map((season) => (
-              <MenuItem key={season.id} value={season.id}>
-                {season.name} {season.is_active && '(Active)'}
-              </MenuItem>
-            ))}
-          </Select>
-          {refreshing && <CircularProgress size={20} sx={{ ml: 1 }} />}
-        </Box>
-      </Paper>
-
-      {/* Season Stats */}
-      {stats ? (
-        <>
-          <Typography variant="h6" sx={{ mb: { xs: 1, sm: 2 }, fontSize: { xs: '1rem', sm: '1.25rem' } }}>Statistics</Typography>
-          <Grid container spacing={{ xs: 1, sm: 2 }} sx={{ mb: { xs: 2, sm: 3 } }}>
-            <Grid item xs={6} sm={3}>
-              <StatCard title="Total Points" value={stats.total_points.toFixed(1)} icon={<TrophyIcon />} />
-            </Grid>
-            <Grid item xs={6} sm={3}>
-              <StatCard title="Matches Played" value={stats.matches_played} icon={<CalendarIcon />} />
-            </Grid>
-            <Grid item xs={6} sm={3}>
-              <StatCard title="Avg Points/Match" value={stats.average_points.toFixed(2)} icon={<ChartIcon />} />
-            </Grid>
-            <Grid item xs={6} sm={3}>
-              <StatCard title="Rank" value={`#${stats.position}`} icon={<TrophyIcon />} />
-            </Grid>
-            <Grid item xs={6} sm={4}>
-              <StatCard title="Avg Gross Score" value={stats.average_gross_score.toFixed(1)} icon={<GolfIcon />} />
-            </Grid>
-            <Grid item xs={6} sm={4}>
-              <StatCard title="Avg Net Score" value={stats.average_net_score.toFixed(1)} icon={<GolfIcon />} />
-            </Grid>
-            <Grid item xs={6} sm={4}>
-              <StatCard 
-                title="Low Net Score" 
-                value={stats.low_net_score?.toFixed(1) || 'N/A'} 
-                icon={<GolfIcon />} 
-              />
-            </Grid>
-          </Grid>
-        </>
-      ) : (
-        <Alert severity="info" sx={{ mb: 3 }}>
-          No statistics available for the selected season
-        </Alert>
+      
+      {/* Tee Preferences */}
+      {canManageTeePreferences && (
+        <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
+          {activeSeasonId ? (
+            <PlayerTeePreferences
+              playerId={profile.id}
+              seasonId={activeSeasonId}
+              isAdminView={isAdmin}
+              onPreferenceUpdated={() => {
+                log('Tee preference updated from player details');
+              }}
+            />
+          ) : (
+            <Alert severity="warning">
+              No active season found. Tee preferences require an active season.
+            </Alert>
+          )}
+        </Paper>
       )}
 
-      {/* Match History */}
-      <Typography variant="h6" sx={{ mb: { xs: 1, sm: 2 }, fontSize: { xs: '1rem', sm: '1.25rem' } }}>Match History</Typography>
-      {matchHistory.length > 0 ? (
-        <TableContainer component={Paper} sx={{ mb: { xs: 2, sm: 3 }, overflowX: 'auto' }}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Date</TableCell>
-                <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Course</TableCell>
-                <TableCell>Opponent</TableCell>
-                <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Gross</TableCell>
-                <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Net</TableCell>
-                <TableCell align="right">Pts</TableCell>
-                <TableCell align="right"></TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {matchHistory.map((match) => (
-                <TableRow key={match.match_id} hover>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                    {format(parseDateLocal(match.date)!, 'MMM d')}
-                  </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{match.course_name}</TableCell>
-                  <TableCell>{match.opponent_name}</TableCell>
-                  <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{match.player_gross_score}</TableCell>
-                  <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{match.player_net_score}</TableCell>
-                  <TableCell align="right">{match.player_points}</TableCell>
-                  <TableCell align="right">
-                    <Button 
-                      size="small" 
-                      onClick={() => handleViewMatch(match.match_id)}
-                      variant="text"
-                    >
-                      View
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      ) : (
-        <Alert severity="info" sx={{ mb: 3 }}>
-          No match history available for the selected season
-        </Alert>
-      )}
+     
     </Box>
   );
 };
