@@ -43,6 +43,13 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const [teeTimePrefNote, setTeeTimePrefNote] = useState('');
   const [teeTimeSaving, setTeeTimeSaving] = useState(false);
   const [teeTimeSaveError, setTeeTimeSaveError] = useState(null);
+  const [seasonId, setSeasonId] = useState(null);
+  const [teeEligibility, setTeeEligibility] = useState(null);
+  const [teeSelectionExpanded, setTeeSelectionExpanded] = useState(false);
+  const [useAgeAdjusted, setUseAgeAdjusted] = useState(false);
+  const [selectedTeeId, setSelectedTeeId] = useState(null);
+  const [teeSelectionSaving, setTeeSelectionSaving] = useState(false);
+  const [teeSelectionSaveError, setTeeSelectionSaveError] = useState(null);
 
   const resolveYearsInLeague = (player) => {
     if (!player) return null;
@@ -77,13 +84,15 @@ export default function PlayerDetailsScreen({ route, navigation }) {
         .single();
 
       const activeSeasonId = activeSeasonRes.data?.id;
+      setSeasonId(activeSeasonId);
 
       // Then fetch player data
-      const [playerResult, breakdownResult, tournamentResult, matchPlayResult] = await Promise.all([
+      const [playerResult, breakdownResult, tournamentResult, matchPlayResult, teeEligibilityResult] = await Promise.all([
         playerService.getPlayerByUserId(playerId),
         supabase.rpc('get_player_index_breakdown', { p_player_id: playerId }),
         supabase.rpc('get_player_tournament_handicap_card', { p_player_id: playerId, p_season_id: activeSeasonId }),
         supabase.rpc('get_player_handicap_card', { p_player_id: playerId }),
+        supabase.rpc('get_player_tee_eligibility_info', { p_player_id: playerId, p_season_id: activeSeasonId }),
       ]);
 
       if (playerResult.error) {
@@ -92,6 +101,11 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       setPlayerData(playerResult.data);
       setTeeTimePref(playerResult.data?.tee_time_preference ?? null);
       setTeeTimePrefNote(playerResult.data?.tee_time_preference_note ?? '');
+
+      const eligibility = teeEligibilityResult.data?.[0] ?? null;
+      setTeeEligibility(eligibility);
+      setUseAgeAdjusted(eligibility?.uses_age_adjusted ?? false);
+      setSelectedTeeId(eligibility?.current_preference_tee_id ?? null);
 
       if (!breakdownResult.error && breakdownResult.data) {
         setIndexBreakdown(breakdownResult.data);
@@ -149,11 +163,40 @@ export default function PlayerDetailsScreen({ route, navigation }) {
     setTeeTimeSaving(true);
     setTeeTimeSaveError(null);
     const { error: rpcError } = await supabase.rpc('update_own_profile', {
+      p_name: playerData?.name ?? null,
+      p_phone: playerData?.phone ?? null,
+      p_date_of_birth: playerData?.date_of_birth ?? null,
+      p_year_joined: playerData?.year_joined ?? null,
+      p_discord_handle: playerData?.discord_handle ?? null,
       p_tee_time_preference: teeTimePref,
       p_tee_time_preference_note: teeTimePref === 'other' ? teeTimePrefNote : null,
     });
     if (rpcError) setTeeTimeSaveError(rpcError.message);
     setTeeTimeSaving(false);
+  };
+
+  const handleSaveTeeSelection = async () => {
+    setTeeSelectionSaving(true);
+    setTeeSelectionSaveError(null);
+    const age = teeEligibility?.current_age ?? 0;
+    const { error: rpcError } = await supabase.rpc('update_player_tee_preference', {
+      p_player_id: playerId,
+      p_season_id: seasonId,
+      p_preferred_tee_id: (useAgeAdjusted && age >= 70) ? selectedTeeId : null,
+      p_use_age_adjusted_tee: useAgeAdjusted,
+      p_admin_override: false,
+    });
+    if (rpcError) {
+      setTeeSelectionSaveError(rpcError.message);
+    } else {
+      // Refresh eligibility to reflect saved state
+      const { data } = await supabase.rpc('get_player_tee_eligibility_info', {
+        p_player_id: playerId,
+        p_season_id: seasonId,
+      });
+      if (data?.[0]) setTeeEligibility(data[0]);
+    }
+    setTeeSelectionSaving(false);
   };
 
   const handleEmailPress = (email) => {
@@ -229,7 +272,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       >
         {playerData && (
           <>
-            {/* Player Profile Header */}
+            {/* Player Profile Header + Contact */}
             <EnhancedCard style={{ marginBottom: Spacing.md }}>
               <View style={{ alignItems: 'center', paddingVertical: Spacing.sm }}>
                 {/* Avatar */}
@@ -291,74 +334,72 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                   </View>
                 )}
               </View>
+
+              {/* Contact rows — always visible */}
+              {(playerData.email || playerData.phone || playerData.discord_handle) && (
+                <View style={{ marginTop: Spacing.md, borderTopWidth: 1, borderTopColor: Colors.gray200 || '#eee' }}>
+                  {playerData.email && (
+                    <TouchableOpacity
+                      style={{
+                        flexDirection: 'row', alignItems: 'center',
+                        paddingVertical: 10,
+                        borderBottomWidth: playerData.phone || playerData.discord_handle ? 1 : 0,
+                        borderBottomColor: Colors.gray200 || '#eee',
+                      }}
+                      onPress={() => handleEmailPress(playerData.email)}
+                      activeOpacity={0.6}
+                    >
+                      <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#e8f5e9', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
+                        <Text style={{ fontSize: 16 }}>📧</Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 1 }}>Email</Text>
+                        <Text style={{ fontSize: Typography.sm, color: Colors.primary, textDecorationLine: 'underline' }}>
+                          {playerData.email}
+                        </Text>
+                      </View>
+                      <Text style={{ color: Colors.textSecondary, fontSize: 18 }}>›</Text>
+                    </TouchableOpacity>
+                  )}
+                  {playerData.phone && (
+                    <TouchableOpacity
+                      style={{
+                        flexDirection: 'row', alignItems: 'center',
+                        paddingVertical: 10,
+                        borderBottomWidth: playerData.discord_handle ? 1 : 0,
+                        borderBottomColor: Colors.gray200 || '#eee',
+                      }}
+                      onPress={() => handlePhonePress(playerData.phone)}
+                      activeOpacity={0.6}
+                    >
+                      <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#e8f5e9', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
+                        <Text style={{ fontSize: 16 }}>📞</Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 1 }}>Phone</Text>
+                        <Text style={{ fontSize: Typography.sm, color: Colors.primary, textDecorationLine: 'underline' }}>
+                          {playerData.phone}
+                        </Text>
+                      </View>
+                      <Text style={{ color: Colors.textSecondary, fontSize: 18 }}>›</Text>
+                    </TouchableOpacity>
+                  )}
+                  {playerData.discord_handle && (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10 }}>
+                      <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#e8eaf6', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
+                        <Text style={{ fontSize: 16 }}>💬</Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 1 }}>Discord</Text>
+                        <Text style={{ fontSize: Typography.sm, color: Colors.textPrimary }}>
+                          {playerData.discord_handle}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+                </View>
+              )}
             </EnhancedCard>
-
-            {/* Contact Card */}
-            {(playerData.email || playerData.phone || playerData.discord_handle) && (
-              <EnhancedCard style={{ marginBottom: Spacing.md }}>
-                <Text style={[CommonStyles.sectionTitle, { marginBottom: Spacing.sm }]}>Contact</Text>
-
-                {playerData.email && (
-                  <TouchableOpacity
-                    style={{
-                      flexDirection: 'row', alignItems: 'center',
-                      paddingVertical: 12, borderBottomWidth: playerData.phone || playerData.discord_handle ? 1 : 0,
-                      borderBottomColor: Colors.gray200 || '#eee',
-                    }}
-                    onPress={() => handleEmailPress(playerData.email)}
-                    activeOpacity={0.6}
-                  >
-                    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#e8f5e9', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
-                      <Text style={{ fontSize: 18 }}>📧</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 1 }}>Email</Text>
-                      <Text style={{ fontSize: Typography.sm, color: Colors.primary, textDecorationLine: 'underline' }}>
-                        {playerData.email}
-                      </Text>
-                    </View>
-                    <Text style={{ color: Colors.textSecondary, fontSize: 18 }}>›</Text>
-                  </TouchableOpacity>
-                )}
-
-                {playerData.phone && (
-                  <TouchableOpacity
-                    style={{
-                      flexDirection: 'row', alignItems: 'center',
-                      paddingVertical: 12, borderBottomWidth: playerData.discord_handle ? 1 : 0,
-                      borderBottomColor: Colors.gray200 || '#eee',
-                    }}
-                    onPress={() => handlePhonePress(playerData.phone)}
-                    activeOpacity={0.6}
-                  >
-                    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#e8f5e9', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
-                      <Text style={{ fontSize: 18 }}>📞</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 1 }}>Phone</Text>
-                      <Text style={{ fontSize: Typography.sm, color: Colors.primary, textDecorationLine: 'underline' }}>
-                        {playerData.phone}
-                      </Text>
-                    </View>
-                    <Text style={{ color: Colors.textSecondary, fontSize: 18 }}>›</Text>
-                  </TouchableOpacity>
-                )}
-
-                {playerData.discord_handle && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
-                    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#e8eaf6', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
-                      <Text style={{ fontSize: 18 }}>💬</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 1 }}>Discord</Text>
-                      <Text style={{ fontSize: Typography.sm, color: Colors.textPrimary }}>
-                        {playerData.discord_handle}
-                      </Text>
-                    </View>
-                  </View>
-                )}
-              </EnhancedCard>
-            )}
 
             {/* Index Breakdown Card (collapsible, contains rounds sub-sections) */}
             {indexBreakdown && (indexBreakdown.match_index != null || indexBreakdown.tournament_index != null) && (
@@ -674,6 +715,174 @@ export default function PlayerDetailsScreen({ route, navigation }) {
               </EnhancedCard>
             )}
 
+            {/* Tee Selection by Age Card (own profile only) */}
+            {isOwnProfile && teeEligibility && (() => {
+              const age = teeEligibility.current_age ?? 0;
+              const locked = teeEligibility.preference_locked;
+              const overrides = teeEligibility.eligible_age_overrides ?? [];
+              const senior70Tees = [...new Map(
+                overrides.filter(o => o.min_age === 70 && o.eligible).map(o => [o.tee_id, o])
+              ).values()];
+              const years60 = overrides.find(o => o.min_age === 60)?.years_until ?? null;
+
+              const collapsedLabel = locked
+                ? `Locked · ${teeEligibility.current_preference ?? 'Standard tees'}`
+                : age < 60
+                ? `Available at 60${years60 != null ? ` (${years60} yr${years60 === 1 ? '' : 's'} away)` : ''}`
+                : useAgeAdjusted
+                ? `Age-adjusted: ${teeEligibility.current_preference ?? 'enabled'}`
+                : 'Standard tees · Tap to change';
+
+              return (
+                <EnhancedCard style={{ marginBottom: Spacing.md }}>
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => setTeeSelectionExpanded((prev) => !prev)}
+                    style={{ flexDirection: 'row', alignItems: 'center' }}
+                  >
+                    <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Tee Selection by Age</Text>
+                    {locked && (
+                      <Text style={{ fontSize: 14, marginRight: 6 }}>🔒</Text>
+                    )}
+                    <Text style={{ fontSize: 18, color: Colors.textSecondary }}>
+                      {teeSelectionExpanded ? '▲' : '▼'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {!teeSelectionExpanded && (
+                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 4 }}>
+                      {collapsedLabel}
+                    </Text>
+                  )}
+
+                  {teeSelectionExpanded && (
+                    <View style={{ marginTop: Spacing.sm }}>
+
+                      {/* Not yet eligible */}
+                      {age < 60 && (
+                        <Text style={{ fontSize: Typography.sm, color: Colors.textSecondary }}>
+                          Age-adjusted tees are available at 60+.
+                          {years60 != null && years60 > 0 ? ` You become eligible in ${years60} year${years60 === 1 ? '' : 's'}.` : ''}
+                        </Text>
+                      )}
+
+                      {/* Locked state — read only */}
+                      {age >= 60 && locked && (
+                        <>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm }}>
+                            <Text style={{ fontSize: 16, marginRight: 6 }}>🔒</Text>
+                            <Text style={{ fontSize: Typography.sm, color: Colors.textSecondary, flex: 1 }}>
+                              Tee preference is locked for the current season.
+                            </Text>
+                          </View>
+                          <View style={{
+                            backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
+                            borderRadius: 8, padding: Spacing.sm,
+                          }}>
+                            <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 2 }}>Current preference</Text>
+                            <Text style={{ fontSize: Typography.sm, color: Colors.textPrimary, fontWeight: '600' }}>
+                              {teeEligibility.uses_age_adjusted
+                                ? (teeEligibility.current_preference ?? 'Age-adjusted (admin configured)')
+                                : 'Standard tees'}
+                            </Text>
+                          </View>
+                        </>
+                      )}
+
+                      {/* Editable — 60+ and not locked */}
+                      {age >= 60 && !locked && (
+                        <>
+                          {/* Toggle row */}
+                          <TouchableOpacity
+                            activeOpacity={0.7}
+                            onPress={() => {
+                              setUseAgeAdjusted((prev) => !prev);
+                              if (useAgeAdjusted) setSelectedTeeId(null);
+                            }}
+                            style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.sm }}
+                          >
+                            <View style={{
+                              width: 44, height: 26, borderRadius: 13,
+                              backgroundColor: useAgeAdjusted ? Colors.primary : (Colors.gray300 || '#ccc'),
+                              justifyContent: 'center',
+                              paddingHorizontal: 2,
+                              marginRight: Spacing.sm,
+                            }}>
+                              <View style={{
+                                width: 22, height: 22, borderRadius: 11,
+                                backgroundColor: Colors.white,
+                                alignSelf: useAgeAdjusted ? 'flex-end' : 'flex-start',
+                                shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+                                shadowOpacity: 0.2, shadowRadius: 2, elevation: 2,
+                              }} />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text style={{ fontSize: Typography.sm, color: Colors.textPrimary, fontWeight: '600' }}>
+                                Use age-adjusted tees
+                              </Text>
+                              <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>
+                                {age >= 70 ? 'Players 60+ use forward tees, 70+ may select senior tees' : 'Players 60+ may play forward tees'}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+
+                          {/* 70+ senior tee picker — only shown when toggle on and options exist */}
+                          {useAgeAdjusted && age >= 70 && senior70Tees.length > 0 && (
+                            <View style={{ marginTop: Spacing.xs || 4 }}>
+                              <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: Spacing.sm }}>
+                                Select your preferred senior tee:
+                              </Text>
+                              {senior70Tees.map((tee) => (
+                                <TouchableOpacity
+                                  key={tee.tee_id}
+                                  onPress={() => setSelectedTeeId(tee.tee_id)}
+                                  activeOpacity={0.7}
+                                  style={{
+                                    flexDirection: 'row', alignItems: 'center',
+                                    paddingVertical: 10,
+                                    borderBottomWidth: 1, borderBottomColor: Colors.gray200 || '#eee',
+                                  }}
+                                >
+                                  <View style={{
+                                    width: 22, height: 22, borderRadius: 11,
+                                    borderWidth: 2, borderColor: Colors.primary,
+                                    backgroundColor: selectedTeeId === tee.tee_id ? Colors.primary : 'transparent',
+                                    marginRight: Spacing.sm,
+                                    alignItems: 'center', justifyContent: 'center',
+                                  }}>
+                                    {selectedTeeId === tee.tee_id && (
+                                      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.white }} />
+                                    )}
+                                  </View>
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: Typography.sm, color: Colors.textPrimary }}>{tee.tee_name}</Text>
+                                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary }}>{tee.course_name}</Text>
+                                  </View>
+                                </TouchableOpacity>
+                              ))}
+                            </View>
+                          )}
+
+                          {teeSelectionSaveError && (
+                            <Text style={{ color: Colors.error || '#d32f2f', fontSize: Typography.xs, marginTop: Spacing.sm }}>
+                              {teeSelectionSaveError}
+                            </Text>
+                          )}
+
+                          <EnhancedButton
+                            title={teeSelectionSaving ? 'Saving...' : 'Save'}
+                            variant="primary"
+                            onPress={handleSaveTeeSelection}
+                            disabled={teeSelectionSaving}
+                            style={{ marginTop: Spacing.md }}
+                          />
+                        </>
+                      )}
+                    </View>
+                  )}
+                </EnhancedCard>
+              );
+            })()}
 
           </>
         )}
