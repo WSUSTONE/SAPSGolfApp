@@ -163,7 +163,7 @@ const SwapDialog: React.FC<SwapDialogProps> = ({ open, onClose, onSwap, availabl
 const NineSideManagement: React.FC = () => {
   const serviceFactory = useServiceFactory();
   const matchesService = serviceFactory.getMatchesService();
-  const { supabase } = useSupabase();
+  const supabase = useSupabase();
   const { seasons } = useAdmin();
   const [slots, setSlots] = useState<NineSideSlot[]>([]);
   const [prefMap, setPrefMap] = useState<Record<string, string | null>>({});

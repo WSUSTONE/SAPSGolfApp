@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
@@ -23,21 +23,25 @@ vi.mock('../contexts/SupabaseContext', () => ({
   useSupabase: () => mockSupabase,
 }));
 
-vi.mock('../contexts/ServiceContext', () => ({
-  useServiceFactory: () => ({
-    getAuthService: () => ({
-      getSession: mockGetSession,
-      onAuthStateChange: mockOnAuthStateChange,
-      signIn: mockSignIn,
-      signUp: mockSignUp,
-      signOut: mockSignOut,
-      resetPassword: mockResetPassword,
-      updatePassword: mockUpdatePassword,
-    }),
-    getPlayerRepository: () => ({
-      getPlayerById: mockGetPlayerById,
-    }),
+// Use a stable factory reference so useMemo deps don't change on every render,
+// preventing useEffect from re-running initialize() after signIn sets state.
+const mockServiceFactoryInstance = vi.hoisted(() => ({
+  getAuthService: () => ({
+    getSession: mockGetSession,
+    onAuthStateChange: mockOnAuthStateChange,
+    signIn: mockSignIn,
+    signUp: mockSignUp,
+    signOut: mockSignOut,
+    resetPassword: mockResetPassword,
+    updatePassword: mockUpdatePassword,
   }),
+  getPlayerRepository: () => ({
+    getPlayerById: mockGetPlayerById,
+  }),
+}));
+
+vi.mock('../contexts/ServiceContext', () => ({
+  useServiceFactory: () => mockServiceFactoryInstance,
 }));
 
 vi.mock('@saps-golf/core', async () => {

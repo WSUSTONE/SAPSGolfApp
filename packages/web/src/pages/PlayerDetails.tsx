@@ -4,26 +4,15 @@ import { useServiceFactory } from '../hooks/useServiceFactory';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { useAuth } from '../contexts/AuthContext';
-import { Season, PlayerProfile, PlayerSeasonStats } from '@saps-golf/core';
+import { PlayerProfile } from '@saps-golf/core';
 import { ContactInfo } from '../components/ContactInfo';
 import {
   Box,
   Typography,
   CircularProgress,
-  Card,
-  CardContent,
   Paper,
   Avatar,
   Grid,
-  Select,
-  MenuItem,
-  SelectChangeEvent,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Button,
   Divider,
   Alert,
@@ -39,48 +28,12 @@ import {
 import {
   PersonOutline as PersonIcon,
   KeyboardArrowLeft as BackIcon,
-  EmojiEvents as TrophyIcon,
-  SportsTennis as GolfIcon,
-  Timeline as ChartIcon,
-  CalendarToday as CalendarIcon,
   Save as SaveIcon,
   Schedule as ScheduleIcon,
 } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { parseDateLocal } from '@saps-golf/core';
 import { PlayerTeePreferences } from '../components/player/PlayerTeePreferences';
-
-type MatchHistoryRow = {
-  match_id: string;
-  date: string;
-  course_name?: string | null;
-  opponent_name?: string | null;
-  player_gross_score?: number | null;
-  player_net_score?: number | null;
-  player_points?: number | null;
-};
-
-interface StatCardProps {
-  title: string;
-  value: string | number;
-  icon?: React.ReactNode;
-}
-
-const StatCard = ({ title, value, icon }: StatCardProps) => (
-  <Card sx={{ height: '100%' }}>
-    <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
-        {icon && <Box sx={{ mr: 0.5, color: 'primary.main', fontSize: { xs: 18, sm: 24 } }}>{icon}</Box>}
-        <Typography variant="subtitle2" color="text.secondary" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>
-          {title}
-        </Typography>
-      </Box>
-      <Typography variant="h5" component="div" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>
-        {value}
-      </Typography>
-    </CardContent>
-  </Card>
-);
 
 const PlayerDetails: React.FC = () => {
   const navigate = useNavigate();
@@ -145,13 +98,7 @@ const PlayerDetails: React.FC = () => {
   const [matchPlayCard, setMatchPlayCard] = useState<MatchPlayCardRow[]>([]);
   const [matchPlayExpanded, setMatchPlayExpanded] = useState(false);
   const [tournamentExpanded, setTournamentExpanded] = useState(false);
-  const [seasons, setSeasons] = useState<Season[]>([]);
-  const [selectedSeason, setSelectedSeason] = useState<string | null>(null);
   const [activeSeasonId, setActiveSeasonId] = useState<string | null>(null);
-  const [seasonStats, setSeasonStats] = useState<PlayerSeasonStats | null>(null);
-  const [currentSeasonStats, setCurrentSeasonStats] = useState<PlayerSeasonStats | null>(null);
-  const [matchHistory, setMatchHistory] = useState<MatchHistoryRow[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
   const [teeTimePref, setTeeTimePref] = useState<'dont_care' | 'before_4pm' | 'after_4pm' | 'other' | null>(null);
   const [teeTimePrefNote, setTeeTimePrefNote] = useState<string>('');
   const [savingTeeTimePref, setSavingTeeTimePref] = useState(false);
@@ -177,9 +124,8 @@ const PlayerDetails: React.FC = () => {
 
         // Fetch player data using available PlayerRepository methods
         // Note: PlayerRepository is returned by getPlayerService() until PlayerService is implemented
-        const [playerProfile, playerSeasons, breakdownResult, tournamentResult, matchPlayResult, activeSeasonRes] = await Promise.all([
+        const [playerProfile, breakdownResult, tournamentResult, matchPlayResult, activeSeasonRes] = await Promise.all([
           playerService.getPlayerById(playerId),
-          [] as Season[], // TODO: Add seasons fetching when method is available
           supabase.rpc('get_player_index_breakdown' as any, { p_player_id: playerId }),
           supabase.rpc('get_player_tournament_handicap_card' as any, { p_player_id: playerId }),
           supabase.rpc('get_player_handicap_card' as any, { p_player_id: playerId }),
@@ -220,12 +166,7 @@ const PlayerDetails: React.FC = () => {
         } else {
           setMatchPlayCard([]);
         }
-        setSeasons(playerSeasons);
         setActiveSeasonId(activeSeasonRes.data?.id ?? null);
-        setSelectedSeason(null);
-        setSeasonStats(null);
-        setCurrentSeasonStats(null);
-        setMatchHistory([]);
       } catch (error: any) {
         log('Error loading player data:', error);
         setError(error.message || 'Failed to load player data');
@@ -236,36 +177,6 @@ const PlayerDetails: React.FC = () => {
 
     loadPlayerData();
   }, [playerId, playerService]);
-
-  // Handle season selection change
-  const handleSeasonChange = async (event: SelectChangeEvent) => {
-    const newSeasonId = event.target.value;
-    setSelectedSeason(newSeasonId);
-    
-    if (!playerId || !newSeasonId) return;
-    
-    try {
-      setRefreshing(true);
-      
-      // Fetch season-specific data
-      const [stats, matches] = await Promise.all([
-        playerService.getPlayerSeasonStats(playerId, newSeasonId),
-        playerService.getPlayerMatchHistory(playerId)
-      ]);
-      
-      setSeasonStats(stats);
-      setMatchHistory(matches as unknown as MatchHistoryRow[]);
-    } catch (error) {
-      log('Error loading season data:', error);
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  // Navigate to match details
-  const handleViewMatch = (matchId: string) => {
-    navigate(`/matches/${matchId}`);
-  };
 
   // Handle back navigation
   const handleBack = () => {
@@ -347,7 +258,6 @@ const PlayerDetails: React.FC = () => {
     );
   }
 
-  const stats = seasonStats || currentSeasonStats;
   const canManageTeePreferences = isAdmin || player?.id === profile.id;
 
   return (

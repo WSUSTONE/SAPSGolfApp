@@ -15,6 +15,13 @@ vi.mock('../contexts/AdminContext', () => ({
   AdminProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
+vi.mock('../contexts/LeagueContext', () => ({
+  useLeague: () => ({
+    pages: { rulesAndBylaws: true, seasonSignup: true },
+    features: { headToHeadMatchPlay: true, teams: true, teamDraft: true },
+  }),
+}));
+
 vi.mock('../components/Layout', () => ({
   default: () => (
     <div>
@@ -129,6 +136,7 @@ describe('App routing/auth gates', () => {
       user: { id: 'u1', app_metadata: { role: 'admin' } },
       player: { id: 'p1' },
       isLoading: false,
+      isAdmin: true,
     });
 
     renderAppAt('/admin');

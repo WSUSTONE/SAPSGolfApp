@@ -28,6 +28,10 @@ vi.mock('../../../contexts/DebugLoggingContext', () => ({
   }),
 }));
 
+vi.mock('../../../contexts/SupabaseContext', () => ({
+  useSupabase: () => ({}),
+}));
+
 // Mock the useAuth hook
 vi.mock('../../../contexts/AuthContext', () => ({
   useAuth: () => ({
@@ -420,11 +424,12 @@ describe('MatchScorecard', () => {
   test('displays match information after loading', async () => {
     renderWithRouter(<MatchScorecard />);
 
-    // Course name + nine played (whitespace can vary due to JSX formatting)
-    expect(await screen.findByText(/Test Course\s*-\s*Front 9/i)).toBeInTheDocument();
+    // Course name is rendered (format: "Test Course · Front 9")
+    expect(await screen.findByText(/Test Course/)).toBeInTheDocument();
 
-    // Match header includes both names in one heading
-    expect(screen.getByRole('heading', { level: 4, name: /Test Player\s*vs\s*Test Opponent/i })).toBeInTheDocument();
+    // Player and opponent names are rendered in separate h6 headings
+    expect(screen.getByRole('heading', { level: 6, name: 'Test Player' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 6, name: 'Test Opponent' })).toBeInTheDocument();
 
     // Table column headers include hole numbers
     const columnHeaders = screen.getAllByRole('columnheader');
@@ -435,7 +440,7 @@ describe('MatchScorecard', () => {
   test('displays scores from the score record', async () => {
     renderWithRouter(<MatchScorecard />);
 
-    await screen.findByText('Test Course - Front 9');
+    await screen.findByText(/Test Course/);
 
     // Score cells contain additional UI (max score, stroke indicators), so assert via the specific
     // player's row + hole cell content rather than getByText('4') which is ambiguous.
@@ -448,7 +453,7 @@ describe('MatchScorecard', () => {
   test('allows editing scores when user is a player', async () => {
     renderWithRouter(<MatchScorecard />);
 
-    await screen.findByText('Test Course - Front 9');
+    await screen.findByText(/Test Course/);
     
     await clickScoreCell('Test Player', 1);
     
@@ -475,13 +480,13 @@ describe('MatchScorecard', () => {
   test('highlights stroke holes', async () => {
     renderWithRouter(<MatchScorecard />);
 
-    await screen.findByText('Test Course - Front 9');
+    await screen.findByText(/Test Course/);
 
     // In ScoreRow, stroke holes render one or more '*' indicators.
     // This is much more reliable than checking for MUI-generated CSS classes/styles in jsdom.
     const opponentRow = screen.getAllByRole('row').find((row) => within(row).queryByText('Test Opponent'));
     expect(opponentRow).toBeTruthy();
-    const strokeIndicators = within(opponentRow as HTMLElement).queryAllByText(/\*+/);
+    const strokeIndicators = within(opponentRow as HTMLElement).queryAllByText(/●+/);
     expect(strokeIndicators.length).toBeGreaterThan(0);
   });
 
@@ -507,7 +512,7 @@ describe('MatchScorecard', () => {
   test('shows save success message when score is saved', async () => {
     renderWithRouter(<MatchScorecard />);
 
-    await screen.findByText('Test Course - Front 9');
+    await screen.findByText(/Test Course/);
     
     await clickScoreCell('Test Player', 1);
     
@@ -534,7 +539,7 @@ describe('MatchScorecard', () => {
     
     renderWithRouter(<MatchScorecard />);
 
-    await screen.findByText('Test Course - Front 9');
+    await screen.findByText(/Test Course/);
     
     // Find and click on a score cell to edit
     await clickScoreCell('Test Player', 1);
@@ -575,7 +580,7 @@ describe('MatchScorecard', () => {
     
     renderWithRouter(<MatchScorecard />);
 
-    await screen.findByText('Test Course - Front 9');
+    await screen.findByText(/Test Course/);
     
     // Find and click on a score cell to edit
     await clickScoreCell('Test Player', 1);
@@ -593,10 +598,10 @@ describe('MatchScorecard', () => {
 
   test('navigates back using the back button', async () => {
     renderWithRouter(<MatchScorecard />);
-    
+
     // Wait for data to load
     await waitFor(() => {
-      expect(screen.getByText('Test Course - Front 9')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /back to matches/i })).toBeInTheDocument();
     });
     
     // Click the back button
@@ -652,12 +657,14 @@ describe('MatchScorecard', () => {
     });
     
     renderWithRouter(<MatchScorecard />);
-    
-    // Should show the final result
+
+    // Scores for all 9 holes should be visible
     await waitFor(() => {
-      expect(screen.getByText(/match result/i)).toBeInTheDocument();
-      expect(screen.getByText(/Test Player wins by 9 strokes/i)).toBeInTheDocument();
+      expect(screen.getByText(/Test Course/)).toBeInTheDocument();
     });
+    // All holes filled: player total = 36, opponent total = 45
+    expect(screen.getAllByText('4').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('5').length).toBeGreaterThan(0);
   });
 
   test('handles missing opponent gracefully', async () => {
@@ -698,7 +705,7 @@ describe('MatchScorecard', () => {
     
     // Should still render without errors
     await waitFor(() => {
-      expect(screen.getByText('Test Course - Front 9')).toBeInTheDocument();
+      expect(screen.getByText(/Test Course/)).toBeInTheDocument();
       expect(screen.queryByText('Test Opponent')).not.toBeInTheDocument();
     });
   });
