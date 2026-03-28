@@ -40,6 +40,7 @@ export default function DashboardScreen({ navigation }) {
   const [registeredTournaments, setRegisteredTournaments] = useState([]);
   const [tournamentMatches, setTournamentMatches] = useState([]);
   const [loadingTournamentMatches, setLoadingTournamentMatches] = useState(false);
+  const [sideGameStatus, setSideGameStatus] = useState(null);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const appStateRef = useRef(AppState.currentState);
@@ -63,10 +64,11 @@ export default function DashboardScreen({ navigation }) {
 
     try {
       const tournamentService = serviceFactory.getTournamentService();
-      const [{ data, error }, registeredResult, unreadCount] = await Promise.all([
+      const [{ data, error }, registeredResult, unreadCount, sideGamesResult] = await Promise.all([
         tournamentService.getPlayerTournamentMatches(player.id),
         tournamentService.getPlayerRegisteredTournaments(player.id),
         notificationService.getUnreadCount(player.id),
+        supabase.rpc('get_player_side_games', {}).then(r => r.data),
       ]);
 
       if (!error && data) {
@@ -78,6 +80,12 @@ export default function DashboardScreen({ navigation }) {
       }
 
       setUnreadNotificationCount(unreadCount || 0);
+
+      // Side game enrollment status for this player
+      if (sideGamesResult && player?.id) {
+        const myGames = sideGamesResult.find(sg => sg.player_id === player.id);
+        setSideGameStatus(myGames ?? null);
+      }
     } catch {
       // Dashboard summary data is non-critical; fail silently
     } finally {
@@ -786,11 +794,38 @@ export default function DashboardScreen({ navigation }) {
           </EnhancedCard>
         )}
         
+        {/* Side Game Status */}
+        {sideGameStatus && (sideGameStatus.in_pot_game || sideGameStatus.in_kp_game) && (
+          <EnhancedCard title="🎲 Side Games" size="sm" dense>
+            <View style={{ flexDirection: 'row', gap: Spacing.sm, flexWrap: 'wrap' }}>
+              {sideGameStatus.in_pot_game && (
+                <View style={styles.sideGameBadge}>
+                  <Text style={styles.sideGameBadgeText}>🪙 Pot Game</Text>
+                </View>
+              )}
+              {sideGameStatus.in_kp_game && (
+                <View style={styles.sideGameBadge}>
+                  <Text style={styles.sideGameBadgeText}>⛳ KP Game</Text>
+                </View>
+              )}
+            </View>
+            {sideGameStatus.in_pot_game && (
+              <Text style={[CommonStyles.cardDetail, { marginTop: Spacing.xs }]}>
+                {sideGameStatus.has_paid
+                  ? '✓ Paid'
+                  : sideGameStatus.amount_paid > 0
+                  ? `Partial — $${sideGameStatus.amount_paid.toFixed(2)} paid`
+                  : '○ Payment pending'}
+              </Text>
+            )}
+          </EnhancedCard>
+        )}
+
         {/* App Version Footer */}
-        <View style={{ 
-          paddingVertical: 16, 
+        <View style={{
+          paddingVertical: 16,
           paddingBottom: insets.bottom + 16,
-          alignItems: 'center' 
+          alignItems: 'center'
         }}>
           <Text style={{ 
             fontSize: 12, 
@@ -807,6 +842,19 @@ export default function DashboardScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
+  sideGameBadge: {
+    backgroundColor: Colors.primary + '1A',
+    borderRadius: 6,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: Colors.primary + '40',
+  },
+  sideGameBadgeText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.primary,
+  },
   quickActionsContainer: {
     backgroundColor: Colors.backgroundCard,
     borderRadius: 14,

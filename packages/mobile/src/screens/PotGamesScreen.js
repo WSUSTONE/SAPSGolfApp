@@ -17,12 +17,14 @@ export default function PotGamesScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' or 'weekly'
   const [potGamePlayers, setPotGamePlayers] = useState([]);
+  const [kpGamePlayers, setKpGamePlayers] = useState([]);
   const [weeklyScores, setWeeklyScores] = useState([]);
   const [seasons, setSeasons] = useState([]);
   const [selectedSeasonId, setSelectedSeasonId] = useState('');
   const [weeks, setWeeks] = useState([]);
   const [selectedWeek, setSelectedWeek] = useState('');
   const [currentSeason, setCurrentSeason] = useState(null);
+  const [potGameFee, setPotGameFee] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
 
@@ -37,10 +39,10 @@ export default function PotGamesScreen({ navigation }) {
   }, [selectedSeasonId]);
 
   useEffect(() => {
-    if (selectedSeasonId && selectedWeek && activeTab === 'weekly') {
+    if (selectedSeasonId && selectedWeek && activeTab === 'weekly' && potGamePlayers.length > 0) {
       loadWeeklyScores();
     }
-  }, [selectedSeasonId, selectedWeek, activeTab]);
+  }, [selectedSeasonId, selectedWeek, activeTab, potGamePlayers]);
 
   const loadData = async () => {
     try {
@@ -60,6 +62,7 @@ export default function PotGamesScreen({ navigation }) {
       const activeSeason = await leaderboardService.getCurrentSeason();
       setCurrentSeason(activeSeason);
       setSelectedSeasonId(activeSeason?.id || '');
+      setPotGameFee(activeSeason?.pot_game_fee ?? 0);
 
     } catch (error) {
       console.error('Error loading data:', error);
@@ -99,7 +102,7 @@ export default function PotGamesScreen({ navigation }) {
         const entries = potGameRecords.map(record => {
           const player = players?.find(p => p.id === record.player_id);
           const teamInfo = teamPlayers?.find(tp => tp.player_id === record.player_id);
-          
+
           return {
             player_id: record.player_id,
             player_name: player?.name || 'Unknown',
@@ -108,10 +111,22 @@ export default function PotGamesScreen({ navigation }) {
             in_pot_game: record.in_pot_game,
             in_kp_game: record.in_kp_game,
             has_paid: record.has_paid,
+            amount_paid: record.amount_paid ?? 0,
           };
         });
 
         setPotGamePlayers(entries);
+
+        // KP game participants (may overlap with pot game)
+        const kpRecords = sideGames?.filter(sg => sg.in_kp_game) || [];
+        const kpEntries = kpRecords.map(record => {
+          const player = players?.find(p => p.id === record.player_id);
+          return {
+            player_id: record.player_id,
+            player_name: player?.name || 'Unknown',
+          };
+        });
+        setKpGamePlayers(kpEntries);
       }
 
       // Load weeks for this season using direct query
@@ -259,27 +274,54 @@ export default function PotGamesScreen({ navigation }) {
         {/* Overview Tab */}
         {activeTab === 'overview' && (
           <View style={styles.content}>
-            <Text style={styles.sectionTitle}>Pot Game Participants</Text>
+            {/* Pot Game Section */}
+            <Text style={styles.sectionTitle}>
+              Pot Game ({potGamePlayers.length} players)
+            </Text>
             {potGamePlayers.length === 0 ? (
               <EnhancedCard style={styles.emptyCard}>
                 <Text style={styles.emptyText}>No pot game participants yet</Text>
               </EnhancedCard>
             ) : (
-              potGamePlayers.map((player) => (
+              potGamePlayers.map((player) => {
+                const outstanding = potGameFee > 0 ? Math.max(0, potGameFee - player.amount_paid) : 0;
+                return (
+                  <EnhancedCard key={player.player_id} style={styles.playerCard}>
+                    <View style={styles.playerRow}>
+                      <View style={styles.playerInfo}>
+                        <Text style={styles.playerName}>{player.player_name}</Text>
+                        {player.team_name && (
+                          <Text style={styles.teamName}>{player.team_name}</Text>
+                        )}
+                      </View>
+                      <View style={styles.statusColumn}>
+                        <View style={[styles.statusBadge, player.has_paid ? styles.statusPaid : styles.statusUnpaid]}>
+                          <Text style={[styles.statusText, player.has_paid ? styles.statusTextPaid : styles.statusTextUnpaid]}>
+                            {player.has_paid ? '✓ Paid' : '○ Unpaid'}
+                          </Text>
+                        </View>
+                        {outstanding > 0 && (
+                          <Text style={styles.outstandingText}>${outstanding.toFixed(2)} owed</Text>
+                        )}
+                      </View>
+                    </View>
+                  </EnhancedCard>
+                );
+              })
+            )}
+
+            {/* KP Game Section */}
+            <Text style={[styles.sectionTitle, { marginTop: Spacing.lg }]}>
+              KP Game ({kpGamePlayers.length} players)
+            </Text>
+            {kpGamePlayers.length === 0 ? (
+              <EnhancedCard style={styles.emptyCard}>
+                <Text style={styles.emptyText}>No KP game participants yet</Text>
+              </EnhancedCard>
+            ) : (
+              kpGamePlayers.map((player) => (
                 <EnhancedCard key={player.player_id} style={styles.playerCard}>
-                  <View style={styles.playerRow}>
-                    <View style={styles.playerInfo}>
-                      <Text style={styles.playerName}>{player.player_name}</Text>
-                      {player.team_name && (
-                        <Text style={styles.teamName}>{player.team_name}</Text>
-                      )}
-                    </View>
-                    <View style={styles.statusBadge}>
-                      <Text style={styles.statusText}>
-                        {player.has_paid ? '✓ Paid' : '○ Unpaid'}
-                      </Text>
-                    </View>
-                  </View>
+                  <Text style={styles.playerName}>{player.player_name}</Text>
                 </EnhancedCard>
               ))
             )}
@@ -419,14 +461,35 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     color: Colors.darkGray,
   },
+  statusColumn: {
+    alignItems: 'flex-end',
+    gap: 2,
+  },
   statusBadge: {
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
     borderRadius: 6,
     backgroundColor: Colors.lightGray,
   },
+  statusPaid: {
+    backgroundColor: '#dcfce7',
+  },
+  statusUnpaid: {
+    backgroundColor: '#fef3c7',
+  },
   statusText: {
     ...Typography.caption,
+    fontWeight: '600',
+  },
+  statusTextPaid: {
+    color: '#166534',
+  },
+  statusTextUnpaid: {
+    color: '#92400e',
+  },
+  outstandingText: {
+    fontSize: 11,
+    color: Colors.warning || '#f59e0b',
     fontWeight: '600',
   },
   emptyCard: {

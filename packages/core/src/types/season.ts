@@ -33,6 +33,12 @@ export interface Season {
 
   /** Timestamp when the record was last updated */
   updated_at: string | null;
+
+  /** Entry fee for the pot/side games per player for this season */
+  pot_game_fee?: number;
+
+  /** Number of low gross place winners excluded from the net competition payout */
+  pot_game_gross_exclude?: number;
 }
 
 /**

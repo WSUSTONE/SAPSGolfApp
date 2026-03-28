@@ -21,6 +21,7 @@ import {
   Notifications as NotificationsIcon,
   AccountBalance as AccountBalanceIcon,
   SwapHoriz as SwapHorizIcon,
+  Casino as CasinoIcon,
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLeague } from '../contexts/LeagueContext';
@@ -46,6 +47,7 @@ import FeedbackManagement from '../components/admin/modules/feedback/FeedbackMan
 import BannerManagement from './admin/BannerManagement';
 import DraftManagement from '../components/admin/modules/drafts/DraftManagement';
 import HandicapManagement from '../components/admin/modules/players/HandicapManagement';
+import PotGamesManagement from '../components/admin/modules/players/PotGamesManagement';
 import NotificationManagement from '../components/admin/modules/notifications/NotificationManagement';
 import BoardMemberManagement from '../components/admin/modules/board/BoardMemberManagement';
 const HistoricalTournament9hImport = lazy(() => import('../components/admin/modules/tournaments/HistoricalTournament9hImport'));
@@ -78,6 +80,12 @@ const Admin = () => {
       icon: <PeopleIcon />,
       component: <PlayerManagement />,
       slug: 'players',
+    },
+    {
+      label: 'Pot Games',
+      icon: <CasinoIcon />,
+      component: <PotGamesManagement />,
+      slug: 'pot-games',
     },
     {
       label: 'Player-Auth Mapping',

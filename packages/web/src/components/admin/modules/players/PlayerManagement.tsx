@@ -105,7 +105,6 @@ const PlayerManagement: React.FC = () => {
   const [sortField, setSortField] = useState<string>('name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [currentSideGames, setCurrentSideGames] = useState<SideGamesState>(defaultSideGamesState);
-  const [sideGamesSaving, setSideGamesSaving] = useState(false);
   
   // Rounds management state
   const [roundsDialogOpen, setRoundsDialogOpen] = useState(false);
@@ -133,6 +132,53 @@ const PlayerManagement: React.FC = () => {
   const [joinYearPopoverPlayer, setJoinYearPopoverPlayer] = useState<PlayerWithYearJoined | null>(null);
   const [joinYearInput, setJoinYearInput] = useState<string>('');
   const [joinYearSaving, setJoinYearSaving] = useState(false);
+
+  // Side games popover state for inline editing
+  const [sgAnchorEl, setSgAnchorEl] = useState<HTMLElement | null>(null);
+  const [sgPopoverPlayer, setSgPopoverPlayer] = useState<PlayerWithYearJoined | null>(null);
+  const [sgInPot, setSgInPot] = useState(false);
+  const [sgInKp, setSgInKp] = useState(false);
+  const [sgHasPaid, setSgHasPaid] = useState(false);
+  const [sgAmountPaid, setSgAmountPaid] = useState('');
+  const [sgSaving, setSgSaving] = useState(false);
+
+  const handleOpenSgPopover = (e: React.MouseEvent<HTMLElement>, player: PlayerWithYearJoined) => {
+    e.stopPropagation();
+    const sg = playerSideGames.find(item => item.player_id === player.id);
+    setSgPopoverPlayer(player);
+    setSgInPot(sg?.in_pot_game ?? false);
+    setSgInKp(sg?.in_kp_game ?? false);
+    setSgHasPaid(sg?.has_paid ?? false);
+    setSgAmountPaid(sg?.amount_paid ? sg.amount_paid.toString() : '');
+    setSgAnchorEl(e.currentTarget);
+  };
+
+  const handleCloseSgPopover = () => {
+    setSgAnchorEl(null);
+    setSgPopoverPlayer(null);
+    setSgSaving(false);
+  };
+
+  const handleSaveSgPopover = async () => {
+    if (!adminService || !sgPopoverPlayer) return;
+    setSgSaving(true);
+    const amount = parseFloat(sgAmountPaid) || 0;
+    try {
+      const result = await adminService.setPlayerSideGames({
+        playerId: sgPopoverPlayer.id,
+        inPotGame: sgInPot,
+        inKpGame: sgInKp,
+        hasPaid: sgHasPaid,
+        amountPaid: amount,
+      });
+      if (!result.success) throw new Error(result.error?.message ?? 'Failed to save side games');
+      await fetchData();
+      showNotification('Side games updated', 'success');
+    } catch (err) {
+      showNotification(err instanceof Error ? err.message : 'Failed to save side games', 'error');
+    }
+    handleCloseSgPopover();
+  };
 
   const handleOpenDuesPopover = (e: React.MouseEvent<HTMLElement>, player: PlayerWithYearJoined) => {
     e.stopPropagation();
@@ -464,6 +510,43 @@ const PlayerManagement: React.FC = () => {
         );
       },
     },
+    {
+      id: 'side_games' as any,
+      label: activeSeason ? `Side Games (${activeSeason.name})` : 'Side Games',
+      priority: 'medium',
+      align: 'center',
+      minWidth: 140,
+      format: (_, player) => {
+        const sg = playerSideGames.find(item => item.player_id === player.id);
+        const inPot = sg?.in_pot_game ?? false;
+        const inKp = sg?.in_kp_game ?? false;
+        if (!inPot && !inKp) {
+          return (
+            <Tooltip title="Click to manage side games">
+              <Chip
+                label="None"
+                size="small"
+                variant="outlined"
+                onClick={(e) => handleOpenSgPopover(e, player)}
+                sx={{ cursor: 'pointer' }}
+              />
+            </Tooltip>
+          );
+        }
+        return (
+          <Tooltip title="Click to manage side games">
+            <Box
+              onClick={(e) => handleOpenSgPopover(e, player)}
+              sx={{ cursor: 'pointer', display: 'inline-flex', gap: 0.5, flexWrap: 'wrap', justifyContent: 'center' }}
+            >
+              {inPot && <Chip label="Pot" size="small" color="primary" />}
+              {inKp && <Chip label="KP" size="small" color="secondary" />}
+              {sg?.has_paid && <Chip label="Paid" size="small" color="success" />}
+            </Box>
+          </Tooltip>
+        );
+      },
+    },
   ];
 
   // Calculate counts
@@ -532,42 +615,6 @@ const PlayerManagement: React.FC = () => {
     setOpenDialog(false);
     setCurrentPlayer({});
     setCurrentSideGames(defaultSideGamesState);
-  };
-
-  const handleSaveSideGames = async () => {
-    if (!adminService) {
-      showNotification('Admin service is not available', 'error');
-      return;
-    }
-
-    const targetPlayerId = currentPlayer.id || currentSideGames.playerId;
-    if (!targetPlayerId) {
-      showNotification('Save player profile first before saving side games', 'warning');
-      return;
-    }
-
-    try {
-      setSideGamesSaving(true);
-      const sideGamesResult = await adminService.setPlayerSideGames({
-        playerId: targetPlayerId,
-        inPotGame: currentSideGames.inPotGame,
-        inKpGame: currentSideGames.inKpGame,
-        hasPaid: currentSideGames.hasPaid,
-        amountPaid: currentSideGames.amountPaid,
-      });
-
-      if (!sideGamesResult.success) {
-        throw new Error(sideGamesResult.error?.message || 'Failed to update player side games');
-      }
-
-      await fetchData();
-      showNotification('Side games updated successfully', 'success');
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to update side games';
-      showNotification(errorMessage, 'error');
-    } finally {
-      setSideGamesSaving(false);
-    }
   };
 
   // Save the player (create or update)
@@ -672,6 +719,20 @@ const PlayerManagement: React.FC = () => {
 
       if (savedPlayerId) {
         await handleSaveDues(savedPlayerId);
+        const hasSgData = currentSideGames.inPotGame || currentSideGames.inKpGame
+          || currentSideGames.hasPaid || currentSideGames.amountPaid > 0;
+        if (hasSgData) {
+          const sgResult = await adminService.setPlayerSideGames({
+            playerId: savedPlayerId,
+            inPotGame: currentSideGames.inPotGame,
+            inKpGame: currentSideGames.inKpGame,
+            hasPaid: currentSideGames.hasPaid,
+            amountPaid: currentSideGames.amountPaid,
+          });
+          if (!sgResult.success) {
+            showNotification(sgResult.error?.message || 'Side games save failed', 'warning');
+          }
+        }
       }
 
       await fetchData();
@@ -983,51 +1044,47 @@ const PlayerManagement: React.FC = () => {
           <Grid item xs={12}>
             <Divider sx={{ mt: 1, mb: 2 }} />
             <Typography variant="h6" gutterBottom>
-              Side Games
+              Side Games{activeSeason ? ` — ${activeSeason.name}` : ''}
             </Typography>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={currentSideGames.inPotGame}
-                    onChange={(_, checked) =>
-                      setCurrentSideGames(prev => {
-                        if (prev.inPotGame && !checked) {
-                          return prev;
-                        }
-                        return {
-                          ...prev,
-                          inPotGame: checked,
-                        };
-                      })
-                    }
-                    color="primary"
-                    disabled={currentSideGames.inPotGame}
-                  />
-                }
-                label="Pot Game"
-              />
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={currentSideGames.inKpGame}
-                    onChange={(_, checked) =>
-                      setCurrentSideGames(prev => {
-                        if (prev.inKpGame && !checked) {
-                          return prev;
-                        }
-                        return {
-                          ...prev,
-                          inKpGame: checked,
-                        };
-                      })
-                    }
-                    color="primary"
-                    disabled={currentSideGames.inKpGame}
-                  />
-                }
-                label="KP Game"
-              />
+              <Tooltip
+                title={currentSideGames.inPotGame ? 'Already enrolled — enrollment cannot be undone' : ''}
+                placement="right"
+                arrow
+              >
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={currentSideGames.inPotGame}
+                      onChange={(_, checked) =>
+                        setCurrentSideGames(prev => ({ ...prev, inPotGame: checked }))
+                      }
+                      color="primary"
+                      disabled={currentSideGames.inPotGame}
+                    />
+                  }
+                  label="Pot Game"
+                />
+              </Tooltip>
+              <Tooltip
+                title={currentSideGames.inKpGame ? 'Already enrolled — enrollment cannot be undone' : ''}
+                placement="right"
+                arrow
+              >
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={currentSideGames.inKpGame}
+                      onChange={(_, checked) =>
+                        setCurrentSideGames(prev => ({ ...prev, inKpGame: checked }))
+                      }
+                      color="secondary"
+                      disabled={currentSideGames.inKpGame}
+                    />
+                  }
+                  label="KP Game"
+                />
+              </Tooltip>
               <FormControlLabel
                 control={
                   <Switch
@@ -1039,7 +1096,7 @@ const PlayerManagement: React.FC = () => {
                         amountPaid: checked ? prev.amountPaid : 0,
                       }))
                     }
-                    color="primary"
+                    color="success"
                   />
                 }
                 label="Paid"
@@ -1052,28 +1109,12 @@ const PlayerManagement: React.FC = () => {
                   setCurrentSideGames(prev => {
                     const parsed = parseFloat(value || '0');
                     const safeValue = Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
-                    return {
-                      ...prev,
-                      amountPaid: safeValue,
-                    };
+                    return { ...prev, amountPaid: safeValue };
                   })
                 }
                 placeholder="0.00"
                 disabled={!currentSideGames.hasPaid}
               />
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
-                <Button
-                  variant="outlined"
-                  size="small"
-                  onClick={handleSaveSideGames}
-                  disabled={sideGamesSaving || !editMode || !currentPlayer.id}
-                >
-                  {sideGamesSaving ? 'Saving...' : 'Save Side Games'}
-                </Button>
-                <Typography variant="caption" color="text.secondary">
-                  Saved separately from player profile
-                </Typography>
-              </Box>
             </Box>
           </Grid>
           {activeSeasonId && (
@@ -1211,6 +1252,86 @@ const PlayerManagement: React.FC = () => {
               fullWidth
             >
               {duesSaving ? 'Saving...' : 'Save'}
+            </Button>
+          </Box>
+        </Box>
+      </Popover>
+
+      {/* Side Games Popover — inline enrollment and payment editor */}
+      <Popover
+        open={Boolean(sgAnchorEl)}
+        anchorEl={sgAnchorEl}
+        onClose={handleCloseSgPopover}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'center' }}
+      >
+        <Box sx={{ p: 2, width: 240 }}>
+          <Typography variant="subtitle2" gutterBottom>{sgPopoverPlayer?.name}</Typography>
+          <Divider sx={{ mb: 1.5 }} />
+          <Tooltip title={sgInPot ? 'Already enrolled — cannot be undone' : ''} placement="right" arrow>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={sgInPot}
+                  onChange={(_, c) => setSgInPot(c)}
+                  disabled={sgInPot}
+                  color="primary"
+                  size="small"
+                />
+              }
+              label="Pot Game"
+              sx={{ mb: 0.5, display: 'flex' }}
+            />
+          </Tooltip>
+          <Tooltip title={sgInKp ? 'Already enrolled — cannot be undone' : ''} placement="right" arrow>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={sgInKp}
+                  onChange={(_, c) => setSgInKp(c)}
+                  disabled={sgInKp}
+                  color="secondary"
+                  size="small"
+                />
+              }
+              label="KP Game"
+              sx={{ mb: 1, display: 'flex' }}
+            />
+          </Tooltip>
+          <Divider sx={{ mb: 1 }} />
+          <FormControlLabel
+            control={
+              <Switch
+                checked={sgHasPaid}
+                onChange={(_, c) => setSgHasPaid(c)}
+                color="success"
+                size="small"
+              />
+            }
+            label="Paid"
+            sx={{ mb: 1, display: 'flex' }}
+          />
+          <TextField
+            label="Amount Paid ($)"
+            type="number"
+            fullWidth
+            size="small"
+            value={sgAmountPaid}
+            onChange={(e) => setSgAmountPaid(e.target.value)}
+            inputProps={{ min: 0, step: '0.01' }}
+            disabled={!sgHasPaid}
+            sx={{ mb: 1.5 }}
+          />
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button size="small" onClick={handleCloseSgPopover} fullWidth>Cancel</Button>
+            <Button
+              size="small"
+              variant="contained"
+              onClick={handleSaveSgPopover}
+              disabled={sgSaving}
+              fullWidth
+            >
+              {sgSaving ? 'Saving...' : 'Save'}
             </Button>
           </Box>
         </Box>
