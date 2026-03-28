@@ -40,7 +40,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
         : null;
 
     if (joinYear == null) return null;
-    return Math.max(0, new Date().getFullYear() - joinYear);
+    return Math.max(0, new Date().getFullYear() - joinYear + 1);
   };
 
   const loadPlayerData = useCallback(async () => {
