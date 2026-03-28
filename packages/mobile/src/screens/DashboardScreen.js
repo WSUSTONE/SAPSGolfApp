@@ -265,6 +265,64 @@ export default function DashboardScreen({ navigation }) {
     navigation.navigate('Team');
   };
 
+  const enterTournamentScore = async (tournament) => {
+    try {
+      // Find the player's team in this tournament
+      const { data: tp } = await supabase
+        .from('tournament_players')
+        .select('team_id')
+        .eq('tournament_id', tournament.id)
+        .eq('player_id', player.id)
+        .single();
+
+      const myTeamId = tp?.team_id ?? null;
+
+      // Fetch all rounds for this tournament
+      const { data: rounds } = await supabase
+        .from('tournament_rounds')
+        .select('id, name, round_number, status')
+        .eq('tournament_id', tournament.id)
+        .order('round_number', { ascending: true });
+
+      if (!rounds?.length) throw new Error('no rounds');
+
+      // Fetch round→team assignments
+      const { data: rtRows } = await supabase
+        .from('tournament_round_teams')
+        .select('round_id, team_id')
+        .in('round_id', rounds.map(r => r.id));
+
+      const rtMap = {};
+      for (const row of (rtRows ?? [])) {
+        if (!rtMap[row.round_id]) rtMap[row.round_id] = [];
+        rtMap[row.round_id].push(row.team_id);
+      }
+
+      // Mirror web logic: show Enter Score for rounds where my team is assigned
+      // (or if no assignments exist yet, show for all rounds)
+      const myRounds = rounds.filter(r => {
+        const assigned = rtMap[r.id];
+        return myTeamId && (!assigned?.length || assigned.includes(myTeamId));
+      });
+
+      if (myRounds.length === 1) {
+        navigation.navigate('TeamScorecard', {
+          tournamentId: tournament.id,
+          roundId: myRounds[0].id,
+          tournamentName: tournament.name,
+        });
+        return;
+      }
+    } catch {
+      // fall through to rounds tab
+    }
+    navigation.navigate('TournamentDetails', {
+      tournamentId: tournament.id,
+      tournamentName: tournament.name,
+      initialTab: 'rounds',
+    });
+  };
+
   const showPlayerLookup = () => {
     // TODO: Move to dedicated Player Lookup page after dashboard redesign
     navigation.navigate('TeamsBrowser', {
@@ -655,13 +713,7 @@ export default function DashboardScreen({ navigation }) {
                   {tournament.scoring_type === 'scramble_6' && (
                     <TouchableOpacity
                       activeOpacity={0.8}
-                      onPress={() =>
-                        navigation.navigate('TournamentDetails', {
-                          tournamentId: tournament.id,
-                          tournamentName: tournament.name,
-                          initialTab: 'rounds',
-                        })
-                      }
+                      onPress={() => enterTournamentScore(tournament)}
                       style={{
                         marginTop: Spacing.xs,
                         backgroundColor: Colors.primary,

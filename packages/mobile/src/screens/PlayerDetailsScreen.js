@@ -15,7 +15,7 @@ import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
 import { playerService, supabase } from '../config/supabase';
-import { formatDateLocal } from '../utils/dateUtils';
+import { formatDateLocal, parseDateLocal } from '../utils/dateUtils';
 
 // PlayerDetails Screen Component
 export default function PlayerDetailsScreen({ route, navigation }) {
@@ -236,7 +236,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
                   }}>
                     <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.primary }}>
-                      {new Date().getFullYear() - new Date(playerData.date_of_birth).getFullYear()}
+                      {new Date().getFullYear() - parseDateLocal(playerData.date_of_birth).getFullYear()}
                     </Text>
                     <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>Age</Text>
                   </View>

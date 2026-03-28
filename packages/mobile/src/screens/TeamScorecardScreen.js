@@ -7,15 +7,16 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
-  TextInput,
   KeyboardAvoidingView,
   Platform,
+  Dimensions,
 } from 'react-native';
+import ScorePad from '../components/golf/ScorePad';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../config/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
-import { parseDateLocal } from '../utils/dateUtils';
+import { formatDateWithWeekday } from '../utils/dateUtils';
 
 // 6-man scramble handicap percentages (lowest to highest index)
 const SCRAMBLE_6_PCTS = [0.25, 0.20, 0.15, 0.10, 0.05, 0.05];
@@ -30,12 +31,6 @@ function calcTeamHandicap(members) {
   return Math.round(sum);
 }
 
-function formatRoundDate(dateStr) {
-  if (!dateStr) return null;
-  const d = parseDateLocal(dateStr);
-  if (!d) return null;
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-}
 
 /**
  * TeamScorecardScreen - Mobile score entry for scramble_6 tournaments.
@@ -61,6 +56,8 @@ export default function TeamScorecardScreen({ route, navigation }) {
   const [holeInputs, setHoleInputs] = useState({});
   const [savedGross, setSavedGross] = useState(null);
   const [savedNet, setSavedNet] = useState(null);
+  const [padVisible, setPadVisible] = useState(false);
+  const [padHole, setPadHole] = useState(null);
 
   const teamHandicap = useMemo(() => calcTeamHandicap(members), [members]);
 
@@ -312,7 +309,16 @@ export default function TeamScorecardScreen({ route, navigation }) {
   }
 
   const roundLabel = round.name || `Round ${round.round_number}`;
-  const dateLabel = round.date ? formatRoundDate(round.date) : null;
+  const dateLabel = round.date ? formatDateWithWeekday(round.date) : null;
+
+  // Match the same sizing formula used by HorizontalScorecardView for consistent layout.
+  const screenWidth = Dimensions.get('window').width;
+  const marginsAndBorders = 8;
+  const labelW = Math.max(64, screenWidth * 0.10);   // 10% or min 64px — "HOLE/PAR/SCORE" label
+  const totalW = Math.max(52, screenWidth * 0.08);   // 8% or min 52px  — OUT/IN total
+  const numHoles = displayedHoles.length;
+  const availableForCells = screenWidth - labelW - totalW - marginsAndBorders;
+  const cellW = numHoles > 0 ? Math.max(44, availableForCells / numHoles) : 44;
 
   return (
     <KeyboardAvoidingView
@@ -346,71 +352,98 @@ export default function TeamScorecardScreen({ route, navigation }) {
           <Text style={styles.hcpText}>Team Handicap: {teamHandicap}</Text>
         </View>
 
-        {/* Hole-by-hole inputs */}
+        {/* Horizontal scorecard */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Scores</Text>
-
-          {/* Column headers */}
-          <View style={styles.holeRow}>
-            <Text style={[styles.holeColHeader, styles.holeNumCol]}>Hole</Text>
-            <Text style={[styles.holeColHeader, styles.parCol]}>Par</Text>
-            <Text style={[styles.holeColHeader, styles.scoreCol]}>Score</Text>
-            <Text style={[styles.holeColHeader, styles.diffCol]}>+/-</Text>
-          </View>
-
-          {displayedHoles.map((h) => {
-            const raw = holeInputs[h.hole_number] ?? '';
-            const val = parseInt(raw, 10);
-            const diff = !isNaN(val) ? val - h.par : null;
-            const diffColor =
-              diff == null ? Colors.textSecondary
-              : diff <= -2 ? '#c0392b'
-              : diff === -1 ? '#e74c3c'
-              : diff === 0 ? Colors.success
-              : diff === 1 ? Colors.textSecondary
-              : Colors.warning;
-
-            return (
-              <View key={h.hole_number} style={styles.holeRow}>
-                <Text style={[styles.holeText, styles.holeNumCol]}>{h.hole_number}</Text>
-                <Text style={[styles.holeText, styles.parCol]}>{h.par}</Text>
-                <TextInput
-                  style={[styles.scoreInput, styles.scoreCol]}
-                  value={raw}
-                  onChangeText={v => setHoleInputs(prev => ({ ...prev, [h.hole_number]: v }))}
-                  keyboardType="number-pad"
-                  maxLength={2}
-                  returnKeyType="next"
-                  placeholder="—"
-                  placeholderTextColor={Colors.textTertiary}
-                />
-                <Text style={[styles.diffText, styles.diffCol, { color: diffColor }]}>
-                  {diff == null ? '' : diff === 0 ? 'E' : diff > 0 ? `+${diff}` : `${diff}`}
-                </Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <View>
+              {/* HOLE row */}
+              <View style={styles.scRow}>
+                <View style={[styles.scLabelCell, { width: labelW }]}>
+                  <Text style={styles.scHeaderText}>HOLE</Text>
+                </View>
+                {displayedHoles.map(h => (
+                  <View key={h.hole_number} style={[styles.scCell, { width: cellW }]}>
+                    <Text style={styles.scHeaderText}>{h.hole_number}</Text>
+                  </View>
+                ))}
+                <View style={[styles.scTotalCell, { width: totalW }]}>
+                  <Text style={styles.scHeaderText}>{(round?.name || '').toLowerCase().includes('back') ? 'IN' : 'OUT'}</Text>
+                </View>
               </View>
-            );
-          })}
+
+              {/* PAR row */}
+              <View style={[styles.scRow, styles.scParRow]}>
+                <View style={[styles.scLabelCell, { width: labelW }]}>
+                  <Text style={styles.scHeaderText}>PAR</Text>
+                </View>
+                {displayedHoles.map(h => (
+                  <View key={h.hole_number} style={[styles.scCell, { width: cellW }]}>
+                    <Text style={styles.scParText}>{h.par}</Text>
+                  </View>
+                ))}
+                <View style={[styles.scTotalCell, { width: totalW }]}>
+                  <Text style={styles.scParText}>{totalPar}</Text>
+                </View>
+              </View>
+
+              {/* SCORE row */}
+              <View style={styles.scRow}>
+                <View style={[styles.scLabelCell, { width: labelW }]}>
+                  <Text style={styles.scScoreLabel}>SCORE</Text>
+                </View>
+                {displayedHoles.map(h => {
+                  const raw = holeInputs[h.hole_number] ?? '';
+                  const val = parseInt(raw, 10);
+                  const diff = !isNaN(val) ? val - h.par : null;
+                  const scoreColor =
+                    diff == null ? Colors.textSecondary
+                    : diff <= -2 ? '#b8860b'
+                    : diff === -1 ? '#c0392b'
+                    : diff === 0 ? Colors.textPrimary
+                    : diff === 1 ? Colors.textSecondary
+                    : Colors.warning;
+                  return (
+                    <TouchableOpacity
+                      key={h.hole_number}
+                      style={[styles.scCell, styles.scScoreCell, { width: cellW }]}
+                      onPress={() => { setPadHole(h.hole_number); setPadVisible(true); }}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={[styles.scScoreText, { color: scoreColor }]}>
+                        {raw || '—'}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+                <View style={[styles.scTotalCell, { width: totalW }]}>
+                  <Text style={styles.scTotalText}>{gross ?? '—'}</Text>
+                </View>
+              </View>
+            </View>
+          </ScrollView>
         </View>
 
         {/* Summary */}
         <View style={styles.summaryCard}>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Gross</Text>
-            <Text style={styles.summaryValue}>{gross ?? '—'}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Handicap</Text>
-            <Text style={styles.summaryValue}>{teamHandicap}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Net</Text>
-            <Text style={[styles.summaryValue, styles.netValue]}>{net ?? '—'}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>To Par</Text>
-            <Text style={[styles.summaryValue, toPar != null && toPar < 0 ? styles.underPar : toPar != null && toPar > 0 ? styles.overPar : null]}>
-              {toPar == null ? '—' : toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : `${toPar}`}
-            </Text>
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryLabel}>Gross</Text>
+              <Text style={styles.summaryValue}>{gross ?? '—'}</Text>
+            </View>
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryLabel}>Handicap</Text>
+              <Text style={styles.summaryValue}>{teamHandicap}</Text>
+            </View>
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryLabel}>Net</Text>
+              <Text style={[styles.summaryValue, styles.netValue]}>{net ?? '—'}</Text>
+            </View>
+            <View style={styles.summaryItem}>
+              <Text style={styles.summaryLabel}>To Par</Text>
+              <Text style={[styles.summaryValue, toPar != null && toPar < 0 ? styles.underPar : toPar != null && toPar > 0 ? styles.overPar : null]}>
+                {toPar == null ? '—' : toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : `${toPar}`}
+              </Text>
+            </View>
           </View>
           {savedGross != null && (
             <Text style={styles.savedNote}>
@@ -432,6 +465,22 @@ export default function TeamScorecardScreen({ route, navigation }) {
           )}
         </TouchableOpacity>
       </ScrollView>
+
+      <ScorePad
+        visible={padVisible}
+        initialValue={padHole != null ? (parseInt(holeInputs[padHole] ?? '', 10) || null) : null}
+        onConfirm={(strokes) => {
+          if (padHole != null) {
+            setHoleInputs(prev => ({ ...prev, [padHole]: String(strokes) }));
+          }
+          setPadVisible(false);
+          setPadHole(null);
+        }}
+        onCancel={() => {
+          setPadVisible(false);
+          setPadHole(null);
+        }}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -531,59 +580,90 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
 
-  // Hole scoring card
+  // Scorecard card
   card: {
     backgroundColor: Colors.cardBackground,
     borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
     marginBottom: Spacing.md,
     borderWidth: 1,
     borderColor: Colors.borderLight,
+    overflow: 'hidden',
   },
-  cardTitle: {
-    fontSize: Typography.md,
-    fontWeight: '600',
-    color: Colors.textPrimary,
-    marginBottom: Spacing.sm,
-  },
-  holeRow: {
+
+  // Horizontal scorecard table
+  scRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 6,
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderLight,
   },
-  holeNumCol: { flex: 1 },
-  parCol: { flex: 1 },
-  scoreCol: { flex: 1.5 },
-  diffCol: { flex: 1, textAlign: 'right' },
-  holeColHeader: {
+  scParRow: {
+    backgroundColor: Colors.backgroundSecondary,
+  },
+  scLabelCell: {
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    justifyContent: 'center',
+    borderRightWidth: 1,
+    borderRightColor: Colors.borderLight,
+    backgroundColor: Colors.primary,
+  },
+  scCell: {
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRightWidth: 1,
+    borderRightColor: Colors.borderLight,
+  },
+  scTotalCell: {
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.backgroundSecondary,
+  },
+  scHeaderText: {
     fontSize: Typography.xs,
     fontWeight: '700',
-    color: Colors.textSecondary,
-    textTransform: 'uppercase',
-  },
-  holeText: {
-    fontSize: Typography.md,
-    color: Colors.textPrimary,
+    color: '#fff',
     textAlign: 'center',
   },
-  scoreInput: {
-    borderWidth: 1,
-    borderColor: Colors.primary,
-    borderRadius: BorderRadius.sm,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    fontSize: Typography.md,
-    color: Colors.textPrimary,
-    textAlign: 'center',
-    marginHorizontal: 4,
-    backgroundColor: Colors.background,
-  },
-  diffText: {
+  scParText: {
     fontSize: Typography.sm,
     fontWeight: '600',
-    textAlign: 'right',
+    color: Colors.textSecondary,
+    textAlign: 'center',
+  },
+  scScoreLabel: {
+    fontSize: Typography.xs,
+    fontWeight: '700',
+    color: '#fff',
+    textAlign: 'center',
+  },
+  scInput: {
+    height: 40,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+    borderRadius: BorderRadius.sm,
+    fontSize: Typography.sm,
+    fontWeight: '700',
+    textAlign: 'center',
+    backgroundColor: Colors.background,
+    padding: 0,
+  },
+  scScoreCell: {
+    minHeight: 44,
+    backgroundColor: Colors.background,
+  },
+  scScoreText: {
+    fontSize: Typography.sm,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  scTotalText: {
+    fontSize: Typography.md,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    textAlign: 'center',
   },
 
   // Summary card
@@ -597,23 +677,23 @@ const styles = StyleSheet.create({
   },
   summaryRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'space-around',
+    alignItems: 'flex-start',
+  },
+  summaryItem: {
     alignItems: 'center',
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
   },
   summaryLabel: {
-    fontSize: Typography.md,
+    fontSize: Typography.xs,
     color: Colors.textSecondary,
+    marginBottom: 2,
   },
   summaryValue: {
-    fontSize: Typography.md,
-    fontWeight: '600',
+    fontSize: Typography.lg,
+    fontWeight: '700',
     color: Colors.textPrimary,
   },
   netValue: {
-    fontSize: Typography.lg,
     color: Colors.primary,
   },
   underPar: {
