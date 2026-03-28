@@ -100,7 +100,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     return () => {
       subscription?.remove();
     };
-  }, [isLandscape]); // Add isLandscape as dependency
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load match data
   useEffect(() => {

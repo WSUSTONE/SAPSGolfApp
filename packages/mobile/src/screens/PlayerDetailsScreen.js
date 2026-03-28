@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
+  TextInput,
   TouchableOpacity,
   ScrollView,
   RefreshControl,
@@ -18,17 +19,30 @@ import { playerService, supabase } from '../config/supabase';
 import { formatDateLocal, parseDateLocal } from '../utils/dateUtils';
 
 // PlayerDetails Screen Component
+const TEE_TIME_OPTIONS = [
+  { value: 'dont_care', label: 'No Preference' },
+  { value: 'before_4pm', label: 'Before 4pm' },
+  { value: 'after_4pm', label: 'After 4pm' },
+  { value: 'other', label: 'Other' },
+];
+
 export default function PlayerDetailsScreen({ route, navigation }) {
-  const { playerId, playerName } = route.params;
+  const { playerId, playerName, isOwnProfile } = route.params;
   const [playerData, setPlayerData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [indexBreakdown, setIndexBreakdown] = useState(null);
-  const [tournamentCard, setTournamentCard] = useState(null);
+  const [tournamentCard, setTournamentCard] = useState([]);
   const [tournamentExpanded, setTournamentExpanded] = useState(false);
   const [matchPlayCard, setMatchPlayCard] = useState([]);
   const [matchPlayExpanded, setMatchPlayExpanded] = useState(false);
+  const [indexBreakdownExpanded, setIndexBreakdownExpanded] = useState(false);
+  const [teePrefsExpanded, setTeePrefsExpanded] = useState(false);
+  const [teeTimePref, setTeeTimePref] = useState(null);
+  const [teeTimePrefNote, setTeeTimePrefNote] = useState('');
+  const [teeTimeSaving, setTeeTimeSaving] = useState(false);
+  const [teeTimeSaveError, setTeeTimeSaveError] = useState(null);
 
   const resolveYearsInLeague = (player) => {
     if (!player) return null;
@@ -44,14 +58,31 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   };
 
   const loadPlayerData = useCallback(async () => {
+    if (!playerId) {
+      setError('Player ID is required');
+      setIsLoading(false);
+      return;
+    }
+
     try {
       setIsLoading(true);
       setError(null);
-      
+
+      // First get the active season
+      const activeSeasonRes = await supabase
+        .from('seasons')
+        .select('id')
+        .eq('is_active', true)
+        .limit(1)
+        .single();
+
+      const activeSeasonId = activeSeasonRes.data?.id;
+
+      // Then fetch player data
       const [playerResult, breakdownResult, tournamentResult, matchPlayResult] = await Promise.all([
         playerService.getPlayerByUserId(playerId),
         supabase.rpc('get_player_index_breakdown', { p_player_id: playerId }),
-        supabase.rpc('get_player_tournament_handicap_card', { p_player_id: playerId }),
+        supabase.rpc('get_player_tournament_handicap_card', { p_player_id: playerId, p_season_id: activeSeasonId }),
         supabase.rpc('get_player_handicap_card', { p_player_id: playerId }),
       ]);
 
@@ -59,6 +90,8 @@ export default function PlayerDetailsScreen({ route, navigation }) {
         throw playerResult.error;
       }
       setPlayerData(playerResult.data);
+      setTeeTimePref(playerResult.data?.tee_time_preference ?? null);
+      setTeeTimePrefNote(playerResult.data?.tee_time_preference_note ?? '');
 
       if (!breakdownResult.error && breakdownResult.data) {
         setIndexBreakdown(breakdownResult.data);
@@ -66,10 +99,15 @@ export default function PlayerDetailsScreen({ route, navigation }) {
         setIndexBreakdown(null);
       }
 
-      if (!tournamentResult.error && tournamentResult.data) {
-        setTournamentCard(tournamentResult.data);
+      if (tournamentResult.error) {
+        console.error('Tournament card RPC error:', tournamentResult.error);
+        setTournamentCard([]);
       } else {
-        setTournamentCard(null);
+        const rows = Array.isArray(tournamentResult.data) ? tournamentResult.data : [];
+        if (rows.length === 0) {
+          console.log('Tournament card: no rows returned for player', playerId);
+        }
+        setTournamentCard(rows);
       }
 
       if (!matchPlayResult.error && matchPlayResult.data) {
@@ -106,6 +144,17 @@ export default function PlayerDetailsScreen({ route, navigation }) {
     const padCount = Math.max(0, 20 - rows.length);
     return [...rows, ...Array.from({ length: padCount }, () => ({ __empty: true }))];
   }, [matchPlayCard]);
+
+  const handleSaveTeeTimePref = async () => {
+    setTeeTimeSaving(true);
+    setTeeTimeSaveError(null);
+    const { error: rpcError } = await supabase.rpc('update_own_profile', {
+      p_tee_time_preference: teeTimePref,
+      p_tee_time_preference_note: teeTimePref === 'other' ? teeTimePrefNote : null,
+    });
+    if (rpcError) setTeeTimeSaveError(rpcError.message);
+    setTeeTimeSaving(false);
+  };
 
   const handleEmailPress = (email) => {
     if (email) {
@@ -244,211 +293,6 @@ export default function PlayerDetailsScreen({ route, navigation }) {
               </View>
             </EnhancedCard>
 
-            {/* Index Breakdown Card */}
-            {indexBreakdown && (indexBreakdown.match_index != null || indexBreakdown.tournament_index != null) && (
-              <EnhancedCard style={{ marginBottom: Spacing.md }}>
-                <Text style={[CommonStyles.sectionTitle, { marginBottom: Spacing.sm }]}>Index Breakdown</Text>
-
-                <View style={{ flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.sm }}>
-                  {/* Match Index */}
-                  <View style={{
-                    flex: 1, backgroundColor: '#e8f5e9', borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
-                  }}>
-                    <Text style={{ fontSize: 20, fontWeight: '800', color: '#2e7d32' }}>
-                      {indexBreakdown.match_index != null ? Number(indexBreakdown.match_index).toFixed(1) : 'N/A'}
-                    </Text>
-                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>
-                      Match × {(indexBreakdown.match_weight * 100).toFixed(0)}%
-                    </Text>
-                  </View>
-
-                  {/* Tournament Index */}
-                  <View style={{
-                    flex: 1,
-                    backgroundColor: indexBreakdown.tournament_source === 'historical' ? '#fff3e0' : indexBreakdown.tournament_source === 'real' ? '#e3f2fd' : '#f5f5f5',
-                    borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
-                  }}>
-                    <Text style={{
-                      fontSize: 20, fontWeight: '800',
-                      color: indexBreakdown.tournament_source === 'historical' ? '#e65100' : indexBreakdown.tournament_source === 'real' ? '#1565c0' : Colors.textSecondary,
-                    }}>
-                      {indexBreakdown.tournament_index != null ? Number(indexBreakdown.tournament_index).toFixed(1) : 'N/A'}
-                    </Text>
-                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>
-                      Tourn × {(indexBreakdown.tournament_weight * 100).toFixed(0)}%
-                    </Text>
-                    {indexBreakdown.tournament_source !== 'none' && (
-                      <View style={{
-                        marginTop: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8,
-                        backgroundColor: indexBreakdown.tournament_source === 'historical' ? '#ff9800' : '#4caf50',
-                      }}>
-                        <Text style={{ fontSize: 9, color: '#fff', fontWeight: '700' }}>
-                          {indexBreakdown.tournament_source === 'historical' ? 'HISTORICAL' : 'LIVE'}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-
-                  {/* Combined */}
-                  <View style={{
-                    flex: 1, backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
-                    borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
-                    borderWidth: 2, borderColor: Colors.primary,
-                  }}>
-                    <Text style={{ fontSize: 20, fontWeight: '800', color: Colors.primary }}>
-                      {indexBreakdown.stored_index != null ? Number(indexBreakdown.stored_index).toFixed(1) : 'N/A'}
-                    </Text>
-                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>Combined</Text>
-                  </View>
-                </View>
-
-                {indexBreakdown.tournament_count > 0 && (
-                  <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, textAlign: 'center' }}>
-                    Based on {indexBreakdown.tournament_count} tournament round{indexBreakdown.tournament_count !== 1 ? 's' : ''}
-                  </Text>
-                )}
-              </EnhancedCard>
-            )}
-
-            {/* Match Play Rounds Card (collapsible) */}
-            {matchPlayCard.length > 0 && (
-              <EnhancedCard style={{ marginBottom: Spacing.md }}>
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => setMatchPlayExpanded((prev) => !prev)}
-                  style={{ flexDirection: 'row', alignItems: 'center' }}
-                >
-                  <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Match Play Rounds</Text>
-                  <Text style={{ fontSize: 18, color: Colors.textSecondary }}>
-                    {matchPlayExpanded ? '▲' : '▼'}
-                  </Text>
-                </TouchableOpacity>
-
-                {!matchPlayExpanded && (
-                  <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 4 }}>
-                    {matchPlayCard.length} round{matchPlayCard.length !== 1 ? 's' : ''} · Tap to expand
-                  </Text>
-                )}
-
-                {matchPlayExpanded && (
-                  <View style={{ marginTop: Spacing.sm }}>
-                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: Spacing.sm }}>
-                      Best 8 differentials highlighted in green. Orange border = adjusted score.
-                    </Text>
-                    <View style={mpStyles.grid}>
-                      {matchPlayTiles.map((row, idx) => {
-                        const isEmpty = row.__empty;
-                        const used = !isEmpty && matchPlayUsedSet.has(idx) && row?.differential != null;
-                        const wasAdjusted = !isEmpty && row?.gross_total != null && row?.adjusted_gross_total != null && row.gross_total !== row.adjusted_gross_total;
-                        return (
-                          <View key={idx} style={mpStyles.tileWrapper}>
-                            <View style={[
-                              mpStyles.tile,
-                              used ? mpStyles.tileUsed : null,
-                              isEmpty ? mpStyles.tileEmpty : null,
-                              wasAdjusted ? mpStyles.tileAdjusted : null,
-                            ]}>
-                              {isEmpty ? (
-                                <Text style={mpStyles.emptyText}>—</Text>
-                              ) : (
-                                <>
-                                  <Text style={[mpStyles.diffValue, used ? mpStyles.diffUsed : null]}>
-                                    {row?.differential != null ? row.differential.toFixed(1) : '—'}
-                                  </Text>
-                                  <Text style={mpStyles.metaText} numberOfLines={1}>
-                                    {row?.gross_total ? `Gross ${row.gross_total}` : ''}
-                                  </Text>
-                                  {wasAdjusted && (
-                                    <Text style={[mpStyles.metaText, mpStyles.adjustedText]} numberOfLines={1}>
-                                      Adj {row.adjusted_gross_total}
-                                    </Text>
-                                  )}
-                                  <Text style={mpStyles.metaText} numberOfLines={1}>
-                                    {row?.tee_name || ''}
-                                  </Text>
-                                  <Text style={mpStyles.dateText} numberOfLines={1}>
-                                    {row?.round_date ? formatDateLocal(row.round_date) : ''}
-                                  </Text>
-                                </>
-                              )}
-                            </View>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  </View>
-                )}
-              </EnhancedCard>
-            )}
-
-            {/* Tournament Rounds Card (collapsible) */}
-            {tournamentCard && tournamentCard.length > 0 && (
-              <EnhancedCard style={{ marginBottom: Spacing.md }}>
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => setTournamentExpanded((prev) => !prev)}
-                  style={{ flexDirection: 'row', alignItems: 'center' }}
-                >
-                  <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Tournament Rounds</Text>
-                  {indexBreakdown?.tournament_source === 'historical' && (
-                    <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: '#ff9800', marginRight: 8 }}>
-                      <Text style={{ fontSize: 10, color: '#fff', fontWeight: '700' }}>HISTORICAL</Text>
-                    </View>
-                  )}
-                  {indexBreakdown?.tournament_source === 'real' && (
-                    <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: '#4caf50', marginRight: 8 }}>
-                      <Text style={{ fontSize: 10, color: '#fff', fontWeight: '700' }}>LIVE</Text>
-                    </View>
-                  )}
-                  <Text style={{ fontSize: 18, color: Colors.textSecondary }}>
-                    {tournamentExpanded ? '▲' : '▼'}
-                  </Text>
-                </TouchableOpacity>
-
-                {!tournamentExpanded && (
-                  <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 4 }}>
-                    {tournamentCard.length} round{tournamentCard.length !== 1 ? 's' : ''} · Tap to expand
-                  </Text>
-                )}
-
-                {tournamentExpanded && (
-                  <View style={{ marginTop: Spacing.sm }}>
-                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: Spacing.sm }}>
-                      Best 8 differentials highlighted. {indexBreakdown?.tournament_source === 'historical' ? 'Historical rounds shown in chronological order.' : ''}
-                    </Text>
-                    <View style={mpStyles.grid}>
-                      {tournamentCard.map((row, idx) => (
-                        <View key={`t-${row.row_id}-${idx}`} style={mpStyles.tileWrapper}>
-                          <View style={[
-                            mpStyles.tile,
-                            row.is_used ? mpStyles.tileUsed : null,
-                          ]}>
-                            <Text style={[mpStyles.diffValue, row.is_used ? mpStyles.diffUsed : null]}>
-                              {row.differential_9h != null ? Number(row.differential_9h).toFixed(1) : '—'}
-                            </Text>
-                            <Text style={mpStyles.metaText} numberOfLines={1}>
-                              Gross {row.gross_score}
-                            </Text>
-                            <Text style={mpStyles.metaText} numberOfLines={1}>
-                              {row.rating}/{row.slope}
-                            </Text>
-                            <Text style={mpStyles.metaText} numberOfLines={1}>
-                              {row.source === 'historical' ? row.course_nickname : row.tournament_name}
-                            </Text>
-                            {row.round_date && row.source !== 'historical' && (
-                              <Text style={mpStyles.dateText} numberOfLines={1}>
-                                {formatDateLocal(row.round_date)}
-                              </Text>
-                            )}
-                          </View>
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                )}
-              </EnhancedCard>
-            )}
-
             {/* Contact Card */}
             {(playerData.email || playerData.phone || playerData.discord_handle) && (
               <EnhancedCard style={{ marginBottom: Spacing.md }}>
@@ -515,6 +359,322 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                 )}
               </EnhancedCard>
             )}
+
+            {/* Index Breakdown Card (collapsible, contains rounds sub-sections) */}
+            {indexBreakdown && (indexBreakdown.match_index != null || indexBreakdown.tournament_index != null) && (
+              <EnhancedCard style={{ marginBottom: Spacing.md }}>
+                {/* Header row */}
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setIndexBreakdownExpanded((prev) => !prev)}
+                  style={{ flexDirection: 'row', alignItems: 'center' }}
+                >
+                  <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Index Breakdown</Text>
+                  <Text style={{ fontSize: 18, color: Colors.textSecondary }}>
+                    {indexBreakdownExpanded ? '▲' : '▼'}
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Collapsed summary */}
+                {!indexBreakdownExpanded && (
+                  <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 4 }}>
+                    Combined {indexBreakdown.stored_index != null ? Number(indexBreakdown.stored_index).toFixed(1) : '—'} · Tap to expand
+                  </Text>
+                )}
+
+                {indexBreakdownExpanded && (
+                  <View style={{ marginTop: Spacing.sm }}>
+                    {/* Stat tiles */}
+                    <View style={{ flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.sm }}>
+                      <View style={{ flex: 1, backgroundColor: '#e8f5e9', borderRadius: 10, padding: Spacing.sm, alignItems: 'center' }}>
+                        <Text style={{ fontSize: 20, fontWeight: '800', color: '#2e7d32' }}>
+                          {indexBreakdown.match_index != null ? Number(indexBreakdown.match_index).toFixed(1) : 'N/A'}
+                        </Text>
+                        <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>
+                          Match × {(indexBreakdown.match_weight * 100).toFixed(0)}%
+                        </Text>
+                      </View>
+
+                      <View style={{
+                        flex: 1,
+                        backgroundColor: indexBreakdown.tournament_source === 'historical' ? '#fff3e0' : indexBreakdown.tournament_source === 'real' ? '#e3f2fd' : '#f5f5f5',
+                        borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
+                      }}>
+                        <Text style={{
+                          fontSize: 20, fontWeight: '800',
+                          color: indexBreakdown.tournament_source === 'historical' ? '#e65100' : indexBreakdown.tournament_source === 'real' ? '#1565c0' : Colors.textSecondary,
+                        }}>
+                          {indexBreakdown.tournament_index != null ? Number(indexBreakdown.tournament_index).toFixed(1) : 'N/A'}
+                        </Text>
+                        <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>
+                          Tourn × {(indexBreakdown.tournament_weight * 100).toFixed(0)}%
+                        </Text>
+                        {indexBreakdown.tournament_source !== 'none' && (
+                          <View style={{
+                            marginTop: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8,
+                            backgroundColor: indexBreakdown.tournament_source === 'historical' ? '#ff9800' : '#4caf50',
+                          }}>
+                            <Text style={{ fontSize: 9, color: '#fff', fontWeight: '700' }}>
+                              {indexBreakdown.tournament_source === 'historical' ? 'HISTORICAL' : 'LIVE'}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+
+                      <View style={{
+                        flex: 1, backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
+                        borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
+                        borderWidth: 2, borderColor: Colors.primary,
+                      }}>
+                        <Text style={{ fontSize: 20, fontWeight: '800', color: Colors.primary }}>
+                          {indexBreakdown.stored_index != null ? Number(indexBreakdown.stored_index).toFixed(1) : 'N/A'}
+                        </Text>
+                        <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>Combined</Text>
+                      </View>
+                    </View>
+
+                    {indexBreakdown.tournament_count > 0 && (
+                      <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, textAlign: 'center', marginBottom: Spacing.sm }}>
+                        Based on {indexBreakdown.tournament_count} tournament round{indexBreakdown.tournament_count !== 1 ? 's' : ''}
+                      </Text>
+                    )}
+
+                    {/* Match Play Rounds sub-section */}
+                    {matchPlayCard.length > 0 && (
+                      <View style={{ marginTop: Spacing.sm }}>
+                        <View style={{ height: 1, backgroundColor: Colors.gray200 || '#eee', marginBottom: Spacing.sm }} />
+                        <TouchableOpacity
+                          activeOpacity={0.7}
+                          onPress={() => setMatchPlayExpanded((prev) => !prev)}
+                          style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 4 }}
+                        >
+                          <Text style={{ fontSize: Typography.sm, fontWeight: '600', color: Colors.textPrimary, flex: 1 }}>
+                            Match Play Rounds
+                          </Text>
+                          <Text style={{ fontSize: 16, color: Colors.textSecondary }}>
+                            {matchPlayExpanded ? '▲' : '▼'}
+                          </Text>
+                        </TouchableOpacity>
+                        {!matchPlayExpanded && (
+                          <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>
+                            {matchPlayCard.length} round{matchPlayCard.length !== 1 ? 's' : ''} · Tap to expand
+                          </Text>
+                        )}
+                        {matchPlayExpanded && (
+                          <View style={{ marginTop: Spacing.sm }}>
+                            <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: Spacing.sm }}>
+                              Best 8 differentials highlighted in green. Orange border = adjusted score.
+                            </Text>
+                            <View style={mpStyles.grid}>
+                              {matchPlayTiles.map((row, idx) => {
+                                const isEmpty = row.__empty;
+                                const used = !isEmpty && matchPlayUsedSet.has(idx) && row?.differential != null;
+                                const wasAdjusted = !isEmpty && row?.gross_total != null && row?.adjusted_gross_total != null && row.gross_total !== row.adjusted_gross_total;
+                                return (
+                                  <View key={idx} style={mpStyles.tileWrapper}>
+                                    <View style={[
+                                      mpStyles.tile,
+                                      used ? mpStyles.tileUsed : null,
+                                      isEmpty ? mpStyles.tileEmpty : null,
+                                      wasAdjusted ? mpStyles.tileAdjusted : null,
+                                    ]}>
+                                      {isEmpty ? (
+                                        <Text style={mpStyles.emptyText}>—</Text>
+                                      ) : (
+                                        <>
+                                          <Text style={[mpStyles.diffValue, used ? mpStyles.diffUsed : null]}>
+                                            {row?.differential != null ? row.differential.toFixed(1) : '—'}
+                                          </Text>
+                                          <Text style={mpStyles.metaText} numberOfLines={1}>
+                                            {row?.gross_total ? `Gross ${row.gross_total}` : ''}
+                                          </Text>
+                                          {wasAdjusted && (
+                                            <Text style={[mpStyles.metaText, mpStyles.adjustedText]} numberOfLines={1}>
+                                              Adj {row.adjusted_gross_total}
+                                            </Text>
+                                          )}
+                                          <Text style={mpStyles.metaText} numberOfLines={1}>
+                                            {row?.tee_name || ''}
+                                          </Text>
+                                          <Text style={mpStyles.dateText} numberOfLines={1}>
+                                            {row?.round_date ? formatDateLocal(row.round_date) : ''}
+                                          </Text>
+                                        </>
+                                      )}
+                                    </View>
+                                  </View>
+                                );
+                              })}
+                            </View>
+                          </View>
+                        )}
+                      </View>
+                    )}
+
+                    {/* Tournament Rounds sub-section */}
+                    {(() => {
+                      const usedCount = tournamentCard.filter(r => r.is_used).length;
+                      const totalCount = tournamentCard.length;
+                      const hasData = totalCount > 0;
+                      return (
+                        <View style={{ marginTop: Spacing.sm }}>
+                          <View style={{ height: 1, backgroundColor: Colors.gray200 || '#eee', marginBottom: Spacing.sm }} />
+                          <TouchableOpacity
+                            activeOpacity={hasData ? 0.7 : 1}
+                            onPress={() => hasData && setTournamentExpanded((prev) => !prev)}
+                            style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 4 }}
+                          >
+                            <Text style={{ fontSize: Typography.sm, fontWeight: '600', color: Colors.textPrimary, flex: 1 }}>
+                              Tournament Rounds
+                            </Text>
+                            {indexBreakdown?.tournament_source === 'historical' && (
+                              <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: '#ff9800', marginRight: 8 }}>
+                                <Text style={{ fontSize: 9, color: '#fff', fontWeight: '700' }}>HISTORICAL</Text>
+                              </View>
+                            )}
+                            {indexBreakdown?.tournament_source === 'real' && (
+                              <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: '#4caf50', marginRight: 8 }}>
+                                <Text style={{ fontSize: 9, color: '#fff', fontWeight: '700' }}>LIVE</Text>
+                              </View>
+                            )}
+                            {hasData && (
+                              <Text style={{ fontSize: 16, color: Colors.textSecondary }}>
+                                {tournamentExpanded ? '▲' : '▼'}
+                              </Text>
+                            )}
+                          </TouchableOpacity>
+                          {!hasData && (
+                            <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>
+                              No tournament rounds recorded
+                            </Text>
+                          )}
+                          {hasData && !tournamentExpanded && (
+                            <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>
+                              {usedCount} of {totalCount} round{totalCount !== 1 ? 's' : ''} used in index · Tap to expand
+                            </Text>
+                          )}
+                          {hasData && tournamentExpanded && (
+                            <View style={{ marginTop: Spacing.sm }}>
+                              <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: Spacing.sm }}>
+                                {usedCount} of {totalCount} rounds used in index (best {usedCount} highlighted).
+                                {indexBreakdown?.tournament_source === 'historical' ? ' Historical data.' : ''}
+                              </Text>
+                              <View style={mpStyles.grid}>
+                                {tournamentCard.map((row, idx) => (
+                                  <View key={`t-${row.row_id}-${idx}`} style={mpStyles.tileWrapper}>
+                                    <View style={[mpStyles.tile, row.is_used ? mpStyles.tileUsed : null]}>
+                                      <Text style={[mpStyles.diffValue, row.is_used ? mpStyles.diffUsed : null]}>
+                                        {row.differential_9h != null ? Number(row.differential_9h).toFixed(1) : '—'}
+                                      </Text>
+                                      <Text style={mpStyles.metaText} numberOfLines={1}>Gross {row.gross_score}</Text>
+                                      <Text style={mpStyles.metaText} numberOfLines={1}>{row.rating}/{row.slope}</Text>
+                                      <Text style={mpStyles.metaText} numberOfLines={1}>
+                                        {row.source === 'historical' ? row.course_nickname : row.tournament_name}
+                                      </Text>
+                                      {row.round_date && row.source !== 'historical' && (
+                                        <Text style={mpStyles.dateText} numberOfLines={1}>
+                                          {formatDateLocal(row.round_date)}
+                                        </Text>
+                                      )}
+                                    </View>
+                                  </View>
+                                ))}
+                              </View>
+                            </View>
+                          )}
+                        </View>
+                      );
+                    })()}
+                  </View>
+                )}
+              </EnhancedCard>
+            )}
+
+            {/* Tee Time Preference Card (own profile only) */}
+            {isOwnProfile && (
+              <EnhancedCard style={{ marginBottom: Spacing.md }}>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setTeePrefsExpanded((prev) => !prev)}
+                  style={{ flexDirection: 'row', alignItems: 'center' }}
+                >
+                  <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Tee Time Preference</Text>
+                  <Text style={{ fontSize: 18, color: Colors.textSecondary }}>
+                    {teePrefsExpanded ? '▲' : '▼'}
+                  </Text>
+                </TouchableOpacity>
+
+                {!teePrefsExpanded && (
+                  <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 4 }}>
+                    {TEE_TIME_OPTIONS.find(o => o.value === teeTimePref)?.label ?? 'Not set'} · Tap to change
+                  </Text>
+                )}
+
+                {teePrefsExpanded && (
+                  <View style={{ marginTop: Spacing.sm }}>
+                    {TEE_TIME_OPTIONS.map((option) => (
+                      <TouchableOpacity
+                        key={option.value}
+                        onPress={() => setTeeTimePref(option.value)}
+                        activeOpacity={0.7}
+                        style={{
+                          flexDirection: 'row', alignItems: 'center',
+                          paddingVertical: 10,
+                          borderBottomWidth: 1, borderBottomColor: Colors.gray200 || '#eee',
+                        }}
+                      >
+                        <View style={{
+                          width: 22, height: 22, borderRadius: 11,
+                          borderWidth: 2, borderColor: Colors.primary,
+                          backgroundColor: teeTimePref === option.value ? Colors.primary : 'transparent',
+                          marginRight: Spacing.sm,
+                          alignItems: 'center', justifyContent: 'center',
+                        }}>
+                          {teeTimePref === option.value && (
+                            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.white }} />
+                          )}
+                        </View>
+                        <Text style={{ fontSize: Typography.sm, color: Colors.textPrimary, flex: 1 }}>
+                          {option.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+
+                    {teeTimePref === 'other' && (
+                      <TextInput
+                        style={{
+                          marginTop: Spacing.sm,
+                          borderWidth: 1, borderColor: Colors.gray200 || '#ddd',
+                          borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8,
+                          fontSize: Typography.sm, color: Colors.textPrimary,
+                        }}
+                        placeholder="Describe your preference..."
+                        placeholderTextColor={Colors.textSecondary}
+                        value={teeTimePrefNote}
+                        onChangeText={setTeeTimePrefNote}
+                        multiline
+                      />
+                    )}
+
+                    {teeTimeSaveError && (
+                      <Text style={{ color: Colors.error || '#d32f2f', fontSize: Typography.xs, marginTop: Spacing.sm }}>
+                        {teeTimeSaveError}
+                      </Text>
+                    )}
+
+                    <EnhancedButton
+                      title={teeTimeSaving ? 'Saving...' : 'Save Preference'}
+                      variant="primary"
+                      onPress={handleSaveTeeTimePref}
+                      disabled={teeTimeSaving}
+                      style={{ marginTop: Spacing.md }}
+                    />
+                  </View>
+                )}
+              </EnhancedCard>
+            )}
+
+
           </>
         )}
       </ScrollView>

@@ -94,7 +94,7 @@ const PlayerDetails: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [indexBreakdown, setIndexBreakdown] = useState<IndexBreakdown | null>(null);
-  const [tournamentCard, setTournamentCard] = useState<TournamentCardRow[] | null>(null);
+  const [tournamentCard, setTournamentCard] = useState<TournamentCardRow[]>([]);
   const [matchPlayCard, setMatchPlayCard] = useState<MatchPlayCardRow[]>([]);
   const [matchPlayExpanded, setMatchPlayExpanded] = useState(false);
   const [tournamentExpanded, setTournamentExpanded] = useState(false);
@@ -122,21 +122,24 @@ const PlayerDetails: React.FC = () => {
         setLoading(true);
         setError(null);
 
-        // Fetch player data using available PlayerRepository methods
+        // First get the active season
+        const activeSeasonRes = await supabase
+          .from('seasons')
+          .select('id')
+          .eq('is_active', true)
+          .limit(1)
+          .single();
+
+        // Then fetch player data using available PlayerRepository methods
         // Note: PlayerRepository is returned by getPlayerService() until PlayerService is implemented
-        const [playerProfile, breakdownResult, tournamentResult, matchPlayResult, activeSeasonRes] = await Promise.all([
+        const [playerProfile, breakdownResult, tournamentResult, matchPlayResult] = await Promise.all([
           playerService.getPlayerById(playerId),
           supabase.rpc('get_player_index_breakdown' as any, { p_player_id: playerId }),
-          supabase.rpc('get_player_tournament_handicap_card' as any, { p_player_id: playerId }),
+          supabase.rpc('get_player_tournament_handicap_card' as any, { p_player_id: playerId, p_season_id: activeSeasonRes.data?.id }),
           supabase.rpc('get_player_handicap_card' as any, { p_player_id: playerId }),
-          supabase
-            .from('seasons')
-            .select('id')
-            .eq('is_active', true)
-            .limit(1)
-            .single(),
         ]);
         
+        if (!playerProfile) throw new Error('Player not found');
         setProfile(playerProfile);
         setTeeTimePref((playerProfile as any)?.tee_time_preference ?? null);
         setTeeTimePrefNote((playerProfile as any)?.tee_time_preference_note ?? '');
@@ -155,10 +158,11 @@ const PlayerDetails: React.FC = () => {
           setIndexBreakdown(null);
         }
 
-        if (!tournamentResult.error && tournamentResult.data) {
-          setTournamentCard(tournamentResult.data as unknown as TournamentCardRow[]);
+        if (tournamentResult.error) {
+          console.error('Tournament card RPC error:', tournamentResult.error);
+          setTournamentCard([]);
         } else {
-          setTournamentCard(null);
+          setTournamentCard(Array.isArray(tournamentResult.data) ? tournamentResult.data as unknown as TournamentCardRow[] : []);
         }
 
         if (!matchPlayResult.error && matchPlayResult.data) {
@@ -454,48 +458,50 @@ const PlayerDetails: React.FC = () => {
       )}
 
       {/* Index Breakdown */}
-      {indexBreakdown && (indexBreakdown.match_index != null || indexBreakdown.tournament_index != null) && (
+      {(indexBreakdown || matchPlayCard.length > 0 || tournamentCard.length > 0) && (
         <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
           <Typography variant="subtitle1" gutterBottom sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>Index Breakdown</Typography>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 1, sm: 3 }} flexWrap="wrap" useFlexGap>
-            <Box>
-              <Typography variant="caption" color="text.secondary">Match Index</Typography>
-              <Typography variant="body2" fontWeight="bold">
-                {indexBreakdown.match_index != null ? indexBreakdown.match_index.toFixed(1) : 'N/A'}
-                <Typography component="span" variant="caption" color="text.secondary">
-                  {' × '}{indexBreakdown.tournament_index != null ? `${(indexBreakdown.match_weight * 100).toFixed(0)}%` : '100%'}
+          {indexBreakdown && (
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 1, sm: 3 }} flexWrap="wrap" useFlexGap>
+              <Box>
+                <Typography variant="caption" color="text.secondary">Match Index</Typography>
+                <Typography variant="body2" fontWeight="bold">
+                  {indexBreakdown.match_index != null ? indexBreakdown.match_index.toFixed(1) : 'N/A'}
+                  <Typography component="span" variant="caption" color="text.secondary">
+                    {' × '}{indexBreakdown.tournament_index != null ? `${(indexBreakdown.match_weight * 100).toFixed(0)}%` : '100%'}
+                  </Typography>
                 </Typography>
-              </Typography>
-            </Box>
-            <Box>
-              <Typography variant="caption" color="text.secondary">
-                Tournament Index
-                {indexBreakdown.tournament_source !== 'none' && (
-                  <Chip
-                    label={indexBreakdown.tournament_source === 'historical' ? 'Historical' : 'Live'}
-                    size="small"
-                    color={indexBreakdown.tournament_source === 'historical' ? 'warning' : 'success'}
-                    sx={{ ml: 0.5, height: 16, fontSize: '0.65rem' }}
-                  />
-                )}
-              </Typography>
-              <Typography variant="body2" fontWeight="bold">
-                {indexBreakdown.tournament_index != null ? indexBreakdown.tournament_index.toFixed(1) : 'N/A'}
-                <Typography component="span" variant="caption" color="text.secondary">
-                  {indexBreakdown.tournament_index != null
-                    ? ` × ${(indexBreakdown.tournament_weight * 100).toFixed(0)}% (${indexBreakdown.tournament_count} rounds)`
-                    : ' (no data)'}
+              </Box>
+              <Box>
+                <Typography variant="caption" color="text.secondary">
+                  Tournament Index
+                  {indexBreakdown.tournament_source !== 'none' && (
+                    <Chip
+                      label={indexBreakdown.tournament_source === 'historical' ? 'Historical' : 'Live'}
+                      size="small"
+                      color={indexBreakdown.tournament_source === 'historical' ? 'warning' : 'success'}
+                      sx={{ ml: 0.5, height: 16, fontSize: '0.65rem' }}
+                    />
+                  )}
                 </Typography>
-              </Typography>
-            </Box>
-            <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', sm: 'block' } }} />
-            <Box>
-              <Typography variant="caption" color="text.secondary">Combined Index</Typography>
-              <Typography variant="body2" fontWeight="bold" color="primary">
-                {indexBreakdown.stored_index != null ? indexBreakdown.stored_index.toFixed(1) : 'N/A'}
-              </Typography>
-            </Box>
-          </Stack>
+                <Typography variant="body2" fontWeight="bold">
+                  {indexBreakdown.tournament_index != null ? indexBreakdown.tournament_index.toFixed(1) : 'N/A'}
+                  <Typography component="span" variant="caption" color="text.secondary">
+                    {indexBreakdown.tournament_index != null
+                      ? ` × ${(indexBreakdown.tournament_weight * 100).toFixed(0)}% (${indexBreakdown.tournament_count} rounds)`
+                      : ' (no data)'}
+                  </Typography>
+                </Typography>
+              </Box>
+              <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', sm: 'block' } }} />
+              <Box>
+                <Typography variant="caption" color="text.secondary">Combined Index</Typography>
+                <Typography variant="body2" fontWeight="bold" color="primary">
+                  {indexBreakdown.stored_index != null ? indexBreakdown.stored_index.toFixed(1) : 'N/A'}
+                </Typography>
+              </Box>
+            </Stack>
+          )}
 
           {/* Match Play Rounds (collapsible) */}
           {matchPlayCard.length > 0 && (
@@ -598,8 +604,11 @@ const PlayerDetails: React.FC = () => {
           )}
 
           {/* Tournament Rounds Table (collapsible) */}
-          {tournamentCard && tournamentCard.length > 0 && (
-            <Box sx={{ mt: 2, borderTop: '1px solid', borderColor: 'divider', pt: 2 }}>
+          <Box sx={{ mt: 2, borderTop: '1px solid', borderColor: 'divider', pt: 2 }}>
+            {tournamentCard.length === 0 ? (
+              <Typography variant="caption" color="text.secondary">No tournament rounds recorded</Typography>
+            ) : (
+            <Box>
               <Box
                 onClick={() => setTournamentExpanded(!tournamentExpanded)}
                 sx={{
@@ -615,7 +624,7 @@ const PlayerDetails: React.FC = () => {
               >
                 <Typography variant="subtitle2" sx={{ flex: 1 }}>
                   Tournament Rounds
-                  {indexBreakdown.tournament_source === 'historical' && (
+                  {indexBreakdown?.tournament_source === 'historical' && (
                     <Chip label="Historical" size="small" color="warning" sx={{ ml: 1, height: 18, fontSize: '0.65rem' }} />
                   )}
                 </Typography>
@@ -626,14 +635,15 @@ const PlayerDetails: React.FC = () => {
 
               {!tournamentExpanded && (
                 <Typography variant="caption" color="text.secondary">
-                  {tournamentCard.length} round{tournamentCard.length !== 1 ? 's' : ''} · Click to expand
+                  {tournamentCard.filter(r => r.is_used).length} of {tournamentCard.length} round{tournamentCard.length !== 1 ? 's' : ''} used in index · Click to expand
                 </Typography>
               )}
 
               {tournamentExpanded && (
                 <Box>
                   <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-                    Best 8 differentials highlighted. {indexBreakdown.tournament_source === 'historical' ? 'Historical rounds shown in chronological order.' : ''}
+                    {tournamentCard.filter(r => r.is_used).length} of {tournamentCard.length} rounds used in index (best highlighted).{' '}
+                    {indexBreakdown?.tournament_source === 'historical' ? 'Historical rounds shown in chronological order.' : ''}
                   </Typography>
                   <Box
                     sx={{
@@ -682,9 +692,10 @@ const PlayerDetails: React.FC = () => {
               )}
             </Box>
           )}
+          </Box>
         </Paper>
       )}
-      
+
       {/* Tee Preferences */}
       {canManageTeePreferences && (
         <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>

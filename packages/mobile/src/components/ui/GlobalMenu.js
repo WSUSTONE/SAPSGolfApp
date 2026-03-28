@@ -118,7 +118,7 @@ export default function GlobalMenu() {
         {player?.id && (
           <TouchableOpacity
             style={styles.item}
-            onPress={() => go('PlayerDetails', { playerId: player.id, playerName: player.name })}
+            onPress={() => go('PlayerDetails', { playerId: player.id, playerName: player.name, isOwnProfile: true })}
           >
             <Text style={styles.itemText}>👤 My Profile</Text>
           </TouchableOpacity>
