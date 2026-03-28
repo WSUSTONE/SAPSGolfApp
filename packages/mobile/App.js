@@ -34,6 +34,7 @@ import DraftResultsScreen from './src/screens/DraftResultsScreen';
 import TournamentsScreen from './src/screens/TournamentsScreen';
 import TournamentDetailsScreen from './src/screens/TournamentDetailsScreen';
 import TournamentScorecardScreen from './src/screens/TournamentScorecardScreen';
+import TeamScorecardScreen from './src/screens/TeamScorecardScreen';
 import PlayerDirectoryScreen from './src/screens/PlayerDirectoryScreen';
 import NotificationsScreen from './src/screens/NotificationsScreen';
 import FeedbackScreen from './src/screens/FeedbackScreen';
@@ -408,13 +409,22 @@ function AppContent() {
               animation: 'slide_from_right'
             }}
           />
-          <Stack.Screen 
-            name="TournamentScorecard" 
-            component={TournamentScorecardScreen} 
-            options={{ 
+          <Stack.Screen
+            name="TournamentScorecard"
+            component={TournamentScorecardScreen}
+            options={{
               title: 'Match Scorecard',
               presentation: 'card',
               animation: 'slide_from_right'
+            }}
+          />
+          <Stack.Screen
+            name="TeamScorecard"
+            component={TeamScorecardScreen}
+            options={{
+              title: 'Team Scorecard',
+              presentation: 'card',
+              animation: 'slide_from_right',
             }}
           />
           <Stack.Screen

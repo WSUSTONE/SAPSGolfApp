@@ -37,6 +37,7 @@ const ScoringTypeLabels = {
   'best_ball_4': '4-Person Best Ball',
   'scramble_2': '2-Person Scramble',
   'scramble_4': '4-Person Scramble',
+  'scramble_6': '6-Man Scramble',
   'step_away_scramble': 'Step Away Scramble',
   'stableford_2': '2-Person Stableford',
   'stableford_4': '4-Person Stableford'
@@ -98,6 +99,8 @@ export default function TournamentDetailsScreen({ route, navigation }) {
   const [schedule, setSchedule] = useState([]);
   const [rounds, setRounds] = useState([]);
   const [teamPoints, setTeamPoints] = useState({}); // { teamId: points }
+  const [myTeamId, setMyTeamId] = useState(null); // for scramble_6
+  const [roundTeamIds, setRoundTeamIds] = useState({}); // roundId -> teamId[] for scramble_6
 
   // Check if this is a Team Cup tournament
   const isTeamCupTournament = tournament?.format_subtype === 'team_cup_play';
@@ -151,6 +154,27 @@ export default function TournamentDetailsScreen({ route, navigation }) {
       } else {
         const { data: roundsData } = await tournamentService.getTournamentRounds(tournamentId);
         setRounds(roundsData || []);
+
+        // For scramble_6, fetch round-team assignments and the player's team
+        if (tournamentData.scoring_type === 'scramble_6' && roundsData && roundsData.length > 0) {
+          const roundIds = roundsData.map(r => r.id);
+          const { data: rtRows } = await supabase
+            .from('tournament_round_teams')
+            .select('round_id, team_id')
+            .in('round_id', roundIds);
+
+          const byRound = {};
+          for (const row of (rtRows || [])) {
+            if (!byRound[row.round_id]) byRound[row.round_id] = [];
+            byRound[row.round_id].push(row.team_id);
+          }
+          setRoundTeamIds(byRound);
+
+          if (player?.id && playersData) {
+            const myEntry = playersData.find(p => p.player_id === player.id);
+            setMyTeamId(myEntry?.team_id ?? null);
+          }
+        }
       }
 
     } catch (err) {
@@ -183,14 +207,22 @@ export default function TournamentDetailsScreen({ route, navigation }) {
   // Get available tabs based on tournament data
   const getAvailableTabs = () => {
     const tabs = [{ key: 'overview', label: 'Overview' }];
-    tabs.push({ key: 'players', label: `Players (${players.length})` });
-    if (teams.length > 0) {
-      tabs.push({ key: 'teams', label: `Teams (${teams.length})` });
-    }
     if (isTeamCupTournament) {
+      tabs.push({ key: 'leaderboard', label: 'Leaderboard' });
+      tabs.push({ key: 'players', label: `Players (${players.length})` });
+      if (teams.length > 0) {
+        tabs.push({ key: 'teams', label: `Teams (${teams.length})` });
+      }
       tabs.push({ key: 'schedule', label: 'Schedule' });
-    } else if (rounds.length > 0) {
-      tabs.push({ key: 'rounds', label: `Rounds (${rounds.length})` });
+    } else {
+      if (rounds.length > 0) {
+        tabs.push({ key: 'leaderboard', label: 'Leaderboard' });
+        tabs.push({ key: 'rounds', label: `Rounds (${rounds.length})` });
+      }
+      tabs.push({ key: 'players', label: `Players (${players.length})` });
+      if (teams.length > 0) {
+        tabs.push({ key: 'teams', label: `Teams (${teams.length})` });
+      }
     }
     return tabs;
   };
@@ -321,7 +353,13 @@ export default function TournamentDetailsScreen({ route, navigation }) {
           <ScheduleTab schedule={schedule} teams={teams} players={players} navigation={navigation} tournament={tournament} />
         )}
         {activeTab === 'rounds' && (
-          <RoundsTab rounds={rounds} tournament={tournament} />
+          <RoundsTab
+            rounds={rounds}
+            tournament={tournament}
+            navigation={navigation}
+            myTeamId={myTeamId}
+            roundTeamIds={roundTeamIds}
+          />
         )}
       </ScrollView>
     </View>
@@ -1013,7 +1051,9 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
 }
 
 // Rounds Tab Component (for regular tournaments)
-function RoundsTab({ rounds, tournament }) {
+function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {} }) {
+  const isScramble6 = tournament?.scoring_type === 'scramble_6';
+
   if (rounds.length === 0) {
     return (
       <View style={styles.emptyTab}>
@@ -1027,10 +1067,15 @@ function RoundsTab({ rounds, tournament }) {
     <View>
       {rounds.map((round) => {
         const statusConfig = getStatusConfig(round.status);
+        const roundLabel = round.name || `Round ${round.round_number}`;
+        const assignedIds = roundTeamIds[round.id] || [];
+        const canEnterScore = isScramble6 && myTeamId &&
+          (assignedIds.length === 0 || assignedIds.includes(myTeamId));
+
         return (
           <View key={round.id} style={styles.roundCard}>
             <View style={styles.roundHeader}>
-              <Text style={styles.roundTitle}>Round {round.round_number}</Text>
+              <Text style={styles.roundTitle}>{roundLabel}</Text>
               <View style={[styles.statusBadgeSmall, { backgroundColor: statusConfig.bgColor }]}>
                 <Text style={[styles.statusTextSmall, { color: statusConfig.color }]}>
                   {statusConfig.label}
@@ -1042,6 +1087,39 @@ function RoundsTab({ rounds, tournament }) {
             )}
             {round.course?.name && (
               <Text style={styles.roundCourse}>📍 {round.course.name}</Text>
+            )}
+            {isScramble6 && navigation && (
+              <View style={styles.roundActions}>
+                {canEnterScore && (
+                  <TouchableOpacity
+                    style={styles.roundActionBtn}
+                    onPress={() =>
+                      navigation.navigate('TeamScorecard', {
+                        tournamentId: tournament.id,
+                        roundId: round.id,
+                        tournamentName: tournament.name,
+                        roundName: roundLabel,
+                      })
+                    }
+                  >
+                    <Text style={styles.roundActionBtnText}>⛳ Enter Score</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                  style={[styles.roundActionBtn, styles.roundActionBtnSecondary]}
+                  onPress={() =>
+                    navigation.navigate('TournamentDetails', {
+                      tournamentId: tournament.id,
+                      tournamentName: tournament.name,
+                      initialTab: 'leaderboard',
+                    })
+                  }
+                >
+                  <Text style={[styles.roundActionBtnText, styles.roundActionBtnTextSecondary]}>
+                    🏆 Leaderboard
+                  </Text>
+                </TouchableOpacity>
+              </View>
             )}
           </View>
         );
@@ -1515,6 +1593,31 @@ const styles = StyleSheet.create({
   roundCourse: {
     fontSize: Typography.sm,
     color: Colors.textSecondary,
+  },
+  roundActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: Spacing.sm,
+    flexWrap: 'wrap',
+  },
+  roundActionBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: Spacing.md,
+  },
+  roundActionBtnSecondary: {
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  roundActionBtnText: {
+    color: '#fff',
+    fontSize: Typography.sm,
+    fontWeight: '600',
+  },
+  roundActionBtnTextSecondary: {
+    color: Colors.primary,
   },
 
   // Handicap Table

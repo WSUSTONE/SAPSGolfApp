@@ -620,36 +620,61 @@ export default function DashboardScreen({ navigation }) {
               const statusColor = tournament.status === 'in_progress' ? Colors.success : Colors.primary;
               const statusLabel = tournament.status === 'in_progress' ? 'In Progress' : 'Upcoming';
               return (
-                <TouchableOpacity
+                <View
                   key={tournament.id}
-                  activeOpacity={0.8}
-                  onPress={() =>
-                    navigation.navigate('TournamentDetails', {
-                      tournamentId: tournament.id,
-                      tournamentName: tournament.name,
-                    })
-                  }
                   style={{
                     paddingVertical: Spacing.sm,
                     borderBottomWidth: 1,
                     borderBottomColor: Colors.borderLight,
                   }}
                 >
-                  <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.xs }]}>
-                    <Text style={[CommonStyles.cardValue, { flex: 1, marginRight: Spacing.sm }]} numberOfLines={1}>
-                      {tournament.name}
-                    </Text>
-                    <StatusBadge
-                      text={statusLabel}
-                      variant={tournament.status === 'in_progress' ? 'success' : 'info'}
-                      size="sm"
-                    />
-                  </View>
-                  <Text style={[CommonStyles.infoText, { color: statusColor }]}>📅 {dateRange}</Text>
-                  {tournament.format_category && (
-                    <Text style={CommonStyles.cardDetail}>{tournament.format_category}</Text>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() =>
+                      navigation.navigate('TournamentDetails', {
+                        tournamentId: tournament.id,
+                        tournamentName: tournament.name,
+                      })
+                    }
+                  >
+                    <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.xs }]}>
+                      <Text style={[CommonStyles.cardValue, { flex: 1, marginRight: Spacing.sm }]} numberOfLines={1}>
+                        {tournament.name}
+                      </Text>
+                      <StatusBadge
+                        text={statusLabel}
+                        variant={tournament.status === 'in_progress' ? 'success' : 'info'}
+                        size="sm"
+                      />
+                    </View>
+                    <Text style={[CommonStyles.infoText, { color: statusColor }]}>📅 {dateRange}</Text>
+                    {tournament.format_category && (
+                      <Text style={CommonStyles.cardDetail}>{tournament.format_category}</Text>
+                    )}
+                  </TouchableOpacity>
+                  {tournament.scoring_type === 'scramble_6' && (
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() =>
+                        navigation.navigate('TournamentDetails', {
+                          tournamentId: tournament.id,
+                          tournamentName: tournament.name,
+                          initialTab: 'rounds',
+                        })
+                      }
+                      style={{
+                        marginTop: Spacing.xs,
+                        backgroundColor: Colors.primary,
+                        borderRadius: 8,
+                        paddingVertical: 6,
+                        paddingHorizontal: Spacing.sm,
+                        alignSelf: 'flex-start',
+                      }}
+                    >
+                      <Text style={{ color: '#fff', fontSize: 13, fontWeight: '600' }}>⛳ Enter Score</Text>
+                    </TouchableOpacity>
                   )}
-                </TouchableOpacity>
+                </View>
               );
             })}
           </EnhancedCard>

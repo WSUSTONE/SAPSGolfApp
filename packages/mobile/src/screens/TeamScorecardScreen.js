@@ -1,0 +1,649 @@
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
+  Alert,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { supabase } from '../config/supabase';
+import { useAuth } from '../contexts/AuthContext';
+import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
+import { parseDateLocal } from '../utils/dateUtils';
+
+// 6-man scramble handicap percentages (lowest to highest index)
+const SCRAMBLE_6_PCTS = [0.25, 0.20, 0.15, 0.10, 0.05, 0.05];
+
+function calcTeamHandicap(members) {
+  if (!members || members.length === 0) return 0;
+  const sorted = [...members].sort((a, b) => (a.index_override ?? 99) - (b.index_override ?? 99));
+  const sum = sorted.reduce((acc, p, i) => {
+    const pct = SCRAMBLE_6_PCTS[i] ?? 0.05;
+    return acc + (p.index_override ?? 0) * pct;
+  }, 0);
+  return Math.round(sum);
+}
+
+function formatRoundDate(dateStr) {
+  if (!dateStr) return null;
+  const d = parseDateLocal(dateStr);
+  if (!d) return null;
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+/**
+ * TeamScorecardScreen - Mobile score entry for scramble_6 tournaments.
+ * Params:
+ *   tournamentId, roundId, tournamentName, roundName
+ *   teamId (optional) - if provided, admin viewing that specific team; otherwise auto-detect from auth player
+ */
+export default function TeamScorecardScreen({ route, navigation }) {
+  const { tournamentId, roundId, tournamentName, teamId: teamIdParam } = route.params;
+  const { player: authPlayer, isAdmin, adminModeEnabled } = useAuth();
+  const insets = useSafeAreaInsets();
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [notInRound, setNotInRound] = useState(false);
+  const [noTeam, setNoTeam] = useState(false);
+
+  const [round, setRound] = useState(null);
+  const [myTeam, setMyTeam] = useState(null);
+  const [members, setMembers] = useState([]);
+  const [courseHoles, setCourseHoles] = useState([]);
+  const [existingScoreId, setExistingScoreId] = useState(null);
+  const [holeInputs, setHoleInputs] = useState({});
+  const [savedGross, setSavedGross] = useState(null);
+  const [savedNet, setSavedNet] = useState(null);
+
+  const teamHandicap = useMemo(() => calcTeamHandicap(members), [members]);
+
+  const representative = useMemo(
+    () => [...members].sort((a, b) => (a.index_override ?? 99) - (b.index_override ?? 99))[0] ?? null,
+    [members]
+  );
+
+  // Which holes to display (front 9 / back 9 / all 18)
+  const displayedHoles = useMemo(() => {
+    const total = round?.num_holes ?? 18;
+    if (total === 9) {
+      const isBack = (round?.name || '').toLowerCase().includes('back');
+      return isBack ? courseHoles.slice(9, 18) : courseHoles.slice(0, 9);
+    }
+    return courseHoles.slice(0, total);
+  }, [courseHoles, round]);
+
+  const gross = useMemo(() => {
+    const vals = displayedHoles.map(h => {
+      const v = parseInt(holeInputs[h.hole_number] ?? '', 10);
+      return isNaN(v) ? null : v;
+    });
+    if (vals.some(v => v === null)) return null;
+    return vals.reduce((s, v) => s + v, 0);
+  }, [holeInputs, displayedHoles]);
+
+  const net = gross != null ? gross - teamHandicap : null;
+  const totalPar = displayedHoles.reduce((s, h) => s + h.par, 0);
+  const toPar = gross != null ? gross - totalPar : null;
+
+  const loadData = useCallback(async () => {
+    if (!tournamentId || !roundId) return;
+    const resolveTeamId = teamIdParam ?? null;
+    if (!resolveTeamId && !authPlayer?.id) {
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      // Fetch round (with course join)
+      const { data: roundData, error: roundErr } = await supabase
+        .from('tournament_rounds')
+        .select('*, course:courses(id, name)')
+        .eq('id', roundId)
+        .single();
+
+      if (roundErr || !roundData) {
+        setLoading(false);
+        return;
+      }
+      setRound(roundData);
+
+      // Fetch tournament players (with player name)
+      const { data: allPlayers, error: playersErr } = await supabase
+        .from('tournament_players')
+        .select('id, player_id, team_id, index_override, player:players(id, name)')
+        .eq('tournament_id', tournamentId);
+
+      if (playersErr) throw playersErr;
+
+      // Resolve which team to show
+      let resolvedTeamId = resolveTeamId;
+      if (!resolvedTeamId) {
+        const myEntry = (allPlayers || []).find(p => p.player_id === authPlayer.id);
+        resolvedTeamId = myEntry?.team_id ?? null;
+      }
+
+      if (!resolvedTeamId) {
+        setNoTeam(true);
+        setLoading(false);
+        return;
+      }
+
+      // For player view: verify team is assigned to this round
+      if (!teamIdParam) {
+        const { data: rtRows } = await supabase
+          .from('tournament_round_teams')
+          .select('team_id')
+          .eq('round_id', roundId);
+        const assignedIds = (rtRows ?? []).map(r => r.team_id);
+        if (assignedIds.length > 0 && !assignedIds.includes(resolvedTeamId)) {
+          setNotInRound(true);
+          setLoading(false);
+          return;
+        }
+      }
+
+      // Get team info
+      const { data: teamData } = await supabase
+        .from('tournament_teams')
+        .select('id, name')
+        .eq('id', resolvedTeamId)
+        .single();
+      setMyTeam(teamData ?? null);
+
+      // Get team members
+      const teamMembers = (allPlayers || [])
+        .filter(p => p.team_id === resolvedTeamId)
+        .sort((a, b) => (a.index_override ?? 99) - (b.index_override ?? 99));
+      setMembers(teamMembers);
+
+      // Fetch course holes via RPC
+      if (roundData.course_id) {
+        const { data: holesData } = await supabase.rpc('get_course_holes_by_course', {
+          p_course_id: roundData.course_id,
+        });
+        setCourseHoles(holesData ?? []);
+      }
+
+      // Load existing score (summary row) for the representative
+      const rep = teamMembers[0];
+      if (rep) {
+        const { data: scores } = await supabase
+          .from('tournament_scores')
+          .select('*')
+          .eq('round_id', roundId)
+          .eq('player_id', rep.player_id)
+          .is('hole_number', null);
+
+        const existing = (scores ?? []).find(s => s.hole_scores != null);
+        if (existing) {
+          setExistingScoreId(existing.id);
+          setSavedGross(existing.gross_score ?? null);
+          setSavedNet(existing.net_score ?? null);
+          const inputs = {};
+          for (const [hole, val] of Object.entries(existing.hole_scores ?? {})) {
+            inputs[Number(hole)] = String(val);
+          }
+          setHoleInputs(inputs);
+        }
+      }
+    } catch (err) {
+      console.error('TeamScorecardScreen load error:', err);
+      Alert.alert('Error', 'Failed to load scorecard data.');
+    } finally {
+      setLoading(false);
+    }
+  }, [tournamentId, roundId, teamIdParam, authPlayer?.id]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    if (myTeam?.name) {
+      navigation.setOptions({ title: myTeam.name });
+    }
+  }, [myTeam?.name, navigation]);
+
+  const handleSave = async () => {
+    if (!representative || !myTeam) return;
+
+    const holeScores = {};
+    for (const h of displayedHoles) {
+      const v = parseInt(holeInputs[h.hole_number] ?? '', 10);
+      if (!isNaN(v)) holeScores[h.hole_number] = v;
+    }
+
+    setSaving(true);
+    try {
+      const { data, error } = await supabase.rpc('upsert_team_score', {
+        p_tournament_id: tournamentId,
+        p_round_id: roundId,
+        p_player_id: representative.player_id,
+        p_team_id: myTeam.id,
+        p_gross_score: gross,
+        p_net_score: net,
+        p_hole_scores: holeScores,
+        p_dnf: false,
+        p_score_id: existingScoreId ?? null,
+      });
+
+      if (error || !data?.success) {
+        Alert.alert('Error', data?.message ?? 'Failed to save score. Please try again.');
+      } else {
+        setExistingScoreId(data.id ?? existingScoreId);
+        setSavedGross(gross);
+        setSavedNet(net);
+        Alert.alert('Saved', 'Score saved successfully!');
+      }
+    } catch (err) {
+      console.error('Save error:', err);
+      Alert.alert('Error', 'Failed to save score. Check your connection.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={Colors.primary} />
+        <Text style={styles.loadingText}>Loading scorecard...</Text>
+      </View>
+    );
+  }
+
+  if (notInRound) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.messageIcon}>⛳</Text>
+        <Text style={styles.messageTitle}>Not Your Round</Text>
+        <Text style={styles.messageBody}>Your team is not assigned to this round.</Text>
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <Text style={styles.backBtnText}>← Go Back</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (noTeam) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.messageIcon}>👥</Text>
+        <Text style={styles.messageTitle}>No Team Assigned</Text>
+        <Text style={styles.messageBody}>You are not assigned to a team in this tournament.</Text>
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <Text style={styles.backBtnText}>← Go Back</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (!round || !myTeam) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.messageIcon}>⚠️</Text>
+        <Text style={styles.messageTitle}>Not Found</Text>
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <Text style={styles.backBtnText}>← Go Back</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (displayedHoles.length === 0) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.messageIcon}>📋</Text>
+        <Text style={styles.messageTitle}>No Hole Data</Text>
+        <Text style={styles.messageBody}>Course hole information has not been configured for this round.</Text>
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <Text style={styles.backBtnText}>← Go Back</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const roundLabel = round.name || `Round ${round.round_number}`;
+  const dateLabel = round.date ? formatRoundDate(round.date) : null;
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 24 }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Team header */}
+        <View style={styles.headerCard}>
+          <Text style={styles.teamName}>{myTeam.name}</Text>
+          <Text style={styles.subheader}>
+            {tournamentName}
+            {roundLabel ? ` · ${roundLabel}` : ''}
+            {dateLabel ? ` · ${dateLabel}` : ''}
+          </Text>
+          {round.course?.name && (
+            <Text style={styles.subheader}>📍 {round.course.name}</Text>
+          )}
+          <View style={styles.membersRow}>
+            {members.map(m => (
+              <View key={m.player_id} style={styles.memberChip}>
+                <Text style={styles.memberChipText}>
+                  {m.player?.name ?? '?'} ({m.index_override?.toFixed(1) ?? '—'})
+                </Text>
+              </View>
+            ))}
+          </View>
+          <Text style={styles.hcpText}>Team Handicap: {teamHandicap}</Text>
+        </View>
+
+        {/* Hole-by-hole inputs */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Scores</Text>
+
+          {/* Column headers */}
+          <View style={styles.holeRow}>
+            <Text style={[styles.holeColHeader, styles.holeNumCol]}>Hole</Text>
+            <Text style={[styles.holeColHeader, styles.parCol]}>Par</Text>
+            <Text style={[styles.holeColHeader, styles.scoreCol]}>Score</Text>
+            <Text style={[styles.holeColHeader, styles.diffCol]}>+/-</Text>
+          </View>
+
+          {displayedHoles.map((h) => {
+            const raw = holeInputs[h.hole_number] ?? '';
+            const val = parseInt(raw, 10);
+            const diff = !isNaN(val) ? val - h.par : null;
+            const diffColor =
+              diff == null ? Colors.textSecondary
+              : diff <= -2 ? '#c0392b'
+              : diff === -1 ? '#e74c3c'
+              : diff === 0 ? Colors.success
+              : diff === 1 ? Colors.textSecondary
+              : Colors.warning;
+
+            return (
+              <View key={h.hole_number} style={styles.holeRow}>
+                <Text style={[styles.holeText, styles.holeNumCol]}>{h.hole_number}</Text>
+                <Text style={[styles.holeText, styles.parCol]}>{h.par}</Text>
+                <TextInput
+                  style={[styles.scoreInput, styles.scoreCol]}
+                  value={raw}
+                  onChangeText={v => setHoleInputs(prev => ({ ...prev, [h.hole_number]: v }))}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                  returnKeyType="next"
+                  placeholder="—"
+                  placeholderTextColor={Colors.textTertiary}
+                />
+                <Text style={[styles.diffText, styles.diffCol, { color: diffColor }]}>
+                  {diff == null ? '' : diff === 0 ? 'E' : diff > 0 ? `+${diff}` : `${diff}`}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+
+        {/* Summary */}
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Gross</Text>
+            <Text style={styles.summaryValue}>{gross ?? '—'}</Text>
+          </View>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Handicap</Text>
+            <Text style={styles.summaryValue}>{teamHandicap}</Text>
+          </View>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Net</Text>
+            <Text style={[styles.summaryValue, styles.netValue]}>{net ?? '—'}</Text>
+          </View>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>To Par</Text>
+            <Text style={[styles.summaryValue, toPar != null && toPar < 0 ? styles.underPar : toPar != null && toPar > 0 ? styles.overPar : null]}>
+              {toPar == null ? '—' : toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : `${toPar}`}
+            </Text>
+          </View>
+          {savedGross != null && (
+            <Text style={styles.savedNote}>
+              Last saved: Gross {savedGross} / Net {savedNet}
+            </Text>
+          )}
+        </View>
+
+        {/* Save button */}
+        <TouchableOpacity
+          style={[styles.saveBtn, saving && styles.saveBtnDisabled]}
+          onPress={handleSave}
+          disabled={saving || !representative}
+        >
+          {saving ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <Text style={styles.saveBtnText}>💾 Save Score</Text>
+          )}
+        </TouchableOpacity>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  scrollContent: {
+    padding: Spacing.md,
+  },
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.xl,
+    backgroundColor: Colors.background,
+  },
+  loadingText: {
+    marginTop: Spacing.md,
+    fontSize: Typography.md,
+    color: Colors.textSecondary,
+  },
+  messageIcon: {
+    fontSize: 48,
+    marginBottom: Spacing.md,
+  },
+  messageTitle: {
+    fontSize: Typography.lg,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    marginBottom: Spacing.sm,
+    textAlign: 'center',
+  },
+  messageBody: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: Spacing.lg,
+  },
+  backBtn: {
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.md,
+    backgroundColor: Colors.primary,
+    borderRadius: BorderRadius.md,
+  },
+  backBtnText: {
+    color: '#fff',
+    fontSize: Typography.md,
+    fontWeight: '600',
+  },
+
+  // Header card
+  headerCard: {
+    backgroundColor: Colors.cardBackground,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  teamName: {
+    fontSize: Typography.xl,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    marginBottom: 4,
+  },
+  subheader: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+    marginBottom: 2,
+  },
+  membersRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  memberChip: {
+    backgroundColor: Colors.backgroundSecondary,
+    borderRadius: BorderRadius.sm,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  memberChipText: {
+    fontSize: Typography.xs,
+    color: Colors.textPrimary,
+  },
+  hcpText: {
+    fontSize: Typography.sm,
+    fontWeight: '600',
+    color: Colors.primary,
+    marginTop: 4,
+  },
+
+  // Hole scoring card
+  card: {
+    backgroundColor: Colors.cardBackground,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  cardTitle: {
+    fontSize: Typography.md,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+    marginBottom: Spacing.sm,
+  },
+  holeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  holeNumCol: { flex: 1 },
+  parCol: { flex: 1 },
+  scoreCol: { flex: 1.5 },
+  diffCol: { flex: 1, textAlign: 'right' },
+  holeColHeader: {
+    fontSize: Typography.xs,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+  },
+  holeText: {
+    fontSize: Typography.md,
+    color: Colors.textPrimary,
+    textAlign: 'center',
+  },
+  scoreInput: {
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    borderRadius: BorderRadius.sm,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    fontSize: Typography.md,
+    color: Colors.textPrimary,
+    textAlign: 'center',
+    marginHorizontal: 4,
+    backgroundColor: Colors.background,
+  },
+  diffText: {
+    fontSize: Typography.sm,
+    fontWeight: '600',
+    textAlign: 'right',
+  },
+
+  // Summary card
+  summaryCard: {
+    backgroundColor: Colors.cardBackground,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  summaryLabel: {
+    fontSize: Typography.md,
+    color: Colors.textSecondary,
+  },
+  summaryValue: {
+    fontSize: Typography.md,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+  },
+  netValue: {
+    fontSize: Typography.lg,
+    color: Colors.primary,
+  },
+  underPar: {
+    color: Colors.success,
+  },
+  overPar: {
+    color: Colors.error,
+  },
+  savedNote: {
+    fontSize: Typography.xs,
+    color: Colors.textSecondary,
+    marginTop: Spacing.sm,
+    textAlign: 'center',
+  },
+
+  // Save button
+  saveBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: BorderRadius.md,
+    paddingVertical: Spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 48,
+  },
+  saveBtnDisabled: {
+    opacity: 0.6,
+  },
+  saveBtnText: {
+    color: '#fff',
+    fontSize: Typography.md,
+    fontWeight: '700',
+  },
+});

@@ -765,8 +765,9 @@ export const tournamentService = {
         .from('tournament_players')
         .select(`
           tournament_id,
+          team_id,
           tournament:tournaments!inner(
-            id, name, start_date, end_date, status, format_category, description, is_test
+            id, name, start_date, end_date, status, scoring_type, format_category, description, is_test
           )
         `)
         .eq('player_id', playerId)
@@ -775,7 +776,7 @@ export const tournamentService = {
       if (error) return { data: [], error };
 
       const upcoming = (data || [])
-        .map(r => r.tournament)
+        .map(r => ({ ...r.tournament, team_id: r.team_id }))
         .filter(t => t && !t.is_test && ['scheduled', 'in_progress'].includes(t.status))
         .sort((a, b) => (a.start_date || '').localeCompare(b.start_date || ''));
 
