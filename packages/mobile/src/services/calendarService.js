@@ -101,9 +101,13 @@ class CalendarService {
           eventId = existing.device_event_id;
           log('Updated calendar event for match:', match.id);
         } catch (updateError) {
-          // If update fails, delete and recreate
+          // If update fails, delete (best-effort) and recreate
           log('Update failed, recreating event');
-          await Calendar.deleteEventAsync(existing.device_event_id);
+          try {
+            await Calendar.deleteEventAsync(existing.device_event_id);
+          } catch (deleteError) {
+            log('Could not delete stale event (may already be gone):', deleteError);
+          }
           eventId = await Calendar.createEventAsync(calendarId, eventDetails);
         }
       } else {
@@ -141,14 +145,18 @@ class CalendarService {
       
       if (existing?.device_event_id) {
         await Calendar.deleteEventAsync(existing.device_event_id);
-        
+
         // Remove from database
-        await supabase
+        const { error: deleteError } = await supabase
           .from('calendar_events')
           .delete()
           .eq('id', existing.id);
-        
-        log('Removed calendar event for match:', matchId);
+
+        if (deleteError) {
+          console.error('Failed to remove calendar_events record:', deleteError);
+        } else {
+          log('Removed calendar event for match:', matchId);
+        }
       }
     } catch (error) {
       console.error('Error removing match from calendar:', error);

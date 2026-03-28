@@ -59,7 +59,7 @@ export default function CreateAccountScreen({ onBackToLogin, onAccountCreated })
       const result = await signUp(email, password);
 
       if (result.error) {
-        Alert.alert('Account Creation Error', result.error.message);
+        Alert.alert('Account Creation Error', result.error.message || 'Failed to create account. Please try again.');
       } else if (result.data?.user) {
         Alert.alert(
           'Check Your Email!', 

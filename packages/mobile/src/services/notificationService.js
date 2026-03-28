@@ -95,9 +95,13 @@ export const notificationService = {
       
       // Listen for token refresh
       messaging().onTokenRefresh(async (newToken) => {
-        await AsyncStorage.setItem(PUSH_TOKEN_KEY, newToken);
-        if (playerId) {
-          await this.saveTokenToDatabase(playerId, newToken);
+        try {
+          await AsyncStorage.setItem(PUSH_TOKEN_KEY, newToken);
+          if (playerId) {
+            await this.saveTokenToDatabase(playerId, newToken);
+          }
+        } catch (refreshError) {
+          console.error('Error handling token refresh:', refreshError);
         }
       });
 

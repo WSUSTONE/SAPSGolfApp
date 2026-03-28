@@ -47,7 +47,7 @@ export default function DraftResultsScreen({ route, navigation }) {
         throw new Error(result.error || 'Failed to load draft results');
       }
 
-      const { draft, teams } = result.data;
+      const { draft, teams = [] } = result.data;
       setDraftInfo(draft);
 
       // Build pick timeline (all picked players, sorted by pick order)
