@@ -11,7 +11,8 @@
       "Bash(git fetch:*)",
       "Bash(git pull:*)",
       "Bash(grep -rn CREATE.*update_own_profile /Users/justonmorgan/SAPSGolfApp/packages/core/src/)",
-      "Bash(npx tsc:*)"
+      "Bash(npx tsc:*)",
+      "Bash(git checkout:*)"
     ]
   }
 }

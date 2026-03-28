@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonStyles';
+import { formatTeeTime } from '../../utils/dateUtils';
 import ScorePad from './ScorePad';
 
 /**
@@ -75,23 +76,6 @@ const getHandicapStrokes = (strokeIndex, courseHandicap) => {
     strokes += 1;
   }
   return strokes;
-};
-
-/**
- * Format tee time for display
- */
-const formatTeeTime = (teeTime) => {
-  if (!teeTime) return null;
-  if (typeof teeTime === 'string' && teeTime.match(/^\d{1,2}:\d{2}/)) {
-    const [hours, minutes] = teeTime.split(':');
-    const hour = parseInt(hours, 10);
-    const ampm = hour >= 12 ? 'PM' : 'AM';
-    const hour12 = hour % 12 || 12;
-    return `${hour12}:${minutes} ${ampm}`;
-  }
-  const date = new Date(teeTime);
-  if (isNaN(date.getTime())) return teeTime;
-  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 };
 
 /**

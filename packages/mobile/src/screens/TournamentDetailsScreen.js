@@ -14,20 +14,9 @@ import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
 import TournamentLeaderboard from '../components/golf/TournamentLeaderboard';
 import { useAuth } from '../contexts/AuthContext';
-import { computeTournamentStatus, formatDateLocal, parseDateLocal } from '../utils/dateUtils';
+import { computeTournamentStatus, formatDateLocal, formatDateWithWeekday } from '../utils/dateUtils';
 import { lightenColor } from '../services/teamColorService';
 
-// Format date with weekday for schedule display (e.g., "Wed, Dec 3")
-const formatDateWithWeekday = (dateString) => {
-  if (!dateString) return '';
-  const date = parseDateLocal(dateString);
-  if (!date) return '';
-  return date.toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric'
-  });
-};
 
 // Scoring type labels
 const ScoringTypeLabels = {
@@ -359,6 +348,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
             navigation={navigation}
             myTeamId={myTeamId}
             roundTeamIds={roundTeamIds}
+            onLeaderboardPress={() => setActiveTab('leaderboard')}
           />
         )}
       </ScrollView>
@@ -1051,7 +1041,7 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
 }
 
 // Rounds Tab Component (for regular tournaments)
-function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {} }) {
+function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}, onLeaderboardPress }) {
   const isScramble6 = tournament?.scoring_type === 'scramble_6';
 
   if (rounds.length === 0) {
@@ -1107,13 +1097,7 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
                 )}
                 <TouchableOpacity
                   style={[styles.roundActionBtn, styles.roundActionBtnSecondary]}
-                  onPress={() =>
-                    navigation.navigate('TournamentDetails', {
-                      tournamentId: tournament.id,
-                      tournamentName: tournament.name,
-                      initialTab: 'leaderboard',
-                    })
-                  }
+                  onPress={() => onLeaderboardPress?.()}
                 >
                   <Text style={[styles.roundActionBtnText, styles.roundActionBtnTextSecondary]}>
                     🏆 Leaderboard

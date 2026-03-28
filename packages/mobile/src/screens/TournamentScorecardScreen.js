@@ -19,6 +19,7 @@ import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyle
 import TournamentHoleView from '../components/golf/TournamentHoleView';
 import TournamentHorizontalView from '../components/golf/TournamentHorizontalView';
 import { getTeamColors, getDefaultTeamColors } from '../services/teamColorService';
+import { formatTeeTime } from '../utils/dateUtils';
 
 // Match format labels
 const MatchFormatLabels = {
@@ -949,23 +950,6 @@ export default function TournamentScorecardScreen({ route, navigation }) {
       </View>
     );
   }
-
-  // Format tee time for display
-  const formatTeeTime = (teeTime) => {
-    if (!teeTime) return null;
-    // Handle time-only format (HH:MM:SS or HH:MM)
-    if (typeof teeTime === 'string' && teeTime.match(/^\d{1,2}:\d{2}/)) {
-      const [hours, minutes] = teeTime.split(':');
-      const hour = parseInt(hours, 10);
-      const ampm = hour >= 12 ? 'PM' : 'AM';
-      const hour12 = hour % 12 || 12;
-      return `${hour12}:${minutes} ${ampm}`;
-    }
-    // Handle full datetime
-    const date = new Date(teeTime);
-    if (isNaN(date.getTime())) return teeTime;
-    return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  };
 
   // Offline/Pending sync banner
   const renderStatusBanner = () => {

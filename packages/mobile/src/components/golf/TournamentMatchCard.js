@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonStyles';
-import { parseDateLocal } from '../../utils/dateUtils';
+import { formatDateWithWeekday, formatTeeTime } from '../../utils/dateUtils';
 
 // Match format labels
 const MatchFormatLabels = {
@@ -12,30 +12,6 @@ const MatchFormatLabels = {
   'foursome': 'Foursome',
 };
 
-/**
- * Format time for display (e.g., "10:30 AM")
- */
-const formatTime = (timeString) => {
-  if (!timeString) return '';
-  const [hours, minutes] = timeString.split(':');
-  const hour = parseInt(hours, 10);
-  const ampm = hour >= 12 ? 'PM' : 'AM';
-  const hour12 = hour % 12 || 12;
-  return `${hour12}:${minutes} ${ampm}`;
-};
-
-/**
- * Format date with weekday (e.g., "Wed, Dec 3")
- */
-const formatDateShort = (dateString) => {
-  if (!dateString) return '';
-  const date = parseDateLocal(dateString);
-  return date.toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric'
-  });
-};
 
 /**
  * Get opponent names from match metadata
@@ -98,8 +74,8 @@ export default function TournamentMatchCard({ match, onPress }) {
   const courseName = match.match_course?.name || session?.course?.name || day?.course?.name || tournament?.course?.name;
   
   // Build date/time string - tee_time is on the match itself, not the session
-  const dateStr = day?.date ? formatDateShort(day.date) : '';
-  const timeStr = match.tee_time ? formatTime(match.tee_time) : '';
+  const dateStr = day?.date ? formatDateWithWeekday(day.date) : '';
+  const timeStr = match.tee_time ? formatTeeTime(match.tee_time) : '';
   const dateTimeStr = dateStr && timeStr ? `${dateStr} @ ${timeStr}` : dateStr || timeStr;
   
   // Get opponent info

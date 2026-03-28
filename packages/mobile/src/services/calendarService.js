@@ -87,7 +87,7 @@ class CalendarService {
           { relativeOffset: -1440 }, // 24 hours before
           { relativeOffset: -60 },   // 1 hour before
         ],
-        timeZone: 'America/Los_Angeles', // Adjust to your timezone
+        timeZone: 'America/New_York',
       };
 
       // Check if event already exists
