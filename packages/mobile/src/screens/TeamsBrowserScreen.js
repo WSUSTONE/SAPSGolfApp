@@ -189,7 +189,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
     } catch (err) {
       console.error('Error loading teams:', err);
       setError(err.message);
-      Alert.alert('Error', `Failed to load teams: ${err.message}`);
+      Alert.alert('Error', 'Failed to load teams. Please pull down to refresh.');
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);

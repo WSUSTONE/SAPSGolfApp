@@ -584,6 +584,7 @@ function PlayersTab({ players, teams, tournament, schedule }) {
 
         if (coursesError) {
           console.error('Error fetching courses:', coursesError);
+          setError('Failed to load course information. Pull down to retry.');
           setLoading(false);
           return;
         }
@@ -608,6 +609,7 @@ function PlayersTab({ players, teams, tournament, schedule }) {
 
         if (matchesError) {
           console.error('Error fetching session matches:', matchesError);
+          setError('Failed to load match data. Pull down to retry.');
           setLoading(false);
           return;
         }
@@ -873,18 +875,21 @@ function TeamsTab({ teams, players, tournament, teamPoints = {} }) {
 function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
   const [sessionMatches, setSessionMatches] = React.useState({});
   const [loadingMatches, setLoadingMatches] = React.useState({});
+  const [matchErrors, setMatchErrors] = React.useState({});
 
   // Load matches for a session
   const loadSessionMatches = async (sessionId) => {
     if (sessionMatches[sessionId] || loadingMatches[sessionId]) return;
-    
+
     setLoadingMatches(prev => ({ ...prev, [sessionId]: true }));
+    setMatchErrors(prev => ({ ...prev, [sessionId]: null }));
     try {
       const tournamentService = serviceFactory.getTournamentService();
       const { data } = await tournamentService.getSessionMatches(sessionId);
       setSessionMatches(prev => ({ ...prev, [sessionId]: data || [] }));
     } catch (err) {
       console.error('Error loading session matches:', err);
+      setMatchErrors(prev => ({ ...prev, [sessionId]: 'Failed to load matches' }));
     } finally {
       setLoadingMatches(prev => ({ ...prev, [sessionId]: false }));
     }
@@ -968,7 +973,8 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
           {(day.sessions || []).map((session) => {
             const matches = sessionMatches[session.id] || [];
             const isLoading = loadingMatches[session.id];
-            const isExpanded = matches.length > 0 || isLoading;
+            const matchError = matchErrors[session.id];
+            const isExpanded = matches.length > 0 || isLoading || !!matchError;
             const formatLabel = MatchFormatLabels[session.match_format] || session.match_format;
             // Get course name - session course overrides day course overrides tournament course
             const courseName = session.course?.name || day.course?.name || tournament.course?.name;
@@ -1000,6 +1006,21 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
                     <ActivityIndicator size="small" color={Colors.primary} />
                     <Text style={styles.matchLoadingText}>Loading matches...</Text>
                   </View>
+                )}
+
+                {/* Match load error */}
+                {matchError && !isLoading && (
+                  <TouchableOpacity
+                    style={styles.viewMatchesButton}
+                    onPress={() => {
+                      setSessionMatches(prev => { const n = { ...prev }; delete n[session.id]; return n; });
+                      loadSessionMatches(session.id);
+                    }}
+                  >
+                    <Text style={[styles.viewMatchesText, { color: Colors.error || '#c0392b' }]}>
+                      ⚠️ {matchError} — Tap to retry
+                    </Text>
+                  </TouchableOpacity>
                 )}
 
                 {/* Matches list */}

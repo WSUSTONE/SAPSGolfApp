@@ -126,10 +126,10 @@ export default function PlayerSetupScreen({ navigation }) {
 
   const handleClaimProfile = async () => {
     if (!existingPlayer || !user) return;
-    
+
     setIsSubmitting(true);
     setError(null);
-    
+
     try {
       // Link existing player to auth account
       const { error: linkError } = await supabase.rpc('link_player_to_auth', {
@@ -140,7 +140,31 @@ export default function PlayerSetupScreen({ navigation }) {
       });
 
       if (linkError) {
-        throw new Error(linkError.message || 'Failed to link player profile');
+        // If the link already exists for THIS user, treat as success
+        const isAlreadyLinked =
+          linkError.code === '23505' ||
+          linkError.message?.toLowerCase().includes('duplicate') ||
+          linkError.message?.toLowerCase().includes('already');
+
+        if (isAlreadyLinked) {
+          const { data: myMapping } = await supabase
+            .from('player_auth_mappings')
+            .select('player_id')
+            .eq('auth_user_id', user.id)
+            .eq('player_id', existingPlayer.id)
+            .single();
+
+          if (myMapping) {
+            Alert.alert('Already Linked', 'This profile is already linked to your account.');
+            return;
+          }
+        }
+
+        throw new Error(
+          linkError.message?.includes('already')
+            ? 'This player profile is already linked to another account. Please contact an administrator.'
+            : linkError.message || 'Failed to link player profile'
+        );
       }
 
       Alert.alert(
@@ -158,17 +182,16 @@ export default function PlayerSetupScreen({ navigation }) {
   const handleCreateProfile = async () => {
     setIsSubmitting(true);
     setError(null);
-    
+
     try {
       if (!user) {
         throw new Error('You must be logged in to create a profile');
       }
 
-      // Validate required fields
       if (!form.name || !form.email) {
         throw new Error('Name and email are required');
       }
-      
+
       // Create new player using RPC
       const { data: newPlayer, error: createError } = await supabase.rpc('create_player_for_signup', {
         p_name: form.name.trim(),
@@ -176,19 +199,47 @@ export default function PlayerSetupScreen({ navigation }) {
         p_phone: form.phone.trim() || null,
         p_index: parseFloat(form.index) || 0,
         p_date_of_birth: form.dateOfBirth.trim() || null,
-        p_year_joined: parseInt(form.yearJoined, 10) || null
+        p_year_joined: parseInt(form.yearJoined, 10) || null,
       });
 
-      if (createError || !newPlayer) {
-        throw new Error(createError?.message || 'Failed to create player profile');
+      if (createError) {
+        // Detect duplicate email — guide user to claim flow instead of showing raw DB error
+        const isDuplicate =
+          createError.code === '23505' ||
+          createError.message?.toLowerCase().includes('duplicate') ||
+          createError.message?.toLowerCase().includes('players_email_key') ||
+          createError.message?.toLowerCase().includes('already exists');
+
+        if (isDuplicate) {
+          await _redirectToClaimForEmail(form.email.trim().toLowerCase());
+          return;
+        }
+
+        throw new Error(createError.message || 'Failed to create player profile');
       }
 
-      // Update discord_handle if provided (RPC doesn't support it)
+      if (!newPlayer) {
+        throw new Error('Failed to create player profile — please try again');
+      }
+
+      // Updated SQL returns already_exists:true when a player with this email
+      // already exists rather than throwing a constraint error
+      if (newPlayer.already_exists) {
+        await _redirectToClaimForEmail(form.email.trim().toLowerCase(), newPlayer.id);
+        return;
+      }
+
+      // Update discord_handle if provided — non-fatal if this fails
       if (form.discordHandle.trim()) {
-        await supabase
+        const { error: discordError } = await supabase
           .from('players')
           .update({ discord_handle: form.discordHandle.trim() })
           .eq('id', newPlayer.id);
+
+        if (discordError) {
+          console.warn('Failed to save Discord handle:', discordError);
+          // Continue — profile was created, Discord handle can be set later
+        }
       }
 
       // Link new player to auth account
@@ -196,11 +247,15 @@ export default function PlayerSetupScreen({ navigation }) {
         p_player_id: newPlayer.id,
         p_auth_user_id: user.id,
         p_email: user.email,
-        p_notes: 'Self-service signup - new player'
+        p_notes: 'Self-service signup - new player',
       });
 
       if (linkError) {
-        throw new Error(linkError.message || 'Failed to link player profile');
+        // Profile was created but linking failed — surface a specific message
+        throw new Error(
+          'Your profile was created but could not be linked to your account. ' +
+          'Please contact an administrator or try signing in again.'
+        );
       }
 
       Alert.alert(
@@ -212,6 +267,44 @@ export default function PlayerSetupScreen({ navigation }) {
       Alert.alert('Error', err.message || 'Failed to create player profile.');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // Fetch an existing player by email and transition to the claim UI.
+  // playerId is optional — if we already know it from the RPC response we
+  // can skip the extra SELECT.
+  const _redirectToClaimForEmail = async (email, playerId = null) => {
+    let playerData = null;
+
+    if (playerId) {
+      const { data } = await supabase
+        .from('players')
+        .select('*')
+        .eq('id', playerId)
+        .single();
+      playerData = data;
+    } else {
+      const { data } = await supabase
+        .from('players')
+        .select('*')
+        .eq('email', email)
+        .single();
+      playerData = data;
+    }
+
+    if (playerData) {
+      setExistingPlayer(playerData);
+      setShowCreateForm(false);
+      setShowClaimOption(true);
+      setError(
+        'A player with this email already exists. ' +
+        'You can claim the existing profile below.'
+      );
+    } else {
+      setError(
+        'A player with this email already exists but could not be loaded. ' +
+        'Please contact an administrator.'
+      );
     }
   };
 

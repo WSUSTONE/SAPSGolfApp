@@ -132,12 +132,62 @@ const PlayerSetup: React.FC = () => {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
+  // Helper: fetch player by ID or email and switch UI to the claim flow
+  const redirectToClaimForEmail = async (email: string, playerId?: string) => {
+    try {
+      let playerRecord: ExistingPlayer | null = null;
+
+      if (playerId) {
+        const { data } = await supabase.from('players').select('*').eq('id', playerId).single();
+        playerRecord = data as ExistingPlayer | null;
+      }
+
+      if (!playerRecord) {
+        const { data } = await supabase
+          .from('players')
+          .select('*')
+          .eq('email', email)
+          .single();
+        playerRecord = data as ExistingPlayer | null;
+      }
+
+      if (playerRecord) {
+        setExistingPlayer(playerRecord);
+        setForm(prev => ({
+          ...prev,
+          name: playerRecord!.name || '',
+          email: playerRecord!.email || email,
+          phone: playerRecord!.phone || '',
+          index: playerRecord!.index || 0,
+          dateOfBirth: playerRecord!.date_of_birth ? playerRecord!.date_of_birth.split('T')[0] : '',
+          yearJoined:
+            playerRecord!.year_joined
+            ?? new Date().getFullYear(),
+        }));
+        setShowCreateForm(false);
+        setShowClaimOption(true);
+        setError(
+          'A player profile already exists for this email address. You can claim it below.'
+        );
+      } else {
+        setError(
+          'A profile with this email already exists but could not be retrieved. Please contact an administrator.'
+        );
+      }
+    } catch (err) {
+      console.error('Error fetching existing player for claim redirect:', err);
+      setError(
+        'A profile with this email already exists. Please contact an administrator or try claiming your profile.'
+      );
+    }
+  };
+
   const handleClaimProfile = async () => {
     if (!existingPlayer || !user) return;
-    
+
     setIsSubmitting(true);
     setError(null);
-    
+
     try {
       // Link existing player to auth account
       const { error: linkError } = await supabase.rpc('link_player_to_auth' as any, {
@@ -148,7 +198,32 @@ const PlayerSetup: React.FC = () => {
       });
 
       if (linkError) {
-        throw new Error(linkError.message || 'Failed to link player profile');
+        // If already linked to this user, treat it as success
+        const msg = linkError.message?.toLowerCase() ?? '';
+        const isAlreadyLinked =
+          linkError.code === '23505' ||
+          msg.includes('duplicate') ||
+          msg.includes('already') ||
+          msg.includes('unique');
+
+        if (isAlreadyLinked) {
+          // Verify it's actually linked to THIS user before treating as success
+          const { data: mapping } = await supabase
+            .from('player_auth_mapping')
+            .select('player_id')
+            .eq('auth_user_id', user.id)
+            .eq('player_id', existingPlayer.id)
+            .maybeSingle();
+
+          if (!mapping) {
+            throw new Error(
+              'This profile is already linked to a different account. Please contact an administrator.'
+            );
+          }
+          // Falls through to refreshUser / navigate below
+        } else {
+          throw new Error(linkError.message || 'Failed to link player profile');
+        }
       }
 
       // Refresh auth context to get player data
@@ -192,18 +267,45 @@ const PlayerSetup: React.FC = () => {
         p_index: Number(form.index) || 0,
         p_date_of_birth: getNullableString(form.dateOfBirth),
         p_year_joined: Number(form.yearJoined) || new Date().getFullYear()
-      }) as { data: { id: string } | null; error: any };
+      }) as { data: { id: string; already_exists?: boolean } | null; error: any };
 
-      if (createError || !newPlayer) {
-        throw new Error(createError?.message || 'Failed to create player profile');
+      if (createError) {
+        const msg = createError.message?.toLowerCase() ?? '';
+        const isDuplicate =
+          createError.code === '23505' ||
+          msg.includes('duplicate') ||
+          msg.includes('players_email_key') ||
+          msg.includes('already exists');
+
+        if (isDuplicate) {
+          await redirectToClaimForEmail(form.email.trim().toLowerCase());
+          return;
+        }
+        throw new Error(createError.message || 'Failed to create player profile');
       }
 
-      // Update discord_handle if provided (RPC doesn't support it)
+      if (!newPlayer) {
+        throw new Error('Failed to create player profile');
+      }
+
+      // already_exists flag: server detected a duplicate during the RPC
+      if (newPlayer.already_exists) {
+        await redirectToClaimForEmail(
+          form.email.trim().toLowerCase(),
+          newPlayer.id
+        );
+        return;
+      }
+
+      // Update discord_handle if provided — non-fatal
       if (form.discordHandle.trim()) {
-        await supabase
+        const { error: discordError } = await supabase
           .from('players')
           .update({ discord_handle: form.discordHandle.trim() })
           .eq('id', newPlayer.id);
+        if (discordError) {
+          console.warn('Failed to save Discord handle:', discordError);
+        }
       }
 
       // Link new player to auth account
@@ -215,7 +317,9 @@ const PlayerSetup: React.FC = () => {
       });
 
       if (linkError) {
-        throw new Error(linkError.message || 'Failed to link player profile');
+        throw new Error(
+          'Your profile was created but could not be linked to your account. Please contact an administrator or try signing in again.'
+        );
       }
 
       // Refresh auth context

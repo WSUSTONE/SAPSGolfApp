@@ -4,6 +4,7 @@ import {
   Text,
   ScrollView,
   RefreshControl,
+  Alert,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
@@ -118,7 +119,7 @@ export default function TeamScreen({ navigation, route }) {
       setError(err.message);
       // Don't show alert for common scenarios like missing team data
       if (!err.message.includes('No team ID') && !err.message.includes('not found')) {
-        Alert.alert('Error', `Failed to load team players: ${err.message}`);
+        Alert.alert('Error', 'Failed to load team players. Please pull down to refresh.');
       }
     } finally {
       setIsLoading(false);

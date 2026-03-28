@@ -787,7 +787,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
         Alert.alert('Saved Offline', 'Could not save to server. Scores saved locally for later sync.');
       } else if (data?.success === false) {
         console.error('Save failed:', data.error);
-        Alert.alert('Error', data.error || 'Failed to save scores');
+        Alert.alert('Error', 'Failed to save scores. Please try again.');
       } else {
         // Save shamble drive selections into session match metadata (online only)
         if (handicapFormat === 'shamble') {
@@ -883,6 +883,19 @@ export default function TournamentScorecardScreen({ route, navigation }) {
       <View style={[styles.container, styles.centerContent]}>
         <Text style={styles.errorIcon}>⚠️</Text>
         <Text style={styles.errorText}>{error || 'Match not found'}</Text>
+        <TouchableOpacity style={styles.retryButton} onPress={() => navigation.goBack()}>
+          <Text style={styles.retryButtonText}>Go Back</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  // Guard: course holes must be loaded before the scorecard is usable
+  if (courseHoles.length === 0) {
+    return (
+      <View style={[styles.container, styles.centerContent]}>
+        <Text style={styles.errorIcon}>⚠️</Text>
+        <Text style={styles.errorText}>Course data is unavailable. Please go back and try again.</Text>
         <TouchableOpacity style={styles.retryButton} onPress={() => navigation.goBack()}>
           <Text style={styles.retryButtonText}>Go Back</Text>
         </TouchableOpacity>

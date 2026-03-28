@@ -141,6 +141,7 @@ export default function PotGamesScreen({ navigation }) {
       }
     } catch (error) {
       console.error('Error loading pot game data:', error);
+      setError('Failed to load pot game data. Pull down to refresh.');
     }
   };
 
@@ -190,6 +191,7 @@ export default function PotGamesScreen({ navigation }) {
     } catch (error) {
       console.error('Error loading weekly scores:', error);
       setWeeklyScores([]);
+      setError('Failed to load weekly scores. Pull down to refresh.');
     }
   };
 

@@ -217,17 +217,25 @@ export default function LeaderboardScreen({ navigation }) {
       // For each match, calculate team scores from team_leaderboard_view logic
       // by querying player_matches directly
       const matchIds = matchRows.map(m => m.id);
-      const { data: pmRows } = await supabase
+      const { data: pmRows, error: pmError } = await supabase
         .from('player_matches')
         .select('match_id, player_id, points, opponent_points')
         .in('match_id', matchIds);
 
+      if (pmError) {
+        console.error('Error loading player match data:', pmError);
+      }
+
       // Get team_players for all teams in these matches to map player -> team
       const allTeamIds = [...new Set(matchRows.flatMap(m => [m.home_team_id, m.away_team_id]))];
-      const { data: tpRows } = await supabase
+      const { data: tpRows, error: tpError } = await supabase
         .from('team_players')
         .select('player_id, team_id')
         .in('team_id', allTeamIds);
+
+      if (tpError) {
+        console.error('Error loading team player data:', tpError);
+      }
 
       const tpMap = new Map(); // player_id -> team_id (for these specific teams)
       (tpRows || []).forEach(tp => tpMap.set(tp.player_id, tp.team_id));

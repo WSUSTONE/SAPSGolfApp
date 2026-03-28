@@ -101,8 +101,14 @@ export default function NotificationsScreen() {
       if (!notificationId) return;
 
       setMarkingId(notificationId);
-      const success = await notificationService.markAsRead(notificationId);
-      setMarkingId(null);
+      let success = false;
+      try {
+        success = await notificationService.markAsRead(notificationId);
+      } catch (err) {
+        console.error('Error marking notification as read:', err);
+      } finally {
+        setMarkingId(null);
+      }
 
       if (!success) {
         Alert.alert('Update Failed', 'Could not mark this notification as read. Please try again.');
