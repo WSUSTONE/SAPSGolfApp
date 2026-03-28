@@ -250,6 +250,24 @@ export default function PlayerDetailsScreen({ route, navigation }) {
     : '?';
   const yearsInLeague = resolveYearsInLeague(playerData);
 
+  // Tee selection computed values (depend on teeEligibility state)
+  const teeAge = teeEligibility ? (teeEligibility.current_age ?? 0) : 0;
+  const teeLocked = teeEligibility ? teeEligibility.preference_locked : false;
+  const teeOverrides = teeEligibility ? (teeEligibility.eligible_age_overrides ?? []) : [];
+  const senior70Tees = Array.from(
+    new Map(teeOverrides.filter(function(o) { return o.min_age === 70 && o.eligible; }).map(function(o) { return [o.tee_id, o]; })).values()
+  );
+  const years60Until = teeOverrides.length > 0
+    ? (teeOverrides.find(function(o) { return o.min_age === 60; }) || {}).years_until
+    : null;
+  const teeCollapsedLabel = teeLocked
+    ? ('Locked \u00B7 ' + (teeEligibility && teeEligibility.current_preference ? teeEligibility.current_preference : 'Standard tees'))
+    : teeAge < 60
+    ? ('Available at 60' + (years60Until != null && years60Until > 0 ? ' (' + years60Until + ' yr' + (years60Until === 1 ? '' : 's') + ' away)' : ''))
+    : useAgeAdjusted
+    ? ('Age-adjusted: ' + (teeEligibility && teeEligibility.current_preference ? teeEligibility.current_preference : 'enabled'))
+    : 'Standard tees \u00B7 Tap to change';
+
   return (
     <View style={CommonStyles.container}>
       <StatusBar style="auto" />
@@ -716,126 +734,105 @@ export default function PlayerDetailsScreen({ route, navigation }) {
             )}
 
             {/* Tee Selection by Age Card (own profile only) */}
-            {isOwnProfile && teeEligibility && (() => {
-              const age = teeEligibility.current_age ?? 0;
-              const locked = teeEligibility.preference_locked;
-              const overrides = teeEligibility.eligible_age_overrides ?? [];
-              const senior70Tees = [...new Map(
-                overrides.filter(o => o.min_age === 70 && o.eligible).map(o => [o.tee_id, o])
-              ).values()];
-              const years60 = overrides.find(o => o.min_age === 60)?.years_until ?? null;
-
-              const collapsedLabel = locked
-                ? `Locked · ${teeEligibility.current_preference ?? 'Standard tees'}`
-                : age < 60
-                ? `Available at 60${years60 != null ? ` (${years60} yr${years60 === 1 ? '' : 's'} away)` : ''}`
-                : useAgeAdjusted
-                ? `Age-adjusted: ${teeEligibility.current_preference ?? 'enabled'}`
-                : 'Standard tees · Tap to change';
-
-              return (
-                <EnhancedCard style={{ marginBottom: Spacing.md }}>
-                  <TouchableOpacity
-                    activeOpacity={0.7}
-                    onPress={() => setTeeSelectionExpanded((prev) => !prev)}
-                    style={{ flexDirection: 'row', alignItems: 'center' }}
-                  >
-                    <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Tee Selection by Age</Text>
-                    {locked && (
-                      <Text style={{ fontSize: 14, marginRight: 6 }}>🔒</Text>
-                    )}
-                    <Text style={{ fontSize: 18, color: Colors.textSecondary }}>
-                      {teeSelectionExpanded ? '▲' : '▼'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  {!teeSelectionExpanded && (
-                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 4 }}>
-                      {collapsedLabel}
-                    </Text>
+            {isOwnProfile && teeEligibility && (
+              <EnhancedCard style={{ marginBottom: Spacing.md }}>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setTeeSelectionExpanded(function(prev) { return !prev; })}
+                  style={{ flexDirection: 'row', alignItems: 'center' }}
+                >
+                  <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Tee Selection by Age</Text>
+                  {teeLocked && (
+                    <Text style={{ fontSize: 14, marginRight: 6 }}>🔒</Text>
                   )}
+                  <Text style={{ fontSize: 18, color: Colors.textSecondary }}>
+                    {teeSelectionExpanded ? '▲' : '▼'}
+                  </Text>
+                </TouchableOpacity>
 
-                  {teeSelectionExpanded && (
-                    <View style={{ marginTop: Spacing.sm }}>
+                {!teeSelectionExpanded && (
+                  <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 4 }}>
+                    {teeCollapsedLabel}
+                  </Text>
+                )}
 
-                      {/* Not yet eligible */}
-                      {age < 60 && (
-                        <Text style={{ fontSize: Typography.sm, color: Colors.textSecondary }}>
-                          Age-adjusted tees are available at 60+.
-                          {years60 != null && years60 > 0 ? ` You become eligible in ${years60} year${years60 === 1 ? '' : 's'}.` : ''}
-                        </Text>
-                      )}
+                {teeSelectionExpanded && (
+                  <View style={{ marginTop: Spacing.sm }}>
 
-                      {/* Locked state — read only */}
-                      {age >= 60 && locked && (
-                        <>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm }}>
-                            <Text style={{ fontSize: 16, marginRight: 6 }}>🔒</Text>
-                            <Text style={{ fontSize: Typography.sm, color: Colors.textSecondary, flex: 1 }}>
-                              Tee preference is locked for the current season.
-                            </Text>
-                          </View>
+                    {/* Not yet eligible */}
+                    {teeAge < 60 && (
+                      <Text style={{ fontSize: Typography.sm, color: Colors.textSecondary }}>
+                        Age-adjusted tees are available at 60+.
+                        {years60Until != null && years60Until > 0 ? ' You become eligible in ' + years60Until + ' year' + (years60Until === 1 ? '' : 's') + '.' : ''}
+                      </Text>
+                    )}
+
+                    {/* Locked state — read only */}
+                    {teeAge >= 60 && teeLocked && (
+                      <View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm }}>
+                          <Text style={{ fontSize: 16, marginRight: 6 }}>🔒</Text>
+                          <Text style={{ fontSize: Typography.sm, color: Colors.textSecondary, flex: 1 }}>
+                            Tee preference is locked for the current season.
+                          </Text>
+                        </View>
+                        <View style={{ backgroundColor: Colors.backgroundSecondary || '#f5f5f5', borderRadius: 8, padding: Spacing.sm }}>
+                          <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 2 }}>Current preference</Text>
+                          <Text style={{ fontSize: Typography.sm, color: Colors.textPrimary, fontWeight: '600' }}>
+                            {teeEligibility.uses_age_adjusted
+                              ? (teeEligibility.current_preference || 'Age-adjusted (admin configured)')
+                              : 'Standard tees'}
+                          </Text>
+                        </View>
+                      </View>
+                    )}
+
+                    {/* Editable — 60+ and not locked */}
+                    {teeAge >= 60 && !teeLocked && (
+                      <View>
+                        {/* Toggle row */}
+                        <TouchableOpacity
+                          activeOpacity={0.7}
+                          onPress={function() {
+                            if (useAgeAdjusted) { setSelectedTeeId(null); }
+                            setUseAgeAdjusted(function(prev) { return !prev; });
+                          }}
+                          style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.sm }}
+                        >
                           <View style={{
-                            backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
-                            borderRadius: 8, padding: Spacing.sm,
+                            width: 44, height: 26, borderRadius: 13,
+                            backgroundColor: useAgeAdjusted ? Colors.primary : (Colors.gray300 || '#ccc'),
+                            justifyContent: 'center', paddingHorizontal: 2, marginRight: Spacing.sm,
                           }}>
-                            <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 2 }}>Current preference</Text>
+                            <View style={{
+                              width: 22, height: 22, borderRadius: 11,
+                              backgroundColor: Colors.white,
+                              alignSelf: useAgeAdjusted ? 'flex-end' : 'flex-start',
+                              shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+                              shadowOpacity: 0.2, shadowRadius: 2, elevation: 2,
+                            }} />
+                          </View>
+                          <View style={{ flex: 1 }}>
                             <Text style={{ fontSize: Typography.sm, color: Colors.textPrimary, fontWeight: '600' }}>
-                              {teeEligibility.uses_age_adjusted
-                                ? (teeEligibility.current_preference ?? 'Age-adjusted (admin configured)')
-                                : 'Standard tees'}
+                              Use age-adjusted tees
+                            </Text>
+                            <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>
+                              {teeAge >= 70 ? 'Players 60+ use forward tees, 70+ may select senior tees' : 'Players 60+ may play forward tees'}
                             </Text>
                           </View>
-                        </>
-                      )}
+                        </TouchableOpacity>
 
-                      {/* Editable — 60+ and not locked */}
-                      {age >= 60 && !locked && (
-                        <>
-                          {/* Toggle row */}
-                          <TouchableOpacity
-                            activeOpacity={0.7}
-                            onPress={() => {
-                              setUseAgeAdjusted((prev) => !prev);
-                              if (useAgeAdjusted) setSelectedTeeId(null);
-                            }}
-                            style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.sm }}
-                          >
-                            <View style={{
-                              width: 44, height: 26, borderRadius: 13,
-                              backgroundColor: useAgeAdjusted ? Colors.primary : (Colors.gray300 || '#ccc'),
-                              justifyContent: 'center',
-                              paddingHorizontal: 2,
-                              marginRight: Spacing.sm,
-                            }}>
-                              <View style={{
-                                width: 22, height: 22, borderRadius: 11,
-                                backgroundColor: Colors.white,
-                                alignSelf: useAgeAdjusted ? 'flex-end' : 'flex-start',
-                                shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-                                shadowOpacity: 0.2, shadowRadius: 2, elevation: 2,
-                              }} />
-                            </View>
-                            <View style={{ flex: 1 }}>
-                              <Text style={{ fontSize: Typography.sm, color: Colors.textPrimary, fontWeight: '600' }}>
-                                Use age-adjusted tees
-                              </Text>
-                              <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 2 }}>
-                                {age >= 70 ? 'Players 60+ use forward tees, 70+ may select senior tees' : 'Players 60+ may play forward tees'}
-                              </Text>
-                            </View>
-                          </TouchableOpacity>
-
-                          {/* 70+ senior tee picker — only shown when toggle on and options exist */}
-                          {useAgeAdjusted && age >= 70 && senior70Tees.length > 0 && (
-                            <View style={{ marginTop: Spacing.xs || 4 }}>
-                              <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: Spacing.sm }}>
-                                Select your preferred senior tee:
-                              </Text>
-                              {senior70Tees.map((tee) => (
+                        {/* 70+ senior tee picker */}
+                        {useAgeAdjusted && teeAge >= 70 && senior70Tees.length > 0 && (
+                          <View style={{ marginTop: 4 }}>
+                            <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: Spacing.sm }}>
+                              Select your preferred senior tee:
+                            </Text>
+                            {senior70Tees.map(function(tee) {
+                              return (
                                 <TouchableOpacity
                                   key={tee.tee_id}
-                                  onPress={() => setSelectedTeeId(tee.tee_id)}
+                                  onPress={function() { setSelectedTeeId(tee.tee_id); }}
                                   activeOpacity={0.7}
                                   style={{
                                     flexDirection: 'row', alignItems: 'center',
@@ -847,8 +844,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                                     width: 22, height: 22, borderRadius: 11,
                                     borderWidth: 2, borderColor: Colors.primary,
                                     backgroundColor: selectedTeeId === tee.tee_id ? Colors.primary : 'transparent',
-                                    marginRight: Spacing.sm,
-                                    alignItems: 'center', justifyContent: 'center',
+                                    marginRight: Spacing.sm, alignItems: 'center', justifyContent: 'center',
                                   }}>
                                     {selectedTeeId === tee.tee_id && (
                                       <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.white }} />
@@ -859,30 +855,30 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                                     <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary }}>{tee.course_name}</Text>
                                   </View>
                                 </TouchableOpacity>
-                              ))}
-                            </View>
-                          )}
+                              );
+                            })}
+                          </View>
+                        )}
 
-                          {teeSelectionSaveError && (
-                            <Text style={{ color: Colors.error || '#d32f2f', fontSize: Typography.xs, marginTop: Spacing.sm }}>
-                              {teeSelectionSaveError}
-                            </Text>
-                          )}
+                        {teeSelectionSaveError && (
+                          <Text style={{ color: Colors.error || '#d32f2f', fontSize: Typography.xs, marginTop: Spacing.sm }}>
+                            {teeSelectionSaveError}
+                          </Text>
+                        )}
 
-                          <EnhancedButton
-                            title={teeSelectionSaving ? 'Saving...' : 'Save'}
-                            variant="primary"
-                            onPress={handleSaveTeeSelection}
-                            disabled={teeSelectionSaving}
-                            style={{ marginTop: Spacing.md }}
-                          />
-                        </>
-                      )}
-                    </View>
-                  )}
-                </EnhancedCard>
-              );
-            })()}
+                        <EnhancedButton
+                          title={teeSelectionSaving ? 'Saving...' : 'Save'}
+                          variant="primary"
+                          onPress={handleSaveTeeSelection}
+                          disabled={teeSelectionSaving}
+                          style={{ marginTop: Spacing.md }}
+                        />
+                      </View>
+                    )}
+                  </View>
+                )}
+              </EnhancedCard>
+            )}
 
           </>
         )}
