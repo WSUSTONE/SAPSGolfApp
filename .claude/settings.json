@@ -7,7 +7,11 @@
       "Bash(grep -rn \"SAPS\\\\|1B5E20\\\\|#2E7D32\\\\|#388E3C\" /Users/justonmorgan/SAPSGolfApp/packages/web/src --include=\"*.{tsx,jsx,ts,js}\")",
       "Bash(grep -rn \"SAPS\" /Users/justonmorgan/SAPSGolfApp/packages/web/src --include=\"*.{tsx,jsx,ts,js}\")",
       "Bash(grep -rn \"SAPS Golf\\\\|SAPS golf\" /Users/justonmorgan/SAPSGolfApp/packages/web/src --include=\"*.{tsx,jsx,ts,js}\")",
-      "Bash(chmod +x /Users/justonmorgan/SAPSGolfApp/scripts/db-push-generic.sh /Users/justonmorgan/SAPSGolfApp/scripts/db-push-saps.sh)"
+      "Bash(chmod +x /Users/justonmorgan/SAPSGolfApp/scripts/db-push-generic.sh /Users/justonmorgan/SAPSGolfApp/scripts/db-push-saps.sh)",
+      "Bash(git fetch:*)",
+      "Bash(git pull:*)",
+      "Bash(grep -rn CREATE.*update_own_profile /Users/justonmorgan/SAPSGolfApp/packages/core/src/)",
+      "Bash(npx tsc:*)"
     ]
   }
 }

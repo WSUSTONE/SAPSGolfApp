@@ -36,6 +36,12 @@ export interface Player {
   /** Player's Discord handle/username */
   discord_handle?: string | null;
 
+  /** Tee time scheduling preference */
+  tee_time_preference?: 'dont_care' | 'before_4pm' | 'after_4pm' | 'other' | null;
+
+  /** Free-text note when tee_time_preference is 'other' */
+  tee_time_preference_note?: string | null;
+
   /** Whether the player is an admin - backward compatibility field */
   is_admin?: boolean;
 }

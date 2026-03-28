@@ -49,6 +49,7 @@ import {
   AutoFixHigh as TrueUpIcon,
   EmojiEvents as EmojiEventsIcon,
   SportsGolf as ScorecardIcon,
+  Warning as WarningIcon,
 } from '@mui/icons-material';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -365,6 +366,27 @@ const MatchScheduleManagement: React.FC = () => {
     [tournamentTeams]
   );
 
+  // Map player_id → tee_time_preference for conflict detection
+  const playerTeePrefsMap = useMemo(() => {
+    const map: Record<string, string | null> = {};
+    for (const tp of tournamentPlayers) {
+      if (tp.player_id && tp.player?.tee_time_preference !== undefined) {
+        map[tp.player_id] = tp.player.tee_time_preference ?? null;
+      }
+    }
+    return map;
+  }, [tournamentPlayers]);
+
+  const getTeeTimeConflict = (playerId: string | undefined, teeTime: string | null | undefined): string | null => {
+    if (!playerId || !teeTime) return null;
+    const pref = playerTeePrefsMap[playerId];
+    if (!pref || pref === 'dont_care' || pref === 'other') return null;
+    const hhmm = teeTime.substring(0, 5);
+    if (pref === 'before_4pm' && hhmm >= '16:00') return 'Scheduled at or after 4 PM (prefers before 4 PM)';
+    if (pref === 'after_4pm' && hhmm < '16:00') return 'Scheduled before 4 PM (prefers after 4 PM)';
+    return null;
+  };
+
   const renderMetadataCell = (match: TournamentSessionMatch) => {
     const metadata = (match.metadata || {}) as TournamentSessionMatchMetadata;
     const homePlayers: TournamentSessionMatchPlayerMetadata[] = metadata.home_players || [];
@@ -374,6 +396,30 @@ const MatchScheduleManagement: React.FC = () => {
       return <Typography variant="caption">—</Typography>;
     }
 
+    const renderPlayerChip = (player: TournamentSessionMatchPlayerMetadata, side: string) => {
+      const teeDescription = player.tee_name || 'No tee selected';
+      const handicapLabel = typeof player.handicap === 'number' ? `Hcp ${player.handicap}` : 'Hcp —';
+      const conflict = getTeeTimeConflict(player.player_id, match.tee_time);
+      return (
+        <Tooltip
+          key={`${match.id}-${side}-${player.tournament_player_id || player.player_id}`}
+          title={conflict ? `⚠️ ${conflict} • ${teeDescription} • ${handicapLabel}` : `${teeDescription} • ${handicapLabel}`}
+          arrow
+        >
+          <Chip
+            size="small"
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                {conflict && <WarningIcon sx={{ fontSize: 14, color: 'warning.main' }} />}
+                <span>{`${player.name || 'Player'} • ${handicapLabel}`}</span>
+              </Box>
+            }
+            sx={conflict ? { borderColor: 'warning.main', border: '1px solid' } : undefined}
+          />
+        </Tooltip>
+      );
+    };
+
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
         <Box>
@@ -381,19 +427,7 @@ const MatchScheduleManagement: React.FC = () => {
             {getTeamName(match.home_team_id)}
           </Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-            {homePlayers.map((player) => {
-              const teeDescription = player.tee_name || 'No tee selected';
-              const handicapLabel = typeof player.handicap === 'number' ? `Hcp ${player.handicap}` : 'Hcp —';
-              return (
-                <Tooltip
-                  key={`${match.id}-home-${player.tournament_player_id || player.player_id}`}
-                  title={`${teeDescription} • ${handicapLabel}`}
-                  arrow
-                >
-                  <Chip size="small" label={`${player.name || 'Player'} • ${handicapLabel}`} />
-                </Tooltip>
-              );
-            })}
+            {homePlayers.map((player) => renderPlayerChip(player, 'home'))}
           </Box>
         </Box>
         <Box>
@@ -401,19 +435,7 @@ const MatchScheduleManagement: React.FC = () => {
             {getTeamName(match.away_team_id)}
           </Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-            {awayPlayers.map((player) => {
-              const teeDescription = player.tee_name || 'No tee selected';
-              const handicapLabel = typeof player.handicap === 'number' ? `Hcp ${player.handicap}` : 'Hcp —';
-              return (
-                <Tooltip
-                  key={`${match.id}-away-${player.tournament_player_id || player.player_id}`}
-                  title={`${teeDescription} • ${handicapLabel}`}
-                  arrow
-                >
-                  <Chip size="small" label={`${player.name || 'Player'} • ${handicapLabel}`} />
-                </Tooltip>
-              );
-            })}
+            {awayPlayers.map((player) => renderPlayerChip(player, 'away'))}
           </Box>
         </Box>
       </Box>

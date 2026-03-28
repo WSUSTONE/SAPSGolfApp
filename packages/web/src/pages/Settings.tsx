@@ -26,8 +26,15 @@ import {
   Cake as CakeIcon,
   Visibility as VisibilityIcon,
   VisibilityOff as VisibilityOffIcon,
-  OpenInNew as OpenInNewIcon,
+  Schedule as ScheduleIcon,
 } from '@mui/icons-material';
+import {
+  FormControl,
+  FormLabel,
+  RadioGroup,
+  FormControlLabel,
+  Radio,
+} from '@mui/material';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import type { Player } from '@saps-golf/core/types/player';
@@ -55,6 +62,8 @@ const Settings = () => {
     date_of_birth: null,
     year_joined: null,
     discord_handle: null,
+    tee_time_preference: null,
+    tee_time_preference_note: null,
   });
 
   const [passwordData, setPasswordData] = useState({
@@ -119,6 +128,8 @@ const Settings = () => {
               ? new Date().getFullYear() - Number(profileRecord.years_active)
               : null),
           discord_handle: profileRecord.discord_handle || null,
+          tee_time_preference: profileRecord.tee_time_preference || null,
+          tee_time_preference_note: profileRecord.tee_time_preference_note || null,
         });
       } else {
         setIsNewUser(true);
@@ -130,6 +141,8 @@ const Settings = () => {
           date_of_birth: null,
           year_joined: null,
           discord_handle: null,
+          tee_time_preference: null,
+          tee_time_preference_note: null,
         });
       }
     } catch (error) {
@@ -234,6 +247,10 @@ const Settings = () => {
           p_date_of_birth: formData.date_of_birth || null,
           p_year_joined: formData.year_joined ?? null,
           p_discord_handle: formData.discord_handle || null,
+          p_tee_time_preference: formData.tee_time_preference || null,
+          p_tee_time_preference_note: formData.tee_time_preference === 'other'
+            ? (formData.tee_time_preference_note || null)
+            : null,
         });
 
         if (error) throw error;
