@@ -25,7 +25,15 @@ import {
   Cake as CakeIcon,
   Visibility as VisibilityIcon,
   VisibilityOff as VisibilityOffIcon,
+  Schedule as ScheduleIcon,
 } from '@mui/icons-material';
+import {
+  FormControl,
+  FormLabel,
+  RadioGroup,
+  FormControlLabel,
+  Radio,
+} from '@mui/material';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import type { Player } from '@saps-golf/core/types/player';
@@ -53,6 +61,8 @@ const Settings = () => {
     date_of_birth: null,
     year_joined: null,
     discord_handle: null,
+    tee_time_preference: null,
+    tee_time_preference_note: null,
   });
 
   const [passwordData, setPasswordData] = useState({
@@ -117,6 +127,8 @@ const Settings = () => {
               ? new Date().getFullYear() - Number(profileRecord.years_active)
               : null),
           discord_handle: profileRecord.discord_handle || null,
+          tee_time_preference: profileRecord.tee_time_preference || null,
+          tee_time_preference_note: profileRecord.tee_time_preference_note || null,
         });
       } else {
         setIsNewUser(true);
@@ -128,6 +140,8 @@ const Settings = () => {
           date_of_birth: null,
           year_joined: null,
           discord_handle: null,
+          tee_time_preference: null,
+          tee_time_preference_note: null,
         });
       }
     } catch (error) {
@@ -232,6 +246,10 @@ const Settings = () => {
           p_date_of_birth: formData.date_of_birth || null,
           p_year_joined: formData.year_joined ?? null,
           p_discord_handle: formData.discord_handle || null,
+          p_tee_time_preference: formData.tee_time_preference || null,
+          p_tee_time_preference_note: formData.tee_time_preference === 'other'
+            ? (formData.tee_time_preference_note || null)
+            : null,
         });
 
         if (error) throw error;
@@ -438,6 +456,38 @@ const Settings = () => {
                 helperText="Optional - your Discord username for league notifications"
               />
             </Grid>
+            <Grid item xs={12}>
+              <FormControl component="fieldset">
+                <FormLabel component="legend" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                  <ScheduleIcon fontSize="small" />
+                  Tee Time Preference
+                </FormLabel>
+                <RadioGroup
+                  name="tee_time_preference"
+                  value={formData.tee_time_preference || ''}
+                  onChange={handleFormChange}
+                  row
+                >
+                  <FormControlLabel value="dont_care" control={<Radio />} label="Don't care" />
+                  <FormControlLabel value="before_4pm" control={<Radio />} label="Before 4:00 PM" />
+                  <FormControlLabel value="after_4pm" control={<Radio />} label="After 4:00 PM" />
+                  <FormControlLabel value="other" control={<Radio />} label="Other" />
+                </RadioGroup>
+              </FormControl>
+            </Grid>
+            {formData.tee_time_preference === 'other' && (
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  fullWidth
+                  label="Specify preferred time"
+                  name="tee_time_preference_note"
+                  value={formData.tee_time_preference_note || ''}
+                  onChange={handleFormChange}
+                  placeholder="e.g., before 2pm, after 5pm"
+                  helperText="Let the scheduler know your specific preference"
+                />
+              </Grid>
+            )}
           </Grid>
           <Box sx={{ mt: 2 }}>
             <Button

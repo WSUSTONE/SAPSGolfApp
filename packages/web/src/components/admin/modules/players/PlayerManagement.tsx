@@ -359,6 +359,36 @@ const PlayerManagement: React.FC = () => {
       },
     },
     {
+      id: 'tee_time_preference',
+      label: 'Tee Pref',
+      priority: 'low',
+      align: 'center',
+      minWidth: 130,
+      format: (_, player) => {
+        const pref = player.tee_time_preference;
+        if (!pref) return <Typography variant="body2" color="text.secondary">—</Typography>;
+        const config: Record<string, { label: string; color: string; bg: string }> = {
+          dont_care:  { label: "Don't Care", color: '#fff', bg: '#9e9e9e' },
+          before_4pm: { label: 'Before 4 PM', color: '#fff', bg: '#e65100' },
+          after_4pm:  { label: 'After 4 PM',  color: '#fff', bg: '#1565c0' },
+          other:      { label: 'Other',        color: '#fff', bg: '#6a1b9a' },
+        };
+        const c = config[pref];
+        if (!c) return null;
+        const chip = (
+          <Chip
+            label={c.label}
+            size="small"
+            sx={{ bgcolor: c.bg, color: c.color, fontWeight: 500 }}
+          />
+        );
+        if (pref === 'other' && player.tee_time_preference_note) {
+          return <Tooltip title={player.tee_time_preference_note} arrow>{chip}</Tooltip>;
+        }
+        return chip;
+      },
+    },
+    {
       id: 'year_joined',
       label: 'Year Joined',
       priority: 'medium',
