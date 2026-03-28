@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Typography,
   Box,
@@ -25,6 +26,7 @@ import {
   Cake as CakeIcon,
   Visibility as VisibilityIcon,
   VisibilityOff as VisibilityOffIcon,
+  OpenInNew as OpenInNewIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';
@@ -318,139 +320,125 @@ const Settings = () => {
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
       <Typography variant="h4" gutterBottom sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}>Settings</Typography>
 
-      {!isLinked && (
-        <Alert severity="warning" sx={{ mb: { xs: 2, sm: 3 } }}>
-          Your account is not yet linked to a player profile. Complete the Profile Information form below to create one.
-        </Alert>
+      {/* New user: show profile creation form */}
+      {isNewUser && (
+        <>
+          <Alert severity="warning" sx={{ mb: { xs: 2, sm: 3 } }}>
+            Your account is not yet linked to a player profile. Complete the form below to create one.
+          </Alert>
+          <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
+            <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>Create Profile</Typography>
+            <Box component="form" onSubmit={handleProfileSubmit}>
+              <Grid container spacing={{ xs: 1.5, sm: 2 }}>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    fullWidth
+                    label="Name"
+                    name="name"
+                    value={formData.name || ''}
+                    onChange={handleFormChange}
+                    required
+                    InputProps={{
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <PersonIcon />
+                        </InputAdornment>
+                      ),
+                    }}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    fullWidth
+                    label="Email"
+                    name="email"
+                    type="email"
+                    value={formData.email || ''}
+                    onChange={handleFormChange}
+                    InputProps={{
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <EmailIcon />
+                        </InputAdornment>
+                      ),
+                    }}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    fullWidth
+                    label="Phone"
+                    name="phone"
+                    value={formData.phone || ''}
+                    onChange={handleFormChange}
+                    InputProps={{
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <PhoneIcon />
+                        </InputAdornment>
+                      ),
+                    }}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    fullWidth
+                    label="Date of Birth"
+                    name="date_of_birth"
+                    type="date"
+                    value={formData.date_of_birth || ''}
+                    onChange={handleFormChange}
+                    InputLabelProps={{ shrink: true }}
+                    InputProps={{
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <CakeIcon />
+                        </InputAdornment>
+                      ),
+                    }}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={6}>
+                  <TextField
+                    fullWidth
+                    label="Discord Handle"
+                    name="discord_handle"
+                    value={formData.discord_handle || ''}
+                    onChange={handleFormChange}
+                    placeholder="e.g., johnsmith"
+                    helperText="Optional - your Discord username for league notifications"
+                  />
+                </Grid>
+              </Grid>
+              <Box sx={{ mt: 2 }}>
+                <Button type="submit" variant="contained" startIcon={<SaveIcon />} disabled={saving}>
+                  {saving ? 'Creating...' : 'Create Profile'}
+                </Button>
+              </Box>
+            </Box>
+          </Paper>
+        </>
       )}
 
-      <Alert severity="info" sx={{ mb: { xs: 2, sm: 3 } }}>
-        Profile stats, handicap cards, and tee preferences are now shown on My Profile.
-        Settings is focused on account and profile updates.
-      </Alert>
-      
-      {/* Profile Section */}
-      <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
-        <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>Profile Information</Typography>
-        <Box component="form" onSubmit={handleProfileSubmit}>
-          <Grid container spacing={{ xs: 1.5, sm: 2 }}>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                label="Name"
-                name="name"
-                value={formData.name || ''}
-                onChange={handleFormChange}
-                required={isNewUser}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <PersonIcon />
-                    </InputAdornment>
-                  ),
-                }}
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                label="Email"
-                name="email"
-                type="email"
-                value={formData.email || ''}
-                onChange={handleFormChange}
-                disabled={!isNewUser}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <EmailIcon />
-                    </InputAdornment>
-                  ),
-                }}
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                label="Phone"
-                name="phone"
-                value={formData.phone || ''}
-                onChange={handleFormChange}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <PhoneIcon />
-                    </InputAdornment>
-                  ),
-                }}
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                label="Date of Birth"
-                name="date_of_birth"
-                type="date"
-                value={formData.date_of_birth || ''}
-                onChange={handleFormChange}
-                InputLabelProps={{ shrink: true }}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <CakeIcon />
-                    </InputAdornment>
-                  ),
-                }}
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                label="Handicap Index"
-                name="index"
-                type="number"
-                value={formData.index || 0}
-                onChange={handleFormChange}
-                disabled
-                helperText="Managed by administrators"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                label="Year Joined"
-                name="year_joined"
-                type="number"
-                value={formData.year_joined || ''}
-                onChange={handleFormChange}
-                disabled
-                helperText="Managed by administrators"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <TextField
-                fullWidth
-                label="Discord Handle"
-                name="discord_handle"
-                value={formData.discord_handle || ''}
-                onChange={handleFormChange}
-                placeholder="e.g., johnsmith"
-                helperText="Optional - your Discord username for league notifications"
-              />
-            </Grid>
-          </Grid>
-          <Box sx={{ mt: 2 }}>
-            <Button
-              type="submit"
-              variant="contained"
-              startIcon={<SaveIcon />}
-              disabled={saving}
-            >
-              {saving ? 'Saving...' : isNewUser ? 'Create Profile' : 'Update Profile'}
-            </Button>
+      {/* Linked user: link to My Profile for edits */}
+      {isLinked && player?.id && (
+        <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 }, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+          <Box>
+            <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>Profile Information</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              Name, phone, date of birth, and other profile fields are managed on your profile page.
+            </Typography>
           </Box>
-        </Box>
-      </Paper>
+          <Button
+            component={Link}
+            to={`/players/${player.id}`}
+            variant="outlined"
+            endIcon={<OpenInNewIcon />}
+          >
+            Edit My Profile
+          </Button>
+        </Paper>
+      )}
 
       {/* Password Section */}
       <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>
