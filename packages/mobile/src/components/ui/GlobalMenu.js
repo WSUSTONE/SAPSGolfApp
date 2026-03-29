@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, Animated, Easing, StyleSheet, Dimensions, Linking } from 'react-native';
+import { View, Text, TouchableOpacity, Animated, Easing, StyleSheet, Dimensions, Linking, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMenu } from '../../contexts/MenuContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -72,9 +72,52 @@ export default function GlobalMenu() {
     await new Promise(r => setTimeout(r, 10));
     const result = await signOut();
     if (result?.error) {
-      // Optionally, show a toast/alert; keeping silent here to avoid modal stacking
       console.error('Sign out error from GlobalMenu:', result.error);
     }
+  };
+
+  const onDeleteAccount = () => {
+    closeMenu();
+    // Small delay so the drawer closes before Alert appears
+    setTimeout(() => {
+      Alert.alert(
+        'Delete Account',
+        'This will permanently delete your account and remove your personal information. Your match history and scores will remain in the league records anonymized.\n\nThis action cannot be undone.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete Account',
+            style: 'destructive',
+            onPress: () => {
+              Alert.alert(
+                'Are you sure?',
+                'Your account will be permanently deleted. You will not be able to recover it.',
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Yes, Delete My Account',
+                    style: 'destructive',
+                    onPress: async () => {
+                      try {
+                        const { error } = await supabase.rpc('delete_current_user_account');
+                        if (error) throw error;
+                        await signOut();
+                      } catch (err) {
+                        console.error('Account deletion error:', err);
+                        Alert.alert(
+                          'Deletion Failed',
+                          'There was a problem deleting your account. Please contact support at support@saps.wsustone.com.',
+                        );
+                      }
+                    },
+                  },
+                ],
+              );
+            },
+          },
+        ],
+      );
+    }, 300);
   };
 
   const openSupport = async () => {
@@ -205,6 +248,10 @@ export default function GlobalMenu() {
         <TouchableOpacity style={styles.item} onPress={onSignOut}>
           <Text style={[styles.itemText, { color: Colors.error }]}>🚪 Sign Out</Text>
         </TouchableOpacity>
+
+        <TouchableOpacity style={[styles.item, styles.deleteItem]} onPress={onDeleteAccount}>
+          <Text style={[styles.itemText, styles.deleteText]}>🗑️ Delete Account</Text>
+        </TouchableOpacity>
       </Animated.View>
     </View>
   );
@@ -241,6 +288,14 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: Colors.border,
     marginVertical: Spacing.md,
+  },
+  deleteItem: {
+    marginTop: Spacing.xs,
+    borderBottomWidth: 0,
+  },
+  deleteText: {
+    color: Colors.error,
+    fontSize: Typography.sm,
   },
   itemWithBadge: {
     flexDirection: 'row',
