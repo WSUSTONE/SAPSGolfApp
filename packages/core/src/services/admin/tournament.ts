@@ -749,6 +749,7 @@ export class TournamentService {
         p_notes: config.notes ?? null,
         p_hole_count: config.hole_count ?? null,
         p_nine_hole_selection: config.nine_hole_selection ?? null,
+        p_max_handicap: config.max_handicap ?? null,
       });
 
       if (error) throw error;

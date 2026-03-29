@@ -60,6 +60,7 @@ const TournamentScores = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [tournament, setTournament] = useState<Tournament | null>(null);
+  const [maxHandicapCap, setMaxHandicapCap] = useState<number | null>(null);
   const [round, setRound] = useState<TournamentRound | null>(null);
   const [tournamentPlayers, setTournamentPlayers] = useState<TournamentPlayer[]>([]);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
@@ -128,7 +129,15 @@ const TournamentScores = () => {
           throw new Error('Tournament not found');
         }
         setTournament(tournamentData);
-        
+
+        // Fetch individual config to get max handicap cap
+        const { data: indCfgData } = await supabase
+          .from('tournament_individual_configs' as any)
+          .select('max_handicap')
+          .eq('tournament_id', tournamentId)
+          .maybeSingle();
+        setMaxHandicapCap((indCfgData as any)?.max_handicap ?? null);
+
         // Fetch round with course
         const roundData = await tournamentRepo.getTournamentRoundById(roundId);
         if (!roundData) {
@@ -283,8 +292,8 @@ const TournamentScores = () => {
           const player = tournamentPlayers.find(p => p.player_id === score.player_id);
           if (!player || !score.gross_score) return score;
           
-          // Use shared function to calculate net score
-          const netScore = calculateTournamentNetScore(score.gross_score, player.index_override ?? 0);
+          // Use shared function to calculate net score, applying tournament max handicap cap if set
+          const netScore = calculateTournamentNetScore(score.gross_score, player.index_override ?? 0, 0.9, maxHandicapCap);
           
           return { ...score, net_score: netScore };
         })

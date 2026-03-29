@@ -54,6 +54,8 @@ export interface TournamentIndividualConfig {
   notes?: string | null;
   hole_count?: '9' | '18' | null;
   nine_hole_selection?: 'front' | 'back' | null;
+  /** Maximum course handicap allowed per player. Null = no cap. */
+  max_handicap?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -308,6 +310,8 @@ export interface UpsertTournamentIndividualConfigInput {
   notes?: string | null;
   hole_count?: '9' | '18' | null;
   nine_hole_selection?: 'front' | 'back' | null;
+  /** Maximum course handicap cap per player for net scoring. Null = no cap. */
+  max_handicap?: number | null;
 }
 
 export interface UpsertTournamentSessionInput {

@@ -68,6 +68,7 @@ type IndividualConfigState = {
   notes?: string;
   hole_count?: '9' | '18';
   nine_hole_selection?: 'front' | 'back';
+  max_handicap?: string;
 };
 
 type ScheduleSessionState = {
@@ -266,6 +267,9 @@ const TournamentForm = () => {
               cut_line: individual_config.cut_line?.toString() ?? '',
               handicap_adjustment_rule: individual_config.handicap_adjustment_rule ?? '',
               notes: individual_config.notes ?? '',
+              hole_count: (individual_config.hole_count as '9' | '18') ?? '18',
+              nine_hole_selection: (individual_config.nine_hole_selection as 'front' | 'back') ?? 'front',
+              max_handicap: individual_config.max_handicap?.toString() ?? '',
             });
           }
         }
@@ -680,6 +684,7 @@ const TournamentForm = () => {
       notes: individualConfig.notes?.trim() || undefined,
       hole_count: individualConfig.hole_count || undefined,
       nine_hole_selection: individualConfig.nine_hole_selection || undefined,
+      max_handicap: individualConfig.max_handicap ? Number(individualConfig.max_handicap) : null,
     };
   };
 
@@ -1194,6 +1199,8 @@ const TournamentForm = () => {
     </Grid>
   );
 
+  const isNetScoring = tournament.scoring_type === 'net';
+
   const renderIndividualConfiguration = () => (
     <Grid container spacing={3}>
       <Grid item xs={12} sm={6}>
@@ -1218,6 +1225,19 @@ const TournamentForm = () => {
           helperText={getFieldError('individual_config.cut_line')}
         />
       </Grid>
+      {isNetScoring && (
+        <Grid item xs={12} sm={6}>
+          <TextField
+            label="Max Handicap Cap"
+            type="number"
+            inputProps={{ min: 1 }}
+            value={individualConfig.max_handicap || ''}
+            onChange={(e) => handleIndividualConfigChange('max_handicap', e.target.value)}
+            fullWidth
+            helperText={`Max strokes any player can receive (${individualConfig.hole_count === '9' ? '9-hole' : '18-hole'}). Leave blank for no cap.`}
+          />
+        </Grid>
+      )}
       <Grid item xs={12}>
         <TextField
           label="Handicap Adjustment Rule"

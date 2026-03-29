@@ -513,21 +513,28 @@ export function calculateGrossScore(holeScores: { [key: number]: number | null }
 /**
  * Calculate net score based on gross score and handicap
  * @param grossScore Player's gross score
- * @param handicap Player's handicap
+ * @param handicap Player's handicap (index_override)
  * @param courseSlopeAdjustment Optional course slope adjustment (default: 0.9)
+ * @param maxHandicap Optional tournament-level handicap cap (null = no cap)
  * @returns Calculated net score
  */
 export function calculateTournamentNetScore(
-  grossScore: number | null, 
-  handicap: number | null | undefined, 
-  courseSlopeAdjustment: number = 0.9
+  grossScore: number | null,
+  handicap: number | null | undefined,
+  courseSlopeAdjustment: number = 0.9,
+  maxHandicap: number | null | undefined = undefined
 ): number | null {
   if (!grossScore || grossScore <= 0) return null;
   if (handicap === null || handicap === undefined) return grossScore;
-  
+
   // Calculate course handicap (could be more complex based on course slope)
-  const courseHandicap = Math.round(handicap * courseSlopeAdjustment);
-  
+  let courseHandicap = Math.round(handicap * courseSlopeAdjustment);
+
+  // Apply tournament max handicap cap if set
+  if (maxHandicap != null && courseHandicap > maxHandicap) {
+    courseHandicap = maxHandicap;
+  }
+
   // Calculate net score
   return grossScore - courseHandicap;
 }
