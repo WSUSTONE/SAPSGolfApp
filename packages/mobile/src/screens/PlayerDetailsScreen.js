@@ -17,6 +17,7 @@ import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
 import { playerService, supabase } from '../config/supabase';
 import { formatDateLocal, parseDateLocal } from '../utils/dateUtils';
+import { useAuth } from '../contexts/AuthContext';
 
 // PlayerDetails Screen Component
 const TEE_TIME_OPTIONS = [
@@ -28,6 +29,8 @@ const TEE_TIME_OPTIONS = [
 
 export default function PlayerDetailsScreen({ route, navigation }) {
   const { playerId, playerName, isOwnProfile } = route.params;
+  const { isAdmin, adminModeEnabled } = useAuth();
+  const isAdminView = isAdmin && adminModeEnabled && !isOwnProfile;
   const [playerData, setPlayerData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -183,9 +186,9 @@ export default function PlayerDetailsScreen({ route, navigation }) {
     const { error: rpcError } = await supabase.rpc('update_player_tee_preference', {
       p_player_id: playerId,
       p_season_id: seasonId,
-      p_preferred_tee_id: (useAgeAdjusted && age >= 70) ? selectedTeeId : null,
+      p_preferred_tee_id: (useAgeAdjusted && (age >= 70 || isAdminView)) ? selectedTeeId : null,
       p_use_age_adjusted_tee: useAgeAdjusted,
-      p_admin_override: false,
+      p_admin_override: isAdminView,
     });
     if (rpcError) {
       setTeeSelectionSaveError(rpcError.message);
@@ -256,7 +259,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const teeLocked = teeEligibility ? teeEligibility.preference_locked : false;
   const teeOverrides = teeEligibility ? (teeEligibility.eligible_age_overrides ?? []) : [];
   const senior70Tees = Array.from(
-    new Map(teeOverrides.filter(function(o) { return o.min_age === 70 && o.eligible; }).map(function(o) { return [o.tee_id, o]; })).values()
+    new Map(teeOverrides.filter(function(o) { return o.min_age === 70 && (isAdminView || o.eligible); }).map(function(o) { return [o.tee_id, o]; })).values()
   );
   const years60Until = teeOverrides.length > 0
     ? (teeOverrides.find(function(o) { return o.min_age === 60; }) || {}).years_until
@@ -735,7 +738,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
             )}
 
             {/* Tee Selection by Age Card (own profile only) */}
-            {isOwnProfile && teeEligibility && (
+            {(isOwnProfile || isAdminView) && teeEligibility && (
               <EnhancedCard style={{ marginBottom: Spacing.md }}>
                 <TouchableOpacity
                   activeOpacity={0.7}
@@ -761,7 +764,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                   <View style={{ marginTop: Spacing.sm }}>
 
                     {/* Not yet eligible */}
-                    {teeAge < 60 && (
+                    {teeAge < 60 && !isAdminView && (
                       <Text style={{ fontSize: Typography.sm, color: Colors.textSecondary }}>
                         Age-adjusted tees are available at 60+.
                         {years60Until != null && years60Until > 0 ? ' You become eligible in ' + years60Until + ' year' + (years60Until === 1 ? '' : 's') + '.' : ''}
@@ -769,7 +772,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     )}
 
                     {/* Locked state — read only */}
-                    {teeAge >= 60 && teeLocked && (
+                    {teeAge >= 60 && teeLocked && !isAdminView && (
                       <View>
                         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm }}>
                           <Text style={{ fontSize: 16, marginRight: 6 }}>🔒</Text>
@@ -788,8 +791,8 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                       </View>
                     )}
 
-                    {/* Editable — 60+ and not locked */}
-                    {teeAge >= 60 && !teeLocked && (
+                    {/* Editable — 60+ and not locked (or admin override) */}
+                    {(teeAge >= 60 || isAdminView) && (!teeLocked || isAdminView) && (
                       <View>
                         {/* Toggle row */}
                         <TouchableOpacity
@@ -824,7 +827,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                         </TouchableOpacity>
 
                         {/* 70+ senior tee picker */}
-                        {useAgeAdjusted && teeAge >= 70 && senior70Tees.length > 0 && (
+                        {useAgeAdjusted && (teeAge >= 70 || isAdminView) && senior70Tees.length > 0 && (
                           <View style={{ marginTop: 4 }}>
                             <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: Spacing.sm }}>
                               Select your preferred senior tee:

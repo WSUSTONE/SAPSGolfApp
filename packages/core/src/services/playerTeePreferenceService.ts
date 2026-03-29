@@ -244,17 +244,19 @@ export class PlayerTeePreferenceService {
 
   /**
    * Helper function to get available tee options for a player
+   * @param adminOverride When true, always includes senior/forward tees regardless of player age
    */
   async getAvailableTeeOptions(
     playerId: string,
     seasonId: string,
-    position: number
+    position: number,
+    adminOverride: boolean = false
   ): Promise<AvailableTeeOption[]> {
     const options: AvailableTeeOption[] = [];
     const addedTeeNames = new Set<string>();
     const eligibilityInfo = await this.getPlayerTeeEligibilityInfo(playerId, seasonId);
     const currentAge = eligibilityInfo?.current_age ?? null;
-    const canUseSeniorTees = currentAge != null && currentAge >= 70;
+    const canUseSeniorTees = adminOverride || (currentAge != null && currentAge >= 70);
     
     try {
       // Determine position group
@@ -325,7 +327,8 @@ export class PlayerTeePreferenceService {
 
       // Get age-eligible tees from eligibility info
       if (eligibilityInfo) {
-        const eligibleOverrides = (eligibilityInfo.eligible_age_overrides || []).filter(o => o.eligible);
+        // Admins see all configured overrides; regular players only see ones they're eligible for
+        const eligibleOverrides = (eligibilityInfo.eligible_age_overrides || []).filter(o => adminOverride || o.eligible);
         
         for (const override of eligibleOverrides) {
           if (!addedTeeNames.has(override.tee_name)) {

@@ -73,7 +73,7 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
     try {
       const [info, teeOptions] = await Promise.all([
         teePreferenceService.getPlayerTeeEligibilityInfo(currentPlayerId, seasonId),
-        teePreferenceService.getAvailableTeeOptions(currentPlayerId, seasonId, position)
+        teePreferenceService.getAvailableTeeOptions(currentPlayerId, seasonId, position, isAdminView)
       ]);
 
       if (info) {
