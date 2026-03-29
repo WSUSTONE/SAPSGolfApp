@@ -168,6 +168,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       p_date_of_birth: playerData?.date_of_birth ?? null,
       p_year_joined: playerData?.year_joined ?? null,
       p_discord_handle: playerData?.discord_handle ?? null,
+      p_email: playerData?.email ?? null,
       p_tee_time_preference: teeTimePref,
       p_tee_time_preference_note: teeTimePref === 'other' ? teeTimePrefNote : null,
     });
