@@ -72,9 +72,13 @@ export default function GlobalMenu() {
     await new Promise(r => setTimeout(r, 10));
     const result = await signOut();
     if (result?.error) {
-      // Optionally, show a toast/alert; keeping silent here to avoid modal stacking
       console.error('Sign out error from GlobalMenu:', result.error);
     }
+  };
+
+  const onDeleteAccount = () => {
+    closeMenu();
+    setTimeout(() => navigate('DeleteAccount'), 300);
   };
 
   const openSupport = async () => {
@@ -205,6 +209,10 @@ export default function GlobalMenu() {
         <TouchableOpacity style={styles.item} onPress={onSignOut}>
           <Text style={[styles.itemText, { color: Colors.error }]}>🚪 Sign Out</Text>
         </TouchableOpacity>
+
+        <TouchableOpacity style={[styles.item, styles.deleteItem]} onPress={onDeleteAccount}>
+          <Text style={[styles.itemText, styles.deleteText]}>🗑️ Delete Account</Text>
+        </TouchableOpacity>
       </Animated.View>
     </View>
   );
@@ -241,6 +249,14 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: Colors.border,
     marginVertical: Spacing.md,
+  },
+  deleteItem: {
+    marginTop: Spacing.xs,
+    borderBottomWidth: 0,
+  },
+  deleteText: {
+    color: Colors.error,
+    fontSize: Typography.sm,
   },
   itemWithBadge: {
     flexDirection: 'row',
