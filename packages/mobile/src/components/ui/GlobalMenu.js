@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, Animated, Easing, StyleSheet, Dimensions, Linking, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, Animated, Easing, StyleSheet, Dimensions, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMenu } from '../../contexts/MenuContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -78,46 +78,7 @@ export default function GlobalMenu() {
 
   const onDeleteAccount = () => {
     closeMenu();
-    // Small delay so the drawer closes before Alert appears
-    setTimeout(() => {
-      Alert.alert(
-        'Delete Account',
-        'This will permanently delete your account and remove your personal information. Your match history and scores will remain in the league records anonymized.\n\nThis action cannot be undone.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Delete Account',
-            style: 'destructive',
-            onPress: () => {
-              Alert.alert(
-                'Are you sure?',
-                'Your account will be permanently deleted. You will not be able to recover it.',
-                [
-                  { text: 'Cancel', style: 'cancel' },
-                  {
-                    text: 'Yes, Delete My Account',
-                    style: 'destructive',
-                    onPress: async () => {
-                      try {
-                        const { error } = await supabase.rpc('delete_current_user_account');
-                        if (error) throw error;
-                        await signOut();
-                      } catch (err) {
-                        console.error('Account deletion error:', err);
-                        Alert.alert(
-                          'Deletion Failed',
-                          'There was a problem deleting your account. Please contact support at support@saps.wsustone.com.',
-                        );
-                      }
-                    },
-                  },
-                ],
-              );
-            },
-          },
-        ],
-      );
-    }, 300);
+    setTimeout(() => navigate('DeleteAccount'), 300);
   };
 
   const openSupport = async () => {

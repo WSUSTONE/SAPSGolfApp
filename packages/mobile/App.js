@@ -41,6 +41,7 @@ import FeedbackScreen from './src/screens/FeedbackScreen';
 import SeasonSignupScreen from './src/screens/SeasonSignupScreen';
 import PlayerSetupScreen from './src/screens/PlayerSetupScreen';
 import NotificationTestScreen from './src/screens/NotificationTestScreen';
+import DeleteAccountScreen from './src/screens/DeleteAccountScreen';
 import MessageBanner from './src/components/MessageBanner';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
 import { MenuProvider } from './src/contexts/MenuContext';
@@ -443,6 +444,15 @@ function AppContent() {
             options={{
               title: 'Send Feedback',
               animation: 'slide_from_right',
+            }}
+          />
+          <Stack.Screen
+            name="DeleteAccount"
+            component={DeleteAccountScreen}
+            options={{
+              title: 'Delete Account',
+              animation: 'slide_from_bottom',
+              presentation: 'modal',
             }}
           />
 
