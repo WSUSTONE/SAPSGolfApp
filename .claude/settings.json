@@ -12,7 +12,25 @@
       "Bash(git pull:*)",
       "Bash(grep -rn CREATE.*update_own_profile /Users/justonmorgan/SAPSGolfApp/packages/core/src/)",
       "Bash(npx tsc:*)",
-      "Bash(git checkout:*)"
+      "Bash(git checkout:*)",
+      "Bash(supabase status:*)",
+      "Bash(supabase db:*)",
+      "Bash(supabase --version)",
+      "Bash(brew list:*)",
+      "Bash(brew upgrade:*)",
+      "Bash(supabase migration:*)",
+      "Bash(git stash:*)",
+      "Bash(git push:*)",
+      "Bash(python3 -m json.tool)",
+      "Bash(grep -r LeagueConfig /Users/justonmorgan/SAPSGolfApp/packages/core/src --include=*.ts -l)",
+      "Bash(find /Users/justonmorgan/SAPSGolfApp/packages/core/src -name *.ts)",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\(json.dumps\\({k:d.get\\(''''expo'''',{}\\).get\\(k\\) for k in [''''name'''',''''slug'''',''''version'''',''''bundleIdentifier'''',''''packageName'''',''''ios'''',''''android'''',''''extra'''']}, indent=2\\)\\)\")",
+      "Bash(ls /Users/justonmorgan/SAPSGolfApp/packages/mobile/*.json /Users/justonmorgan/SAPSGolfApp/packages/mobile/*.ts)",
+      "Bash(rsync -a --exclude='node_modules' --exclude='dist' --exclude='.vite' --exclude='*.log' /Users/justonmorgan/SAPSGolfApp/packages/core/ /Users/justonmorgan/GolfLeague/packages/core/)",
+      "Bash(__NEW_LINE_ed36408b71600d72__ rsync:*)",
+      "Read(//Users/justonmorgan/GolfLeague/packages/core/src/**)",
+      "Bash(rm /Users/justonmorgan/GolfLeague/packages/core/src/services/playerSideGamesService.ts)",
+      "Bash(rm /Users/justonmorgan/GolfLeague/packages/core/src/types/playerSideGames.ts)"
     ]
   }
 }
