@@ -20,7 +20,7 @@ describe('GetMobileApp page', () => {
     expect(within(recommendationAlert).getByText(/Recommended for your device/i)).toBeInTheDocument();
     expect(within(recommendationAlert).getByText('Android')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Join Android Testing/i })).toBeInTheDocument();
-    expect(screen.getByText(/iOS \(TestFlight\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/iOS \(App Store\)/i)).toBeInTheDocument();
   });
 
   test('shows iOS as recommended on iphone user agent', async () => {
@@ -30,6 +30,6 @@ describe('GetMobileApp page', () => {
 
     expect(screen.getByText(/Recommended for your device/i)).toBeInTheDocument();
     expect(screen.getByText(/iPhone \/ iPad \(iOS\)/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Download TestFlight from the App Store/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Download SAPS Golf on the App Store/i })).toBeInTheDocument();
   });
 });

@@ -24,26 +24,16 @@ const ANDROID_JOIN_TESTING_URL =
   import.meta.env.VITE_ANDROID_JOIN_TESTING_URL ||
   'https://play.google.com/apps/testing/com.wsustone.sapsgolfapp';
 
-const IOS_TESTFLIGHT_APPSTORE_URL =
-  import.meta.env.VITE_IOS_TESTFLIGHT_URL ||
-  'https://apps.apple.com/us/app/testflight/id899247664';
-
-const IOS_INVITE_EMAIL = import.meta.env.VITE_IOS_INVITE_EMAIL || SUPPORT_EMAIL;
-const IOS_INVITE_SUBJECT = "I'd like to opt into iOS testing of SAPS app.";
+const IOS_APP_STORE_URL =
+  import.meta.env.VITE_IOS_APP_STORE_URL ||
+  'https://apps.apple.com/us/app/saps-golf/id6747824510';
+const IOS_APP_NAME = 'SAPS Golf';
 
 const Support: React.FC = () => {
   const mailtoHref = React.useMemo(() => {
     const subject = encodeURIComponent('SAPS Golf App Support');
     const body = encodeURIComponent('Hi,\n\nI need help with:\n\n(Describe the issue here)\n\nThanks!');
     return `mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${body}`;
-  }, []);
-
-  const iosInviteMailtoHref = React.useMemo(() => {
-    const subject = encodeURIComponent(IOS_INVITE_SUBJECT);
-    const body = encodeURIComponent(
-      `Hi,\n\n${IOS_INVITE_SUBJECT}\n\nMy Apple ID email is: (fill in)\n\nThanks!`
-    );
-    return `mailto:${IOS_INVITE_EMAIL}?subject=${subject}&body=${body}`;
   }, []);
 
   return (
@@ -201,43 +191,24 @@ const Support: React.FC = () => {
                 <Stack spacing={1.5}>
                   <Stack direction="row" spacing={1} alignItems="center">
                     <AppleIcon />
-                    <Typography variant="subtitle1">iOS (TestFlight)</Typography>
+                    <Typography variant="subtitle1">iOS (App Store)</Typography>
                   </Stack>
 
                   <Typography variant="body2" color="text.secondary">
-                    The iOS app is distributed through TestFlight and you must be invited as a tester.
+                    The iOS app is now live on the App Store.
                   </Typography>
 
-                  <Stack
-                    direction={{ xs: 'column', sm: 'row' }}
-                    spacing={1}
-                    sx={{ flexWrap: { sm: 'wrap' } }}
+                  <Button
+                    variant="contained"
+                    href={IOS_APP_STORE_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    endIcon={<OpenInNewIcon />}
+                    fullWidth
+                    sx={{ minWidth: 180, flexGrow: 1 }}
                   >
-                    <Button
-                      variant="contained"
-                      href={iosInviteMailtoHref}
-                      endIcon={<OpenInNewIcon />}
-                      fullWidth
-                      sx={{ minWidth: 180, flexGrow: 1 }}
-                    >
-                      Request an Invite
-                    </Button>
-                    <Button
-                      variant="outlined"
-                      href={IOS_TESTFLIGHT_APPSTORE_URL}
-                      target="_blank"
-                      rel="noreferrer"
-                      endIcon={<OpenInNewIcon />}
-                      fullWidth
-                      sx={{ minWidth: 180, flexGrow: 1 }}
-                    >
-                      Get TestFlight
-                    </Button>
-                  </Stack>
-
-                  <Typography variant="body2" color="text.secondary">
-                    If you already received an invite, open it from your email and follow the instructions to install.
-                  </Typography>
+                    Download {IOS_APP_NAME} on the App Store
+                  </Button>
                 </Stack>
               </Paper>
 
