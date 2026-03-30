@@ -88,7 +88,11 @@ export default function NotificationsScreen() {
   useFocusEffect(
     useCallback(() => {
       loadNotifications({ showLoader: true });
-    }, [loadNotifications])
+
+      if (player?.id) {
+        notificationService.syncAppIconBadgeCount(player.id);
+      }
+    }, [loadNotifications, player?.id])
   );
 
   const onRefresh = useCallback(async () => {
@@ -103,7 +107,7 @@ export default function NotificationsScreen() {
       setMarkingId(notificationId);
       let success = false;
       try {
-        success = await notificationService.markAsRead(notificationId);
+        success = await notificationService.markAsRead(notificationId, player?.id);
       } catch (err) {
         console.error('Error marking notification as read:', err);
       } finally {
@@ -129,7 +133,7 @@ export default function NotificationsScreen() {
         )
       );
     },
-    [activeTab]
+    [activeTab, player?.id]
   );
 
   const handleMarkAllAsRead = useCallback(async () => {

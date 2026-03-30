@@ -34,6 +34,31 @@ const NOTIFICATION_PREFS_KEY = 'notification_preferences';
  */
 export const notificationService = {
   /**
+   * Set app icon badge count (best effort)
+   */
+  async setAppIconBadgeCount(count) {
+    try {
+      const badgeCount = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+      await Notifications.setBadgeCountAsync(badgeCount);
+    } catch (error) {
+      log('Unable to set app icon badge count:', error);
+    }
+  },
+
+  /**
+   * Sync app icon badge count to current unread notification count
+   */
+  async syncAppIconBadgeCount(playerId) {
+    if (!playerId) {
+      await this.setAppIconBadgeCount(0);
+      return 0;
+    }
+
+    const unreadCount = await this.getUnreadCount(playerId);
+    return unreadCount;
+  },
+
+  /**
    * Register for push notifications and get FCM token
    */
   async registerForPushNotifications(playerId) {
@@ -261,7 +286,9 @@ export const notificationService = {
         .is('dismissed_at', null);
       
       if (error) throw error;
-      return count || 0;
+      const unreadCount = count || 0;
+      await this.setAppIconBadgeCount(unreadCount);
+      return unreadCount;
     } catch (error) {
       console.error('Error getting unread count:', error);
       return 0;
@@ -271,12 +298,17 @@ export const notificationService = {
   /**
    * Mark notification as read
    */
-  async markAsRead(notificationId) {
+  async markAsRead(notificationId, playerId = null) {
     try {
       const { error } = await supabase
         .rpc('mark_notification_read', { p_notification_id: notificationId });
       
       if (error) throw error;
+
+      if (playerId) {
+        await this.syncAppIconBadgeCount(playerId);
+      }
+
       return true;
     } catch (error) {
       console.error('Error marking notification as read:', error);
@@ -293,6 +325,9 @@ export const notificationService = {
         .rpc('mark_all_notifications_read', { p_player_id: playerId });
       
       if (error) throw error;
+
+      await this.syncAppIconBadgeCount(playerId);
+
       return data;
     } catch (error) {
       console.error('Error marking all as read:', error);
