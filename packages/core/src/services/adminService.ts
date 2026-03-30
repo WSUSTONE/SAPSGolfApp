@@ -664,7 +664,7 @@ async cleanupOrphanedPlayers() {
       console.log(`Found ${playerIdsOnTeams.size} players assigned to teams in season ${seasonId}`);
       
       // 3. Find player statistics for this season where player is not on any team
-      const { data: playerStats, error: statsError } = await this.supabase
+      const { data: playerStats, error: statsError } = await (this.supabase as any)
         .from('player_statistics')
         .select('id, player_id, player:players(name)')
         .eq('season_id', seasonId);
@@ -683,7 +683,7 @@ async cleanupOrphanedPlayers() {
       const orphanedStatIds: string[] = [];
       const orphanedPlayerInfo: {id: string; name: string}[] = [];
     
-      playerStats.forEach(stat => {
+      playerStats.forEach((stat: any) => {
           if(stat.player_id !== null && stat.id !== null){
           if (!playerIdsOnTeams.has(stat.player_id)) {
             orphanedStatIds.push(stat.id);
