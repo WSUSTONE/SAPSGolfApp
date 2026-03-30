@@ -132,6 +132,29 @@ Stores information about rounds within a tournament.
 - Unique on `(tournament_id, round_number)`
 - `status` CHECK: IN ('scheduled', 'in_progress', 'completed')
 
+### tournament_round_teams
+
+Tracks which teams are assigned to each tournament round and (optionally) the tee time for each assigned group/team.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| round_id | uuid | NO | | Foreign key to tournament_rounds.id |
+| team_id | uuid | NO | | Foreign key to tournament_teams.id |
+| tee_time | time | YES | | Tee time for this round's team/group |
+| created_at | timestamptz | NO | now() | Record creation timestamp |
+
+**Relationships:**
+- Belongs to `tournament_rounds` (via `round_id`) ON DELETE CASCADE
+- Belongs to `tournament_teams` (via `team_id`) ON DELETE CASCADE
+
+**Constraints:**
+- Unique on `(round_id, team_id)`
+
+**Notes:**
+- If no rows exist for a round, all tournament teams are assumed to be playing.
+- `tee_time` is optional so teams can be assigned before tee sheet details are finalized.
+
 ### tournament_scores
 
 Stores hole-by-hole scores for players in tournament rounds.
@@ -526,6 +549,8 @@ Stores configuration specific to team-based (Team Cup) tournaments.
 | tournament_players | player_id | players | id |
 | tournament_players | team_id | tournament_teams | id |
 | tournament_rounds | tournament_id | tournaments | id |
+| tournament_round_teams | round_id | tournament_rounds | id |
+| tournament_round_teams | team_id | tournament_teams | id |
 | tournament_scores | tournament_id | tournaments | id |
 | tournament_scores | round_id | tournament_rounds | id |
 | tournament_scores | player_id | players | id |

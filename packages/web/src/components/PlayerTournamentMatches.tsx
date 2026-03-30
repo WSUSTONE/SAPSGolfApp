@@ -50,7 +50,7 @@ interface UpcomingTournament {
   start_date: string;
   scoring_type: string;
   team_id?: string;
-  scorecardRounds?: { roundId: string; roundName: string }[];
+  scorecardRounds?: { roundId: string; roundName: string; teeTime?: string }[];
 }
 
 export const PlayerTournamentMatches: React.FC = () => {
@@ -198,12 +198,30 @@ export const PlayerTournamentMatches: React.FC = () => {
         if (scramble6.length > 0) {
           const teamIds = scramble6.map(t => t.team_id!);
 
-          const { data: rtRows } = await supabase
+          let { data: rtRows, error: rtRowsError } = await supabase
             .from('tournament_round_teams' as any)
-            .select('round_id, team_id')
+            .select('round_id, team_id, tee_time')
             .in('team_id', teamIds);
 
+          if (rtRowsError) {
+            const message = (rtRowsError as any)?.message || '';
+            if (message.includes('tee_time')) {
+              const fallback = await supabase
+                .from('tournament_round_teams' as any)
+                .select('round_id, team_id')
+                .in('team_id', teamIds);
+              rtRows = fallback.data;
+              rtRowsError = fallback.error;
+            }
+          }
+
+          if (rtRowsError) throw rtRowsError;
+
           const assignedRoundIds = (rtRows ?? []).map((r: any) => r.round_id as string);
+          const teeTimeByRoundId = new Map<string, string>();
+          for (const row of (rtRows ?? []) as any[]) {
+            if (row?.tee_time) teeTimeByRoundId.set(row.round_id, row.tee_time as string);
+          }
 
           const { data: roundRows } = await supabase
             .from('tournament_rounds' as any)
@@ -218,6 +236,7 @@ export const PlayerTournamentMatches: React.FC = () => {
             t.scorecardRounds.push({
               roundId: round.id,
               roundName: `Round ${round.round_number}`,
+              teeTime: teeTimeByRoundId.get(round.id),
             });
           }
         }
@@ -415,7 +434,9 @@ export const PlayerTournamentMatches: React.FC = () => {
                                   sx={{ py: 0, height: 24, fontSize: '0.7rem' }}
                                   onClick={() => navigate(`/tournaments/${tournament.id}/rounds/${r.roundId}/enter`)}
                                 >
-                                  {tournament.scorecardRounds!.length === 1 ? 'Enter Score' : `Enter – ${r.roundName}`}
+                                  {tournament.scorecardRounds!.length === 1
+                                    ? `Enter Score${formatTeeTime(r.teeTime) ? ` @ ${formatTeeTime(r.teeTime)}` : ''}`
+                                    : `Enter – ${r.roundName}${formatTeeTime(r.teeTime) ? ` @ ${formatTeeTime(r.teeTime)}` : ''}`}
                                 </Button>
                               ))}
                             </span>

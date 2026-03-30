@@ -116,6 +116,8 @@ const TournamentDetails = () => {
   const [rounds, setRounds] = useState<SharedTournamentRound[]>([]);
   // roundId -> set of teamIds assigned to that round
   const [roundTeamIds, setRoundTeamIds] = useState<Record<string, string[]>>({});
+  // roundId -> (teamId -> tee_time)
+  const [roundTeamTeeTimes, setRoundTeamTeeTimes] = useState<Record<string, Record<string, string>>>({});
   const [schedule, setSchedule] = useState<TournamentDaySchedule[]>([]);
   const [sessionMatches, setSessionMatches] = useState<Record<string, TournamentSessionMatch[]>>({});
   const [teamPoints, setTeamPoints] = useState<Record<string, number>>({});
@@ -138,6 +140,69 @@ const TournamentDetails = () => {
   const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
   };
+
+  const formatTeeTime = (time: string | null | undefined) => {
+    if (!time) return 'TBD';
+    try {
+      const [hours, minutes] = time.split(':').map(Number);
+      const period = hours >= 12 ? 'PM' : 'AM';
+      const displayHours = hours % 12 || 12;
+      return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+    } catch {
+      return time;
+    }
+  };
+
+  const myTeamId = useMemo(
+    () => players.find((p) => p.player_id === authPlayer?.id)?.team_id ?? null,
+    [players, authPlayer?.id]
+  );
+
+  const getRoundTeeTimeDisplay = useCallback((roundId: string) => {
+    const assigned = roundTeamIds[roundId] || [];
+    const teeTimes = roundTeamTeeTimes[roundId] || {};
+
+    if (myTeamId) {
+      if (assigned.length > 0 && !assigned.includes(myTeamId)) {
+        return '—';
+      }
+      return formatTeeTime(teeTimes[myTeamId]);
+    }
+
+    const entries = Object.entries(teeTimes).filter(([, teeTime]) => Boolean(teeTime));
+    if (entries.length === 0) return 'TBD';
+
+    const preview = entries
+      .slice(0, 2)
+      .map(([teamId, teeTime]) => {
+        const teamName = teams.find((t) => t.id === teamId)?.name || 'Team';
+        return `${teamName}: ${formatTeeTime(teeTime)}`;
+      })
+      .join(' • ');
+
+    return entries.length > 2 ? `${preview} +${entries.length - 2} more` : preview;
+  }, [myTeamId, roundTeamIds, roundTeamTeeTimes, teams]);
+
+  const getTeamTeeTimeSummary = useCallback((teamId: string) => {
+    const assigned = rounds
+      .filter((round) => (roundTeamIds[round.id] || []).includes(teamId))
+      .sort((a, b) => a.round_number - b.round_number);
+
+    const withTimes = assigned
+      .map((round) => {
+        const teeTime = roundTeamTeeTimes[round.id]?.[teamId];
+        if (!teeTime) return null;
+        return `R${round.round_number}: ${formatTeeTime(teeTime)}`;
+      })
+      .filter(Boolean) as string[];
+
+    if (withTimes.length === 0) {
+      return assigned.length > 0 ? 'TBD' : '—';
+    }
+
+    const preview = withTimes.slice(0, 2).join(' • ');
+    return withTimes.length > 2 ? `${preview} +${withTimes.length - 2} more` : preview;
+  }, [rounds, roundTeamIds, roundTeamTeeTimes]);
 
   // Get team color helper
   const getTeamColor = useCallback(
@@ -221,16 +286,40 @@ const TournamentDetails = () => {
 
             // Fetch round→team assignments so we can show Enter Score only for the player's round
             if (fetchedRounds.length > 0 && tournamentResult.data.scoring_type === 'scramble_6') {
-              const { data: rtRows } = await supabase
+              let { data: rtRows, error: rtRowsError } = await supabase
                 .from('tournament_round_teams' as any)
-                .select('round_id, team_id')
+                .select('round_id, team_id, tee_time')
                 .in('round_id', fetchedRounds.map(r => r.id));
+
+              if (rtRowsError) {
+                const message = (rtRowsError as any)?.message || '';
+                if (message.includes('tee_time')) {
+                  const fallback = await supabase
+                    .from('tournament_round_teams' as any)
+                    .select('round_id, team_id')
+                    .in('round_id', fetchedRounds.map(r => r.id));
+                  rtRows = fallback.data;
+                  rtRowsError = fallback.error;
+                }
+              }
+
+              if (rtRowsError) {
+                throw rtRowsError;
+              }
+
               const map: Record<string, string[]> = {};
+              const teeMap: Record<string, Record<string, string>> = {};
               for (const row of (rtRows ?? []) as any[]) {
                 if (!map[row.round_id]) map[row.round_id] = [];
                 map[row.round_id].push(row.team_id);
+
+                if (row.tee_time) {
+                  if (!teeMap[row.round_id]) teeMap[row.round_id] = {};
+                  teeMap[row.round_id][row.team_id] = row.tee_time;
+                }
               }
               setRoundTeamIds(map);
+              setRoundTeamTeeTimes(teeMap);
             }
           } else {
             logger('Error fetching tournament rounds', roundsResult.error);
@@ -1379,6 +1468,7 @@ const TournamentDetails = () => {
                   <TableRow>
                     <TableCell>Team</TableCell>
                     <TableCell>Players</TableCell>
+                    {tournament!.scoring_type === 'scramble_6' && <TableCell>Tee Times</TableCell>}
                     <TableCell align="right">Points</TableCell>
                     {isAdmin && <TableCell align="center">Color</TableCell>}
                   </TableRow>
@@ -1412,6 +1502,9 @@ const TournamentDetails = () => {
                             'No players assigned'
                           )}
                         </TableCell>
+                        {tournament!.scoring_type === 'scramble_6' && (
+                          <TableCell>{getTeamTeeTimeSummary(team.id)}</TableCell>
+                        )}
                         <TableCell align="right">
                           <Typography variant="body1" fontWeight="bold">
                             {teamPoints[team.id]?.toFixed(1) || '0'}
@@ -1629,6 +1722,7 @@ const TournamentDetails = () => {
                       <TableRow>
                         <TableCell>Round</TableCell>
                         <TableCell>Date</TableCell>
+                        {tournament!.scoring_type === 'scramble_6' && <TableCell>Tee Time</TableCell>}
                         <TableCell>Status</TableCell>
                         <TableCell align="right">Actions</TableCell>
                       </TableRow>
@@ -1638,6 +1732,9 @@ const TournamentDetails = () => {
                         <TableRow key={round.id} hover>
                           <TableCell>Round {round.round_number}</TableCell>
                           <TableCell>{round.date && formatDate(round.date)}</TableCell>
+                          {tournament!.scoring_type === 'scramble_6' && (
+                            <TableCell>{getRoundTeeTimeDisplay(round.id)}</TableCell>
+                          )}
                           <TableCell>
                             <Chip
                               label={getStatusLabel(round.status)}

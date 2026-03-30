@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Box, Typography, Paper, Table, TableBody, TableCell,
@@ -40,11 +40,24 @@ const TeamScorecard = () => {
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [round, setRound] = useState<TournamentRound | null>(null);
   const [notInRound, setNotInRound] = useState(false);
+  const [teamTeeTime, setTeamTeeTime] = useState<string | null>(null);
   const [myTeam, setMyTeam] = useState<TournamentTeam | null>(null);
   const [members, setMembers] = useState<TournamentPlayer[]>([]);
   const [courseHoles, setCourseHoles] = useState<CourseHole[]>([]);
   const [score, setScore] = useState<PlayerScore | null>(null);
   const [holeInputs, setHoleInputs] = useState<Record<number, string>>({});
+
+  const formatTeeTime = (time: string | null | undefined) => {
+    if (!time) return 'TBD';
+    try {
+      const [hours, minutes] = time.split(':').map(Number);
+      const period = hours >= 12 ? 'PM' : 'AM';
+      const displayHours = hours % 12 || 12;
+      return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+    } catch {
+      return time;
+    }
+  };
 
   // Which 9 holes to display
   const displayedHoles = useMemo(() => {
@@ -99,13 +112,33 @@ const TeamScorecard = () => {
           return;
         }
 
+        let { data: roundTeamRows, error: roundTeamRowsError } = await supabase
+          .from('tournament_round_teams' as any)
+          .select('team_id, tee_time')
+          .eq('round_id', roundId);
+
+        if (roundTeamRowsError) {
+          const message = (roundTeamRowsError as any)?.message || '';
+          if (message.includes('tee_time')) {
+            const fallback = await supabase
+              .from('tournament_round_teams' as any)
+              .select('team_id')
+              .eq('round_id', roundId);
+            roundTeamRows = fallback.data;
+            roundTeamRowsError = fallback.error;
+          }
+        }
+
+        if (roundTeamRowsError) {
+          throw roundTeamRowsError;
+        }
+
+        const assignedIds: string[] = (roundTeamRows ?? []).map((r: any) => r.team_id);
+        const matchedRow = (roundTeamRows ?? []).find((r: any) => r.team_id === resolvedTeamId);
+        setTeamTeeTime((matchedRow as any)?.tee_time ?? null);
+
         // For player view: verify this team is assigned to this round
         if (!teamIdParam) {
-          const { data: roundTeamRows } = await supabase
-            .from('tournament_round_teams' as any)
-            .select('team_id')
-            .eq('round_id', roundId);
-          const assignedIds: string[] = (roundTeamRows ?? []).map((r: any) => r.team_id);
           // If there are assignments and this team isn't one of them, show "not in this round"
           if (assignedIds.length > 0 && !assignedIds.includes(resolvedTeamId)) {
             setNotInRound(true);
@@ -285,6 +318,11 @@ const TeamScorecard = () => {
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
           {round.course?.name}
         </Typography>
+        {tournament.scoring_type === 'scramble_6' && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            Tee Time: {formatTeeTime(teamTeeTime)}
+          </Typography>
+        )}
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1 }}>
           {members.map(m => (
             <Chip

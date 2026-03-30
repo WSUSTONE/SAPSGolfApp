@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Box, Typography, Paper, Table, TableBody, TableCell,
@@ -31,6 +31,7 @@ const TournamentScorecardViewer = () => {
   const [round, setRound] = useState<TournamentRound | null>(null);
   const [tournamentPlayers, setTournamentPlayers] = useState<TournamentPlayer[]>([]);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
+  const [teamTeeTimes, setTeamTeeTimes] = useState<Record<string, string>>({});
   const [courseHoles, setCourseHoles] = useState<CourseHole[]>([]);
   const [scores, setScores] = useState<PlayerScore[]>([]);
 
@@ -38,6 +39,18 @@ const TournamentScorecardViewer = () => {
   const tournamentRepo = useMemo(() => new TournamentRepository(supabase), [supabase]);
 
   const isScramble6 = tournament?.scoring_type === 'scramble_6';
+
+  const formatTeeTime = (time: string | null | undefined) => {
+    if (!time) return null;
+    try {
+      const [hours, minutes] = time.split(':').map(Number);
+      const period = hours >= 12 ? 'PM' : 'AM';
+      const displayHours = hours % 12 || 12;
+      return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+    } catch {
+      return time;
+    }
+  };
 
   const displayedHoles = useMemo(() => {
     const totalHoles = round?.num_holes ?? 18;
@@ -99,11 +112,32 @@ const TournamentScorecardViewer = () => {
 
         if (tournamentData.scoring_type && TEAM_SCORING_TYPES.includes(tournamentData.scoring_type)) {
           const teamsData = await tournamentRepo.getTournamentTeams(tournamentId);
-          const { data: roundTeamRows } = await supabase
+          let { data: roundTeamRows, error: roundTeamRowsError } = await supabase
             .from('tournament_round_teams' as any)
-            .select('team_id')
+            .select('team_id, tee_time')
             .eq('round_id', roundId);
+
+          if (roundTeamRowsError) {
+            const message = (roundTeamRowsError as any)?.message || '';
+            if (message.includes('tee_time')) {
+              const fallback = await supabase
+                .from('tournament_round_teams' as any)
+                .select('team_id')
+                .eq('round_id', roundId);
+              roundTeamRows = fallback.data;
+              roundTeamRowsError = fallback.error;
+            }
+          }
+
+          if (roundTeamRowsError) throw roundTeamRowsError;
+
           const assignedIds = (roundTeamRows ?? []).map((r: any) => r.team_id as string);
+          const teeTimes: Record<string, string> = {};
+          for (const row of (roundTeamRows ?? []) as any[]) {
+            if (row?.tee_time) teeTimes[row.team_id] = row.tee_time;
+          }
+          setTeamTeeTimes(teeTimes);
+
           setTeams(assignedIds.length > 0
             ? teamsData.filter(t => assignedIds.includes(t.id))
             : teamsData);
@@ -247,6 +281,11 @@ const TournamentScorecardViewer = () => {
                           {medal && <span>{medal}</span>}
                           <Box>
                             <Typography variant="body2" fontWeight="bold">{group.team.name}</Typography>
+                            {formatTeeTime(teamTeeTimes[group.team.id]) && (
+                              <Typography variant="caption" color="text.secondary" display="block">
+                                Tee Time: {formatTeeTime(teamTeeTimes[group.team.id])}
+                              </Typography>
+                            )}
                             <Typography variant="caption" color="text.secondary" display="block" noWrap>
                               {group.members.map(m => m.player?.name ?? '?').join(', ')}
                             </Typography>

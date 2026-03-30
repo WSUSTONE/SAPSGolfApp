@@ -97,6 +97,7 @@ const TournamentRounds = () => {
   const [numHoles, setNumHoles] = useState<number>(18);
   const [nineHoleSelection, setNineHoleSelection] = useState<'front' | 'back'>('front');
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
+  const [teamTeeTimes, setTeamTeeTimes] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [deleteRoundDialogOpen, setDeleteRoundDialogOpen] = useState(false);
   const [roundToDelete, setRoundToDelete] = useState<TournamentRound | null>(null);
@@ -213,6 +214,7 @@ const TournamentRounds = () => {
     setNineHoleSelection(defaultNineHoleSelection);
     // Default: all teams are playing
     setSelectedTeamIds(teams.map((t) => t.id));
+    setTeamTeeTimes({});
     setSaveError(null);
     setErrors({});
     setOpenRoundDialog(true);
@@ -251,13 +253,37 @@ const TournamentRounds = () => {
     setNineHoleSelection(inferredSelection);
 
     // Load existing team assignments for this round
-    const { data: assignedRows } = await supabase
+    let { data: assignedRows, error: assignedRowsError } = await supabase
       .from('tournament_round_teams' as any)
-      .select('team_id')
+      .select('team_id, tee_time')
       .eq('round_id', round.id);
+
+    if (assignedRowsError) {
+      const message = (assignedRowsError as any)?.message || '';
+      if (message.includes('tee_time')) {
+        const fallback = await supabase
+          .from('tournament_round_teams' as any)
+          .select('team_id')
+          .eq('round_id', round.id);
+        assignedRows = fallback.data;
+        assignedRowsError = fallback.error;
+      }
+    }
+
+    if (assignedRowsError) {
+      throw assignedRowsError;
+    }
+
     const assignedIds = (assignedRows ?? []).map((r: any) => r.team_id as string);
+    const loadedTeeTimes: Record<string, string> = {};
+    for (const row of (assignedRows ?? []) as any[]) {
+      const raw = row?.tee_time as string | null;
+      if (!raw) continue;
+      loadedTeeTimes[row.team_id] = raw.slice(0, 5);
+    }
     // If no rows exist yet, treat as "all teams assigned"
     setSelectedTeamIds(assignedIds.length > 0 ? assignedIds : teams.map((t) => t.id));
+    setTeamTeeTimes(loadedTeeTimes);
 
     setSaveError(null);
     setErrors({});
@@ -305,7 +331,7 @@ const TournamentRounds = () => {
     if (!validateRoundForm() || !id) return;
 
     try {
-      const { data, error } = await supabase.rpc('admin_upsert_tournament_round' as any, {
+      const payload: Record<string, any> = {
         p_tournament_id: id,
         p_round_id: currentRound?.id ?? null,
         p_name: roundName,
@@ -315,7 +341,30 @@ const TournamentRounds = () => {
         p_num_holes: numHoles,
         p_status: currentRound?.status ?? 'scheduled',
         p_team_ids: teams.length > 0 ? selectedTeamIds : null,
-      });
+      };
+
+      if (teams.length > 0) {
+        payload.p_team_tee_times = selectedTeamIds.map((teamId) => ({
+          team_id: teamId,
+          tee_time: teamTeeTimes[teamId] || null,
+        }));
+      }
+
+      let { data, error } = await supabase.rpc('admin_upsert_tournament_round' as any, payload);
+
+      // Backward-compatible fallback while DB function signature rolls out
+      if (error && payload.p_team_tee_times) {
+        const message = (error as any)?.message || '';
+        if (
+          message.includes('p_team_tee_times') ||
+          message.includes('admin_upsert_tournament_round')
+        ) {
+          delete payload.p_team_tee_times;
+          const fallbackResult = await supabase.rpc('admin_upsert_tournament_round' as any, payload);
+          data = fallbackResult.data;
+          error = fallbackResult.error;
+        }
+      }
 
       if (error) throw error;
 
@@ -633,7 +682,13 @@ const TournamentRounds = () => {
                     <Button size="small" onClick={() => setSelectedTeamIds(teams.map((t) => t.id))}>
                       All
                     </Button>
-                    <Button size="small" onClick={() => setSelectedTeamIds([])}>
+                    <Button
+                      size="small"
+                      onClick={() => {
+                        setSelectedTeamIds([]);
+                        setTeamTeeTimes({});
+                      }}
+                    >
                       None
                     </Button>
                   </Box>
@@ -648,11 +703,19 @@ const TournamentRounds = () => {
                           size="small"
                           checked={selectedTeamIds.includes(team.id)}
                           onChange={(e) =>
-                            setSelectedTeamIds((prev) =>
-                              e.target.checked
-                                ? [...prev, team.id]
-                                : prev.filter((tid) => tid !== team.id)
-                            )
+                            setSelectedTeamIds((prev) => {
+                              if (e.target.checked) {
+                                return prev.includes(team.id) ? prev : [...prev, team.id];
+                              }
+
+                              setTeamTeeTimes((prevTimes) => {
+                                const nextTimes = { ...prevTimes };
+                                delete nextTimes[team.id];
+                                return nextTimes;
+                              });
+
+                              return prev.filter((tid) => tid !== team.id);
+                            })
                           }
                         />
                       }
@@ -660,6 +723,38 @@ const TournamentRounds = () => {
                     />
                   ))}
                 </FormGroup>
+
+                {selectedTeamIds.length > 0 && (
+                  <Box sx={{ mt: 1.5 }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                      Optional: Set tee time for each selected group/team in this round.
+                    </Typography>
+                    <Grid container spacing={1.5}>
+                      {selectedTeamIds
+                        .map((teamId) => teams.find((team) => team.id === teamId))
+                        .filter(Boolean)
+                        .map((team) => (
+                          <Grid item xs={12} sm={6} key={team!.id}>
+                            <TextField
+                              label={`${team!.name} Tee Time`}
+                              type="time"
+                              value={teamTeeTimes[team!.id] || ''}
+                              onChange={(e) =>
+                                setTeamTeeTimes((prev) => ({
+                                  ...prev,
+                                  [team!.id]: e.target.value,
+                                }))
+                              }
+                              fullWidth
+                              margin="dense"
+                              InputLabelProps={{ shrink: true }}
+                              inputProps={{ step: 60 }}
+                            />
+                          </Grid>
+                        ))}
+                    </Grid>
+                  </Box>
+                )}
               </Grid>
             )}
           </Grid>
