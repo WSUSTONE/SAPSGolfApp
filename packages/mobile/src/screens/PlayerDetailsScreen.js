@@ -53,6 +53,10 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const [selectedTeeId, setSelectedTeeId] = useState(null);
   const [teeSelectionSaving, setTeeSelectionSaving] = useState(false);
   const [teeSelectionSaveError, setTeeSelectionSaveError] = useState(null);
+  const [contactEditing, setContactEditing] = useState(false);
+  const [contactForm, setContactForm] = useState({ phone: '', email: '', date_of_birth: '', discord_handle: '' });
+  const [savingContact, setSavingContact] = useState(false);
+  const [contactSaveError, setContactSaveError] = useState(null);
 
   const resolveYearsInLeague = (player) => {
     if (!player) return null;
@@ -104,6 +108,12 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       setPlayerData(playerResult.data);
       setTeeTimePref(playerResult.data?.tee_time_preference ?? null);
       setTeeTimePrefNote(playerResult.data?.tee_time_preference_note ?? '');
+      setContactForm({
+        phone: playerResult.data?.phone ?? '',
+        email: playerResult.data?.email ?? '',
+        date_of_birth: playerResult.data?.date_of_birth ? playerResult.data.date_of_birth.split('T')[0] : '',
+        discord_handle: playerResult.data?.discord_handle ?? '',
+      });
 
       const eligibility = teeEligibilityResult.data?.[0] ?? null;
       setTeeEligibility(eligibility);
@@ -201,6 +211,36 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       if (data?.[0]) setTeeEligibility(data[0]);
     }
     setTeeSelectionSaving(false);
+  };
+
+  const handleContactSave = async () => {
+    setSavingContact(true);
+    setContactSaveError(null);
+    try {
+      const { error: rpcError } = await supabase.rpc('update_own_profile', {
+        p_name: null,
+        p_phone: contactForm.phone.trim() || null,
+        p_date_of_birth: contactForm.date_of_birth || null,
+        p_year_joined: null,
+        p_discord_handle: contactForm.discord_handle.trim() || null,
+        p_email: contactForm.email.trim() || null,
+        p_tee_time_preference: null,
+        p_tee_time_preference_note: null,
+      });
+      if (rpcError) throw rpcError;
+      setPlayerData((prev) => prev ? {
+        ...prev,
+        phone: contactForm.phone.trim() || null,
+        email: contactForm.email.trim() || null,
+        date_of_birth: contactForm.date_of_birth || null,
+        discord_handle: contactForm.discord_handle.trim() || null,
+      } : prev);
+      setContactEditing(false);
+    } catch (err) {
+      setContactSaveError(err.message || 'Failed to save.');
+    } finally {
+      setSavingContact(false);
+    }
   };
 
   const handleEmailPress = (email) => {
@@ -422,6 +462,127 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                 </View>
               )}
             </EnhancedCard>
+
+            {/* Edit Profile Card (own profile only) */}
+            {isOwnProfile && (
+              <EnhancedCard style={{ marginBottom: Spacing.md }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Text style={[CommonStyles.sectionTitle, { marginBottom: 0 }]}>Edit Profile</Text>
+                  {!contactEditing && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        setContactForm({
+                          phone: playerData?.phone ?? '',
+                          email: playerData?.email ?? '',
+                          date_of_birth: playerData?.date_of_birth ? playerData.date_of_birth.split('T')[0] : '',
+                          discord_handle: playerData?.discord_handle ?? '',
+                        });
+                        setContactSaveError(null);
+                        setContactEditing(true);
+                      }}
+                      activeOpacity={0.7}
+                      style={{
+                        paddingHorizontal: 14, paddingVertical: 6,
+                        borderRadius: 6, borderWidth: 1, borderColor: Colors.primary,
+                      }}
+                    >
+                      <Text style={{ fontSize: Typography.xs, color: Colors.primary, fontWeight: '600' }}>Edit</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                {contactEditing ? (
+                  <View style={{ marginTop: Spacing.sm }}>
+                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 6 }}>Phone</Text>
+                    <TextInput
+                      style={{
+                        borderWidth: 1, borderColor: Colors.gray200 || '#ddd',
+                        borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
+                        fontSize: Typography.sm, color: Colors.textPrimary,
+                        marginBottom: Spacing.sm,
+                      }}
+                      value={contactForm.phone}
+                      onChangeText={(text) => setContactForm((f) => ({ ...f, phone: text }))}
+                      placeholder="Enter phone number"
+                      placeholderTextColor={Colors.textSecondary}
+                      keyboardType="phone-pad"
+                    />
+
+                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 6 }}>Email</Text>
+                    <TextInput
+                      style={{
+                        borderWidth: 1, borderColor: Colors.gray200 || '#ddd',
+                        borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
+                        fontSize: Typography.sm, color: Colors.textPrimary,
+                        marginBottom: Spacing.sm,
+                      }}
+                      value={contactForm.email}
+                      onChangeText={(text) => setContactForm((f) => ({ ...f, email: text }))}
+                      placeholder="Enter email"
+                      placeholderTextColor={Colors.textSecondary}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                    />
+
+                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 6 }}>Date of Birth</Text>
+                    <TextInput
+                      style={{
+                        borderWidth: 1, borderColor: Colors.gray200 || '#ddd',
+                        borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
+                        fontSize: Typography.sm, color: Colors.textPrimary,
+                        marginBottom: Spacing.sm,
+                      }}
+                      value={contactForm.date_of_birth}
+                      onChangeText={(text) => setContactForm((f) => ({ ...f, date_of_birth: text }))}
+                      placeholder="YYYY-MM-DD"
+                      placeholderTextColor={Colors.textSecondary}
+                    />
+
+                    <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginBottom: 6 }}>Discord Handle</Text>
+                    <TextInput
+                      style={{
+                        borderWidth: 1, borderColor: Colors.gray200 || '#ddd',
+                        borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
+                        fontSize: Typography.sm, color: Colors.textPrimary,
+                        marginBottom: Spacing.sm,
+                      }}
+                      value={contactForm.discord_handle}
+                      onChangeText={(text) => setContactForm((f) => ({ ...f, discord_handle: text }))}
+                      placeholder="e.g., johnsmith"
+                      placeholderTextColor={Colors.textSecondary}
+                      autoCapitalize="none"
+                    />
+
+                    {contactSaveError && (
+                      <Text style={{ color: Colors.error || '#d32f2f', fontSize: Typography.xs, marginBottom: Spacing.sm }}>
+                        {contactSaveError}
+                      </Text>
+                    )}
+
+                    <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
+                      <EnhancedButton
+                        title={savingContact ? 'Saving...' : 'Save'}
+                        variant="primary"
+                        onPress={handleContactSave}
+                        disabled={savingContact}
+                        style={{ flex: 1 }}
+                      />
+                      <EnhancedButton
+                        title="Cancel"
+                        variant="outline"
+                        onPress={() => { setContactEditing(false); setContactSaveError(null); }}
+                        disabled={savingContact}
+                        style={{ flex: 1 }}
+                      />
+                    </View>
+                  </View>
+                ) : (
+                  <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 4 }}>
+                    Tap Edit to update your phone, email, or other info
+                  </Text>
+                )}
+              </EnhancedCard>
+            )}
 
             {/* Index Breakdown Card (collapsible, contains rounds sub-sections) */}
             {indexBreakdown && (indexBreakdown.match_index != null || indexBreakdown.tournament_index != null) && (
