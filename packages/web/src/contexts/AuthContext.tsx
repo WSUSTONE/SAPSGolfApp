@@ -130,11 +130,20 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const { data: { subscription } } = authService.onAuthStateChange(
       (_event: AuthChangeEvent, session: Session | null) => {
-        if (typeof window !== 'undefined' && _event === 'PASSWORD_RECOVERY') {
+        if (typeof window !== 'undefined') {
           const updatePasswordPath = '/update-password';
-          if (window.location.pathname !== updatePasswordPath) {
-            const recoveryUrl = `${updatePasswordPath}${window.location.search}${window.location.hash}`;
-            window.history.replaceState(window.history.state, '', recoveryUrl);
+          const hash = window.location.hash || '';
+          const search = window.location.search || '';
+          const isRecoveryLink =
+            hash.includes('type=recovery') ||
+            hash.includes('access_token') ||
+            search.includes('type=recovery') ||
+            search.includes('token_hash=') ||
+            search.includes('access_token=');
+
+          if (isRecoveryLink && window.location.pathname !== updatePasswordPath) {
+            window.location.replace(`${updatePasswordPath}${search}${hash}`);
+            return;
           }
         }
 
