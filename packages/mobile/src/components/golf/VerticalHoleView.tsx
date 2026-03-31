@@ -85,6 +85,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
     playerNineHoleHandicap: number,
     opponentNineHoleHandicap: number,
     strokeIndexes: number[],
+    holeNumbers: number[],
     ninePlayed?: 'front' | 'back'
   ): Map<number, number> => {
     const strokeCounts = new Map<number, number>();
@@ -99,11 +100,11 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
     // Create a mapping from stroke index to hole number
     const strokeIndexToHole = new Map<number, number>();
     strokeIndexes.forEach((strokeIndex, index) => {
-      strokeIndexToHole.set(strokeIndex, index + 1);
+      strokeIndexToHole.set(strokeIndex, holeNumbers[index] ?? (index + 1));
     });
     
     // Initialize stroke counts for all holes
-    for (let holeNum = 1; holeNum <= strokeIndexes.length; holeNum++) {
+    for (const holeNum of holeNumbers) {
       strokeCounts.set(holeNum, 0);
     }
     
@@ -142,7 +143,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
       }
     } else {
       // >9 strokes: 1 stroke on every hole, then additional strokes starting from lowest SI
-      for (let holeNum = 1; holeNum <= strokeIndexes.length; holeNum++) {
+      for (const holeNum of holeNumbers) {
         strokeCounts.set(holeNum, 1);
       }
       
@@ -171,11 +172,13 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   // Extract stroke indexes for proper USGA stroke allocation
   const allHoles = holes.length > 0 ? holes : (currentHole ? [currentHole] : []);
   const strokeIndexes = allHoles.map(hole => hole.strokeIndex ?? 1);
+  const holeNumbers = allHoles.map(hole => hole.number);
   
   const strokeCounts = getStrokeCountsPerHole(
     p1hcp >= p2hcp ? p1hcp : p2hcp,
     p1hcp >= p2hcp ? p2hcp : p1hcp,
     strokeIndexes,
+    holeNumbers,
     match?.nine_played // Pass which nine is being played for correct odd/even logic
   );
   

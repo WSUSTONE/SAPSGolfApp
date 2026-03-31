@@ -22,6 +22,7 @@ const getStrokeCountsPerHole = (
   playerNineHoleHandicap: number,
   opponentNineHoleHandicap: number,
   strokeIndexes: number[],
+  holeNumbers: number[],
   ninePlayed?: 'front' | 'back'
 ): Map<number, number> => {
   const strokeCounts = new Map<number, number>();
@@ -36,11 +37,11 @@ const getStrokeCountsPerHole = (
   // Create a mapping from stroke index to hole number
   const strokeIndexToHole = new Map<number, number>();
   strokeIndexes.forEach((strokeIndex, index) => {
-    strokeIndexToHole.set(strokeIndex, index + 1); // hole numbers are 1-based
+    strokeIndexToHole.set(strokeIndex, holeNumbers[index] ?? (index + 1));
   });
   
   // Initialize stroke counts for all holes
-  for (let holeNum = 1; holeNum <= strokeIndexes.length; holeNum++) {
+  for (const holeNum of holeNumbers) {
     strokeCounts.set(holeNum, 0);
   }
   
@@ -81,7 +82,7 @@ const getStrokeCountsPerHole = (
     }
   } else {
     // >9 strokes: 1 stroke on every hole, then additional strokes starting from lowest SI
-    for (let holeNum = 1; holeNum <= strokeIndexes.length; holeNum++) {
+    for (const holeNum of holeNumbers) {
       strokeCounts.set(holeNum, 1);
     }
     
@@ -276,12 +277,13 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   
   // Extract stroke indexes from holes for proper USGA stroke allocation
   const strokeIndexes = holes.map(hole => hole.strokeIndex);
+  const holeNumbers = holes.map(hole => hole.number);
   
   const strokeCounts = getStrokeCountsPerHole(
-    // Always pass higher handicap first so map contains the awarded strokes
     p1hcp >= p2hcp ? p1hcp : p2hcp,
     p1hcp >= p2hcp ? p2hcp : p1hcp,
     strokeIndexes,
+    holeNumbers,
     match?.nine_played // Pass which nine is being played for correct odd/even logic
   );
   
