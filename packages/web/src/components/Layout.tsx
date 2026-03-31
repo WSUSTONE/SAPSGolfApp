@@ -39,7 +39,7 @@ import {
   NotificationsNone as NotificationsIcon,
 } from '@mui/icons-material';
 import WeatherBadge from './WeatherBadge';
-import { Link, useNavigate, Outlet } from 'react-router-dom';
+import { Link, useNavigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useLeague } from '../contexts/LeagueContext';
 import { useSupabase } from '../contexts/SupabaseContext';
@@ -64,6 +64,7 @@ export default function Layout() {
   const supabase = useSupabase();
   const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
   const { banner } = useActiveBanner();
 
   const fetchUnreadNotificationCount = useCallback(async () => {
@@ -141,6 +142,10 @@ export default function Layout() {
   const handleDrawerToggle = () => {
     setMobileOpen(!mobileOpen);
   };
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
 
   const handleSignOut = async () => {
     await signOut();
