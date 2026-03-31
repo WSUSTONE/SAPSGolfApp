@@ -130,6 +130,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const { data: { subscription } } = authService.onAuthStateChange(
       (_event: AuthChangeEvent, session: Session | null) => {
+        if (typeof window !== 'undefined' && _event === 'PASSWORD_RECOVERY') {
+          const updatePasswordPath = '/update-password';
+          if (window.location.pathname !== updatePasswordPath) {
+            const recoveryUrl = `${updatePasswordPath}${window.location.search}${window.location.hash}`;
+            window.history.replaceState(window.history.state, '', recoveryUrl);
+          }
+        }
+
         updateAuthState(session).catch(err => {
           console.error('Error in onAuthStateChange handler:', err);
         });
