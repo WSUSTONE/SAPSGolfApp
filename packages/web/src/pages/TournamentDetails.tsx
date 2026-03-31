@@ -192,7 +192,7 @@ const TournamentDetails = () => {
       .map((round) => {
         const teeTime = roundTeamTeeTimes[round.id]?.[teamId];
         if (!teeTime) return null;
-        return `R${round.round_number}: ${formatTeeTime(teeTime)}`;
+        return `${round.name}: ${formatTeeTime(teeTime)}`;
       })
       .filter(Boolean) as string[];
 
