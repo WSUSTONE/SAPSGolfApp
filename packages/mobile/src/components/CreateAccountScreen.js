@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -13,35 +13,68 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../config/supabase';
 
 export default function CreateAccountScreen({ onBackToLogin, onAccountCreated }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const { signUp } = useAuth();
 
+  // Password validation (matches web)
+  const validatePassword = (pwd) => {
+    const errors = [];
+    if (pwd.length < 8) errors.push('Password must be at least 8 characters');
+    if (!/[A-Z]/.test(pwd)) errors.push('Password must contain at least one uppercase letter');
+    if (!/[a-z]/.test(pwd)) errors.push('Password must contain at least one lowercase letter');
+    if (!/[0-9]/.test(pwd)) errors.push('Password must contain at least one number');
+    
+    let score = 0;
+    if (pwd.length >= 8) score++;
+    if (pwd.length >= 12) score++;
+    if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score++;
+    if (/[0-9]/.test(pwd) && /[^A-Za-z0-9]/.test(pwd)) score++;
+    
+    let strength = 'weak';
+    if (score >= 3) strength = 'good';
+    if (score >= 4) strength = 'strong';
+    if (score === 2) strength = 'fair';
+    
+    return { isValid: errors.length === 0, errors, score, strength };
+  };
+
+  const validateEmail = (email) => {
+    const regex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!email) return 'Email is required';
+    if (!regex.test(email)) return 'Please enter a valid email address';
+    return null;
+  };
+
+  const passwordValidation = useMemo(() => validatePassword(password), [password]);
+  const strengthColors = { weak: '#f44336', fair: '#ff9800', good: '#2196f3', strong: '#4caf50' };
+
   const validateForm = () => {
-    if (!email || !password || !confirmPassword || !firstName || !lastName) {
+    if (!email || !password || !confirmPassword) {
       Alert.alert('Error', 'Please fill in all fields');
+      return false;
+    }
+
+    const emailError = validateEmail(email);
+    if (emailError) {
+      Alert.alert('Error', emailError);
+      return false;
+    }
+
+    if (!passwordValidation.isValid) {
+      Alert.alert('Error', passwordValidation.errors[0]);
       return false;
     }
 
     if (password !== confirmPassword) {
       Alert.alert('Error', 'Passwords do not match');
-      return false;
-    }
-
-    if (password.length < 6) {
-      Alert.alert('Error', 'Password must be at least 6 characters long');
-      return false;
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      Alert.alert('Error', 'Please enter a valid email address');
       return false;
     }
 
@@ -56,14 +89,34 @@ export default function CreateAccountScreen({ onBackToLogin, onAccountCreated })
     setIsLoading(true);
 
     try {
-      const result = await signUp(email, password);
+      const normalizedEmail = email.trim().toLowerCase();
+
+      // Check if email already has an auth account (matches web)
+      const { data: emailStatus, error: rpcError } = await supabase.rpc('check_email_auth_status', {
+        p_email: normalizedEmail
+      });
+
+      if (rpcError) {
+        console.error('Failed to check email status:', rpcError);
+        Alert.alert('Error', 'Unable to verify email at the moment. Please try again later.');
+        setIsLoading(false);
+        return;
+      }
+
+      if (emailStatus?.status === 'auth_exists') {
+        Alert.alert('Error', 'An account with this email already exists. Please sign in instead.');
+        setIsLoading(false);
+        return;
+      }
+
+      const result = await signUp(normalizedEmail, password);
 
       if (result.error) {
         Alert.alert('Account Creation Error', result.error.message || 'Failed to create account. Please try again.');
       } else if (result.data?.user) {
         Alert.alert(
           'Check Your Email!', 
-          'We\'ve sent you a confirmation email. Please click the link in the email to verify your account, then you can complete your player profile.',
+          "We've sent you a confirmation email. Please click the link in the email to verify your account, then you can complete your player profile.",
           [
             {
               text: 'OK',
@@ -100,30 +153,6 @@ export default function CreateAccountScreen({ onBackToLogin, onAccountCreated })
         {/* Create Account Form */}
         <View style={styles.form}>
           <View style={styles.inputContainer}>
-            <Text style={styles.label}>First Name</Text>
-            <TextInput
-              style={styles.input}
-              value={firstName}
-              onChangeText={setFirstName}
-              placeholder="Enter your first name"
-              autoCapitalize="words"
-              autoCorrect={false}
-            />
-          </View>
-
-          <View style={styles.inputContainer}>
-            <Text style={styles.label}>Last Name</Text>
-            <TextInput
-              style={styles.input}
-              value={lastName}
-              onChangeText={setLastName}
-              placeholder="Enter your last name"
-              autoCapitalize="words"
-              autoCorrect={false}
-            />
-          </View>
-
-          <View style={styles.inputContainer}>
             <Text style={styles.label}>Email</Text>
             <TextInput
               style={styles.input}
@@ -133,34 +162,69 @@ export default function CreateAccountScreen({ onBackToLogin, onAccountCreated })
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
+              editable={!isLoading}
             />
           </View>
 
           <View style={styles.inputContainer}>
             <Text style={styles.label}>Password</Text>
-            <TextInput
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Enter your password (min 6 characters)"
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
+            <View style={styles.passwordContainer}>
+              <TextInput
+                style={[styles.input, styles.passwordInput]}
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Enter your password (min 8 characters)"
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!isLoading}
+              />
+              <TouchableOpacity 
+                style={styles.eyeButton}
+                onPress={() => setShowPassword(!showPassword)}
+              >
+                <Text style={styles.eyeButtonText}>{showPassword ? '🙈' : '👁️'}</Text>
+              </TouchableOpacity>
+            </View>
+            
+            {/* Password Strength Meter */}
+            {password.length > 0 && (
+              <View style={styles.strengthContainer}>
+                <View style={[styles.strengthBar, { 
+                  width: `${(passwordValidation.score / 4) * 100}%`,
+                  backgroundColor: strengthColors[passwordValidation.strength]
+                }]} />
+                <Text style={[styles.strengthText, { color: strengthColors[passwordValidation.strength] }]}
+                  >Password strength: {passwordValidation.strength}</Text>
+              </View>
+            )}
           </View>
 
           <View style={styles.inputContainer}>
             <Text style={styles.label}>Confirm Password</Text>
-            <TextInput
-              style={styles.input}
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-              placeholder="Confirm your password"
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
+            <View style={styles.passwordContainer}>
+              <TextInput
+                style={[styles.input, styles.passwordInput]}
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                placeholder="Confirm your password"
+                secureTextEntry={!showConfirmPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!isLoading}
+              />
+              <TouchableOpacity 
+                style={styles.eyeButton}
+                onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+              >
+                <Text style={styles.eyeButtonText}>{showConfirmPassword ? '🙈' : '👁️'}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
+
+          <Text style={styles.hintText}>
+            After registration, you'll be asked to complete your player profile.
+          </Text>
 
           <TouchableOpacity 
             style={[styles.createButton, isLoading && styles.disabledButton]}
@@ -246,6 +310,43 @@ const styles = StyleSheet.create({
     fontSize: 16,
     backgroundColor: '#f8f9fa',
     color: '#2c3e50',
+  },
+  passwordContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e1e8ed',
+    borderRadius: 12,
+    backgroundColor: '#f8f9fa',
+  },
+  passwordInput: {
+    flex: 1,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+  },
+  eyeButton: {
+    padding: 16,
+  },
+  eyeButtonText: {
+    fontSize: 18,
+  },
+  strengthContainer: {
+    marginTop: 8,
+  },
+  strengthBar: {
+    height: 6,
+    borderRadius: 3,
+    marginBottom: 4,
+  },
+  strengthText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  hintText: {
+    fontSize: 14,
+    color: '#7f8c8d',
+    marginTop: 8,
+    marginBottom: 16,
   },
   createButton: {
     backgroundColor: '#27ae60',
