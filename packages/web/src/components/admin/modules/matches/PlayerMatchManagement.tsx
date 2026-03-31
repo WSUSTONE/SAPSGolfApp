@@ -51,6 +51,7 @@ import PlayerMatchEditor from './PlayerMatchEditor';
 interface PlayerMatch {
   id: string;
   match_id: string;
+  position?: number | null;
   player_id: string;
   player_name: string;
   opponent_id: string | null;
@@ -133,7 +134,37 @@ const PlayerMatchManagement: React.FC = () => {
       const result = await matchesService.getPlayerMatchesByWeek(selectedSeason, selectedWeek);
       
       if (result.success && result.data) {
-        setPlayerMatches(result.data);
+        const rawMatches = result.data as PlayerMatch[];
+
+        // get_player_matches_by_week may omit position on some environments.
+        // Hydrate it from player_matches by id so Pos renders in both views.
+        const missingPositionIds = rawMatches
+          .filter((pm) => pm.position === null || pm.position === undefined)
+          .map((pm) => pm.id);
+
+        if (missingPositionIds.length > 0) {
+          const { data: positionRows, error: positionError } = await supabase
+            .from('player_matches')
+            .select('id, position')
+            .in('id', missingPositionIds);
+
+          if (!positionError && positionRows) {
+            const positionById = new Map<string, number | null>(
+              positionRows.map((row) => [row.id, row.position ?? null])
+            );
+
+            setPlayerMatches(
+              rawMatches.map((pm) => ({
+                ...pm,
+                position: pm.position ?? positionById.get(pm.id) ?? null,
+              }))
+            );
+          } else {
+            setPlayerMatches(rawMatches);
+          }
+        } else {
+          setPlayerMatches(rawMatches);
+        }
       } else {
         showNotification(result.error || 'Failed to load player matches', 'error');
       }
@@ -601,7 +632,7 @@ const PlayerMatchManagement: React.FC = () => {
                       <TableBody>
                         {players.map((match) => (
                           <TableRow key={match.id}>
-                            <TableCell>{(match as any).position || '-'}</TableCell>
+                            <TableCell>{match.position ?? '-'}</TableCell>
                             <TableCell>
                               <Box display="flex" alignItems="center" gap={0.5}>
                                 {getTeeTimeConflict(match.player_id, match.tee_time) && (
@@ -690,7 +721,7 @@ const PlayerMatchManagement: React.FC = () => {
                       <TableBody>
                         {pairs.map((pm) => (
                           <TableRow key={pm.id}>
-                            <TableCell>{(pm as any).position || '-'}</TableCell>
+                            <TableCell>{pm.position ?? '-'}</TableCell>
                             <TableCell>
                               <Box display="flex" alignItems="center" gap={0.5} flexWrap="wrap">
                                 <Box display="flex" alignItems="center" gap={0.25}>

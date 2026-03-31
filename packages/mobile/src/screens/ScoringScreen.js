@@ -78,13 +78,15 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   useEffect(() => {
     const updateOrientation = ({ window }) => {
       const newIsLandscape = window.width > window.height;
-      const currentIsLandscape = isLandscape;
-      
-      // Only update if there's actually a change
-      if (newIsLandscape !== currentIsLandscape) {
-        setIsLandscape(newIsLandscape);
+      setIsLandscape((previousIsLandscape) => {
+        // Only update if there's actually a change
+        if (newIsLandscape === previousIsLandscape) {
+          return previousIsLandscape;
+        }
+
         setCurrentOrientation(newIsLandscape ? 'landscape' : 'portrait');
-      }
+        return newIsLandscape;
+      });
     };
     
     // Set initial orientation
@@ -100,7 +102,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     return () => {
       subscription?.remove();
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   // Load match data
   useEffect(() => {
