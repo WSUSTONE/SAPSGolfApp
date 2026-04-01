@@ -68,7 +68,7 @@ export const PlayerNextMatchComponent: React.FC = () => {
     };
 
     fetchNextMatch();
-  }, [user?.id, player?.id, isLinked, serviceFactory]);
+  }, [user?.id, player?.id, isLinked]);
 
   const navigateToMatch = () => {
     if (nextMatch?.match_id) {

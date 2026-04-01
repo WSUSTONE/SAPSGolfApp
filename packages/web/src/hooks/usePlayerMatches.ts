@@ -30,6 +30,12 @@ export function usePlayerMatches(playerId?: string, seasonId?: string) {
         return;
       }
 
+      // Prevent duplicate calls while already loading
+      if (loading) {
+        logMatches('Already loading, skipping duplicate fetch.');
+        return;
+      }
+
       try {
         logMatches('Fetching matches', { playerId, seasonId });
         setLoading(true);
@@ -49,7 +55,8 @@ export function usePlayerMatches(playerId?: string, seasonId?: string) {
     };
 
     fetchMatches();
-  }, [playerId, seasonId, matchesService, logMatches]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playerId, seasonId]);
 
   return { matches, loading, error };
 }

@@ -197,7 +197,7 @@ const Dashboard = () => {
     if (user?.id && user?.email && isLinked && player?.id) {
       loadData();
     }
-  }, [user?.id, user?.email, player?.id, isLinked, dashboardService, serviceFactory, supabase]);
+  }, [user?.id, user?.email, player?.id, isLinked]);
 
   const retryLoad = () => {
     setLoading(true);
