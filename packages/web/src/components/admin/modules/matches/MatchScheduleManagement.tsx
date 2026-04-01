@@ -366,7 +366,7 @@ const MatchScheduleManagement: React.FC = () => {
     }
   };
 
-  const loadTournamentSchedule = async (tournamentId: string) => {
+  const loadTournamentSchedule = useCallback(async (tournamentId: string) => {
     if (!adminService) return;
     
     try {
@@ -378,9 +378,9 @@ const MatchScheduleManagement: React.FC = () => {
       console.error('Error loading tournament schedule:', error);
       showNotification('Error loading tournament schedule', 'error');
     }
-  };
+  }, [adminService, showNotification]);
 
-  const loadTournamentPlayers = async (tournamentId: string) => {
+  const loadTournamentPlayers = useCallback(async (tournamentId: string) => {
     if (!adminService) return;
     
     try {
@@ -392,7 +392,7 @@ const MatchScheduleManagement: React.FC = () => {
       console.error('Error loading tournament players:', error);
       showNotification('Error loading tournament players', 'error');
     }
-  };
+  }, [adminService, showNotification]);
 
   const handlePlayerSlotChange = useCallback(
     (side: 'home' | 'away', slotIndex: number, playerId?: string) => {
@@ -534,8 +534,64 @@ const MatchScheduleManagement: React.FC = () => {
   }, [adminService, selectedTournament, loadTournamentSchedule, loadTournamentPlayers, showNotification]);
 
   useEffect(() => {
-    loadTournamentData();
-  }, [loadTournamentData]);
+    let isMounted = true;
+    
+    const fetchData = async () => {
+      if (!adminService || !selectedTournament) {
+        if (isMounted) {
+          setSessionMatches({});
+          setTournamentTeams([]);
+        }
+        return;
+      }
+
+      if (isMounted) setTournamentLoading(true);
+      try {
+        await Promise.all([
+          loadTournamentSchedule(selectedTournament),
+          loadTournamentPlayers(selectedTournament),
+        ]);
+
+        const [teamsResult, matchesResult] = await Promise.all([
+          adminService.getTournamentTeams(selectedTournament),
+          adminService.getTournamentSessionMatches(selectedTournament),
+        ]);
+
+        if (!isMounted) return;
+
+        if (teamsResult.success) {
+          setTournamentTeams(teamsResult.data || []);
+        } else {
+          showNotification('Failed to load tournament teams', 'error');
+        }
+
+        if (matchesResult.success) {
+          const grouped = (matchesResult.data || []).reduce<Record<string, TournamentSessionMatch[]>>((acc, match) => {
+            if (!acc[match.tournament_session_id]) {
+              acc[match.tournament_session_id] = [];
+            }
+            acc[match.tournament_session_id].push(match);
+            return acc;
+          }, {});
+          setSessionMatches(grouped);
+        } else {
+          showNotification('Failed to load session matches', 'error');
+        }
+      } catch (error) {
+        if (!isMounted) return;
+        console.error('Error loading tournament data:', error);
+        showNotification('Error loading tournament data', 'error');
+      } finally {
+        if (isMounted) setTournamentLoading(false);
+      }
+    };
+
+    fetchData();
+    
+    return () => {
+      isMounted = false;
+    };
+  }, [adminService, selectedTournament, loadTournamentSchedule, loadTournamentPlayers, showNotification]);
 
   const loadMatches = async () => {
     if (!selectedSeason) return;

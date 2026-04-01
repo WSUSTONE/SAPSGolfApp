@@ -425,7 +425,9 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ tabs, activeSlug, onTabChange
           }),
         }}
       >
-        {tabs[activeTabIndex]?.component}
+        <div key={activeSlug} style={{ width: '100%' }}>
+          {tabs[activeTabIndex]?.component}
+        </div>
       </Box>
       
       {/* Notification and Dialog components */}
