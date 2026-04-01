@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSupabase } from '../contexts/SupabaseContext';
 import type { Database } from '@saps-golf/core/types/supabase';
+import type { Player } from '@saps-golf/core';
 
 const FEEDBACK_COOLDOWN_MS = 10_000;
 const MESSAGE_MIN = 5;
@@ -8,6 +9,7 @@ const MESSAGE_MAX = 2000;
 
 type SubmitFeedbackArgs = {
   email?: string;
+  player?: Player | null;
   category?: string;
   message: string;
 };
@@ -63,7 +65,7 @@ export const useFeedbackSubmission = () => {
   );
 
   const submitFeedback = useCallback(
-    async ({ email, category, message }: SubmitFeedbackArgs) => {
+    async ({ email, player, category, message }: SubmitFeedbackArgs) => {
       const trimmedMessage = message.trim();
       if (trimmedMessage.length < MESSAGE_MIN) {
         throw new Error('Feedback is too short.');
@@ -78,12 +80,12 @@ export const useFeedbackSubmission = () => {
       setIsSubmitting(true);
       setError(null);
 
-      const payload: Database['public']['Functions']['submit_feedback']['Args'] = {
-        p_email: email?.trim() || undefined,
-        p_category: category?.trim() || undefined,
+      const payload = {
+        p_email: email?.trim() || null,
+        p_category: category?.trim() || null,
         p_message: trimmedMessage,
-        p_user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
-        p_ip_hash: undefined,
+        p_user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : null,
+        p_ip_hash: null,
         p_metadata: {
           path: typeof window !== 'undefined' ? window.location.pathname : null,
           url: typeof window !== 'undefined' ? window.location.href : null,
@@ -93,6 +95,8 @@ export const useFeedbackSubmission = () => {
               : null,
         },
         p_source: 'web',
+        p_player_id: player?.id || null,
+        p_player_name: player?.name || null,
       };
 
       try {

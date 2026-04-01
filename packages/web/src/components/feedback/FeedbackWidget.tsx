@@ -2,12 +2,14 @@ import { useState } from 'react';
 import {
   Box,
   Button,
+  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Fab,
   FormControl,
+  FormControlLabel,
   InputLabel,
   MenuItem,
   Select,
@@ -21,6 +23,7 @@ import FeedbackIcon from '@mui/icons-material/Feedback';
 import CloseIcon from '@mui/icons-material/Close';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import { useFeedbackSubmission } from '../../hooks/useFeedbackSubmission';
+import { useAuth } from '../../contexts/AuthContext';
 
 const FEEDBACK_CATEGORIES = [
   { label: 'Bug', value: 'bug' },
@@ -32,10 +35,12 @@ const FEEDBACK_CATEGORIES = [
 const FEEDBACK_FORM_ID = 'feedback-widget-form';
 
 export const FeedbackWidget: React.FC = () => {
+  const { player } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [category, setCategory] = useState<string>('idea');
   const [message, setMessage] = useState('');
+  const [isAnonymous, setIsAnonymous] = useState(false);
   const [snackbarOpen, setSnackbarOpen] = useState(false);
 
   const {
@@ -50,6 +55,7 @@ export const FeedbackWidget: React.FC = () => {
     setEmail('');
     setCategory('idea');
     setMessage('');
+    setIsAnonymous(false);
   };
 
   const handleOpen = () => setIsOpen(true);
@@ -63,7 +69,12 @@ export const FeedbackWidget: React.FC = () => {
   const handleSubmit: React.FormEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault();
     try {
-      await submitFeedback({ email, category, message });
+      await submitFeedback({ 
+        email: player ? undefined : email, 
+        player: isAnonymous ? null : player, 
+        category, 
+        message 
+      });
       setSnackbarOpen(true);
       resetForm();
       setIsOpen(false);
@@ -117,15 +128,34 @@ export const FeedbackWidget: React.FC = () => {
             onSubmit={handleSubmit}
             id={FEEDBACK_FORM_ID}
           >
-            <TextField
-              label="Email (optional)"
-              type="email"
-              name="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              disabled={isSubmitting}
-            />
+            {!player && (
+              <TextField
+                label="Email (optional)"
+                type="email"
+                name="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                disabled={isSubmitting}
+              />
+            )}
+            {player && (
+              <>
+                <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
+                  From: {isAnonymous ? 'Anonymous' : player.name || 'Anonymous'}
+                </Typography>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={isAnonymous}
+                      onChange={(e) => setIsAnonymous(e.target.checked)}
+                      disabled={isSubmitting}
+                    />
+                  }
+                  label="Keep my identity hidden from admins"
+                />
+              </>
+            )}
 
             <FormControl fullWidth>
               <InputLabel id="feedback-category-label">Category</InputLabel>

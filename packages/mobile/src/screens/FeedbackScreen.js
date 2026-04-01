@@ -16,6 +16,7 @@ import { Snackbar } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CommonStyles, Colors, Spacing, Typography, BorderRadius } from '../styles/CommonStyles';
 import { useMobileFeedbackSubmission } from '../hooks/useMobileFeedbackSubmission';
+import { useAuth } from '../contexts/AuthContext';
 
 const FEEDBACK_CATEGORIES = [
   { label: 'Idea', value: 'idea' },
@@ -26,9 +27,10 @@ const FEEDBACK_CATEGORIES = [
 
 export default function FeedbackScreen() {
   const insets = useSafeAreaInsets();
-  const [email, setEmail] = useState('');
+  const { player } = useAuth();
   const [category, setCategory] = useState('idea');
   const [message, setMessage] = useState('');
+  const [isAnonymous, setIsAnonymous] = useState(false);
   const [snackbarVisible, setSnackbarVisible] = useState(false);
 
   const { submitFeedback, isSubmitting, error, cooldownSeconds, limits, clearError } =
@@ -37,14 +39,18 @@ export default function FeedbackScreen() {
   const remainingChars = useMemo(() => limits.maxLength - message.length, [limits.maxLength, message]);
 
   const resetForm = useCallback(() => {
-    setEmail('');
     setCategory('idea');
     setMessage('');
   }, []);
 
   const handleSubmit = useCallback(async () => {
     try {
-      await submitFeedback({ email, category, message });
+      await submitFeedback({ 
+        category, 
+        message,
+        playerId: isAnonymous ? null : player?.id || null,
+        playerName: isAnonymous ? null : player?.name || 'Anonymous'
+      });
       resetForm();
       setSnackbarVisible(true);
       if (Platform.OS === 'android') {
@@ -67,7 +73,7 @@ export default function FeedbackScreen() {
         }
       }
     }
-  }, [category, email, message, resetForm, submitFeedback]);
+  }, [category, message, player, isAnonymous, resetForm, submitFeedback]);
 
   const dismissSnackbar = useCallback(() => setSnackbarVisible(false), []);
 
@@ -94,23 +100,32 @@ export default function FeedbackScreen() {
         showsVerticalScrollIndicator={true}
       >
         <View style={styles.header}>
-          <Text style={styles.title}>We’d love your feedback</Text>
+          <Text style={styles.title}>We'd love your feedback</Text>
           <Text style={styles.subtitle}>
-            Tell us what’s working well, what isn’t, or what you’d like to see next.
+            Tell us what's working well, what isn't, or what you'd like to see next.
           </Text>
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.label}>Email (optional)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="you@example.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            value={email}
-            onChangeText={setEmail}
-            editable={!isSubmitting}
-          />
+          <View style={styles.anonymousRow}>
+            <Text style={styles.anonymousLabel}>From:</Text>
+            <Text style={styles.anonymousValue}>
+              {isAnonymous ? 'Anonymous' : player?.name ? `${player.name} (Anonymous to others)` : 'Anonymous'}
+            </Text>
+          </View>
+
+          {player && (
+            <TouchableOpacity 
+              style={styles.anonymousToggle}
+              onPress={() => setIsAnonymous(!isAnonymous)}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.checkbox, isAnonymous && styles.checkboxChecked]}>
+                {isAnonymous && <Text style={styles.checkmark}>✓</Text>}
+              </View>
+              <Text style={styles.anonymousToggleText}>Keep my identity hidden from admins</Text>
+            </TouchableOpacity>
+          )}
 
           <Text style={[styles.label, { marginTop: Spacing.lg }]}>Category</Text>
           <View style={styles.pickerWrapper}>
@@ -120,9 +135,16 @@ export default function FeedbackScreen() {
               enabled={!isSubmitting}
               style={styles.picker}
               dropdownIconColor={Colors.textPrimary}
+              itemStyle={Platform.OS === 'ios' ? styles.pickerItemIOS : undefined}
+              mode="dropdown"
             >
               {FEEDBACK_CATEGORIES.map((option) => (
-                <Picker.Item key={option.value} label={option.label} value={option.value} />
+                <Picker.Item 
+                  key={option.value} 
+                  label={option.label} 
+                  value={option.value}
+                  color={Platform.OS === 'ios' ? Colors.textPrimary : undefined}
+                />
               ))}
             </Picker>
           </View>
@@ -216,6 +238,52 @@ const styles = StyleSheet.create({
     padding: Spacing.xl,
     ...CommonStyles.card,
   },
+  anonymousRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  anonymousLabel: {
+    fontSize: Typography.sm,
+    fontWeight: Typography.semibold,
+    color: Colors.textSecondary,
+    marginRight: Spacing.sm,
+  },
+  anonymousValue: {
+    fontSize: Typography.md,
+    color: Colors.textPrimary,
+    fontWeight: Typography.medium,
+  },
+  anonymousToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: Spacing.md,
+    paddingVertical: Spacing.sm,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: Colors.primary,
+    marginRight: Spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxChecked: {
+    backgroundColor: Colors.primary,
+  },
+  checkmark: {
+    color: Colors.textOnPrimary,
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  anonymousToggleText: {
+    fontSize: Typography.sm,
+    color: Colors.textSecondary,
+  },
   label: {
     fontSize: Typography.sm,
     fontWeight: Typography.semibold,
@@ -245,6 +313,12 @@ const styles = StyleSheet.create({
   picker: {
     height: 56,
     marginVertical: Platform.OS === 'android' ? -4 : 0,
+    color: Colors.textPrimary,
+  },
+  pickerItemIOS: {
+    fontSize: Typography.md,
+    color: Colors.textPrimary,
+    height: 56,
   },
   helperRow: {
     marginTop: Spacing.xs,

@@ -92,7 +92,7 @@ export const useMobileFeedbackSubmission = () => {
   );
 
   const submitFeedback = useCallback(
-    async ({ email, category, message }) => {
+    async ({ category, message, playerId, playerName }) => {
       const trimmedMessage = message.trim();
       if (trimmedMessage.length < MESSAGE_MIN) {
         throw new Error('Feedback is too short.');
@@ -123,7 +123,8 @@ export const useMobileFeedbackSubmission = () => {
       };
 
       const payload = {
-        p_email: email?.trim() || null,
+        p_player_id: playerId || null,
+        p_player_name: playerName?.trim() || 'Anonymous',
         p_category: category?.trim() || null,
         p_message: trimmedMessage,
         p_user_agent: `${Platform.OS}; ${Platform.Version}`,
