@@ -5,6 +5,16 @@
 --      instead of surfacing a raw unique constraint error to the client
 -- =============================================================================
 
+-- Drop old function versions to prevent ambiguity
+DROP FUNCTION IF EXISTS public.create_player_for_signup(
+  p_name text, p_email text, p_phone text, p_index numeric, 
+  p_date_of_birth text, p_year_joined integer
+);
+DROP FUNCTION IF EXISTS public.create_player_for_signup(
+  p_name text, p_email text, p_phone text, p_index numeric, 
+  p_date_of_birth text, p_year_joined bigint
+);
+
 CREATE OR REPLACE FUNCTION public.create_player_for_signup(
   p_name        text,
   p_email       text,

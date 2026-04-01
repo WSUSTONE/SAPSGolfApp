@@ -12,6 +12,28 @@ import { sapsConfig } from './league/config';
 import App from './App.jsx';
 import './index.css';
 
+// EARLY INTERCEPTOR: Check for password recovery links before React renders.
+// This prevents the race condition where the session is established and
+// the user is redirected into the app before we can send them to /update-password.
+const updatePasswordPath = '/update-password';
+const hash = window.location.hash || '';
+const search = window.location.search || '';
+const pathname = window.location.pathname;
+
+const isRecoveryLink =
+  hash.includes('type=recovery') ||
+  hash.includes('access_token') ||
+  search.includes('type=recovery') ||
+  search.includes('token_hash=') ||
+  search.includes('access_token=');
+
+if (isRecoveryLink && pathname !== updatePasswordPath) {
+  // Preserve the full URL (search + hash) which contains the tokens
+  window.location.replace(`${updatePasswordPath}${search}${hash}`);
+  // Stop execution here - the browser will navigate to the new URL
+  throw new Error('Redirecting to password reset page...');
+}
+
 function ErrorFallback({ error, resetErrorBoundary }) {
   return (
     <div style={{

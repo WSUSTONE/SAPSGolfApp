@@ -10,6 +10,7 @@ import {
   Platform,
   ScrollView,
   ActivityIndicator,
+  Linking,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
@@ -60,6 +61,13 @@ export default function LoginScreen({ onLoginSuccess }) {
     // Optionally clear the form
     setEmail('');
     setPassword('');
+  };
+
+  const handleForgotPassword = () => {
+    const resetUrl = 'https://saps.wsustone.com/reset-password';
+    Linking.openURL(resetUrl).catch(() => {
+      Alert.alert('Error', 'Unable to open password reset page. Please visit saps.wsustone.com/reset-password in your browser.');
+    });
   };
 
   // Show CreateAccountScreen if requested
@@ -126,6 +134,16 @@ export default function LoginScreen({ onLoginSuccess }) {
                 🔐 Sign In
               </Text>
             )}
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={styles.linkButton}
+            onPress={handleForgotPassword}
+            disabled={isLoading}
+          >
+            <Text style={styles.linkButtonText}>
+              Forgot Password?
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity 
@@ -218,6 +236,15 @@ const styles = StyleSheet.create({
   switchButtonText: {
     color: '#007AFF',
     fontSize: 16,
+    fontWeight: '500',
+  },
+  linkButton: {
+    marginTop: 12,
+    alignItems: 'center',
+  },
+  linkButtonText: {
+    color: '#666666',
+    fontSize: 14,
     fontWeight: '500',
   },
 });
