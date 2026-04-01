@@ -34,6 +34,7 @@ import {
 import ResponsiveTable, { TableColumn } from '../../common/ResponsiveTable';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
+import AdminHero from '../../common/AdminHero';
 
 type PotGameRow = {
   id: string;
@@ -455,6 +456,11 @@ const PotGamesManagement: React.FC = () => {
 
   return (
     <Box>
+      <AdminHero
+        title="Pot Games Management"
+        subtitle="Manage pot game entries, fees, and player payments"
+        theme="green"
+      />
       {/* Header */}
       <Box sx={{ mb: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 1 }}>
         <Typography variant="h5">

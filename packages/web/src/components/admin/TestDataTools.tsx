@@ -35,6 +35,7 @@ import { useAdmin } from '../../contexts/AdminContext';
 import { useDebugLogger } from '../../contexts/DebugLoggingContext';
 import { TestDataManagementService } from '@saps-golf/core/services/testDataManagementService';
 import type { Season } from '@saps-golf/core/types/team';
+import AdminHero from './common/AdminHero';
 
 const TestDataTools: React.FC = () => {
   const supabase = useSupabase();
@@ -602,8 +603,14 @@ const TestDataTools: React.FC = () => {
   };
 
   return (
-    <Box sx={{ mt: 2 }}>
-      <Grid container spacing={3}>
+    <Box>
+      <AdminHero
+        title="Test Data Tools"
+        subtitle="Manage test data, refresh handicap indexes, and view player handicap cards"
+        theme="green"
+      />
+      <Box sx={{ mt: 2 }}>
+        <Grid container spacing={3}>
         {/* Season and Team Selection */}
         <Grid item xs={12} md={6}>
           <Paper sx={{ p: 3, mb: 3 }}>
@@ -1176,6 +1183,7 @@ const TestDataTools: React.FC = () => {
           )}
         </Alert>
       )}
+      </Box>
     </Box>
   );
 };

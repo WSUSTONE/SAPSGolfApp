@@ -37,6 +37,7 @@ import {
 } from '@mui/icons-material';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { Player } from '@saps-golf/core';
+import AdminHero from '../../common/AdminHero';
 
 interface AuthUser {
   id: string;
@@ -329,14 +330,11 @@ const PlayerAuthMapping: React.FC = () => {
 
   return (
     <Box>
-      <Typography variant="h5" gutterBottom>
-        Player-Auth Account Mapping
-      </Typography>
-      
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Manage the relationship between player profiles and authentication accounts.
-        Players must be linked to auth accounts to access the application.
-      </Typography>
+      <AdminHero
+        title="Player-Auth Account Mapping"
+        subtitle="Manage the relationship between player profiles and authentication accounts"
+        theme="green"
+      />
 
       <Tabs value={tabValue} onChange={(_, newValue) => setTabValue(newValue)} sx={{ mb: 3 }}>
         <Tab label={`Linked Players (${mappings.length})`} />

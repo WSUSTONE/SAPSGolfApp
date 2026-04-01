@@ -30,6 +30,7 @@ import {
   Replay as RetryIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
+import AdminHero from '../../common/AdminHero';
 
 interface ParsedRound {
   player_name: string;
@@ -483,15 +484,11 @@ const HistoricalTournament9hImport: React.FC = () => {
 
   return (
     <Box>
-      <Typography variant="h6" gutterBottom>
-        Import 2025 Historical Tournament Scores (9-hole)
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Upload the <strong>2025 SAPS HCP Worksheet.xlsx</strong> file. The import parses
-        tournament rounds (right side of each player tab) and stores them in the
-        historical_tournament_scores table. These scores are used as a fallback
-        for the tournament handicap index until real tournament data is entered.
-      </Typography>
+      <AdminHero
+        title="Import 2025 Historical Tournament Scores"
+        subtitle="Upload historical tournament data for handicap calculations"
+        theme="green"
+      />
 
       {/* Actions */}
       <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>

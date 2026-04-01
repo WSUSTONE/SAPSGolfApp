@@ -27,6 +27,7 @@ import {
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useDebugLogger } from '../../../../contexts/DebugLoggingContext';
+import AdminHero from '../../common/AdminHero';
 import type { FileObject } from '@supabase/storage-js';
 import {
   DOCUMENTS_BUCKET,
@@ -260,13 +261,11 @@ const DocumentsManagement: React.FC = () => {
 
   return (
     <Box>
-      <Typography variant="h5" gutterBottom>
-        Document Management
-      </Typography>
-      <Typography variant="body2" color="text.secondary" paragraph>
-        Upload and manage official documents accessible to league members. Files are stored in Supabase Storage buckets and versioned by upload date.
-      </Typography>
-
+      <AdminHero
+        title="Document Management"
+        subtitle="Upload and manage official documents accessible to league members"
+        theme="green"
+      />
       <Grid container spacing={3}>
         <Grid item xs={12} md={6}>
           <Card>

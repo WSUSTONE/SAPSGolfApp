@@ -49,7 +49,7 @@ const BannerManagement: React.FC = () => {
   const supabase = useSupabase();
   
   // Get centralized button styles
-  const buttonStyles = getAdminButtonStyles('gray');
+  const buttonStyles = getAdminButtonStyles('green');
   
   const [banners, setBanners] = useState<BannerMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -224,7 +224,7 @@ const BannerManagement: React.FC = () => {
   return (
     <>
       <AdminHero
-        theme="gray"
+        theme="green"
         title="Banner Management"
         subtitle="Create and manage banner messages for site-wide announcements and notifications"
         actions={

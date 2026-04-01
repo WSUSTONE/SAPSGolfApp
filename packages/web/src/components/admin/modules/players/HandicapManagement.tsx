@@ -43,6 +43,7 @@ import {
   Cancel as CancelIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
+import AdminHero from '../../common/AdminHero';
 
 interface PlayerHandicap {
   id: string;
@@ -480,6 +481,11 @@ const HandicapManagement: React.FC = () => {
 
   return (
     <Box>
+      <AdminHero
+        title="Handicap Management"
+        subtitle="View and manage player handicap indexes"
+        theme="green"
+      />
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 1 }}>
         <Typography variant="h6">Handicap Management</Typography>
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>

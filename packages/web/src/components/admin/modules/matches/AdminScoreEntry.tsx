@@ -33,11 +33,6 @@ import {
 } from '@mui/icons-material';
 import {
   adminPageShellSx,
-  adminHeroPaperSx,
-  adminHeroEyebrowSx,
-  adminHeroTitleSx,
-  adminHeroSubtitleSx,
-  adminHeroBadgeSx,
   adminPanelPaperSx,
   adminTableSurfaceSx,
   adminTableHeaderRowSx,
@@ -48,6 +43,7 @@ import {
   adminInnerTableHeadSx,
 } from '../../common/adminModernStyles';
 import SearchableTable from '../../common/SearchableTable';
+import AdminHero from '../../common/AdminHero';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
 
@@ -338,31 +334,11 @@ const AdminScoreEntry: React.FC = () => {
 
   return (
     <Box sx={adminPageShellSx}>
-      <Paper
-        elevation={0}
-        sx={adminHeroPaperSx}
-      >
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' }, gap: 2, flexWrap: 'wrap' }}>
-          <Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <ScoreIcon sx={{ fontSize: 30, color: '#fff' }} />
-              <Typography variant="h5" sx={adminHeroTitleSx}>
-                Score Entry
-              </Typography>
-            </Box>
-            <Typography variant="body2" sx={adminHeroSubtitleSx}>
-              Enter and review head-to-head scores with net, adjusted gross, and points totals.
-            </Typography>
-          </Box>
-          {!selectedMatch && (
-            <Chip
-              label={`${playerMatches.length} matches this week`}
-              sx={adminHeroBadgeSx}
-              variant="outlined"
-            />
-          )}
-        </Box>
-      </Paper>
+      <AdminHero
+        title="Score Entry"
+        subtitle="Enter and review head-to-head scores with net, adjusted gross, and points totals"
+        theme="green"
+      />
 
       {!selectedMatch ? (
         <>
