@@ -159,13 +159,6 @@ export default function DraftPickerScreen({ navigation, route }) {
 
   return (
     <View style={CommonStyles.container}>
-      {/* Header */}
-      <View style={[CommonStyles.header, { paddingHorizontal: Spacing.md }]}>
-        {/* Removed custom back button - using native header back button */}
-        <Text style={CommonStyles.headerTitle}>Pick a Player</Text>
-        <View style={{ width: 60 }} />
-      </View>
-
       {/* Search Bar */}
       <View style={{ paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, backgroundColor: '#fff' }}>
         <TextInput

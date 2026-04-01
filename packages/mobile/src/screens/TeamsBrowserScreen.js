@@ -335,13 +335,6 @@ export default function TeamsBrowserScreen({ navigation, route }) {
   return (
     <View style={CommonStyles.container}>
       <StatusBar style="dark" />
-      
-      {/* Header */}
-      <View style={CommonStyles.header}>
-        <View style={CommonStyles.headerSpacer} />
-        <Text style={CommonStyles.headerTitle}>Browse Teams</Text>
-        <View style={CommonStyles.headerSpacer} />
-      </View>
 
       <ScrollView
         style={CommonStyles.scrollContainer}

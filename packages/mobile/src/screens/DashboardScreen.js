@@ -372,40 +372,6 @@ export default function DashboardScreen({ navigation }) {
   return (
     <View style={CommonStyles.container}>
       <StatusBar style="auto" />
-      
-      {/* Admin Mode Toggle - Fixed Position */}
-      <View style={{
-        position: 'absolute',
-        top: insets.top + 8,
-        right: 16,
-        zIndex: 9999,
-        elevation: 10,
-      }}>
-        <AdminModeToggle size="sm" />
-      </View>
-      
-      {/* Hamburger Menu Button */}
-      <TouchableOpacity
-        onPress={toggleMenu}
-        style={{
-          position: 'absolute',
-          left: 12,
-          top: insets.top + 8,
-          zIndex: 9999,
-          elevation: 10,
-          width: 44,
-          height: 44,
-          borderRadius: 22,
-          backgroundColor: 'rgba(0,0,0,0.3)',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        accessibilityLabel="Open menu"
-        accessibilityRole="button"
-      >
-        <Text style={{ color: '#fff', fontSize: 20, fontWeight: '700' }}>☰</Text>
-      </TouchableOpacity>
       <ScrollView
         contentContainerStyle={CommonStyles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -413,58 +379,6 @@ export default function DashboardScreen({ navigation }) {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />
         }
       >
-        {/* Header with Player Name */}
-        <View style={CommonStyles.header}>
-          <View style={CommonStyles.headerContent}>
-            <View style={CommonStyles.headerText}>
-              <Text style={CommonStyles.headerTitle}>🏌️ SAPS Golf</Text>
-              {player ? (
-                <Text style={CommonStyles.headerSubtitle}>Welcome back, {player.name}!</Text>
-              ) : (
-                <Text style={CommonStyles.headerSubtitle}>Welcome back! Ready to play?</Text>
-              )}
-            </View>
-            {/* Chat assistant button */}
-            <TouchableOpacity
-              onPress={openChat}
-              style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
-              accessibilityLabel="Open chat assistant"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Text style={{ fontSize: 22 }}>💬</Text>
-            </TouchableOpacity>
-            {/* Notifications button */}
-            <TouchableOpacity
-              onPress={showNotifications}
-              style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center', position: 'relative' }}
-              accessibilityLabel={`Notifications ${unreadNotificationCount > 0 ? `(${unreadNotificationCount} unread)` : ''}`}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Text style={{ fontSize: 22 }}>🔔</Text>
-              {unreadNotificationCount > 0 && (
-                <View style={{
-                  position: 'absolute',
-                  top: 2,
-                  right: 2,
-                  minWidth: 18,
-                  height: 18,
-                  paddingHorizontal: 4,
-                  borderRadius: 9,
-                  backgroundColor: '#ff3b30',
-                  borderWidth: 1,
-                  borderColor: '#fff',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}>
-                  <Text style={{ fontSize: 10, fontWeight: '700', color: '#fff' }}>
-                    {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
-                  </Text>
-                </View>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-
         {/* Draft Card - shown for active and completed drafts */}
         <DraftCard navigation={navigation} />
 

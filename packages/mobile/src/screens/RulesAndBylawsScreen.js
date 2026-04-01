@@ -238,18 +238,6 @@ const RulesAndBylawsScreen = ({ navigation }) => {
       contentContainerStyle={CommonStyles.scrollContent}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadDocuments(true)} />}
     >
-      <View style={CommonStyles.header}>
-        <View style={CommonStyles.headerContent}>
-          <View style={CommonStyles.headerText}>
-            <Text style={CommonStyles.headerTitle}>Rules & Bylaws</Text>
-            <Text style={CommonStyles.headerSubtitle}>
-              Official documents, payment details, and leadership info in one place.
-            </Text>
-          </View>
-          <View style={{ width: 40 }} />
-        </View>
-      </View>
-
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
       {staticSections.map(renderStaticSection)}

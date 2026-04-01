@@ -307,13 +307,6 @@ export default function TeamScreen({ navigation, route }) {
   return (
     <View style={CommonStyles.container}>
       <StatusBar style="dark" />
-      
-      {/* Header */}
-      <View style={CommonStyles.header}>
-        <View style={CommonStyles.headerSpacer} />
-        <Text style={CommonStyles.headerTitle}>{teamName || 'Your Team'}</Text>
-        <View style={CommonStyles.headerSpacer} />
-      </View>
 
       <ScrollView
         style={CommonStyles.scrollContainer}

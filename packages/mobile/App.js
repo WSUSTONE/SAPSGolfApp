@@ -45,7 +45,7 @@ import NotificationTestScreen from './src/screens/NotificationTestScreen';
 import DeleteAccountScreen from './src/screens/DeleteAccountScreen';
 import MessageBanner from './src/components/MessageBanner';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
-import { MenuProvider } from './src/contexts/MenuContext';
+import { MenuProvider, useMenu } from './src/contexts/MenuContext';
 import GlobalMenu from './src/components/ui/GlobalMenu';
 import HamburgerButton from './src/components/ui/HamburgerButton';
 import { navigationRef } from './src/navigation/navigationRef';
@@ -137,12 +137,17 @@ function ScoringScreenWrapper({ route, navigation }) {
 // Custom header component to replace native iOS header
 function CustomHeader({ navigation, title, showBack = true }) {
   const insets = useSafeAreaInsets();
+  const { toggleMenu } = useMenu();
   return (
     <View style={[customHeaderStyles.container, { paddingTop: insets.top + 8 }]}>
       <View style={customHeaderStyles.left}>
-        {showBack && (
+        {showBack ? (
           <Text onPress={() => navigation.goBack()} style={customHeaderStyles.backButton}>
             ← Back
+          </Text>
+        ) : (
+          <Text onPress={toggleMenu} style={{ color: '#fff', fontSize: 24, padding: 4 }} accessibilityLabel="Open menu">
+            ☰
           </Text>
         )}
       </View>
@@ -388,18 +393,18 @@ function AppContent() {
           <Stack.Screen 
             name="Dashboard" 
             component={DashboardScreen} 
-            options={{ 
-              headerShown: false, // Hide header on Dashboard (hamburger menu instead)
-              gestureEnabled: false   // Disable swipe back on root
-            }}
+            options={({ navigation }) => ({ 
+              headerShown: true,
+              header: () => <CustomHeader navigation={navigation} title="SAPS Golf" showBack={false} />,
+              gestureEnabled: false
+            })}
           />
           <Stack.Screen
             name="ScoringScreen"
             component={ScoringScreenWrapper}
             options={({ navigation }) => ({
               title: 'Scorecard',
-              presentation: 'fullScreenModal',
-              animation: 'slide_from_bottom',
+              animation: 'slide_from_right',
               header: () => <CustomHeader navigation={navigation} title="Scorecard" />,
             })}
           />
@@ -408,7 +413,6 @@ function AppContent() {
             component={LeaderboardScreen} 
             options={{ 
               title: 'Leaderboard',
-              presentation: 'card',
               animation: 'slide_from_right'
             }}
           />
@@ -417,8 +421,7 @@ function AppContent() {
             component={PotGamesScreen} 
             options={{ 
               title: 'Pot Games',
-              presentation: 'modal',
-              animation: 'slide_from_bottom',
+              animation: 'slide_from_right'
             }}
           />
           <Stack.Screen 
@@ -522,7 +525,6 @@ function AppContent() {
             component={TournamentsScreen} 
             options={{ 
               title: 'Tournaments',
-              presentation: 'card',
               animation: 'slide_from_right'
             }}
           />
@@ -531,7 +533,6 @@ function AppContent() {
             component={TournamentDetailsScreen} 
             options={{ 
               title: 'Tournament',
-              presentation: 'card',
               animation: 'slide_from_right'
             }}
           />
@@ -540,7 +541,6 @@ function AppContent() {
             component={TournamentScorecardScreen}
             options={{
               title: 'Match Scorecard',
-              presentation: 'card',
               animation: 'slide_from_right'
             }}
           />
@@ -549,7 +549,6 @@ function AppContent() {
             component={TeamScorecardScreen}
             options={{
               title: 'Team Scorecard',
-              presentation: 'card',
               animation: 'slide_from_right',
             }}
           />
@@ -566,8 +565,7 @@ function AppContent() {
             component={DeleteAccountScreen}
             options={{
               title: 'Delete Account',
-              animation: 'slide_from_bottom',
-              presentation: 'modal',
+              animation: 'slide_from_right',
             }}
           />
 

@@ -449,12 +449,6 @@ export default function DraftStatusScreen({ route, navigation }) {
   // --- Render ---
   return (
     <View style={CommonStyles.container}>
-      {/* Header */}
-      <View style={[CommonStyles.header, { paddingHorizontal: Spacing.md }]}>
-        <Text style={CommonStyles.headerTitle}>Draft - Round {draftState?.draft.current_round}/6</Text>
-        <View style={{ width: 60 }} />
-      </View>
-
       {/* Tab Switcher */}
       <View style={styles.tabContainer}>
         <TouchableOpacity

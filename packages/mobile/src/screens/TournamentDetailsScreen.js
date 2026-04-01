@@ -244,48 +244,6 @@ export default function TournamentDetailsScreen({ route, navigation }) {
 
   return (
     <View style={styles.container}>
-      {/* Tournament Header */}
-      <View style={styles.header}>
-        <View style={styles.headerTop}>
-          <Text style={styles.headerIcon}>🏆</Text>
-          <View style={styles.headerTitleContainer}>
-            <Text style={styles.headerTitle} numberOfLines={2}>{tournament.name}</Text>
-            {tournament.season?.name && (
-              <Text style={styles.headerSubtitle}>{tournament.season.name}</Text>
-            )}
-          </View>
-          <View style={[styles.statusBadge, { backgroundColor: statusConfig.bgColor }]}>
-            <Text style={[styles.statusText, { color: statusConfig.color }]}>
-              {statusConfig.label}
-            </Text>
-          </View>
-        </View>
-        
-        <View style={styles.headerDetails}>
-          <View style={styles.headerDetailItem}>
-            <Text style={styles.headerDetailIcon}>📅</Text>
-            <Text style={styles.headerDetailText}>
-              {formatDateLocal(tournament.start_date)} – {formatDateLocal(tournament.end_date)}
-            </Text>
-          </View>
-          {/* Scoring Type - hide for Team Cup tournaments (scoring is per match, not tournament-level) */}
-          {!isTeamCupTournament && (
-            <View style={styles.headerDetailItem}>
-              <Text style={styles.headerDetailIcon}>🎯</Text>
-              <Text style={styles.headerDetailText}>
-                {ScoringTypeLabels[tournament.scoring_type] || tournament.scoring_type}
-              </Text>
-            </View>
-          )}
-          {tournament.course?.name && (
-            <View style={styles.headerDetailItem}>
-              <Text style={styles.headerDetailIcon}>📍</Text>
-              <Text style={styles.headerDetailText}>{tournament.course.name}</Text>
-            </View>
-          )}
-        </View>
-      </View>
-
       {/* Tab Bar */}
       <View style={styles.tabBar}>
         <ScrollView 

@@ -131,16 +131,6 @@ const DocumentDetailScreen = ({ route }) => {
         />
       }
     >
-      <View style={CommonStyles.header}>
-        <View style={CommonStyles.headerContent}>
-          <View style={CommonStyles.headerText}>
-            <Text style={CommonStyles.headerTitle}>{title || 'Document'}</Text>
-            <Text style={CommonStyles.headerSubtitle}>{description || 'Official SAPS document.'}</Text>
-          </View>
-          <View style={{ width: 40 }} />
-        </View>
-      </View>
-
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
       <EnhancedCard title="Document Info" elevated>

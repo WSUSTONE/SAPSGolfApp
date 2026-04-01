@@ -486,13 +486,6 @@ export default function LeaderboardScreen({ navigation }) {
     <View style={CommonStyles.container}>
       <StatusBar style="auto" />
 
-      {/* Header */}
-      <View style={CommonStyles.header}>
-        <View style={CommonStyles.headerSpacer} />
-        <Text style={CommonStyles.headerTitle}>🏆 Leaderboard</Text>
-        <View style={CommonStyles.headerSpacer} />
-      </View>
-
       {/* Tabs */}
       <View style={styles.tabBar}>
         <TouchableOpacity

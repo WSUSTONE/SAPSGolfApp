@@ -438,15 +438,6 @@ export default function TeamResultsScreen({ navigation, route }) {
   return (
     <View style={CommonStyles.container}>
       <StatusBar style="auto" />
-      
-      {/* Header */}
-      <View style={CommonStyles.header}>
-        <View style={CommonStyles.headerSpacer} />
-        <Text style={CommonStyles.headerTitle}>
-          {teamName || 'Team'} Results
-        </Text>
-        <View style={CommonStyles.headerSpacer} />
-      </View>
 
       <ScrollView
         style={CommonStyles.scrollContainer}
