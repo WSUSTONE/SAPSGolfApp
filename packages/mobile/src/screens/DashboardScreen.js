@@ -433,70 +433,164 @@ export default function DashboardScreen({ navigation }) {
             >
               <Text style={{ fontSize: 22 }}>💬</Text>
             </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Quick Actions */}
-        <View style={styles.quickActionsContainer}>
-          <View style={styles.quickActionsRow}>
+            {/* Notifications button */}
             <TouchableOpacity
-              style={[styles.quickActionButton, styles.quickActionLeaderboard]}
-              onPress={showFullLeaderboard}
-              activeOpacity={0.8}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              accessibilityRole="button"
-              accessibilityLabel="Open leaderboard"
-            >
-              <Text style={styles.quickActionIcon}>🏆</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.quickActionButton,
-                unreadNotificationCount > 0 ? styles.quickActionNotificationsUnread : styles.quickActionNotifications,
-              ]}
               onPress={showNotifications}
-              activeOpacity={0.8}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              accessibilityRole="button"
-              accessibilityLabel="Open notifications"
+              style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center', position: 'relative' }}
+              accessibilityLabel={`Notifications ${unreadNotificationCount > 0 ? `(${unreadNotificationCount} unread)` : ''}`}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Text style={styles.quickActionIcon}>🔔</Text>
+              <Text style={{ fontSize: 22 }}>🔔</Text>
               {unreadNotificationCount > 0 && (
-                <View style={styles.quickActionBadge}>
-                  <Text style={styles.quickActionBadgeText}>
+                <View style={{
+                  position: 'absolute',
+                  top: 2,
+                  right: 2,
+                  minWidth: 18,
+                  height: 18,
+                  paddingHorizontal: 4,
+                  borderRadius: 9,
+                  backgroundColor: '#ff3b30',
+                  borderWidth: 1,
+                  borderColor: '#fff',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}>
+                  <Text style={{ fontSize: 10, fontWeight: '700', color: '#fff' }}>
                     {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
                   </Text>
                 </View>
               )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.quickActionButton, styles.quickActionTeam]}
-              onPress={showTeam}
-              activeOpacity={0.8}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              accessibilityRole="button"
-              accessibilityLabel="Open team"
-            >
-              <Text style={styles.quickActionIcon}>{teamQuickActionIcon}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.quickActionButton, styles.quickActionLookup]}
-              onPress={showPlayerLookup}
-              activeOpacity={0.8}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              accessibilityRole="button"
-              accessibilityLabel="Open player lookup"
-            >
-              <Text style={styles.quickActionIcon}>🔍</Text>
             </TouchableOpacity>
           </View>
         </View>
 
         {/* Draft Card - shown for active and completed drafts */}
         <DraftCard navigation={navigation} />
+
+        {/* My Tournaments Section - registered but no matches yet */}
+        {registeredTournaments.length > 0 && tournamentMatches.length === 0 && !loadingTournamentMatches && (
+          <EnhancedCard
+            title="🏅 My Tournaments"
+            priority={false}
+            size="md"
+          >
+            {registeredTournaments.map((tournament) => {
+              const dateRange = tournament.start_date
+                ? tournament.end_date && tournament.end_date !== tournament.start_date
+                  ? `${formatDateLocal(tournament.start_date)} – ${formatDateLocal(tournament.end_date)}`
+                  : formatDateLocal(tournament.start_date)
+                : 'Date TBD';
+              const statusColor = tournament.status === 'in_progress' ? Colors.success : Colors.primary;
+              const statusLabel = tournament.status === 'in_progress' ? 'In Progress' : 'Upcoming';
+              return (
+                <View
+                  key={tournament.id}
+                  style={{
+                    paddingVertical: Spacing.sm,
+                    borderBottomWidth: 1,
+                    borderBottomColor: Colors.borderLight,
+                  }}
+                >
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() =>
+                      navigation.navigate('TournamentDetails', {
+                        tournamentId: tournament.id,
+                        tournamentName: tournament.name,
+                      })
+                    }
+                  >
+                    <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.xs }]}>
+                      <Text style={[CommonStyles.cardValue, { flex: 1, marginRight: Spacing.sm }]} numberOfLines={1}>
+                        {tournament.name}
+                      </Text>
+                      <StatusBadge
+                        text={statusLabel}
+                        variant={tournament.status === 'in_progress' ? 'success' : 'info'}
+                        size="sm"
+                      />
+                    </View>
+                    <Text style={[CommonStyles.infoText, { color: statusColor }]}>📅 {dateRange}</Text>
+                    {tournament.format_category && (
+                      <Text style={CommonStyles.cardDetail}>{tournament.format_category}</Text>
+                    )}
+                  </TouchableOpacity>
+                  {tournament.scoring_type === 'scramble_6' && (
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => enterTournamentScore(tournament)}
+                      style={{
+                        marginTop: Spacing.xs,
+                        backgroundColor: Colors.primary,
+                        borderRadius: 8,
+                        paddingVertical: 6,
+                        paddingHorizontal: Spacing.sm,
+                        alignSelf: 'flex-start',
+                      }}
+                    >
+                      <Text style={{ color: '#fff', fontSize: 13, fontWeight: '600' }}>⛳ Enter Score</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              );
+            })}
+          </EnhancedCard>
+        )}
+
+        {/* Tournament Matches Section */}
+        {(tournamentMatches.length > 0 || loadingTournamentMatches) && (
+          <EnhancedCard
+            title="🏆 Tournament Matches"
+            priority={true}
+            size="md"
+          >
+            {loadingTournamentMatches ? (
+              <View style={{ alignItems: 'center', paddingVertical: Spacing.md }}>
+                <ActivityIndicator size="small" color={Colors.primary} />
+                <Text style={[CommonStyles.cardDetail, { marginTop: Spacing.xs }]}>
+                  Loading tournament matches...
+                </Text>
+              </View>
+            ) : tournamentMatches.length > 0 ? (
+              <View>
+                {tournamentMatches.slice(0, 3).map((match) => (
+                  <TournamentMatchCard
+                    key={match.id}
+                    match={match}
+                    onPress={() => {
+                      navigation.navigate('TournamentScorecard', {
+                        sessionMatchId: match.id,
+                        tournamentId: match.tournament_id,
+                        tournamentName: match.tournament?.name,
+                      });
+                    }}
+                  />
+                ))}
+                {tournamentMatches.length > 3 && (
+                  <EnhancedButton
+                    title={`View All ${tournamentMatches.length} Matches`}
+                    onPress={() => {
+                      // Navigate to the tournament details with schedule tab
+                      const firstMatch = tournamentMatches[0];
+                      if (firstMatch?.tournament_id) {
+                        navigation.navigate('TournamentDetails', {
+                          tournamentId: firstMatch.tournament_id,
+                          tournamentName: firstMatch.tournament?.name,
+                          initialTab: 'schedule',
+                        });
+                      } else {
+                        navigation.navigate('Tournaments');
+                      }
+                    }}
+                    variant="secondary"
+                    fullWidth={true}
+                  />
+                )}
+              </View>
+            ) : null}
+          </EnhancedCard>
+        )}
 
         {/* Next Match - Priority #1 */}
         {playerData?.upcomingMatches && playerData.upcomingMatches.length > 0 ? (
@@ -670,130 +764,6 @@ export default function DashboardScreen({ navigation }) {
           </EnhancedCard>
         )}
 
-        {/* My Tournaments Section - registered but no matches yet */}
-        {registeredTournaments.length > 0 && tournamentMatches.length === 0 && !loadingTournamentMatches && (
-          <EnhancedCard
-            title="🏅 My Tournaments"
-            priority={false}
-            size="md"
-          >
-            {registeredTournaments.map((tournament) => {
-              const dateRange = tournament.start_date
-                ? tournament.end_date && tournament.end_date !== tournament.start_date
-                  ? `${formatDateLocal(tournament.start_date)} – ${formatDateLocal(tournament.end_date)}`
-                  : formatDateLocal(tournament.start_date)
-                : 'Date TBD';
-              const statusColor = tournament.status === 'in_progress' ? Colors.success : Colors.primary;
-              const statusLabel = tournament.status === 'in_progress' ? 'In Progress' : 'Upcoming';
-              return (
-                <View
-                  key={tournament.id}
-                  style={{
-                    paddingVertical: Spacing.sm,
-                    borderBottomWidth: 1,
-                    borderBottomColor: Colors.borderLight,
-                  }}
-                >
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() =>
-                      navigation.navigate('TournamentDetails', {
-                        tournamentId: tournament.id,
-                        tournamentName: tournament.name,
-                      })
-                    }
-                  >
-                    <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.xs }]}>
-                      <Text style={[CommonStyles.cardValue, { flex: 1, marginRight: Spacing.sm }]} numberOfLines={1}>
-                        {tournament.name}
-                      </Text>
-                      <StatusBadge
-                        text={statusLabel}
-                        variant={tournament.status === 'in_progress' ? 'success' : 'info'}
-                        size="sm"
-                      />
-                    </View>
-                    <Text style={[CommonStyles.infoText, { color: statusColor }]}>📅 {dateRange}</Text>
-                    {tournament.format_category && (
-                      <Text style={CommonStyles.cardDetail}>{tournament.format_category}</Text>
-                    )}
-                  </TouchableOpacity>
-                  {tournament.scoring_type === 'scramble_6' && (
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={() => enterTournamentScore(tournament)}
-                      style={{
-                        marginTop: Spacing.xs,
-                        backgroundColor: Colors.primary,
-                        borderRadius: 8,
-                        paddingVertical: 6,
-                        paddingHorizontal: Spacing.sm,
-                        alignSelf: 'flex-start',
-                      }}
-                    >
-                      <Text style={{ color: '#fff', fontSize: 13, fontWeight: '600' }}>⛳ Enter Score</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              );
-            })}
-          </EnhancedCard>
-        )}
-
-        {/* Tournament Matches Section */}
-        {(tournamentMatches.length > 0 || loadingTournamentMatches) && (
-          <EnhancedCard
-            title="🏆 Tournament Matches"
-            priority={true}
-            size="md"
-          >
-            {loadingTournamentMatches ? (
-              <View style={{ alignItems: 'center', paddingVertical: Spacing.md }}>
-                <ActivityIndicator size="small" color={Colors.primary} />
-                <Text style={[CommonStyles.cardDetail, { marginTop: Spacing.xs }]}>
-                  Loading tournament matches...
-                </Text>
-              </View>
-            ) : tournamentMatches.length > 0 ? (
-              <View>
-                {tournamentMatches.slice(0, 3).map((match) => (
-                  <TournamentMatchCard
-                    key={match.id}
-                    match={match}
-                    onPress={() => {
-                      navigation.navigate('TournamentScorecard', {
-                        sessionMatchId: match.id,
-                        tournamentId: match.tournament_id,
-                        tournamentName: match.tournament?.name,
-                      });
-                    }}
-                  />
-                ))}
-                {tournamentMatches.length > 3 && (
-                  <EnhancedButton
-                    title={`View All ${tournamentMatches.length} Matches`}
-                    onPress={() => {
-                      // Navigate to the tournament details with schedule tab
-                      const firstMatch = tournamentMatches[0];
-                      if (firstMatch?.tournament_id) {
-                        navigation.navigate('TournamentDetails', {
-                          tournamentId: firstMatch.tournament_id,
-                          tournamentName: firstMatch.tournament?.name,
-                          initialTab: 'schedule',
-                        });
-                      } else {
-                        navigation.navigate('Tournaments');
-                      }
-                    }}
-                    variant="secondary"
-                    fullWidth={true}
-                  />
-                )}
-              </View>
-            ) : null}
-          </EnhancedCard>
-        )}
-        
         {/* Side Game Status */}
         {sideGameStatus && (sideGameStatus.in_pot_game || sideGameStatus.in_kp_game) && (
           <EnhancedCard title="🎲 Side Games" size="sm" dense>
@@ -854,65 +824,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: Colors.primary,
-  },
-  quickActionsContainer: {
-    backgroundColor: Colors.backgroundCard,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    padding: 6,
-    marginBottom: Spacing.md,
-  },
-  quickActionsRow: {
-    flexDirection: 'row',
-  },
-  quickActionButton: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 58,
-    marginHorizontal: 2,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    position: 'relative',
-  },
-  quickActionLeaderboard: {
-    backgroundColor: Colors.warningLight,
-  },
-  quickActionNotifications: {
-    backgroundColor: Colors.backgroundSecondary,
-  },
-  quickActionNotificationsUnread: {
-    backgroundColor: Colors.infoLight,
-  },
-  quickActionTeam: {
-    backgroundColor: Colors.successLight,
-  },
-  quickActionLookup: {
-    backgroundColor: Colors.gray100,
-  },
-  quickActionIcon: {
-    fontSize: 26,
-  },
-  quickActionBadge: {
-    position: 'absolute',
-    top: 6,
-    right: 8,
-    minWidth: 18,
-    height: 18,
-    paddingHorizontal: 4,
-    borderRadius: 9,
-    backgroundColor: Colors.error,
-    borderWidth: 1,
-    borderColor: Colors.backgroundCard,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickActionBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: Colors.textWhite,
   },
 });
 

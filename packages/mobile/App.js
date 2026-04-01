@@ -2,17 +2,18 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
+  Pressable,
   ScrollView,
   Alert,
   ActivityIndicator,
   Dimensions,
   Platform,
+  StyleSheet,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as useLatestCallbackModule from 'use-latest-callback';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { NavigationContainer, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
@@ -50,6 +51,7 @@ import HamburgerButton from './src/components/ui/HamburgerButton';
 import { navigationRef } from './src/navigation/navigationRef';
 import { Provider as PaperProvider } from 'react-native-paper';
 import { ChatProvider, useChatContext } from './src/contexts/ChatContext';
+import { notificationService } from './src/services/notificationService';
 import { supabase } from './src/config/supabase';
 import { getApp } from '@react-native-firebase/app';
 import { initializeAppCheck, ReactNativeFirebaseAppCheckProvider } from '@react-native-firebase/app-check';
@@ -132,18 +134,142 @@ function ScoringScreenWrapper({ route, navigation }) {
   );
 }
 
+// Custom header component to replace native iOS header
+function CustomHeader({ navigation, title, showBack = true }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[customHeaderStyles.container, { paddingTop: insets.top + 8 }]}>
+      <View style={customHeaderStyles.left}>
+        {showBack && (
+          <Text onPress={() => navigation.goBack()} style={customHeaderStyles.backButton}>
+            ← Back
+          </Text>
+        )}
+      </View>
+      <View style={customHeaderStyles.center}>
+        <Text style={customHeaderStyles.title}>{title}</Text>
+      </View>
+      <View style={customHeaderStyles.right}>
+        <ChatHeaderButton />
+        <NotificationsHeaderButton />
+      </View>
+    </View>
+  );
+}
+
+const customHeaderStyles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    minHeight: 44,
+  },
+  left: {
+    minWidth: 70,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  right: {
+    minWidth: 70,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 12,
+  },
+  backButton: {
+    color: '#fff',
+    fontSize: 17,
+    fontWeight: '400',
+    paddingHorizontal: 4,
+  },
+  title: {
+    color: '#fff',
+    fontSize: 17,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
+});
+
 // Chat icon button for native headers
 function ChatHeaderButton() {
   const { openChat } = useChatContext();
   return (
-    <TouchableOpacity
-      onPress={openChat}
-      style={{ marginRight: 12, padding: 4 }}
-      accessibilityLabel="Open chat assistant"
-      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+    <Text onPress={openChat} style={styles.headerIcon} accessibilityLabel="Open chat assistant">💬</Text>
+  );
+}
+
+// Standard back button for headers (works on iOS and Android)
+function BackButton({ navigation, label = 'Back' }) {
+  return (
+    <Text onPress={() => navigation.goBack()} style={styles.backButtonText} accessibilityLabel={label}>← {label}</Text>
+  );
+}
+
+// Notifications bell button for native headers
+function NotificationsHeaderButton() {
+  const navigation = useNavigation();
+  const { user } = useAuth();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    
+    const fetchUnread = async () => {
+      const count = await notificationService.getUnreadCount(user.id);
+      setUnreadCount(count || 0);
+    };
+    
+    fetchUnread();
+    
+    // Subscribe to notification changes
+    const subscription = supabase
+      .channel(`header-notifications-${user.id}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'notifications',
+      }, () => {
+        fetchUnread();
+      })
+      .subscribe();
+    
+    return () => {
+      supabase.removeChannel(subscription);
+    };
+  }, [user?.id]);
+
+  return (
+    <Pressable
+      onPress={() => navigation.navigate('Notifications')}
+      accessibilityLabel={`Notifications ${unreadCount > 0 ? `(${unreadCount} unread)` : ''}`}
     >
-      <Text style={{ fontSize: 20 }}>💬</Text>
-    </TouchableOpacity>
+      <Text style={styles.headerIcon}>🔔</Text>
+      {unreadCount > 0 && (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>
+            {unreadCount > 99 ? '99+' : unreadCount}
+          </Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+// Combined header right component with both buttons
+function HeaderRightButtons() {
+  return (
+    <>
+      <ChatHeaderButton />
+      <NotificationsHeaderButton />
+    </>
   );
 }
 
@@ -252,13 +378,11 @@ function AppContent() {
       <NavigationContainer ref={navigationRef}>
         <Stack.Navigator 
           initialRouteName="Dashboard"
-          screenOptions={({ navigation: _nav }) => ({
+          screenOptions={({ navigation, route }) => ({
             headerShown: true,
-            headerStyle: { backgroundColor: Colors.primary },
-            headerTintColor: '#fff',
-            headerTitleStyle: { fontWeight: 'bold' },
+            header: () => <CustomHeader navigation={navigation} title={route?.name || ''} />,
             animation: 'slide_from_right',
-            headerRight: () => <ChatHeaderButton />,
+            contentStyle: { backgroundColor: '#fff' },
           })}
         >
           <Stack.Screen 
@@ -276,16 +400,7 @@ function AppContent() {
               title: 'Scorecard',
               presentation: 'fullScreenModal',
               animation: 'slide_from_bottom',
-              headerLeft: () => (
-                <TouchableOpacity
-                  onPress={() => navigation.goBack()}
-                  style={{ marginLeft: 4, padding: 4 }}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  accessibilityLabel="Close scorecard"
-                >
-                  <Text style={{ color: '#fff', fontSize: 16 }}>Close</Text>
-                </TouchableOpacity>
-              ),
+              header: () => <CustomHeader navigation={navigation} title="Scorecard" />,
             })}
           />
           <Stack.Screen 
@@ -303,7 +418,7 @@ function AppContent() {
             options={{ 
               title: 'Pot Games',
               presentation: 'modal',
-              animation: 'slide_from_bottom'
+              animation: 'slide_from_bottom',
             }}
           />
           <Stack.Screen 
@@ -574,3 +689,38 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  headerIcon: {
+    fontSize: 22,
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    paddingHorizontal: 4,
+  },
+  badge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: '#ff3b30',
+    borderWidth: 1.5,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  backButtonText: {
+    color: '#fff',
+    fontSize: 17,
+    fontWeight: '400',
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+  },
+});
