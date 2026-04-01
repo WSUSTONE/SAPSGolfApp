@@ -6,9 +6,6 @@ import {
   TextField, 
   Grid, 
   Paper, 
-  List, 
-  ListItem, 
-  ListItemText,
   IconButton,
   FormControlLabel,
   Switch,
@@ -18,7 +15,10 @@ import {
   DialogActions,
   Divider,
   Alert,
-  Autocomplete
+  Autocomplete,
+  alpha,
+  Chip,
+  Link,
 } from '@mui/material';
 import { 
   Add as AddIcon, 
@@ -36,6 +36,12 @@ import { Season, DraftService, DiscordService } from '@saps-golf/core';
 import { SeasonResetService } from '@saps-golf/core/services/testdatahelpers/seasonResetService';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
+import SearchableTable from '../../common/SearchableTable';
+import AdminHero from '../../common/AdminHero';
+import {
+  adminTableSurfaceSx,
+} from '../../common/adminModernStyles';
+import { getAdminButtonStyles } from '../../common/adminThemeColors';
 import IndividualSeasonSetup from './IndividualSeasonSetup';
 import SeasonTeeMappings from './SeasonTeeMappings';
 
@@ -50,6 +56,9 @@ interface SeasonFormData {
 const SeasonManagement: React.FC = () => {
   const { adminService, seasons, players, fetchData, showNotification } = useAdmin();
   const supabase = useSupabase();
+  
+  // Get centralized button styles
+  const buttonStyles = getAdminButtonStyles('green');
   
   // Component for showing Start Draft button when time has arrived
   const ScheduledDraftStartButton: React.FC<{ season: Season }> = ({ season }) => {
@@ -654,188 +663,211 @@ const SeasonManagement: React.FC = () => {
   };
 
   return (
-    <Box>
-      <Box sx={{ mb: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Typography variant="h5">Season Management</Typography>
-        <Button
-          variant="contained"
-          color="primary"
-          startIcon={<AddIcon />}
-          onClick={() => handleOpenDialog()}
-        >
-          Add Season
-        </Button>
-      </Box>
+    <>
+      <AdminHero
+        title="Season Management"
+        subtitle="Create and manage golf seasons, configure drafts, and handle season-specific settings"
+        actions={
+          <Button
+            variant="contained"
+            color="inherit"
+            startIcon={<AddIcon />}
+            onClick={() => handleOpenDialog()}
+            sx={{ ...buttonStyles.base, ...buttonStyles.contained }}
+          >
+            Add Season
+          </Button>
+        }
+      />
 
-      {/* Season List */}
-      <Paper sx={{ mb: 3 }}>
-        <List>
-          {seasons && seasons.length > 0 ? (
-            seasons.map((season) => (
-              <ListItem 
-                key={season.id} 
-                divider
-                sx={{ 
-                  flexDirection: 'column', 
-                  alignItems: 'flex-start',
-                  py: 2 
-                }}
-              >
-                <Box sx={{ display: 'flex', width: '100%', alignItems: 'center', mb: 1 }}>
-                  <ListItemText
-                    primary={season.name}
-                    secondary={
-                      <>
-                        Start Date: {new Date(season.start_date).toLocaleDateString()}
-                        {season.season_type && (
-                          <span style={{ marginLeft: 8, fontWeight: 'bold', color: season.season_type === 'individual' ? 'blue' : season.season_type === 'tournament' ? 'purple' : 'inherit' }}>
-                            • {season.season_type === 'team_based' ? 'Team Based' : season.season_type === 'individual' ? 'Individual' : 'Tournament'}
-                          </span>
-                        )}
-                        {draftStatuses[season.id] && (
-                          <span style={{ marginLeft: 8, fontWeight: 'bold', color: draftStatuses[season.id] === 'completed' ? 'green' : 'orange' }}>
-                            • Draft: {draftStatuses[season.id].toUpperCase()}
-                          </span>
-                        )}
-                      </>
-                    }
-                    sx={{ flex: 1 }}
-                  />
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        checked={season.is_active}
-                        onChange={async (e) => {
-                          if (!adminService) return;
-                          
-                          try {
-                            const result = await adminService.updateSeason(
-                              season.id,
-                              { is_active: e.target.checked }
-                            );
-                            
-                            if (!result.success) {
-                              throw new Error(result.error?.message || 'Failed to update season status');
-                            }
-                            
-                            await fetchData();
-                            showNotification('Season status updated', 'success');
-                          } catch (error) {
-                            const errorMessage = error instanceof Error 
-                              ? error.message 
-                              : 'Failed to update season status';
-                            showNotification(errorMessage, 'error');
-                          }
-                        }}
-                      />
-                    }
-                    label="Active"
-                    sx={{ mr: 2 }}
-                  />
-                </Box>
-                
-                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                  {season.is_active && !draftStatuses[season.id] && season.season_type !== 'individual' && (
-                    <Button
-                      variant="outlined"
-                      color="primary"
+      {/* Seasons Table */}
+      <SearchableTable
+        data={seasons || []}
+        keyField="id"
+        searchFields={['name', 'season_type']}
+        searchPlaceholder="Search by season name or type..."
+        columns={[
+          {
+            id: 'name',
+            label: 'Season Name',
+            minWidth: 200,
+            format: (_value: any, row: any) => (
+              <Box>
+                <Typography variant="body1" fontWeight={600}>{row.name}</Typography>
+                <Box sx={{ display: 'flex', gap: 1, mt: 0.5, flexWrap: 'wrap' }}>
+                  {row.season_type && (
+                    <Chip
+                      label={row.season_type === 'team_based' ? 'Team Based' : row.season_type === 'individual' ? 'Individual' : 'Tournament'}
                       size="small"
-                      startIcon={<DraftIcon />}
-                      onClick={() => handleOpenDraftDialog(season)}
-                    >
-                      Schedule Draft
-                    </Button>
+                      color={row.season_type === 'individual' ? 'primary' : row.season_type === 'tournament' ? 'secondary' : 'default'}
+                    />
                   )}
-                  {draftStatuses[season.id] === 'scheduled' && (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', color: 'info.main', gap: 0.5 }}>
-                        <DraftIcon />
-                        <Typography variant="body2">Draft Scheduled</Typography>
-                      </Box>
-                      <Button
-                        variant="outlined"
-                        color="info"
-                        size="small"
-                        startIcon={<ShuffleIcon />}
-                        onClick={() => handleRandomizeTeamOrder(season)}
-                      >
-                        Shuffle Teams
-                      </Button>
-                      <ScheduledDraftStartButton season={season} />
-                      <Button
-                        variant="outlined"
-                        color="error"
-                        size="small"
-                        startIcon={<CancelIcon />}
-                        onClick={() => handleCancelDraft(season)}
-                      >
-                        Cancel Draft
-                      </Button>
-                    </Box>
+                  {draftStatuses[row.id] && (
+                    <Chip
+                      label={`Draft: ${draftStatuses[row.id].toUpperCase()}`}
+                      size="small"
+                      color={draftStatuses[row.id] === 'completed' ? 'success' : draftStatuses[row.id] === 'scheduled' ? 'info' : 'warning'}
+                    />
                   )}
-                  {season.season_type === 'individual' && (
+                  {row.is_active && (
+                    <Chip
+                      label="Active"
+                      size="small"
+                      color="success"
+                    />
+                  )}
+                </Box>
+              </Box>
+            ),
+          },
+          {
+            id: 'start_date',
+            label: 'Start Date',
+            minWidth: 120,
+            format: (value: any) => new Date(value).toLocaleDateString(),
+          },
+          {
+            id: 'end_date',
+            label: 'End Date',
+            minWidth: 120,
+            format: (value: any) => new Date(value).toLocaleDateString(),
+          },
+          {
+            id: 'status',
+            label: 'Status',
+            minWidth: 100,
+            format: (_value: any, row: any) => (
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={row.is_active}
+                    onChange={async (e) => {
+                      if (!adminService) return;
+                      
+                      try {
+                        const result = await adminService.updateSeason(
+                          row.id,
+                          { is_active: e.target.checked }
+                        );
+                        
+                        if (!result.success) {
+                          throw new Error(result.error?.message || 'Failed to update season status');
+                        }
+                        
+                        await fetchData();
+                        showNotification('Season status updated', 'success');
+                      } catch (error) {
+                        const errorMessage = error instanceof Error 
+                          ? error.message 
+                          : 'Failed to update season status';
+                        showNotification(errorMessage, 'error');
+                      }
+                    }}
+                  />
+                }
+                label="Active"
+              />
+            ),
+          },
+          {
+            id: 'actions',
+            label: 'Actions',
+            minWidth: 300,
+            align: 'right',
+            format: (_value: any, row: any) => (
+              <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                {row.is_active && !draftStatuses[row.id] && row.season_type !== 'individual' && (
+                  <Button
+                    variant="outlined"
+                    color="primary"
+                    size="small"
+                    startIcon={<DraftIcon />}
+                    onClick={() => handleOpenDraftDialog(row)}
+                  >
+                    Schedule Draft
+                  </Button>
+                )}
+                {draftStatuses[row.id] === 'scheduled' && (
+                  <>
                     <Button
                       variant="outlined"
                       color="info"
                       size="small"
-                      startIcon={<AddIcon />}
-                      onClick={() => {
-                        setSelectedSeasonForIndividual(season);
-                        setOpenIndividualSetup(true);
-                      }}
+                      startIcon={<ShuffleIcon />}
+                      onClick={() => handleRandomizeTeamOrder(row)}
                     >
-                      Setup Players
+                      Shuffle
                     </Button>
-                  )}
-                  {draftStatuses[season.id] === 'completed' && (
-                    <Box sx={{ display: 'flex', alignItems: 'center', color: 'success.main', gap: 0.5 }}>
-                      <CompleteIcon />
-                      <Typography variant="body2">Draft Complete</Typography>
-                    </Box>
-                  )}
-                  {isTestSeason(season.name) && (
+                    <ScheduledDraftStartButton season={row} />
                     <Button
                       variant="outlined"
-                      color="warning"
+                      color="error"
                       size="small"
-                      startIcon={<ResetIcon />}
-                      onClick={() => handleOpenResetDialog(season)}
-                      sx={{ 
-                        borderColor: 'warning.main',
-                        color: 'warning.main',
-                        '&:hover': {
-                          borderColor: 'warning.dark',
-                          backgroundColor: 'warning.light'
-                        }
-                      }}
+                      startIcon={<CancelIcon />}
+                      onClick={() => handleCancelDraft(row)}
                     >
-                      Reset Test Data
+                      Cancel
                     </Button>
-                  )}
-                  <IconButton 
+                  </>
+                )}
+                {row.season_type === 'individual' && (
+                  <Button
+                    variant="outlined"
+                    color="info"
                     size="small"
-                    aria-label="edit"
-                    onClick={() => handleOpenDialog(season)}
+                    startIcon={<AddIcon />}
+                    onClick={() => {
+                      setSelectedSeasonForIndividual(row);
+                      setOpenIndividualSetup(true);
+                    }}
                   >
-                    <EditIcon />
-                  </IconButton>
-                  <IconButton 
+                    Setup Players
+                  </Button>
+                )}
+                {isTestSeason(row.name) && (
+                  <Button
+                    variant="outlined"
+                    color="warning"
                     size="small"
-                    aria-label="delete" 
-                    onClick={() => handleDeleteSeason(season)}
+                    startIcon={<ResetIcon />}
+                    onClick={() => handleOpenResetDialog(row)}
                   >
-                    <DeleteIcon />
-                  </IconButton>
-                </Box>
-              </ListItem>
-            ))
-          ) : (
-            <ListItem>
-              <ListItemText primary="No seasons found" />
-            </ListItem>
-          )}
-        </List>
-      </Paper>
+                    Reset
+                  </Button>
+                )}
+                <IconButton
+                  size="small"
+                  onClick={() => handleOpenDialog(row)}
+                  sx={{ 
+                    color: '#64748b',
+                    '&:hover': { 
+                      color: '#356935', 
+                      backgroundColor: alpha('#356935', 0.04) 
+                    } 
+                  }}
+                >
+                  <EditIcon fontSize="small" />
+                </IconButton>
+                <IconButton
+                  size="small"
+                  onClick={() => handleDeleteSeason(row)}
+                  sx={{ 
+                    color: '#64748b',
+                    '&:hover': { 
+                      color: '#dc2626', 
+                      backgroundColor: alpha('#dc2626', 0.04) 
+                    } 
+                  }}
+                >
+                  <DeleteIcon fontSize="small" />
+                </IconButton>
+              </Box>
+            ),
+          },
+        ]}
+        emptyMessage="No seasons found"
+        sx={adminTableSurfaceSx}
+      />
 
       {/* Season Tee Mappings */}
       <SeasonTeeMappings />
@@ -1279,7 +1311,7 @@ const SeasonManagement: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      </Box>
+    </>
   );
 };
 

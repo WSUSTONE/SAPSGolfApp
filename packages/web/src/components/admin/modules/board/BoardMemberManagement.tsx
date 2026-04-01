@@ -4,12 +4,6 @@ import {
   Typography,
   Button,
   Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -25,6 +19,7 @@ import {
   Chip,
   CircularProgress,
   Alert,
+  alpha,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -34,6 +29,12 @@ import {
   ArrowDownward as ArrowDownIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
+import SearchableTable from '../../common/SearchableTable';
+import AdminHero from '../../common/AdminHero';
+import {
+  adminTableSurfaceSx,
+} from '../../common/adminModernStyles';
+import { getAdminButtonStyles } from '../../common/adminThemeColors';
 
 interface BoardMember {
   id: string;
@@ -56,6 +57,9 @@ interface PlayerOption {
 
 const BoardMemberManagement: React.FC = () => {
   const supabase = useSupabase();
+  
+  // Get centralized button styles
+  const buttonStyles = getAdminButtonStyles('green');
 
   const [boardMembers, setBoardMembers] = useState<BoardMember[]>([]);
   const [players, setPlayers] = useState<PlayerOption[]>([]);
@@ -242,13 +246,22 @@ const BoardMemberManagement: React.FC = () => {
   }
 
   return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Typography variant="h6">Board Members</Typography>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={handleOpenAdd} size="small">
-          Add Position
-        </Button>
-      </Box>
+    <>
+      <AdminHero
+        title="Board Members"
+        subtitle="Manage board member positions, assignments, and voting rights for the organization"
+        actions={
+          <Button
+            variant="contained"
+            color="inherit"
+            startIcon={<AddIcon />}
+            onClick={handleOpenAdd}
+            sx={{ ...buttonStyles.base, ...buttonStyles.contained }}
+          >
+            Add Position
+          </Button>
+        }
+      />
 
       {error && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
@@ -262,100 +275,150 @@ const BoardMemberManagement: React.FC = () => {
         </Alert>
       )}
 
-      <TableContainer component={Paper} variant="outlined">
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell width={60}>Order</TableCell>
-              <TableCell>Position</TableCell>
-              <TableCell>Assigned To</TableCell>
-              <TableCell align="center">Voting</TableCell>
-              <TableCell align="center">Active</TableCell>
-              <TableCell align="right">Actions</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {boardMembers.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>
-                  No board positions defined yet
-                </TableCell>
-              </TableRow>
-            ) : (
-              boardMembers.map((member, idx) => (
-                <TableRow
-                  key={member.id}
-                  sx={{ opacity: member.is_active ? 1 : 0.5 }}
+      <SearchableTable
+        data={boardMembers}
+        keyField="id"
+        searchFields={['position_title']}
+        searchPlaceholder="Search by position title..."
+        columns={[
+          {
+            id: 'display_order',
+            label: 'Order',
+            minWidth: 80,
+            align: 'center',
+            format: (value: any, row: any) => {
+              const index = boardMembers.findIndex(m => m.id === row.id);
+              return (
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <IconButton
+                    size="small"
+                    disabled={index === 0}
+                    onClick={() => handleReorder(row.id, 'up')}
+                    sx={{ 
+                      color: '#64748b',
+                      '&:hover': { 
+                        color: '#356935', 
+                        backgroundColor: alpha('#356935', 0.04) 
+                      },
+                      '&.Mui-disabled': { color: '#e2e8f0' }
+                    }}
+                  >
+                    <ArrowUpIcon fontSize="small" />
+                  </IconButton>
+                  <IconButton
+                    size="small"
+                    disabled={index === boardMembers.length - 1}
+                    onClick={() => handleReorder(row.id, 'down')}
+                    sx={{ 
+                      color: '#64748b',
+                      '&:hover': { 
+                        color: '#356935', 
+                        backgroundColor: alpha('#356935', 0.04) 
+                      },
+                      '&.Mui-disabled': { color: '#e2e8f0' }
+                    }}
+                  >
+                    <ArrowDownIcon fontSize="small" />
+                  </IconButton>
+                </Box>
+              );
+            },
+          },
+          {
+            id: 'position_title',
+            label: 'Position',
+            minWidth: 200,
+            format: (value: any) => (
+              <Typography variant="body2" fontWeight={500}>
+                {value}
+              </Typography>
+            ),
+          },
+          {
+            id: 'player',
+            label: 'Assigned To',
+            minWidth: 150,
+            format: (_value: any, row: any) => (
+              row.player?.name ? (
+                <Typography variant="body2">{row.player.name}</Typography>
+              ) : (
+                <Typography variant="body2" color="text.secondary" fontStyle="italic">
+                  Unassigned
+                </Typography>
+              )
+            ),
+          },
+          {
+            id: 'is_voting',
+            label: 'Voting',
+            minWidth: 80,
+            align: 'center',
+            format: (value: any) => (
+              <Chip
+                label={value ? 'Yes' : 'No'}
+                size="small"
+                color={value ? 'primary' : 'default'}
+                variant={value ? 'filled' : 'outlined'}
+              />
+            ),
+          },
+          {
+            id: 'is_active',
+            label: 'Active',
+            minWidth: 80,
+            align: 'center',
+            format: (value: any) => (
+              <Chip
+                label={value ? 'Active' : 'Inactive'}
+                size="small"
+                color={value ? 'success' : 'default'}
+                variant={value ? 'filled' : 'outlined'}
+              />
+            ),
+          },
+          {
+            id: 'actions',
+            label: 'Actions',
+            minWidth: 100,
+            align: 'right',
+            format: (_value: any, row: any) => (
+              <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
+                <IconButton
+                  size="small" 
+                  onClick={() => handleOpenEdit(row)}
+                  sx={{ 
+                    color: '#64748b',
+                    '&:hover': { 
+                      color: '#356935', 
+                      backgroundColor: alpha('#356935', 0.04) 
+                    }
+                  }}
                 >
-                  <TableCell>
-                    <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                      <IconButton
-                        size="small"
-                        disabled={idx === 0}
-                        onClick={() => handleReorder(member.id, 'up')}
-                      >
-                        <ArrowUpIcon fontSize="small" />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        disabled={idx === boardMembers.length - 1}
-                        onClick={() => handleReorder(member.id, 'down')}
-                      >
-                        <ArrowDownIcon fontSize="small" />
-                      </IconButton>
-                    </Box>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" fontWeight={500}>
-                      {member.position_title}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    {member.player?.name ? (
-                      <Typography variant="body2">{member.player.name}</Typography>
-                    ) : (
-                      <Typography variant="body2" color="text.secondary" fontStyle="italic">
-                        Unassigned
-                      </Typography>
-                    )}
-                  </TableCell>
-                  <TableCell align="center">
-                    <Chip
-                      label={member.is_voting ? 'Yes' : 'No'}
-                      size="small"
-                      color={member.is_voting ? 'primary' : 'default'}
-                      variant={member.is_voting ? 'filled' : 'outlined'}
-                    />
-                  </TableCell>
-                  <TableCell align="center">
-                    <Chip
-                      label={member.is_active ? 'Active' : 'Inactive'}
-                      size="small"
-                      color={member.is_active ? 'success' : 'default'}
-                      variant={member.is_active ? 'filled' : 'outlined'}
-                    />
-                  </TableCell>
-                  <TableCell align="right">
-                    <IconButton size="small" onClick={() => handleOpenEdit(member)}>
-                      <EditIcon fontSize="small" />
-                    </IconButton>
-                    <IconButton
-                      size="small"
-                      color="error"
-                      onClick={() => {
-                        setMemberToDelete(member);
-                        setDeleteDialogOpen(true);
-                      }}
-                    >
-                      <DeleteIcon fontSize="small" />
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+                  <EditIcon fontSize="small" />
+                </IconButton>
+                <IconButton
+                  size="small"
+                  onClick={() => {
+                    setMemberToDelete(row);
+                    setDeleteDialogOpen(true);
+                  }}
+                  sx={{ 
+                    color: '#dc2626',
+                    '&:hover': { 
+                      color: '#dc2626', 
+                      backgroundColor: alpha('#dc2626', 0.04) 
+                    }
+                  }}
+                >
+                  <DeleteIcon fontSize="small" />
+                </IconButton>
+              </Box>
+            ),
+          },
+        ]}
+        emptyMessage="No board positions defined yet. Click 'Add Position' to create your first board position."
+        sx={adminTableSurfaceSx}
+      />
 
       {/* Add/Edit Dialog */}
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
@@ -454,7 +517,7 @@ const BoardMemberManagement: React.FC = () => {
           </Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </>
   );
 };
 

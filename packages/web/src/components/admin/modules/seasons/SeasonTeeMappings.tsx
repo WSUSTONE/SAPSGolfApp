@@ -30,6 +30,8 @@ import {
   Delete as DeleteIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
+import SectionHeader from '../../common/SectionHeader';
+import { getAdminThemeColors } from '../../common/adminThemeColors';
 
 interface Season {
   id: string;
@@ -264,6 +266,7 @@ const MappingDialog: React.FC<MappingDialogProps> = ({
 
 const SeasonTeeMappings: React.FC = () => {
   const supabase = useSupabase();
+  const colors = getAdminThemeColors('green'); // Get green theme colors
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [tees, setTees] = useState<Tee[]>([]);
@@ -430,25 +433,51 @@ const SeasonTeeMappings: React.FC = () => {
   }
 
   return (
-    <Box>
-      <Typography variant="h6" sx={{ mb: 2 }}>Season Tee Mappings</Typography>
+    <>
+      <SectionHeader
+        title="Season Tee Mappings"
+        subtitle="Manage tee assignments and slope/rating configurations for each season"
+        groupWithContent={true}
+        theme="green" // Use green theme
+      />
       
-      {/* Guidance Section */}
-      <Alert severity="info" sx={{ mb: 3 }}>
-        <Typography variant="body2" sx={{ mb: 1 }}>
-          <strong>How tee mappings work:</strong>
-        </Typography>
-        <Typography variant="body2" component="div">
-          <ul style={{ margin: 0, paddingLeft: 20 }}>
-            <li><strong>Positions 1-3 (Harder/Back Tees):</strong> Better players play more challenging tees</li>
-            <li><strong>Positions 4-6 (Easier/Forward Tees):</strong> Higher handicap players play easier tees</li>
-            <li><strong>Senior/Forward mapping:</strong> Configure position group 3 for players using age-adjusted preferences</li>
-          </ul>
-        </Typography>
-      </Alert>
+      <Box
+        sx={{
+          backgroundColor: colors.heroBackground, // Use theme hero background
+          border: `1px solid ${colors.shadowColor}`, // Use theme shadow color
+          borderTop: 'none',
+          borderRadius: '0 0 8px 8px',
+          p: 2,
+          mb: 3,
+        }}
+      >
+        {/* Guidance Section */}
+        <Alert 
+          severity="info" 
+          sx={{ 
+            mb: 3,
+            backgroundColor: 'rgba(255, 255, 255, 0.9)',
+            color: colors.accent,
+            '& .MuiAlert-icon': {
+              color: colors.accent,
+            }
+          }}
+        >
+          <Typography variant="body2" sx={{ mb: 1 }}>
+            <strong>How tee mappings work:</strong>
+          </Typography>
+          <Typography variant="body2" component="div">
+            <ul style={{ margin: 0, paddingLeft: '1.5em' }}>
+              <li>Each season can have multiple tee assignments</li>
+              <li>Tees are used for handicap calculations and score posting</li>
+              <li>Slope and rating values come from the official course rating</li>
+              <li>You can map multiple tees to the same season (e.g., Men&apos;s & Women&apos;s tees)</li>
+            </ul>
+          </Typography>
+        </Alert>
 
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+        {/* Season Selector and Actions */}
+        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', mb: 3 }}>
           <FormControl size="small" sx={{ minWidth: 200 }}>
             <InputLabel>Season</InputLabel>
             <Select
@@ -579,7 +608,7 @@ const SeasonTeeMappings: React.FC = () => {
         loadTeesForCourse={loadTeesForCourse}
         setTees={setTees}
       />
-    </Box>
+    </>
   );
 };
 

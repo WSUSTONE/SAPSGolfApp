@@ -4,12 +4,6 @@ import {
   Paper,
   Typography,
   Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -24,12 +18,19 @@ import {
   IconButton,
   Chip,
   Alert,
+  alpha,
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import AddIcon from '@mui/icons-material/Add';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { DiscordService } from '@saps-golf/core';
+import SearchableTable from '../../components/admin/common/SearchableTable';
+import AdminHero from '../../components/admin/common/AdminHero';
+import {
+  adminTableSurfaceSx,
+} from '../../components/admin/common/adminModernStyles';
+import { getAdminButtonStyles } from '../../components/admin/common/adminThemeColors';
 
 interface BannerMessage {
   id: string;
@@ -46,6 +47,10 @@ interface BannerMessage {
 
 const BannerManagement: React.FC = () => {
   const supabase = useSupabase();
+  
+  // Get centralized button styles
+  const buttonStyles = getAdminButtonStyles('gray');
+  
   const [banners, setBanners] = useState<BannerMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -217,17 +222,23 @@ const BannerManagement: React.FC = () => {
   };
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-        <Typography variant="h4">Banner Management</Typography>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => handleOpenDialog()}
-        >
-          Create Banner
-        </Button>
-      </Box>
+    <>
+      <AdminHero
+        theme="gray"
+        title="Banner Management"
+        subtitle="Create and manage banner messages for site-wide announcements and notifications"
+        actions={
+          <Button
+            variant="contained"
+            color="inherit"
+            startIcon={<AddIcon />}
+            onClick={() => handleOpenDialog()}
+            sx={{ ...buttonStyles.base, ...buttonStyles.contained }}
+          >
+            Create Banner
+          </Button>
+        }
+      />
 
       {error && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
@@ -235,77 +246,103 @@ const BannerManagement: React.FC = () => {
         </Alert>
       )}
 
-      <TableContainer component={Paper}>
-        <Table>
-          <TableHead>
-            <TableRow>
-              <TableCell>Message</TableCell>
-              <TableCell>Severity</TableCell>
-              <TableCell>Active</TableCell>
-              <TableCell>Schedule</TableCell>
-              <TableCell>Storage Key</TableCell>
-              <TableCell align="right">Actions</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {loading ? (
-              <TableRow>
-                <TableCell colSpan={6} align="center">Loading...</TableCell>
-              </TableRow>
-            ) : banners.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} align="center">No banners found</TableCell>
-              </TableRow>
-            ) : (
-              banners.map((banner) => (
-                <TableRow key={banner.id}>
-                  <TableCell>{banner.message}</TableCell>
-                  <TableCell>
-                    <Chip
-                      label={banner.severity}
-                      color={getSeverityColor(banner.severity)}
-                      size="small"
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Switch
-                      checked={banner.is_active}
-                      onChange={() => handleToggleActive(banner)}
-                      size="small"
-                    />
-                  </TableCell>
-                  <TableCell>
-                    {banner.start_date || banner.end_date ? (
-                      <Box>
-                        {banner.start_date && <div>From: {new Date(banner.start_date).toLocaleDateString()}</div>}
-                        {banner.end_date && <div>To: {new Date(banner.end_date).toLocaleDateString()}</div>}
-                      </Box>
-                    ) : (
-                      'Always'
-                    )}
-                  </TableCell>
-                  <TableCell>{banner.storage_key || '-'}</TableCell>
-                  <TableCell align="right">
-                    <IconButton
-                      size="small"
-                      onClick={() => handleOpenDialog(banner)}
-                    >
-                      <EditIcon />
-                    </IconButton>
-                    <IconButton
-                      size="small"
-                      onClick={() => handleDelete(banner.id)}
-                      color="error"
-                    >
-                      <DeleteIcon />
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      <SearchableTable
+        data={banners}
+        keyField="id"
+        searchFields={['message', 'severity']}
+        searchPlaceholder="Search by message or severity..."
+        loading={loading}
+        columns={[
+          {
+            id: 'message',
+            label: 'Message',
+            minWidth: 300,
+            format: (value: any) => (
+              <Box sx={{ maxWidth: 400, wordBreak: 'break-word' }}>
+                {value}
+              </Box>
+            ),
+          },
+          {
+            id: 'severity',
+            label: 'Severity',
+            minWidth: 100,
+            format: (value: any) => (
+              <Chip
+                label={value}
+                color={getSeverityColor(value)}
+                size="small"
+              />
+            ),
+          },
+          {
+            id: 'is_active',
+            label: 'Active',
+            minWidth: 80,
+            align: 'center',
+            format: (value: any, row: any) => (
+              <Switch
+                checked={value}
+                onChange={() => handleToggleActive(row)}
+                size="small"
+              />
+            ),
+          },
+          {
+            id: 'schedule',
+            label: 'Schedule',
+            minWidth: 150,
+            format: (_value: any, row: any) => (
+              row.start_date || row.end_date ? (
+                <Box>
+                  {row.start_date && <div>From: {new Date(row.start_date).toLocaleDateString()}</div>}
+                  {row.end_date && <div>To: {new Date(row.end_date).toLocaleDateString()}</div>}
+                </Box>
+              ) : (
+                'Always'
+              )
+            ),
+          },
+          {
+            id: 'storage_key',
+            label: 'Storage Key',
+            minWidth: 120,
+            format: (value: any) => value || '-',
+          },
+          {
+            id: 'actions',
+            label: 'Actions',
+            minWidth: 100,
+            align: 'right',
+            format: (_value: any, row: any) => (
+              <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
+                <IconButton
+                  size="small"
+                  onClick={() => handleOpenDialog(row)}
+                  sx={{ 
+                    color: '#64748b',
+                    '&:hover': { color: '#3b82f6', backgroundColor: alpha('#3b82f6', 0.04) }
+                  }}
+                >
+                  <EditIcon />
+                </IconButton>
+                <IconButton
+                  size="small"
+                  onClick={() => handleDelete(row.id)}
+                  color="error"
+                  sx={{ 
+                    '&:hover': { backgroundColor: alpha('#ef4444', 0.04) }
+                  }}
+                >
+                  <DeleteIcon />
+                </IconButton>
+              </Box>
+            ),
+          },
+        ]}
+        emptyMessage="No banners found. Click 'Create Banner' to add a new banner message."
+        sx={adminTableSurfaceSx}
+      />
 
       {/* Create/Edit Dialog */}
       <Dialog open={dialogOpen} onClose={handleCloseDialog} maxWidth="sm" fullWidth>
@@ -395,7 +432,7 @@ const BannerManagement: React.FC = () => {
           </Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </>
   );
 };
 

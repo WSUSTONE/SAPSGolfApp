@@ -6,26 +6,16 @@ import {
   Card,
   CardContent,
   Chip,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
-  IconButton,
   InputAdornment,
   MenuItem,
   Paper,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
-  Toolbar,
-  Tooltip,
   Typography,
 } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
@@ -34,6 +24,12 @@ import MarkEmailReadIcon from '@mui/icons-material/MarkEmailRead';
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
 import type { Database } from '@saps-golf/core';
 import { useAdmin } from '../../../../contexts/AdminContext';
+import SearchableTable from '../../common/SearchableTable';
+import AdminHero from '../../common/AdminHero';
+import {
+  adminTableSurfaceSx,
+} from '../../common/adminModernStyles';
+import { getAdminButtonStyles } from '../../common/adminThemeColors';
 
 type WebsiteFeedbackRow = Database['public']['Tables']['website_feedback']['Row'] & {
   player_name?: string | null;
@@ -72,6 +68,10 @@ const getCategoryChipColor = (category?: string | null) => {
 
 const FeedbackManagement: React.FC = () => {
   const { adminService, showNotification } = useAdmin();
+  
+  // Get centralized button styles
+  const buttonStyles = getAdminButtonStyles('green');
+  
   const [feedbackEntries, setFeedbackEntries] = useState<WebsiteFeedbackRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -195,24 +195,22 @@ const FeedbackManagement: React.FC = () => {
   }, [feedbackEntries, categoryFilter, searchQuery]);
 
   return (
-    <Box>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
-        <Box>
-          <Typography variant="h5" gutterBottom>
-            Website Feedback
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            View the most recent submissions from the public feedback widget. Only admins can access this data.
-          </Typography>
-        </Box>
-        <Tooltip title="Refresh feedback">
-          <span>
-            <IconButton onClick={fetchFeedback} disabled={loading || !adminService}>
-              {loading ? <CircularProgress size={20} /> : <RefreshIcon />}
-            </IconButton>
-          </span>
-        </Tooltip>
-      </Stack>
+    <>
+      <AdminHero
+        title="Website Feedback"
+        subtitle="View the most recent submissions from the public feedback widget. Only admins can access this data."
+        actions={
+          <Button
+            variant="outlined"
+            color="inherit"
+            startIcon={<RefreshIcon />}
+            onClick={fetchFeedback}
+            sx={{ ...buttonStyles.base, ...buttonStyles.outlined }}
+          >
+            Refresh
+          </Button>
+        }
+      />
 
       <Card variant="outlined" sx={{ mb: 3 }}>
         <CardContent>
@@ -260,106 +258,95 @@ const FeedbackManagement: React.FC = () => {
         </Alert>
       )}
 
-      <TableContainer component={Paper}>
-        <Toolbar
-          sx={{
-            pl: 2,
-            pr: 2,
-            borderBottom: 1,
-            borderColor: 'divider',
-            gap: 1,
-          }}
-        >
-          <SupportAgentIcon color="primary" />
-          <Typography variant="subtitle1" sx={{ flexGrow: 1 }}>
-            {filteredEntries.length} feedback entr{filteredEntries.length === 1 ? 'y' : 'ies'}
-          </Typography>
+      <SearchableTable
+        data={filteredEntries}
+        keyField="id"
+        searchFields={['email', 'message', 'player_name']}
+        searchPlaceholder="Search by email, message, or player name..."
+        loading={loading}
+        columns={[
+          {
+            id: 'created_at',
+            label: 'Received',
+            minWidth: 150,
+            format: (value: any) => (
+              <Typography variant="body2">{formatDateTime(value)}</Typography>
+            ),
+          },
+          {
+            id: 'category',
+            label: 'Category',
+            minWidth: 120,
+            format: (value: any) => (
+              <Chip
+                size="small"
+                label={value || 'Uncategorized'}
+                color={getCategoryChipColor(value)}
+                variant="outlined"
+              />
+            ),
+          },
+          {
+            id: 'email',
+            label: 'Email',
+            minWidth: 200,
+            format: (value: any) => (
+              value ? (
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <MarkEmailReadIcon fontSize="small" color="action" />
+                  <Typography variant="body2">{value}</Typography>
+                </Stack>
+              ) : (
+                <Typography variant="body2" color="text.secondary">
+                  — anonymous —
+                </Typography>
+              )
+            ),
+          },
+          {
+            id: 'message',
+            label: 'Message',
+            minWidth: 200,
+            format: (value: any) => (
+              <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }} title={value ?? ''}>
+                {value
+                  ? value.length > 15
+                    ? `${value.slice(0, 15)}…`
+                    : value
+                  : '—'}
+              </Typography>
+            ),
+          },
+          {
+            id: 'player_name',
+            label: 'User',
+            minWidth: 150,
+            format: (_value: any, row: any) => (
+              <Typography variant="body2" color="text.secondary">
+                {row.player_name ?? (row.user_id ? `User ${row.user_id}` : 'Public')}
+              </Typography>
+            ),
+          },
+        ]}
+        emptyMessage="No feedback matches your filters yet."
+        sx={adminTableSurfaceSx}
+        onRowClick={(row: any) => setSelectedEntry(row)}
+      />
+
+      {/* Results Summary */}
+      <Paper variant="outlined" sx={{ mt: 2, px: 2, py: 1 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <SupportAgentIcon color="primary" />
+            <Typography variant="subtitle1">
+              {filteredEntries.length} feedback entr{filteredEntries.length === 1 ? 'y' : 'ies'}
+            </Typography>
+          </Box>
           <Typography variant="caption" color="text.secondary">
             Showing latest {Math.min(feedbackEntries.length, MAX_ROWS)} items
           </Typography>
-        </Toolbar>
-
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Received</TableCell>
-              <TableCell>Category</TableCell>
-              <TableCell>Email</TableCell>
-              <TableCell>Message</TableCell>
-              <TableCell>User</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {!loading && filteredEntries.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={5}>
-                  <Typography variant="body2" color="text.secondary" align="center">
-                    No feedback matches your filters yet.
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            )}
-
-            {loading && (
-              <TableRow>
-                <TableCell colSpan={5}>
-                  <Box display="flex" justifyContent="center" py={3}>
-                    <CircularProgress size={24} />
-                  </Box>
-                </TableCell>
-              </TableRow>
-            )}
-
-            {!loading &&
-              filteredEntries.map((entry) => (
-                <TableRow
-                  key={entry.id}
-                  hover
-                  sx={{ cursor: 'pointer' }}
-                  onClick={() => setSelectedEntry(entry)}
-                >
-                  <TableCell>
-                    <Typography variant="body2">{formatDateTime(entry.created_at)}</Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Chip
-                      size="small"
-                      label={entry.category || 'Uncategorized'}
-                      color={getCategoryChipColor(entry.category)}
-                      variant="outlined"
-                    />
-                  </TableCell>
-                  <TableCell>
-                    {entry.email ? (
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        <MarkEmailReadIcon fontSize="small" color="action" />
-                        <Typography variant="body2">{entry.email}</Typography>
-                      </Stack>
-                    ) : (
-                      <Typography variant="body2" color="text.secondary">
-                        — anonymous —
-                      </Typography>
-                    )}
-                  </TableCell>
-                  <TableCell sx={{ maxWidth: 360 }}>
-                    <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }} title={entry.message ?? ''}>
-                      {entry.message
-                        ? entry.message.length > 15
-                          ? `${entry.message.slice(0, 15)}…`
-                          : entry.message
-                        : '—'}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {entry.player_name ?? (entry.user_id ? `User ${entry.user_id}` : 'Public')}
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
+        </Box>
+      </Paper>
 
       <Dialog
         open={!!selectedEntry}
@@ -415,7 +402,7 @@ const FeedbackManagement: React.FC = () => {
           <Button onClick={() => setSelectedEntry(null)}>Close</Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </>
   );
 };
 

@@ -2,24 +2,25 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Box,
-  Typography,
   Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Chip,
   Button,
   CircularProgress,
   Alert,
+  alpha,
+  IconButton,
 } from '@mui/material';
 import {
   OpenInNew as OpenIcon,
   Refresh as RefreshIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
+import SearchableTable from '../../common/SearchableTable';
+import AdminHero from '../../common/AdminHero';
+import { getAdminButtonStyles } from '../../common/adminThemeColors';
+import {
+  adminTableSurfaceSx,
+} from '../../common/adminModernStyles';
 
 interface DraftRow {
   id: string;
@@ -44,6 +45,7 @@ const statusColors: Record<string, 'default' | 'info' | 'warning' | 'success' | 
 const DraftManagement: React.FC = () => {
   const supabase = useSupabase();
   const navigate = useNavigate();
+  const buttonStyles = getAdminButtonStyles('green');
   const [drafts, setDrafts] = useState<DraftRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -109,13 +111,22 @@ const DraftManagement: React.FC = () => {
   }
 
   return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Typography variant="h6">Draft Management</Typography>
-        <Button startIcon={<RefreshIcon />} onClick={fetchDrafts} size="small">
-          Refresh
-        </Button>
-      </Box>
+    <>
+      <AdminHero
+        title="Draft Management"
+        subtitle="View and manage draft sessions for team assignments and player selections"
+        actions={
+          <Button
+            variant="outlined"
+            color="inherit"
+            startIcon={<RefreshIcon />}
+            onClick={fetchDrafts}
+            sx={{ ...buttonStyles.base, ...buttonStyles.outlined }}
+          >
+            Refresh
+          </Button>
+        }
+      />
 
       {error && (
         <Alert severity="error" sx={{ mb: 2 }}>
@@ -128,56 +139,98 @@ const DraftManagement: React.FC = () => {
           No drafts found. Drafts are created from the Seasons tab when setting up a new team-based season.
         </Alert>
       ) : (
-        <TableContainer component={Paper} variant="outlined">
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell><strong>Season</strong></TableCell>
-                <TableCell><strong>Status</strong></TableCell>
-                <TableCell><strong>Teams</strong></TableCell>
-                <TableCell><strong>Round</strong></TableCell>
-                <TableCell><strong>Draft Date</strong></TableCell>
-                <TableCell><strong>Created</strong></TableCell>
-                <TableCell align="right"><strong>Actions</strong></TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {drafts.map((draft) => (
-                <TableRow key={draft.id} hover>
-                  <TableCell>{draft.season_name}</TableCell>
-                  <TableCell>
-                    <Chip
-                      label={draft.status.replace('_', ' ')}
-                      color={statusColors[draft.status] || 'default'}
-                      size="small"
-                      sx={{ textTransform: 'capitalize' }}
-                    />
-                  </TableCell>
-                  <TableCell>{draft.team_count}</TableCell>
-                  <TableCell>
-                    {draft.status === 'completed'
-                      ? 'Done'
-                      : `${draft.current_round} / 6`}
-                  </TableCell>
-                  <TableCell>{formatDate(draft.draft_date)}</TableCell>
-                  <TableCell>{formatDate(draft.created_at)}</TableCell>
-                  <TableCell align="right">
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<OpenIcon />}
-                      onClick={() => navigate(`/admin/draft/${draft.id}`)}
-                    >
-                      Open
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+        <SearchableTable
+          data={drafts}
+          keyField="id"
+          searchFields={['season_name', 'status']}
+          searchPlaceholder="Search by season name or status..."
+          columns={[
+            {
+              id: 'season_name',
+              label: 'Season',
+              minWidth: 150,
+              format: (value: any) => value || 'Unknown Season',
+            },
+            {
+              id: 'status',
+              label: 'Status',
+              minWidth: 120,
+              format: (value: any) => {
+                const statusColor = {
+                  'scheduled': 'default',
+                  'in_progress': 'primary',
+                  'completed': 'success',
+                  'cancelled': 'error'
+                }[value] || 'default';
+                return (
+                  <Chip
+                    label={value?.replace('_', ' ').toUpperCase() || 'UNKNOWN'}
+                    size="small"
+                    color={statusColor as any}
+                    variant="outlined"
+                  />
+                );
+              },
+            },
+            {
+              id: 'team_count',
+              label: 'Teams',
+              minWidth: 80,
+              align: 'center',
+              format: (value: any) => value || 0,
+            },
+            {
+              id: 'current_round',
+              label: 'Round',
+              minWidth: 80,
+              align: 'center',
+              format: (value: any, row: any) => {
+                if (row.status === 'completed') return 'All';
+                return value || 1;
+              },
+            },
+            {
+              id: 'current_pick_index',
+              label: 'Pick',
+              minWidth: 80,
+              align: 'center',
+              format: (value: any, row: any) => {
+                if (row.status === 'completed') return 'Done';
+                return value || 0;
+              },
+            },
+            {
+              id: 'created_at',
+              label: 'Created',
+              minWidth: 120,
+              format: (value: any) => {
+                return value ? new Date(value).toLocaleDateString() : 'Unknown';
+              },
+            },
+            {
+              id: 'actions',
+              label: 'Actions',
+              minWidth: 100,
+              align: 'right',
+              format: (_value: any, row: any) => (
+                <IconButton
+                  size="small"
+                  onClick={() => window.open(`/drafts/${row.id}`, '_blank')}
+                  sx={{ 
+                    color: '#64748b',
+                    '&:hover': { color: '#3b82f6', backgroundColor: alpha('#3b82f6', 0.04) }
+                  }}
+                >
+                  <OpenIcon fontSize="small" />
+                </IconButton>
+              ),
+            },
+          ]}
+          emptyMessage="No drafts found. Drafts are created from the Seasons tab when setting up a new team-based season."
+          sx={adminTableSurfaceSx}
+        />
       )}
-    </Box>
+    </>
   );
 };
 

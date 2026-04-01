@@ -8,19 +8,24 @@ import {
   Divider,
   Grid,
   Button,
+  Paper,
+  Box,
 } from '@mui/material';
 import SettingsIcon from '@mui/icons-material/Settings';
 import BugReportIcon from '@mui/icons-material/BugReport';
 import { DEBUG_DOMAIN_METADATA, useDebugLogging } from '../../../../contexts/DebugLoggingContext';
+import AdminHero from '../../common/AdminHero';
 
 const SystemSettings = () => {
   const { settings, setDomainEnabled, toggleAll } = useDebugLogging();
 
   return (
-    <Stack spacing={3}>
-      <Typography variant="h4" component="h1" gutterBottom display="flex" alignItems="center" gap={1}>
-        <SettingsIcon /> System Settings
-      </Typography>
+    <>
+      <AdminHero
+        theme="green"
+        title="System Settings"
+        subtitle="Configure system-wide debugging and logging options for development and troubleshooting"
+      />
 
       <Card>
         <CardContent>
@@ -71,7 +76,7 @@ const SystemSettings = () => {
           </Stack>
         </CardContent>
       </Card>
-    </Stack>
+    </>
   );
 };
 

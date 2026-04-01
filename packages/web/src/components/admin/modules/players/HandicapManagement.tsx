@@ -507,7 +507,7 @@ const HandicapManagement: React.FC = () => {
               {recalcAllLoading ? 'Recalculating...' : 'Recalc All Active'}
             </Button>
           </Tooltip>
-          <Button startIcon={<RefreshIcon />} onClick={fetchPlayers} size="small">
+          <Button variant="outlined" startIcon={<RefreshIcon />} onClick={fetchPlayers} size="small">
             Refresh
           </Button>
         </Box>

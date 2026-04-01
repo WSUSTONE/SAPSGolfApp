@@ -80,6 +80,7 @@ const Admin = () => {
       icon: <PeopleIcon />,
       component: <PlayerManagement />,
       slug: 'players',
+      showAppBarTitle: false,
     },
     {
       label: 'Pot Games',
@@ -128,6 +129,7 @@ const Admin = () => {
       icon: <ScoreIcon />,
       component: <AdminScoreEntry />,
       slug: 'score-entry',
+      showAppBarTitle: false,
     }] : []),
     {
       label: 'Test Data',

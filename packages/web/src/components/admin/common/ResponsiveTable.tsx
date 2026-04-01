@@ -17,6 +17,7 @@ import {
   Stack,
   Divider,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 
 // Types for the responsive table
 export interface TableColumn<T = any> {
@@ -46,6 +47,7 @@ export interface ResponsiveTableProps<T = any> {
   sortField?: string;
   sortDirection?: SortDirection;
   onSort?: (field: string) => void;
+  desktopMaxHeight?: number | string;
 }
 
 const ResponsiveTable = <T extends Record<string, any>>({
@@ -61,6 +63,7 @@ const ResponsiveTable = <T extends Record<string, any>>({
   sortField,
   sortDirection = 'asc',
   onSort,
+  desktopMaxHeight,
 }: ResponsiveTableProps<T>) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
@@ -72,7 +75,18 @@ const ResponsiveTable = <T extends Record<string, any>>({
 
   // Desktop Table View
   const renderDesktopTable = () => (
-    <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
+    <TableContainer
+      component={Paper}
+      sx={{
+        overflowX: 'auto',
+        ...(desktopMaxHeight ? { maxHeight: desktopMaxHeight, overflowY: 'auto' } : {}),
+        borderRadius: 2.5,
+        border: '1px solid',
+        borderColor: alpha('#1f2937', 0.1),
+        background: `linear-gradient(180deg, ${alpha('#ffffff', 0.98)} 0%, ${alpha('#f8fafc', 0.94)} 100%)`,
+        boxShadow: `0 1px 2px ${alpha('#0f172a', 0.06)}, 0 10px 26px ${alpha('#0f172a', 0.08)}`,
+      }}
+    >
       <Table stickyHeader>
         <TableHead>
           <TableRow>
@@ -82,8 +96,14 @@ const ResponsiveTable = <T extends Record<string, any>>({
                 align={column.align}
                 style={{ minWidth: column.minWidth }}
                 sx={{ 
-                  fontWeight: 'bold',
-                  backgroundColor: 'background.paper',
+                  fontWeight: 700,
+                  fontSize: '0.78rem',
+                  letterSpacing: 0.4,
+                  textTransform: 'uppercase',
+                  color: 'text.secondary',
+                  backgroundColor: alpha('#f8fafc', 0.96),
+                  borderBottomColor: alpha('#1f2937', 0.12),
+                  boxShadow: `inset 0 -1px 0 ${alpha('#1f2937', 0.12)}, 0 10px 14px -16px ${alpha('#0f172a', 0.6)}`,
                   cursor: column.sortable ? 'pointer' : 'default',
                 }}
               >
@@ -101,7 +121,19 @@ const ResponsiveTable = <T extends Record<string, any>>({
               </TableCell>
             ))}
             {renderActions && (
-              <TableCell align="right" sx={{ fontWeight: 'bold', backgroundColor: 'background.paper' }}>
+              <TableCell
+                align="right"
+                sx={{
+                  fontWeight: 700,
+                  fontSize: '0.78rem',
+                  letterSpacing: 0.4,
+                  textTransform: 'uppercase',
+                  color: 'text.secondary',
+                  backgroundColor: alpha('#f8fafc', 0.96),
+                  borderBottomColor: alpha('#1f2937', 0.12),
+                  boxShadow: `inset 0 -1px 0 ${alpha('#1f2937', 0.12)}, 0 10px 14px -16px ${alpha('#0f172a', 0.6)}`,
+                }}
+              >
                 Actions
               </TableCell>
             )}
@@ -128,7 +160,16 @@ const ResponsiveTable = <T extends Record<string, any>>({
                 onClick={() => onRowClick?.(row)}
                 sx={{ 
                   cursor: onRowClick ? 'pointer' : 'default',
-                  '&:hover': onRowClick ? { backgroundColor: 'action.hover' } : {}
+                  transition: 'background-color 160ms ease, transform 160ms ease',
+                  '&:nth-of-type(odd)': {
+                    backgroundColor: alpha('#f1f5f9', 0.78),
+                  },
+                  '&:hover': {
+                    backgroundColor: alpha('#dbeafe', onRowClick ? 0.62 : 0.36),
+                  },
+                  '& .MuiTableCell-root': {
+                    borderBottomColor: alpha('#1f2937', 0.08),
+                  },
                 }}
               >
                 {columns.map((column) => (
@@ -175,11 +216,17 @@ const ResponsiveTable = <T extends Record<string, any>>({
             onClick={() => onRowClick?.(row)}
             sx={{
               cursor: onRowClick ? 'pointer' : 'default',
-              '&:hover': onRowClick ? { 
-                boxShadow: theme.shadows[4],
-                transform: 'translateY(-1px)',
-                transition: 'all 0.2s ease-in-out'
-              } : {}
+              borderRadius: 2.5,
+              border: '1px solid',
+              borderColor: alpha('#1f2937', 0.1),
+              background: `linear-gradient(180deg, ${alpha('#ffffff', 0.98)} 0%, ${alpha('#f8fafc', 0.95)} 100%)`,
+              boxShadow: `0 1px 2px ${alpha('#0f172a', 0.05)}, 0 8px 20px ${alpha('#0f172a', 0.08)}`,
+              transition: 'box-shadow 180ms ease, transform 180ms ease, border-color 180ms ease',
+              '&:hover': {
+                boxShadow: onRowClick ? theme.shadows[8] : `0 1px 2px ${alpha('#0f172a', 0.05)}, 0 10px 24px ${alpha('#0f172a', 0.09)}`,
+                borderColor: alpha('#1d4ed8', 0.22),
+                transform: onRowClick ? 'translateY(-2px)' : 'none',
+              },
             }}
           >
             <CardContent sx={{ pb: renderActions ? 1 : 2 }}>

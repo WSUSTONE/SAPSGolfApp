@@ -16,6 +16,7 @@ import {
   Divider,
   Avatar,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import {
   Add as AddIcon,
   Search as SearchIcon,
@@ -33,6 +34,18 @@ import ResponsiveTable, { TableColumn } from '../../common/ResponsiveTable';
 import TableActions, { createEditAction, createDeleteAction } from '../../common/TableActions';
 import ResponsiveDialog from '../../common/ResponsiveDialog';
 import { ResponsiveTextField, ResponsiveFormGrid, FormActions } from '../../common/ResponsiveForm';
+import {
+  adminPageShellSx,
+  adminHeroPaperSx,
+  adminHeroEyebrowSx,
+  adminHeroTitleSx,
+  adminHeroSubtitleSx,
+  adminPanelPaperSx,
+  adminTableSurfaceSx,
+} from '../../common/adminModernStyles';
+import SearchableTable from '../../common/SearchableTable';
+import AdminHero from '../../common/AdminHero';
+import { getAdminButtonStyles } from '../../common/adminThemeColors';
 import { Player } from '@saps-golf/core';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
@@ -92,10 +105,25 @@ const getInitials = (name: string): string => {
   return name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 };
 
+const statCardSx = {
+  p: 2.25,
+  borderRadius: 3,
+  border: '1px solid',
+  borderColor: alpha('#1f2937', 0.08),
+  display: 'flex',
+  alignItems: 'center',
+  gap: 2,
+  background: `linear-gradient(155deg, ${alpha('#ffffff', 0.96)} 10%, ${alpha('#f8fafc', 0.92)} 100%)`,
+  boxShadow: `0 8px 24px ${alpha('#0f172a', 0.08)}`,
+};
+
 const PlayerManagement: React.FC = () => {
   const { adminService, players, seasons, playerSideGames, fetchData, showNotification, showConfirmDialog, handleDeleteItem } = useAdmin();
   const supabase = useSupabase();
   const navigate = useNavigate();
+  
+  // Get centralized button styles
+  const buttonStyles = getAdminButtonStyles('green');
   
   const [openDialog, setOpenDialog] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -812,139 +840,169 @@ const PlayerManagement: React.FC = () => {
   };
 
   return (
-    <Box>
-      <Box sx={{ mb: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Typography variant="h5">Player Management</Typography>
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button
-            variant="outlined"
-            color="secondary"
-            startIcon={<MergeIcon />}
-            onClick={() => navigate('/admin/players/merge')}
-          >
-            Merge Players
-          </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<AddIcon />}
-            onClick={() => handleOpenDialog()}
-          >
-            Add Player
-          </Button>
-        </Box>
-      </Box>
+    <>
+      <AdminHero
+        title="Player Management"
+        subtitle="Manage roster health, profiles, dues, and side games from one place"
+        actions={
+          <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+            <Button
+              variant="outlined"
+              color="inherit"
+              startIcon={<MergeIcon />}
+              onClick={() => navigate('/admin/players/merge')}
+              sx={{ ...buttonStyles.base, ...buttonStyles.outlined }}
+            >
+              Merge Players
+            </Button>
+            <Button
+              variant="contained"
+              color="inherit"
+              startIcon={<AddIcon />}
+              onClick={() => handleOpenDialog()}
+              sx={{ ...buttonStyles.base, ...buttonStyles.contained }}
+            >
+              Add Player
+            </Button>
+          </Box>
+        }
+      />
 
       {/* Stats Cards */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid item xs={12} sm={4}>
-          <Paper sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
-            <PeopleIcon sx={{ fontSize: 40, color: 'primary.main' }} />
+          <Paper sx={statCardSx}>
+            <PeopleIcon sx={{ fontSize: 38, color: 'primary.main' }} />
             <Box>
-              <Typography variant="h4">{totalPlayers}</Typography>
+              <Typography variant="h4" sx={{ fontWeight: 700, lineHeight: 1 }}>{totalPlayers}</Typography>
               <Typography variant="body2" color="text.secondary">Total Players</Typography>
             </Box>
           </Paper>
         </Grid>
         <Grid item xs={12} sm={4}>
-          <Paper sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
-            <CheckCircleIcon sx={{ fontSize: 40, color: 'success.main' }} />
+          <Paper sx={statCardSx}>
+            <CheckCircleIcon sx={{ fontSize: 38, color: 'success.main' }} />
             <Box>
-              <Typography variant="h4" color="success.main">{activePlayers}</Typography>
+              <Typography variant="h4" sx={{ fontWeight: 700, lineHeight: 1 }} color="success.main">{activePlayers}</Typography>
               <Typography variant="body2" color="text.secondary">Active Players</Typography>
             </Box>
           </Paper>
         </Grid>
         <Grid item xs={12} sm={4}>
-          <Paper sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 2 }}>
-            <CancelIcon sx={{ fontSize: 40, color: 'text.disabled' }} />
+          <Paper sx={statCardSx}>
+            <CancelIcon sx={{ fontSize: 38, color: 'text.disabled' }} />
             <Box>
-              <Typography variant="h4" color="text.secondary">{inactivePlayers}</Typography>
+              <Typography variant="h4" sx={{ fontWeight: 700, lineHeight: 1 }} color="text.secondary">{inactivePlayers}</Typography>
               <Typography variant="body2" color="text.secondary">Inactive Players</Typography>
             </Box>
           </Paper>
         </Grid>
       </Grid>
 
-      {/* Search bar */}
-      <TextField
-        fullWidth
-        placeholder="Search players..."
-        variant="outlined"
-        margin="normal"
-        InputProps={{
-          startAdornment: (
-            <InputAdornment position="start">
-              <SearchIcon />
-            </InputAdornment>
-          ),
-        }}
-        value={searchTerm}
-        onChange={(e) => setSearchTerm(e.target.value)}
-        sx={{ mb: 2 }}
-      />
+      <Paper
+        elevation={0}
+        sx={adminPanelPaperSx}
+      >
+        {/* Search bar */}
+        <TextField
+          fullWidth
+          placeholder="Search players by name or email"
+          variant="outlined"
+          margin="normal"
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon sx={{ color: 'text.secondary' }} />
+              </InputAdornment>
+            ),
+          }}
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          sx={{
+            mb: 2,
+            '& .MuiOutlinedInput-root': {
+              borderRadius: 2,
+              backgroundColor: alpha('#f8fafc', 0.8),
+            },
+          }}
+        />
 
-      {/* Filter Buttons */}
-      <Box sx={{ mb: 2, display: 'flex', gap: 1 }}>
-        <Chip
-          label="All Players"
-          icon={<PeopleIcon />}
-          onClick={() => setActiveFilter('all')}
-          color={activeFilter === 'all' ? 'primary' : 'default'}
-          variant={activeFilter === 'all' ? 'filled' : 'outlined'}
-        />
-        <Chip
-          label={`Active (${activePlayers})`}
-          icon={<CheckCircleIcon />}
-          onClick={() => setActiveFilter('active')}
-          color={activeFilter === 'active' ? 'success' : 'default'}
-          variant={activeFilter === 'active' ? 'filled' : 'outlined'}
-        />
-        <Chip
-          label={`Inactive (${inactivePlayers})`}
-          icon={<CancelIcon />}
-          onClick={() => setActiveFilter('inactive')}
-          color={activeFilter === 'inactive' ? 'default' : 'default'}
-          variant={activeFilter === 'inactive' ? 'filled' : 'outlined'}
-        />
-      </Box>
+        {/* Filter Buttons */}
+        <Box sx={{ mb: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          <Chip
+            label="All Players"
+            icon={<PeopleIcon />}
+            onClick={() => setActiveFilter('all')}
+            color={activeFilter === 'all' ? 'primary' : 'default'}
+            variant={activeFilter === 'all' ? 'filled' : 'outlined'}
+            sx={{ borderRadius: 2 }}
+          />
+          <Chip
+            label={`Active (${activePlayers})`}
+            icon={<CheckCircleIcon />}
+            onClick={() => setActiveFilter('active')}
+            color={activeFilter === 'active' ? 'success' : 'default'}
+            variant={activeFilter === 'active' ? 'filled' : 'outlined'}
+            sx={{ borderRadius: 2 }}
+          />
+          <Chip
+            label={`Inactive (${inactivePlayers})`}
+            icon={<CancelIcon />}
+            onClick={() => setActiveFilter('inactive')}
+            color={activeFilter === 'inactive' ? 'default' : 'default'}
+            variant={activeFilter === 'inactive' ? 'filled' : 'outlined'}
+            sx={{ borderRadius: 2 }}
+          />
+        </Box>
 
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-        Showing {filteredPlayers.length} of {totalPlayers} players
-      </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+          Showing {filteredPlayers.length} of {totalPlayers} players
+        </Typography>
+      </Paper>
 
       {/* Players Table */}
-      <ResponsiveTable
-        columns={playerColumns}
-        data={filteredPlayers}
-        keyField="id"
-        emptyMessage="No players found"
-        mobileCardTitle={(player) => player.name}
-        mobileCardSubtitle={(player) => player.email}
-        sortField={sortField}
-        sortDirection={sortDirection}
-        onSort={handleSort}
-        renderActions={(player) => (
-          <TableActions
-            actions={[
-              createEditAction(() => handleOpenDialog(player)),
-              {
-                icon: <GolfCourseIcon />,
-                label: 'Tee Preferences',
-                onClick: () => handleOpenTeePrefsDialog(player),
-                color: 'secondary',
-              },
-              {
-                icon: <TimelineIcon />,
-                label: 'Manage Rounds',
-                onClick: () => handleOpenRoundsDialog(player),
-                color: 'primary',
-              },
-              createDeleteAction(() => handleDeletePlayer(player.id, player.name)),
-            ]}
-          />
-        )}
-      />
+      <Paper
+        elevation={0}
+        sx={{
+          ...adminTableSurfaceSx,
+          p: { xs: 1, md: 1.5 },
+        }}
+      >
+        <SearchableTable
+          columns={playerColumns}
+          data={filteredPlayers}
+          keyField="id"
+          searchFields={['name', 'email', 'phone']}
+          searchPlaceholder="Search by name, email, or phone..."
+          maxHeight={560}
+          emptyMessage="No players found"
+          mobileCardTitle={(player: any) => player.name}
+          mobileCardSubtitle={(player: any) => player.email}
+          sortField={sortField}
+          sortDirection={sortDirection}
+          onSort={handleSort}
+          renderActions={(player: any) => (
+            <TableActions
+              actions={[
+                createEditAction(() => handleOpenDialog(player)),
+                {
+                  icon: <GolfCourseIcon />,
+                  label: 'Tee Preferences',
+                  onClick: () => handleOpenTeePrefsDialog(player),
+                  color: 'secondary',
+                },
+                {
+                  icon: <TimelineIcon />,
+                  label: 'Manage Rounds',
+                  onClick: () => handleOpenRoundsDialog(player),
+                  color: 'primary',
+                },
+                createDeleteAction(() => handleDeletePlayer(player.id, player.name)),
+              ]}
+            />
+          )}
+        />
+      </Paper>
 
       {/* Player Dialog */}
       <ResponsiveDialog
@@ -1376,7 +1434,7 @@ const PlayerManagement: React.FC = () => {
           </Box>
         </Box>
       </Popover>
-    </Box>
+    </>
   );
 };
 

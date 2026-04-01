@@ -5,12 +5,6 @@ import {
   Box,
   Paper,
   Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Chip,
   CircularProgress,
   IconButton,
@@ -21,7 +15,8 @@ import {
   DialogTitle,
   Alert,
   AlertTitle,
-  TextField
+  TextField,
+  alpha,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -34,6 +29,12 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams, ServiceFactory, parseDateLocal } from '@saps-golf/core';
 import { useSupabase } from '../../contexts/SupabaseContext';
+import SearchableTable from '../../components/admin/common/SearchableTable';
+import AdminHero from '../../components/admin/common/AdminHero';
+import {
+  adminTableSurfaceSx,
+} from '../../components/admin/common/adminModernStyles';
+import { getAdminButtonStyles } from '../../components/admin/common/adminThemeColors';
 import TournamentScoreImport from '../../components/admin/modules/tournaments/TournamentScoreImport';
 
 // Use any for the tournaments prop to allow for both interfaces
@@ -51,10 +52,12 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
   onDeleteConfirm,
   setNotification
 }) => {
+  // Get centralized button styles
+  const buttonStyles = getAdminButtonStyles('green');
   // User is not currently used but kept for future use
   const { user: _user } = useAuth();
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [tournaments, setTournaments] = useState<Tournament[]>(propTournaments || []);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [tournamentToDelete, setTournamentToDelete] = useState<Tournament | null>(null);
@@ -67,11 +70,9 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
     // If we received tournaments as props, use those instead of fetching
     if (propTournaments && propTournaments.length > 0) {
       setTournaments(propTournaments);
-      setLoading(false);
       return;
     }
     
-    setLoading(true);
     try {
       // Get tournaments with their season and course names
       const { data, error } = await supabase
@@ -89,8 +90,6 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
       const error = err instanceof Error ? err : new Error('Failed to fetch tournaments');
       console.error('Error fetching tournaments:', error);
       setError(error);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -219,7 +218,7 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
 
   if (loading) {
     return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '80vh' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
         <CircularProgress />
       </Box>
     );
@@ -235,119 +234,152 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
   }
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-        <Typography variant="h5" component="h1">
-          Tournament Management
-        </Typography>
-        <Button 
-          variant="contained" 
-          color="primary" 
-          startIcon={<AddIcon />}
-          onClick={handleAddTournament}
-        >
-          Add Tournament
-        </Button>
-      </Box>
+    <>
+      <AdminHero
+        title="Tournament Management"
+        subtitle="Create and manage golf tournaments, configure scoring types, and handle tournament operations"
+        actions={
+          <Button 
+            variant="contained" 
+            color="inherit"
+            startIcon={<AddIcon />}
+            onClick={handleAddTournament}
+            sx={{ ...buttonStyles.base, ...buttonStyles.contained }}
+          >
+            Add Tournament
+          </Button>
+        }
+      />
 
-      <Paper elevation={2}>
-        <TableContainer>
-          <Table aria-label="tournaments table">
-            <TableHead>
-              <TableRow>
-                <TableCell>Name</TableCell>
-                <TableCell>Season</TableCell>
-                <TableCell>Dates</TableCell>
-                <TableCell>Course</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell>Scoring Type</TableCell>
-                <TableCell align="right">Actions</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {tournaments.length > 0 ? (
-                tournaments.map((tournament) => (
-                  <TableRow key={tournament.id} hover>
-                    <TableCell>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <EventIcon sx={{ color: 'primary.main' }} />
-                        <Typography>{tournament.name}</Typography>
-                        {tournament.is_test && (
-                          <Chip label="TEST" size="small" color="secondary" variant="outlined" />
-                        )}
-                      </Box>
-                    </TableCell>
-                    <TableCell>{tournament.season?.name || 'Unknown Season'}</TableCell>
-                    <TableCell>
-                      {formatDate(tournament.start_date)} - {formatDate(tournament.end_date)}
-                    </TableCell>
-                    <TableCell>
-                      {(tournament as any).format_subtype === 'team_cup_play' ? '—' : (tournament.course?.name || 'N/A')}
-                    </TableCell>
-                    <TableCell>
-                      <Chip 
-                        label={getStatusLabel(tournament.status)} 
-                        color={getStatusChipColor(tournament.status) as any}
-                        size="small"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      {(tournament as any).format_subtype === 'team_cup_play' ? '—' : ScoringTypeLabels[tournament.scoring_type]}
-                    </TableCell>
-                    <TableCell align="right">
-                      <IconButton 
-                        aria-label="view" 
-                        onClick={() => handleViewTournament(tournament.id)}
-                        size="small"
-                        title="View Tournament"
-                      >
-                        <EventIcon fontSize="small" />
-                      </IconButton>
-                      <IconButton 
-                        aria-label="edit" 
-                        onClick={() => handleEditTournament(tournament.id)}
-                        size="small"
-                        title="Edit Tournament"
-                      >
-                        <EditIcon fontSize="small" />
-                      </IconButton>
-                      {/* Add teams/players management button */}
-                      <IconButton 
-                        aria-label="manage teams and players" 
-                        onClick={() => handleManageTeams(tournament.id)}
-                        size="small"
-                        color="primary"
-                        title={ScoringTypeRequiresTeams(tournament.scoring_type) ? "Manage Teams & Players" : "Manage Players"}
-                      >
-                        {ScoringTypeRequiresTeams(tournament.scoring_type) ? 
-                          <GroupIcon fontSize="small" /> : 
-                          <PersonIcon fontSize="small" />}
-                      </IconButton>
-                      <IconButton 
-                        aria-label="delete" 
-                        onClick={() => openDeleteDialog(tournament)}
-                        size="small"
-                        color="error"
-                        title="Delete Tournament"
-                      >
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </TableCell>
-                  </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={7} align="center">
-                    <Typography variant="body1" sx={{ py: 2 }}>
-                      No tournaments found. Click "Add Tournament" to create a new tournament.
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Paper>
+      {/* Tournaments Table */}
+      <SearchableTable
+        data={tournaments || []}
+        keyField="id"
+        searchFields={['name', 'scoring_type']}
+        searchPlaceholder="Search by tournament name, season, course, or scoring type..."
+        columns={[
+          {
+            id: 'name',
+            label: 'Name',
+            minWidth: 200,
+            format: (_value: any, row: any) => (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <EventIcon sx={{ color: 'primary.main', fontSize: 20 }} />
+                <Typography variant="body1" fontWeight={500}>{row.name}</Typography>
+                {row.is_test && (
+                  <Chip label="TEST" size="small" color="secondary" variant="outlined" />
+                )}
+              </Box>
+            ),
+          },
+          {
+            id: 'season',
+            label: 'Season',
+            minWidth: 120,
+            format: (_value: any, row: any) => row.season?.name || 'Unknown Season',
+          },
+          {
+            id: 'dates',
+            label: 'Dates',
+            minWidth: 160,
+            format: (_value: any, row: any) => (
+              `${formatDate(row.start_date)} - ${formatDate(row.end_date)}`
+            ),
+          },
+          {
+            id: 'course',
+            label: 'Course',
+            minWidth: 150,
+            format: (_value: any, row: any) => {
+              if ((row as any).format_subtype === 'team_cup_play') {
+                return '—';
+              }
+              return row.course?.name || 'N/A';
+            },
+          },
+          {
+            id: 'status',
+            label: 'Status',
+            minWidth: 100,
+            format: (_value: any, row: any) => (
+              <Chip 
+                label={getStatusLabel(row.status)} 
+                color={getStatusChipColor(row.status) as any}
+                size="small"
+              />
+            ),
+          },
+          {
+            id: 'scoring_type',
+            label: 'Scoring Type',
+            minWidth: 120,
+            format: (_value: any, row: any) => {
+              if ((row as any).format_subtype === 'team_cup_play') {
+                return '—';
+              }
+              return ScoringTypeLabels[row.scoring_type as keyof typeof ScoringTypeLabels];
+            },
+          },
+          {
+            id: 'actions',
+            label: 'Actions',
+            minWidth: 200,
+            align: 'right',
+            format: (_value: any, row: any) => (
+              <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
+                <IconButton 
+                  onClick={() => handleViewTournament(row.id)}
+                  size="small"
+                  title="View Tournament"
+                  sx={{ 
+                    color: '#64748b',
+                    '&:hover': { color: '#3b82f6', backgroundColor: alpha('#3b82f6', 0.04) }
+                  }}
+                >
+                  <EventIcon fontSize="small" />
+                </IconButton>
+                <IconButton 
+                  onClick={() => handleEditTournament(row.id)}
+                  size="small"
+                  title="Edit Tournament"
+                  sx={{ 
+                    color: '#64748b',
+                    '&:hover': { color: '#3b82f6', backgroundColor: alpha('#3b82f6', 0.04) }
+                  }}
+                >
+                  <EditIcon fontSize="small" />
+                </IconButton>
+                <IconButton 
+                  onClick={() => handleManageTeams(row.id)}
+                  size="small"
+                  color="primary"
+                  title={ScoringTypeRequiresTeams(row.scoring_type) ? "Manage Teams & Players" : "Manage Players"}
+                  sx={{ 
+                    '&:hover': { backgroundColor: alpha('#3b82f6', 0.04) }
+                  }}
+                >
+                  {ScoringTypeRequiresTeams(row.scoring_type) ? 
+                    <GroupIcon fontSize="small" /> : 
+                    <PersonIcon fontSize="small" />}
+                </IconButton>
+                <IconButton 
+                  onClick={() => openDeleteDialog(row)}
+                  size="small"
+                  color="error"
+                  title="Delete Tournament"
+                  sx={{ 
+                    '&:hover': { backgroundColor: alpha('#ef4444', 0.04) }
+                  }}
+                >
+                  <DeleteIcon fontSize="small" />
+                </IconButton>
+              </Box>
+            ),
+          },
+        ]}
+        emptyMessage="No tournaments found. Click 'Add Tournament' to create a new tournament."
+        sx={adminTableSurfaceSx}
+      />
 
       {/* Delete Confirmation Dialog */}
       <Dialog
@@ -410,7 +442,7 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
       <Paper elevation={2} sx={{ mt: 3, p: 3 }}>
         <TournamentScoreImport />
       </Paper>
-    </Box>
+    </>
   );
 };
 

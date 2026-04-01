@@ -3,12 +3,6 @@ import {
   Box,
   Typography,
   Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
   Button,
   CircularProgress,
@@ -25,6 +19,7 @@ import {
   Autocomplete,
   Tabs,
   Tab,
+  alpha,
 } from '@mui/material';
 import {
   Send as SendIcon,
@@ -35,6 +30,12 @@ import {
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
+import SearchableTable from '../../common/SearchableTable';
+import AdminHero from '../../common/AdminHero';
+import {
+  adminTableSurfaceSx,
+} from '../../common/adminModernStyles';
+import { getAdminButtonStyles } from '../../common/adminThemeColors';
 
 interface Notification {
   id: string;
@@ -72,6 +73,10 @@ const priorityOptions = ['low', 'normal', 'high'];
 
 const NotificationManagement: React.FC = () => {
   const supabase = useSupabase();
+  
+  // Get centralized button styles
+  const buttonStyles = getAdminButtonStyles('green');
+  
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [players, setPlayers] = useState<PlayerOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -343,23 +348,33 @@ const NotificationManagement: React.FC = () => {
   }
 
   return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Typography variant="h6">Notification Management</Typography>
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={() => setComposeOpen(true)}
-            size="small"
-          >
-            Compose
-          </Button>
-          <Button startIcon={<RefreshIcon />} onClick={fetchNotifications} size="small">
-            Refresh
-          </Button>
-        </Box>
-      </Box>
+    <>
+      <AdminHero
+        title="Notification Management"
+        subtitle="Send and manage notifications to players, including broadcasts and individual messages"
+        actions={
+          <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+            <Button
+              variant="contained"
+              color="inherit"
+              startIcon={<AddIcon />}
+              onClick={() => setComposeOpen(true)}
+              sx={{ ...buttonStyles.base, ...buttonStyles.contained }}
+            >
+              Compose
+            </Button>
+            <Button
+              variant="outlined"
+              color="inherit"
+              startIcon={<RefreshIcon />}
+              onClick={fetchNotifications}
+              sx={{ ...buttonStyles.base, ...buttonStyles.outlined }}
+            >
+              Refresh
+            </Button>
+          </Box>
+        }
+      />
 
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>{error}</Alert>}
       {successMsg && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSuccessMsg(null)}>{successMsg}</Alert>}
@@ -370,65 +385,96 @@ const NotificationManagement: React.FC = () => {
         <Tab label={`Individual (${notifications.filter((n) => n.player_id).length})`} />
       </Tabs>
 
-      {recentNotifications.length === 0 ? (
-        <Alert severity="info">No notifications found.</Alert>
-      ) : (
-        <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 500 }}>
-          <Table size="small" stickyHeader>
-            <TableHead>
-              <TableRow>
-                <TableCell><strong>Title</strong></TableCell>
-                <TableCell><strong>Recipient</strong></TableCell>
-                <TableCell><strong>Type</strong></TableCell>
-                <TableCell><strong>Priority</strong></TableCell>
-                <TableCell><strong>Sent</strong></TableCell>
-                <TableCell><strong>Read</strong></TableCell>
-                <TableCell align="right"><strong>Actions</strong></TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {recentNotifications.map((notif) => (
-                <TableRow key={notif.id} hover>
-                  <TableCell>
-                    <Typography variant="body2" fontWeight={500}>{notif.title}</Typography>
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', maxWidth: 300, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {notif.body}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    {notif.player_name ? (
-                      <Typography variant="body2">{notif.player_name}</Typography>
-                    ) : (
-                      <Chip label="Broadcast" size="small" color="primary" variant="outlined" />
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Chip label={notif.type.replace(/_/g, ' ')} size="small" sx={{ textTransform: 'capitalize' }} />
-                  </TableCell>
-                  <TableCell>
-                    <Chip label={notif.priority} size="small" color={getPriorityColor(notif.priority) as any} variant="outlined" />
-                  </TableCell>
-                  <TableCell>{formatDate(notif.sent_at)}</TableCell>
-                  <TableCell>
-                    {notif.read_at ? (
-                      <Chip label="Read" size="small" color="success" variant="outlined" />
-                    ) : (
-                      <Typography variant="caption" color="text.secondary">Unread</Typography>
-                    )}
-                  </TableCell>
-                  <TableCell align="right">
-                    <Tooltip title="Delete">
-                      <IconButton size="small" color="error" onClick={() => setDeleteTarget(notif)}>
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      )}
+      <SearchableTable
+        data={recentNotifications}
+        keyField="id"
+        searchFields={['title', 'body', 'player_name', 'type']}
+        searchPlaceholder="Search by title, message, recipient, or type..."
+        columns={[
+          {
+            id: 'title',
+            label: 'Title',
+            minWidth: 250,
+            format: (_value: any, row: any) => (
+              <Box>
+                <Typography variant="body2" fontWeight={500}>{row.title}</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', maxWidth: 300, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {row.body}
+                </Typography>
+              </Box>
+            ),
+          },
+          {
+            id: 'recipient',
+            label: 'Recipient',
+            minWidth: 150,
+            format: (_value: any, row: any) => (
+              row.player_name ? (
+                <Typography variant="body2">{row.player_name}</Typography>
+              ) : (
+                <Chip label="Broadcast" size="small" color="primary" variant="outlined" />
+              )
+            ),
+          },
+          {
+            id: 'type',
+            label: 'Type',
+            minWidth: 120,
+            format: (value: any) => (
+              <Chip label={value.replace(/_/g, ' ')} size="small" sx={{ textTransform: 'capitalize' }} />
+            ),
+          },
+          {
+            id: 'priority',
+            label: 'Priority',
+            minWidth: 100,
+            format: (value: any) => (
+              <Chip label={value} size="small" color={getPriorityColor(value) as any} variant="outlined" />
+            ),
+          },
+          {
+            id: 'sent_at',
+            label: 'Sent',
+            minWidth: 140,
+            format: (value: any) => formatDate(value),
+          },
+          {
+            id: 'read_at',
+            label: 'Read',
+            minWidth: 100,
+            format: (value: any, row: any) => (
+              value ? (
+                <Chip label="Read" size="small" color="success" variant="outlined" />
+              ) : (
+                <Typography variant="caption" color="text.secondary">Unread</Typography>
+              )
+            ),
+          },
+          {
+            id: 'actions',
+            label: 'Actions',
+            minWidth: 80,
+            align: 'right',
+            format: (_value: any, row: any) => (
+              <Tooltip title="Delete">
+                <IconButton 
+                  size="small" 
+                  color="error" 
+                  onClick={() => setDeleteTarget(row)}
+                  sx={{ 
+                    color: '#64748b',
+                    '&:hover': { color: '#ef4444', backgroundColor: alpha('#ef4444', 0.04) }
+                  }}
+                >
+                  <DeleteIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            ),
+          },
+        ]}
+        emptyMessage="No notifications found."
+        sx={adminTableSurfaceSx}
+      />
 
       {/* Compose Dialog */}
       <Dialog open={composeOpen} onClose={() => setComposeOpen(false)} maxWidth="sm" fullWidth>
@@ -542,7 +588,7 @@ const NotificationManagement: React.FC = () => {
           </Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </>
   );
 };
 

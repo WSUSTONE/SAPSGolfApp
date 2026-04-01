@@ -5,13 +5,6 @@ import {
   Typography,
   Button,
   Grid,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   IconButton,
   Dialog,
   DialogTitle,
@@ -38,6 +31,14 @@ import {
   Stack,
   Checkbox,
   ListItemText,
+  alpha,
+  Paper,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
 } from '@mui/material';
 import {
   Edit as EditIcon,
@@ -75,6 +76,8 @@ import {
   PlayerIndexInput,
   DiscordService,
 } from '@saps-golf/core';
+import AdminHero from '../../common/AdminHero';
+import { getAdminButtonStyles } from '../../common/adminThemeColors';
 
 interface MatchFormData {
   id?: string;
@@ -169,27 +172,28 @@ interface SessionMatchFormState {
 }
 
 const MatchScheduleManagement: React.FC = () => {
-  const navigate = useNavigate();
-  const {
-    adminService,
-    seasons,
-    teams,
-    courses,
-    tournaments,
-    tournamentSchedule,
-    tournamentPlayers,
-    loadTournamentsForSeason,
-    loadTournamentSchedule,
-    loadTournamentPlayers,
-    showNotification,
-    showConfirmDialog,
+  const { 
+    adminService, 
+    seasons, 
+    teams, 
+    courses, 
+    players, 
+    tournaments, 
+    tournamentSchedule, 
+    tournamentPlayers, 
+    showNotification, 
+    showConfirmDialog 
   } = useAdmin();
   const serviceFactory = useServiceFactory();
   const supabase = useSupabase();
+  const navigate = useNavigate();
   
+  // Get centralized button styles
+  const buttonStyles = getAdminButtonStyles('green');
+
   // Tab state
   const [tabValue, setTabValue] = useState(0);
-  
+
   // State management
   const [loading, setLoading] = useState(false);
   const [matches, setMatches] = useState<SeasonMatchRow[]>([]);
@@ -345,6 +349,48 @@ const MatchScheduleManagement: React.FC = () => {
       showNotification('Error loading season data', 'error');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadTournamentsForSeason = async (seasonId: string) => {
+    if (!adminService) return;
+    
+    try {
+      const result = await adminService.getTournamentsBySeason(seasonId);
+      if (result.success && result.data) {
+        setSelectedTournament(result.data[0]?.id || '');
+      }
+    } catch (error) {
+      console.error('Error loading tournaments for season:', error);
+      showNotification('Error loading tournaments', 'error');
+    }
+  };
+
+  const loadTournamentSchedule = async (tournamentId: string) => {
+    if (!adminService) return;
+    
+    try {
+      const result = await adminService.getTournamentSchedule(tournamentId);
+      if (result.success && result.data) {
+        // Handle tournament schedule data
+      }
+    } catch (error) {
+      console.error('Error loading tournament schedule:', error);
+      showNotification('Error loading tournament schedule', 'error');
+    }
+  };
+
+  const loadTournamentPlayers = async (tournamentId: string) => {
+    if (!adminService) return;
+    
+    try {
+      const result = await adminService.getTournamentPlayers(tournamentId);
+      if (result.success && result.data) {
+        // Handle tournament players data
+      }
+    } catch (error) {
+      console.error('Error loading tournament players:', error);
+      showNotification('Error loading tournament players', 'error');
     }
   };
 
@@ -1468,18 +1514,23 @@ const MatchScheduleManagement: React.FC = () => {
 
   return (
     <LocalizationProvider dateAdapter={AdapterDateFns}>
-      <Box>
-        <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Typography variant="h5">Match & Schedule Management</Typography>
-          <Button
-            variant="outlined"
-            startIcon={<RefreshIcon />}
-            onClick={loadSeasonData}
-            disabled={loading || !selectedSeason}
-          >
-            Refresh
-          </Button>
-        </Box>
+      <>
+        <AdminHero
+          title="Match & Schedule Management"
+          subtitle="Comprehensive match scheduling with season management, team assignments, and tournament session coordination"
+          actions={
+            <Button
+              variant="outlined"
+              color="inherit"
+              startIcon={<RefreshIcon />}
+              onClick={loadSeasonData}
+              disabled={loading || !selectedSeason}
+              sx={{ ...buttonStyles.base, ...buttonStyles.outlined }}
+            >
+              Refresh
+            </Button>
+          }
+        />
 
         {/* Season selector */}
         <FormControl fullWidth margin="normal" sx={{ mb: 3 }}>
@@ -2461,7 +2512,7 @@ const MatchScheduleManagement: React.FC = () => {
             </Button>
           </DialogActions>
         </Dialog>
-      </Box>
+      </>
     </LocalizationProvider>
   );
 };

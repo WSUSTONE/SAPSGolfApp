@@ -5,34 +5,36 @@ import {
   Button,
   Grid,
   Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   IconButton,
   Dialog,
   DialogTitle,
   DialogContent,
   DialogActions,
   TextField,
-  InputAdornment,
+  alpha,
 } from '@mui/material';
 import {
   Edit as EditIcon,
   Delete as DeleteIcon,
-  Search as SearchIcon,
   Language as ApiIcon,
   Refresh as RefreshIcon,
   Add as AddIcon,
 } from '@mui/icons-material';
 import { Course } from '@saps-golf/core';
 import { useAdmin } from '../../../../contexts/AdminContext';
+import SearchableTable from '../../common/SearchableTable';
+import AdminHero from '../../common/AdminHero';
+import {
+  adminTableSurfaceSx,
+} from '../../common/adminModernStyles';
+import { getAdminButtonStyles } from '../../common/adminThemeColors';
 import GolfCourseSearch from './GolfCourseSearch';
 
 const CourseManagement: React.FC = () => {
   const { courses, adminService, showNotification, showConfirmDialog, fetchData } = useAdmin();
+  
+  // Get centralized button styles
+  const buttonStyles = getAdminButtonStyles('green');
   
   // State for manual edit dialog
   const [openDialog, setOpenDialog] = useState(false);
@@ -41,17 +43,6 @@ const CourseManagement: React.FC = () => {
   
   // State for API search dialog
   const [openSearchDialog, setOpenSearchDialog] = useState(false);
-  
-  // State for filtering courses
-  const [searchTerm, setSearchTerm] = useState('');
-
-  // Filter courses based on search term
-  const filteredCourses = courses.filter(course => 
-    course.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    course.city?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    course.state?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    course.country?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
 
   // Open dialog for adding or editing a course
   const handleOpenDialog = (course?: Course) => {
@@ -161,105 +152,113 @@ const CourseManagement: React.FC = () => {
   };
 
   return (
-    <Box>
-      <Box sx={{ mb: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Typography variant="h5">Course Management</Typography>
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button
-            variant="outlined"
-            startIcon={<RefreshIcon />}
-            onClick={fetchData}
-          >
-            Refresh
-          </Button>
-          <Button
-            variant="outlined"
-            startIcon={<AddIcon />}
-            onClick={handleOpenManualDialog}
-          >
-            Add Manual
-          </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<ApiIcon />}
-            onClick={() => handleOpenDialog()}
-          >
-            Add from API
-          </Button>
-        </Box>
-      </Box>
-
-      {/* Search bar */}
-      <TextField
-        fullWidth
-        placeholder="Search courses..."
-        variant="outlined"
-        margin="normal"
-        value={searchTerm}
-        onChange={(e) => setSearchTerm(e.target.value)}
-        InputProps={{
-          startAdornment: (
-            <InputAdornment position="start">
-              <SearchIcon />
-            </InputAdornment>
-          ),
-        }}
-        sx={{ mb: 2 }}
+    <>
+      <AdminHero
+        theme="green"
+        title="Course Management"
+        subtitle="Manage golf courses, add new venues, and import course data from external APIs"
+        actions={
+          <>
+            <Button
+              variant="outlined"
+              color="inherit"
+              startIcon={<RefreshIcon />}
+              onClick={fetchData}
+              sx={{ ...buttonStyles.base, ...buttonStyles.outlined }}
+            >
+              Refresh
+            </Button>
+            <Button
+              variant="contained"
+              color="inherit"
+              startIcon={<AddIcon />}
+              onClick={() => setOpenDialog(true)}
+              sx={{ ...buttonStyles.base, ...buttonStyles.contained }}
+            >
+              Add Course
+            </Button>
+            <Button
+              variant="contained"
+              color="inherit"
+              startIcon={<ApiIcon />}
+              onClick={() => handleOpenDialog()}
+              sx={{ ...buttonStyles.base, ...buttonStyles.contained }}
+            >
+              Add from API
+            </Button>
+          </>
+        }
       />
 
       {/* Courses Table */}
-      <TableContainer component={Paper}>
-        <Table>
-          <TableHead>
-            <TableRow>
-              <TableCell>Name</TableCell>
-              <TableCell>Location</TableCell>
-              <TableCell>Created</TableCell>
-              <TableCell align="right">Actions</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {filteredCourses.length > 0 ? (
-              filteredCourses.map((course) => (
-                <TableRow key={course.id}>
-                  <TableCell>{course.name}</TableCell>
-                  <TableCell>
-                    {[course.city, course.state, course.country]
-                      .filter(Boolean)
-                      .join(', ') || 'Not specified'}
-                  </TableCell>
-                  <TableCell>
-                    {course.created_at 
-                      ? new Date(course.created_at).toLocaleDateString()
-                      : 'Unknown'}
-                  </TableCell>
-                  <TableCell align="right">
-                    <IconButton
-                      size="small"
-                      onClick={() => handleOpenDialog(course)}
-                    >
-                      <EditIcon />
-                    </IconButton>
-                    <IconButton
-                      size="small"
-                      onClick={() => handleDeleteCourse(course.id, course.name)}
-                    >
-                      <DeleteIcon />
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={4} align="center">
-                  No courses found
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      <SearchableTable
+        data={courses}
+        keyField="id"
+        searchFields={['name', 'city', 'state', 'country']}
+        searchPlaceholder="Search by course name or location..."
+        columns={[
+          {
+            id: 'name',
+            label: 'Name',
+            minWidth: 200,
+          },
+          {
+            id: 'location',
+            label: 'Location',
+            minWidth: 180,
+            format: (_value: any, row: any) => {
+              const location = [row.city, row.state, row.country].filter(Boolean).join(', ');
+              return location || 'Not specified';
+            },
+          },
+          {
+            id: 'created_at',
+            label: 'Created',
+            minWidth: 120,
+            format: (value: any) => {
+              return value ? new Date(value).toLocaleDateString() : 'Unknown';
+            },
+          },
+          {
+            id: 'actions',
+            label: 'Actions',
+            minWidth: 100,
+            align: 'right',
+            format: (_value: any, row: any) => (
+              <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
+                <IconButton
+                  size="small"
+                  onClick={() => handleOpenDialog(row)}
+                  sx={{ 
+                    color: '#64748b',
+                    '&:hover': { 
+                      color: buttonStyles.contained.color.replace(' !important', ''), 
+                      backgroundColor: alpha(buttonStyles.contained.color.replace(' !important', ''), 0.04) 
+                    } 
+                  }}
+                >
+                  <EditIcon fontSize="small" />
+                </IconButton>
+                <IconButton
+                  size="small"
+                  onClick={() => handleDeleteCourse(row.id, row.name)}
+                  sx={{ 
+                    color: '#64748b',
+                    '&:hover': { 
+                      color: '#dc2626', 
+                      backgroundColor: alpha('#dc2626', 0.04) 
+                    } 
+                  }}
+                >
+                  <DeleteIcon fontSize="small" />
+                </IconButton>
+              </Box>
+            ),
+          },
+        ]}
+        emptyMessage="No courses found"
+        sx={adminTableSurfaceSx}
+      />
 
       {/* Course Dialog */}
       <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="md" fullWidth>
@@ -317,7 +316,7 @@ const CourseManagement: React.FC = () => {
         onClose={handleCloseSearchDialog}
         onImportComplete={handleImportComplete}
       />
-    </Box>
+    </>
   );
 };
 

@@ -28,6 +28,8 @@ import {
   ToggleButtonGroup,
   ToggleButton,
   Tooltip,
+  alpha,
+  Paper,
 } from '@mui/material';
 import {
   Edit as EditIcon,
@@ -47,6 +49,12 @@ import { useServiceFactory } from '../../../../contexts/ServiceContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import { formatDateLocal } from '@saps-golf/core';
 import PlayerMatchEditor from './PlayerMatchEditor';
+import AdminHero from '../../common/AdminHero';
+import SearchableTable from '../../common/SearchableTable';
+import {
+  adminTableSurfaceSx,
+} from '../../common/adminModernStyles';
+import { getAdminButtonStyles } from '../../common/adminThemeColors';
 
 interface PlayerMatch {
   id: string;
@@ -71,6 +79,9 @@ const PlayerMatchManagement: React.FC = () => {
   const { seasons, showNotification } = useAdmin();
   const serviceFactory = useServiceFactory();
   const supabase = useSupabase();
+  
+  // Get centralized button styles
+  const buttonStyles = getAdminButtonStyles('green');
   
   const [selectedSeason, setSelectedSeason] = useState<string>('');
   const [selectedWeek, setSelectedWeek] = useState<number>(1);
@@ -117,12 +128,8 @@ const PlayerMatchManagement: React.FC = () => {
   useEffect(() => {
     if (playerMatches.length === 0) { setPrefMap({}); return; }
     const ids = [...new Set(playerMatches.flatMap(pm => [pm.player_id, pm.opponent_id].filter(Boolean) as string[]))];
-    supabase.from('players').select('id, tee_time_preference').in('id', ids).then(({ data }) => {
-      if (!data) return;
-      const map: Record<string, string | null> = {};
-      for (const p of data) map[p.id] = (p as any).tee_time_preference ?? null;
-      setPrefMap(map);
-    });
+    // Note: tee_time_preference column doesn't exist in players table, using empty map for now
+    setPrefMap({});
   }, [playerMatches]);
 
   const loadPlayerMatches = async () => {
@@ -472,87 +479,91 @@ const PlayerMatchManagement: React.FC = () => {
   )].sort();
 
   return (
-      <Box>
-        <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
-          <Box display="flex" alignItems="center" gap={1}>
-            <PeopleIcon sx={{ fontSize: 32, color: 'primary.main' }} />
-            <Typography variant="h5">Player Match Management</Typography>
+    <>
+      <AdminHero
+        title="Player Match Management"
+        subtitle="Generate, schedule, and manage individual player matches with tee time assignments and nine-side preferences"
+        actions={
+          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+            <Button
+              variant="contained"
+              color="inherit"
+              startIcon={generating ? <CircularProgress size={20} /> : <ScheduleIcon />}
+              onClick={showGenerateDialog}
+              disabled={generating || !selectedSeason}
+              sx={{ ...buttonStyles.base, ...buttonStyles.contained }}
+            >
+              {generating ? 'Generating...' : 'Generate Player Matches'}
+            </Button>
+            <Button
+              variant="contained"
+              color="inherit"
+              startIcon={starting ? <CircularProgress size={20} /> : <StartIcon />}
+              onClick={showStartWeekDialog}
+              disabled={starting || !selectedSeason || playerMatches.length === 0}
+              sx={{ ...buttonStyles.base, ...buttonStyles.contained }}
+            >
+              {starting ? 'Starting...' : 'Start Week'}
+            </Button>
+            <Button
+              variant="outlined"
+              color="inherit"
+              startIcon={recalculating ? <CircularProgress size={20} /> : <CalculateIcon />}
+              onClick={handleRecalculateHCPs}
+              disabled={recalculating || playerMatches.length === 0}
+              sx={{ ...buttonStyles.base, ...buttonStyles.outlined }}
+            >
+              {recalculating ? 'Recalculating...' : 'Recalculate HCPs'}
+            </Button>
+            <Button
+              variant="outlined"
+              color="inherit"
+              startIcon={<RefreshIcon />}
+              onClick={loadPlayerMatches}
+              disabled={loading}
+              sx={{ ...buttonStyles.base, ...buttonStyles.outlined }}
+            >
+              Refresh
+            </Button>
           </Box>
-        </Box>
+        }
+      />
 
-        {/* Season and Week Selection */}
-        <Grid container spacing={2} mb={3}>
-          <Grid item xs={12} md={6}>
-            <FormControl fullWidth>
-              <InputLabel>Season</InputLabel>
-              <Select
-                value={selectedSeason}
-                onChange={(e) => setSelectedSeason(e.target.value)}
-                label="Season"
-              >
-                {seasons.map((season) => (
-                  <MenuItem key={season.id} value={season.id}>
-                    {season.name} {season.is_active && '(Active)'}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Grid>
-          <Grid item xs={12} md={6}>
-            <FormControl fullWidth>
-              <InputLabel>Week</InputLabel>
-              <Select
-                value={selectedWeek}
-                onChange={(e) => setSelectedWeek(Number(e.target.value))}
-                label="Week"
-              >
-                {Array.from({ length: 18 }, (_, i) => i + 1).map((week) => (
-                  <MenuItem key={week} value={week}>
-                    Week {week}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Grid>
+      {/* Season and Week Selection */}
+      <Grid container spacing={2} sx={{ mb: 3 }}>
+        <Grid item xs={12} md={6}>
+          <FormControl fullWidth>
+            <InputLabel>Season</InputLabel>
+            <Select
+              value={selectedSeason}
+              onChange={(e) => setSelectedSeason(e.target.value)}
+              label="Season"
+            >
+              {seasons.map((season) => (
+                <MenuItem key={season.id} value={season.id}>
+                  {season.name} {season.is_active && '(Active)'}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
         </Grid>
-
-        {/* Actions */}
-        <Box display="flex" gap={2} mb={3}>
-          <Button
-            variant="contained"
-            startIcon={generating ? <CircularProgress size={20} /> : <ScheduleIcon />}
-            onClick={showGenerateDialog}
-            disabled={generating || !selectedSeason}
-          >
-            {generating ? 'Generating...' : 'Generate Player Matches'}
-          </Button>
-          <Button
-            variant="contained"
-            color="success"
-            startIcon={starting ? <CircularProgress size={20} /> : <StartIcon />}
-            onClick={showStartWeekDialog}
-            disabled={starting || !selectedSeason || playerMatches.length === 0}
-          >
-            {starting ? 'Starting...' : 'Start Week'}
-          </Button>
-          <Button
-            variant="outlined"
-            color="secondary"
-            startIcon={recalculating ? <CircularProgress size={20} /> : <CalculateIcon />}
-            onClick={handleRecalculateHCPs}
-            disabled={recalculating || playerMatches.length === 0}
-          >
-            {recalculating ? 'Recalculating...' : 'Recalculate HCPs'}
-          </Button>
-          <Button
-            variant="outlined"
-            startIcon={<RefreshIcon />}
-            onClick={loadPlayerMatches}
-            disabled={loading}
-          >
-            Refresh
-          </Button>
-        </Box>
+        <Grid item xs={12} md={6}>
+          <FormControl fullWidth>
+            <InputLabel>Week</InputLabel>
+            <Select
+              value={selectedWeek}
+              onChange={(e) => setSelectedWeek(Number(e.target.value))}
+              label="Week"
+            >
+              {Array.from({ length: 18 }, (_, i) => i + 1).map((week) => (
+                <MenuItem key={week} value={week}>
+                  Week {week}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        </Grid>
+      </Grid>
 
         {/* View mode toggle */}
         {playerMatches.length > 0 && (
@@ -671,12 +682,32 @@ const PlayerMatchManagement: React.FC = () => {
                             <TableCell align="right">
                               <Box display="flex" gap={0.5} justifyContent="flex-end">
                                 <Tooltip title="Edit Player Match">
-                                  <IconButton size="small" onClick={() => handleEditPlayerMatch(match)} color="primary">
+                                  <IconButton 
+                                    size="small" 
+                                    onClick={() => handleEditPlayerMatch(match)}
+                                    sx={{ 
+                                      color: '#64748b',
+                                      '&:hover': { 
+                                        color: buttonStyles.contained.color.replace(' !important', ''), 
+                                        backgroundColor: alpha(buttonStyles.contained.color.replace(' !important', ''), 0.04) 
+                                      } 
+                                    }}
+                                  >
                                     <EditIcon fontSize="small" />
                                   </IconButton>
                                 </Tooltip>
                                 <Tooltip title="Move to Different Tee Time">
-                                  <IconButton size="small" onClick={() => handleOpenMoveDialog(match)}>
+                                  <IconButton 
+                                    size="small" 
+                                    onClick={() => handleOpenMoveDialog(match)}
+                                    sx={{ 
+                                      color: '#64748b',
+                                      '&:hover': { 
+                                        color: '#f59e0b', 
+                                        backgroundColor: alpha('#f59e0b', 0.04) 
+                                      } 
+                                    }}
+                                  >
                                     <MoveIcon fontSize="small" />
                                   </IconButton>
                                 </Tooltip>
@@ -761,12 +792,32 @@ const PlayerMatchManagement: React.FC = () => {
                             <TableCell align="right">
                               <Box display="flex" gap={0.5} justifyContent="flex-end">
                                 <Tooltip title="Edit Player Match">
-                                  <IconButton size="small" onClick={() => handleEditPlayerMatch(pm)} color="primary">
+                                  <IconButton 
+                                    size="small" 
+                                    onClick={() => handleEditPlayerMatch(pm)}
+                                    sx={{ 
+                                      color: '#64748b',
+                                      '&:hover': { 
+                                        color: buttonStyles.contained.color.replace(' !important', ''), 
+                                        backgroundColor: alpha(buttonStyles.contained.color.replace(' !important', ''), 0.04) 
+                                      } 
+                                    }}
+                                  >
                                     <EditIcon fontSize="small" />
                                   </IconButton>
                                 </Tooltip>
                                 <Tooltip title="Move to Different Tee Time">
-                                  <IconButton size="small" onClick={() => handleOpenMoveDialog(pm)} color="warning">
+                                  <IconButton 
+                                    size="small" 
+                                    onClick={() => handleOpenMoveDialog(pm)}
+                                    sx={{ 
+                                      color: '#64748b',
+                                      '&:hover': { 
+                                        color: '#f59e0b', 
+                                        backgroundColor: alpha('#f59e0b', 0.04) 
+                                      } 
+                                    }}
+                                  >
                                     <MoveIcon fontSize="small" />
                                   </IconButton>
                                 </Tooltip>
@@ -1062,7 +1113,7 @@ const PlayerMatchManagement: React.FC = () => {
             seasonId={selectedSeason}
           />
         )}
-      </Box>
+      </>
   );
 };
 

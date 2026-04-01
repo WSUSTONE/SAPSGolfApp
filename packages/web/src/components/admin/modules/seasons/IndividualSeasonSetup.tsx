@@ -194,6 +194,7 @@ const IndividualSeasonSetup: React.FC<IndividualSeasonSetupProps> = ({
                     secondary={`Index: ${player.index || 'N/A'}`}
                   />
                   <Button
+                    variant="contained"
                     size="small"
                     startIcon={<AddIcon />}
                     onClick={() => addPlayer(player)}

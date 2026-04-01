@@ -167,6 +167,7 @@ export const SeasonResetTool: React.FC = () => {
               🧪 Test Season Reset Tool
             </Typography>
             <Button
+              variant="outlined"
               startIcon={<RefreshIcon />}
               onClick={() => resetService && loadTestSeasons(resetService)}
               disabled={isProcessing}

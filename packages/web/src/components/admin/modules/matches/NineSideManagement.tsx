@@ -2,13 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   Box,
   Typography,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Button,
   Select,
   MenuItem,
@@ -26,11 +19,18 @@ import {
   Accordion,
   AccordionSummary,
   AccordionDetails,
+  alpha,
 } from '@mui/material';
 import { SwapHoriz as SwapIcon, Refresh as RefreshIcon, Warning as WarningIcon } from '@mui/icons-material';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import { useAdmin } from '../../../../contexts/AdminContext';
+import AdminHero from '../../common/AdminHero';
+import { getAdminButtonStyles, getAdminFormStyles } from '../../common/adminThemeColors';
+import SearchableTable from '../../common/SearchableTable';
+import {
+  adminTableSurfaceSx,
+} from '../../common/adminModernStyles';
 
 interface NineSideSlot {
   match_id: string;
@@ -100,14 +100,14 @@ const SwapDialog: React.FC<SwapDialogProps> = ({ open, onClose, onSwap, availabl
             <Typography variant="subtitle2" gutterBottom>
               Moving from:
             </Typography>
-            <Paper sx={{ p: 2, backgroundColor: 'grey.50' }}>
+            <Box sx={{ p: 2, backgroundColor: 'grey.50' }}>
               <Typography variant="body1" fontWeight="bold">
                 {sourceSlot.nine_played.toUpperCase()} - {sourceSlot.tee_time || 'No Time'}
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 {sourceSlot.players_at_slot} players • {sourceSlot.course_name}
               </Typography>
-            </Paper>
+            </Box>
           </Box>
         )}
 
@@ -165,6 +165,11 @@ const NineSideManagement: React.FC = () => {
   const matchesService = serviceFactory.getMatchesService();
   const supabase = useSupabase();
   const { seasons } = useAdmin();
+  
+  // Get centralized button and form styles
+  const buttonStyles = getAdminButtonStyles('green');
+  const formStyles = getAdminFormStyles('green');
+  
   const [slots, setSlots] = useState<NineSideSlot[]>([]);
   const [prefMap, setPrefMap] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(false);
@@ -256,98 +261,128 @@ const NineSideManagement: React.FC = () => {
   const backSlots = slots.filter(slot => slot.nine_played === 'back');
 
   const renderSlotTable = (slotList: NineSideSlot[]) => (
-    <TableContainer component={Paper} sx={{ mb: 3 }}>
-      <Table>
-        <TableHead>
-          <TableRow>
-            <TableCell>Tee Time</TableCell>
-            <TableCell>Players</TableCell>
-            <TableCell>Course</TableCell>
-            <TableCell>Matches</TableCell>
-            <TableCell>Actions</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {slotList.map((slot) => (
-            <TableRow key={slot.tee_time_slot}>
-              <TableCell>
-                <Typography variant="body2" fontWeight="bold">
-                  {slot.tee_time || 'No Time'}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {slot.match_date}
-                </Typography>
-              </TableCell>
-              <TableCell>
-                <Box display="flex" alignItems="center" gap={1}>
-                  <Chip
-                    label={slot.players_at_slot}
-                    color={slot.players_at_slot === 4 ? 'success' : slot.players_at_slot > 4 ? 'warning' : 'error'}
-                    size="small"
-                  />
-                  {slot.players.some((p) => getTeeTimeConflict(p.player_id, slot.tee_time)) && (
-                    <Tooltip title={slot.players.filter((p) => getTeeTimeConflict(p.player_id, slot.tee_time)).map((p) => `${p.player_name}: ${getTeeTimeConflict(p.player_id, slot.tee_time)}`).join(', ')}>
-                      <WarningIcon sx={{ fontSize: 16, color: 'warning.main' }} />
-                    </Tooltip>
-                  )}
-                </Box>
-              </TableCell>
-              <TableCell>{slot.course_name}</TableCell>
-              <TableCell>
-                <Typography variant="body2">
-                  {slot.home_team_name} vs {slot.away_team_name}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  Week {slot.week_number}
-                </Typography>
-              </TableCell>
-              <TableCell>
-                <Tooltip title="Swap this group with another time slot">
-                  <IconButton
-                    size="small"
-                    onClick={() => {
-                      setSelectedSlot(slot);
-                      setSwapDialog(true);
-                    }}
-                  >
-                    <SwapIcon />
-                  </IconButton>
+    <SearchableTable
+      data={slotList}
+      keyField="tee_time_slot"
+      searchFields={['tee_time', 'course_name', 'home_team_name', 'away_team_name']}
+      searchPlaceholder="Search by tee time, course, or teams..."
+      columns={[
+        {
+          id: 'tee_time',
+          label: 'Tee Time',
+          minWidth: 120,
+          format: (_value: any, row: any) => (
+            <Box>
+              <Typography variant="body2" fontWeight="bold">
+                {row.tee_time || 'No Time'}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {row.match_date}
+              </Typography>
+            </Box>
+          ),
+        },
+        {
+          id: 'players_at_slot',
+          label: 'Players',
+          minWidth: 100,
+          format: (_value: any, row: any) => (
+            <Box display="flex" alignItems="center" gap={1}>
+              <Chip
+                label={row.players_at_slot}
+                color={row.players_at_slot === 4 ? 'success' : row.players_at_slot > 4 ? 'warning' : 'error'}
+                size="small"
+              />
+              {row.players.some((p: any) => getTeeTimeConflict(p.player_id, row.tee_time)) && (
+                <Tooltip title={row.players.filter((p: any) => getTeeTimeConflict(p.player_id, row.tee_time)).map((p: any) => `${p.player_name}: ${getTeeTimeConflict(p.player_id, row.tee_time)}`).join(', ')}>
+                  <WarningIcon sx={{ fontSize: 16, color: 'warning.main' }} />
                 </Tooltip>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+              )}
+            </Box>
+          ),
+        },
+        {
+          id: 'course_name',
+          label: 'Course',
+          minWidth: 150,
+          format: (value: any) => value,
+        },
+        {
+          id: 'match',
+          label: 'Matches',
+          minWidth: 200,
+          format: (_value: any, row: any) => (
+            <Box>
+              <Typography variant="body2">
+                {row.home_team_name} vs {row.away_team_name}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Week {row.week_number}
+              </Typography>
+            </Box>
+          ),
+        },
+        {
+          id: 'actions',
+          label: 'Actions',
+          minWidth: 80,
+          align: 'right',
+          format: (_value: any, row: any) => (
+            <Tooltip title="Swap this group with another time slot">
+              <IconButton
+                size="small"
+                onClick={() => {
+                  setSelectedSlot(row);
+                  setSwapDialog(true);
+                }}
+                sx={{ 
+                  color: '#64748b',
+                  '&:hover': { color: '#3b82f6', backgroundColor: alpha('#3b82f6', 0.04) }
+                }}
+              >
+                <SwapIcon />
+              </IconButton>
+            </Tooltip>
+          ),
+        },
+      ]}
+      emptyMessage={`No ${slotList === frontSlots ? 'front' : 'back'} nine slots found`}
+      sx={adminTableSurfaceSx}
+    />
   );
 
   return (
-    <Box>
-      <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
-        <Typography variant="h5">Nine-Side Tee Time Management</Typography>
-        <Box display="flex" gap={2} alignItems="center">
-          <FormControl size="small" sx={{ minWidth: 120 }}>
-            <InputLabel>Week</InputLabel>
-            <Select
-              value={weekNumber}
-              onChange={(e) => setWeekNumber(Number(e.target.value))}
-              label="Week"
+    <>
+      <AdminHero
+        title="Nine-Side Tee Time Management"
+        subtitle="Manage player match groups by nine and tee time slots, with ability to swap entire groups between time slots"
+        actions={
+          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+            <FormControl size="small" sx={formStyles.formControl}>
+              <InputLabel>Week</InputLabel>
+              <Select
+                value={weekNumber}
+                onChange={(e) => setWeekNumber(Number(e.target.value))}
+                label="Week"
+              >
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((week) => (
+                  <MenuItem key={week} value={week}>Week {week}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <Button
+              variant="outlined"
+              color="inherit"
+              startIcon={<RefreshIcon />}
+              onClick={loadSlots}
+              disabled={loading}
+              sx={{ ...buttonStyles.base, ...buttonStyles.outlined }}
             >
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((week) => (
-                <MenuItem key={week} value={week}>Week {week}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <Button
-            variant="outlined"
-            startIcon={<RefreshIcon />}
-            onClick={loadSlots}
-            disabled={loading}
-          >
-            Refresh
-          </Button>
-        </Box>
-      </Box>
+              Refresh
+            </Button>
+          </Box>
+        }
+      />
 
       <Alert severity="info" sx={{ mb: 3 }}>
         <Typography variant="body2">
@@ -404,7 +439,7 @@ const NineSideManagement: React.FC = () => {
         availableSlots={slots}
         sourceSlot={selectedSlot || undefined}
       />
-    </Box>
+    </>
   );
 };
 

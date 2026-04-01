@@ -11,8 +11,6 @@ import {
   TableRow,
   Paper,
   TextField,
-  Card,
-  CardContent,
   Alert,
   CircularProgress,
   Grid,
@@ -26,12 +24,30 @@ import {
   DialogContent,
   DialogActions,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import {
   Save as SaveIcon,
   Cancel as CancelIcon,
   Edit as EditIcon,
   ScoreboardOutlined as ScoreIcon,
 } from '@mui/icons-material';
+import {
+  adminPageShellSx,
+  adminHeroPaperSx,
+  adminHeroEyebrowSx,
+  adminHeroTitleSx,
+  adminHeroSubtitleSx,
+  adminHeroBadgeSx,
+  adminPanelPaperSx,
+  adminTableSurfaceSx,
+  adminTableHeaderRowSx,
+  adminLoadingPaperSx,
+  adminSelectSx,
+  adminScorecardSurfaceSx,
+  adminInnerTableSx,
+  adminInnerTableHeadSx,
+} from '../../common/adminModernStyles';
+import SearchableTable from '../../common/SearchableTable';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
 
@@ -264,7 +280,6 @@ const AdminScoreEntry: React.FC = () => {
     
     try {
       const matchesService = serviceFactory.getMatchesService();
-      const scoreService = serviceFactory.getScoreService();
       
       // Format scores for RPC
       const formattedScores = scorecard.holes.map(hole => ({
@@ -322,356 +337,397 @@ const AdminScoreEntry: React.FC = () => {
   const totals = calculateTotals();
 
   return (
-    <Box sx={{ width: '100%', maxWidth: '100%' }}>
-      <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
-        <Box display="flex" alignItems="center" gap={1}>
-          <ScoreIcon sx={{ fontSize: 32, color: 'primary.main' }} />
-          <Typography variant="h5">Admin Score Entry</Typography>
+    <Box sx={adminPageShellSx}>
+      <Paper
+        elevation={0}
+        sx={adminHeroPaperSx}
+      >
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' }, gap: 2, flexWrap: 'wrap' }}>
+          <Box>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <ScoreIcon sx={{ fontSize: 30, color: '#fff' }} />
+              <Typography variant="h5" sx={adminHeroTitleSx}>
+                Score Entry
+              </Typography>
+            </Box>
+            <Typography variant="body2" sx={adminHeroSubtitleSx}>
+              Enter and review head-to-head scores with net, adjusted gross, and points totals.
+            </Typography>
+          </Box>
+          {!selectedMatch && (
+            <Chip
+              label={`${playerMatches.length} matches this week`}
+              sx={adminHeroBadgeSx}
+              variant="outlined"
+            />
+          )}
         </Box>
-      </Box>
+      </Paper>
 
       {!selectedMatch ? (
         <>
-          {/* Season and Week Selection */}
-          <Grid container spacing={2} mb={3}>
-            <Grid item xs={12} md={6}>
-              <FormControl fullWidth>
-                <InputLabel>Season</InputLabel>
-                <Select
-                  value={selectedSeason}
-                  onChange={(e) => setSelectedSeason(e.target.value)}
-                  label="Season"
-                >
-                  {seasons.map((season) => (
-                    <MenuItem key={season.id} value={season.id}>
-                      {season.name} {season.is_active && '(Active)'}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
+          <Paper
+            elevation={0}
+            sx={adminPanelPaperSx}
+          >
+            <Grid container spacing={2}>
+              <Grid item xs={12} md={6}>
+                <FormControl fullWidth>
+                  <InputLabel>Season</InputLabel>
+                  <Select
+                    value={selectedSeason}
+                    onChange={(e) => setSelectedSeason(e.target.value)}
+                    label="Season"
+                    sx={adminSelectSx}
+                  >
+                    {seasons.map((season) => (
+                      <MenuItem key={season.id} value={season.id}>
+                        {season.name} {season.is_active && '(Active)'}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid item xs={12} md={6}>
+                <FormControl fullWidth>
+                  <InputLabel>Week</InputLabel>
+                  <Select
+                    value={selectedWeek}
+                    onChange={(e) => setSelectedWeek(Number(e.target.value))}
+                    label="Week"
+                    sx={adminSelectSx}
+                  >
+                    {Array.from({ length: 18 }, (_, i) => i + 1).map((week) => (
+                      <MenuItem key={week} value={week}>
+                        Week {week}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </Grid>
             </Grid>
-            <Grid item xs={12} md={6}>
-              <FormControl fullWidth>
-                <InputLabel>Week</InputLabel>
-                <Select
-                  value={selectedWeek}
-                  onChange={(e) => setSelectedWeek(Number(e.target.value))}
-                  label="Week"
-                >
-                  {Array.from({ length: 18 }, (_, i) => i + 1).map((week) => (
-                    <MenuItem key={week} value={week}>
-                      Week {week}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            </Grid>
-          </Grid>
+          </Paper>
 
-          {/* Player Matches List */}
           {loading ? (
-            <Box display="flex" justifyContent="center" p={4}>
+            <Paper elevation={0} sx={adminLoadingPaperSx}>
               <CircularProgress />
-            </Box>
+            </Paper>
           ) : playerMatches.length === 0 ? (
-            <Alert severity="info">
+            <Alert severity="info" sx={{ borderRadius: 2 }}>
               No player matches found for this week.
             </Alert>
           ) : (
-            <TableContainer component={Paper}>
-              <Table>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Player</TableCell>
-                    <TableCell>Opponent</TableCell>
-                    <TableCell>Course</TableCell>
-                    <TableCell>Nine</TableCell>
-                    <TableCell>Status</TableCell>
-                    <TableCell align="right">Actions</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {playerMatches.map((match) => (
-                    <TableRow key={match.id}>
-                      <TableCell>{match.player_name}</TableCell>
-                      <TableCell>{match.opponent_name || 'TBD'}</TableCell>
-                      <TableCell>{match.course_name}</TableCell>
-                      <TableCell>
-                        <Chip 
-                          label={match.nine_played === 'front' ? 'Front 9' : 'Back 9'} 
-                          size="small"
-                          color={match.nine_played === 'front' ? 'primary' : 'secondary'}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Chip 
-                          label={match.status} 
-                          size="small"
-                          color={getStatusColor(match.status)}
-                        />
-                      </TableCell>
-                      <TableCell align="right">
-                        <Button
-                          size="small"
-                          startIcon={match.status === 'completed' ? <EditIcon /> : <ScoreIcon />}
-                          onClick={() => loadScorecard(match.id)}
-                        >
-                          {match.status === 'completed' ? 'Edit Scores' : 'Enter Scores'}
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
+            <SearchableTable
+              data={playerMatches}
+              keyField="id"
+              searchFields={['player_name', 'opponent_name', 'course_name']}
+              searchPlaceholder="Search by player, opponent, or course..."
+              columns={[
+                {
+                  id: 'player_name',
+                  label: 'Player',
+                  minWidth: 150,
+                },
+                {
+                  id: 'opponent_name',
+                  label: 'Opponent',
+                  minWidth: 150,
+                  format: (value: any) => value || 'TBD',
+                },
+                {
+                  id: 'course_name',
+                  label: 'Course',
+                  minWidth: 120,
+                },
+                {
+                  id: 'nine_played',
+                  label: 'Nine',
+                  minWidth: 80,
+                  format: (value: any) => (
+                    <Chip
+                      label={value === 'front' ? 'Front 9' : 'Back 9'}
+                      size="small"
+                      color={value === 'front' ? 'primary' : 'secondary'}
+                    />
+                  ),
+                },
+                {
+                  id: 'status',
+                  label: 'Status',
+                  minWidth: 100,
+                  format: (value: any) => (
+                    <Chip
+                      label={value}
+                      size="small"
+                      color={getStatusColor(value)}
+                    />
+                  ),
+                },
+                {
+                  id: 'actions',
+                  label: 'Actions',
+                  minWidth: 120,
+                  align: 'right',
+                  format: (_value: any, row: any) => (
+                    <Button
+                      size="small"
+                      variant={row.status === 'completed' ? 'outlined' : 'contained'}
+                      startIcon={row.status === 'completed' ? <EditIcon /> : <ScoreIcon />}
+                      onClick={() => loadScorecard(row.id)}
+                    >
+                      {row.status === 'completed' ? 'Edit Scores' : 'Enter Scores'}
+                    </Button>
+                  ),
+                },
+              ]}
+              maxHeight={560}
+              sx={adminTableSurfaceSx}
+            />
           )}
         </>
       ) : (
         <>
-          {/* Scorecard Entry */}
           {loading ? (
-            <Box display="flex" justifyContent="center" p={4}>
+            <Paper elevation={0} sx={adminLoadingPaperSx}>
               <CircularProgress />
-            </Box>
+            </Paper>
           ) : scorecard && (
-            <Card>
-              <CardContent>
-                <Box mb={2} display="flex" justifyContent="space-between" alignItems="center">
-                  <Box>
-                    <Typography variant="h6">
-                      {scorecard.player_name} vs {scorecard.opponent_name}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      Week {scorecard.week_number} • {scorecard.course_name} • {scorecard.nine_played === 'front' ? 'Front 9' : 'Back 9'}
-                    </Typography>
-                  </Box>
-                  <Box display="flex" gap={1}>
-                    <Chip label={`${scorecard.player_name}: ${scorecard.player_handicap}`} size="small" />
-                    <Chip label={`${scorecard.opponent_name}: ${scorecard.opponent_handicap}`} size="small" />
-                  </Box>
+            <Paper
+              elevation={0}
+              sx={adminScorecardSurfaceSx}
+            >
+              <Box mb={2} display="flex" justifyContent="space-between" alignItems={{ xs: 'flex-start', md: 'center' }} gap={1.5} flexWrap="wrap">
+                <Box>
+                  <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                    {scorecard.player_name} vs {scorecard.opponent_name}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Week {scorecard.week_number} • {scorecard.course_name} • {scorecard.nine_played === 'front' ? 'Front 9' : 'Back 9'}
+                  </Typography>
                 </Box>
+                <Box display="flex" gap={1} flexWrap="wrap">
+                  <Chip label={`${scorecard.player_name}: ${scorecard.player_handicap}`} size="small" />
+                  <Chip label={`${scorecard.opponent_name}: ${scorecard.opponent_handicap}`} size="small" />
+                </Box>
+              </Box>
 
-                <TableContainer>
-                  <Table size="small" sx={{ '& .MuiTableCell-root': { py: 0.5, px: 1 } }}>
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Hole</TableCell>
-                        {scorecard.holes.map((hole) => (
-                          <TableCell key={hole.hole_number} align="center">
-                            {hole.hole_number}
-                          </TableCell>
-                        ))}
-                        <TableCell align="center"><strong>Total</strong></TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell>Par</TableCell>
-                        {scorecard.holes.map((hole) => (
-                          <TableCell key={hole.hole_number} align="center">
-                            {hole.par}
-                          </TableCell>
-                        ))}
-                        <TableCell align="center">
-                          {scorecard.holes.reduce((sum, hole) => sum + hole.par, 0)}
+              <TableContainer sx={adminInnerTableSx}>
+                <Table size="small" sx={{ '& .MuiTableCell-root': { py: 0.5, px: 1 } }}>
+                  <TableHead sx={adminInnerTableHeadSx}>
+                    <TableRow>
+                      <TableCell>Hole</TableCell>
+                      {scorecard.holes.map((hole) => (
+                        <TableCell key={hole.hole_number} align="center">
+                          {hole.hole_number}
                         </TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell>Yds</TableCell>
-                        {scorecard.holes.map((hole) => (
-                          <TableCell key={hole.hole_number} align="center">
-                            {hole.yardage}
-                          </TableCell>
-                        ))}
-                        <TableCell align="center">-</TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell>SI</TableCell>
-                        {scorecard.holes.map((hole) => (
-                          <TableCell key={hole.hole_number} align="center">
-                            {hole.stroke_index}
-                          </TableCell>
-                        ))}
-                        <TableCell align="center">-</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {/* Player Score Row */}
-                      <TableRow>
-                        <TableCell sx={{ minWidth: 100 }}>
-                          <Typography variant="body2" fontWeight="bold">{scorecard.player_name}</Typography>
+                      ))}
+                      <TableCell align="center"><strong>Total</strong></TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell>Par</TableCell>
+                      {scorecard.holes.map((hole) => (
+                        <TableCell key={hole.hole_number} align="center">
+                          {hole.par}
                         </TableCell>
-                        {scorecard.holes.map((hole) => {
-                          const playerScore = parseInt(scores[hole.hole_number]?.player || '0');
-                          const playerMaxScore = hole.par + 2 + (hole.player_gets_stroke ? 1 : 0);
-                          const playerColor = getScoreColor(playerScore, hole.par, playerMaxScore);
-                          
-                          return (
-                            <TableCell key={hole.hole_number} align="center">
-                              <Box display="flex" flexDirection="column" alignItems="center">
-                                <Typography variant="caption" color="primary" sx={{ height: '14px', mb: 0.25, fontSize: '0.7rem' }}>
-                                  {hole.player_gets_stroke ? '*' : '\u00A0'}
-                                </Typography>
-                                <TextField
-                                  type="number"
-                                  value={scores[hole.hole_number]?.player || ''}
-                                  onChange={(e) => handleScoreChange(hole.hole_number, 'player', e.target.value)}
-                                  inputProps={{ min: 1, max: 15, style: { textAlign: 'center', width: '100%' } }}
-                                  size="small"
-                                  sx={{ 
-                                    width: 60,
-                                    '& input[type=number]': {
-                                      MozAppearance: 'textfield',
-                                      color: playerColor,
-                                      fontWeight: playerScore > 0 ? 'bold' : 'normal'
-                                    },
-                                    '& input[type=number]::-webkit-outer-spin-button': {
-                                      WebkitAppearance: 'none',
-                                      margin: 0
-                                    },
-                                    '& input[type=number]::-webkit-inner-spin-button': {
-                                      WebkitAppearance: 'none',
-                                      margin: 0
-                                    }
-                                  }}
-                                />
-                              </Box>
-                            </TableCell>
-                          );
-                        })}
-                        <TableCell align="center">
-                          <Typography variant="body2">
-                            <strong>{totals.playerGross > 0 ? totals.playerGross : '-'}</strong>
-                            {' / '}
-                            <strong>{totals.playerNet > 0 ? totals.playerNet : '-'}</strong>
-                          </Typography>
-                          <Typography 
-                            variant="caption" 
-                            display="block" 
-                            sx={{ 
-                              color: totals.playerAdjGross !== totals.playerGross && totals.playerAdjGross > 0 ? 'orange' : 'text.secondary',
-                              fontWeight: totals.playerAdjGross !== totals.playerGross && totals.playerAdjGross > 0 ? 'bold' : 'normal'
-                            }}
-                          >
-                            {totals.playerAdjGross > 0 ? totals.playerAdjGross : '-'}
-                          </Typography>
+                      ))}
+                      <TableCell align="center">
+                        {scorecard.holes.reduce((sum, hole) => sum + hole.par, 0)}
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell>Yds</TableCell>
+                      {scorecard.holes.map((hole) => (
+                        <TableCell key={hole.hole_number} align="center">
+                          {hole.yardage}
                         </TableCell>
-                      </TableRow>
+                      ))}
+                      <TableCell align="center">-</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell>SI</TableCell>
+                      {scorecard.holes.map((hole) => (
+                        <TableCell key={hole.hole_number} align="center">
+                          {hole.stroke_index}
+                        </TableCell>
+                      ))}
+                      <TableCell align="center">-</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    <TableRow>
+                      <TableCell sx={{ minWidth: 100 }}>
+                        <Typography variant="body2" fontWeight="bold">{scorecard.player_name}</Typography>
+                      </TableCell>
+                      {scorecard.holes.map((hole) => {
+                        const playerScore = parseInt(scores[hole.hole_number]?.player || '0');
+                        const playerMaxScore = hole.par + 2 + (hole.player_gets_stroke ? 1 : 0);
+                        const playerColor = getScoreColor(playerScore, hole.par, playerMaxScore);
 
-                      {/* Points Row */}
-                      <TableRow sx={{ bgcolor: 'action.hover' }}>
-                        <TableCell><strong>Points</strong></TableCell>
-                        {scorecard.holes.map((hole) => {
-                          const playerScore = parseInt(scores[hole.hole_number]?.player || '0');
-                          const opponentScore = parseInt(scores[hole.hole_number]?.opponent || '0');
-                          const playerNet = playerScore > 0 ? playerScore - (hole.player_gets_stroke ? 1 : 0) : 0;
-                          const opponentNet = opponentScore > 0 ? opponentScore - (hole.opponent_gets_stroke ? 1 : 0) : 0;
-                          
-                          let points = '';
-                          if (playerNet > 0 && opponentNet > 0) {
-                            if (playerNet < opponentNet) points = '1-0';
-                            else if (playerNet === opponentNet) points = '½-½';
-                            else points = '0-1';
-                          }
-                          
-                          return (
-                            <TableCell key={hole.hole_number} align="center">
-                              <Typography variant="body2" fontWeight="bold" color="primary">
-                                {points}
+                        return (
+                          <TableCell key={hole.hole_number} align="center">
+                            <Box display="flex" flexDirection="column" alignItems="center">
+                              <Typography variant="caption" color="primary" sx={{ height: '14px', mb: 0.25, fontSize: '0.7rem' }}>
+                                {hole.player_gets_stroke ? '*' : '\u00A0'}
                               </Typography>
-                            </TableCell>
-                          );
-                        })}
-                        <TableCell align="center">
-                          <Typography variant="h6" color="primary">
-                            {totals.playerPoints}-{totals.opponentPoints}
-                          </Typography>
-                        </TableCell>
-                      </TableRow>
+                              <TextField
+                                type="number"
+                                value={scores[hole.hole_number]?.player || ''}
+                                onChange={(e) => handleScoreChange(hole.hole_number, 'player', e.target.value)}
+                                inputProps={{ min: 1, max: 15, style: { textAlign: 'center', width: '100%' } }}
+                                size="small"
+                                sx={{
+                                  width: 60,
+                                  '& input[type=number]': {
+                                    MozAppearance: 'textfield',
+                                    color: playerColor,
+                                    fontWeight: playerScore > 0 ? 'bold' : 'normal',
+                                  },
+                                  '& input[type=number]::-webkit-outer-spin-button': {
+                                    WebkitAppearance: 'none',
+                                    margin: 0,
+                                  },
+                                  '& input[type=number]::-webkit-inner-spin-button': {
+                                    WebkitAppearance: 'none',
+                                    margin: 0,
+                                  },
+                                }}
+                              />
+                            </Box>
+                          </TableCell>
+                        );
+                      })}
+                      <TableCell align="center">
+                        <Typography variant="body2">
+                          <strong>{totals.playerGross > 0 ? totals.playerGross : '-'}</strong>
+                          {' / '}
+                          <strong>{totals.playerNet > 0 ? totals.playerNet : '-'}</strong>
+                        </Typography>
+                        <Typography
+                          variant="caption"
+                          display="block"
+                          sx={{
+                            color: totals.playerAdjGross !== totals.playerGross && totals.playerAdjGross > 0 ? 'orange' : 'text.secondary',
+                            fontWeight: totals.playerAdjGross !== totals.playerGross && totals.playerAdjGross > 0 ? 'bold' : 'normal',
+                          }}
+                        >
+                          {totals.playerAdjGross > 0 ? totals.playerAdjGross : '-'}
+                        </Typography>
+                      </TableCell>
+                    </TableRow>
 
-                      {/* Opponent Score Row */}
-                      <TableRow>
-                        <TableCell sx={{ minWidth: 100 }}>
-                          <Typography variant="body2" fontWeight="bold">{scorecard.opponent_name}</Typography>
-                        </TableCell>
-                        {scorecard.holes.map((hole) => {
-                          const opponentScore = parseInt(scores[hole.hole_number]?.opponent || '0');
-                          const opponentMaxScore = hole.par + 2 + (hole.opponent_gets_stroke ? 1 : 0);
-                          const opponentColor = getScoreColor(opponentScore, hole.par, opponentMaxScore);
-                          
-                          return (
-                            <TableCell key={hole.hole_number} align="center">
-                              <Box display="flex" flexDirection="column" alignItems="center">
-                                <Typography variant="caption" color="primary" sx={{ height: '14px', mb: 0.25, fontSize: '0.7rem' }}>
-                                  {hole.opponent_gets_stroke ? '*' : '\u00A0'}
-                                </Typography>
-                                <TextField
-                                  type="number"
-                                  value={scores[hole.hole_number]?.opponent || ''}
-                                  onChange={(e) => handleScoreChange(hole.hole_number, 'opponent', e.target.value)}
-                                  inputProps={{ min: 1, max: 15, style: { textAlign: 'center', width: '100%' } }}
-                                  size="small"
-                                  sx={{ 
-                                    width: 60,
-                                    '& input[type=number]': {
-                                      MozAppearance: 'textfield',
-                                      color: opponentColor,
-                                      fontWeight: opponentScore > 0 ? 'bold' : 'normal'
-                                    },
-                                    '& input[type=number]::-webkit-outer-spin-button': {
-                                      WebkitAppearance: 'none',
-                                      margin: 0
-                                    },
-                                    '& input[type=number]::-webkit-inner-spin-button': {
-                                      WebkitAppearance: 'none',
-                                      margin: 0
-                                    }
-                                  }}
-                                />
-                              </Box>
-                            </TableCell>
-                          );
-                        })}
-                        <TableCell align="center">
-                          <Typography variant="body2">
-                            <strong>{totals.opponentGross > 0 ? totals.opponentGross : '-'}</strong>
-                            {' / '}
-                            <strong>{totals.opponentNet > 0 ? totals.opponentNet : '-'}</strong>
-                          </Typography>
-                          <Typography 
-                            variant="caption" 
-                            display="block" 
-                            sx={{ 
-                              color: totals.opponentAdjGross !== totals.opponentGross && totals.opponentAdjGross > 0 ? 'orange' : 'text.secondary',
-                              fontWeight: totals.opponentAdjGross !== totals.opponentGross && totals.opponentAdjGross > 0 ? 'bold' : 'normal'
-                            }}
-                          >
-                            {totals.opponentAdjGross > 0 ? totals.opponentAdjGross : '-'}
-                          </Typography>
-                        </TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
-                </TableContainer>
+                    <TableRow sx={{ bgcolor: 'action.hover' }}>
+                      <TableCell><strong>Points</strong></TableCell>
+                      {scorecard.holes.map((hole) => {
+                        const playerScore = parseInt(scores[hole.hole_number]?.player || '0');
+                        const opponentScore = parseInt(scores[hole.hole_number]?.opponent || '0');
+                        const playerNet = playerScore > 0 ? playerScore - (hole.player_gets_stroke ? 1 : 0) : 0;
+                        const opponentNet = opponentScore > 0 ? opponentScore - (hole.opponent_gets_stroke ? 1 : 0) : 0;
 
-                <Box display="flex" gap={2} mt={3} justifyContent="flex-end">
-                  <Button
-                    variant="outlined"
-                    startIcon={<CancelIcon />}
-                    onClick={handleCancel}
-                    disabled={saving}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    variant="contained"
-                    startIcon={saving ? <CircularProgress size={20} /> : <SaveIcon />}
-                    onClick={handleSave}
-                    disabled={saving}
-                  >
-                    {saving ? 'Saving...' : 'Save Scores'}
-                  </Button>
-                </Box>
-              </CardContent>
-            </Card>
+                        let points = '';
+                        if (playerNet > 0 && opponentNet > 0) {
+                          if (playerNet < opponentNet) points = '1-0';
+                          else if (playerNet === opponentNet) points = '½-½';
+                          else points = '0-1';
+                        }
+
+                        return (
+                          <TableCell key={hole.hole_number} align="center">
+                            <Typography variant="body2" fontWeight="bold" color="primary">
+                              {points}
+                            </Typography>
+                          </TableCell>
+                        );
+                      })}
+                      <TableCell align="center">
+                        <Typography variant="h6" color="primary">
+                          {totals.playerPoints}-{totals.opponentPoints}
+                        </Typography>
+                      </TableCell>
+                    </TableRow>
+
+                    <TableRow>
+                      <TableCell sx={{ minWidth: 100 }}>
+                        <Typography variant="body2" fontWeight="bold">{scorecard.opponent_name}</Typography>
+                      </TableCell>
+                      {scorecard.holes.map((hole) => {
+                        const opponentScore = parseInt(scores[hole.hole_number]?.opponent || '0');
+                        const opponentMaxScore = hole.par + 2 + (hole.opponent_gets_stroke ? 1 : 0);
+                        const opponentColor = getScoreColor(opponentScore, hole.par, opponentMaxScore);
+
+                        return (
+                          <TableCell key={hole.hole_number} align="center">
+                            <Box display="flex" flexDirection="column" alignItems="center">
+                              <Typography variant="caption" color="primary" sx={{ height: '14px', mb: 0.25, fontSize: '0.7rem' }}>
+                                {hole.opponent_gets_stroke ? '*' : '\u00A0'}
+                              </Typography>
+                              <TextField
+                                type="number"
+                                value={scores[hole.hole_number]?.opponent || ''}
+                                onChange={(e) => handleScoreChange(hole.hole_number, 'opponent', e.target.value)}
+                                inputProps={{ min: 1, max: 15, style: { textAlign: 'center', width: '100%' } }}
+                                size="small"
+                                sx={{
+                                  width: 60,
+                                  '& input[type=number]': {
+                                    MozAppearance: 'textfield',
+                                    color: opponentColor,
+                                    fontWeight: opponentScore > 0 ? 'bold' : 'normal',
+                                  },
+                                  '& input[type=number]::-webkit-outer-spin-button': {
+                                    WebkitAppearance: 'none',
+                                    margin: 0,
+                                  },
+                                  '& input[type=number]::-webkit-inner-spin-button': {
+                                    WebkitAppearance: 'none',
+                                    margin: 0,
+                                  },
+                                }}
+                              />
+                            </Box>
+                          </TableCell>
+                        );
+                      })}
+                      <TableCell align="center">
+                        <Typography variant="body2">
+                          <strong>{totals.opponentGross > 0 ? totals.opponentGross : '-'}</strong>
+                          {' / '}
+                          <strong>{totals.opponentNet > 0 ? totals.opponentNet : '-'}</strong>
+                        </Typography>
+                        <Typography
+                          variant="caption"
+                          display="block"
+                          sx={{
+                            color: totals.opponentAdjGross !== totals.opponentGross && totals.opponentAdjGross > 0 ? 'orange' : 'text.secondary',
+                            fontWeight: totals.opponentAdjGross !== totals.opponentGross && totals.opponentAdjGross > 0 ? 'bold' : 'normal',
+                          }}
+                        >
+                          {totals.opponentAdjGross > 0 ? totals.opponentAdjGross : '-'}
+                        </Typography>
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </TableContainer>
+
+              <Box display="flex" gap={2} mt={3} justifyContent="flex-end" flexWrap="wrap">
+                <Button
+                  variant="outlined"
+                  startIcon={<CancelIcon />}
+                  onClick={handleCancel}
+                  disabled={saving}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="contained"
+                  startIcon={saving ? <CircularProgress size={20} /> : <SaveIcon />}
+                  onClick={handleSave}
+                  disabled={saving}
+                >
+                  {saving ? 'Saving...' : 'Save Scores'}
+                </Button>
+              </Box>
+            </Paper>
           )}
         </>
       )}

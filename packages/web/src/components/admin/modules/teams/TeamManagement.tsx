@@ -25,6 +25,8 @@ import {
   CardContent,
   CardHeader,
 } from '@mui/material';
+import AdminHero from '../../common/AdminHero';
+import { getAdminButtonStyles } from '../../common/adminThemeColors';
 import {
   Add as AddIcon,
   Edit as EditIcon,
@@ -40,6 +42,9 @@ import { useAdmin } from '../../../../contexts/AdminContext';
 type PlayerWithPosition = Player & { position: number };
 
 const TeamManagement: React.FC = () => {
+  // Get centralized button styles
+  const buttonStyles = getAdminButtonStyles('green');
+  
   // Get all values from context
   const {
     adminService,
@@ -265,19 +270,23 @@ const TeamManagement: React.FC = () => {
   );
 
   return (
-    <Box>
-      <Box sx={{ mb: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Typography variant="h5">Team Management</Typography>
-        <Button
-          variant="contained"
-          color="primary"
-          startIcon={<AddIcon />}
-          onClick={() => handleOpenTeamDialog()}
-          disabled={!selectedSeason}
-        >
-          Add Team
-        </Button>
-      </Box>
+    <>
+      <AdminHero
+        title="Team Management"
+        subtitle="Manage team assignments, rosters, and player replacements for team-based seasons"
+        actions={
+          <Button
+            variant="contained"
+            color="inherit"
+            startIcon={<AddIcon />}
+            onClick={() => handleOpenTeamDialog()}
+            disabled={!selectedSeason}
+            sx={{ ...buttonStyles.base, ...buttonStyles.contained }}
+          >
+            Add Team
+          </Button>
+        }
+      />
 
       {/* Season filter */}
       <FormControl fullWidth margin="normal" sx={{ mb: 3 }}>
@@ -588,7 +597,7 @@ const TeamManagement: React.FC = () => {
           </Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </>
   );
 };
 

@@ -1,14 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
-  Paper,
   Typography,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   CircularProgress,
   IconButton,
   Tooltip,
@@ -19,6 +12,8 @@ import {
   Card,
   CardContent,
   Grid,
+  alpha,
+  Button,
 } from '@mui/material';
 import {
   Refresh as RefreshIcon,
@@ -27,6 +22,12 @@ import {
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { formatDistanceToNow } from 'date-fns';
+import SearchableTable from './common/SearchableTable';
+import AdminHero from './common/AdminHero';
+import {
+  adminTableSurfaceSx,
+} from './common/adminModernStyles';
+import { getAdminButtonStyles, getAdminFormStyles } from './common/adminThemeColors';
 
 interface ActiveUser {
   user_id: string;
@@ -48,6 +49,11 @@ interface ActivitySummary {
 
 export const ActiveUsersPanel: React.FC = () => {
   const supabase = useSupabase();
+  
+  // Get centralized button and form styles
+  const buttonStyles = getAdminButtonStyles('green');
+  const formStyles = getAdminFormStyles('green');
+  
   const [users, setUsers] = useState<ActiveUser[]>([]);
   const [summary, setSummary] = useState<ActivitySummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -101,7 +107,41 @@ export const ActiveUsersPanel: React.FC = () => {
   };
 
   return (
-    <Box>
+    <>
+      <AdminHero
+        title="Active Users"
+        subtitle="Monitor user activity, online status, and session information across different time ranges"
+        actions={
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <FormControl size="small" sx={formStyles.formControl}>
+              <InputLabel>Time Range</InputLabel>
+              <Select
+                value={hoursFilter}
+                label="Time Range"
+                onChange={(e) => setHoursFilter(Number(e.target.value))}
+              >
+                <MenuItem value={1}>Last Hour</MenuItem>
+                <MenuItem value={6}>Last 6 Hours</MenuItem>
+                <MenuItem value={24}>Last 24 Hours</MenuItem>
+                <MenuItem value={48}>Last 48 Hours</MenuItem>
+                <MenuItem value={168}>Last Week</MenuItem>
+              </Select>
+            </FormControl>
+            <Button
+              variant="outlined"
+              color="inherit"
+              startIcon={<RefreshIcon />}
+              onClick={fetchActiveUsers}
+              disabled={loading}
+              sx={{ ...buttonStyles.base, ...buttonStyles.outlined }}
+            >
+              Refresh
+            </Button>
+            {loading && <CircularProgress size={20} />}
+          </Box>
+        }
+      />
+
       {/* Summary Cards */}
       {summary && (
         <Grid container spacing={2} sx={{ mb: 3 }}>
@@ -156,97 +196,75 @@ export const ActiveUsersPanel: React.FC = () => {
         </Grid>
       )}
 
-      {/* Controls */}
-      <Box display="flex" alignItems="center" gap={2} mb={2}>
-        <Typography variant="h6">Active Users</Typography>
-        <FormControl size="small" sx={{ minWidth: 150 }}>
-          <InputLabel>Time Range</InputLabel>
-          <Select
-            value={hoursFilter}
-            label="Time Range"
-            onChange={(e) => setHoursFilter(Number(e.target.value))}
-          >
-            <MenuItem value={1}>Last Hour</MenuItem>
-            <MenuItem value={6}>Last 6 Hours</MenuItem>
-            <MenuItem value={24}>Last 24 Hours</MenuItem>
-            <MenuItem value={48}>Last 48 Hours</MenuItem>
-            <MenuItem value={168}>Last Week</MenuItem>
-          </Select>
-        </FormControl>
-        <Tooltip title="Refresh">
-          <span>
-            <IconButton onClick={fetchActiveUsers} disabled={loading}>
-              <RefreshIcon />
-            </IconButton>
-          </span>
-        </Tooltip>
-        {loading && <CircularProgress size={20} />}
-      </Box>
-
-      {/* Users Table */}
-      <TableContainer component={Paper}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Status</TableCell>
-              <TableCell>Player</TableCell>
-              <TableCell>Email</TableCell>
-              <TableCell>Last Sign In</TableCell>
-              <TableCell>Session Started</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {users.length === 0 && !loading ? (
-              <TableRow>
-                <TableCell colSpan={6} align="center">
-                  <Typography color="text.secondary" sx={{ py: 2 }}>
-                    No active users in the selected time range
+      <SearchableTable
+        data={users}
+        keyField="user_id"
+        searchFields={['player_name', 'email']}
+        searchPlaceholder="Search by player name or email..."
+        columns={[
+          {
+            id: 'status',
+            label: 'Status',
+            minWidth: 80,
+            format: (_value: any, row: any) => (
+              <Tooltip title={row.is_online ? 'Online now' : 'Away'}>
+                <CircleIcon
+                  sx={{
+                    fontSize: 12,
+                    color: row.is_online ? 'success.main' : 'grey.400',
+                  }}
+                />
+              </Tooltip>
+            ),
+          },
+          {
+            id: 'player_name',
+            label: 'Player',
+            minWidth: 150,
+            format: (_value: any, row: any) => (
+              <Box display="flex" alignItems="center" gap={1}>
+                <PersonIcon fontSize="small" color="action" />
+                {row.player_name || (
+                  <Typography color="text.secondary" variant="body2">
+                    Unlinked User
                   </Typography>
-                </TableCell>
-              </TableRow>
-            ) : (
-              users.map((user) => (
-                <TableRow key={user.user_id}>
-                  <TableCell>
-                    <Tooltip title={user.is_online ? 'Online now' : 'Away'}>
-                      <CircleIcon
-                        sx={{
-                          fontSize: 12,
-                          color: user.is_online ? 'success.main' : 'grey.400',
-                        }}
-                      />
-                    </Tooltip>
-                  </TableCell>
-                  <TableCell>
-                    <Box display="flex" alignItems="center" gap={1}>
-                      <PersonIcon fontSize="small" color="action" />
-                      {user.player_name || (
-                        <Typography color="text.secondary" variant="body2">
-                          Unlinked User
-                        </Typography>
-                      )}
-                    </Box>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2">{user.email}</Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2">
-                      {formatTime(user.last_sign_in_at)}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2">
-                      {formatTime(user.session_created_at)}
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-    </Box>
+                )}
+              </Box>
+            ),
+          },
+          {
+            id: 'email',
+            label: 'Email',
+            minWidth: 200,
+            format: (value: any) => (
+              <Typography variant="body2">{value}</Typography>
+            ),
+          },
+          {
+            id: 'last_sign_in_at',
+            label: 'Last Sign In',
+            minWidth: 140,
+            format: (value: any) => (
+              <Typography variant="body2">
+                {formatTime(value)}
+              </Typography>
+            ),
+          },
+          {
+            id: 'session_created_at',
+            label: 'Session Started',
+            minWidth: 140,
+            format: (value: any) => (
+              <Typography variant="body2">
+                {formatTime(value)}
+              </Typography>
+            ),
+          },
+        ]}
+        emptyMessage="No active users in the selected time range"
+        sx={adminTableSurfaceSx}
+      />
+    </>
   );
 };
 

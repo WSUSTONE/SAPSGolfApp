@@ -328,7 +328,15 @@ export const CommonStyles = StyleSheet.create({
     paddingTop: Spacing.huge,
     paddingBottom: Spacing.xl,
     paddingHorizontal: Spacing.screenPadding,
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.primary, // Original mobile green
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
   },
   
   headerContent: {
@@ -345,14 +353,14 @@ export const CommonStyles = StyleSheet.create({
   headerTitle: {
     fontSize: Typography.xxl,
     fontWeight: Typography.bold,
-    color: Colors.textPrimary,
+    color: '#FFFFFF', // White text for dark green background
     textAlign: 'center',
   },
   
   headerSubtitle: {
     fontSize: Typography.lg,
     fontWeight: Typography.normal,
-    color: Colors.textSecondary,
+    color: 'rgba(255, 255, 255, 0.86)', // Slightly transparent white for subtitle
     textAlign: 'center',
     marginTop: Spacing.xs,
   },
@@ -361,7 +369,7 @@ export const CommonStyles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: BorderRadius.round,
-    backgroundColor: Colors.gray200,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)', // Semi-transparent white button
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -373,13 +381,14 @@ export const CommonStyles = StyleSheet.create({
   
   headerButtonText: {
     fontSize: Typography.lg,
-    color: Colors.textPrimary,
+    color: '#FFFFFF', // White text for dark green background
   },
   
   headerCloseButton: {
     width: 40,
     height: 40,
     borderRadius: BorderRadius.round,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)', // Semi-transparent white button
     backgroundColor: Colors.error,
     alignItems: 'center',
     justifyContent: 'center',
