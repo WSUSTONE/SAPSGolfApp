@@ -9,7 +9,10 @@ export interface TransformedMatch {
   match_id: string;
   player_match_id?: string; // Optional reference to the player_matches.id
   player_name: string;
+  player_handicap?: number;
+  opponent_id?: string;
   opponent_name: string;
+  opponent_handicap?: number;
   opponent_team_name?: string;
   course_name: string;
   date: string;
@@ -38,7 +41,10 @@ export const transformPlayerMatchExtended = (
     match_id: match.match_id,
     player_match_id: match.id, // Keep the player_matches.id for reference if needed
     player_name: match.player_name || 'N/A',
+    player_handicap: match.player_handicap,
+    opponent_id: match.opponent_id,
     opponent_name: match.opponent_name || 'N/A',
+    opponent_handicap: match.opponent_handicap,
     opponent_team_name: match.opponent_team_name,
     course_name: match.course_name || 'TBD',
     date: match.date,

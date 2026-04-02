@@ -2,6 +2,7 @@ import { SupabaseClient, PostgrestError} from "@supabase/supabase-js";
 import { Database } from "../../types/supabase";
 import { AdminOperationResult } from "../../types/admin";
 import { Team } from "../../types";
+import { validateProfanity } from "../../utils/profanityFilter";
 /**
  * Interface for linking a player to a team with a position.
  */
@@ -392,6 +393,86 @@ export class TeamService {
             error: error as PostgrestError | Error,
             success: false
         };
+        }
+    }
+
+    /**
+     * Update team name by a player (must be position 1 to edit).
+     * Validates profanity filter before updating.
+     */
+    async updateTeamName(
+        teamId: string,
+        playerId: string,
+        newName: string
+    ): Promise<AdminOperationResult<Team>> {
+        try {
+            // Check profanity filter first
+            const profanityCheck = validateProfanity(newName);
+            if (!profanityCheck.isValid) {
+                return {
+                    data: null,
+                    error: new Error(profanityCheck.message || 'Team name contains inappropriate language'),
+                    success: false
+                };
+            }
+
+            // Verify player is in position 1 on this team
+            const { data: teamPlayer, error: playerError } = await this.supabase
+                .from('team_players')
+                .select('position')
+                .eq('team_id', teamId)
+                .eq('player_id', playerId)
+                .single();
+
+            if (playerError || !teamPlayer) {
+                return {
+                    data: null,
+                    error: new Error('Player is not a member of this team'),
+                    success: false
+                };
+            }
+
+            if (teamPlayer.position !== 1) {
+                return {
+                    data: null,
+                    error: new Error('Only the player in position 1 (captain) can change the team name'),
+                    success: false
+                };
+            }
+
+            // Call the RPC function to update team name (bypasses RLS).
+            // Cast to any because the generated types don't include this function yet.
+            const { data: rpcData, error: rpcError } = await (this.supabase as any)
+                .rpc('update_team_name_by_captain', {
+                    p_team_id: teamId,
+                    p_player_id: playerId,
+                    p_new_name: newName.trim()
+                });
+
+            if (rpcError) throw rpcError;
+
+            const result = rpcData as { success: boolean; error?: string; name?: string };
+            
+            if (!result.success) {
+                return {
+                    data: null,
+                    error: new Error(result.error || 'Failed to update team name'),
+                    success: false
+                };
+            }
+
+            return {
+                data: { id: teamId, name: result.name || newName.trim() } as Team,
+                error: null,
+                success: true
+            };
+        } catch (error) {
+            console.error(`Error updating team name for ${teamId}:`, error);
+            return {
+                data: null,
+                error: error as PostgrestError | Error,
+                success: false
+            };
         }
     }
 }

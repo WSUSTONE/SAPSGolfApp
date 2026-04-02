@@ -14,6 +14,7 @@ import { PlayerNextMatchComponent } from '../components/PlayerNextMatch';
 import { PlayerTournamentMatches } from '../components/PlayerTournamentMatches';
 import MatchCard from '../components/MatchCard';
 import { DraftCard } from '../components/DraftCard';
+import { useOpponentContacts } from '../hooks/useOpponentContacts';
 // PlayerLeaderboardEntry import removed as it's not used
 
 const Dashboard = () => {
@@ -29,6 +30,9 @@ const Dashboard = () => {
   const [lastCompletedMatch, setLastCompletedMatch] = useState<any>(null);
   const [draftInfo, setDraftInfo] = useState<any>(null);
   const logDashboard = useDebugLogger('ui', 'Dashboard');
+
+  const lastMatchOpponentId = lastCompletedMatch?.opponent_id;
+  const opponentContacts = useOpponentContacts(lastMatchOpponentId ? [lastMatchOpponentId] : []);
 
   const getYearsInLeague = (yearJoined?: number | null) => {
     if (!yearJoined) return null;
@@ -251,6 +255,7 @@ const Dashboard = () => {
       </Box>
     );
   }
+
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 }, maxWidth: 1400, mx: 'auto' }}>
       {/* Page title */}
@@ -280,34 +285,34 @@ const Dashboard = () => {
         </Box>
       </Paper>
 
-      {/* Main 2-column layout: left=content, right=sidebar */}
+      {/* Draft Card — full width */}
+      {draftInfo && (
+        <Box sx={{ mb: { xs: 1.5, sm: 2, md: 3 } }}>
+          <DraftCard
+            draft={draftInfo.draft}
+            playerInDraft={draftInfo.playerInDraft}
+            isPlayersTurn={draftInfo.isPlayersTurn}
+            playerTeamName={draftInfo.playerTeamName}
+            playerPositionBucket={draftInfo.playerPositionBucket}
+          />
+        </Box>
+      )}
+
+      {/* Tournament Matches — full width */}
+      <Box sx={{ mb: { xs: 1.5, sm: 2, md: 3 } }}>
+        <PlayerTournamentMatches />
+      </Box>
+
+      {/* Main 2-column layout: left=matches, right=leaderboard */}
       <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }} alignItems="flex-start">
 
-        {/* ── LEFT COLUMN (main content) ── */}
+        {/* ── LEFT COLUMN (matches) ── */}
         <Grid item xs={12} md={8}>
           <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
 
-            {/* Draft Card */}
-            {draftInfo && (
-              <Grid item xs={12}>
-                <DraftCard
-                  draft={draftInfo.draft}
-                  playerInDraft={draftInfo.playerInDraft}
-                  isPlayersTurn={draftInfo.isPlayersTurn}
-                  playerTeamName={draftInfo.playerTeamName}
-                  playerPositionBucket={draftInfo.playerPositionBucket}
-                />
-              </Grid>
-            )}
-
-            {/* Next Match */}
+            {/* Next Match (Coming Up) */}
             <Grid item xs={12}>
               <PlayerNextMatchComponent />
-            </Grid>
-
-            {/* Tournament Matches */}
-            <Grid item xs={12}>
-              <PlayerTournamentMatches />
             </Grid>
 
             {/* Last Completed Match */}
@@ -317,7 +322,7 @@ const Dashboard = () => {
                   Last Completed Match
                 </Typography>
                 {lastCompletedMatch ? (
-                  <MatchCard match={lastCompletedMatch} />
+                  <MatchCard match={lastCompletedMatch} opponentContact={lastMatchOpponentId ? opponentContacts[lastMatchOpponentId] : undefined} />
                 ) : (
                   <Box sx={{ py: 1 }}>
                     <Typography variant="body2" fontWeight="bold">No completed matches yet</Typography>
@@ -332,36 +337,9 @@ const Dashboard = () => {
           </Grid>
         </Grid>
 
-        {/* ── RIGHT COLUMN (sidebar) ── */}
+        {/* ── RIGHT COLUMN (leaderboard only) ── */}
         <Grid item xs={12} md={4}>
           <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
-
-            {/* Profile Card */}
-            <Grid item xs={12} sm={6} md={12}>
-              <Paper sx={{ p: { xs: 1.5, sm: 2 } }}>
-                <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
-                  Profile
-                </Typography>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                  <Typography variant="body2"><strong>Email:</strong> {playerInfo.email || 'N/A'}</Typography>
-                  {playerInfo.phone && (
-                    <Typography variant="body2"><strong>Phone:</strong> {playerInfo.phone}</Typography>
-                  )}
-                  <Typography variant="body2">
-                    <strong>Handicap Index:</strong> {playerInfo.index?.toFixed(1) || 'Not set'}
-                  </Typography>
-                  <Typography variant="body2">
-                    <strong>Years in SAPS:</strong> {getYearsInLeague(resolveJoinYear(playerInfo as any)) ?? 'N/A'}
-                  </Typography>
-                  {playerTeamInfo && (
-                    <>
-                      <Typography variant="body2"><strong>Team:</strong> {playerTeamInfo.team_name || 'N/A'}</Typography>
-                      <Typography variant="body2"><strong>Position:</strong> #{playerTeamInfo.player_position ?? 'N/A'}</Typography>
-                    </>
-                  )}
-                </Box>
-              </Paper>
-            </Grid>
 
             {/* Leaderboard Card */}
             {leaderboardStats && (

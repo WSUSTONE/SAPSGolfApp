@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 
@@ -21,64 +21,64 @@ export const useTeams = (seasonId?: string) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
-  useEffect(() => {
-    const fetchTeams = async () => {
-      setLoading(true);
-      setError(null);
+  const fetchTeams = useCallback(async () => {
+    setLoading(true);
+    setError(null);
 
-      try {
-        if (!seasonId) {
-          setTeams([]);
-          setLoading(false);
-          return;
-        }
-
-        const { data, error } = await supabase
-          .from('teams')
-          .select(`
-            id,
-            name,
-            season_id,
-            team_players (
-              id,
-              player_id,
-              position,
-              players (
-                name,
-                index
-              )
-            )
-          `)
-          .eq('season_id', seasonId);
-
-        if (error) throw error;
-
-        const transformedTeams: DisplayTeam[] = (data || []).map(team => ({
-          id: team.id,
-          name: team.name,
-          team_players: (team.team_players || [])
-            .map((tp: any) => ({
-              id: tp.id,
-              player_id: tp.player_id,
-              player_name: tp.players?.name || 'Unknown',
-              player_index: tp.players?.index || 0,
-              position: tp.position,
-            }))
-            .sort((a: any, b: any) => a.position - b.position),
-        }));
-
-        setTeams(transformedTeams);
-
-      } catch (err) {
-        log('Error fetching teams:', err);
-        setError(err instanceof Error ? err : new Error('Failed to fetch teams'));
-      } finally {
+    try {
+      if (!seasonId) {
+        setTeams([]);
         setLoading(false);
+        return;
       }
-    };
 
+      const { data, error } = await supabase
+        .from('teams')
+        .select(`
+          id,
+          name,
+          season_id,
+          team_players (
+            id,
+            player_id,
+            position,
+            players (
+              name,
+              index
+            )
+          )
+        `)
+        .eq('season_id', seasonId);
+
+      if (error) throw error;
+
+      const transformedTeams: DisplayTeam[] = (data || []).map(team => ({
+        id: team.id,
+        name: team.name,
+        team_players: (team.team_players || [])
+          .map((tp: any) => ({
+            id: tp.id,
+            player_id: tp.player_id,
+            player_name: tp.players?.name || 'Unknown',
+            player_index: tp.players?.index || 0,
+            position: tp.position,
+          }))
+          .sort((a: any, b: any) => a.position - b.position),
+      }));
+
+      setTeams(transformedTeams);
+
+    } catch (err) {
+      log('Error fetching teams:', err);
+      setError(err instanceof Error ? err : new Error('Failed to fetch teams'));
+    } finally {
+      setLoading(false);
+    }
+  }, [supabase, seasonId, log]);
+
+  useEffect(() => {
     fetchTeams();
-  }, [supabase, seasonId]);
+  }, [fetchTeams]);
 
-  return { teams, loading, error };
+  return { teams, loading, error, refetch: fetchTeams };
 };

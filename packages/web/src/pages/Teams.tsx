@@ -17,13 +17,22 @@ import {
   FormControl,
   InputLabel,
   Select,
-  MenuItem
+  MenuItem,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Button,
+  IconButton,
+  Alert,
 } from '@mui/material';
 import { useAuth } from '../contexts/AuthContext';
 import { useTeams, DisplayTeam } from '../hooks/useTeams';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import SearchIcon from '@mui/icons-material/Search';
+import EditIcon from '@mui/icons-material/Edit';
+import { AdminTeamService } from '@saps-golf/core';
 
 interface Season {
   id: string;
@@ -40,7 +49,7 @@ const Teams: React.FC = () => {
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [selectedSeasonId, setSelectedSeasonId] = useState<string>('');
   const [seasonsLoading, setSeasonsLoading] = useState(true);
-  const { teams: allTeams, loading, error } = useTeams(selectedSeasonId || undefined);
+  const { teams: allTeams, loading, error, refetch } = useTeams(selectedSeasonId || undefined);
 
   const myTeam = useMemo(() => {
     if (!isLinked || !player?.id || !allTeams) return null;
@@ -48,6 +57,19 @@ const Teams: React.FC = () => {
         team.team_players.some(teamPlayer => teamPlayer.player_id === player.id)
     ) || null;
   }, [allTeams, player?.id, isLinked]);
+
+  // Check if current player is in position 1 (captain)
+  const isCaptain = useMemo(() => {
+    if (!myTeam || !player?.id) return false;
+    const myPlayerEntry = myTeam.team_players.find(tp => tp.player_id === player.id);
+    return myPlayerEntry?.position === 1;
+  }, [myTeam, player?.id]);
+
+  // Team name editing state
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [newTeamName, setNewTeamName] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editLoading, setEditLoading] = useState(false);
 
   // Fetch seasons on component mount
   useEffect(() => {
@@ -79,7 +101,7 @@ const Teams: React.FC = () => {
     };
 
     fetchSeasons();
-  }, [supabase]);
+  }, [supabase, log]);
 
   const handleTabChange = (_: React.SyntheticEvent, newValue: number) => {
     setActiveTab(newValue);
@@ -91,6 +113,52 @@ const Teams: React.FC = () => {
       tp.player_name.toLowerCase().includes(searchQuery.toLowerCase())
     )
   );
+
+  const handleOpenEditDialog = () => {
+    if (myTeam) {
+      setNewTeamName(myTeam.name);
+      setEditError(null);
+      setEditDialogOpen(true);
+    }
+  };
+
+  const handleCloseEditDialog = () => {
+    setEditDialogOpen(false);
+    setEditError(null);
+    setNewTeamName('');
+  };
+
+  const handleSaveTeamName = async () => {
+    if (!myTeam || !player?.id) return;
+    
+    const trimmedName = newTeamName.trim();
+    if (!trimmedName) {
+      setEditError('Team name is required');
+      return;
+    }
+
+    setEditLoading(true);
+    setEditError(null);
+
+    try {
+      const teamService = new AdminTeamService(supabase);
+      
+      const result = await teamService.updateTeamName(myTeam.id, player.id, trimmedName);
+      
+      if (!result.success) {
+        throw result.error || new Error('Failed to update team name');
+      }
+
+      // Refresh teams to show updated name
+      await refetch();
+      
+      handleCloseEditDialog();
+    } catch (err: any) {
+      setEditError(err.message || 'Failed to update team name');
+    } finally {
+      setEditLoading(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -154,9 +222,21 @@ const Teams: React.FC = () => {
         <Paper sx={{ p: { xs: 2, sm: 3 } }}>
           {myTeam ? (
             <>
-              <Typography variant="h5" gutterBottom sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>
-                {myTeam?.name}
-              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+                <Typography variant="h5" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>
+                  {myTeam?.name}
+                </Typography>
+                {isCaptain && (
+                  <IconButton 
+                    onClick={handleOpenEditDialog}
+                    size="small"
+                    color="primary"
+                    aria-label="Edit team name"
+                  >
+                    <EditIcon fontSize="small" />
+                  </IconButton>
+                )}
+              </Box>
               <List disablePadding>
                 {myTeam?.team_players?.sort((a, b) => a.position - b.position)?.map((member) => (
                   <ListItem key={member.id} sx={{ px: { xs: 0, sm: 2 } }}>
@@ -225,6 +305,41 @@ const Teams: React.FC = () => {
           </Grid>
         </Box>
       )}
+      
+      {/* Edit Team Name Dialog */}
+      <Dialog open={editDialogOpen} onClose={handleCloseEditDialog} maxWidth="sm" fullWidth>
+        <DialogTitle>Edit Team Name</DialogTitle>
+        <DialogContent>
+          {editError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {editError}
+            </Alert>
+          )}
+          <TextField
+            fullWidth
+            label="Team Name"
+            value={newTeamName}
+            onChange={(e) => setNewTeamName(e.target.value)}
+            margin="normal"
+            disabled={editLoading}
+            autoFocus
+            inputProps={{ maxLength: 50 }}
+            helperText={`${newTeamName.length}/50`}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleCloseEditDialog} disabled={editLoading}>
+            Cancel
+          </Button>
+          <Button 
+            onClick={handleSaveTeamName} 
+            variant="contained" 
+            disabled={editLoading || !newTeamName.trim()}
+          >
+            {editLoading ? 'Saving...' : 'Save'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

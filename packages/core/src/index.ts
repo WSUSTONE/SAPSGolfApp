@@ -14,6 +14,7 @@ export * from './services/matchesService';
 export * from './services/teamService';
 export * from './services/testDataManagementService';
 export * from './services/adminService';
+export { TeamService as AdminTeamService } from './services/admin/teams';
 export type { TeamPlayerInput } from './services/admin/teams';
 export type { PlayerMergeFieldOverrides, PlayerReferenceCounts, PlayerMergeResult } from './services/admin/player';
 export * from './services/authService'; 

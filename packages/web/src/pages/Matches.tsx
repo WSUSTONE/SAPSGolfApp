@@ -22,6 +22,7 @@ import { Search } from '@mui/icons-material';
 import { TabPanel } from '../components/player';
 import { TransformedMatch, transformMatchList } from '../components/match/matchTransformers';
 import MatchCard from '../components/MatchCard';
+import { useOpponentContacts } from '../hooks/useOpponentContacts';
 
 export default function Matches() {
   const { player } = useAuth();
@@ -109,15 +110,24 @@ export default function Matches() {
   }, []);
 
   // Apply filters
-  const filteredUpcomingMatches = useMemo(() => 
+  const filteredUpcomingMatches = useMemo(() =>
     filterMatches(transformedUpcomingMatches, searchQuery),
     [transformedUpcomingMatches, searchQuery, filterMatches]
   );
 
-  const filteredCompletedMatches = useMemo(() => 
+  const filteredCompletedMatches = useMemo(() =>
     filterMatches(transformedCompletedMatches, searchQuery),
     [transformedCompletedMatches, searchQuery, filterMatches]
   );
+
+  // Batch-fetch opponent contact info (single query for all opponents)
+  const allOpponentIds = useMemo(() =>
+    [...transformedUpcomingMatches, ...transformedCompletedMatches]
+      .map(m => m.opponent_id)
+      .filter((id): id is string => Boolean(id)),
+    [transformedUpcomingMatches, transformedCompletedMatches]
+  );
+  const opponentContacts = useOpponentContacts(allOpponentIds);
 
   // Debug logs
   useEffect(() => {
@@ -222,7 +232,7 @@ export default function Matches() {
             <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
               {filteredUpcomingMatches.map((match: TransformedMatch) => (
                 <Grid item xs={12} sm={6} lg={4} key={match.id}>
-                  <MatchCard match={match} />
+                  <MatchCard match={match} opponentContact={match.opponent_id ? opponentContacts[match.opponent_id] : undefined} />
                 </Grid>
               ))}
             </Grid>
@@ -236,7 +246,7 @@ export default function Matches() {
             <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
               {filteredCompletedMatches.map((match: TransformedMatch) => (
                 <Grid item xs={12} sm={6} lg={4} key={match.id}>
-                  <MatchCard match={match} />
+                  <MatchCard match={match} opponentContact={match.opponent_id ? opponentContacts[match.opponent_id] : undefined} />
                 </Grid>
               ))}
             </Grid>
