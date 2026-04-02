@@ -2,10 +2,11 @@ import React from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { CommonStyles, Colors, Spacing, Typography } from '../../styles/CommonStyles';
 
-const EnhancedCard = ({ 
+const EnhancedCard = ({
   children,
   title,
   subtitle,
+  headerRight,
   onPress,
   priority = false,
   elevated = false,
@@ -69,17 +70,28 @@ const EnhancedCard = ({
 
   const CardContent = () => (
     <View style={cardStyle}>
-      {(title || subtitle) && (
-        <View style={[CommonStyles.cardHeader, { marginBottom: title || subtitle ? sz.headerMarginBottom : 0 }]}>
-          {title && (
-            <Text style={computedTitleStyle}>
-              {title}
-            </Text>
-          )}
-          {subtitle && (
-            <Text style={computedSubtitleStyle}>
-              {subtitle}
-            </Text>
+      {(title || subtitle || headerRight) && (
+        <View style={[
+          CommonStyles.cardHeader,
+          { marginBottom: sz.headerMarginBottom },
+          (headerRight) && { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+        ]}>
+          <View style={{ flex: 1 }}>
+            {title && (
+              <Text style={computedTitleStyle}>
+                {title}
+              </Text>
+            )}
+            {subtitle && (
+              <Text style={computedSubtitleStyle}>
+                {subtitle}
+              </Text>
+            )}
+          </View>
+          {headerRight && (
+            <View style={{ marginLeft: 8 }}>
+              {headerRight}
+            </View>
           )}
         </View>
       )}

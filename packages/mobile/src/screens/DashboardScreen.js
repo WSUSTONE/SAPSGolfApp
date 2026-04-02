@@ -25,6 +25,7 @@ import DraftCard from '../components/DraftCard';
 import { AdminModeToggle } from '../components/common/AdminModeToggle';
 import TournamentMatchCard from '../components/golf/TournamentMatchCard';
 import OpponentInfo from '../components/golf/OpponentInfo';
+import OpponentContactInline from '../components/golf/OpponentContactInline';
 import { formatDateLocal, formatTeeTime } from '../utils/dateUtils';
 import { notificationService } from '../services/notificationService';
 import { useChatContext } from '../contexts/ChatContext';
@@ -383,11 +384,22 @@ export default function DashboardScreen({ navigation }) {
         <DraftCard navigation={navigation} />
 
         {/* My Tournaments Section - registered but no matches yet */}
-        {registeredTournaments.length > 0 && tournamentMatches.length === 0 && !loadingTournamentMatches && (
+        {registeredTournaments.length > 0 && tournamentMatches.length === 0 && !loadingTournamentMatches && (() => {
+          const activeTournament = registeredTournaments.find(t => t.status === 'in_progress') || registeredTournaments[0];
+          const headerStatusLabel = activeTournament.status === 'in_progress' ? 'In Progress' : 'Upcoming';
+          const headerStatusVariant = activeTournament.status === 'in_progress' ? 'success' : 'info';
+          return (
           <EnhancedCard
             title="🏅 My Tournaments"
             priority={false}
             size="md"
+            headerRight={
+              <StatusBadge
+                text={headerStatusLabel}
+                variant={headerStatusVariant}
+                size="sm"
+              />
+            }
           >
             {registeredTournaments.map((tournament) => {
               const dateRange = tournament.start_date
@@ -395,8 +407,6 @@ export default function DashboardScreen({ navigation }) {
                   ? `${formatDateLocal(tournament.start_date)} – ${formatDateLocal(tournament.end_date)}`
                   : formatDateLocal(tournament.start_date)
                 : 'Date TBD';
-              const statusColor = tournament.status === 'in_progress' ? Colors.success : Colors.primary;
-              const statusLabel = tournament.status === 'in_progress' ? 'In Progress' : 'Upcoming';
               return (
                 <View
                   key={tournament.id}
@@ -415,42 +425,41 @@ export default function DashboardScreen({ navigation }) {
                       })
                     }
                   >
-                    <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.xs }]}>
-                      <Text style={[CommonStyles.cardValue, { flex: 1, marginRight: Spacing.sm }]} numberOfLines={1}>
-                        {tournament.name}
+                    {/* Header: Tournament Name */}
+                    <Text style={[CommonStyles.cardValue, { marginBottom: Spacing.xs }]} numberOfLines={1}>
+                      {tournament.name}
+                    </Text>
+
+                    {/* Info Row: Date + Format */}
+                    <View style={[styles.matchInfoRow, { marginBottom: Spacing.xs }]}>
+                      <Text style={styles.matchInfoItem}>
+                        📅 {dateRange}
                       </Text>
-                      <StatusBadge
-                        text={statusLabel}
-                        variant={tournament.status === 'in_progress' ? 'success' : 'info'}
-                        size="sm"
+                      {tournament.format_category && (
+                        <Text style={[styles.matchInfoItem, styles.matchInfoDivider, { color: Colors.textSecondary }]}>
+                          {tournament.format_category}
+                        </Text>
+                      )}
+                    </View>
+                  </TouchableOpacity>
+
+                  {/* Action Button */}
+                  {tournament.scoring_type === 'scramble_6' && (
+                    <View style={{ marginTop: Spacing.sm }}>
+                      <EnhancedButton
+                        title="⛳ Enter Score"
+                        onPress={() => enterTournamentScore(tournament)}
+                        variant="primary"
+                        fullWidth={true}
                       />
                     </View>
-                    <Text style={[CommonStyles.infoText, { color: statusColor }]}>📅 {dateRange}</Text>
-                    {tournament.format_category && (
-                      <Text style={CommonStyles.cardDetail}>{tournament.format_category}</Text>
-                    )}
-                  </TouchableOpacity>
-                  {tournament.scoring_type === 'scramble_6' && (
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={() => enterTournamentScore(tournament)}
-                      style={{
-                        marginTop: Spacing.xs,
-                        backgroundColor: Colors.primary,
-                        borderRadius: 8,
-                        paddingVertical: 6,
-                        paddingHorizontal: Spacing.sm,
-                        alignSelf: 'flex-start',
-                      }}
-                    >
-                      <Text style={{ color: '#fff', fontSize: 13, fontWeight: '600' }}>⛳ Enter Score</Text>
-                    </TouchableOpacity>
                   )}
                 </View>
               );
             })}
           </EnhancedCard>
-        )}
+          );
+        })()}
 
         {/* Tournament Matches Section */}
         {(tournamentMatches.length > 0 || loadingTournamentMatches) && (
@@ -507,69 +516,97 @@ export default function DashboardScreen({ navigation }) {
         )}
 
         {/* Next Match - Priority #1 */}
-        {playerData?.upcomingMatches && playerData.upcomingMatches.length > 0 ? (
+        {playerData?.upcomingMatches && playerData.upcomingMatches.length > 0 ? (() => {
+          const match = playerData.upcomingMatches[0];
+          const { label: statusLabel, variant: statusVariant } = getStatusBadgeProps(match.status);
+          return (
           <EnhancedCard
             title="🎯 Next Match"
             priority={true}
             size="md"
             dense={false}
+            headerRight={
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
+                <StatusBadge
+                  status={match.status}
+                  text={statusLabel}
+                  variant={statusVariant}
+                  size="sm"
+                />
+                {match.status === 'in_progress' && (
+                  <View style={[styles.liveIndicator, { flexDirection: 'row', alignItems: 'center' }]}>
+                    <View style={styles.pulseDot} />
+                    <Text style={{ color: Colors.success, fontWeight: '600', fontSize: 12 }}>Live</Text>
+                  </View>
+                )}
+              </View>
+            }
+            style={{
+              borderLeftWidth: 0,
+              borderWidth: 0,
+              backgroundColor: '#fff',
+              ...CommonStyles.Shadows?.lg || {
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 6 },
+                shadowOpacity: 0.12,
+                shadowRadius: 12,
+                elevation: 6,
+              },
+            }}
           >
-            {playerData.upcomingMatches.slice(0, 1).map((match, index) => {
-              const { label: statusLabel, variant: statusVariant } = getStatusBadgeProps(match.status);
-              return (
-                <TouchableOpacity
-                  key={match.id || index}
-                  activeOpacity={0.85}
-                  onPress={() => handleNextMatchPress(match)}
-                  style={{ width: '100%' }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Open match scorecard"
-                >
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => handleNextMatchPress(match)}
+              style={{ width: '100%' }}
+              accessibilityRole="button"
+              accessibilityLabel="Open match scorecard"
+            >
                   <View>
-                    <View style={[CommonStyles.row, CommonStyles.spaceBetween, { marginBottom: Spacing.sm }]}>                   
-                      <StatusBadge status={match.status} text={statusLabel} variant={statusVariant} size="sm" />
-                      {match.status === 'in_progress' && (
-                        <Text style={[CommonStyles.infoText, { color: Colors.link }]}>
-                          Tap to open scorecard
-                        </Text>
+                    {/* Match Info: Location - Date (responsive row) */}
+                    <View style={[styles.matchInfoRow, { marginBottom: Spacing.sm }]}>
+                      <Text style={styles.matchInfoItem}>
+                        📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {match.course_name || 'TBD'}
+                      </Text>
+                      <Text style={[styles.matchInfoItem, styles.matchInfoDivider, { color: Colors.textSecondary }]}>
+                        📅 {match.date ? formatDateLocal(match.date) : 'Date TBD'}
+                        {match.tee_time && ` at ${formatTeeTime(match.tee_time)}`}
+                      </Text>
+                    </View>
+
+                    {/* Opponent: Team - Name (HCP) + Strokes */}
+                    <View style={styles.opponentRow}>
+                      {match.opponent_team_name && (
+                        <Text style={styles.opponentTeamLabel}>{match.opponent_team_name}</Text>
                       )}
-                    </View>
-                    <View style={CommonStyles.infoRow}>
-                      <Text style={CommonStyles.infoText} numberOfLines={1} ellipsizeMode="tail">
-                        📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} {match.course_name || 'TBD'}
+                      <Text style={styles.opponentNameMain}>
+                        {match.opponent_name || 'TBD'} {match.opponent_handicap != null && `(${match.opponent_handicap})`}
                       </Text>
-                    </View>
-                    <View style={CommonStyles.infoRow}>
-                      <Text style={CommonStyles.infoText}>
-                        📅 {match.date
-                          ? formatDateLocal(match.date)
-                          : (match.match_date ? formatDateLocal(match.match_date) : '-')}
-                        {match.tee_time ? ` at ${formatTeeTime(match.tee_time)}` : ''}
-                      </Text>
-                    </View>
-                    {/* Opponent Information */}
-                    <OpponentInfo match={match} />
-
-                    {/* Strokes Given/Received */}
-                    {match.player_handicap != null && match.opponent_handicap != null && (() => {
-                      const result = calculateStrokesGiven(match.player_handicap, match.opponent_handicap);
-                      if (!result) return null;
-
-                      return (
-                        <View style={[CommonStyles.infoRow, { marginTop: Spacing.xs }]}> 
-                          <Text style={[
-                            CommonStyles.infoText,
-                            {
-                              color: result.isAdvantage ? Colors.success : result.value === 0 ? Colors.text : Colors.error,
-                              fontWeight: '600'
-                            }
-                          ]}>
-                            🏌️ {result.label}
+                      {match.player_handicap != null && match.opponent_handicap != null && (() => {
+                        const result = calculateStrokesGiven(match.player_handicap, match.opponent_handicap);
+                        if (!result) return null;
+                        if (result.value === 0) {
+                          return (
+                            <Text style={[styles.strokesLine, { color: Colors.textSecondary }]}>
+                              Even match
+                            </Text>
+                          );
+                        }
+                        return (
+                          <Text style={[styles.strokesLine, { 
+                            color: result.isAdvantage ? Colors.success : Colors.error 
+                          }]}>
+                            {result.isAdvantage 
+                              ? `Receiving ${result.value} stroke${result.value !== 1 ? 's' : ''}` 
+                              : `Giving ${result.value} stroke${result.value !== 1 ? 's' : ''}`}
                           </Text>
-                        </View>
-                      );
-                    })()}
+                        );
+                      })()}
+                    </View>
+
+                    {/* Contact: Email - Phone */}
+                    <OpponentContactInline match={match} />
                     
+                    {/* Action Button */}
                     <View style={{ marginTop: Spacing.md }}>
                       {match.status === MATCH_STATUS.IN_PROGRESS && (
                         <EnhancedButton
@@ -592,11 +629,10 @@ export default function DashboardScreen({ navigation }) {
                     </View>
                   </View>
                 </TouchableOpacity>
-              );
-            })}
           </EnhancedCard>
-        ) : (
-          <EnhancedCard 
+          );
+        })() : (
+          <EnhancedCard
             title="🎯 Next Match"
             priority={true}
           >
@@ -738,6 +774,55 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: Colors.primary,
+  },
+  // Next Match Card Styles
+  matchInfoRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  matchInfoItem: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: Colors.textPrimary,
+  },
+  matchInfoDivider: {
+    marginLeft: Spacing.sm,
+  },
+  opponentRow: {
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.xs,
+  },
+  opponentTeamLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 2,
+  },
+  opponentNameMain: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  strokesLine: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  liveIndicator: {
+    backgroundColor: Colors.success + '15',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: 12,
+    gap: 4,
+  },
+  pulseDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.success,
   },
 });
 
