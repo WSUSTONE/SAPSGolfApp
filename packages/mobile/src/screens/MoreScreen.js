@@ -73,27 +73,24 @@ export default function MoreScreen({ navigation }) {
 
       {/* Appearance */}
       <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>Appearance</Text>
-      <View style={[styles.section, { padding: Spacing.md, backgroundColor: colors.cardBackground }]}>
-        <Text style={styles.themeLabel}>Theme</Text>
-        <View style={styles.themeRow}>
-          {themeOrder.map((key) => {
-            const t = themes[key];
-            const active = themeName === key;
-            return (
-              <TouchableOpacity
-                key={key}
-                style={[styles.themeSwatch, active && styles.themeSwatchActive]}
-                onPress={() => setTheme(key)}
-                activeOpacity={0.75}
-              >
-                <View style={[styles.swatchDot, { backgroundColor: t.colors.headerBackground }]} />
-                <View style={[styles.swatchDot, { backgroundColor: t.colors.cardBackground, borderWidth: 1, borderColor: t.colors.border }]} />
-                <View style={[styles.swatchDot, { backgroundColor: t.colors.tabBarActive }]} />
-                <Text style={[styles.swatchName, active && styles.swatchNameActive]}>{t.name}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+      <View style={[styles.section, { backgroundColor: colors.cardBackground }]}>
+        {themeOrder.map((key, index) => {
+          const t = themes[key];
+          const active = themeName === key;
+          return (
+            <TouchableOpacity
+              key={key}
+              style={[styles.themeRow, active && styles.themeRowActive, index === themeOrder.length - 1 && styles.lastRow]}
+              onPress={() => setTheme(key)}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.themeName, { color: active ? Colors.primary : colors.textPrimary }]}>
+                {t.name}
+              </Text>
+              {active && <Text style={styles.checkmark}>✓</Text>}
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* Support */}
@@ -229,43 +226,25 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
-  themeLabel: {
-    fontSize: Typography.sm,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-    marginBottom: Spacing.sm,
-  },
   themeRow: {
     flexDirection: 'row',
-    gap: Spacing.sm,
-  },
-  themeSwatch: {
-    flex: 1,
     alignItems: 'center',
-    gap: 4,
-    paddingVertical: Spacing.sm,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: 'transparent',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    paddingHorizontal: Spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.borderLight,
+  },
+  themeRowActive: {
     backgroundColor: Colors.backgroundSecondary,
   },
-  themeSwatchActive: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.white,
-  },
-  swatchDot: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-  },
-  swatchName: {
-    fontSize: 11,
+  themeName: {
+    fontSize: Typography.md,
     fontWeight: '500',
-    color: Colors.textSecondary,
-    marginTop: 2,
   },
-  swatchNameActive: {
-    fontWeight: '700',
+  checkmark: {
+    fontSize: 16,
     color: Colors.primary,
+    fontWeight: '600',
   },
 });
