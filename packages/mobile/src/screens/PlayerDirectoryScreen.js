@@ -13,8 +13,10 @@ import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyle
 import EnhancedCard from '../components/ui/EnhancedCard';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { supabase } from '../config/supabase';
+import { useTheme } from '../contexts/ThemeContext';
 
 export default function PlayerDirectoryScreen({ navigation }) {
+  const { colors } = useTheme();
   const [players, setPlayers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -124,14 +126,14 @@ export default function PlayerDirectoryScreen({ navigation }) {
             style={{
               fontSize: Typography.md,
               fontWeight: '600',
-              color: Colors.textPrimary,
+              color: colors.textPrimary,
             }}
             numberOfLines={1}
           >
             {item.name}
           </Text>
           {yearsInLeague != null && (
-            <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary }}>
+            <Text style={{ fontSize: Typography.xs, color: colors.textSecondary }}>
               {yearsInLeague} yr{yearsInLeague !== 1 ? 's' : ''} in SAPS
             </Text>
           )}
@@ -151,11 +153,11 @@ export default function PlayerDirectoryScreen({ navigation }) {
           <Text style={{ fontSize: Typography.sm, fontWeight: '800', color: Colors.primary }}>
             {item.index != null ? Number(item.index).toFixed(1) : '—'}
           </Text>
-          <Text style={{ fontSize: 9, color: Colors.textSecondary }}>HCP</Text>
+          <Text style={{ fontSize: 9, color: colors.textSecondary }}>HCP</Text>
         </View>
 
         {/* Chevron */}
-        <Text style={{ color: Colors.textSecondary, fontSize: 18, marginLeft: 8 }}>›</Text>
+        <Text style={{ color: colors.textSecondary, fontSize: 18, marginLeft: 8 }}>›</Text>
       </TouchableOpacity>
     );
   };
@@ -170,7 +172,7 @@ export default function PlayerDirectoryScreen({ navigation }) {
   }
 
   return (
-    <View style={CommonStyles.container}>
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <StatusBar style="auto" />
 
       {/* Search Bar */}
@@ -185,16 +187,16 @@ export default function PlayerDirectoryScreen({ navigation }) {
             height: 42,
           }}
         >
-          <Text style={{ fontSize: 16, marginRight: 6, color: Colors.textSecondary }}>🔍</Text>
+          <Text style={{ fontSize: 16, marginRight: 6, color: colors.textSecondary }}>🔍</Text>
           <TextInput
             style={{
               flex: 1,
               fontSize: Typography.md,
-              color: Colors.textPrimary,
+              color: colors.textPrimary,
               paddingVertical: 0,
             }}
             placeholder="Search players..."
-            placeholderTextColor={Colors.textSecondary}
+            placeholderTextColor={colors.textSecondary}
             value={searchQuery}
             onChangeText={setSearchQuery}
             autoCorrect={false}
@@ -202,7 +204,7 @@ export default function PlayerDirectoryScreen({ navigation }) {
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={{ fontSize: 16, color: Colors.textSecondary }}>✕</Text>
+              <Text style={{ fontSize: 16, color: colors.textSecondary }}>✕</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -210,7 +212,7 @@ export default function PlayerDirectoryScreen({ navigation }) {
 
       {/* Count */}
       <View style={{ paddingHorizontal: Spacing.md, paddingBottom: 4 }}>
-        <Text style={{ fontSize: Typography.xs, color: Colors.textSecondary }}>
+        <Text style={{ fontSize: Typography.xs, color: colors.textSecondary }}>
           {filteredPlayers.length} player{filteredPlayers.length !== 1 ? 's' : ''}
           {searchQuery.trim() ? ` matching "${searchQuery}"` : ''}
         </Text>

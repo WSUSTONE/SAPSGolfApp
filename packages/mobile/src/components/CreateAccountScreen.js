@@ -15,13 +15,15 @@ import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../config/supabase';
 
-export default function CreateAccountScreen({ onBackToLogin, onAccountCreated }) {
+export default function CreateAccountScreen({ onBackToLogin }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [emailSent, setEmailSent] = useState(false);
+  const [sentToEmail, setSentToEmail] = useState('');
   const { signUp } = useAuth();
 
   // Password validation (matches web)
@@ -114,20 +116,8 @@ export default function CreateAccountScreen({ onBackToLogin, onAccountCreated })
       if (result.error) {
         Alert.alert('Account Creation Error', result.error.message || 'Failed to create account. Please try again.');
       } else if (result.data?.user) {
-        Alert.alert(
-          'Check Your Email!', 
-          "We've sent you a confirmation email. Please click the link in the email to verify your account, then you can complete your player profile.",
-          [
-            {
-              text: 'OK',
-              onPress: () => {
-                if (onAccountCreated) {
-                  onAccountCreated();
-                }
-              }
-            }
-          ]
-        );
+        setSentToEmail(normalizedEmail);
+        setEmailSent(true);
       }
     } catch (error) {
       Alert.alert('Error', 'An unexpected error occurred while creating your account');
@@ -137,9 +127,29 @@ export default function CreateAccountScreen({ onBackToLogin, onAccountCreated })
     }
   };
 
+  if (emailSent) {
+    return (
+      <View style={[styles.container, styles.confirmContainer]}>
+        <StatusBar style="auto" />
+        <Text style={styles.confirmIcon}>✉️</Text>
+        <Text style={styles.confirmTitle}>Check Your Email</Text>
+        <Text style={styles.confirmBody}>
+          We sent a confirmation link to:
+        </Text>
+        <Text style={styles.confirmEmail}>{sentToEmail}</Text>
+        <Text style={styles.confirmInstructions}>
+          Click the link in that email to verify your account, then come back here and sign in.
+        </Text>
+        <TouchableOpacity style={styles.confirmBackButton} onPress={onBackToLogin}>
+          <Text style={styles.confirmBackText}>← Back to Sign In</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
   return (
-    <KeyboardAvoidingView 
-      style={styles.container} 
+    <KeyboardAvoidingView
+      style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <StatusBar style="auto" />
@@ -372,5 +382,54 @@ const styles = StyleSheet.create({
     color: '#007AFF',
     fontSize: 16,
     fontWeight: '500',
+  },
+  // Confirmation screen
+  confirmContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
+  },
+  confirmIcon: {
+    fontSize: 64,
+    marginBottom: 24,
+  },
+  confirmTitle: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#2c3e50',
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  confirmBody: {
+    fontSize: 16,
+    color: '#7f8c8d',
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  confirmEmail: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#2c3e50',
+    marginBottom: 24,
+    textAlign: 'center',
+  },
+  confirmInstructions: {
+    fontSize: 15,
+    color: '#7f8c8d',
+    textAlign: 'center',
+    lineHeight: 22,
+    marginBottom: 40,
+  },
+  confirmBackButton: {
+    paddingVertical: 14,
+    paddingHorizontal: 32,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#007AFF',
+  },
+  confirmBackText: {
+    color: '#007AFF',
+    fontSize: 16,
+    fontWeight: '600',
   },
 });

@@ -10,12 +10,14 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import { supabase } from '../config/supabase';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 
 // Teams Browser Screen Component - Shows all teams in the season for selection
 export default function TeamsBrowserScreen({ navigation, route }) {
+  const { colors } = useTheme();
   const { user, player, playerData } = useAuth();
   const [allTeams, setAllTeams] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -239,7 +241,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
         {
           marginBottom: Spacing.sm,
           paddingVertical: Spacing.md,
-          backgroundColor: team.isCurrentTeam ? Colors.primary + '10' : Colors.cardBackground,
+          backgroundColor: team.isCurrentTeam ? Colors.primary + '10' : colors.cardBackground,
           borderWidth: team.isCurrentTeam ? 2 : 0,
           borderColor: team.isCurrentTeam ? Colors.primary : 'transparent'
         }
@@ -333,7 +335,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
   }
 
   return (
-    <View style={CommonStyles.container}>
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <StatusBar style="dark" />
 
       <ScrollView
@@ -360,14 +362,14 @@ export default function TeamsBrowserScreen({ navigation, route }) {
         )}
 
         {/* Teams Count */}
-        <View style={CommonStyles.section}>
+        <View style={[CommonStyles.section, { backgroundColor: colors.cardBackground }]}>
           <Text style={CommonStyles.subtitle}>
             {allTeams.length} teams in {selectedSeasonName}
           </Text>
         </View>
 
         {/* Teams List */}
-        <View style={CommonStyles.section}>
+        <View style={[CommonStyles.section, { backgroundColor: colors.cardBackground }]}>
           {allTeams.map(renderTeamRow)}
         </View>
 
@@ -375,7 +377,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
 
         {/* Error Display */}
         {error && (
-          <View style={CommonStyles.section}>
+          <View style={[CommonStyles.section, { backgroundColor: colors.cardBackground }]}>
             <Text style={[CommonStyles.text, { color: Colors.error }]}>
               Error: {error}
             </Text>

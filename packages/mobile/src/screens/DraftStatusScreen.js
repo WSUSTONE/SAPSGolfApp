@@ -12,6 +12,7 @@ import {
   TextInput,
 } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { CommonStyles, Colors, Spacing, BorderRadius } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
@@ -23,6 +24,7 @@ const SCREEN_WIDTH = Dimensions.get('window').width;
 const TEAM_CARD_WIDTH = SCREEN_WIDTH * 0.75;
 
 export default function DraftStatusScreen({ route, navigation }) {
+  const { colors } = useTheme();
   const { draftId } = route.params;
   const { user, player, isAdmin, adminModeEnabled } = useAuth();
   const [draftState, setDraftState] = useState(null);
@@ -448,7 +450,7 @@ export default function DraftStatusScreen({ route, navigation }) {
 
   // --- Render ---
   return (
-    <View style={CommonStyles.container}>
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       {/* Tab Switcher */}
       <View style={styles.tabContainer}>
         <TouchableOpacity
@@ -932,7 +934,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                     style={{
                       borderWidth: 2,
                       borderColor: isMine ? Colors.success : (isCurrent ? Colors.primary : Colors.border),
-                      backgroundColor: isMine ? Colors.successLight : (isCurrent ? Colors.primaryLight : '#fff'),
+                      backgroundColor: isMine ? Colors.successLight : (isCurrent ? Colors.primaryLight : colors.cardBackground),
                     }}
                   >
                     {/* Team Header */}

@@ -10,6 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
@@ -17,6 +18,7 @@ import StatusBadge from '../components/ui/StatusBadge';
 import { serviceFactory } from '../config/supabase';
 
 export default function DraftPickerScreen({ navigation, route }) {
+  const { colors } = useTheme();
   const { user, player } = useAuth();
   const { draftId, myTeam, draftState: initialDraftState } = route.params || {};
   
@@ -158,9 +160,9 @@ export default function DraftPickerScreen({ navigation, route }) {
   const availablePositions = Object.keys(playersByPosition).sort((a, b) => parseInt(a) - parseInt(b));
 
   return (
-    <View style={CommonStyles.container}>
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       {/* Search Bar */}
-      <View style={{ paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, backgroundColor: '#fff' }}>
+      <View style={{ paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, backgroundColor: colors.cardBackground }}>
         <TextInput
           style={{
             height: 44,
@@ -267,7 +269,7 @@ export default function DraftPickerScreen({ navigation, route }) {
                         marginBottom: Spacing.sm,
                         borderWidth: selectedPlayer?.player_id === p.player_id ? 2 : 1,
                         borderColor: selectedPlayer?.player_id === p.player_id ? Colors.primary : Colors.border,
-                        backgroundColor: selectedPlayer?.player_id === p.player_id ? Colors.primaryLight : '#fff',
+                        backgroundColor: selectedPlayer?.player_id === p.player_id ? Colors.primaryLight : colors.cardBackground,
                       }}
                     >
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -307,7 +309,7 @@ export default function DraftPickerScreen({ navigation, route }) {
         <View
           style={{
             padding: Spacing.md,
-            backgroundColor: '#fff',
+            backgroundColor: colors.cardBackground,
             borderTopWidth: 1,
             borderTopColor: Colors.border,
           }}

@@ -78,7 +78,6 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   }, [onCameraPress, tooltipOpacity]);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(players?.[0]?.id || null);
   const [scorePadVisible, setScorePadVisible] = useState(false);
-  const [pendingPlayerId, setPendingPlayerId] = useState<string | null>(null);
   
   // USGA-compliant stroke allocation (matches HorizontalScorecardView)
   const getStrokeCountsPerHole = (
@@ -260,20 +259,34 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
     }
   }
   
-  const handleScorePress = (playerId: string) => {
-    if (isReadOnly) return; // Don't allow score input for completed matches
+  const handleIncrement = (playerId: string) => {
+    if (isReadOnly) return;
+    const current = getScore(playerId);
+    const next = current == null ? currentHole.par : Math.min(15, current + 1);
+    onScoreChange?.(currentHole.number, playerId, next);
+  };
+
+  const handleDecrement = (playerId: string) => {
+    if (isReadOnly) return;
+    const current = getScore(playerId);
+    if (current == null || current <= 0) return;
+    // Allow decrement to 0, which means "no score / cleared"
+    const next = current - 1;
+    onScoreChange?.(currentHole.number, playerId, next);
+  };
+
+  const handleScoreDisplayPress = (playerId: string) => {
+    if (isReadOnly) return;
     setSelectedPlayerId(playerId);
-    setPendingPlayerId(playerId);
     setScorePadVisible(true);
   };
 
   const confirmScore = (strokes: number) => {
-    const pid = pendingPlayerId || selectedPlayerId || players?.[0]?.id;
+    const pid = selectedPlayerId || players?.[0]?.id;
     if (pid) {
       onScoreChange?.(currentHole.number, pid, strokes);
     }
     setScorePadVisible(false);
-    setPendingPlayerId(null);
   };
 
   return (
@@ -320,6 +333,28 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         </View>
       )}
 
+      {/* Hole Progress Dots */}
+      {holes.length > 1 && (
+        <View style={styles.holeProgress}>
+          {holes.map(h => {
+            const p1Done = scores.some(s => s.holeNumber === h.number && s.playerId === (player1?.id || '') && (s.strokes ?? 0) > 0);
+            const p2Done = scores.some(s => s.holeNumber === h.number && s.playerId === (player2?.id || '') && (s.strokes ?? 0) > 0);
+            const complete = p1Done && p2Done;
+            const isCurrent = h.number === currentHole.number;
+            return (
+              <View
+                key={h.number}
+                style={[
+                  styles.holeDot,
+                  complete && styles.holeDotComplete,
+                  isCurrent && styles.holeDotCurrent,
+                ]}
+              />
+            );
+          })}
+        </View>
+      )}
+
       {/* Navigation with Points */}
       <View style={styles.navigation}>
         <TouchableOpacity
@@ -359,14 +394,9 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
           const holePoints = formatPoints(currentHolePoints[player.id === player1?.id ? 'p1' : 'p2']);
 
           return (
-            <TouchableOpacity
+            <View
               key={player.id}
-              style={[
-                styles.playerCard,
-                !isReadOnly && selectedPlayerId === player.id && styles.playerCardSelected,
-              ]}
-              onPress={isReadOnly ? undefined : () => handleScorePress(player.id)}
-              disabled={isReadOnly}
+              style={styles.playerCard}
             >
               <View style={styles.playerInfo}>
                 <View style={styles.playerNameRow}>
@@ -379,22 +409,54 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
                 </View>
                 <Text style={styles.playerHandicap}>HCP: {player.handicap}</Text>
               </View>
-              <View style={styles.scoreContainer}>
-                {score ? (
-                  <>
-                    <Text style={[styles.scoreDisplay, { color: getScoreColor(score, currentHole.par) }]}>
-                      {score}
-                    </Text>
-                    {net !== null && net < score && (
-                      <Text style={styles.netScore}>Net {net}</Text>
-                    )}
-                    <Text style={styles.pointsText}>{holePoints} pt</Text>
-                  </>
-                ) : (
-                  <Text style={styles.noScore}>{isReadOnly ? '—' : 'Tap to score'}</Text>
+
+              <View style={styles.scoreRow}>
+                {!isReadOnly && (
+                  <TouchableOpacity
+                    style={[styles.stepperButton, (score == null || score <= 0) && styles.stepperButtonDisabled]}
+                    onPress={() => handleDecrement(player.id)}
+                    disabled={score == null || score <= 0}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityLabel={`Decrease score for ${player.name}`}
+                  >
+                    <Text style={styles.stepperButtonText}>−</Text>
+                  </TouchableOpacity>
+                )}
+
+                <TouchableOpacity
+                  style={styles.scoreDisplayArea}
+                  onPress={isReadOnly ? undefined : () => handleScoreDisplayPress(player.id)}
+                  disabled={isReadOnly}
+                  accessibilityLabel={score ? `Score ${score}, tap to edit` : `No score, tap to enter`}
+                >
+                  {score != null && score > 0 ? (
+                    <>
+                      <Text style={[styles.scoreDisplay, { color: getScoreColor(score, currentHole.par) }]}>
+                        {score}
+                      </Text>
+                      {net !== null && net < score && (
+                        <Text style={styles.netScore}>Net {net}</Text>
+                      )}
+                      <Text style={styles.pointsText}>{holePoints} pt</Text>
+                    </>
+                  ) : (
+                    <Text style={styles.noScore}>—</Text>
+                  )}
+                </TouchableOpacity>
+
+                {!isReadOnly && (
+                  <TouchableOpacity
+                    style={[styles.stepperButton, score != null && score >= 15 && styles.stepperButtonDisabled]}
+                    onPress={() => handleIncrement(player.id)}
+                    disabled={score != null && score >= 15}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityLabel={`Increase score for ${player.name}`}
+                  >
+                    <Text style={styles.stepperButtonText}>+</Text>
+                  </TouchableOpacity>
                 )}
               </View>
-            </TouchableOpacity>
+            </View>
           );
         })}
       </View>
@@ -456,7 +518,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         visible={scorePadVisible}
         initialValue={selectedPlayerId ? getScore(selectedPlayerId) : null}
         onConfirm={confirmScore}
-        onCancel={() => { setScorePadVisible(false); setPendingPlayerId(null); }}
+        onCancel={() => setScorePadVisible(false)}
       />
     </View>
   );
@@ -796,5 +858,61 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#1e40af',
     textAlign: 'center',
+  },
+  // Hole progress dots
+  holeProgress: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 10,
+    gap: 7,
+    backgroundColor: '#f1f5f9',
+    borderBottomWidth: 1,
+    borderBottomColor: '#dde3ea',
+  },
+  holeDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#cbd5e1',
+    borderWidth: 0,
+  },
+  holeDotComplete: {
+    backgroundColor: '#475569',
+  },
+  holeDotCurrent: {
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
+    backgroundColor: Colors.primary,
+    borderWidth: 0,
+  },
+  // Inline stepper
+  scoreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  stepperButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperButtonDisabled: {
+    backgroundColor: Colors.borderLight,
+  },
+  stepperButtonText: {
+    fontSize: 26,
+    fontWeight: '300',
+    color: '#fff',
+    lineHeight: 30,
+    textAlign: 'center',
+  },
+  scoreDisplayArea: {
+    alignItems: 'center',
+    minWidth: 64,
   },
 });

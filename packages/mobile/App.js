@@ -15,8 +15,11 @@ import * as useLatestCallbackModule from 'use-latest-callback';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { Ionicons } from '@expo/vector-icons';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
+import { ThemeProvider, useTheme } from './src/contexts/ThemeContext';
 import LoginScreen from './src/components/LoginScreen';
 import { HorizontalScorecardView } from './src/components/golf/HorizontalScorecardView';
 import DashboardScreen from './src/screens/DashboardScreen';
@@ -43,11 +46,11 @@ import SeasonSignupScreen from './src/screens/SeasonSignupScreen';
 import PlayerSetupScreen from './src/screens/PlayerSetupScreen';
 import NotificationTestScreen from './src/screens/NotificationTestScreen';
 import DeleteAccountScreen from './src/screens/DeleteAccountScreen';
+import PlayScreen from './src/screens/PlayScreen';
+import MoreScreen from './src/screens/MoreScreen';
 import MessageBanner from './src/components/MessageBanner';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
-import { MenuProvider, useMenu } from './src/contexts/MenuContext';
-import GlobalMenu from './src/components/ui/GlobalMenu';
-import HamburgerButton from './src/components/ui/HamburgerButton';
+import { MenuProvider } from './src/contexts/MenuContext';
 import { navigationRef } from './src/navigation/navigationRef';
 import { Provider as PaperProvider } from 'react-native-paper';
 import { ChatProvider, useChatContext } from './src/contexts/ChatContext';
@@ -116,6 +119,7 @@ if (useLatestCallbackModule) {
 }
 
 const Stack = createNativeStackNavigator();
+const Tab = createBottomTabNavigator();
 
 // ScoringScreen wrapper for stack navigation
 function ScoringScreenWrapper({ route, navigation }) {
@@ -137,22 +141,21 @@ function ScoringScreenWrapper({ route, navigation }) {
 // Custom header component to replace native iOS header
 function CustomHeader({ navigation, title, showBack = true }) {
   const insets = useSafeAreaInsets();
-  const { toggleMenu } = useMenu();
+  const { colors } = useTheme();
   return (
-    <View style={[customHeaderStyles.container, { paddingTop: insets.top + 8 }]}>
+    <View style={[
+      customHeaderStyles.container,
+      { paddingTop: insets.top + 8, backgroundColor: colors.headerBackground },
+    ]}>
       <View style={customHeaderStyles.left}>
-        {showBack ? (
-          <Text onPress={() => navigation.goBack()} style={customHeaderStyles.backButton}>
+        {showBack && (
+          <Text onPress={() => navigation.goBack()} style={[customHeaderStyles.backButton, { color: colors.headerText }]}>
             ← Back
-          </Text>
-        ) : (
-          <Text onPress={toggleMenu} style={{ color: '#fff', fontSize: 24, padding: 4 }} accessibilityLabel="Open menu">
-            ☰
           </Text>
         )}
       </View>
       <View style={customHeaderStyles.center}>
-        <Text style={customHeaderStyles.title}>{title}</Text>
+        <Text style={[customHeaderStyles.title, { color: colors.headerText }]}>{title}</Text>
       </View>
       <View style={customHeaderStyles.right}>
         <ChatHeaderButton />
@@ -167,7 +170,6 @@ const customHeaderStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: Colors.primary,
     paddingHorizontal: 12,
     paddingBottom: 12,
     minHeight: 44,
@@ -278,9 +280,187 @@ function HeaderRightButtons() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Shared screen options for all tab-nested stacks
+// ---------------------------------------------------------------------------
+
+const SCREEN_TITLES = {
+  Dashboard: 'SAPS Golf',
+  Leaderboard: 'Standings',
+  Play: 'My Match',
+  Team: 'My Team',
+  More: 'More',
+  Tournaments: 'Tournaments',
+  TournamentDetails: 'Tournament',
+  TournamentScorecard: 'Match Scorecard',
+  TeamsBrowser: 'Teams',
+  TeamResults: 'Team Results',
+  DraftStatus: 'Draft Status',
+  DraftPicker: 'Pick Player',
+  DraftResults: 'Draft Results',
+  PotGames: 'Pot Games',
+  TeamScorecard: 'Team Scorecard',
+  PlayerDirectory: 'Players',
+  PlayerDetails: 'Player',
+  DocumentDetail: 'Document',
+  DeleteAccount: 'Delete Account',
+  NotificationTest: 'Notification Test',
+  RulesAndBylaws: 'Rules & Bylaws',
+  SeasonSignup: 'Season Signup',
+  Feedback: 'Send Feedback',
+  Notifications: 'Notifications',
+};
+
+const ROOT_TAB_SCREENS = new Set(['Dashboard', 'Leaderboard', 'Play', 'Team', 'More']);
+
+// Shared screenOptions factory for every tab stack — receives current theme colors
+const makeTabStackScreenOptions = (colors) => ({ navigation, route }) => ({
+  headerShown: true,
+  header: () => (
+    <CustomHeader
+      navigation={navigation}
+      title={SCREEN_TITLES[route.name] ?? route.name}
+      showBack={!ROOT_TAB_SCREENS.has(route.name)}
+    />
+  ),
+  animation: 'slide_from_right',
+  contentStyle: { backgroundColor: colors.backgroundSecondary },
+});
+
+// ---------------------------------------------------------------------------
+// Per-tab stack navigators
+// ---------------------------------------------------------------------------
+
+function HomeStack() {
+  const { colors } = useTheme();
+  return (
+    <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
+      <Stack.Screen name="Dashboard" component={DashboardScreen} options={{ gestureEnabled: false }} />
+      <Stack.Screen name="Tournaments" component={TournamentsScreen} />
+      <Stack.Screen name="TournamentDetails" component={TournamentDetailsScreen} />
+      <Stack.Screen name="TournamentScorecard" component={TournamentScorecardScreen} />
+      <Stack.Screen name="DraftStatus" component={DraftStatusScreen} />
+      <Stack.Screen name="DraftPicker" component={DraftPickerScreen} />
+      <Stack.Screen name="DraftResults" component={DraftResultsScreen} />
+      <Stack.Screen name="SeasonSignup" component={SeasonSignupScreen} />
+      <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
+      {/* Cross-tab targets: Dashboard and TournamentDetails navigate to these */}
+      <Stack.Screen name="TeamScorecard" component={TeamScorecardScreen} />
+      <Stack.Screen name="TeamsBrowser" component={TeamsBrowserScreen} />
+      <Stack.Screen name="Team" component={TeamScreen} />
+    </Stack.Navigator>
+  );
+}
+
+function StandingsStack() {
+  const { colors } = useTheme();
+  return (
+    <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
+      <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
+      <Stack.Screen name="PotGames" component={PotGamesScreen} />
+      <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
+    </Stack.Navigator>
+  );
+}
+
+function PlayStack() {
+  const { colors } = useTheme();
+  return (
+    <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
+      <Stack.Screen name="Play" component={PlayScreen} />
+    </Stack.Navigator>
+  );
+}
+
+function TeamStack() {
+  const { colors } = useTheme();
+  return (
+    <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
+      <Stack.Screen name="Team" component={TeamScreen} />
+      <Stack.Screen name="TeamsBrowser" component={TeamsBrowserScreen} />
+      <Stack.Screen name="TeamResults" component={TeamResultsScreen} />
+      <Stack.Screen name="TeamScorecard" component={TeamScorecardScreen} />
+      <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
+    </Stack.Navigator>
+  );
+}
+
+function MoreStack() {
+  const { colors } = useTheme();
+  return (
+    <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
+      <Stack.Screen name="More" component={MoreScreen} />
+      <Stack.Screen name="PlayerDirectory" component={PlayerDirectoryScreen} />
+      <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} />
+      <Stack.Screen name="RulesAndBylaws" component={RulesAndBylawsScreen} />
+      <Stack.Screen name="DocumentDetail" component={DocumentDetailScreen} />
+      <Stack.Screen name="Feedback" component={FeedbackScreen} />
+      <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
+      <Stack.Screen name="NotificationTest" component={NotificationTestScreen} />
+      <Stack.Screen name="SeasonSignup" component={SeasonSignupScreen} />
+    </Stack.Navigator>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Bottom tab navigator
+// ---------------------------------------------------------------------------
+
+function MainTabs() {
+  const { playerData } = useAuth();
+  const { colors } = useTheme();
+  const hasActiveMatch = playerData?.upcomingMatches?.some(m => m.status === 'in_progress');
+
+  return (
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        tabBarActiveTintColor: colors.tabBarActive,
+        tabBarInactiveTintColor: colors.tabBarInactive,
+        tabBarStyle: {
+          backgroundColor: colors.tabBarBackground,
+          borderTopColor: colors.tabBarBorder,
+          borderTopWidth: StyleSheet.hairlineWidth,
+        },
+        tabBarLabelStyle: {
+          fontSize: 12,
+          fontWeight: '500',
+          marginBottom: 2,
+        },
+        tabBarIcon: ({ focused, color }) => {
+          const icons = {
+            HomeTab:      focused ? 'home'                          : 'home-outline',
+            StandingsTab: focused ? 'trophy'                        : 'trophy-outline',
+            PlayTab:      focused ? 'flag'                          : 'flag-outline',
+            TeamTab:      focused ? 'people'                        : 'people-outline',
+            MoreTab:      focused ? 'ellipsis-horizontal-circle'    : 'ellipsis-horizontal-circle-outline',
+          };
+          return <Ionicons name={icons[route.name]} size={24} color={color} />;
+        },
+      })}
+    >
+      <Tab.Screen name="HomeTab"      component={HomeStack}      options={{ title: 'Home' }} />
+      <Tab.Screen name="StandingsTab" component={StandingsStack} options={{ title: 'Standings' }} />
+      <Tab.Screen
+        name="PlayTab"
+        component={PlayStack}
+        options={{
+          title: 'Play',
+          tabBarBadge: hasActiveMatch ? '' : undefined,
+          tabBarBadgeStyle: { backgroundColor: '#ff3b30', minWidth: 10, height: 10, borderRadius: 5 },
+        }}
+      />
+      <Tab.Screen name="TeamTab" component={TeamStack} options={{ title: 'Team' }} />
+      <Tab.Screen name="MoreTab" component={MoreStack} options={{ title: 'More' }} />
+    </Tab.Navigator>
+  );
+}
+
 // Main App component that handles authentication state
 function AppContent() {
   const { user, player, playerData, isLoading, isLinked, isAdmin, adminModeEnabled } = useAuth();
+  const { colors, isDark } = useTheme();
   const [banner, setBanner] = useState(null);
 
   // Fetch active banner
@@ -318,8 +498,8 @@ function AppContent() {
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1 }}>
-        <StatusBar style="auto" />
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         <View style={CommonStyles.loadingContainer}>
           <ActivityIndicator size="large" color="#34C759" />
           <Text style={CommonStyles.loadingText}>Connecting to SAPS Golf...</Text>
@@ -370,7 +550,8 @@ function AppContent() {
   }
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       {/* Admin-managed banner */}
       {banner && (
         <MessageBanner
@@ -381,205 +562,20 @@ function AppContent() {
         />
       )}
       <NavigationContainer ref={navigationRef}>
-        <Stack.Navigator 
-          initialRouteName="Dashboard"
-          screenOptions={({ navigation, route }) => ({
-            headerShown: true,
-            header: () => <CustomHeader navigation={navigation} title={route?.name || ''} />,
-            animation: 'slide_from_right',
-            contentStyle: { backgroundColor: '#fff' },
-          })}
-        >
-          <Stack.Screen 
-            name="Dashboard" 
-            component={DashboardScreen} 
-            options={({ navigation }) => ({ 
-              headerShown: true,
-              header: () => <CustomHeader navigation={navigation} title="SAPS Golf" showBack={false} />,
-              gestureEnabled: false
-            })}
-          />
+        {/* Root stack: tabs live here; ScoringScreen floats above as a full-screen modal */}
+        <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+          <Stack.Screen name="MainTabs" component={MainTabs} />
           <Stack.Screen
             name="ScoringScreen"
             component={ScoringScreenWrapper}
             options={({ navigation }) => ({
-              title: 'Scorecard',
-              animation: 'slide_from_right',
+              headerShown: true,
+              presentation: 'fullScreenModal',
+              animation: 'slide_from_bottom',
               header: () => <CustomHeader navigation={navigation} title="Scorecard" />,
             })}
           />
-          <Stack.Screen 
-            name="Leaderboard" 
-            component={LeaderboardScreen} 
-            options={{ 
-              title: 'Leaderboard',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen 
-            name="PotGames" 
-            component={PotGamesScreen} 
-            options={{ 
-              title: 'Pot Games',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen 
-            name="Team" 
-            component={TeamScreen} 
-            options={{ 
-              title: 'Team Roster',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen 
-            name="TeamsBrowser" 
-            component={TeamsBrowserScreen} 
-            options={{ 
-              title: 'Browse Teams',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen 
-            name="TeamResults" 
-            component={TeamResultsScreen} 
-            options={{ 
-              title: 'Team Results',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen 
-            name="PlayerDetails" 
-            component={PlayerDetailsScreen} 
-            options={{ 
-              title: 'Player Details',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen 
-            name="PlayerDirectory" 
-            component={PlayerDirectoryScreen} 
-            options={{ 
-              title: 'Players',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen
-            name="Notifications"
-            component={NotificationsScreen}
-            options={{
-              title: 'Notifications',
-              animation: 'slide_from_right',
-            }}
-          />
-          <Stack.Screen 
-            name="NotificationTest" 
-            component={NotificationTestScreen} 
-            options={{ 
-              title: 'Notifications & Calendar Test',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen
-            name="RulesAndBylaws"
-            component={RulesAndBylawsScreen}
-            options={{
-              title: 'Rules & Bylaws',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen
-            name="DocumentDetail"
-            component={DocumentDetailScreen}
-            options={{
-              title: 'Document',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen 
-            name="DraftStatus" 
-            component={DraftStatusScreen} 
-            options={{ 
-              title: 'Draft Status',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen 
-            name="DraftPicker" 
-            component={DraftPickerScreen} 
-            options={{ 
-              title: 'Pick Player',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen 
-            name="DraftResults" 
-            component={DraftResultsScreen} 
-            options={{ 
-              title: 'Draft Results',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen 
-            name="Tournaments" 
-            component={TournamentsScreen} 
-            options={{ 
-              title: 'Tournaments',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen 
-            name="TournamentDetails" 
-            component={TournamentDetailsScreen} 
-            options={{ 
-              title: 'Tournament',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen
-            name="TournamentScorecard"
-            component={TournamentScorecardScreen}
-            options={{
-              title: 'Match Scorecard',
-              animation: 'slide_from_right'
-            }}
-          />
-          <Stack.Screen
-            name="TeamScorecard"
-            component={TeamScorecardScreen}
-            options={{
-              title: 'Team Scorecard',
-              animation: 'slide_from_right',
-            }}
-          />
-          <Stack.Screen
-            name="Feedback"
-            component={FeedbackScreen}
-            options={{
-              title: 'Send Feedback',
-              animation: 'slide_from_right',
-            }}
-          />
-          <Stack.Screen
-            name="DeleteAccount"
-            component={DeleteAccountScreen}
-            options={{
-              title: 'Delete Account',
-              animation: 'slide_from_right',
-            }}
-          />
-
-          <Stack.Screen
-            name="SeasonSignup"
-            component={SeasonSignupScreen}
-            options={{
-              title: 'Season Signup',
-              animation: 'slide_from_right',
-            }}
-          />
         </Stack.Navigator>
-        {/* Global menu overlay */}
-        <GlobalMenu />
       </NavigationContainer>
     </View>
   );
@@ -675,15 +671,17 @@ export default function App() {
   
   return (
     <SafeAreaProvider>
-      <PaperProvider>
-        <AuthProvider>
-          <MenuProvider>
-            <ChatProvider>
-              <AppContent />
-            </ChatProvider>
-          </MenuProvider>
-        </AuthProvider>
-      </PaperProvider>
+      <ThemeProvider>
+        <PaperProvider>
+          <AuthProvider>
+            <MenuProvider>
+              <ChatProvider>
+                <AppContent />
+              </ChatProvider>
+            </MenuProvider>
+          </AuthProvider>
+        </PaperProvider>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }

@@ -38,12 +38,15 @@ const ScorePad: React.FC<ScorePadProps> = ({ visible, initialValue, onConfirm, o
   };
 
   const handleSave = () => {
-    const n = parseInt(value || '0', 10);
-    if (Number.isFinite(n) && n > 0 && n <= 15) {
+    if (!value) {
+      onConfirm(0); // empty display = clear the score
+      return;
+    }
+    const n = parseInt(value, 10);
+    if (Number.isFinite(n) && n >= 0 && n <= 15) {
       onConfirm(n);
     } else {
-      // Clamp silently
-      onConfirm(Math.max(1, Math.min(15, isNaN(n) ? 0 : n)));
+      onConfirm(Math.min(15, Math.max(0, isNaN(n) ? 0 : n)));
     }
   };
 

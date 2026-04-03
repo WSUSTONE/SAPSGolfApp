@@ -1,0 +1,268 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  StyleSheet,
+  Alert,
+} from 'react-native';
+import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
+import { serviceFactory } from '../config/supabase';
+import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import EnhancedCard from '../components/ui/EnhancedCard';
+import EnhancedButton from '../components/ui/EnhancedButton';
+import StatusBadge, { MATCH_STATUS, getStatusBadgeProps } from '../components/ui/StatusBadge';
+import OpponentContactInline from '../components/golf/OpponentContactInline';
+import { formatDateLocal, formatTeeTime } from '../utils/dateUtils';
+
+export default function PlayScreen({ navigation }) {
+  const { colors } = useTheme();
+  const { playerData } = useAuth();
+  const [isStartingMatch, setIsStartingMatch] = useState(false);
+
+  const match = playerData?.upcomingMatches?.[0] ?? null;
+
+  const openScoringScreen = (m) => {
+    navigation.navigate('ScoringScreen', {
+      match: { ...m, tee_id: m.player_tee_id || m.tee_id },
+    });
+  };
+
+  const startMatch = async (m) => {
+    try {
+      setIsStartingMatch(true);
+      const matchesService = serviceFactory.getMatchesService();
+      if (!matchesService) throw new Error('Service not available');
+      const matchId = m.match_id || m.id;
+      const updated = await matchesService.updateMatchStatus(matchId, MATCH_STATUS.IN_PROGRESS);
+      if (updated) {
+        Alert.alert(
+          'Match Started!',
+          `${m.match_name || m.name || 'Match'} is ready. Let\'s go!`,
+          [
+            { text: 'Enter Scores', onPress: () => openScoringScreen({ ...m, status: MATCH_STATUS.IN_PROGRESS }) },
+            { text: 'Later', style: 'cancel' },
+          ]
+        );
+      } else {
+        Alert.alert('Error', 'Failed to start the match. Please try again.');
+      }
+    } catch {
+      Alert.alert('Error', 'Failed to start the match. Check your connection and try again.');
+    } finally {
+      setIsStartingMatch(false);
+    }
+  };
+
+  const calculateStrokesGiven = (playerHcp, opponentHcp) => {
+    if (playerHcp == null || opponentHcp == null) return null;
+    const diff = playerHcp - opponentHcp;
+    if (diff === 0) return { value: 0, isAdvantage: false };
+    return { value: Math.abs(diff), isAdvantage: diff > 0 };
+  };
+
+  if (!match) {
+    return (
+      <View style={styles.emptyContainer}>
+        <Text style={styles.emptyIcon}>⛳</Text>
+        <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No match scheduled</Text>
+        <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+          Check the Tournaments tab for upcoming play days
+        </Text>
+      </View>
+    );
+  }
+
+  const { label: statusLabel, variant: statusVariant } = getStatusBadgeProps(match.status);
+  const strokesResult = calculateStrokesGiven(match.player_handicap, match.opponent_handicap);
+
+  return (
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.backgroundSecondary }]}
+      contentContainerStyle={styles.content}
+    >
+      <EnhancedCard
+        priority={true}
+        size="md"
+        style={[styles.matchCard, { backgroundColor: colors.cardBackground }]}
+        headerRight={
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
+            <StatusBadge
+              status={match.status}
+              text={statusLabel}
+              variant={statusVariant}
+              size="sm"
+            />
+            {match.status === MATCH_STATUS.IN_PROGRESS && (
+              <View style={styles.liveIndicator}>
+                <View style={styles.pulseDot} />
+                <Text style={styles.liveText}>Live</Text>
+              </View>
+            )}
+          </View>
+        }
+      >
+        {/* Location + Date */}
+        <View style={styles.infoRow}>
+          <Text style={[styles.infoItem, { color: colors.textPrimary }]}>
+            📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {match.course_name || 'TBD'}
+          </Text>
+          <Text style={[styles.infoItem, { color: colors.textSecondary }]}>
+            📅 {match.date ? formatDateLocal(match.date) : 'Date TBD'}
+            {match.tee_time ? ` at ${formatTeeTime(match.tee_time)}` : ''}
+          </Text>
+        </View>
+
+        {/* Opponent */}
+        <View style={styles.opponentBlock}>
+          {match.opponent_team_name && (
+            <Text style={[styles.opponentTeam, { color: colors.textSecondary }]}>{match.opponent_team_name}</Text>
+          )}
+          <Text style={[styles.opponentName, { color: colors.textPrimary }]}>
+            {match.opponent_name || 'TBD'}
+            {match.opponent_handicap != null ? `  (${match.opponent_handicap})` : ''}
+          </Text>
+          {strokesResult && (
+            <Text style={[
+              styles.strokesLine,
+              {
+                color: strokesResult.value === 0
+                  ? colors.textSecondary
+                  : strokesResult.isAdvantage ? Colors.success : Colors.error,
+              },
+            ]}>
+              {strokesResult.value === 0
+                ? 'Even match'
+                : strokesResult.isAdvantage
+                  ? `Receiving ${strokesResult.value} stroke${strokesResult.value !== 1 ? 's' : ''}`
+                  : `Giving ${strokesResult.value} stroke${strokesResult.value !== 1 ? 's' : ''}`}
+            </Text>
+          )}
+        </View>
+
+        {/* Contact */}
+        <OpponentContactInline match={match} />
+
+        {/* Action */}
+        <View style={{ marginTop: Spacing.md }}>
+          {match.status === MATCH_STATUS.IN_PROGRESS && (
+            <EnhancedButton
+              title="🚀 Continue Match"
+              onPress={() => openScoringScreen(match)}
+              variant="primary"
+              fullWidth={true}
+            />
+          )}
+          {match.status === MATCH_STATUS.SCHEDULED && (
+            <EnhancedButton
+              title="🚀 Start Match"
+              onPress={() => startMatch(match)}
+              loading={isStartingMatch}
+              disabled={isStartingMatch}
+              variant="primary"
+              fullWidth={true}
+            />
+          )}
+        </View>
+      </EnhancedCard>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.backgroundSecondary,
+  },
+  content: {
+    padding: Spacing.md,
+  },
+  matchCard: {
+    borderLeftWidth: 0,
+    borderWidth: 0,
+    backgroundColor: Colors.white,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  infoItem: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: Colors.textPrimary,
+  },
+  opponentBlock: {
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.xs,
+  },
+  opponentTeam: {
+    fontSize: Typography.sm,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 2,
+  },
+  opponentName: {
+    fontSize: 26,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  strokesLine: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  liveIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.success + '15',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: 12,
+    gap: 4,
+  },
+  pulseDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.success,
+  },
+  liveText: {
+    color: Colors.success,
+    fontWeight: '600',
+    fontSize: 12,
+  },
+  emptyContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.xl,
+    backgroundColor: Colors.backgroundSecondary,
+  },
+  emptyIcon: {
+    fontSize: 56,
+    marginBottom: Spacing.md,
+  },
+  emptyTitle: {
+    fontSize: Typography.xl,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    marginBottom: Spacing.xs,
+    textAlign: 'center',
+  },
+  emptySubtitle: {
+    fontSize: Typography.md,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 22,
+  },
+});

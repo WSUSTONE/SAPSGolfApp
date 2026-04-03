@@ -8,6 +8,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { CommonStyles, Colors, Spacing, BorderRadius } from '../styles/CommonStyles';
+import { useTheme } from '../contexts/ThemeContext';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { serviceFactory } from '../config/supabase';
@@ -29,6 +30,7 @@ function formatDate(dateStr) {
 }
 
 export default function DraftResultsScreen({ route, navigation }) {
+  const { colors } = useTheme();
   const { draftId } = route.params;
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -129,7 +131,7 @@ export default function DraftResultsScreen({ route, navigation }) {
 
   return (
     <ScrollView
-      style={CommonStyles.container}
+      style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}
       contentContainerStyle={{ padding: Spacing.md, paddingBottom: Spacing.xl }}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />

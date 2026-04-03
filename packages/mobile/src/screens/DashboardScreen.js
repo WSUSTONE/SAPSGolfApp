@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -29,10 +29,13 @@ import OpponentContactInline from '../components/golf/OpponentContactInline';
 import { formatDateLocal, formatTeeTime } from '../utils/dateUtils';
 import { notificationService } from '../services/notificationService';
 import { useChatContext } from '../contexts/ChatContext';
+import { useTheme } from '../contexts/ThemeContext';
 import packageJson from '../../package.json';
 
 // Dashboard Screen Component
 export default function DashboardScreen({ navigation }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { user, player, playerData, isLoading, isLinked } = useAuth();
   const { toggleMenu } = useMenu();
   const { openChat } = useChatContext();
@@ -371,7 +374,7 @@ export default function DashboardScreen({ navigation }) {
 
   // Production dashboard with golf features
   return (
-    <View style={CommonStyles.container}>
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <StatusBar style="auto" />
       <ScrollView
         contentContainerStyle={CommonStyles.scrollContent}
@@ -407,6 +410,9 @@ export default function DashboardScreen({ navigation }) {
                   ? `${formatDateLocal(tournament.start_date)} – ${formatDateLocal(tournament.end_date)}`
                   : formatDateLocal(tournament.start_date)
                 : 'Date TBD';
+              // Build next round info with tee time
+              const nextRound = tournament.next_round;
+              const hasTeeTime = nextRound?.tee_time;
               return (
                 <View
                   key={tournament.id}
@@ -432,15 +438,26 @@ export default function DashboardScreen({ navigation }) {
 
                     {/* Info Row: Date + Format */}
                     <View style={[styles.matchInfoRow, { marginBottom: Spacing.xs }]}>
-                      <Text style={styles.matchInfoItem}>
+                      <Text style={[styles.matchInfoItem, { color: colors.textPrimary }]}>
                         📅 {dateRange}
                       </Text>
                       {tournament.format_category && (
-                        <Text style={[styles.matchInfoItem, styles.matchInfoDivider, { color: Colors.textSecondary }]}>
+                        <Text style={[styles.matchInfoItem, styles.matchInfoDivider, { color: colors.textSecondary }]}>
                           {tournament.format_category}
                         </Text>
                       )}
                     </View>
+
+                    {/* Tee Time Row for next round */}
+                    {hasTeeTime && (
+                      <View style={[styles.matchInfoRow, { marginBottom: Spacing.xs }]}>
+                        <Text style={[styles.matchInfoItem, { color: colors.textPrimary }]}>
+                          ⏰ {formatTeeTime(nextRound.tee_time)}
+                          {nextRound.course?.name ? ` at ${nextRound.course.name}` : ''}
+                          {nextRound.name ? ` (${nextRound.name})` : nextRound.round_number ? ` (Round ${nextRound.round_number})` : ''}
+                        </Text>
+                      </View>
+                    )}
                   </TouchableOpacity>
 
                   {/* Action Button */}
@@ -521,7 +538,7 @@ export default function DashboardScreen({ navigation }) {
           const { label: statusLabel, variant: statusVariant } = getStatusBadgeProps(match.status);
           return (
           <EnhancedCard
-            title="🎯 Next Match"
+            title="Scheduled Tee Times"
             priority={true}
             size="md"
             dense={false}
@@ -544,7 +561,7 @@ export default function DashboardScreen({ navigation }) {
             style={{
               borderLeftWidth: 0,
               borderWidth: 0,
-              backgroundColor: '#fff',
+              backgroundColor: colors.cardBackground,
               ...CommonStyles.Shadows?.lg || {
                 shadowColor: '#000',
                 shadowOffset: { width: 0, height: 6 },
@@ -564,10 +581,10 @@ export default function DashboardScreen({ navigation }) {
                   <View>
                     {/* Match Info: Location - Date (responsive row) */}
                     <View style={[styles.matchInfoRow, { marginBottom: Spacing.sm }]}>
-                      <Text style={styles.matchInfoItem}>
+                      <Text style={[styles.matchInfoItem, { color: colors.textPrimary }]}>
                         📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {match.course_name || 'TBD'}
                       </Text>
-                      <Text style={[styles.matchInfoItem, styles.matchInfoDivider, { color: Colors.textSecondary }]}>
+                      <Text style={[styles.matchInfoItem, styles.matchInfoDivider, { color: colors.textSecondary }]}>
                         📅 {match.date ? formatDateLocal(match.date) : 'Date TBD'}
                         {match.tee_time && ` at ${formatTeeTime(match.tee_time)}`}
                       </Text>
@@ -576,9 +593,9 @@ export default function DashboardScreen({ navigation }) {
                     {/* Opponent: Team - Name (HCP) + Strokes */}
                     <View style={styles.opponentRow}>
                       {match.opponent_team_name && (
-                        <Text style={styles.opponentTeamLabel}>{match.opponent_team_name}</Text>
+                        <Text style={[styles.opponentTeamLabel, { color: colors.textSecondary }]}>{match.opponent_team_name}</Text>
                       )}
-                      <Text style={styles.opponentNameMain}>
+                      <Text style={[styles.opponentNameMain, { color: colors.textPrimary }]}>
                         {match.opponent_name || 'TBD'} {match.opponent_handicap != null && `(${match.opponent_handicap})`}
                       </Text>
                       {match.player_handicap != null && match.opponent_handicap != null && (() => {
@@ -586,7 +603,7 @@ export default function DashboardScreen({ navigation }) {
                         if (!result) return null;
                         if (result.value === 0) {
                           return (
-                            <Text style={[styles.strokesLine, { color: Colors.textSecondary }]}>
+                            <Text style={[styles.strokesLine, { color: colors.textSecondary }]}>
                               Even match
                             </Text>
                           );
@@ -747,9 +764,9 @@ export default function DashboardScreen({ navigation }) {
           paddingBottom: insets.bottom + 16,
           alignItems: 'center'
         }}>
-          <Text style={{ 
-            fontSize: 12, 
-            color: '#666',
+          <Text style={{
+            fontSize: 12,
+            color: colors.textLight,
             fontFamily: 'monospace'
           }}>
             v{packageJson.version}
@@ -761,7 +778,7 @@ export default function DashboardScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   sideGameBadge: {
     backgroundColor: Colors.primary + '1A',
     borderRadius: 6,
@@ -784,7 +801,7 @@ const styles = StyleSheet.create({
   matchInfoItem: {
     fontSize: 15,
     fontWeight: '500',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   matchInfoDivider: {
     marginLeft: Spacing.sm,
@@ -796,7 +813,7 @@ const styles = StyleSheet.create({
   opponentTeamLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 2,
@@ -804,7 +821,7 @@ const styles = StyleSheet.create({
   opponentNameMain: {
     fontSize: 22,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   strokesLine: {
     fontSize: 14,

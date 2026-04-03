@@ -20,9 +20,11 @@ import HamburgerButton from '../components/ui/HamburgerButton';
 import GlobalMenu from '../components/ui/GlobalMenu';
 import { PlayerLink } from '../components/PlayerLink';
 import { supabase } from '../config/supabase';
+import { useTheme } from '../contexts/ThemeContext';
 
 // Leaderboard Screen Component
 export default function LeaderboardScreen({ navigation }) {
+  const { colors } = useTheme();
   const [activeTab, setActiveTab] = useState('players'); // 'players' | 'teams'
   const [leaderboardData, setLeaderboardData] = useState([]);
   const [teamLeaderboardData, setTeamLeaderboardData] = useState([]);
@@ -402,7 +404,7 @@ export default function LeaderboardScreen({ navigation }) {
         {/* Team Standings */}
         {teamLeaderboardData.length > 0 && (
           <>
-            <Text style={styles.sectionHeader}>Season Standings</Text>
+            <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>Season Standings</Text>
             {teamLeaderboardData.map((team, index) => (
               <EnhancedCard
                 key={team.team_id}
@@ -417,7 +419,7 @@ export default function LeaderboardScreen({ navigation }) {
                       <Text style={styles.rankBadgeText}>#{team.rank || index + 1}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={[CommonStyles.listItemTitle, { fontWeight: '700' }]}>{team.team_name}</Text>
+                      <Text style={[CommonStyles.listItemTitle, { fontWeight: '700', color: colors.textPrimary }]}>{team.team_name}</Text>
                       <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
                         {team.matches_played || 0} matches · {team.matches_won || 0} wins
                       </Text>
@@ -438,7 +440,7 @@ export default function LeaderboardScreen({ navigation }) {
         {/* Week-over-week results */}
         {teamWeeklyData.length > 0 && (
           <>
-            <Text style={styles.sectionHeader}>Match Results</Text>
+            <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>Match Results</Text>
             {teamWeeklyData.map((match) => (
               <EnhancedCard
                 key={match.match_id}
@@ -448,24 +450,24 @@ export default function LeaderboardScreen({ navigation }) {
                 ]}
               >
                 <View style={styles.matchWeekHeader}>
-                  <Text style={styles.matchWeekLabel}>Week {match.week_number}</Text>
+                  <Text style={[styles.matchWeekLabel, { color: colors.textPrimary }]}>Week {match.week_number}</Text>
                   <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>{match.date}</Text>
                 </View>
                 <View style={styles.matchScoreRow}>
                   <View style={[styles.matchTeamBlock, match.winner === 'home' && styles.winnerBlock]}>
-                    <Text style={styles.matchTeamName} numberOfLines={1}>{match.home_team_name}</Text>
+                    <Text style={[styles.matchTeamName, { color: colors.textPrimary }]} numberOfLines={1}>{match.home_team_name}</Text>
                     <Text style={styles.matchScore}>{match.home_score.toFixed(1)}</Text>
                     {match.winner === 'home' && <Text style={styles.winBadge}>WIN</Text>}
                   </View>
-                  <Text style={styles.vsText}>vs</Text>
+                  <Text style={[styles.vsText, { color: colors.textSecondary }]}>vs</Text>
                   <View style={[styles.matchTeamBlock, styles.matchTeamBlockRight, match.winner === 'away' && styles.winnerBlock]}>
-                    <Text style={styles.matchTeamName} numberOfLines={1}>{match.away_team_name}</Text>
+                    <Text style={[styles.matchTeamName, { color: colors.textPrimary }]} numberOfLines={1}>{match.away_team_name}</Text>
                     <Text style={styles.matchScore}>{match.away_score.toFixed(1)}</Text>
                     {match.winner === 'away' && <Text style={styles.winBadge}>WIN</Text>}
                   </View>
                 </View>
                 {match.winner === 'tie' && (
-                  <Text style={styles.tieText}>TIE</Text>
+                  <Text style={[styles.tieText, { color: colors.textSecondary }]}>TIE</Text>
                 )}
               </EnhancedCard>
             ))}
@@ -483,7 +485,7 @@ export default function LeaderboardScreen({ navigation }) {
   };
 
   return (
-    <View style={CommonStyles.container}>
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <StatusBar style="auto" />
 
       {/* Tabs */}
@@ -492,13 +494,13 @@ export default function LeaderboardScreen({ navigation }) {
           style={[styles.tab, activeTab === 'players' && styles.activeTab]}
           onPress={() => setActiveTab('players')}
         >
-          <Text style={[styles.tabText, activeTab === 'players' && styles.activeTabText]}>Players</Text>
+          <Text style={[styles.tabText, { color: colors.textSecondary }, activeTab === 'players' && styles.activeTabText]}>Players</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, activeTab === 'teams' && styles.activeTab]}
           onPress={() => setActiveTab('teams')}
         >
-          <Text style={[styles.tabText, activeTab === 'teams' && styles.activeTabText]}>Teams</Text>
+          <Text style={[styles.tabText, { color: colors.textSecondary }, activeTab === 'teams' && styles.activeTabText]}>Teams</Text>
         </TouchableOpacity>
       </View>
 
@@ -532,11 +534,11 @@ export default function LeaderboardScreen({ navigation }) {
                 style={styles.seasonSelector}
                 onPress={() => setShowSeasonModal(true)}
               >
-                <Text style={styles.seasonSelectorText}>
+                <Text style={[styles.seasonSelectorText, { color: colors.textPrimary }]}>
                   {selectedSeasonName}
                   {seasons.find(s => s.id === selectedSeasonId)?.is_active ? ' (Active)' : ''}
                 </Text>
-                <Text style={styles.seasonSelectorArrow}>▼</Text>
+                <Text style={[styles.seasonSelectorArrow, { color: colors.textSecondary }]}>▼</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -554,7 +556,7 @@ export default function LeaderboardScreen({ navigation }) {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Select Season</Text>
+            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Select Season</Text>
             <ScrollView style={styles.modalScrollView}>
               {seasons.map((season) => (
                 <TouchableOpacity
@@ -579,7 +581,7 @@ export default function LeaderboardScreen({ navigation }) {
               style={styles.modalCloseButton}
               onPress={() => setShowSeasonModal(false)}
             >
-              <Text style={styles.modalCloseButtonText}>Cancel</Text>
+              <Text style={[styles.modalCloseButtonText, { color: colors.textPrimary }]}>Cancel</Text>
             </TouchableOpacity>
           </View>
         </View>

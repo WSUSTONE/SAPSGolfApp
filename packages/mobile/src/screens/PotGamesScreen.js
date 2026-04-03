@@ -8,12 +8,14 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import { useTheme } from '../contexts/ThemeContext';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { supabase, serviceFactory } from '../config/supabase';
 import { formatDateLocal } from '../utils/dateUtils';
 
 export default function PotGamesScreen({ navigation }) {
+  const { colors } = useTheme();
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' or 'weekly'
   const [potGamePlayers, setPotGamePlayers] = useState([]);
@@ -220,7 +222,7 @@ export default function PotGamesScreen({ navigation }) {
   }
 
   return (
-    <View style={CommonStyles.container}>
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <ScrollView
         style={CommonStyles.scrollContent}
         refreshControl={

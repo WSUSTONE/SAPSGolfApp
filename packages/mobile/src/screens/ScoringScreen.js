@@ -19,8 +19,6 @@ import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyle
 import { supabase } from '../config/supabase';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import EnhancedButton from '../components/ui/EnhancedButton';
-import HamburgerButton from '../components/ui/HamburgerButton';
-import GlobalMenu from '../components/ui/GlobalMenu';
 import { useAuth } from '../contexts/AuthContext';
 import ScorecardPhoto from '../components/golf/ScorecardPhoto';
 
@@ -676,13 +674,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         </View>
       )}
 
-      {/* Local overlays to ensure visibility above native-stack fullScreenModal on iOS */}
-      {Platform.OS === 'ios' && (
-        <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 2 }]}>
-          <HamburgerButton />
-          <GlobalMenu />
-        </View>
-      )}
+
     </View>
   );
 };

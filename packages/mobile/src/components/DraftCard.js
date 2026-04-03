@@ -224,7 +224,7 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
 
 const completedStyles = StyleSheet.create({
   banner: {
-    backgroundColor: '#2e7d32',
+    backgroundColor: '#1e293b',
     borderRadius: 12,
     padding: Spacing.md,
   },
@@ -240,18 +240,20 @@ const completedStyles = StyleSheet.create({
   },
   bannerSub: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.8)',
+    color: 'rgba(255,255,255,0.7)',
     marginTop: 2,
   },
   button: {
-    backgroundColor: '#fff',
+    backgroundColor: 'rgba(255,255,255,0.12)',
     borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
     paddingHorizontal: 14,
     paddingVertical: 8,
     minWidth: 80,
   },
   buttonText: {
-    color: '#2e7d32',
+    color: '#fff',
     fontWeight: '700',
     fontSize: 14,
   },

@@ -14,6 +14,7 @@ import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
 import TournamentLeaderboard from '../components/golf/TournamentLeaderboard';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { computeTournamentStatus, formatDateLocal, formatDateWithWeekday } from '../utils/dateUtils';
 import { lightenColor } from '../services/teamColorService';
 
@@ -72,6 +73,7 @@ const TABS = [
  * TournamentDetailsScreen - Displays detailed tournament information with tabs
  */
 export default function TournamentDetailsScreen({ route, navigation }) {
+  const { colors } = useTheme();
   const { tournamentId, tournamentName, initialTab } = route.params;
   const insets = useSafeAreaInsets();
   const { player } = useAuth();
@@ -243,7 +245,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
   const availableTabs = getAvailableTabs();
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.backgroundSecondary }]}>
       {/* Tab Bar */}
       <View style={styles.tabBar}>
         <ScrollView 
@@ -257,7 +259,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
               style={[styles.tab, activeTab === tab.key && styles.tabActive]}
               onPress={() => setActiveTab(tab.key)}
             >
-              <Text style={[styles.tabText, activeTab === tab.key && styles.tabTextActive]}>
+              <Text style={[styles.tabText, { color: colors.textSecondary }, activeTab === tab.key && styles.tabTextActive]}>
                 {tab.label}
               </Text>
             </TouchableOpacity>
@@ -316,8 +318,9 @@ export default function TournamentDetailsScreen({ route, navigation }) {
 
 // Leaderboard Tab Component
 function LeaderboardTab({ tournament, players, teams, rounds, currentPlayerId }) {
+  const { colors } = useTheme();
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { backgroundColor: colors.cardBackground }]}>
       <TournamentLeaderboard
         tournament={tournament}
         players={players}
@@ -331,6 +334,7 @@ function LeaderboardTab({ tournament, players, teams, rounds, currentPlayerId })
 
 // Overview Tab Component
 function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
+  const { colors } = useTheme();
   const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
   const statusConfig = getStatusConfig(computedStatus);
   const isTeamCup = tournament.format_subtype === 'team_cup_play';
@@ -344,10 +348,10 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
     <View>
       {/* Team Standings for Team Cup tournaments */}
       {isTeamCup && teams.length === 2 && (
-        <View style={styles.card}>
+        <View style={[styles.card, { backgroundColor: colors.cardBackground }]}>
           <View style={styles.teamStandingsHeader}>
             <Text style={styles.teamStandingsIcon}>🏆</Text>
-            <Text style={styles.teamStandingsTitle}>Team Standings</Text>
+            <Text style={[styles.teamStandingsTitle, { color: colors.textPrimary }]}>Team Standings</Text>
           </View>
           <View style={styles.teamStandingsRow}>
             {sortedTeams.map((team, idx) => (
@@ -390,41 +394,41 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
 
       {/* Description */}
       {tournament.description && (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>About</Text>
-          <Text style={styles.cardText}>{tournament.description}</Text>
+        <View style={[styles.card, { backgroundColor: colors.cardBackground }]}>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>About</Text>
+          <Text style={[styles.cardText, { color: colors.textSecondary }]}>{tournament.description}</Text>
         </View>
       )}
 
       {/* Quick Stats */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Quick Stats</Text>
+      <View style={[styles.card, { backgroundColor: colors.cardBackground }]}>
+        <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Quick Stats</Text>
         <View style={styles.statsGrid}>
           <View style={styles.statItem}>
             <Text style={styles.statValue}>{players.length}</Text>
-            <Text style={styles.statLabel}>Players</Text>
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Players</Text>
           </View>
           {teams.length > 0 && (
             <View style={styles.statItem}>
               <Text style={styles.statValue}>{teams.length}</Text>
-              <Text style={styles.statLabel}>Teams</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Teams</Text>
             </View>
           )}
           <View style={styles.statItem}>
             <Text style={[styles.statValue, { color: statusConfig.color }]}>
               {statusConfig.label}
             </Text>
-            <Text style={styles.statLabel}>Status</Text>
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Status</Text>
           </View>
         </View>
       </View>
 
       {/* Status Message */}
-      <View style={styles.card}>
+      <View style={[styles.card, { backgroundColor: colors.cardBackground }]}>
         {computedStatus === 'scheduled' && (
           <View style={styles.statusMessage}>
             <Text style={styles.statusMessageIcon}>📅</Text>
-            <Text style={styles.statusMessageText}>
+            <Text style={[styles.statusMessageText, { color: colors.textSecondary }]}>
               This tournament is scheduled to start on {formatDateLocal(tournament.start_date)}.
             </Text>
           </View>
@@ -432,7 +436,7 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
         {computedStatus === 'in_progress' && (
           <View style={styles.statusMessage}>
             <Text style={styles.statusMessageIcon}>⛳</Text>
-            <Text style={styles.statusMessageText}>
+            <Text style={[styles.statusMessageText, { color: colors.textSecondary }]}>
               Tournament is currently in progress. Check the schedule for match details.
             </Text>
           </View>
@@ -440,7 +444,7 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
         {computedStatus === 'completed' && (
           <View style={styles.statusMessage}>
             <Text style={styles.statusMessageIcon}>🏆</Text>
-            <Text style={styles.statusMessageText}>
+            <Text style={[styles.statusMessageText, { color: colors.textSecondary }]}>
               This tournament has been completed.
             </Text>
           </View>
@@ -491,6 +495,7 @@ const calculateCourseHandicap = (indexOverride, multiplier, slope, rating, par =
 
 // Players Tab Component with Course Handicap Projection Table
 function PlayersTab({ players, teams, tournament, schedule }) {
+  const { colors } = useTheme();
   const [sessionData, setSessionData] = useState([]); // [{ sessionId, courseName, courseId, matchFormat, multiplier }]
   const [playerTeeData, setPlayerTeeData] = useState({}); // { playerId: { courseId: { tee_name, tee_slope, tee_rating, par_total } } }
   const [loading, setLoading] = useState(true);
@@ -657,7 +662,7 @@ function PlayersTab({ players, teams, tournament, schedule }) {
     return (
       <View style={styles.emptyTab}>
         <Text style={styles.emptyIcon}>👥</Text>
-        <Text style={styles.emptyText}>No players registered yet</Text>
+        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No players registered yet</Text>
       </View>
     );
   }
@@ -668,7 +673,7 @@ function PlayersTab({ players, teams, tournament, schedule }) {
       {loading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="small" color={Colors.primary} />
-          <Text style={styles.loadingText}>Loading projection data...</Text>
+          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Loading projection data...</Text>
         </View>
       ) : sessionData.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={true}>
@@ -708,11 +713,11 @@ function PlayersTab({ players, teams, tournament, schedule }) {
                   style={[styles.tableRow, idx % 2 === 1 && styles.tableRowAlt]}
                 >
                   <View style={styles.tableNameCell}>
-                    <Text style={styles.tablePlayerName} numberOfLines={1}>
+                    <Text style={[styles.tablePlayerName, { color: colors.textPrimary }]} numberOfLines={1}>
                       {tp.player?.name || 'Unknown'}
                     </Text>
                     {playerTeam && (
-                      <Text style={styles.tableTeamName} numberOfLines={1}>
+                      <Text style={[styles.tableTeamName, { color: colors.textSecondary }]} numberOfLines={1}>
                         {playerTeam.name}
                       </Text>
                     )}
@@ -736,11 +741,11 @@ function PlayersTab({ players, teams, tournament, schedule }) {
 
                     return (
                       <View key={`${session.courseId}-${sIdx}`} style={styles.tableCourseCell}>
-                        <Text style={styles.tableCourseHcp}>
+                        <Text style={[styles.tableCourseHcp, { color: colors.textPrimary }]}>
                           {projectedHcp !== null ? projectedHcp : '-'}
                         </Text>
                         {teeName && (
-                          <Text style={styles.tableTeeLabel}>{teeName}</Text>
+                          <Text style={[styles.tableTeeLabel, { color: colors.textSecondary }]}>{teeName}</Text>
                         )}
                       </View>
                     );
@@ -756,10 +761,10 @@ function PlayersTab({ players, teams, tournament, schedule }) {
           {players.map((tp) => {
             const playerTeam = teams.find(t => t.id === tp.team_id);
             return (
-              <View key={tp.id} style={styles.playerRow}>
+              <View key={tp.id} style={[styles.playerRow, { backgroundColor: colors.cardBackground }]}>
                 <View style={styles.playerInfo}>
-                  <Text style={styles.playerName}>{tp.player?.name || 'Unknown Player'}</Text>
-                  <Text style={styles.playerDetail}>
+                  <Text style={[styles.playerName, { color: colors.textPrimary }]}>{tp.player?.name || 'Unknown Player'}</Text>
+                  <Text style={[styles.playerDetail, { color: colors.textSecondary }]}>
                     HCP: {tp.index_override?.toFixed(1) || tp.player?.index?.toFixed(1) || 'N/A'}
                     {playerTeam && ` • ${playerTeam.name}`}
                   </Text>
@@ -780,11 +785,12 @@ function PlayersTab({ players, teams, tournament, schedule }) {
 
 // Teams Tab Component
 function TeamsTab({ teams, players, tournament, teamPoints = {} }) {
+  const { colors } = useTheme();
   if (teams.length === 0) {
     return (
       <View style={styles.emptyTab}>
         <Text style={styles.emptyIcon}>🛡️</Text>
-        <Text style={styles.emptyText}>No teams in this tournament</Text>
+        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No teams in this tournament</Text>
       </View>
     );
   }
@@ -800,9 +806,9 @@ function TeamsTab({ teams, players, tournament, teamPoints = {} }) {
         const teamPlayers = players.filter(p => p.team_id === team.id);
         const points = teamPoints[team.id] || 0;
         return (
-          <View key={team.id} style={styles.teamCard}>
+          <View key={team.id} style={[styles.teamCard, { backgroundColor: colors.cardBackground }]}>
             <View style={styles.teamHeader}>
-              <Text style={styles.teamName}>{team.name}</Text>
+              <Text style={[styles.teamName, { color: colors.textPrimary }]}>{team.name}</Text>
               {team.position && (
                 <View style={styles.positionBadge}>
                   <Text style={styles.positionText}>#{team.position}</Text>
@@ -813,13 +819,13 @@ function TeamsTab({ teams, players, tournament, teamPoints = {} }) {
             <View style={styles.teamPlayers}>
               {teamPlayers.length > 0 ? (
                 teamPlayers.map((tp, idx) => (
-                  <Text key={tp.id} style={styles.teamPlayerName}>
+                  <Text key={tp.id} style={[styles.teamPlayerName, { color: colors.textSecondary }]}>
                     {tp.player?.name || 'Unknown'}
                     {idx < teamPlayers.length - 1 ? ', ' : ''}
                   </Text>
                 ))
               ) : (
-                <Text style={styles.noPlayersText}>No players assigned</Text>
+                <Text style={[styles.noPlayersText, { color: colors.textLight }]}>No players assigned</Text>
               )}
             </View>
           </View>
@@ -831,6 +837,7 @@ function TeamsTab({ teams, players, tournament, teamPoints = {} }) {
 
 // Schedule Tab Component (for Team Cup tournaments)
 function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
+  const { colors } = useTheme();
   const [sessionMatches, setSessionMatches] = React.useState({});
   const [loadingMatches, setLoadingMatches] = React.useState({});
   const [matchErrors, setMatchErrors] = React.useState({});
@@ -915,7 +922,7 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
     return (
       <View style={styles.emptyTab}>
         <Text style={styles.emptyIcon}>📅</Text>
-        <Text style={styles.emptyText}>No schedule configured yet</Text>
+        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No schedule configured yet</Text>
       </View>
     );
   }
@@ -923,8 +930,8 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
   return (
     <View>
       {schedule.map((day) => (
-        <View key={day.id} style={styles.dayCard}>
-          <Text style={styles.dayTitle}>
+        <View key={day.id} style={[styles.dayCard, { backgroundColor: colors.cardBackground }]}>
+          <Text style={[styles.dayTitle, { color: colors.textPrimary }]}>
             {day.date ? formatDateWithWeekday(day.date) : `Day ${day.day_number}`}
           </Text>
           
@@ -944,7 +951,7 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
                     <Text style={styles.formatBadgeText}>{formatLabel}</Text>
                   </View>
                   {courseName && (
-                    <Text style={styles.sessionCourse}>📍 {courseName}</Text>
+                    <Text style={[styles.sessionCourse, { color: colors.textSecondary }]}>📍 {courseName}</Text>
                   )}
                 </View>
                 
@@ -962,7 +969,7 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
                 {isLoading && (
                   <View style={styles.matchLoadingContainer}>
                     <ActivityIndicator size="small" color={Colors.primary} />
-                    <Text style={styles.matchLoadingText}>Loading matches...</Text>
+                    <Text style={[styles.matchLoadingText, { color: colors.textSecondary }]}>Loading matches...</Text>
                   </View>
                 )}
 
@@ -987,7 +994,7 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
                     {matches.map((match, idx) => (
                       <TouchableOpacity
                         key={match.id}
-                        style={styles.matchRow}
+                        style={[styles.matchRow, { backgroundColor: colors.cardBackground }]}
                         onPress={() => {
                           navigation.navigate('TournamentScorecard', {
                             sessionMatchId: match.id,
@@ -997,11 +1004,11 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
                         }}
                       >
                         <View style={styles.matchTeams}>
-                          <Text style={styles.matchTeamName} numberOfLines={1}>
+                          <Text style={[styles.matchTeamName, { color: colors.textPrimary }]} numberOfLines={1}>
                             {getMatchDisplayName(match, true)}
                           </Text>
-                          <Text style={styles.matchVs}>vs</Text>
-                          <Text style={styles.matchTeamName} numberOfLines={1}>
+                          <Text style={[styles.matchVs, { color: colors.textSecondary }]}>vs</Text>
+                          <Text style={[styles.matchTeamName, { color: colors.textPrimary }]} numberOfLines={1}>
                             {getMatchDisplayName(match, false)}
                           </Text>
                         </View>
@@ -1021,13 +1028,14 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
 
 // Rounds Tab Component (for regular tournaments)
 function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}, onLeaderboardPress }) {
+  const { colors } = useTheme();
   const isScramble6 = tournament?.scoring_type === 'scramble_6';
 
   if (rounds.length === 0) {
     return (
       <View style={styles.emptyTab}>
         <Text style={styles.emptyIcon}>⛳</Text>
-        <Text style={styles.emptyText}>No rounds configured yet</Text>
+        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No rounds configured yet</Text>
       </View>
     );
   }
@@ -1042,9 +1050,9 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
           (assignedIds.length === 0 || assignedIds.includes(myTeamId));
 
         return (
-          <View key={round.id} style={styles.roundCard}>
+          <View key={round.id} style={[styles.roundCard, { backgroundColor: colors.cardBackground }]}>
             <View style={styles.roundHeader}>
-              <Text style={styles.roundTitle}>{roundLabel}</Text>
+              <Text style={[styles.roundTitle, { color: colors.textPrimary }]}>{roundLabel}</Text>
               <View style={[styles.statusBadgeSmall, { backgroundColor: statusConfig.bgColor }]}>
                 <Text style={[styles.statusTextSmall, { color: statusConfig.color }]}>
                   {statusConfig.label}
@@ -1052,10 +1060,10 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
               </View>
             </View>
             {round.date && (
-              <Text style={styles.roundDate}>📅 {formatDateLocal(round.date)}</Text>
+              <Text style={[styles.roundDate, { color: colors.textSecondary }]}>📅 {formatDateLocal(round.date)}</Text>
             )}
             {round.course?.name && (
-              <Text style={styles.roundCourse}>📍 {round.course.name}</Text>
+              <Text style={[styles.roundCourse, { color: colors.textSecondary }]}>📍 {round.course.name}</Text>
             )}
             {isScramble6 && navigation && (
               <View style={styles.roundActions}>

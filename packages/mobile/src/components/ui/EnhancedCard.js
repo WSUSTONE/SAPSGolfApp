@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { CommonStyles, Colors, Spacing, Typography } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 
 const EnhancedCard = ({
   children,
@@ -43,6 +44,7 @@ const EnhancedCard = ({
   };
 
   const sz = sizeMap[size] || sizeMap.md;
+  const { colors } = useTheme();
 
   const baseCardStyle = priority
     ? CommonStyles.priorityCard
@@ -52,7 +54,7 @@ const EnhancedCard = ({
 
   const cardStyle = [
     baseCardStyle,
-    { padding: dense ? Math.max(12, sz.padding - 4) : sz.padding },
+    { padding: dense ? Math.max(12, sz.padding - 4) : sz.padding, backgroundColor: colors.cardBackground },
     style,
   ];
 
@@ -60,12 +62,14 @@ const EnhancedCard = ({
     CommonStyles.cardTitle,
     { fontSize: sz.titleFontSize },
     titleStyle,
+    { color: colors.textPrimary },
   ];
 
   const computedSubtitleStyle = [
     CommonStyles.cardSubtitle,
     { fontSize: sz.subtitleFontSize },
     subtitleStyle,
+    { color: colors.textSecondary },
   ];
 
   const CardContent = () => (

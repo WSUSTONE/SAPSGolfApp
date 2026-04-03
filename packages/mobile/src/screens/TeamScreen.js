@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import { supabase } from '../config/supabase';
 import EnhancedCard from '../components/ui/EnhancedCard';
@@ -20,6 +21,7 @@ import { PlayerLink } from '../components/PlayerLink';
 
 // Team Screen Component - Shows team roster and navigation options
 export default function TeamScreen({ navigation, route }) {
+  const { colors } = useTheme();
   const { user, player, playerData } = useAuth();
   const [teamPlayers, setTeamPlayers] = useState([]);
   const [allTeams, setAllTeams] = useState([]);
@@ -210,10 +212,10 @@ export default function TeamScreen({ navigation, route }) {
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         {player.isHistorical ? (
           // For historical players, just show text (no navigation)
-          <Text style={{ 
+          <Text style={{
             fontSize: Typography.md,
             fontWeight: player.isCurrentPlayer ? '600' : '500',
-            color: Colors.text
+            color: colors.textPrimary
           }}>
             {player.name}
           </Text>
@@ -230,10 +232,10 @@ export default function TeamScreen({ navigation, route }) {
           />
         )}
         {player.isCurrentPlayer && (
-          <Text style={{ 
-            fontSize: Typography.md, 
+          <Text style={{
+            fontSize: Typography.md,
             fontWeight: '600',
-            color: Colors.text,
+            color: colors.textPrimary,
             marginLeft: 4
           }}>
             {' (You)'}
@@ -305,7 +307,7 @@ export default function TeamScreen({ navigation, route }) {
   }
 
   return (
-    <View style={CommonStyles.container}>
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <StatusBar style="dark" />
 
       <ScrollView
@@ -317,12 +319,12 @@ export default function TeamScreen({ navigation, route }) {
 
 
         {/* Team Players */}
-        <View style={CommonStyles.section}>
+        <View style={[CommonStyles.section, { backgroundColor: colors.cardBackground }]}>
           {teamPlayers.map(renderPlayerRow)}
         </View>
 
         {/* Action Buttons */}
-        <View style={CommonStyles.section}>
+        <View style={[CommonStyles.section, { backgroundColor: colors.cardBackground }]}>
           <EnhancedButton
             title="📊 View Match Details"
             onPress={handleViewMatchDetails}
@@ -344,7 +346,7 @@ export default function TeamScreen({ navigation, route }) {
 
         {/* Error Display */}
         {error && (
-          <View style={CommonStyles.section}>
+          <View style={[CommonStyles.section, { backgroundColor: colors.cardBackground }]}>
             <Text style={[CommonStyles.text, { color: Colors.error }]}>
               Error: {error}
             </Text>

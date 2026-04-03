@@ -394,6 +394,9 @@ export const AuthProvider = ({ children }) => {
       const result = await authService.signUp(email, password, playerData);
       if (result.error) throw result.error;
       log('✅ Sign up successful');
+      // Clear loading immediately — email confirmation is async and the app
+      // must not spin indefinitely waiting for the user to check their inbox.
+      setIsLoading(false);
       return { data: result.data, error: null };
     } catch (error) {
       console.error('Sign up error:', error);
