@@ -797,10 +797,7 @@ export const tournamentService = {
               continue;
             }
 
-            console.log('Round teams data for', tournament.name, ':', roundTeamsData);
-
             if (!roundTeamsData || roundTeamsData.length === 0) {
-              console.log('No round team assignments found for tournament', tournament.name, 'team', tournament.team_id);
               continue;
             }
 
@@ -813,8 +810,6 @@ export const tournamentService = {
                 teeTimeByRoundId.set(rt.round_id, rt.tee_time);
               }
             }
-
-            console.log('Assigned round IDs:', assignedRoundIds, 'Tee time map:', Array.from(teeTimeByRoundId.entries()));
 
             // Get rounds for this tournament that are today or future
             const { data: roundsData, error: roundsError } = await supabase
@@ -829,7 +824,9 @@ export const tournamentService = {
               continue;
             }
 
-            console.log('Rounds data for', tournament.name, ':', roundsData);
+            if (!roundsData || roundsData.length === 0) {
+              continue;
+            }
 
             // Find the first round that has a tee time assigned to this team
             let nextRound = null;
@@ -864,10 +861,6 @@ export const tournamentService = {
                 num_holes: nextRound.num_holes,
                 status: nextRound.status,
               };
-
-              console.log('Found next round with tee time for tournament', tournament.name, tournament.next_round);
-            } else {
-              console.log('No upcoming round with tee time found for tournament', tournament.name);
             }
           } catch (roundErr) {
             // Non-critical: log but don't fail the whole request

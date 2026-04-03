@@ -134,7 +134,6 @@ class CalendarService {
 
       // Save to database for sync tracking
       const isTournament = !!match.tournament_id;
-      log('Saving calendar event - isTournament:', isTournament, 'tournament_id:', match.tournament_id, 'match_id:', match.id);
       await this.saveCalendarEvent(playerId, {
         match_id: isTournament ? null : match.id,
         tournament_id: isTournament ? match.tournament_id : null,
@@ -293,8 +292,6 @@ class CalendarService {
         upsertData.match_id = eventData.match_id;
         upsertData.tournament_id = null;
       }
-
-      log('Upserting calendar event:', upsertData);
 
       const { error } = await supabase
         .from('calendar_events')
