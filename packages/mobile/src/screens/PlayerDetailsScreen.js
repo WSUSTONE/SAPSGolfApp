@@ -55,6 +55,12 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const [selectedTeeId, setSelectedTeeId] = useState(null);
   const [teeSelectionSaving, setTeeSelectionSaving] = useState(false);
   const [teeSelectionSaveError, setTeeSelectionSaveError] = useState(null);
+  const [sideGamesExpanded, setSideGamesExpanded] = useState(false);
+  const [sideGames, setSideGames] = useState({ in_pot_game: false, in_kp_game: false, has_paid: false, amount_paid: 0 });
+  const [sideGamesFee, setSideGamesFee] = useState({ pot_game_fee: 0, kp_game_fee: 0 });
+  const [sideGamesSaving, setSideGamesSaving] = useState(false);
+  const [sideGamesSaveError, setSideGamesSaveError] = useState(null);
+  const [sideGamesLoading, setSideGamesLoading] = useState(false);
   const [contactEditing, setContactEditing] = useState(false);
   const [contactForm, setContactForm] = useState({ phone: '', email: '', date_of_birth: '', discord_handle: '' });
   const [savingContact, setSavingContact] = useState(false);
@@ -122,10 +128,58 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       setUseAgeAdjusted(eligibility?.uses_age_adjusted ?? false);
       setSelectedTeeId(eligibility?.current_preference_tee_id ?? null);
 
-      if (!breakdownResult.error && breakdownResult.data) {
-        setIndexBreakdown(breakdownResult.data);
+      // Load side games for the active season
+      if (activeSeasonId) {
+        try {
+          setSideGamesLoading(true);
+          console.log('Active season ID:', activeSeasonId);
+          console.log('Player ID being used:', playerId);
+
+          const { data: seasonData } = await supabase
+            .from('seasons')
+            .select('pot_game_fee, kp_game_fee')
+            .eq('id', activeSeasonId)
+            .single();
+          
+          console.log('Season data:', seasonData);
+
+          if (seasonData) {
+            setSideGamesFee({
+              pot_game_fee: seasonData.pot_game_fee ?? 0,
+              kp_game_fee: seasonData.kp_game_fee ?? 0,
+            });
+          }
+
+          console.log('Loading side games for player:', playerId, 'season:', activeSeasonId);
+          
+          // Use RPC to get side games (like PotGamesScreen does)
+          const { data: allSideGames, error: sgError } = await supabase.rpc('get_player_side_games', {});
+          
+          if (sgError) {
+            console.log('Side games RPC error:', sgError);
+          }
+          
+          // Find this player's record
+          const sgData = allSideGames?.find(sg => sg.player_id === playerId);
+          console.log('All side games:', allSideGames?.length, 'Found player record:', sgData);
+
+          if (sgData) {
+            setSideGames({
+              in_pot_game: sgData.in_pot_game ?? false,
+              in_kp_game: sgData.in_kp_game ?? false,
+              has_paid: sgData.has_paid ?? false,
+              amount_paid: sgData.amount_paid ?? 0,
+            });
+          } else {
+            console.log('No side games record found for this player/season');
+          }
+        } catch (sgErr) {
+          console.warn('Error loading side games:', sgErr);
+        } finally {
+          setSideGamesLoading(false);
+        }
       } else {
-        setIndexBreakdown(null);
+        console.log('No active season found');
       }
 
       if (tournamentResult.error) {
@@ -242,6 +296,32 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       setContactSaveError(err.message || 'Failed to save.');
     } finally {
       setSavingContact(false);
+    }
+  };
+
+  const handleSaveSideGames = async (game) => {
+    if (!playerId || !seasonId) return;
+    setSideGamesSaving(true);
+    setSideGamesSaveError(null);
+    try {
+      const current = sideGames;
+      const { error } = await supabase.rpc('set_player_side_games', {
+        p_player_id: playerId,
+        p_season_id: seasonId,
+        p_in_pot_game: game === 'pot' ? true : current.in_pot_game,
+        p_in_kp_game: game === 'kp' ? true : current.in_kp_game,
+        p_has_paid: current.has_paid,
+        p_amount_paid: current.amount_paid,
+      });
+      if (error) throw error;
+      setSideGames(prev => ({
+        ...prev,
+        [game === 'pot' ? 'in_pot_game' : 'in_kp_game']: true,
+      }));
+    } catch (err) {
+      setSideGamesSaveError(err.message || 'Failed to enroll.');
+    } finally {
+      setSideGamesSaving(false);
     }
   };
 
@@ -1042,6 +1122,161 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                           style={{ marginTop: Spacing.md }}
                         />
                       </View>
+                    )}
+                  </View>
+                )}
+              </EnhancedCard>
+            )}
+
+            {/* Pot Game Opt-in Card (own profile only) */}
+            {isOwnProfile && seasonId && (
+              <EnhancedCard style={{ marginBottom: Spacing.md }}>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setSideGamesExpanded((prev) => !prev)}
+                  style={{ flexDirection: 'row', alignItems: 'center' }}
+                >
+                  <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Side Games</Text>
+                  <Text style={{ fontSize: 18, color: colors.textSecondary }}>
+                    {sideGamesExpanded ? '▲' : '▼'}
+                  </Text>
+                </TouchableOpacity>
+
+                {!sideGamesExpanded && (
+                  <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginTop: 4 }}>
+                    {sideGames.in_pot_game || sideGames.in_kp_game
+                      ? [
+                          sideGames.in_pot_game && `✓ Pot Game${sideGames.has_paid ? ' (Paid)' : ` ($${sideGamesFee.pot_game_fee} due)`}`,
+                          sideGames.in_kp_game && `✓ KP Game${sideGames.has_paid ? ' (Paid)' : ` ($${sideGamesFee.kp_game_fee} due)`}`,
+                        ].filter(Boolean).join(' • ') || 'Tap to join side games'
+                      : 'Tap to join side games'}
+                  </Text>
+                )}
+
+                {sideGamesExpanded && (
+                  <View style={{ marginTop: Spacing.sm }}>
+                    <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: Spacing.sm }}>
+                      Join the pot game for weekly low gross/net payouts.
+                    </Text>
+
+                    {/* Pot Game */}
+                    <View style={{
+                      borderWidth: 1,
+                      borderColor: sideGames.in_pot_game ? Colors.success : Colors.gray200,
+                      borderRadius: 8,
+                      padding: Spacing.sm,
+                      marginBottom: Spacing.sm,
+                    }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.xs }}>
+                        <Text style={{ fontSize: 18, marginRight: Spacing.xs }}>🪙</Text>
+                        <Text style={{ fontSize: Typography.sm, fontWeight: '600', color: colors.textPrimary, flex: 1 }}>
+                          Pot Game
+                        </Text>
+                        {sideGamesFee.pot_game_fee > 0 && (
+                          <Text style={{ fontSize: Typography.xs, color: Colors.primary, fontWeight: '600' }}>
+                            ${sideGamesFee.pot_game_fee}
+                          </Text>
+                        )}
+                      </View>
+                      <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: Spacing.sm }}>
+                        Weekly low gross and low net payouts from the season pot.
+                      </Text>
+
+                      {sideGames.in_pot_game ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          {sideGames.has_paid ? (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#dcfce7', paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, borderRadius: 6 }}>
+                              <Text style={{ fontSize: Typography.xs, color: '#166534', fontWeight: '600' }}>
+                                ✓ Enrolled & Paid
+                              </Text>
+                            </View>
+                          ) : (
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fef3c7', paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, borderRadius: 6, marginRight: Spacing.sm }}>
+                                <Text style={{ fontSize: Typography.xs, color: '#92400e', fontWeight: '600' }}>
+                                  Enrolled — Payment Due
+                                </Text>
+                              </View>
+                              {sideGamesFee.pot_game_fee > 0 && (
+                                <Text style={{ fontSize: Typography.xs, color: Colors.warning, fontWeight: '600' }}>
+                                  ${(sideGamesFee.pot_game_fee - (sideGames.amount_paid || 0)).toFixed(2)} owed
+                                </Text>
+                              )}
+                            </View>
+                          )}
+                        </View>
+                      ) : (
+                        <EnhancedButton
+                          title={sideGamesSaving ? 'Enrolling...' : 'Join Pot Game'}
+                          variant="primary"
+                          onPress={() => handleSaveSideGames('pot')}
+                          disabled={sideGamesSaving}
+                          size="sm"
+                        />
+                      )}
+                    </View>
+
+                    {/* KP Game */}
+                    <View style={{
+                      borderWidth: 1,
+                      borderColor: sideGames.in_kp_game ? Colors.success : Colors.gray200,
+                      borderRadius: 8,
+                      padding: Spacing.sm,
+                      marginBottom: Spacing.sm,
+                    }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.xs }}>
+                        <Text style={{ fontSize: 18, marginRight: Spacing.xs }}>🎯</Text>
+                        <Text style={{ fontSize: Typography.sm, fontWeight: '600', color: colors.textPrimary, flex: 1 }}>
+                          KP Game (Closest to Pin)
+                        </Text>
+                        {sideGamesFee.kp_game_fee > 0 && (
+                          <Text style={{ fontSize: Typography.xs, color: Colors.primary, fontWeight: '600' }}>
+                            ${sideGamesFee.kp_game_fee}
+                          </Text>
+                        )}
+                      </View>
+                      <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: Spacing.sm }}>
+                        Par 3 closest-to-the-pin contest each round.
+                      </Text>
+
+                      {sideGames.in_kp_game ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          {sideGames.has_paid ? (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#dcfce7', paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, borderRadius: 6 }}>
+                              <Text style={{ fontSize: Typography.xs, color: '#166534', fontWeight: '600' }}>
+                                ✓ Enrolled & Paid
+                              </Text>
+                            </View>
+                          ) : (
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fef3c7', paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, borderRadius: 6, marginRight: Spacing.sm }}>
+                                <Text style={{ fontSize: Typography.xs, color: '#92400e', fontWeight: '600' }}>
+                                  Enrolled — Payment Due
+                                </Text>
+                              </View>
+                              {sideGamesFee.kp_game_fee > 0 && (
+                                <Text style={{ fontSize: Typography.xs, color: Colors.warning, fontWeight: '600' }}>
+                                  ${(sideGamesFee.kp_game_fee - (sideGames.amount_paid || 0)).toFixed(2)} owed
+                                </Text>
+                              )}
+                            </View>
+                          )}
+                        </View>
+                      ) : (
+                        <EnhancedButton
+                          title={sideGamesSaving ? 'Enrolling...' : 'Join KP Game'}
+                          variant="primary"
+                          onPress={() => handleSaveSideGames('kp')}
+                          disabled={sideGamesSaving}
+                          size="sm"
+                        />
+                      )}
+                    </View>
+
+                    {sideGamesSaveError && (
+                      <Text style={{ color: Colors.error, fontSize: Typography.xs, marginTop: Spacing.sm }}>
+                        {sideGamesSaveError}
+                      </Text>
                     )}
                   </View>
                 )}
