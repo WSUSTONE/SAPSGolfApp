@@ -61,9 +61,8 @@ export default function MoreScreen({ navigation }) {
       {/* League */}
       <Text style={styles.sectionHeader}>League</Text>
       <View style={styles.section}>
-        <Row icon="📋" label="Player Directory" onPress={() => go('PlayerDirectory')} />
-        {/* Season signup hidden - season has begun */}
-        {/* <Row icon="📝" label="Season Signup" onPress={() => go('SeasonSignup')} /> */}
+        <Row icon="🏆" label="Tournaments" onPress={() => go('Tournaments')} />
+        <Row icon="�" label="Player Directory" onPress={() => go('PlayerDirectory')} />
         <Row icon="📚" label="Rules & Bylaws" onPress={() => go('RulesAndBylaws')} last />
       </View>
 

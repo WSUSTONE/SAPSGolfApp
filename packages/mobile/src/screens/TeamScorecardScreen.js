@@ -145,6 +145,13 @@ const makeStyles = (colors) => StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.borderLight,
   },
+  scHoleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+    backgroundColor: Colors.primary,
+  },
   scParRow: {
     backgroundColor: colors.backgroundSecondary,
   },
@@ -295,7 +302,10 @@ export default function TeamScorecardScreen({ route, navigation }) {
   const [padVisible, setPadVisible] = useState(false);
   const [padHole, setPadHole] = useState(null);
 
+  const [tournamentFormat, setTournamentFormat] = useState(null);
+
   const teamHandicap = useMemo(() => calcTeamHandicap(members), [members]);
+  const isScramble = tournamentFormat?.toLowerCase().includes('scramble');
 
   const representative = useMemo(
     () => [...members].sort((a, b) => (a.index_override ?? 99) - (b.index_override ?? 99))[0] ?? null,
@@ -382,6 +392,14 @@ export default function TeamScorecardScreen({ route, navigation }) {
           return;
         }
       }
+
+      // Fetch tournament to check format
+      const { data: tournamentData } = await supabase
+        .from('tournaments')
+        .select('scoring_type')
+        .eq('id', tournamentId)
+        .single();
+      setTournamentFormat(tournamentData?.scoring_type);
 
       // Get team info
       const { data: teamData } = await supabase
@@ -585,7 +603,9 @@ export default function TeamScorecardScreen({ route, navigation }) {
               </View>
             ))}
           </View>
-          <Text style={styles.hcpText}>Team Handicap: {teamHandicap}</Text>
+          {!isScramble && (
+            <Text style={styles.hcpText}>Team Handicap: {teamHandicap}</Text>
+          )}
         </View>
 
         {/* Horizontal scorecard */}
@@ -593,7 +613,7 @@ export default function TeamScorecardScreen({ route, navigation }) {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <View>
               {/* HOLE row */}
-              <View style={styles.scRow}>
+              <View style={styles.scHoleRow}>
                 <View style={[styles.scLabelCell, { width: labelW }]}>
                   <Text style={styles.scHeaderText}>HOLE</Text>
                 </View>
@@ -666,14 +686,18 @@ export default function TeamScorecardScreen({ route, navigation }) {
               <Text style={styles.summaryLabel}>Gross</Text>
               <Text style={styles.summaryValue}>{gross ?? '—'}</Text>
             </View>
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Handicap</Text>
-              <Text style={styles.summaryValue}>{teamHandicap}</Text>
-            </View>
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Net</Text>
-              <Text style={[styles.summaryValue, styles.netValue]}>{net ?? '—'}</Text>
-            </View>
+            {!isScramble && (
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Handicap</Text>
+                <Text style={styles.summaryValue}>{teamHandicap}</Text>
+              </View>
+            )}
+            {!isScramble && (
+              <View style={styles.summaryItem}>
+                <Text style={styles.summaryLabel}>Net</Text>
+                <Text style={[styles.summaryValue, styles.netValue]}>{net ?? '—'}</Text>
+              </View>
+            )}
             <View style={styles.summaryItem}>
               <Text style={styles.summaryLabel}>To Par</Text>
               <Text style={[styles.summaryValue, toPar != null && toPar < 0 ? styles.underPar : toPar != null && toPar > 0 ? styles.overPar : null]}>
@@ -683,7 +707,7 @@ export default function TeamScorecardScreen({ route, navigation }) {
           </View>
           {savedGross != null && (
             <Text style={styles.savedNote}>
-              Last saved: Gross {savedGross} / Net {savedNet}
+              {isScramble ? `Last saved: Gross ${savedGross}` : `Last saved: Gross ${savedGross} / Net ${savedNet}`}
             </Text>
           )}
         </View>

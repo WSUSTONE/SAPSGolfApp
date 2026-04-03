@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonStyles';
 import { computeTournamentStatus, formatDateLocal } from '../../utils/dateUtils';
+import { useTheme } from '../../contexts/ThemeContext';
 
 // Scoring type labels matching web app
 const ScoringTypeLabels = {
@@ -17,16 +18,16 @@ const ScoringTypeLabels = {
 };
 
 // Status badge configuration
-const getStatusConfig = (status) => {
+const getStatusConfig = (status, colors) => {
   switch (status) {
     case 'scheduled':
-      return { label: 'Scheduled', color: Colors.info, bgColor: Colors.infoLight };
+      return { label: 'Scheduled', color: Colors.info, bgColor: colors.infoLight || Colors.infoLight };
     case 'in_progress':
-      return { label: 'In Progress', color: Colors.warning, bgColor: Colors.warningLight };
+      return { label: 'In Progress', color: Colors.warning, bgColor: colors.warningLight || Colors.warningLight };
     case 'completed':
-      return { label: 'Completed', color: Colors.success, bgColor: Colors.successLight };
+      return { label: 'Completed', color: Colors.success, bgColor: colors.successLight || Colors.successLight };
     default:
-      return { label: status, color: Colors.gray600, bgColor: Colors.gray200 };
+      return { label: status, color: colors.textSecondary, bgColor: colors.backgroundSecondary };
   }
 };
 
@@ -37,8 +38,11 @@ const getStatusConfig = (status) => {
  * @param {Function} onPress - Callback when card is pressed
  */
 export default function TournamentCard({ tournament, onPress }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  
   const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
-  const statusConfig = getStatusConfig(computedStatus);
+  const statusConfig = getStatusConfig(computedStatus, colors);
   const scoringLabel = ScoringTypeLabels[tournament.scoring_type] || tournament.scoring_type;
   
   return (
@@ -110,14 +114,14 @@ export default function TournamentCard({ tournament, onPress }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   card: {
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground || Colors.cardBackground,
     borderRadius: BorderRadius.lg,
     padding: Spacing.cardPadding,
     marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: colors.borderLight || Colors.borderLight,
     shadowColor: Colors.black,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -143,7 +147,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: Typography.lg,
     fontWeight: '600',
-    color: Colors.textPrimary,
+    color: colors.textPrimary || Colors.textPrimary,
     flex: 1,
   },
   statusBadge: {
@@ -161,16 +165,16 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary || Colors.textSecondary,
     marginRight: Spacing.xs,
   },
   value: {
     fontSize: Typography.sm,
-    color: Colors.textPrimary,
+    color: colors.textPrimary || Colors.textPrimary,
   },
   divider: {
     height: 1,
-    backgroundColor: Colors.borderLight,
+    backgroundColor: colors.borderLight || Colors.borderLight,
     marginVertical: Spacing.sm,
   },
   detailsContainer: {
@@ -188,7 +192,7 @@ const styles = StyleSheet.create({
   },
   detailText: {
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary || Colors.textSecondary,
     flex: 1,
   },
   tapIndicator: {
@@ -197,7 +201,7 @@ const styles = StyleSheet.create({
   },
   tapText: {
     fontSize: Typography.xs,
-    color: Colors.textTertiary,
+    color: colors.textTertiary || Colors.textTertiary,
     fontStyle: 'italic',
   },
 });

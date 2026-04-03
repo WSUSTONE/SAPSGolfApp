@@ -442,6 +442,9 @@ function MoreStack() {
   return (
     <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
       <Stack.Screen name="More" component={MoreScreen} />
+      <Stack.Screen name="Tournaments" component={TournamentsScreen} />
+      <Stack.Screen name="TournamentDetails" component={TournamentDetailsScreen} />
+      <Stack.Screen name="TeamScorecard" component={TeamScorecardScreen} />
       <Stack.Screen name="PlayerDirectory" component={PlayerDirectoryScreen} />
       <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
