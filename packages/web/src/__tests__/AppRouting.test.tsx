@@ -43,12 +43,6 @@ vi.mock('../pages/Dashboard', () => ({
   default: () => <div>Dashboard Page</div>,
 }));
 
-vi.mock('../pages/Settings', () => ({
-  default: () => {
-    const location = useLocation();
-    return <div>Settings Page {location.search}</div>;
-  },
-}));
 
 vi.mock('../pages/Admin', () => ({
   default: () => {

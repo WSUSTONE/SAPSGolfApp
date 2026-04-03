@@ -4,9 +4,14 @@ import {
   Paper,
   Typography,
   Button,
+  IconButton,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
+import MenuIcon from '@mui/icons-material/Menu';
 import { useNavigate } from 'react-router-dom';
 import { alpha } from '@mui/material/styles';
+import { useAdminLayout } from '../../../contexts/AdminLayoutContext';
 
 interface AdminHeroProps {
   title: string;
@@ -26,6 +31,9 @@ const AdminHero: React.FC<AdminHeroProps> = ({
   theme = 'green',
 }) => {
   const navigate = useNavigate();
+  const muiTheme = useTheme();
+  const isMobile = useMediaQuery(muiTheme.breakpoints.down('sm'));
+  const { onMenuClick } = useAdminLayout();
   const getThemeColors = (theme: string) => {
     switch (theme) {
       case 'green':
@@ -218,33 +226,69 @@ const AdminHero: React.FC<AdminHeroProps> = ({
           boxShadow: 'none', // Remove shadow
         }}
       >
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
-          <Box sx={{ flex: 1 }}>
-            <Typography 
-              variant="h3" 
-              sx={{
-                color: '#ffffff',
-                fontWeight: 700,
-                lineHeight: 1.2,
-              }}
-            >
-              {title}
-            </Typography>
-            <Typography 
-              sx={{
-                color: alpha('#ffffff', 0.86),
-                mt: 0.5,
-              }}
-            >
-              {subtitle}
-            </Typography>
+        <Box sx={{ 
+          display: 'flex', 
+          flexDirection: { xs: 'column', sm: 'row' },
+          justifyContent: 'space-between', 
+          alignItems: { xs: 'flex-start', sm: 'flex-start' }, 
+          gap: { xs: 2, sm: 0 },
+          mb: 2 
+        }}>
+          <Box sx={{ 
+            flex: 1, 
+            display: 'flex', 
+            alignItems: 'center', 
+            gap: 1,
+            width: { xs: '100%', sm: 'auto' }
+          }}>
+            {onMenuClick && isMobile && (
+              <IconButton
+                onClick={onMenuClick}
+                sx={{ 
+                  color: '#ffffff',
+                  mr: 1,
+                  p: 0.5
+                }}
+                aria-label="Open menu"
+              >
+                <MenuIcon />
+              </IconButton>
+            )}
+            <Box sx={{ flex: 1 }}>
+              <Typography 
+                variant={isMobile ? "h5" : "h3"}
+                sx={{
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  lineHeight: 1.2,
+                  fontSize: { xs: '1.25rem', sm: '1.5rem', md: '2rem' }
+                }}
+              >
+                {title}
+              </Typography>
+              <Typography 
+                sx={{
+                  color: alpha('#ffffff', 0.86),
+                  mt: 0.5,
+                  fontSize: { xs: '0.75rem', sm: '0.875rem' }
+                }}
+              >
+                {subtitle}
+              </Typography>
+            </Box>
           </Box>
           
           {showReturnButton && (
             <Button
               variant="outlined"
               onClick={() => navigate(returnHref)}
-              sx={getActionButtonSx('outlined')}
+              sx={{
+                ...getActionButtonSx('outlined'),
+                alignSelf: { xs: 'flex-start', sm: 'flex-start' },
+                whiteSpace: 'nowrap',
+                minWidth: { xs: 'auto', sm: 140 }
+              }}
+              size={isMobile ? "small" : "medium"}
             >
               ← Return to App
             </Button>

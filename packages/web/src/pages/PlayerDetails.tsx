@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useServiceFactory } from '../hooks/useServiceFactory';
 import { useSupabase } from '../contexts/SupabaseContext';
@@ -27,22 +27,35 @@ import {
   InputAdornment,
   IconButton,
   Snackbar,
+  Collapse,
+  FormControl,
+  RadioGroup,
+  FormControlLabel,
+  Radio,
 } from '@mui/material';
 import {
   PersonOutline as PersonIcon,
   KeyboardArrowLeft as BackIcon,
   Save as SaveIcon,
-  Tune as TuneIcon,
   Visibility as VisibilityIcon,
   VisibilityOff as VisibilityOffIcon,
+  AccessTime as AccessTimeIcon,
+  GolfCourse as GolfCourseIcon,
+  Casino as CasinoIcon,
+  CheckCircle as CheckCircleIcon,
+  HourglassEmpty as PendingIcon,
+  ExpandMore as ExpandMoreIcon,
+  ExpandLess as ExpandLessIcon,
 } from '@mui/icons-material';
+import { useLeague } from '../contexts/LeagueContext';
+import { PlayerTeePreferences } from '../components/player/PlayerTeePreferences';
 import { format } from 'date-fns';
 import { parseDateLocal } from '@saps-golf/core';
 
 const PlayerDetails: React.FC = () => {
   const navigate = useNavigate();
   const { playerId } = useParams<{ playerId: string }>();
-  const { player, isAdmin } = useAuth();
+  const { player, isAdmin, isLinked } = useAuth();
   const serviceFactory = useServiceFactory();
   const supabase = useSupabase();
   const log = useDebugLogger('core', 'PlayerDetails');
@@ -129,9 +142,89 @@ const PlayerDetails: React.FC = () => {
     severity: 'success' as 'success' | 'error' | 'info' | 'warning',
   });
 
+  // Season Preferences state
+  const [teeTimePreference, setTeeTimePreference] = useState<'dont_care' | 'before_4pm' | 'after_4pm' | 'other' | null>(null);
+  const [teeTimePreferenceNote, setTeeTimePreferenceNote] = useState('');
+  const [teeTimeSaving, setTeeTimeSaving] = useState(false);
+  const [activeSeason, setActiveSeason] = useState<{ id: string; name: string; pot_game_fee: number; kp_game_fee: number } | null>(null);
+  const [sideGames, setSideGames] = useState<{ in_pot_game: boolean; in_kp_game: boolean; has_paid: boolean; amount_paid: number } | null>(null);
+  const [sideGamesSaving, setSideGamesSaving] = useState(false);
+  const [enrollConfirm, setEnrollConfirm] = useState<'pot' | 'kp' | null>(null);
+  const [seasonPrefsLoading, setSeasonPrefsLoading] = useState(false);
+  
+  // Collapsible section states
+  const [teeTimeExpanded, setTeeTimeExpanded] = useState(false);
+  const [teeBoxExpanded, setTeeBoxExpanded] = useState(false);
+  const [sideGamesExpanded, setSideGamesExpanded] = useState(false);
+
+  const { features } = useLeague();
   const isOwnProfile = player?.id === playerId;
 
-  // Load player data
+  // Load season preferences data
+  const loadSeasonPreferences = useCallback(async () => {
+    if (!isLinked || !player?.id) return;
+    setSeasonPrefsLoading(true);
+    try {
+      // Load tee time preference
+      const { data: p } = await (supabase as any)
+        .from('players')
+        .select('tee_time_preference, tee_time_preference_note')
+        .eq('id', player.id)
+        .single();
+      if (p) {
+        setTeeTimePreference(p.tee_time_preference ?? null);
+        setTeeTimePreferenceNote(p.tee_time_preference_note ?? '');
+      }
+
+      // Load side games
+      if (features.sideGames) {
+        const { data: season } = await (supabase as any)
+          .from('seasons')
+          .select('id, name, pot_game_fee, kp_game_fee')
+          .eq('is_active', true)
+          .single();
+        if (season) {
+          setActiveSeason({
+            id: season.id,
+            name: season.name,
+            pot_game_fee: season.pot_game_fee ?? 0,
+            kp_game_fee: season.kp_game_fee ?? 0,
+          });
+          
+          // Use RPC to get side games (like mobile app does)
+          const { data: allSideGames, error: sgError } = await (supabase as any).rpc('get_player_side_games', {});
+          
+          if (sgError) {
+            log('Side games RPC error:', sgError);
+          }
+          
+          // Find this player's record
+          const sgData = allSideGames?.find((sg: any) => sg.player_id === player.id);
+          
+          if (sgData) {
+            setSideGames({
+              in_pot_game: sgData.in_pot_game ?? false,
+              in_kp_game: sgData.in_kp_game ?? false,
+              has_paid: sgData.has_paid ?? false,
+              amount_paid: sgData.amount_paid ?? 0,
+            });
+          } else {
+            // No record found - player not enrolled
+            setSideGames({ in_pot_game: false, in_kp_game: false, has_paid: false, amount_paid: 0 });
+          }
+        }
+      }
+    } catch (e) {
+      log('Error loading season preferences', e);
+    } finally {
+      setSeasonPrefsLoading(false);
+    }
+  }, [isLinked, player?.id, supabase, features.sideGames]);
+
+  // Load season preferences on mount
+  useEffect(() => {
+    loadSeasonPreferences();
+  }, [loadSeasonPreferences]);
   useEffect(() => {
     const loadPlayerData = async () => {
       if (!playerId) {
@@ -277,6 +370,60 @@ const PlayerDetails: React.FC = () => {
     } finally {
       setDeletingAccount(false);
       setDeleteAccountDialog(false);
+    }
+  };
+
+  // Season Preferences handlers
+  const handleSaveTeeTime = async () => {
+    if (!player?.id) return;
+    setTeeTimeSaving(true);
+    try {
+      const { error } = await (supabase as any).rpc('update_own_profile', {
+        p_name: null,
+        p_phone: null,
+        p_date_of_birth: null,
+        p_year_joined: null,
+        p_discord_handle: null,
+        p_tee_time_preference: teeTimePreference,
+        p_tee_time_preference_note: teeTimePreference === 'other' ? (teeTimePreferenceNote || null) : null,
+      });
+      if (error) throw error;
+      setNotification({ open: true, message: 'Tee time preference saved.', severity: 'success' });
+    } catch (e: any) {
+      setNotification({ open: true, message: e.message || 'Failed to save preference', severity: 'error' });
+    } finally {
+      setTeeTimeSaving(false);
+    }
+  };
+
+  const handleEnrollSideGame = async (game: 'pot' | 'kp') => {
+    if (!player?.id || !activeSeason) return;
+    setSideGamesSaving(true);
+    try {
+      const current = sideGames ?? { in_pot_game: false, in_kp_game: false, has_paid: false, amount_paid: 0 };
+      const { error } = await (supabase as any).rpc('set_player_side_games', {
+        p_player_id: player.id,
+        p_season_id: activeSeason.id,
+        p_in_pot_game: game === 'pot' ? true : current.in_pot_game,
+        p_in_kp_game: game === 'kp' ? true : current.in_kp_game,
+        p_has_paid: current.has_paid,
+        p_amount_paid: current.amount_paid,
+      });
+      if (error) throw error;
+      setSideGames(prev => ({
+        ...(prev ?? { in_pot_game: false, in_kp_game: false, has_paid: false, amount_paid: 0 }),
+        [game === 'pot' ? 'in_pot_game' : 'in_kp_game']: true,
+      }));
+      setNotification({
+        open: true,
+        message: `You're enrolled in the ${game === 'pot' ? 'Pot' : 'KP'} Game! Bring your payment to the next round.`,
+        severity: 'success',
+      });
+    } catch (e: any) {
+      setNotification({ open: true, message: e.message || 'Failed to enroll', severity: 'error' });
+    } finally {
+      setSideGamesSaving(false);
+      setEnrollConfirm(null);
     }
   };
 
@@ -456,19 +603,243 @@ const PlayerDetails: React.FC = () => {
         </Paper>
       )}
 
-      {/* Season Preferences link — own profile only */}
+      {/* Season Preferences — 3 Collapsible Cards — own profile only */}
       {isOwnProfile && (
-        <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 }, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
-          <Box>
-            <Typography variant="subtitle1">Season Preferences</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              Tee time preference, tee box selection, and side game enrollment for the current season.
+        <>
+          {/* Tee Time Preference Card */}
+          <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
+            <Box
+              onClick={() => setTeeTimeExpanded(!teeTimeExpanded)}
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                cursor: 'pointer',
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <AccessTimeIcon color="action" />
+                <Typography variant="subtitle1">Tee Time Preference</Typography>
+              </Box>
+              <IconButton size="small">
+                {teeTimeExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+              </IconButton>
+            </Box>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, ml: 4 }}>
+              When do you prefer to tee off? Click to set your preference.
             </Typography>
-          </Box>
-          <Button variant="outlined" endIcon={<TuneIcon />} onClick={() => navigate('/season-preferences')}>
-            Season Preferences
-          </Button>
-        </Paper>
+            <Collapse in={teeTimeExpanded}>
+              <Box sx={{ mt: 2 }}>
+                <FormControl component="fieldset">
+                  <RadioGroup
+                    value={teeTimePreference ?? ''}
+                    onChange={(e) => setTeeTimePreference(e.target.value as any)}
+                  >
+                    <FormControlLabel value="dont_care" control={<Radio />} label="No preference" />
+                    <FormControlLabel value="before_4pm" control={<Radio />} label="Before 4pm" />
+                    <FormControlLabel value="after_4pm" control={<Radio />} label="After 4pm" />
+                    <FormControlLabel value="other" control={<Radio />} label="Other (specify below)" />
+                  </RadioGroup>
+                </FormControl>
+                {teeTimePreference === 'other' && (
+                  <TextField
+                    fullWidth
+                    size="small"
+                    label="Specify your preference"
+                    value={teeTimePreferenceNote}
+                    onChange={(e) => setTeeTimePreferenceNote(e.target.value)}
+                    sx={{ mt: 1.5, maxWidth: 400 }}
+                    placeholder="e.g., Wednesdays only, not before 5pm"
+                  />
+                )}
+                <Box sx={{ mt: 2 }}>
+                  <Button
+                    variant="contained"
+                    size="small"
+                    startIcon={<SaveIcon />}
+                    onClick={handleSaveTeeTime}
+                    disabled={teeTimeSaving}
+                  >
+                    {teeTimeSaving ? 'Saving…' : 'Save Preference'}
+                  </Button>
+                </Box>
+              </Box>
+            </Collapse>
+          </Paper>
+
+          {/* Tee Box Selector Card */}
+          {activeSeason?.id && (
+            <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
+              <Box
+                onClick={() => setTeeBoxExpanded(!teeBoxExpanded)}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  cursor: 'pointer',
+                }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <GolfCourseIcon color="action" />
+                  <Typography variant="subtitle1">Tee Box Selection</Typography>
+                </Box>
+                <IconButton size="small">
+                  {teeBoxExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                </IconButton>
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, ml: 4 }}>
+                Choose your preferred tee box for the season.
+              </Typography>
+              <Collapse in={teeBoxExpanded}>
+                <Box sx={{ mt: 2 }}>
+                  <PlayerTeePreferences
+                    playerId={player!.id}
+                    seasonId={activeSeason.id}
+                    isAdminView={false}
+                  />
+                </Box>
+              </Collapse>
+            </Paper>
+          )}
+
+          {/* Side Games Card */}
+          {features.sideGames && (
+            <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
+              <Box
+                onClick={() => setSideGamesExpanded(!sideGamesExpanded)}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  cursor: 'pointer',
+                }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <CasinoIcon color="action" />
+                  <Typography variant="subtitle1">Side Games</Typography>
+                </Box>
+                <IconButton size="small">
+                  {sideGamesExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                </IconButton>
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, ml: 4 }}>
+                Join the pot game and/or KP game for this season.
+              </Typography>
+              <Collapse in={sideGamesExpanded}>
+                <Box sx={{ mt: 2 }}>
+                  {seasonPrefsLoading ? (
+                    <CircularProgress size={24} />
+                  ) : !activeSeason ? (
+                    <Alert severity="info">No active season found.</Alert>
+                  ) : (
+                    <Grid container spacing={2}>
+                      {/* Pot Game */}
+                      <Grid item xs={12} sm={6}>
+                        <Box sx={{ border: 1, borderColor: sideGames?.in_pot_game ? 'success.main' : 'divider', borderRadius: 2, p: 2 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                            <CasinoIcon color={sideGames?.in_pot_game ? 'success' : 'action'} />
+                            <Typography variant="subtitle1" fontWeight={600}>Pot Game</Typography>
+                            {activeSeason.pot_game_fee > 0 && (
+                              <Chip label={`$${activeSeason.pot_game_fee.toFixed(0)}`} size="small" color="primary" variant="outlined" />
+                            )}
+                          </Box>
+                          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                            Weekly low gross and low net payouts from the season pot.
+                          </Typography>
+                          {sideGames?.in_pot_game ? (
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              {sideGames.has_paid ? (
+                                <Chip icon={<CheckCircleIcon />} label="Enrolled & Paid" color="success" size="small" />
+                              ) : (
+                                <Chip icon={<PendingIcon />} label="Enrolled — Payment Pending" color="warning" size="small" />
+                              )}
+                            </Box>
+                          ) : (
+                            <Button
+                              variant="contained"
+                              size="small"
+                              startIcon={<CasinoIcon />}
+                              onClick={() => setEnrollConfirm('pot')}
+                              disabled={sideGamesSaving}
+                            >
+                              Join Pot Game
+                            </Button>
+                          )}
+                        </Box>
+                      </Grid>
+
+                      {/* KP Game */}
+                      <Grid item xs={12} sm={6}>
+                        <Box sx={{ border: 1, borderColor: sideGames?.in_kp_game ? 'success.main' : 'divider', borderRadius: 2, p: 2 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                            <GolfCourseIcon color={sideGames?.in_kp_game ? 'success' : 'action'} />
+                            <Typography variant="subtitle1" fontWeight={600}>KP Game</Typography>
+                            {activeSeason.kp_game_fee > 0 && (
+                              <Chip label={`$${activeSeason.kp_game_fee.toFixed(0)}`} size="small" color="secondary" variant="outlined" />
+                            )}
+                          </Box>
+                          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                            Closest to the pin competition each week.
+                          </Typography>
+                          {sideGames?.in_kp_game ? (
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              {sideGames.has_paid ? (
+                                <Chip icon={<CheckCircleIcon />} label="Enrolled & Paid" color="success" size="small" />
+                              ) : (
+                                <Chip icon={<PendingIcon />} label="Enrolled — Payment Pending" color="warning" size="small" />
+                              )}
+                            </Box>
+                          ) : (
+                            <Button
+                              variant="contained"
+                              color="secondary"
+                              size="small"
+                              startIcon={<GolfCourseIcon />}
+                              onClick={() => setEnrollConfirm('kp')}
+                              disabled={sideGamesSaving}
+                            >
+                              Join KP Game
+                            </Button>
+                          )}
+                        </Box>
+                      </Grid>
+                    </Grid>
+                  )}
+                  <Divider sx={{ mt: 2.5, mb: 1.5 }} />
+                  <Typography variant="caption" color="text.secondary">
+                    Contact the board if you need to change your enrollment. Payment is tracked by the admin.
+                  </Typography>
+                </Box>
+              </Collapse>
+            </Paper>
+          )}
+
+          {/* Side Game Enroll Confirmation Dialog */}
+          <Dialog open={enrollConfirm !== null} onClose={() => setEnrollConfirm(null)}>
+            <DialogTitle>
+              Join {enrollConfirm === 'pot' ? 'Pot Game' : 'KP Game'}?
+            </DialogTitle>
+            <DialogContent>
+              <DialogContentText>
+                {enrollConfirm === 'pot'
+                  ? `You're committing to the Pot Game for ${activeSeason?.name ?? 'this season'}${activeSeason?.pot_game_fee ? ` — $${activeSeason.pot_game_fee.toFixed(0)} due at your next round` : ''}.`
+                  : `You're committing to the KP Game for ${activeSeason?.name ?? 'this season'}${activeSeason?.kp_game_fee ? ` — $${activeSeason.kp_game_fee.toFixed(0)} due at your next round` : ''}.`
+                }
+                {' '}Enrollment cannot be undone.
+              </DialogContentText>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setEnrollConfirm(null)} disabled={sideGamesSaving}>Cancel</Button>
+              <Button
+                variant="contained"
+                onClick={() => enrollConfirm && handleEnrollSideGame(enrollConfirm)}
+                disabled={sideGamesSaving}
+              >
+                {sideGamesSaving ? 'Enrolling…' : "Yes, I'm In"}
+              </Button>
+            </DialogActions>
+          </Dialog>
+        </>
       )}
 
       {/* Index Breakdown */}

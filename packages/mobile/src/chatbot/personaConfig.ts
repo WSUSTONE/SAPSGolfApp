@@ -22,7 +22,6 @@ const webGolferActions: ChatbotAction[] = [
   { label: 'View Leaderboard', path: '/leaderboard' },
   { label: 'Check Teams', path: '/teams' },
   { label: 'My Profile', path: '/my-profile' },
-  { label: 'Season Preferences', path: '/season-preferences' },
 ];
 
 const mobileGolferActions: ChatbotAction[] = [
@@ -31,7 +30,6 @@ const mobileGolferActions: ChatbotAction[] = [
   { label: 'Team Page', path: '/teams' },
   { label: 'Scorecard', path: '/matches' },
   { label: 'My Profile', path: '/my-profile' },
-  { label: 'Season Preferences', path: '/season-preferences' },
 ];
 
 const adminActions: ChatbotAction[] = [
@@ -41,7 +39,6 @@ const adminActions: ChatbotAction[] = [
   { label: 'Test Data Tools', path: '/admin/test-data' },
   { label: 'Team Management', path: '/admin/teams' },
   { label: 'My Profile', path: '/my-profile' },
-  { label: 'Season Preferences', path: '/season-preferences' },
 ];
 
 export const personaConfig: Record<ChatbotPersonaId, ChatbotPersonaConfig> = {

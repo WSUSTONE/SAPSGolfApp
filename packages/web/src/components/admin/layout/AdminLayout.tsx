@@ -28,6 +28,7 @@ import {
 } from '@mui/icons-material';
 import { Link as RouterLink } from 'react-router-dom';
 import { useAdmin } from '../../../contexts/AdminContext';
+import { AdminLayoutProvider } from '../../../contexts/AdminLayoutContext';
 import NotificationHandler from '../common/NotificationHandler';
 import ConfirmDialog from '../common/ConfirmDialog';
 
@@ -394,41 +395,43 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ tabs, activeSlug, onTabChange
       </Box>
 
       {/* Main content */}
-      <Box
-        component="main"
-        sx={{
-          // flexGrow: 1, // Remove to prevent vertical centering
-          p: 3,
-          pt: 0, // Remove top padding to let AdminHero control spacing
-          width: '100%',
-          mt: 0, // Removed margin since AppBar is gone
-          maxWidth: '100%',
-          overflow: 'auto',
-          // Prevent layout shift when scrollbar appears/disappears
-          scrollbarGutter: 'stable',
-          '&::-webkit-scrollbar': {
-            width: '8px',
-          },
-          '&::-webkit-scrollbar-track': {
-            backgroundColor: 'transparent',
-          },
-          '&::-webkit-scrollbar-thumb': {
-            backgroundColor: 'rgba(0, 0, 0, 0.2)',
-            borderRadius: '4px',
-          },
-          '&::-webkit-scrollbar-thumb:hover': {
-            backgroundColor: 'rgba(0, 0, 0, 0.3)',
-          },
-          transition: theme.transitions.create('margin-left', {
-            easing: theme.transitions.easing.easeOut,
-            duration: theme.transitions.duration.shorter,
-          }),
-        }}
-      >
-        <div key={activeSlug} style={{ width: '100%' }}>
-          {tabs[activeTabIndex]?.component}
-        </div>
-      </Box>
+      <AdminLayoutProvider onMenuClick={handleDrawerToggle}>
+        <Box
+          component="main"
+          sx={{
+            // flexGrow: 1, // Remove to prevent vertical centering
+            p: 3,
+            pt: 0, // Remove top padding to let AdminHero control spacing
+            width: '100%',
+            mt: 0, // Removed margin since AppBar is gone
+            maxWidth: '100%',
+            overflow: 'auto',
+            // Prevent layout shift when scrollbar appears/disappears
+            scrollbarGutter: 'stable',
+            '&::-webkit-scrollbar': {
+              width: '8px',
+            },
+            '&::-webkit-scrollbar-track': {
+              backgroundColor: 'transparent',
+            },
+            '&::-webkit-scrollbar-thumb': {
+              backgroundColor: 'rgba(0, 0, 0, 0.2)',
+              borderRadius: '4px',
+            },
+            '&::-webkit-scrollbar-thumb:hover': {
+              backgroundColor: 'rgba(0, 0, 0, 0.3)',
+            },
+            transition: theme.transitions.create('margin-left', {
+              easing: theme.transitions.easing.easeOut,
+              duration: theme.transitions.duration.shorter,
+            }),
+          }}
+        >
+          <div key={activeSlug} style={{ width: '100%' }}>
+            {tabs[activeTabIndex]?.component}
+          </div>
+        </Box>
+      </AdminLayoutProvider>
       
       {/* Notification and Dialog components */}
       <NotificationHandler />

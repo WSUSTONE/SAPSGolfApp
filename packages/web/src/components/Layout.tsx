@@ -273,9 +273,9 @@ export default function Layout() {
             SAPS Golf App
           </Typography>
           
-          {/* Admin Mode Toggle - Far Left, Extra Small */}
+          {/* Admin Mode Toggle - Far Left, Small size for mobile usability */}
           <Box sx={{ ml: 2, mr: 'auto' }}>
-            <AdminModeToggle size="xs" />
+            <AdminModeToggle size="sm" />
           </Box>
           
           {/* Theme toggle button */}
