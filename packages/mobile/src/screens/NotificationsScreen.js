@@ -13,6 +13,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../contexts/AuthContext';
 import { notificationService } from '../services/notificationService';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import { useTheme } from '../contexts/ThemeContext';
 
 const TAB_ALL = 'all';
 const TAB_UNREAD = 'unread';
@@ -48,6 +49,8 @@ function formatTimestamp(dateString) {
 }
 
 export default function NotificationsScreen() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { player } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [activeTab, setActiveTab] = useState(TAB_UNREAD);
@@ -255,12 +258,12 @@ export default function NotificationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   toolbar: {
     paddingHorizontal: Spacing.screenPadding,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.sm,
-    backgroundColor: Colors.background,
+    backgroundColor: colors.backgroundSecondary,
   },
   tabGroup: {
     flexDirection: 'row',
@@ -281,7 +284,7 @@ const styles = StyleSheet.create({
   },
   tabText: {
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: Typography.semibold,
   },
   tabTextActive: {
@@ -311,9 +314,9 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   card: {
-    backgroundColor: Colors.backgroundCard,
+    backgroundColor: colors.cardBackground,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: colors.borderLight,
     borderRadius: 12,
     padding: Spacing.md,
     marginBottom: Spacing.md,
@@ -329,22 +332,22 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   typeText: {
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontSize: Typography.sm,
     fontWeight: Typography.semibold,
   },
   timeText: {
-    color: Colors.textMuted,
+    color: colors.textLight,
     fontSize: Typography.xs,
   },
   titleText: {
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: Typography.md,
     fontWeight: Typography.bold,
     marginBottom: Spacing.xs,
   },
   bodyText: {
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontSize: Typography.sm,
     lineHeight: 20,
     marginBottom: Spacing.sm,
@@ -355,20 +358,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   priorityText: {
-    color: Colors.textMuted,
+    color: colors.textLight,
     fontSize: Typography.xs,
     textTransform: 'capitalize',
   },
   readButton: {
     backgroundColor: Colors.gray100,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     borderRadius: 8,
     paddingHorizontal: Spacing.md,
     paddingVertical: 6,
   },
   readButtonText: {
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: Typography.xs,
     fontWeight: Typography.semibold,
   },

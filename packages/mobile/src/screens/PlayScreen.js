@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import { formatDateLocal, formatTeeTime } from '../utils/dateUtils';
 
 export default function PlayScreen({ navigation }) {
   const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { playerData } = useAuth();
   const [isStartingMatch, setIsStartingMatch] = useState(false);
 
@@ -66,8 +67,8 @@ export default function PlayScreen({ navigation }) {
     return (
       <View style={styles.emptyContainer}>
         <Text style={styles.emptyIcon}>⛳</Text>
-        <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No match scheduled</Text>
-        <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+        <Text style={styles.emptyTitle}>No match scheduled</Text>
+        <Text style={styles.emptySubtitle}>
           Check the Tournaments tab for upcoming play days
         </Text>
       </View>
@@ -79,13 +80,13 @@ export default function PlayScreen({ navigation }) {
 
   return (
     <ScrollView
-      style={[styles.container, { backgroundColor: colors.backgroundSecondary }]}
+      style={styles.container}
       contentContainerStyle={styles.content}
     >
       <EnhancedCard
         priority={true}
         size="md"
-        style={[styles.matchCard, { backgroundColor: colors.cardBackground }]}
+        style={styles.matchCard}
         headerRight={
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
             <StatusBadge
@@ -105,10 +106,10 @@ export default function PlayScreen({ navigation }) {
       >
         {/* Location + Date */}
         <View style={styles.infoRow}>
-          <Text style={[styles.infoItem, { color: colors.textPrimary }]}>
+          <Text style={styles.infoItem}>
             📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {match.course_name || 'TBD'}
           </Text>
-          <Text style={[styles.infoItem, { color: colors.textSecondary }]}>
+          <Text style={[styles.infoItem, styles.infoItemSecondary]}>
             📅 {match.date ? formatDateLocal(match.date) : 'Date TBD'}
             {match.tee_time ? ` at ${formatTeeTime(match.tee_time)}` : ''}
           </Text>
@@ -117,9 +118,9 @@ export default function PlayScreen({ navigation }) {
         {/* Opponent */}
         <View style={styles.opponentBlock}>
           {match.opponent_team_name && (
-            <Text style={[styles.opponentTeam, { color: colors.textSecondary }]}>{match.opponent_team_name}</Text>
+            <Text style={styles.opponentTeam}>{match.opponent_team_name}</Text>
           )}
-          <Text style={[styles.opponentName, { color: colors.textPrimary }]}>
+          <Text style={styles.opponentName}>
             {match.opponent_name || 'TBD'}
             {match.opponent_handicap != null ? `  (${match.opponent_handicap})` : ''}
           </Text>
@@ -170,10 +171,10 @@ export default function PlayScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.backgroundSecondary,
+    backgroundColor: colors.backgroundSecondary,
   },
   content: {
     padding: Spacing.md,
@@ -181,7 +182,7 @@ const styles = StyleSheet.create({
   matchCard: {
     borderLeftWidth: 0,
     borderWidth: 0,
-    backgroundColor: Colors.white,
+    backgroundColor: colors.cardBackground,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.12,
@@ -197,7 +198,10 @@ const styles = StyleSheet.create({
   infoItem: {
     fontSize: 15,
     fontWeight: '500',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
+  },
+  infoItemSecondary: {
+    color: colors.textSecondary,
   },
   opponentBlock: {
     marginTop: Spacing.sm,
@@ -206,7 +210,7 @@ const styles = StyleSheet.create({
   opponentTeam: {
     fontSize: Typography.sm,
     fontWeight: '600',
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 2,
@@ -214,7 +218,7 @@ const styles = StyleSheet.create({
   opponentName: {
     fontSize: 26,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   strokesLine: {
     fontSize: 14,
@@ -246,7 +250,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: Spacing.xl,
-    backgroundColor: Colors.backgroundSecondary,
+    backgroundColor: colors.backgroundSecondary,
   },
   emptyIcon: {
     fontSize: 56,
@@ -255,13 +259,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: Typography.xl,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     marginBottom: Spacing.xs,
     textAlign: 'center',
   },
   emptySubtitle: {
     fontSize: Typography.md,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 22,
   },

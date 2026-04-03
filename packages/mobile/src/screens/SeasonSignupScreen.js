@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTheme } from '../contexts/ThemeContext';
 import {
   View,
   Text,
@@ -17,7 +18,171 @@ import { supabase } from '../config/supabase';
 import { CommonStyles, Colors, Spacing, Typography, BorderRadius } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 
+const makeStyles = (colors) => StyleSheet.create({
+  title: {
+    fontSize: Typography.xl,
+    fontWeight: Typography.bold,
+    color: colors.textPrimary,
+    marginBottom: Spacing.md,
+  },
+  sectionTitle: {
+    fontSize: Typography.lg,
+    fontWeight: Typography.semibold,
+    color: colors.textPrimary,
+    marginBottom: Spacing.sm,
+  },
+  infoText: {
+    fontSize: Typography.md,
+    color: colors.textSecondary,
+    lineHeight: 20,
+  },
+  successText: {
+    fontSize: Typography.md,
+    color: Colors.success,
+    lineHeight: 20,
+  },
+  pickerWrapper: {
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    borderRadius: BorderRadius.card,
+    overflow: 'hidden',
+  },
+  picker: {
+    width: '100%',
+    color: colors.textPrimary,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  countPill: {
+    backgroundColor: Colors.primary,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    minWidth: 28,
+    alignItems: 'center',
+  },
+  countPillText: {
+    color: Colors.white,
+    fontWeight: Typography.bold,
+    fontSize: 12,
+  },
+  checkboxRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginTop: Spacing.sm,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: Spacing.sm,
+    marginTop: 1,
+  },
+  checkboxChecked: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primary,
+  },
+  checkboxMark: {
+    color: Colors.white,
+    fontWeight: Typography.bold,
+  },
+  checkboxLabel: {
+    flex: 1,
+    fontSize: Typography.sm,
+    color: colors.textPrimary,
+    lineHeight: 18,
+    marginTop: 1,
+  },
+  primaryButton: {
+    marginTop: Spacing.md,
+    backgroundColor: Colors.primary,
+    paddingVertical: 12,
+    borderRadius: BorderRadius.button,
+    alignItems: 'center',
+  },
+  primaryButtonDisabled: {
+    opacity: 0.5,
+  },
+  primaryButtonText: {
+    color: Colors.white,
+    fontSize: Typography.md,
+    fontWeight: Typography.bold,
+  },
+  linkButton: {
+    marginTop: Spacing.sm,
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  linkButtonText: {
+    color: Colors.primary,
+    fontSize: Typography.sm,
+    fontWeight: Typography.semibold,
+  },
+  signupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderLight,
+  },
+  signupName: {
+    fontSize: Typography.md,
+    color: colors.textPrimary,
+    fontWeight: Typography.semibold,
+  },
+  signupMeta: {
+    fontSize: Typography.sm,
+    color: colors.textLight,
+    marginTop: 2,
+  },
+  paidPill: {
+    backgroundColor: Colors.success,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginLeft: Spacing.sm,
+  },
+  paidPillText: {
+    color: Colors.white,
+    fontSize: 12,
+    fontWeight: Typography.bold,
+  },
+  alert: {
+    borderRadius: BorderRadius.card,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  alertError: {
+    backgroundColor: Colors.errorLight,
+    borderWidth: 1,
+    borderColor: Colors.error,
+  },
+  alertText: {
+    color: Colors.error,
+    fontSize: Typography.sm,
+    fontWeight: Typography.semibold,
+  },
+  searchInput: {
+    marginTop: Spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    borderRadius: BorderRadius.card,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 10,
+    color: colors.textPrimary,
+  },
+});
+
 export default function SeasonSignupScreen({ navigation }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { user, isLinked } = useAuth();
 
   const [seasons, setSeasons] = useState([]);
@@ -325,164 +490,3 @@ export default function SeasonSignupScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  title: {
-    fontSize: Typography.xl,
-    fontWeight: Typography.bold,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.md,
-  },
-  sectionTitle: {
-    fontSize: Typography.lg,
-    fontWeight: Typography.semibold,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.sm,
-  },
-  infoText: {
-    fontSize: Typography.md,
-    color: Colors.textSecondary,
-    lineHeight: 20,
-  },
-  successText: {
-    fontSize: Typography.md,
-    color: Colors.success,
-    lineHeight: 20,
-  },
-  pickerWrapper: {
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    borderRadius: BorderRadius.card,
-    overflow: 'hidden',
-  },
-  picker: {
-    width: '100%',
-    color: Colors.textPrimary,
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  countPill: {
-    backgroundColor: Colors.primary,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    minWidth: 28,
-    alignItems: 'center',
-  },
-  countPillText: {
-    color: Colors.white,
-    fontWeight: Typography.bold,
-    fontSize: 12,
-  },
-  checkboxRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginTop: Spacing.sm,
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 4,
-    borderWidth: 2,
-    borderColor: Colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: Spacing.sm,
-    marginTop: 1,
-  },
-  checkboxChecked: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primary,
-  },
-  checkboxMark: {
-    color: Colors.white,
-    fontWeight: Typography.bold,
-  },
-  checkboxLabel: {
-    flex: 1,
-    fontSize: Typography.sm,
-    color: Colors.textPrimary,
-    lineHeight: 18,
-    marginTop: 1,
-  },
-  primaryButton: {
-    marginTop: Spacing.md,
-    backgroundColor: Colors.primary,
-    paddingVertical: 12,
-    borderRadius: BorderRadius.button,
-    alignItems: 'center',
-  },
-  primaryButtonDisabled: {
-    opacity: 0.5,
-  },
-  primaryButtonText: {
-    color: Colors.white,
-    fontSize: Typography.md,
-    fontWeight: Typography.bold,
-  },
-  linkButton: {
-    marginTop: Spacing.sm,
-    paddingVertical: 8,
-    alignItems: 'center',
-  },
-  linkButtonText: {
-    color: Colors.primary,
-    fontSize: Typography.sm,
-    fontWeight: Typography.semibold,
-  },
-  signupRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.borderLight,
-  },
-  signupName: {
-    fontSize: Typography.md,
-    color: Colors.textPrimary,
-    fontWeight: Typography.semibold,
-  },
-  signupMeta: {
-    fontSize: Typography.sm,
-    color: Colors.textMuted,
-    marginTop: 2,
-  },
-  paidPill: {
-    backgroundColor: Colors.success,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginLeft: Spacing.sm,
-  },
-  paidPillText: {
-    color: Colors.white,
-    fontSize: 12,
-    fontWeight: Typography.bold,
-  },
-  alert: {
-    borderRadius: BorderRadius.card,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-  },
-  alertError: {
-    backgroundColor: Colors.errorLight,
-    borderWidth: 1,
-    borderColor: Colors.error,
-  },
-  alertText: {
-    color: Colors.error,
-    fontSize: Typography.sm,
-    fontWeight: Typography.semibold,
-  },
-  searchInput: {
-    marginTop: Spacing.sm,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    borderRadius: BorderRadius.card,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 10,
-    color: Colors.textPrimary,
-  },
-});

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTheme } from '../contexts/ThemeContext';
 import {
   View,
   Text,
@@ -64,7 +65,68 @@ const formatUploadedAt = (date) => {
   }
 };
 
+const makeStyles = (colors) => StyleSheet.create({
+  descriptionText: {
+    fontSize: Typography.md,
+    color: colors.textSecondary,
+    marginBottom: Spacing.sm,
+  },
+  bulletRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 6,
+  },
+  bulletIcon: {
+    marginRight: 8,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  bulletText: {
+    flex: 1,
+    color: colors.textPrimary,
+    fontSize: Typography.md,
+    lineHeight: 20,
+  },
+  metaContainer: {
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    borderRadius: 10,
+    padding: Spacing.sm,
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.sm,
+    backgroundColor: colors.cardBackground,
+  },
+  metaLabel: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  metaValue: {
+    fontSize: Typography.md,
+    color: colors.textPrimary,
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  metaCaption: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  buttonGroup: {
+    gap: Spacing.sm,
+    marginTop: Spacing.md,
+  },
+  errorText: {
+    color: Colors.error,
+    marginBottom: Spacing.md,
+    fontSize: Typography.md,
+  },
+});
+
 const RulesAndBylawsScreen = ({ navigation }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [documents, setDocuments] = useState({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -257,63 +319,5 @@ const RulesAndBylawsScreen = ({ navigation }) => {
   );
 };
 
-const styles = StyleSheet.create({
-  descriptionText: {
-    fontSize: Typography.md,
-    color: Colors.textSecondary,
-    marginBottom: Spacing.sm,
-  },
-  bulletRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: 6,
-  },
-  bulletIcon: {
-    marginRight: 8,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  bulletText: {
-    flex: 1,
-    color: Colors.textPrimary,
-    fontSize: Typography.md,
-    lineHeight: 20,
-  },
-  metaContainer: {
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    borderRadius: 10,
-    padding: Spacing.sm,
-    marginTop: Spacing.sm,
-    marginBottom: Spacing.sm,
-    backgroundColor: Colors.backgroundCard,
-  },
-  metaLabel: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  metaValue: {
-    fontSize: Typography.md,
-    color: Colors.textPrimary,
-    fontWeight: '600',
-    marginTop: 4,
-  },
-  metaCaption: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  buttonGroup: {
-    gap: Spacing.sm,
-    marginTop: Spacing.md,
-  },
-  errorText: {
-    color: Colors.error,
-    marginBottom: Spacing.md,
-    fontSize: Typography.md,
-  },
-});
 
 export default RulesAndBylawsScreen;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -15,8 +15,11 @@ import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../config/supabase';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
+import { useTheme } from '../contexts/ThemeContext';
 
 export default function PlayerSetupScreen({ navigation }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { user } = useAuth();
   const [isChecking, setIsChecking] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -525,21 +528,21 @@ export default function PlayerSetupScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: colors.backgroundSecondary,
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f8f9fa',
+    backgroundColor: colors.backgroundSecondary,
   },
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#7f8c8d',
+    color: colors.textLight,
   },
   scrollContent: {
     flexGrow: 1,
@@ -553,17 +556,17 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#2c3e50',
+    color: colors.textPrimary,
     textAlign: 'center',
   },
   subtitle: {
     fontSize: 14,
-    color: '#7f8c8d',
+    color: colors.textLight,
     marginBottom: 20,
     textAlign: 'center',
   },
   form: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.cardBackground,
     borderRadius: 16,
     padding: 20,
     shadowColor: '#000',
@@ -586,17 +589,17 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   profileCard: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: colors.backgroundSecondary,
     borderRadius: 8,
     padding: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#e1e8ed',
+    borderColor: colors.border,
   },
   profileTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#2c3e50',
+    color: colors.textPrimary,
     marginBottom: 12,
   },
   profileDetail: {
@@ -606,12 +609,12 @@ const styles = StyleSheet.create({
   profileLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#2c3e50',
+    color: colors.textPrimary,
     width: 120,
   },
   profileValue: {
     fontSize: 14,
-    color: '#7f8c8d',
+    color: colors.textLight,
     flex: 1,
   },
   inputContainer: {
@@ -620,25 +623,25 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#2c3e50',
+    color: colors.textPrimary,
     marginBottom: 6,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#e1e8ed',
+    borderColor: colors.border,
     borderRadius: 8,
     padding: 12,
     fontSize: 16,
-    backgroundColor: '#ffffff',
-    color: '#2c3e50',
+    backgroundColor: colors.cardBackground,
+    color: colors.textPrimary,
   },
   disabledInput: {
-    backgroundColor: '#f8f9fa',
-    color: '#95a5a6',
+    backgroundColor: colors.backgroundSecondary,
+    color: colors.textLight,
   },
   helperText: {
     fontSize: 12,
-    color: '#95a5a6',
+    color: colors.textLight,
     marginTop: 4,
   },
   primaryButton: {

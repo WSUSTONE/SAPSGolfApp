@@ -10,6 +10,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as Calendar from 'expo-calendar';
 import { CommonStyles, Colors, Spacing, Typography, BorderRadius } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
@@ -30,6 +31,7 @@ const TEE_TIME_OPTIONS = [
 
 export default function PlayerDetailsScreen({ route, navigation }) {
   const { colors } = useTheme();
+  const mpStyles = useMemo(() => makeMpStyles(colors), [colors]);
   const { playerId, playerName, isOwnProfile } = route.params;
   const { isAdmin, adminModeEnabled } = useAuth();
   const isAdminView = isAdmin && adminModeEnabled && !isOwnProfile;
@@ -65,6 +67,10 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const [contactForm, setContactForm] = useState({ phone: '', email: '', date_of_birth: '', discord_handle: '' });
   const [savingContact, setSavingContact] = useState(false);
   const [contactSaveError, setContactSaveError] = useState(null);
+  // Calendar sync state
+  const [calendarSyncExpanded, setCalendarSyncExpanded] = useState(false);
+  const [calendarSyncEnabled, setCalendarSyncEnabled] = useState(false);
+  const [calendarSyncLoading, setCalendarSyncLoading] = useState(false);
 
   const resolveYearsInLeague = (player) => {
     if (!player) return null;
@@ -132,16 +138,12 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       if (activeSeasonId) {
         try {
           setSideGamesLoading(true);
-          console.log('Active season ID:', activeSeasonId);
-          console.log('Player ID being used:', playerId);
 
           const { data: seasonData } = await supabase
             .from('seasons')
             .select('pot_game_fee, kp_game_fee')
             .eq('id', activeSeasonId)
             .single();
-          
-          console.log('Season data:', seasonData);
 
           if (seasonData) {
             setSideGamesFee({
@@ -150,18 +152,15 @@ export default function PlayerDetailsScreen({ route, navigation }) {
             });
           }
 
-          console.log('Loading side games for player:', playerId, 'season:', activeSeasonId);
-          
           // Use RPC to get side games (like PotGamesScreen does)
           const { data: allSideGames, error: sgError } = await supabase.rpc('get_player_side_games', {});
-          
+
           if (sgError) {
-            console.log('Side games RPC error:', sgError);
+            console.warn('Side games RPC error:', sgError);
           }
-          
+
           // Find this player's record
           const sgData = allSideGames?.find(sg => sg.player_id === playerId);
-          console.log('All side games:', allSideGames?.length, 'Found player record:', sgData);
 
           if (sgData) {
             setSideGames({
@@ -170,16 +169,12 @@ export default function PlayerDetailsScreen({ route, navigation }) {
               has_paid: sgData.has_paid ?? false,
               amount_paid: sgData.amount_paid ?? 0,
             });
-          } else {
-            console.log('No side games record found for this player/season');
           }
         } catch (sgErr) {
           console.warn('Error loading side games:', sgErr);
         } finally {
           setSideGamesLoading(false);
         }
-      } else {
-        console.log('No active season found');
       }
 
       if (tournamentResult.error) {
@@ -187,9 +182,6 @@ export default function PlayerDetailsScreen({ route, navigation }) {
         setTournamentCard([]);
       } else {
         const rows = Array.isArray(tournamentResult.data) ? tournamentResult.data : [];
-        if (rows.length === 0) {
-          console.log('Tournament card: no rows returned for player', playerId);
-        }
         setTournamentCard(rows);
       }
 
@@ -1283,6 +1275,130 @@ export default function PlayerDetailsScreen({ route, navigation }) {
               </EnhancedCard>
             )}
 
+            {/* Calendar Sync Card (own profile only) */}
+            {isOwnProfile && (
+              <EnhancedCard style={{ marginBottom: Spacing.md }}>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setCalendarSyncExpanded((prev) => !prev)}
+                  style={{ flexDirection: 'row', alignItems: 'center' }}
+                >
+                  <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Calendar Sync</Text>
+                  <Text style={{ fontSize: 18, color: colors.textSecondary }}>
+                    {calendarSyncExpanded ? '▲' : '▼'}
+                  </Text>
+                </TouchableOpacity>
+
+                {!calendarSyncExpanded && (
+                  <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginTop: 4 }}>
+                    {calendarSyncEnabled 
+                      ? '📅 Auto-sync tee times to device calendar' 
+                      : 'Tap to sync upcoming matches to your calendar'}
+                  </Text>
+                )}
+
+                {calendarSyncExpanded && (
+                  <View style={{ marginTop: Spacing.sm }}>
+                    <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: Spacing.sm }}>
+                      Automatically add your upcoming tee times to your device calendar. Updates when tee times change.
+                    </Text>
+
+                    {/* Toggle row */}
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={async () => {
+                        if (!calendarSyncEnabled) {
+                          // Request permission before enabling
+                          setCalendarSyncLoading(true);
+                          try {
+                            const { status } = await Calendar.requestCalendarPermissionsAsync();
+                            if (status === 'granted') {
+                              setCalendarSyncEnabled(true);
+                              // TODO: Trigger sync of upcoming matches
+                            } else {
+                              Alert.alert('Permission Required', 'Calendar access is needed to sync tee times.');
+                            }
+                          } catch (error) {
+                            console.error('Calendar permission error:', error);
+                          } finally {
+                            setCalendarSyncLoading(false);
+                          }
+                        } else {
+                          setCalendarSyncEnabled(false);
+                        }
+                      }}
+                      style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.sm }}
+                    >
+                      <View style={{
+                        width: 44, height: 26, borderRadius: 13,
+                        backgroundColor: calendarSyncEnabled ? Colors.primary : (Colors.gray300 || '#ccc'),
+                        justifyContent: 'center', paddingHorizontal: 2, marginRight: Spacing.sm,
+                      }}>
+                        <View style={{
+                          width: 22, height: 22, borderRadius: 11,
+                          backgroundColor: Colors.white,
+                          alignSelf: calendarSyncEnabled ? 'flex-end' : 'flex-start',
+                          shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+                          shadowOpacity: 0.2, shadowRadius: 2, elevation: 2,
+                        }} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: Typography.sm, color: colors.textPrimary, fontWeight: '600' }}>
+                          {calendarSyncEnabled ? 'Calendar Sync On' : 'Enable Calendar Sync'}
+                        </Text>
+                        <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginTop: 2 }}>
+                          {calendarSyncEnabled 
+                            ? 'Upcoming matches will be added to your calendar' 
+                            : 'Requires calendar permission'}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+
+                    {calendarSyncEnabled && (
+                      <TouchableOpacity
+                        style={[{
+                          backgroundColor: Colors.primary,
+                          paddingVertical: 12,
+                          paddingHorizontal: Spacing.md,
+                          borderRadius: 8,
+                          alignItems: 'center',
+                          marginTop: Spacing.sm,
+                        }, calendarSyncLoading && { opacity: 0.6 }]}
+                        onPress={async () => {
+                          setCalendarSyncLoading(true);
+                          try {
+                            const { calendarService } = await import('../services/calendarService');
+                            const { data: matches } = await supabase
+                              .rpc('get_player_matches_by_id', { p_player_id: playerId });
+                            
+                            const upcomingMatches = (matches || []).filter(m => 
+                              m.status === 'scheduled' || m.status === 'upcoming'
+                            );
+                            
+                            const results = await calendarService.syncUpcomingMatches(playerId, upcomingMatches);
+                            Alert.alert(
+                              'Sync Complete', 
+                              `Added ${results.success.length} matches to calendar${results.failed.length > 0 ? `, ${results.failed.length} failed` : ''}`
+                            );
+                          } catch (error) {
+                            Alert.alert('Error', 'Failed to sync matches to calendar.');
+                            console.error('Calendar sync error:', error);
+                          } finally {
+                            setCalendarSyncLoading(false);
+                          }
+                        }}
+                        disabled={calendarSyncLoading}
+                      >
+                        <Text style={{ color: Colors.white, fontSize: Typography.sm, fontWeight: '600' }}>
+                          {calendarSyncLoading ? 'Syncing...' : 'Sync Now'}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
+              </EnhancedCard>
+            )}
+
           </>
         )}
       </ScrollView>
@@ -1290,7 +1406,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   );
 }
 
-const mpStyles = StyleSheet.create({
+const makeMpStyles = (colors) => StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1302,10 +1418,10 @@ const mpStyles = StyleSheet.create({
     marginBottom: 8,
   },
   tile: {
-    backgroundColor: Colors.backgroundCard || '#fff',
+    backgroundColor: colors.cardBackground,
     borderRadius: BorderRadius?.card || 8,
     borderWidth: 1,
-    borderColor: Colors.borderLight || '#ddd',
+    borderColor: colors.borderLight,
     paddingVertical: 8,
     paddingHorizontal: 6,
     alignItems: 'center',
@@ -1325,14 +1441,14 @@ const mpStyles = StyleSheet.create({
   diffValue: {
     fontSize: Typography.lg || 16,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   diffUsed: {
     color: Colors.success || '#4caf50',
   },
   metaText: {
     fontSize: Typography.xs || 10,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   adjustedText: {
     color: '#FF8C00',
@@ -1341,10 +1457,10 @@ const mpStyles = StyleSheet.create({
   dateText: {
     marginTop: 2,
     fontSize: Typography.xs || 10,
-    color: Colors.textMuted || Colors.textSecondary,
+    color: colors.textLight,
   },
   emptyText: {
     fontSize: Typography.lg || 16,
-    color: Colors.textLight || '#ccc',
+    color: colors.textLight,
   },
 });

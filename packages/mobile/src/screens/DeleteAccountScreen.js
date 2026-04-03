@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -15,8 +15,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../config/supabase';
 import { Colors, Spacing, Typography } from '../styles/CommonStyles';
+import { useTheme } from '../contexts/ThemeContext';
 
 export default function DeleteAccountScreen({ navigation }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { user, signOut } = useAuth();
   const insets = useSafeAreaInsets();
   const [emailInput, setEmailInput] = useState('');
@@ -112,10 +115,10 @@ export default function DeleteAccountScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: colors.cardBackground,
   },
   content: {
     padding: Spacing.lg,
@@ -143,7 +146,7 @@ const styles = StyleSheet.create({
   },
   body: {
     fontSize: Typography.md,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     textAlign: 'center',
     marginBottom: Spacing.md,
     lineHeight: 22,
@@ -153,7 +156,7 @@ const styles = StyleSheet.create({
   },
   list: {
     alignSelf: 'stretch',
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderRadius: 10,
     padding: Spacing.md,
     marginBottom: Spacing.lg,
@@ -161,7 +164,7 @@ const styles = StyleSheet.create({
   },
   listItem: {
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     lineHeight: 20,
   },
   confirmBox: {
@@ -170,23 +173,23 @@ const styles = StyleSheet.create({
   },
   confirmLabel: {
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginBottom: Spacing.xs,
   },
   emailHint: {
     fontSize: Typography.sm,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontWeight: '600',
     marginBottom: Spacing.sm,
   },
   input: {
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     borderRadius: 8,
     padding: Spacing.md,
     fontSize: Typography.md,
-    color: Colors.textPrimary,
-    backgroundColor: Colors.cardBackground,
+    color: colors.textPrimary,
+    backgroundColor: colors.cardBackground,
   },
   inputValid: {
     borderColor: Colors.error,
@@ -210,13 +213,13 @@ const styles = StyleSheet.create({
   cancelButton: {
     alignSelf: 'stretch',
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     borderRadius: 8,
     padding: Spacing.md,
     alignItems: 'center',
   },
   cancelButtonText: {
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: Typography.md,
   },
 });

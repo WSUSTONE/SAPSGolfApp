@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useTheme } from '../contexts/ThemeContext';
 import {
   View,
   Text,
@@ -18,8 +19,125 @@ import StatusBadge from '../components/ui/StatusBadge';
 import { supabase } from '../config/supabase';
 import { formatDateLocal } from '../utils/dateUtils';
 
+const makeStyles = (colors) => StyleSheet.create({
+  sectionCompact: {
+    paddingVertical: Spacing.xs,
+    marginVertical: 0,
+  },
+  sectionTight: {
+    marginTop: 0,
+    marginBottom: Spacing.xs,
+  },
+  compactPlayerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+  },
+  positionBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: Spacing.md,
+  },
+  positionNumber: {
+    fontSize: Typography.md,
+    fontWeight: 'bold',
+    color: Colors.white,
+  },
+  compactPlayerSection: {
+    flex: 1,
+  },
+  compactPlayerName: {
+    fontSize: Typography.md,
+    color: colors.textPrimary,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  currentPlayer: {
+    fontWeight: 'bold',
+    color: Colors.primary,
+  },
+  compactPlayerDetails: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+  },
+  compactPointsSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: Spacing.md,
+    minWidth: 60,
+    justifyContent: 'center',
+  },
+  compactPointsValue: {
+    fontSize: Typography.lg,
+    fontWeight: 'bold',
+    color: colors.textPrimary,
+    minWidth: 20,
+    textAlign: 'center',
+  },
+  winningPoints: {
+    color: Colors.success,
+  },
+  compactPointsDivider: {
+    fontSize: Typography.md,
+    color: colors.textSecondary,
+    marginHorizontal: 4,
+  },
+  totalsHeader: {
+    alignItems: 'center',
+    paddingBottom: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    marginBottom: Spacing.md,
+  },
+  totalsTitle: {
+    fontSize: Typography.md,
+    fontWeight: 'bold',
+    color: Colors.primary,
+  },
+  totalsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  totalSection: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  totalTeamName: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    fontWeight: '600',
+    marginBottom: Spacing.xs,
+  },
+  totalScore: {
+    fontSize: Typography.xl,
+    fontWeight: 'bold',
+    color: Colors.primary,
+  },
+  totalDivider: {
+    fontSize: Typography.lg,
+    color: colors.textSecondary,
+    marginHorizontal: Spacing.lg,
+    fontWeight: 'bold',
+  },
+  noDataMessage: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    fontStyle: 'italic',
+    marginBottom: Spacing.md,
+    paddingHorizontal: Spacing.md,
+  },
+});
+
 // Team Results Screen Component - Shows team vs team match details
 export default function TeamResultsScreen({ navigation, route }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { user, player, playerData } = useAuth();
   const [teamMatches, setTeamMatches] = useState([]);
   const [selectedMatch, setSelectedMatch] = useState(null);
@@ -457,131 +575,3 @@ export default function TeamResultsScreen({ navigation, route }) {
   );
 }
 
-// Component-specific styles
-const styles = StyleSheet.create({
-  // Compact section spacing used across header, selector, and matchups
-  sectionCompact: {
-    paddingVertical: Spacing.xs,
-    marginVertical: 0,
-  },
-  // Extra tight margins to collapse space between consecutive sections
-  sectionTight: {
-    marginTop: 0,
-    marginBottom: Spacing.xs,
-  },
-  // Compact player row styles
-  compactPlayerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: Spacing.sm,
-  },
-  
-  // Position badge
-  positionBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: Spacing.md,
-  },
-  positionNumber: {
-    fontSize: Typography.md,
-    fontWeight: 'bold',
-    color: Colors.white,
-  },
-  
-  // Compact player section
-  compactPlayerSection: {
-    flex: 1,
-  },
-  compactPlayerName: {
-    fontSize: Typography.md,
-    color: Colors.textPrimary,
-    fontWeight: '600',
-    marginBottom: 2,
-  },
-  currentPlayer: {
-    fontWeight: 'bold',
-    color: Colors.primary,
-  },
-  compactPlayerDetails: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-  },
-  
-  // Compact points section
-  compactPointsSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: Spacing.md,
-    minWidth: 60,
-    justifyContent: 'center',
-  },
-  compactPointsValue: {
-    fontSize: Typography.lg,
-    fontWeight: 'bold',
-    color: Colors.textPrimary,
-    minWidth: 20,
-    textAlign: 'center',
-  },
-  winningPoints: {
-    color: Colors.success,
-  },
-  compactPointsDivider: {
-    fontSize: Typography.md,
-    color: Colors.textSecondary,
-    marginHorizontal: 4,
-  },
-  
-  // Team totals styles
-  totalsHeader: {
-    alignItems: 'center',
-    paddingBottom: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    marginBottom: Spacing.md,
-  },
-  totalsTitle: {
-    fontSize: Typography.md,
-    fontWeight: 'bold',
-    color: Colors.primary,
-  },
-  totalsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  totalSection: {
-    alignItems: 'center',
-    flex: 1,
-  },
-  totalTeamName: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    fontWeight: '600',
-    marginBottom: Spacing.xs,
-  },
-  totalScore: {
-    fontSize: Typography.xl,
-    fontWeight: 'bold',
-    color: Colors.primary,
-  },
-  totalDivider: {
-    fontSize: Typography.lg,
-    color: Colors.textSecondary,
-    marginHorizontal: Spacing.lg,
-    fontWeight: 'bold',
-  },
-  
-  // No data message style
-  noDataMessage: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    fontStyle: 'italic',
-    marginBottom: Spacing.md,
-    paddingHorizontal: Spacing.md,
-  },
-});

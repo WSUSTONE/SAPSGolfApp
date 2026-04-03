@@ -429,6 +429,46 @@ export const AuthProvider = ({ children }) => {
 
   // Admin status is now managed via state and checked properly in loadPlayerData
 
+  // Helper to orient match data with the target player as the primary player
+  const orientMatchesForPlayer = (matches, targetPlayerId) => {
+    return matches.map(match => {
+      // If the target player is already the primary player_id, no change needed
+      if (match.player_id === targetPlayerId) {
+        return match;
+      }
+      
+      // If the target player is the opponent, flip the match data
+      if (match.opponent_id === targetPlayerId) {
+        return {
+          ...match,
+          // Flip player/opponent fields
+          player_id: match.opponent_id,
+          player_name: match.opponent_name,
+          player_handicap: match.opponent_handicap,
+          player_tee_id: match.opponent_tee_id,
+          player_team_id: match.opponent_team_id,
+          player_team_name: match.opponent_team_name,
+          gross_score: match.opponent_gross_score,
+          net_score: match.opponent_net_score,
+          points: match.opponent_points,
+          
+          opponent_id: match.player_id,
+          opponent_name: match.player_name,
+          opponent_handicap: match.player_handicap,
+          opponent_tee_id: match.player_tee_id,
+          opponent_team_id: match.player_team_id,
+          opponent_team_name: match.player_team_name,
+          opponent_gross_score: match.gross_score,
+          opponent_net_score: match.net_score,
+          opponent_points: match.points,
+        };
+      }
+      
+      // If neither matches (shouldn't happen), return as-is
+      return match;
+    });
+  };
+
   // Impersonate another player (admin only) — does a full data reload for the target
   const impersonatePlayer = async (targetPlayer) => {
     if (!isAdmin) return;
@@ -450,9 +490,12 @@ export const AuthProvider = ({ children }) => {
         matchesService.getPlayerMatchesByPlayerId(targetPlayer.id),
       ]);
 
-      const { upcomingMatches, completedMatches, lastCompletedMatch } = processMatches(playerMatches);
+      // Orient matches so the target player is always the primary player
+      const orientedMatches = orientMatchesForPlayer(playerMatches, targetPlayer.id);
+      
+      const { upcomingMatches, completedMatches, lastCompletedMatch } = processMatches(orientedMatches);
       const { entry: playerLeaderboardEntry, teamInfo: lbTeamInfo } =
-        calcLeaderboardStats(targetPlayer, completedMatches, playerMatches);
+        calcLeaderboardStats(targetPlayer, completedMatches, orientedMatches);
 
       let teamInfo = lbTeamInfo;
       if (!teamInfo) {

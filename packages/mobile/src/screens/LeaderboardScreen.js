@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -25,6 +25,7 @@ import { useTheme } from '../contexts/ThemeContext';
 // Leaderboard Screen Component
 export default function LeaderboardScreen({ navigation }) {
   const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [activeTab, setActiveTab] = useState('players'); // 'players' | 'teams'
   const [leaderboardData, setLeaderboardData] = useState([]);
   const [teamLeaderboardData, setTeamLeaderboardData] = useState([]);
@@ -404,7 +405,7 @@ export default function LeaderboardScreen({ navigation }) {
         {/* Team Standings */}
         {teamLeaderboardData.length > 0 && (
           <>
-            <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>Season Standings</Text>
+            <Text style={styles.sectionHeader}>Season Standings</Text>
             {teamLeaderboardData.map((team, index) => (
               <EnhancedCard
                 key={team.team_id}
@@ -419,7 +420,7 @@ export default function LeaderboardScreen({ navigation }) {
                       <Text style={styles.rankBadgeText}>#{team.rank || index + 1}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={[CommonStyles.listItemTitle, { fontWeight: '700', color: colors.textPrimary }]}>{team.team_name}</Text>
+                      <Text style={[CommonStyles.listItemTitle, { fontWeight: '700' }]}>{team.team_name}</Text>
                       <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
                         {team.matches_played || 0} matches · {team.matches_won || 0} wins
                       </Text>
@@ -440,7 +441,7 @@ export default function LeaderboardScreen({ navigation }) {
         {/* Week-over-week results */}
         {teamWeeklyData.length > 0 && (
           <>
-            <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>Match Results</Text>
+            <Text style={styles.sectionHeader}>Match Results</Text>
             {teamWeeklyData.map((match) => (
               <EnhancedCard
                 key={match.match_id}
@@ -450,24 +451,24 @@ export default function LeaderboardScreen({ navigation }) {
                 ]}
               >
                 <View style={styles.matchWeekHeader}>
-                  <Text style={[styles.matchWeekLabel, { color: colors.textPrimary }]}>Week {match.week_number}</Text>
+                  <Text style={styles.matchWeekLabel}>Week {match.week_number}</Text>
                   <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>{match.date}</Text>
                 </View>
                 <View style={styles.matchScoreRow}>
                   <View style={[styles.matchTeamBlock, match.winner === 'home' && styles.winnerBlock]}>
-                    <Text style={[styles.matchTeamName, { color: colors.textPrimary }]} numberOfLines={1}>{match.home_team_name}</Text>
+                    <Text style={styles.matchTeamName} numberOfLines={1}>{match.home_team_name}</Text>
                     <Text style={styles.matchScore}>{match.home_score.toFixed(1)}</Text>
                     {match.winner === 'home' && <Text style={styles.winBadge}>WIN</Text>}
                   </View>
-                  <Text style={[styles.vsText, { color: colors.textSecondary }]}>vs</Text>
+                  <Text style={styles.vsText}>vs</Text>
                   <View style={[styles.matchTeamBlock, styles.matchTeamBlockRight, match.winner === 'away' && styles.winnerBlock]}>
-                    <Text style={[styles.matchTeamName, { color: colors.textPrimary }]} numberOfLines={1}>{match.away_team_name}</Text>
+                    <Text style={styles.matchTeamName} numberOfLines={1}>{match.away_team_name}</Text>
                     <Text style={styles.matchScore}>{match.away_score.toFixed(1)}</Text>
                     {match.winner === 'away' && <Text style={styles.winBadge}>WIN</Text>}
                   </View>
                 </View>
                 {match.winner === 'tie' && (
-                  <Text style={[styles.tieText, { color: colors.textSecondary }]}>TIE</Text>
+                  <Text style={styles.tieText}>TIE</Text>
                 )}
               </EnhancedCard>
             ))}
@@ -494,13 +495,13 @@ export default function LeaderboardScreen({ navigation }) {
           style={[styles.tab, activeTab === 'players' && styles.activeTab]}
           onPress={() => setActiveTab('players')}
         >
-          <Text style={[styles.tabText, { color: colors.textSecondary }, activeTab === 'players' && styles.activeTabText]}>Players</Text>
+          <Text style={[styles.tabText, activeTab === 'players' && styles.activeTabText]}>Players</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, activeTab === 'teams' && styles.activeTab]}
           onPress={() => setActiveTab('teams')}
         >
-          <Text style={[styles.tabText, { color: colors.textSecondary }, activeTab === 'teams' && styles.activeTabText]}>Teams</Text>
+          <Text style={[styles.tabText, activeTab === 'teams' && styles.activeTabText]}>Teams</Text>
         </TouchableOpacity>
       </View>
 
@@ -534,11 +535,11 @@ export default function LeaderboardScreen({ navigation }) {
                 style={styles.seasonSelector}
                 onPress={() => setShowSeasonModal(true)}
               >
-                <Text style={[styles.seasonSelectorText, { color: colors.textPrimary }]}>
+                <Text style={styles.seasonSelectorText}>
                   {selectedSeasonName}
                   {seasons.find(s => s.id === selectedSeasonId)?.is_active ? ' (Active)' : ''}
                 </Text>
-                <Text style={[styles.seasonSelectorArrow, { color: colors.textSecondary }]}>▼</Text>
+                <Text style={styles.seasonSelectorArrow}>▼</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -556,7 +557,7 @@ export default function LeaderboardScreen({ navigation }) {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Select Season</Text>
+            <Text style={styles.modalTitle}>Select Season</Text>
             <ScrollView style={styles.modalScrollView}>
               {seasons.map((season) => (
                 <TouchableOpacity
@@ -581,7 +582,7 @@ export default function LeaderboardScreen({ navigation }) {
               style={styles.modalCloseButton}
               onPress={() => setShowSeasonModal(false)}
             >
-              <Text style={[styles.modalCloseButtonText, { color: colors.textPrimary }]}>Cancel</Text>
+              <Text style={styles.modalCloseButtonText}>Cancel</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -598,13 +599,13 @@ export default function LeaderboardScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   // Tabs
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: Colors.surface,
+    backgroundColor: colors.cardBackground,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: colors.border,
   },
   tab: {
     flex: 1,
@@ -617,7 +618,7 @@ const styles = StyleSheet.create({
   },
   tabText: {
     fontSize: Typography.body,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '500',
   },
   activeTabText: {
@@ -643,7 +644,7 @@ const styles = StyleSheet.create({
   sectionHeader: {
     fontSize: Typography.h3,
     fontWeight: '700',
-    color: Colors.text,
+    color: colors.textPrimary,
     marginBottom: Spacing.sm,
     marginTop: Spacing.xs,
   },
@@ -657,7 +658,7 @@ const styles = StyleSheet.create({
   matchWeekLabel: {
     fontSize: Typography.body,
     fontWeight: '700',
-    color: Colors.text,
+    color: colors.textPrimary,
   },
   matchScoreRow: {
     flexDirection: 'row',
@@ -679,7 +680,7 @@ const styles = StyleSheet.create({
   matchTeamName: {
     fontSize: Typography.sm,
     fontWeight: '600',
-    color: Colors.text,
+    color: colors.textPrimary,
   },
   matchScore: {
     fontSize: Typography.lg,
@@ -695,7 +696,7 @@ const styles = StyleSheet.create({
   },
   vsText: {
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '500',
     marginHorizontal: Spacing.xs,
   },
@@ -703,15 +704,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: Typography.sm,
     fontWeight: '700',
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginTop: Spacing.xs,
   },
   // Season selector
   seasonSelector: {
-    backgroundColor: Colors.surface,
+    backgroundColor: colors.cardBackground,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     marginTop: Spacing.xs,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
@@ -721,12 +722,12 @@ const styles = StyleSheet.create({
   },
   seasonSelectorText: {
     fontSize: Typography.body,
-    color: Colors.text,
+    color: colors.textPrimary,
     flex: 1,
   },
   seasonSelectorArrow: {
     fontSize: 12,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginLeft: Spacing.xs,
   },
   modalOverlay: {
@@ -742,7 +743,7 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   modalContent: {
-    backgroundColor: Colors.surface,
+    backgroundColor: colors.cardBackground,
     borderRadius: 12,
     padding: Spacing.lg,
     margin: Spacing.lg,
@@ -758,7 +759,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: Typography.h3,
     fontWeight: 'bold',
-    color: Colors.text,
+    color: colors.textPrimary,
     textAlign: 'center',
     marginBottom: Spacing.md,
   },
@@ -770,9 +771,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm,
     borderRadius: 8,
     marginVertical: 2,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: colors.backgroundSecondary,
     borderWidth: 1,
-    borderColor: '#e0e0e0',
+    borderColor: colors.border,
     marginBottom: Spacing.xs,
   },
   selectedSeasonOption: {
@@ -780,7 +781,7 @@ const styles = StyleSheet.create({
   },
   seasonOptionText: {
     fontSize: Typography.body,
-    color: '#333333',
+    color: colors.textSecondary,
     textAlign: 'center',
     fontWeight: '500',
   },
@@ -792,13 +793,13 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.lg,
-    backgroundColor: Colors.border,
+    backgroundColor: colors.border,
     borderRadius: 8,
     alignSelf: 'center',
   },
   modalCloseButtonText: {
     fontSize: Typography.body,
-    color: Colors.text,
+    color: colors.textPrimary,
     textAlign: 'center',
   },
 });

@@ -1,13 +1,47 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, TouchableOpacity, Linking, Alert } from 'react-native';
 import { serviceFactory } from '../../config/supabase';
-import { Colors, Spacing } from '../../styles/CommonStyles';
+import { Spacing } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 
 /**
  * OpponentContactActions - Displays contact buttons for opponent (call, text, email)
  * Fetches contact info from database if not available in match object
  */
+const makeStyles = (colors) => ({
+  container: {
+    alignItems: 'center',
+    marginTop: 4,
+    marginBottom: Spacing.sm,
+  },
+  infoContainer: {
+    backgroundColor: colors.backgroundSecondary,
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    width: '100%',
+  },
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  infoIcon: {
+    fontSize: 14,
+    marginRight: 6,
+    width: 18,
+  },
+  infoText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: colors.textSecondary,
+    flex: 1,
+  },
+});
+
 export default function OpponentContactActions({ match }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   const [contact, setContact] = useState({
     email: match?.opponent_email || null,
     phone: match?.opponent_phone || match?.opponent_phone_number || null,
@@ -101,32 +135,3 @@ export default function OpponentContactActions({ match }) {
   );
 }
 
-const styles = {
-  container: {
-    alignItems: 'center',
-    marginTop: 4,
-    marginBottom: Spacing.sm,
-  },
-  infoContainer: {
-    backgroundColor: Colors.background || '#f8f9fa',
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    width: '100%',
-  },
-  infoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  infoIcon: {
-    fontSize: 14,
-    marginRight: 6,
-    width: 18,
-  },
-  infoText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: Colors.textSecondary,
-    flex: 1,
-  },
-};

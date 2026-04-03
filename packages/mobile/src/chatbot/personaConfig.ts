@@ -25,11 +25,13 @@ const webGolferActions: ChatbotAction[] = [
 ];
 
 const mobileGolferActions: ChatbotAction[] = [
-  { label: 'Dashboard', path: '/' },
-  { label: 'Leaderboard', path: '/leaderboard' },
-  { label: 'Team Page', path: '/teams' },
-  { label: 'Scorecard', path: '/matches' },
-  { label: 'My Profile', path: '/my-profile' },
+  { label: 'Dashboard', path: 'Dashboard' },
+  { label: 'Leaderboard', path: 'Leaderboard' },
+  { label: 'My Team', path: 'Team' },
+  { label: 'My Profile', path: 'PlayerDetails' },
+  { label: 'Player Directory', path: 'PlayerDirectory' },
+  { label: 'Pot Games', path: 'PotGames' },
+  { label: 'Rules & Bylaws', path: 'RulesAndBylaws' },
 ];
 
 const adminActions: ChatbotAction[] = [

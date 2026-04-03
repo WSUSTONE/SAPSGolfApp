@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -15,8 +15,9 @@ import { useTheme } from '../contexts/ThemeContext';
 import { themes, themeOrder } from '../styles/themes';
 
 export default function MoreScreen({ navigation }) {
-  const { player, playerData, isAdmin, signOut } = useAuth();
+  const { player, playerData, isAdmin, adminModeEnabled, signOut } = useAuth();
   const { colors, themeName, setTheme } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
@@ -42,38 +43,33 @@ export default function MoreScreen({ navigation }) {
   };
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: colors.backgroundSecondary }]} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
 
       {/* Account */}
-      <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>Account</Text>
-      <View style={[styles.section, { backgroundColor: colors.cardBackground }]}>
+      <Text style={styles.sectionHeader}>Account</Text>
+      <View style={styles.section}>
         {player?.id && (
           <Row
             icon="👤"
             label="My Profile"
             onPress={() => go('PlayerDetails', { playerId: player.id, playerName: player.name, isOwnProfile: true })}
+            last
           />
         )}
-        <Row
-          icon="🔔"
-          label="Notifications"
-          badge={unreadCount > 0 ? unreadCount : undefined}
-          onPress={() => go('Notifications')}
-          last
-        />
       </View>
 
       {/* League */}
-      <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>League</Text>
-      <View style={[styles.section, { backgroundColor: colors.cardBackground }]}>
+      <Text style={styles.sectionHeader}>League</Text>
+      <View style={styles.section}>
         <Row icon="📋" label="Player Directory" onPress={() => go('PlayerDirectory')} />
-        <Row icon="📝" label="Season Signup" onPress={() => go('SeasonSignup')} />
+        {/* Season signup hidden - season has begun */}
+        {/* <Row icon="📝" label="Season Signup" onPress={() => go('SeasonSignup')} /> */}
         <Row icon="📚" label="Rules & Bylaws" onPress={() => go('RulesAndBylaws')} last />
       </View>
 
       {/* Appearance */}
-      <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>Appearance</Text>
-      <View style={[styles.section, { backgroundColor: colors.cardBackground }]}>
+      <Text style={styles.sectionHeader}>Appearance</Text>
+      <View style={styles.section}>
         {themeOrder.map((key, index) => {
           const t = themes[key];
           const active = themeName === key;
@@ -94,25 +90,25 @@ export default function MoreScreen({ navigation }) {
       </View>
 
       {/* Support */}
-      <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>Support</Text>
-      <View style={[styles.section, { backgroundColor: colors.cardBackground }]}>
+      <Text style={styles.sectionHeader}>Support</Text>
+      <View style={styles.section}>
         <Row icon="💬" label="Send Feedback" onPress={() => go('Feedback')} />
         <Row icon="🆘" label="Support" external onPress={() => openURL('https://saps.wsustone.com/support')} />
         <Row icon="🔒" label="Privacy Policy" external onPress={() => openURL('https://saps.wsustone.com/privacy')} last />
       </View>
 
       {/* Admin */}
-      {isAdmin && (
+      {isAdmin && adminModeEnabled && (
         <>
-          <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>Admin</Text>
-          <View style={[styles.section, { backgroundColor: colors.cardBackground }]}>
+          <Text style={styles.sectionHeader}>Admin</Text>
+          <View style={styles.section}>
             <Row icon="🔔" label="Notification Test" onPress={() => go('NotificationTest')} last />
           </View>
         </>
       )}
 
       {/* Danger zone */}
-      <View style={[styles.section, { marginTop: Spacing.xl, backgroundColor: colors.cardBackground }]}>
+      <View style={[styles.section, { marginTop: Spacing.xl }]}>
         <TouchableOpacity style={styles.row} onPress={handleSignOut} activeOpacity={0.7}>
           <Text style={styles.rowIcon}>🚪</Text>
           <Text style={[styles.rowLabel, { color: Colors.error }]}>Sign Out</Text>
@@ -130,6 +126,7 @@ export default function MoreScreen({ navigation }) {
 
 function Row({ icon, label, badge, external, last, onPress }) {
   const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <TouchableOpacity
       style={[styles.row, last && styles.lastRow]}
@@ -137,23 +134,23 @@ function Row({ icon, label, badge, external, last, onPress }) {
       activeOpacity={0.7}
     >
       <Text style={styles.rowIcon}>{icon}</Text>
-      <Text style={[styles.rowLabel, { color: colors.textPrimary }]}>{label}</Text>
+      <Text style={styles.rowLabel}>{label}</Text>
       <View style={styles.rowRight}>
         {badge != null && (
           <View style={styles.badge}>
             <Text style={styles.badgeText}>{badge > 99 ? '99+' : badge}</Text>
           </View>
         )}
-        <Text style={[styles.chevron, { color: colors.textSecondary }]}>{external ? '↗' : '›'}</Text>
+        <Text style={styles.chevron}>{external ? '↗' : '›'}</Text>
       </View>
     </TouchableOpacity>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.backgroundSecondary,
+    backgroundColor: colors.backgroundSecondary,
   },
   content: {
     paddingTop: Spacing.md,
@@ -162,7 +159,7 @@ const styles = StyleSheet.create({
   sectionHeader: {
     fontSize: Typography.sm,
     fontWeight: '600',
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
     marginTop: Spacing.lg,
@@ -170,12 +167,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   section: {
-    backgroundColor: Colors.white,
+    backgroundColor: colors.cardBackground,
     borderRadius: 12,
     marginHorizontal: Spacing.md,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Colors.borderLight,
+    borderColor: colors.borderLight,
   },
   row: {
     flexDirection: 'row',
@@ -183,7 +180,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: Spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
   },
   lastRow: {
     borderBottomWidth: 0,
@@ -196,7 +193,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: Typography.md,
     fontWeight: '400',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   deleteLabel: {
     color: Colors.error,
@@ -209,7 +206,7 @@ const styles = StyleSheet.create({
   },
   chevron: {
     fontSize: 18,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '300',
   },
   badge: {
@@ -233,10 +230,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: Spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
   },
   themeRowActive: {
-    backgroundColor: Colors.backgroundSecondary,
+    backgroundColor: colors.backgroundSecondary,
   },
   themeName: {
     fontSize: Typography.md,

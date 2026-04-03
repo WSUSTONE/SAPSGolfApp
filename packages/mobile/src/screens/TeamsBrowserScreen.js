@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -15,9 +15,104 @@ import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyle
 import { supabase } from '../config/supabase';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 
+const makeStyles = (colors) => ({
+  seasonSelector: {
+    backgroundColor: colors.cardBackground,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  seasonSelectorText: {
+    fontSize: Typography.body,
+    color: colors.textPrimary,
+    flex: 1,
+  },
+  seasonSelectorArrow: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginLeft: Spacing.xs,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.95)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 9999,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  modalContent: {
+    backgroundColor: colors.cardBackground,
+    borderRadius: 12,
+    padding: Spacing.lg,
+    width: '80%',
+    maxHeight: '70%',
+    elevation: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    zIndex: 10000,
+  },
+  modalTitle: {
+    fontSize: Typography.lg,
+    fontWeight: 'bold',
+    color: colors.textPrimary,
+    textAlign: 'center',
+    marginBottom: Spacing.md,
+  },
+  modalScrollView: {
+    maxHeight: 300,
+  },
+  seasonOption: {
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: 8,
+    marginVertical: 2,
+    backgroundColor: colors.backgroundSecondary,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: Spacing.xs,
+  },
+  selectedSeasonOption: {
+    backgroundColor: Colors.primary,
+  },
+  seasonOptionText: {
+    fontSize: Typography.body,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  selectedSeasonOptionText: {
+    color: Colors.white,
+    fontWeight: 'bold',
+  },
+  modalCloseButton: {
+    backgroundColor: Colors.secondary,
+    borderRadius: 8,
+    paddingVertical: Spacing.md,
+    marginTop: Spacing.md,
+  },
+  modalCloseButtonText: {
+    color: Colors.white,
+    fontSize: Typography.body,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
+});
+
 // Teams Browser Screen Component - Shows all teams in the season for selection
 export default function TeamsBrowserScreen({ navigation, route }) {
   const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { user, player, playerData } = useAuth();
   const [allTeams, setAllTeams] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -428,96 +523,3 @@ export default function TeamsBrowserScreen({ navigation, route }) {
   );
 }
 
-const styles = {
-  seasonSelector: {
-    backgroundColor: Colors.surface,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  seasonSelectorText: {
-    fontSize: Typography.body,
-    color: Colors.text,
-    flex: 1,
-  },
-  seasonSelectorArrow: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginLeft: Spacing.xs,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.95)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 9999,
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  modalContent: {
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
-    padding: Spacing.lg,
-    width: '80%',
-    maxHeight: '70%',
-    elevation: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 12,
-    zIndex: 10000,
-  },
-  modalTitle: {
-    fontSize: Typography.lg,
-    fontWeight: 'bold',
-    color: Colors.text,
-    textAlign: 'center',
-    marginBottom: Spacing.md,
-  },
-  modalScrollView: {
-    maxHeight: 300,
-  },
-  seasonOption: {
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.sm,
-    borderRadius: 8,
-    marginVertical: 2,
-    backgroundColor: '#f5f5f5',
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-    marginBottom: Spacing.xs,
-  },
-  selectedSeasonOption: {
-    backgroundColor: Colors.primary,
-  },
-  seasonOptionText: {
-    fontSize: Typography.body,
-    color: '#333333',
-    textAlign: 'center',
-    fontWeight: '500',
-  },
-  selectedSeasonOptionText: {
-    color: Colors.white,
-    fontWeight: 'bold',
-  },
-  modalCloseButton: {
-    backgroundColor: Colors.secondary,
-    borderRadius: 8,
-    paddingVertical: Spacing.md,
-    marginTop: Spacing.md,
-  },
-  modalCloseButtonText: {
-    color: Colors.white,
-    fontSize: Typography.body,
-    fontWeight: 'bold',
-    textAlign: 'center',
-  },
-};

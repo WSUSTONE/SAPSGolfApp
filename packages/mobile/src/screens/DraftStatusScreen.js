@@ -25,6 +25,7 @@ const TEAM_CARD_WIDTH = SCREEN_WIDTH * 0.75;
 
 export default function DraftStatusScreen({ route, navigation }) {
   const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { draftId } = route.params;
   const { user, player, isAdmin, adminModeEnabled } = useAuth();
   const [draftState, setDraftState] = useState(null);
@@ -1043,14 +1044,14 @@ export default function DraftStatusScreen({ route, navigation }) {
 
 }
 
-  const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
     // Tab switcher
     tabContainer: {
       flexDirection: 'row',
       marginHorizontal: Spacing.md,
       marginTop: Spacing.sm,
       marginBottom: Spacing.xs,
-      backgroundColor: Colors.lightGray,
+      backgroundColor: colors.backgroundSecondary,
       borderRadius: 8,
       padding: 2,
     },
@@ -1061,7 +1062,7 @@ export default function DraftStatusScreen({ route, navigation }) {
       borderRadius: 6,
     },
     tabActive: {
-      backgroundColor: '#fff',
+      backgroundColor: colors.cardBackground,
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 1 },
       shadowOpacity: 0.1,
@@ -1071,7 +1072,7 @@ export default function DraftStatusScreen({ route, navigation }) {
     tabText: {
       fontSize: 14,
       fontWeight: '600',
-      color: Colors.textSecondary,
+      color: colors.textSecondary,
     },
     tabTextActive: {
       color: Colors.primary,
@@ -1097,13 +1098,13 @@ export default function DraftStatusScreen({ route, navigation }) {
       paddingVertical: Spacing.sm,
       marginRight: Spacing.sm,
       borderRadius: 20,
-      backgroundColor: Colors.lightGray,
+      backgroundColor: colors.backgroundSecondary,
     },
     filterChipActive: {
       backgroundColor: Colors.primary,
     },
     filterChipText: {
-      color: Colors.text,
+      color: colors.textPrimary,
       fontWeight: '600',
     },
     filterChipTextActive: {
@@ -1116,10 +1117,10 @@ export default function DraftStatusScreen({ route, navigation }) {
       paddingVertical: Spacing.sm,
       paddingHorizontal: Spacing.sm,
       marginBottom: Spacing.xs,
-      backgroundColor: '#f8f9fa',
+      backgroundColor: colors.backgroundSecondary,
       borderRadius: 8,
       borderWidth: 2,
-      borderColor: Colors.border,
+      borderColor: colors.border,
     },
     playerRowSelected: {
       backgroundColor: Colors.primaryLight,
@@ -1132,14 +1133,14 @@ export default function DraftStatusScreen({ route, navigation }) {
     // Search input
     searchInput: {
       borderWidth: 1,
-      borderColor: Colors.border,
+      borderColor: colors.border,
       borderRadius: 8,
       paddingHorizontal: Spacing.md,
       paddingVertical: Spacing.sm,
       marginBottom: Spacing.md,
       fontSize: 14,
-      color: Colors.text,
-      backgroundColor: '#fff',
+      color: colors.textPrimary,
+      backgroundColor: colors.cardBackground,
     },
     // Board tab styles
     bannerCard: {
@@ -1213,11 +1214,11 @@ export default function DraftStatusScreen({ route, navigation }) {
     },
     previewPositionBlock: {
       borderWidth: 1,
-      borderColor: Colors.border,
+      borderColor: colors.border,
       borderRadius: BorderRadius.md,
       padding: Spacing.sm,
       marginBottom: Spacing.sm,
-      backgroundColor: '#fff',
+      backgroundColor: colors.cardBackground,
     },
     previewPositionHeader: {
       flexDirection: 'row',

@@ -1,11 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import React, { useState, useEffect, useMemo } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Platform } from 'react-native';
+import * as Calendar from 'expo-calendar';
 import { useAuth } from '../contexts/AuthContext';
 import { notificationService } from '../services/notificationService';
-import { calendarService } from '../services/calendarService';
 import { CommonStyles, Colors } from '../styles/CommonStyles';
+import { useTheme } from '../contexts/ThemeContext';
 
 export default function NotificationTestScreen() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { player } = useAuth();
   const [pushToken, setPushToken] = useState(null);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -14,6 +17,7 @@ export default function NotificationTestScreen() {
 
   useEffect(() => {
     loadStatus();
+    checkCalendarPermission();
   }, []);
 
   const loadStatus = async () => {
@@ -23,12 +27,18 @@ export default function NotificationTestScreen() {
       // Check unread notifications
       const count = await notificationService.getUnreadCount(player.id);
       setUnreadCount(count);
-
-      // Check calendar permission
-      const hasPermission = await calendarService.isCalendarSyncEnabled();
-      setCalendarPermission(hasPermission);
     } catch (error) {
       console.error('Error loading status:', error);
+    }
+  };
+
+  const checkCalendarPermission = async () => {
+    try {
+      const { status } = await Calendar.getCalendarPermissionsAsync();
+      setCalendarPermission(status === 'granted');
+    } catch (error) {
+      console.error('Error checking calendar permission:', error);
+      setCalendarPermission(false);
     }
   };
 
@@ -61,9 +71,9 @@ export default function NotificationTestScreen() {
   const handleRequestCalendarPermission = async () => {
     setLoading(true);
     try {
-      const granted = await calendarService.requestPermission();
-      setCalendarPermission(granted);
-      if (granted) {
+      const { status } = await Calendar.requestCalendarPermissionsAsync();
+      setCalendarPermission(status === 'granted');
+      if (status === 'granted') {
         Alert.alert('Success', 'Calendar permission granted!');
       } else {
         Alert.alert('Denied', 'Calendar permission was denied.');
@@ -78,6 +88,9 @@ export default function NotificationTestScreen() {
   const handleTestCalendarEvent = async () => {
     setLoading(true);
     try {
+      // Import calendar service dynamically to avoid permission prompt on load
+      const { calendarService } = await import('../services/calendarService');
+      
       // Create a test match object
       const testMatch = {
         id: 'test-match-' + Date.now(),
@@ -201,13 +214,13 @@ export default function NotificationTestScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: colors.backgroundSecondary,
   },
   section: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.cardBackground,
     margin: 16,
     padding: 16,
     borderRadius: 8,
@@ -221,39 +234,39 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: 'bold',
     marginBottom: 16,
-    color: '#333',
+    color: colors.textSecondary,
   },
   statusRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: colors.borderLight,
   },
   label: {
     fontSize: 16,
-    color: '#666',
+    color: colors.textLight,
   },
   value: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: colors.textSecondary,
   },
   tokenContainer: {
     marginTop: 12,
     padding: 12,
-    backgroundColor: '#f9f9f9',
+    backgroundColor: colors.backgroundSecondary,
     borderRadius: 4,
   },
   tokenLabel: {
     fontSize: 12,
-    color: '#666',
+    color: colors.textLight,
     marginBottom: 4,
   },
   tokenText: {
     fontSize: 10,
     fontFamily: 'monospace',
-    color: '#333',
+    color: colors.textSecondary,
   },
   button: {
     backgroundColor: Colors.primary,
@@ -275,7 +288,7 @@ const styles = StyleSheet.create({
   },
   infoText: {
     fontSize: 14,
-    color: '#666',
+    color: colors.textLight,
     lineHeight: 22,
   },
 });

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -31,6 +31,7 @@ function formatDate(dateStr) {
 
 export default function DraftResultsScreen({ route, navigation }) {
   const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { draftId } = route.params;
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -219,7 +220,7 @@ export default function DraftResultsScreen({ route, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   banner: {
     backgroundColor: '#2e7d32',
     borderRadius: BorderRadius.lg || 12,
@@ -249,18 +250,18 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: Colors.text,
+    color: colors.textPrimary,
     marginBottom: Spacing.sm,
   },
   teamName: {
     fontSize: 16,
     fontWeight: '700',
-    color: Colors.text,
+    color: colors.textPrimary,
     marginBottom: Spacing.sm,
   },
   divider: {
     height: 1,
-    backgroundColor: Colors.border || '#e0e0e0',
+    backgroundColor: colors.border,
     marginBottom: Spacing.sm,
   },
   rosterRow: {
@@ -279,22 +280,22 @@ const styles = StyleSheet.create({
   },
   posLabel: {
     fontSize: 13,
-    color: Colors.textSecondary || '#666',
+    color: colors.textSecondary,
   },
   captainLabel: {
     fontWeight: '600',
-    color: Colors.text,
+    color: colors.textPrimary,
   },
   playerName: {
     flex: 1,
     fontSize: 14,
-    color: Colors.text,
+    color: colors.textPrimary,
   },
   captainPlayerName: {
     fontWeight: '600',
   },
   timelineToggle: {
-    backgroundColor: Colors.lightGray || '#f5f5f5',
+    backgroundColor: colors.backgroundSecondary,
     borderRadius: BorderRadius.md || 8,
     padding: Spacing.md,
     alignItems: 'center',
@@ -309,7 +310,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border || '#e0e0e0',
+    borderBottomColor: colors.border,
   },
   timelineRowAlt: {
     backgroundColor: 'rgba(0,0,0,0.02)',
@@ -317,15 +318,15 @@ const styles = StyleSheet.create({
   timelineHeader: {
     backgroundColor: 'rgba(0,0,0,0.04)',
     borderBottomWidth: 2,
-    borderBottomColor: Colors.border || '#e0e0e0',
+    borderBottomColor: colors.border,
   },
   timelineHeaderText: {
     fontWeight: '700',
-    color: Colors.text,
+    color: colors.textPrimary,
   },
   timelineCell: {
     fontSize: 13,
-    color: Colors.text,
+    color: colors.textPrimary,
   },
   timelineCellRound: {
     width: 32,

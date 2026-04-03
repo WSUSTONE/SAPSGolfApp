@@ -90,12 +90,18 @@ class CalendarService {
         timeZone: 'America/New_York',
       };
 
-      // Check if event already exists
-      const existing = await this.getExistingEvent(playerId, match.id);
+      // Check if event already exists in database
+      const existing = await this.getExistingEvent(playerId, match.id, match.tournament_id);
+      
+      // Also check device calendar directly for tournaments (where DB tracking may fail)
+      let deviceEventId = null;
+      if (!existing && (match.tournament_id || !match.match_id)) {
+        deviceEventId = await this.findEventInCalendar(calendarId, eventDetails.title, startDate);
+      }
       
       let eventId;
       if (existing?.device_event_id) {
-        // Update existing event
+        // Update existing event from database record
         try {
           await Calendar.updateEventAsync(existing.device_event_id, eventDetails);
           eventId = existing.device_event_id;
@@ -110,6 +116,16 @@ class CalendarService {
           }
           eventId = await Calendar.createEventAsync(calendarId, eventDetails);
         }
+      } else if (deviceEventId) {
+        // Update existing event found in device calendar
+        try {
+          await Calendar.updateEventAsync(deviceEventId, eventDetails);
+          eventId = deviceEventId;
+          log('Updated existing device calendar event:', match.id);
+        } catch (updateError) {
+          log('Update failed, creating new event');
+          eventId = await Calendar.createEventAsync(calendarId, eventDetails);
+        }
       } else {
         // Create new event
         eventId = await Calendar.createEventAsync(calendarId, eventDetails);
@@ -117,9 +133,12 @@ class CalendarService {
       }
 
       // Save to database for sync tracking
+      const isTournament = !!match.tournament_id;
+      log('Saving calendar event - isTournament:', isTournament, 'tournament_id:', match.tournament_id, 'match_id:', match.id);
       await this.saveCalendarEvent(playerId, {
-        match_id: match.id,
-        event_type: 'match',
+        match_id: isTournament ? null : match.id,
+        tournament_id: isTournament ? match.tournament_id : null,
+        event_type: isTournament ? 'tournament' : 'match',
         device_calendar_id: calendarId,
         device_event_id: eventId,
         platform: Platform.OS,
@@ -164,6 +183,32 @@ class CalendarService {
   }
 
   /**
+   * Find existing event in device calendar by title and start date
+   */
+  async findEventInCalendar(calendarId, title, startDate) {
+    try {
+      const startOfDay = new Date(startDate);
+      startOfDay.setHours(0, 0, 0, 0);
+      const endOfDay = new Date(startOfDay);
+      endOfDay.setHours(23, 59, 59, 999);
+
+      const events = await Calendar.getEventsAsync([calendarId], startOfDay, endOfDay);
+      
+      // Look for event with matching title and start time (within 5 minutes)
+      const matchingEvent = events.find(event => {
+        const eventStart = new Date(event.startDate);
+        const timeDiff = Math.abs(eventStart.getTime() - startDate.getTime());
+        return event.title === title && timeDiff < 5 * 60 * 1000; // 5 minutes
+      });
+
+      return matchingEvent?.id || null;
+    } catch (error) {
+      log('Error finding event in calendar:', error);
+      return null;
+    }
+  }
+
+  /**
    * Check if a string is a valid UUID
    */
   isValidUUID(str) {
@@ -174,8 +219,22 @@ class CalendarService {
   /**
    * Get existing calendar event from database
    */
-  async getExistingEvent(playerId, matchId) {
+  async getExistingEvent(playerId, matchId, tournamentId = null) {
     try {
+      // For tournaments, lookup by tournament_id
+      if (tournamentId && this.isValidUUID(tournamentId)) {
+        const { data, error } = await supabase
+          .from('calendar_events')
+          .select('*')
+          .eq('player_id', playerId)
+          .eq('tournament_id', tournamentId)
+          .eq('platform', Platform.OS)
+          .maybeSingle();
+
+        if (error && error.code !== 'PGRST116') throw error;
+        return data;
+      }
+
       // Skip database lookup for non-UUID test matches
       if (!this.isValidUUID(matchId)) {
         log('Skipping database lookup for test match ID:', matchId);
@@ -203,20 +262,46 @@ class CalendarService {
    */
   async saveCalendarEvent(playerId, eventData) {
     try {
-      // Skip database save for non-UUID test matches
-      if (!this.isValidUUID(eventData.match_id)) {
-        log('Skipping database save for test match ID:', eventData.match_id);
+      // Determine what type of event and validate ID
+      const isTournament = eventData.event_type === 'tournament' || !!eventData.tournament_id;
+      const idToCheck = isTournament ? eventData.tournament_id : eventData.match_id;
+      
+      if (!this.isValidUUID(idToCheck)) {
+        log('Skipping database save for invalid ID:', idToCheck);
         return;
       }
 
+      // Build upsert data - only include the relevant ID
+      const upsertData = {
+        player_id: playerId,
+        event_type: eventData.event_type || 'match',
+        device_calendar_id: eventData.device_calendar_id,
+        device_event_id: eventData.device_event_id,
+        platform: eventData.platform,
+        title: eventData.title,
+        start_time: eventData.start_time,
+        end_time: eventData.end_time,
+        location: eventData.location,
+        last_synced_at: new Date().toISOString(),
+      };
+
+      // Only set the appropriate ID field
+      if (isTournament) {
+        upsertData.tournament_id = eventData.tournament_id;
+        upsertData.match_id = null;
+      } else {
+        upsertData.match_id = eventData.match_id;
+        upsertData.tournament_id = null;
+      }
+
+      log('Upserting calendar event:', upsertData);
+
       const { error } = await supabase
         .from('calendar_events')
-        .upsert({
-          player_id: playerId,
-          ...eventData,
-          last_synced_at: new Date().toISOString(),
-        }, {
-          onConflict: 'player_id,match_id,platform'
+        .upsert(upsertData, {
+          onConflict: isTournament 
+            ? 'player_id,tournament_id,platform' 
+            : 'player_id,match_id,platform'
         });
 
       if (error) throw error;

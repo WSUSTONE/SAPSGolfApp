@@ -16,7 +16,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../contexts/AuthContext';
 import { useMenu } from '../contexts/MenuContext';
 import { serviceFactory, supabase } from '../config/supabase';
-import { CommonStyles, Colors, Spacing } from '../styles/CommonStyles';
+import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
@@ -30,6 +30,7 @@ import { formatDateLocal, formatTeeTime } from '../utils/dateUtils';
 import { notificationService } from '../services/notificationService';
 import { useChatContext } from '../contexts/ChatContext';
 import { useTheme } from '../contexts/ThemeContext';
+import * as Calendar from 'expo-calendar';
 import packageJson from '../../package.json';
 
 // Dashboard Screen Component
@@ -450,13 +451,67 @@ export default function DashboardScreen({ navigation }) {
 
                     {/* Tee Time Row for next round */}
                     {hasTeeTime && (
-                      <View style={[styles.matchInfoRow, { marginBottom: Spacing.xs }]}>
-                        <Text style={[styles.matchInfoItem, { color: colors.textPrimary }]}>
-                          ⏰ {formatTeeTime(nextRound.tee_time)}
-                          {nextRound.course?.name ? ` at ${nextRound.course.name}` : ''}
-                          {nextRound.name ? ` (${nextRound.name})` : nextRound.round_number ? ` (Round ${nextRound.round_number})` : ''}
-                        </Text>
-                      </View>
+                      <>
+                        <View style={[styles.matchInfoRow, { marginBottom: Spacing.xs }]}>
+                          <Text style={[styles.matchInfoItem, { color: colors.textPrimary }]}>
+                            ⏰ {formatTeeTime(nextRound.tee_time)}
+                            {nextRound.course?.name ? ` at ${nextRound.course.name}` : ''}
+                            {nextRound.name ? ` (${nextRound.name})` : nextRound.round_number ? ` (Round ${nextRound.round_number})` : ''}
+                          </Text>
+                        </View>
+                        
+                        {/* Add to Calendar Button - Compact */}
+                        <TouchableOpacity
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            paddingVertical: 6,
+                            paddingHorizontal: 12,
+                            marginTop: Spacing.xs,
+                            marginBottom: Spacing.sm,
+                            borderRadius: 6,
+                            backgroundColor: Colors.primary + '15',
+                            borderWidth: 1,
+                            borderColor: Colors.primary + '40',
+                            alignSelf: 'flex-start',
+                          }}
+                          onPress={async () => {
+                            try {
+                              const { calendarService } = await import('../services/calendarService');
+                              const { status } = await Calendar.requestCalendarPermissionsAsync();
+                              if (status !== 'granted') {
+                                Alert.alert('Permission Required', 'Calendar access is needed to add tee times.');
+                                return;
+                              }
+                              
+                              // Convert tournament round to calendar format
+                              const calendarMatch = {
+                                match_id: null, // No match_id for tournaments
+                                tournament_id: tournament.id,
+                                tournament_round_id: nextRound.id,
+                                date: tournament.start_date,
+                                tee_time: nextRound.tee_time,
+                                home_team_name: tournament.name || 'Tournament',
+                                away_team_name: nextRound.name || `Round ${nextRound.round_number || 1}`,
+                                course_name: nextRound.course?.name || 'SAPS Course',
+                                match_number: 1,
+                              };
+                              
+                              const eventId = await calendarService.addMatchToCalendar(player.id, calendarMatch);
+                              Alert.alert('✓ Added to Calendar', 'Your tournament tee time has been added to your device calendar.');
+                            } catch (error) {
+                              console.error('Calendar add error:', error);
+                              Alert.alert('Error', 'Failed to add to calendar. Please try again.');
+                            }
+                          }}
+                        >
+                          <Text style={{ fontSize: 13, marginRight: 4 }}>📅</Text>
+                          <Text style={{ color: Colors.primary, fontSize: 12, fontWeight: '600' }}>
+                            Add to Calendar
+                          </Text>
+                        </TouchableOpacity>
+                      </>
                     )}
                   </TouchableOpacity>
 
@@ -596,7 +651,7 @@ export default function DashboardScreen({ navigation }) {
                         <Text style={[styles.opponentTeamLabel, { color: colors.textSecondary }]}>{match.opponent_team_name}</Text>
                       )}
                       <Text style={[styles.opponentNameMain, { color: colors.textPrimary }]}>
-                        {match.opponent_name || 'TBD'} {match.opponent_handicap != null && `(${match.opponent_handicap})`}
+                        {match.opponent_name || 'TBD'} {match.opponent_handicap != null && `(HCP: ${match.opponent_handicap})`}
                       </Text>
                       {match.player_handicap != null && match.opponent_handicap != null && (() => {
                         const result = calculateStrokesGiven(match.player_handicap, match.opponent_handicap);
@@ -622,6 +677,55 @@ export default function DashboardScreen({ navigation }) {
 
                     {/* Contact: Email - Phone */}
                     <OpponentContactInline match={match} />
+                    
+                    {/* Add to Calendar Button - Compact */}
+                    <TouchableOpacity
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        paddingVertical: 6,
+                        paddingHorizontal: 12,
+                        marginTop: Spacing.sm,
+                        borderRadius: 6,
+                        backgroundColor: Colors.primary + '15',
+                        borderWidth: 1,
+                        borderColor: Colors.primary + '40',
+                        alignSelf: 'flex-start',
+                      }}
+                      onPress={async () => {
+                        try {
+                          const { calendarService } = await import('../services/calendarService');
+                          const { status } = await Calendar.requestCalendarPermissionsAsync();
+                          if (status !== 'granted') {
+                            Alert.alert('Permission Required', 'Calendar access is needed to add tee times.');
+                            return;
+                          }
+                          
+                          // Convert match to calendar format
+                          const calendarMatch = {
+                            id: match.match_id || match.id,
+                            date: match.date,
+                            tee_time: match.tee_time,
+                            home_team_name: match.player_team_name || 'My Team',
+                            away_team_name: match.opponent_team_name || 'Opponent',
+                            course_name: match.course_name || 'SAPS Course',
+                            match_number: 1,
+                          };
+                          
+                          const eventId = await calendarService.addMatchToCalendar(player.id, calendarMatch);
+                          Alert.alert('✓ Added to Calendar', 'Your tee time has been added to your device calendar.');
+                        } catch (error) {
+                          console.error('Calendar add error:', error);
+                          Alert.alert('Error', 'Failed to add to calendar. Please try again.');
+                        }
+                      }}
+                    >
+                      <Text style={{ fontSize: 13, marginRight: 4 }}>📅</Text>
+                      <Text style={{ color: Colors.primary, fontSize: 12, fontWeight: '600' }}>
+                        Add to Calendar
+                      </Text>
+                    </TouchableOpacity>
                     
                     {/* Action Button */}
                     <View style={{ marginTop: Spacing.md }}>
@@ -731,8 +835,8 @@ export default function DashboardScreen({ navigation }) {
           </EnhancedCard>
         )}
 
-        {/* Side Game Status */}
-        {sideGameStatus && (sideGameStatus.in_pot_game || sideGameStatus.in_kp_game) && (
+        {/* Side Game Status - Hidden for now */}
+        {/* {sideGameStatus && (sideGameStatus.in_pot_game || sideGameStatus.in_kp_game) && (
           <EnhancedCard title="🎲 Side Games" size="sm" dense>
             <View style={{ flexDirection: 'row', gap: Spacing.sm, flexWrap: 'wrap' }}>
               {sideGameStatus.in_pot_game && (
@@ -756,7 +860,7 @@ export default function DashboardScreen({ navigation }) {
               </Text>
             )}
           </EnhancedCard>
-        )}
+        )} */}
 
         {/* App Version Footer */}
         <View style={{

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useTheme } from '../contexts/ThemeContext';
 import {
   View,
   Text,
@@ -38,7 +39,242 @@ function calcTeamHandicap(members) {
  *   tournamentId, roundId, tournamentName, roundName
  *   teamId (optional) - if provided, admin viewing that specific team; otherwise auto-detect from auth player
  */
+const makeStyles = (colors) => StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.backgroundSecondary,
+  },
+  scrollContent: {
+    padding: Spacing.md,
+  },
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.xl,
+    backgroundColor: colors.backgroundSecondary,
+  },
+  loadingText: {
+    marginTop: Spacing.md,
+    fontSize: Typography.md,
+    color: colors.textSecondary,
+  },
+  messageIcon: {
+    fontSize: 48,
+    marginBottom: Spacing.md,
+  },
+  messageTitle: {
+    fontSize: Typography.lg,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    marginBottom: Spacing.sm,
+    textAlign: 'center',
+  },
+  messageBody: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: Spacing.lg,
+  },
+  backBtn: {
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.md,
+    backgroundColor: Colors.primary,
+    borderRadius: BorderRadius.md,
+  },
+  backBtnText: {
+    color: '#fff',
+    fontSize: Typography.md,
+    fontWeight: '600',
+  },
+  headerCard: {
+    backgroundColor: colors.cardBackground,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  teamName: {
+    fontSize: Typography.xl,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    marginBottom: 4,
+  },
+  subheader: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    marginBottom: 2,
+  },
+  membersRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  memberChip: {
+    backgroundColor: colors.backgroundSecondary,
+    borderRadius: BorderRadius.sm,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  memberChipText: {
+    fontSize: Typography.xs,
+    color: colors.textPrimary,
+  },
+  hcpText: {
+    fontSize: Typography.sm,
+    fontWeight: '600',
+    color: Colors.primary,
+    marginTop: 4,
+  },
+  card: {
+    backgroundColor: colors.cardBackground,
+    borderRadius: BorderRadius.lg,
+    marginBottom: Spacing.md,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    overflow: 'hidden',
+  },
+  scRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  scParRow: {
+    backgroundColor: colors.backgroundSecondary,
+  },
+  scLabelCell: {
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    justifyContent: 'center',
+    borderRightWidth: 1,
+    borderRightColor: colors.borderLight,
+    backgroundColor: Colors.primary,
+  },
+  scCell: {
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRightWidth: 1,
+    borderRightColor: colors.borderLight,
+  },
+  scTotalCell: {
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.backgroundSecondary,
+  },
+  scHeaderText: {
+    fontSize: Typography.xs,
+    fontWeight: '700',
+    color: '#fff',
+    textAlign: 'center',
+  },
+  scParText: {
+    fontSize: Typography.sm,
+    fontWeight: '600',
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
+  scScoreLabel: {
+    fontSize: Typography.xs,
+    fontWeight: '700',
+    color: '#fff',
+    textAlign: 'center',
+  },
+  scInput: {
+    height: 40,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    borderRadius: BorderRadius.sm,
+    fontSize: Typography.sm,
+    fontWeight: '700',
+    textAlign: 'center',
+    backgroundColor: colors.backgroundSecondary,
+    padding: 0,
+  },
+  scScoreCell: {
+    minHeight: 44,
+    backgroundColor: colors.backgroundSecondary,
+  },
+  scScoreText: {
+    fontSize: Typography.sm,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  scTotalText: {
+    fontSize: Typography.md,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    textAlign: 'center',
+  },
+  summaryCard: {
+    backgroundColor: colors.cardBackground,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'flex-start',
+  },
+  summaryItem: {
+    alignItems: 'center',
+  },
+  summaryLabel: {
+    fontSize: Typography.xs,
+    color: colors.textSecondary,
+    marginBottom: 2,
+  },
+  summaryValue: {
+    fontSize: Typography.lg,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  netValue: {
+    color: Colors.primary,
+  },
+  underPar: {
+    color: Colors.success,
+  },
+  overPar: {
+    color: Colors.error,
+  },
+  savedNote: {
+    fontSize: Typography.xs,
+    color: colors.textSecondary,
+    marginTop: Spacing.sm,
+    textAlign: 'center',
+  },
+  saveBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: BorderRadius.md,
+    paddingVertical: Spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 48,
+  },
+  saveBtnDisabled: {
+    opacity: 0.6,
+  },
+  saveBtnText: {
+    color: '#fff',
+    fontSize: Typography.md,
+    fontWeight: '700',
+  },
+});
+
 export default function TeamScorecardScreen({ route, navigation }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { tournamentId, roundId, tournamentName, teamId: teamIdParam } = route.params;
   const { player: authPlayer, isAdmin, adminModeEnabled } = useAuth();
   const insets = useSafeAreaInsets();
@@ -485,245 +721,3 @@ export default function TeamScorecardScreen({ route, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  scrollContent: {
-    padding: Spacing.md,
-  },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.xl,
-    backgroundColor: Colors.background,
-  },
-  loadingText: {
-    marginTop: Spacing.md,
-    fontSize: Typography.md,
-    color: Colors.textSecondary,
-  },
-  messageIcon: {
-    fontSize: 48,
-    marginBottom: Spacing.md,
-  },
-  messageTitle: {
-    fontSize: Typography.lg,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-    marginBottom: Spacing.sm,
-    textAlign: 'center',
-  },
-  messageBody: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    marginBottom: Spacing.lg,
-  },
-  backBtn: {
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md,
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.md,
-  },
-  backBtnText: {
-    color: '#fff',
-    fontSize: Typography.md,
-    fontWeight: '600',
-  },
-
-  // Header card
-  headerCard: {
-    backgroundColor: Colors.cardBackground,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  teamName: {
-    fontSize: Typography.xl,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-    marginBottom: 4,
-  },
-  subheader: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    marginBottom: 2,
-  },
-  membersRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: Spacing.sm,
-    marginBottom: Spacing.sm,
-  },
-  memberChip: {
-    backgroundColor: Colors.backgroundSecondary,
-    borderRadius: BorderRadius.sm,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 3,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  memberChipText: {
-    fontSize: Typography.xs,
-    color: Colors.textPrimary,
-  },
-  hcpText: {
-    fontSize: Typography.sm,
-    fontWeight: '600',
-    color: Colors.primary,
-    marginTop: 4,
-  },
-
-  // Scorecard card
-  card: {
-    backgroundColor: Colors.cardBackground,
-    borderRadius: BorderRadius.lg,
-    marginBottom: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    overflow: 'hidden',
-  },
-
-  // Horizontal scorecard table
-  scRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
-  },
-  scParRow: {
-    backgroundColor: Colors.backgroundSecondary,
-  },
-  scLabelCell: {
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    justifyContent: 'center',
-    borderRightWidth: 1,
-    borderRightColor: Colors.borderLight,
-    backgroundColor: Colors.primary,
-  },
-  scCell: {
-    paddingVertical: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRightWidth: 1,
-    borderRightColor: Colors.borderLight,
-  },
-  scTotalCell: {
-    paddingVertical: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.backgroundSecondary,
-  },
-  scHeaderText: {
-    fontSize: Typography.xs,
-    fontWeight: '700',
-    color: '#fff',
-    textAlign: 'center',
-  },
-  scParText: {
-    fontSize: Typography.sm,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-    textAlign: 'center',
-  },
-  scScoreLabel: {
-    fontSize: Typography.xs,
-    fontWeight: '700',
-    color: '#fff',
-    textAlign: 'center',
-  },
-  scInput: {
-    height: 40,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    borderRadius: BorderRadius.sm,
-    fontSize: Typography.sm,
-    fontWeight: '700',
-    textAlign: 'center',
-    backgroundColor: Colors.background,
-    padding: 0,
-  },
-  scScoreCell: {
-    minHeight: 44,
-    backgroundColor: Colors.background,
-  },
-  scScoreText: {
-    fontSize: Typography.sm,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  scTotalText: {
-    fontSize: Typography.md,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-    textAlign: 'center',
-  },
-
-  // Summary card
-  summaryCard: {
-    backgroundColor: Colors.cardBackground,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'flex-start',
-  },
-  summaryItem: {
-    alignItems: 'center',
-  },
-  summaryLabel: {
-    fontSize: Typography.xs,
-    color: Colors.textSecondary,
-    marginBottom: 2,
-  },
-  summaryValue: {
-    fontSize: Typography.lg,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-  },
-  netValue: {
-    color: Colors.primary,
-  },
-  underPar: {
-    color: Colors.success,
-  },
-  overPar: {
-    color: Colors.error,
-  },
-  savedNote: {
-    fontSize: Typography.xs,
-    color: Colors.textSecondary,
-    marginTop: Spacing.sm,
-    textAlign: 'center',
-  },
-
-  // Save button
-  saveBtn: {
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.md,
-    paddingVertical: Spacing.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 48,
-  },
-  saveBtnDisabled: {
-    opacity: 0.6,
-  },
-  saveBtnText: {
-    color: '#fff',
-    fontSize: Typography.md,
-    fontWeight: '700',
-  },
-});

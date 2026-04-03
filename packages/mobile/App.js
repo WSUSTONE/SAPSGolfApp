@@ -18,10 +18,12 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import * as Calendar from 'expo-calendar';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import { ThemeProvider, useTheme } from './src/contexts/ThemeContext';
-import LoginScreen from './src/components/LoginScreen';
+import { AdminModeToggle } from './src/components/common/AdminModeToggle';
 import { HorizontalScorecardView } from './src/components/golf/HorizontalScorecardView';
+import LoginScreen from './src/components/LoginScreen';
 import DashboardScreen from './src/screens/DashboardScreen';
 import RulesAndBylawsScreen from './src/screens/RulesAndBylawsScreen';
 import DocumentDetailScreen from './src/screens/DocumentDetailScreen';
@@ -58,6 +60,7 @@ import { notificationService } from './src/services/notificationService';
 import { supabase } from './src/config/supabase';
 import { getApp } from '@react-native-firebase/app';
 import { initializeAppCheck, ReactNativeFirebaseAppCheckProvider } from '@react-native-firebase/app-check';
+import { TouchableOpacity } from 'react-native';
 
 // Initialize Firebase App Check
 // In development: uses debug token (configure in Firebase Console)
@@ -142,6 +145,7 @@ function ScoringScreenWrapper({ route, navigation }) {
 function CustomHeader({ navigation, title, showBack = true }) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { isAdmin } = useAuth();
   return (
     <View style={[
       customHeaderStyles.container,
@@ -155,15 +159,63 @@ function CustomHeader({ navigation, title, showBack = true }) {
         )}
       </View>
       <View style={customHeaderStyles.center}>
-        <Text style={[customHeaderStyles.title, { color: colors.headerText }]}>{title}</Text>
+        <Text style={[customHeaderStyles.title, { color: colors.headerText }]} numberOfLines={1} ellipsizeMode="tail">
+          {title}
+        </Text>
       </View>
       <View style={customHeaderStyles.right}>
+        {isAdmin && <AdminModeToggle size="sm" />}
         <ChatHeaderButton />
         <NotificationsHeaderButton />
       </View>
     </View>
   );
 }
+
+// Impersonation banner component to show below header
+function ImpersonationBanner() {
+  const { isImpersonating, impersonatedPlayer, stopImpersonating } = useAuth();
+  
+  if (!isImpersonating || !impersonatedPlayer) {
+    return null;
+  }
+  
+  return (
+    <TouchableOpacity 
+      style={impersonationStyles.banner}
+      onPress={stopImpersonating}
+      activeOpacity={0.8}
+    >
+      <Text style={impersonationStyles.text}>
+        👁 Viewing as {impersonatedPlayer.name}
+      </Text>
+      <Text style={impersonationStyles.close}>✕</Text>
+    </TouchableOpacity>
+  );
+}
+
+const impersonationStyles = StyleSheet.create({
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ff9800',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  text: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  close: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '700',
+    marginLeft: 4,
+  },
+});
 
 const customHeaderStyles = StyleSheet.create({
   container: {
@@ -481,6 +533,25 @@ function AppContent() {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  // Request calendar permission on app init (once per session)
+  useEffect(() => {
+    if (user && isLinked && player?.id) {
+      requestCalendarPermissionOnInit();
+    }
+  }, [user, isLinked, player?.id]);
+
+  const requestCalendarPermissionOnInit = async () => {
+    try {
+      const { status } = await Calendar.getCalendarPermissionsAsync();
+      if (status === 'undetermined') {
+        // Only request if not yet determined - don't bug user if they already denied
+        await Calendar.requestCalendarPermissionsAsync();
+      }
+    } catch (error) {
+      console.log('Calendar permission error:', error);
+    }
+  };
 
   const fetchActiveBanner = async () => {
     try {

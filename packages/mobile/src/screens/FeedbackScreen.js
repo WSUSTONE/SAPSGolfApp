@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CommonStyles, Colors, Spacing, Typography, BorderRadius } from '../styles/CommonStyles';
 import { useMobileFeedbackSubmission } from '../hooks/useMobileFeedbackSubmission';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 
 const FEEDBACK_CATEGORIES = [
   { label: 'Idea', value: 'idea' },
@@ -26,6 +27,8 @@ const FEEDBACK_CATEGORIES = [
 ];
 
 export default function FeedbackScreen() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const { player } = useAuth();
   const [category, setCategory] = useState('idea');
@@ -212,7 +215,7 @@ export default function FeedbackScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   content: {
     padding: Spacing.screenPadding,
     paddingBottom: Spacing.huge * 2,
@@ -225,15 +228,15 @@ const styles = StyleSheet.create({
   title: {
     fontSize: Typography.xxl,
     fontWeight: Typography.bold,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   subtitle: {
     fontSize: Typography.md,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     lineHeight: Typography.md * Typography.lineHeightRelaxed,
   },
   card: {
-    backgroundColor: Colors.backgroundCard,
+    backgroundColor: colors.cardBackground,
     borderRadius: BorderRadius.card,
     padding: Spacing.xl,
     ...CommonStyles.card,
@@ -243,17 +246,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: Spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: colors.border,
   },
   anonymousLabel: {
     fontSize: Typography.sm,
     fontWeight: Typography.semibold,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginRight: Spacing.sm,
   },
   anonymousValue: {
     fontSize: Typography.md,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontWeight: Typography.medium,
   },
   anonymousToggle: {
@@ -282,42 +285,42 @@ const styles = StyleSheet.create({
   },
   anonymousToggleText: {
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   label: {
     fontSize: Typography.sm,
     fontWeight: Typography.semibold,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginBottom: Spacing.xs,
   },
   input: {
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     borderRadius: BorderRadius.input,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     fontSize: Typography.md,
-    color: Colors.textPrimary,
-    backgroundColor: Colors.backgroundInput,
+    color: colors.textPrimary,
+    backgroundColor: colors.backgroundSecondary,
   },
   messageInput: {
     minHeight: 140,
   },
   pickerWrapper: {
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     borderRadius: BorderRadius.input,
     overflow: 'hidden',
-    backgroundColor: Colors.backgroundInput,
+    backgroundColor: colors.backgroundSecondary,
   },
   picker: {
     height: 56,
     marginVertical: Platform.OS === 'android' ? -4 : 0,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   pickerItemIOS: {
     fontSize: Typography.md,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     height: 56,
   },
   helperRow: {
@@ -328,7 +331,7 @@ const styles = StyleSheet.create({
   },
   helperText: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   cooldownText: {
     fontSize: Typography.xs,

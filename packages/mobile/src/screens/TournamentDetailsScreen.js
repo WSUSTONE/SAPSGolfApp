@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -69,11 +69,566 @@ const TABS = [
   { key: 'schedule', label: 'Schedule' },
 ];
 
+const makeStyles = (colors) => StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.backgroundSecondary,
+  },
+  centerContent: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.xl,
+  },
+  loadingText: {
+    marginTop: Spacing.md,
+    fontSize: Typography.md,
+    color: colors.textSecondary,
+  },
+  errorIcon: {
+    fontSize: 48,
+    marginBottom: Spacing.md,
+  },
+  errorText: {
+    fontSize: Typography.md,
+    color: Colors.error,
+    textAlign: 'center',
+    marginBottom: Spacing.lg,
+  },
+  retryButton: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.md,
+    borderRadius: BorderRadius.md,
+  },
+  retryButtonText: {
+    color: Colors.textOnPrimary,
+    fontSize: Typography.md,
+    fontWeight: '600',
+  },
+  header: {
+    backgroundColor: colors.cardBackground,
+    padding: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  headerTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: Spacing.sm,
+  },
+  headerIcon: {
+    fontSize: 28,
+    marginRight: Spacing.sm,
+  },
+  headerTitleContainer: {
+    flex: 1,
+    marginRight: Spacing.sm,
+  },
+  headerTitle: {
+    fontSize: Typography.xl,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  headerSubtitle: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  statusBadge: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
+  },
+  statusText: {
+    fontSize: Typography.xs,
+    fontWeight: '600',
+  },
+  headerDetails: {
+    marginTop: Spacing.sm,
+  },
+  headerDetailItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  headerDetailIcon: {
+    fontSize: 14,
+    marginRight: Spacing.sm,
+    width: 20,
+  },
+  headerDetailText: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+  },
+  tabBar: {
+    backgroundColor: colors.cardBackground,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  tabScrollContent: {
+    paddingHorizontal: Spacing.sm,
+  },
+  tab: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
+    marginRight: Spacing.xs,
+  },
+  tabActive: {
+    borderBottomWidth: 2,
+    borderBottomColor: Colors.primary,
+  },
+  tabText: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    fontWeight: '500',
+  },
+  tabTextActive: {
+    color: Colors.primary,
+    fontWeight: '600',
+  },
+  content: {
+    flex: 1,
+  },
+  contentContainer: {
+    padding: Spacing.md,
+    paddingBottom: Spacing.xxxl,
+  },
+  card: {
+    backgroundColor: colors.cardBackground,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  cardTitle: {
+    fontSize: Typography.md,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    marginBottom: Spacing.sm,
+  },
+  cardText: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    lineHeight: 20,
+  },
+  teamStandingsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.md,
+  },
+  teamStandingsIcon: {
+    fontSize: 20,
+    marginRight: Spacing.xs,
+  },
+  teamStandingsTitle: {
+    fontSize: Typography.md,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  teamStandingsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: Spacing.xl,
+  },
+  teamStandingItem: {
+    alignItems: 'center',
+    minWidth: 100,
+  },
+  teamAvatar: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.xs,
+  },
+  teamAvatarText: {
+    fontSize: 24,
+  },
+  teamStandingName: {
+    fontSize: Typography.md,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    marginBottom: Spacing.xs,
+  },
+  teamStandingPoints: {
+    fontSize: 36,
+    fontWeight: '700',
+  },
+  statsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+  },
+  statItem: {
+    alignItems: 'center',
+  },
+  statValue: {
+    fontSize: Typography.xl,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  statLabel: {
+    fontSize: Typography.xs,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  statusMessage: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  statusMessageIcon: {
+    fontSize: 24,
+    marginRight: Spacing.sm,
+  },
+  statusMessageText: {
+    flex: 1,
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+  },
+  emptyTab: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.xxxl,
+  },
+  emptyIcon: {
+    fontSize: 48,
+    marginBottom: Spacing.md,
+  },
+  emptyText: {
+    fontSize: Typography.md,
+    color: colors.textSecondary,
+  },
+  playerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.cardBackground,
+    padding: Spacing.md,
+    marginBottom: Spacing.sm,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  playerInfo: {
+    flex: 1,
+  },
+  playerName: {
+    fontSize: Typography.md,
+    fontWeight: '500',
+    color: colors.textPrimary,
+  },
+  playerDetail: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  positionBadge: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
+  },
+  positionText: {
+    color: Colors.textOnPrimary,
+    fontSize: Typography.xs,
+    fontWeight: '600',
+  },
+  teamCard: {
+    backgroundColor: colors.cardBackground,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  teamHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.xs,
+  },
+  teamName: {
+    fontSize: Typography.lg,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  teamPoints: {
+    fontSize: Typography.sm,
+    color: Colors.primary,
+    fontWeight: '500',
+    marginBottom: Spacing.sm,
+  },
+  teamPlayers: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  teamPlayerName: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+  },
+  noPlayersText: {
+    fontSize: Typography.sm,
+    color: colors.textLight,
+    fontStyle: 'italic',
+  },
+  dayCard: {
+    backgroundColor: colors.cardBackground,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  dayTitle: {
+    fontSize: Typography.lg,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    marginBottom: Spacing.md,
+  },
+  sessionContainer: {
+    backgroundColor: colors.backgroundSecondary,
+    padding: Spacing.md,
+    borderRadius: BorderRadius.md,
+    marginBottom: Spacing.sm,
+  },
+  sessionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Spacing.sm,
+    gap: Spacing.sm,
+  },
+  formatBadge: {
+    backgroundColor: Colors.gray200,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    borderColor: Colors.gray300,
+  },
+  formatBadgeText: {
+    fontSize: Typography.sm,
+    fontWeight: '500',
+    color: colors.textSecondary,
+  },
+  sessionCourse: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    flex: 1,
+  },
+  viewMatchesButton: {
+    alignSelf: 'flex-end',
+  },
+  viewMatchesText: {
+    fontSize: Typography.sm,
+    color: Colors.info,
+    fontWeight: '500',
+  },
+  matchLoadingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.sm,
+    gap: Spacing.sm,
+  },
+  matchLoadingText: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+  },
+  matchesList: {
+    marginTop: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  matchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.cardBackground,
+    padding: Spacing.sm,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  matchTeams: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  matchTeamName: {
+    fontSize: Typography.sm,
+    fontWeight: '500',
+    color: colors.textPrimary,
+    flex: 1,
+  },
+  matchVs: {
+    fontSize: Typography.xs,
+    color: colors.textSecondary,
+  },
+  matchArrow: {
+    fontSize: Typography.md,
+    color: Colors.primary,
+    marginLeft: Spacing.sm,
+  },
+  roundCard: {
+    backgroundColor: colors.cardBackground,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  roundHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.sm,
+  },
+  roundTitle: {
+    fontSize: Typography.lg,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  statusBadgeSmall: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: BorderRadius.xs,
+  },
+  statusTextSmall: {
+    fontSize: Typography.xs,
+    fontWeight: '500',
+  },
+  roundDate: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    marginBottom: 2,
+  },
+  roundCourse: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+  },
+  roundActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: Spacing.sm,
+    flexWrap: 'wrap',
+  },
+  roundActionBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: Spacing.md,
+  },
+  roundActionBtnSecondary: {
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  roundActionBtnText: {
+    color: '#fff',
+    fontSize: Typography.sm,
+    fontWeight: '600',
+  },
+  roundActionBtnTextSecondary: {
+    color: Colors.primary,
+  },
+  handicapTable: {
+    backgroundColor: colors.cardBackground,
+    borderRadius: BorderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    overflow: 'hidden',
+  },
+  tableHeaderRow: {
+    flexDirection: 'row',
+    backgroundColor: Colors.primary,
+    paddingVertical: Spacing.sm,
+  },
+  tableRow: {
+    flexDirection: 'row',
+    paddingVertical: Spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderLight,
+  },
+  tableRowAlt: {
+    backgroundColor: Colors.gray50,
+  },
+  tableNameCell: {
+    width: 120,
+    paddingHorizontal: Spacing.sm,
+    justifyContent: 'center',
+  },
+  tableIndexCell: {
+    width: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderLeftWidth: 1,
+    borderLeftColor: colors.borderLight,
+  },
+  tableCourseCell: {
+    width: 90,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.xs,
+    borderLeftWidth: 1,
+    borderLeftColor: colors.borderLight,
+  },
+  tableHeaderText: {
+    fontSize: Typography.xs,
+    fontWeight: '600',
+    color: Colors.white,
+    textAlign: 'center',
+  },
+  tableFormatText: {
+    fontSize: 9,
+    color: Colors.white,
+    opacity: 0.85,
+    textAlign: 'center',
+    marginTop: 2,
+    fontStyle: 'italic',
+  },
+  tablePlayerName: {
+    fontSize: Typography.sm,
+    fontWeight: '500',
+    color: colors.textPrimary,
+  },
+  tableTeamName: {
+    fontSize: Typography.xs,
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+  tableIndexText: {
+    fontSize: Typography.sm,
+    fontWeight: '600',
+    color: Colors.primary,
+  },
+  tableCourseHcp: {
+    fontSize: Typography.md,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  tableTeeLabel: {
+    fontSize: 9,
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+  loadingContainer: {
+    alignItems: 'center',
+    paddingVertical: Spacing.xl,
+  },
+  loadingText: {
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    marginTop: Spacing.sm,
+  },
+});
+
 /**
  * TournamentDetailsScreen - Displays detailed tournament information with tabs
  */
 export default function TournamentDetailsScreen({ route, navigation }) {
   const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { tournamentId, tournamentName, initialTab } = route.params;
   const insets = useSafeAreaInsets();
   const { player } = useAuth();
@@ -259,7 +814,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
               style={[styles.tab, activeTab === tab.key && styles.tabActive]}
               onPress={() => setActiveTab(tab.key)}
             >
-              <Text style={[styles.tabText, { color: colors.textSecondary }, activeTab === tab.key && styles.tabTextActive]}>
+              <Text style={[styles.tabText, activeTab === tab.key && styles.tabTextActive]}>
                 {tab.label}
               </Text>
             </TouchableOpacity>
@@ -319,6 +874,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
 // Leaderboard Tab Component
 function LeaderboardTab({ tournament, players, teams, rounds, currentPlayerId }) {
   const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={[styles.card, { backgroundColor: colors.cardBackground }]}>
       <TournamentLeaderboard
@@ -335,6 +891,7 @@ function LeaderboardTab({ tournament, players, teams, rounds, currentPlayerId })
 // Overview Tab Component
 function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
   const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
   const statusConfig = getStatusConfig(computedStatus);
   const isTeamCup = tournament.format_subtype === 'team_cup_play';
@@ -351,7 +908,7 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
         <View style={[styles.card, { backgroundColor: colors.cardBackground }]}>
           <View style={styles.teamStandingsHeader}>
             <Text style={styles.teamStandingsIcon}>🏆</Text>
-            <Text style={[styles.teamStandingsTitle, { color: colors.textPrimary }]}>Team Standings</Text>
+            <Text style={styles.teamStandingsTitle}>Team Standings</Text>
           </View>
           <View style={styles.teamStandingsRow}>
             {sortedTeams.map((team, idx) => (
@@ -395,30 +952,30 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
       {/* Description */}
       {tournament.description && (
         <View style={[styles.card, { backgroundColor: colors.cardBackground }]}>
-          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>About</Text>
-          <Text style={[styles.cardText, { color: colors.textSecondary }]}>{tournament.description}</Text>
+          <Text style={styles.cardTitle}>About</Text>
+          <Text style={styles.cardText}>{tournament.description}</Text>
         </View>
       )}
 
       {/* Quick Stats */}
       <View style={[styles.card, { backgroundColor: colors.cardBackground }]}>
-        <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Quick Stats</Text>
+        <Text style={styles.cardTitle}>Quick Stats</Text>
         <View style={styles.statsGrid}>
           <View style={styles.statItem}>
             <Text style={styles.statValue}>{players.length}</Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Players</Text>
+            <Text style={styles.statLabel}>Players</Text>
           </View>
           {teams.length > 0 && (
             <View style={styles.statItem}>
               <Text style={styles.statValue}>{teams.length}</Text>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Teams</Text>
+              <Text style={styles.statLabel}>Teams</Text>
             </View>
           )}
           <View style={styles.statItem}>
             <Text style={[styles.statValue, { color: statusConfig.color }]}>
               {statusConfig.label}
             </Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Status</Text>
+            <Text style={styles.statLabel}>Status</Text>
           </View>
         </View>
       </View>
@@ -428,7 +985,7 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
         {computedStatus === 'scheduled' && (
           <View style={styles.statusMessage}>
             <Text style={styles.statusMessageIcon}>📅</Text>
-            <Text style={[styles.statusMessageText, { color: colors.textSecondary }]}>
+            <Text style={styles.statusMessageText}>
               This tournament is scheduled to start on {formatDateLocal(tournament.start_date)}.
             </Text>
           </View>
@@ -436,7 +993,7 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
         {computedStatus === 'in_progress' && (
           <View style={styles.statusMessage}>
             <Text style={styles.statusMessageIcon}>⛳</Text>
-            <Text style={[styles.statusMessageText, { color: colors.textSecondary }]}>
+            <Text style={styles.statusMessageText}>
               Tournament is currently in progress. Check the schedule for match details.
             </Text>
           </View>
@@ -444,7 +1001,7 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
         {computedStatus === 'completed' && (
           <View style={styles.statusMessage}>
             <Text style={styles.statusMessageIcon}>🏆</Text>
-            <Text style={[styles.statusMessageText, { color: colors.textSecondary }]}>
+            <Text style={styles.statusMessageText}>
               This tournament has been completed.
             </Text>
           </View>
@@ -496,6 +1053,7 @@ const calculateCourseHandicap = (indexOverride, multiplier, slope, rating, par =
 // Players Tab Component with Course Handicap Projection Table
 function PlayersTab({ players, teams, tournament, schedule }) {
   const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [sessionData, setSessionData] = useState([]); // [{ sessionId, courseName, courseId, matchFormat, multiplier }]
   const [playerTeeData, setPlayerTeeData] = useState({}); // { playerId: { courseId: { tee_name, tee_slope, tee_rating, par_total } } }
   const [loading, setLoading] = useState(true);
@@ -662,7 +1220,7 @@ function PlayersTab({ players, teams, tournament, schedule }) {
     return (
       <View style={styles.emptyTab}>
         <Text style={styles.emptyIcon}>👥</Text>
-        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No players registered yet</Text>
+        <Text style={styles.emptyText}>No players registered yet</Text>
       </View>
     );
   }
@@ -673,7 +1231,7 @@ function PlayersTab({ players, teams, tournament, schedule }) {
       {loading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="small" color={Colors.primary} />
-          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Loading projection data...</Text>
+          <Text style={styles.loadingText}>Loading projection data...</Text>
         </View>
       ) : sessionData.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={true}>
@@ -713,11 +1271,11 @@ function PlayersTab({ players, teams, tournament, schedule }) {
                   style={[styles.tableRow, idx % 2 === 1 && styles.tableRowAlt]}
                 >
                   <View style={styles.tableNameCell}>
-                    <Text style={[styles.tablePlayerName, { color: colors.textPrimary }]} numberOfLines={1}>
+                    <Text style={styles.tablePlayerName} numberOfLines={1}>
                       {tp.player?.name || 'Unknown'}
                     </Text>
                     {playerTeam && (
-                      <Text style={[styles.tableTeamName, { color: colors.textSecondary }]} numberOfLines={1}>
+                      <Text style={styles.tableTeamName} numberOfLines={1}>
                         {playerTeam.name}
                       </Text>
                     )}
@@ -741,11 +1299,11 @@ function PlayersTab({ players, teams, tournament, schedule }) {
 
                     return (
                       <View key={`${session.courseId}-${sIdx}`} style={styles.tableCourseCell}>
-                        <Text style={[styles.tableCourseHcp, { color: colors.textPrimary }]}>
+                        <Text style={styles.tableCourseHcp}>
                           {projectedHcp !== null ? projectedHcp : '-'}
                         </Text>
                         {teeName && (
-                          <Text style={[styles.tableTeeLabel, { color: colors.textSecondary }]}>{teeName}</Text>
+                          <Text style={styles.tableTeeLabel}>{teeName}</Text>
                         )}
                       </View>
                     );
@@ -763,8 +1321,8 @@ function PlayersTab({ players, teams, tournament, schedule }) {
             return (
               <View key={tp.id} style={[styles.playerRow, { backgroundColor: colors.cardBackground }]}>
                 <View style={styles.playerInfo}>
-                  <Text style={[styles.playerName, { color: colors.textPrimary }]}>{tp.player?.name || 'Unknown Player'}</Text>
-                  <Text style={[styles.playerDetail, { color: colors.textSecondary }]}>
+                  <Text style={styles.playerName}>{tp.player?.name || 'Unknown Player'}</Text>
+                  <Text style={styles.playerDetail}>
                     HCP: {tp.index_override?.toFixed(1) || tp.player?.index?.toFixed(1) || 'N/A'}
                     {playerTeam && ` • ${playerTeam.name}`}
                   </Text>
@@ -786,11 +1344,12 @@ function PlayersTab({ players, teams, tournament, schedule }) {
 // Teams Tab Component
 function TeamsTab({ teams, players, tournament, teamPoints = {} }) {
   const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   if (teams.length === 0) {
     return (
       <View style={styles.emptyTab}>
         <Text style={styles.emptyIcon}>🛡️</Text>
-        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No teams in this tournament</Text>
+        <Text style={styles.emptyText}>No teams in this tournament</Text>
       </View>
     );
   }
@@ -808,7 +1367,7 @@ function TeamsTab({ teams, players, tournament, teamPoints = {} }) {
         return (
           <View key={team.id} style={[styles.teamCard, { backgroundColor: colors.cardBackground }]}>
             <View style={styles.teamHeader}>
-              <Text style={[styles.teamName, { color: colors.textPrimary }]}>{team.name}</Text>
+              <Text style={styles.teamName}>{team.name}</Text>
               {team.position && (
                 <View style={styles.positionBadge}>
                   <Text style={styles.positionText}>#{team.position}</Text>
@@ -819,13 +1378,13 @@ function TeamsTab({ teams, players, tournament, teamPoints = {} }) {
             <View style={styles.teamPlayers}>
               {teamPlayers.length > 0 ? (
                 teamPlayers.map((tp, idx) => (
-                  <Text key={tp.id} style={[styles.teamPlayerName, { color: colors.textSecondary }]}>
+                  <Text key={tp.id} style={styles.teamPlayerName}>
                     {tp.player?.name || 'Unknown'}
                     {idx < teamPlayers.length - 1 ? ', ' : ''}
                   </Text>
                 ))
               ) : (
-                <Text style={[styles.noPlayersText, { color: colors.textLight }]}>No players assigned</Text>
+                <Text style={styles.noPlayersText}>No players assigned</Text>
               )}
             </View>
           </View>
@@ -838,6 +1397,7 @@ function TeamsTab({ teams, players, tournament, teamPoints = {} }) {
 // Schedule Tab Component (for Team Cup tournaments)
 function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
   const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [sessionMatches, setSessionMatches] = React.useState({});
   const [loadingMatches, setLoadingMatches] = React.useState({});
   const [matchErrors, setMatchErrors] = React.useState({});
@@ -922,7 +1482,7 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
     return (
       <View style={styles.emptyTab}>
         <Text style={styles.emptyIcon}>📅</Text>
-        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No schedule configured yet</Text>
+        <Text style={styles.emptyText}>No schedule configured yet</Text>
       </View>
     );
   }
@@ -931,7 +1491,7 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
     <View>
       {schedule.map((day) => (
         <View key={day.id} style={[styles.dayCard, { backgroundColor: colors.cardBackground }]}>
-          <Text style={[styles.dayTitle, { color: colors.textPrimary }]}>
+          <Text style={styles.dayTitle}>
             {day.date ? formatDateWithWeekday(day.date) : `Day ${day.day_number}`}
           </Text>
           
@@ -951,7 +1511,7 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
                     <Text style={styles.formatBadgeText}>{formatLabel}</Text>
                   </View>
                   {courseName && (
-                    <Text style={[styles.sessionCourse, { color: colors.textSecondary }]}>📍 {courseName}</Text>
+                    <Text style={styles.sessionCourse}>📍 {courseName}</Text>
                   )}
                 </View>
                 
@@ -969,7 +1529,7 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
                 {isLoading && (
                   <View style={styles.matchLoadingContainer}>
                     <ActivityIndicator size="small" color={Colors.primary} />
-                    <Text style={[styles.matchLoadingText, { color: colors.textSecondary }]}>Loading matches...</Text>
+                    <Text style={styles.matchLoadingText}>Loading matches...</Text>
                   </View>
                 )}
 
@@ -1004,11 +1564,11 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
                         }}
                       >
                         <View style={styles.matchTeams}>
-                          <Text style={[styles.matchTeamName, { color: colors.textPrimary }]} numberOfLines={1}>
+                          <Text style={styles.matchTeamName} numberOfLines={1}>
                             {getMatchDisplayName(match, true)}
                           </Text>
-                          <Text style={[styles.matchVs, { color: colors.textSecondary }]}>vs</Text>
-                          <Text style={[styles.matchTeamName, { color: colors.textPrimary }]} numberOfLines={1}>
+                          <Text style={styles.matchVs}>vs</Text>
+                          <Text style={styles.matchTeamName} numberOfLines={1}>
                             {getMatchDisplayName(match, false)}
                           </Text>
                         </View>
@@ -1029,13 +1589,14 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
 // Rounds Tab Component (for regular tournaments)
 function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}, onLeaderboardPress }) {
   const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const isScramble6 = tournament?.scoring_type === 'scramble_6';
 
   if (rounds.length === 0) {
     return (
       <View style={styles.emptyTab}>
         <Text style={styles.emptyIcon}>⛳</Text>
-        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No rounds configured yet</Text>
+        <Text style={styles.emptyText}>No rounds configured yet</Text>
       </View>
     );
   }
@@ -1052,7 +1613,7 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
         return (
           <View key={round.id} style={[styles.roundCard, { backgroundColor: colors.cardBackground }]}>
             <View style={styles.roundHeader}>
-              <Text style={[styles.roundTitle, { color: colors.textPrimary }]}>{roundLabel}</Text>
+              <Text style={styles.roundTitle}>{roundLabel}</Text>
               <View style={[styles.statusBadgeSmall, { backgroundColor: statusConfig.bgColor }]}>
                 <Text style={[styles.statusTextSmall, { color: statusConfig.color }]}>
                   {statusConfig.label}
@@ -1060,10 +1621,10 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
               </View>
             </View>
             {round.date && (
-              <Text style={[styles.roundDate, { color: colors.textSecondary }]}>📅 {formatDateLocal(round.date)}</Text>
+              <Text style={styles.roundDate}>📅 {formatDateLocal(round.date)}</Text>
             )}
             {round.course?.name && (
-              <Text style={[styles.roundCourse, { color: colors.textSecondary }]}>📍 {round.course.name}</Text>
+              <Text style={styles.roundCourse}>📍 {round.course.name}</Text>
             )}
             {isScramble6 && navigation && (
               <View style={styles.roundActions}>
@@ -1099,586 +1660,3 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  centerContent: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.xl,
-  },
-  loadingText: {
-    marginTop: Spacing.md,
-    fontSize: Typography.md,
-    color: Colors.textSecondary,
-  },
-  errorIcon: {
-    fontSize: 48,
-    marginBottom: Spacing.md,
-  },
-  errorText: {
-    fontSize: Typography.md,
-    color: Colors.error,
-    textAlign: 'center',
-    marginBottom: Spacing.lg,
-  },
-  retryButton: {
-    backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.md,
-  },
-  retryButtonText: {
-    color: Colors.textOnPrimary,
-    fontSize: Typography.md,
-    fontWeight: '600',
-  },
-  
-  // Header
-  header: {
-    backgroundColor: Colors.cardBackground,
-    padding: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
-  },
-  headerTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: Spacing.sm,
-  },
-  headerIcon: {
-    fontSize: 28,
-    marginRight: Spacing.sm,
-  },
-  headerTitleContainer: {
-    flex: 1,
-    marginRight: Spacing.sm,
-  },
-  headerTitle: {
-    fontSize: Typography.xl,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-  },
-  headerSubtitle: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  statusBadge: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.sm,
-  },
-  statusText: {
-    fontSize: Typography.xs,
-    fontWeight: '600',
-  },
-  headerDetails: {
-    marginTop: Spacing.sm,
-  },
-  headerDetailItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  headerDetailIcon: {
-    fontSize: 14,
-    marginRight: Spacing.sm,
-    width: 20,
-  },
-  headerDetailText: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-  },
-
-  // Tab Bar
-  tabBar: {
-    backgroundColor: Colors.cardBackground,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
-  },
-  tabScrollContent: {
-    paddingHorizontal: Spacing.sm,
-  },
-  tab: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    marginRight: Spacing.xs,
-  },
-  tabActive: {
-    borderBottomWidth: 2,
-    borderBottomColor: Colors.primary,
-  },
-  tabText: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    fontWeight: '500',
-  },
-  tabTextActive: {
-    color: Colors.primary,
-    fontWeight: '600',
-  },
-
-  // Content
-  content: {
-    flex: 1,
-  },
-  contentContainer: {
-    padding: Spacing.md,
-    paddingBottom: Spacing.xxxl,
-  },
-
-  // Cards
-  card: {
-    backgroundColor: Colors.cardBackground,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  cardTitle: {
-    fontSize: Typography.md,
-    fontWeight: '600',
-    color: Colors.textPrimary,
-    marginBottom: Spacing.sm,
-  },
-  cardText: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    lineHeight: 20,
-  },
-
-  // Team Standings
-  teamStandingsHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.md,
-  },
-  teamStandingsIcon: {
-    fontSize: 20,
-    marginRight: Spacing.xs,
-  },
-  teamStandingsTitle: {
-    fontSize: Typography.md,
-    fontWeight: '600',
-    color: Colors.textPrimary,
-  },
-  teamStandingsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: Spacing.xl,
-  },
-  teamStandingItem: {
-    alignItems: 'center',
-    minWidth: 100,
-  },
-  teamAvatar: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.xs,
-  },
-  teamAvatarText: {
-    fontSize: 24,
-  },
-  teamStandingName: {
-    fontSize: Typography.md,
-    fontWeight: '600',
-    color: Colors.textPrimary,
-    marginBottom: Spacing.xs,
-  },
-  teamStandingPoints: {
-    fontSize: 36,
-    fontWeight: '700',
-  },
-
-  // Stats Grid
-  statsGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-  },
-  statItem: {
-    alignItems: 'center',
-  },
-  statValue: {
-    fontSize: Typography.xl,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
-  statLabel: {
-    fontSize: Typography.xs,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-
-  // Status Message
-  statusMessage: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  statusMessageIcon: {
-    fontSize: 24,
-    marginRight: Spacing.sm,
-  },
-  statusMessageText: {
-    flex: 1,
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-  },
-
-  // Empty Tab
-  emptyTab: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: Spacing.xxxl,
-  },
-  emptyIcon: {
-    fontSize: 48,
-    marginBottom: Spacing.md,
-  },
-  emptyText: {
-    fontSize: Typography.md,
-    color: Colors.textSecondary,
-  },
-
-  // Player Row
-  playerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.cardBackground,
-    padding: Spacing.md,
-    marginBottom: Spacing.sm,
-    borderRadius: BorderRadius.md,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  playerInfo: {
-    flex: 1,
-  },
-  playerName: {
-    fontSize: Typography.md,
-    fontWeight: '500',
-    color: Colors.textPrimary,
-  },
-  playerDetail: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  positionBadge: {
-    backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.sm,
-  },
-  positionText: {
-    color: Colors.textOnPrimary,
-    fontSize: Typography.xs,
-    fontWeight: '600',
-  },
-
-  // Team Card
-  teamCard: {
-    backgroundColor: Colors.cardBackground,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  teamHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Spacing.xs,
-  },
-  teamName: {
-    fontSize: Typography.lg,
-    fontWeight: '600',
-    color: Colors.textPrimary,
-  },
-  teamPoints: {
-    fontSize: Typography.sm,
-    color: Colors.primary,
-    fontWeight: '500',
-    marginBottom: Spacing.sm,
-  },
-  teamPlayers: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  teamPlayerName: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-  },
-  noPlayersText: {
-    fontSize: Typography.sm,
-    color: Colors.textTertiary,
-    fontStyle: 'italic',
-  },
-
-  // Day/Session Cards
-  dayCard: {
-    backgroundColor: Colors.cardBackground,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  dayTitle: {
-    fontSize: Typography.lg,
-    fontWeight: '600',
-    color: Colors.textPrimary,
-    marginBottom: Spacing.md,
-  },
-  sessionContainer: {
-    backgroundColor: Colors.backgroundSecondary,
-    padding: Spacing.md,
-    borderRadius: BorderRadius.md,
-    marginBottom: Spacing.sm,
-  },
-  sessionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: Spacing.sm,
-    gap: Spacing.sm,
-  },
-  formatBadge: {
-    backgroundColor: Colors.gray200,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: BorderRadius.sm,
-    borderWidth: 1,
-    borderColor: Colors.gray300,
-  },
-  formatBadgeText: {
-    fontSize: Typography.sm,
-    fontWeight: '500',
-    color: Colors.textSecondary,
-  },
-  sessionCourse: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    flex: 1,
-  },
-  viewMatchesButton: {
-    alignSelf: 'flex-end',
-  },
-  viewMatchesText: {
-    fontSize: Typography.sm,
-    color: Colors.info,
-    fontWeight: '500',
-  },
-
-  // Match loading
-  matchLoadingContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: Spacing.sm,
-    gap: Spacing.sm,
-  },
-  matchLoadingText: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-  },
-
-  // Matches list
-  matchesList: {
-    marginTop: Spacing.sm,
-    gap: Spacing.xs,
-  },
-  matchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: Colors.cardBackground,
-    padding: Spacing.sm,
-    borderRadius: BorderRadius.sm,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  matchTeams: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-  },
-  matchTeamName: {
-    fontSize: Typography.sm,
-    fontWeight: '500',
-    color: Colors.textPrimary,
-    flex: 1,
-  },
-  matchVs: {
-    fontSize: Typography.xs,
-    color: Colors.textSecondary,
-  },
-  matchArrow: {
-    fontSize: Typography.md,
-    color: Colors.primary,
-    marginLeft: Spacing.sm,
-  },
-
-  // Round Card
-  roundCard: {
-    backgroundColor: Colors.cardBackground,
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  roundHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Spacing.sm,
-  },
-  roundTitle: {
-    fontSize: Typography.lg,
-    fontWeight: '600',
-    color: Colors.textPrimary,
-  },
-  statusBadgeSmall: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    borderRadius: BorderRadius.xs,
-  },
-  statusTextSmall: {
-    fontSize: Typography.xs,
-    fontWeight: '500',
-  },
-  roundDate: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    marginBottom: 2,
-  },
-  roundCourse: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-  },
-  roundActions: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: Spacing.sm,
-    flexWrap: 'wrap',
-  },
-  roundActionBtn: {
-    backgroundColor: Colors.primary,
-    borderRadius: 8,
-    paddingVertical: 6,
-    paddingHorizontal: Spacing.md,
-  },
-  roundActionBtnSecondary: {
-    backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: Colors.primary,
-  },
-  roundActionBtnText: {
-    color: '#fff',
-    fontSize: Typography.sm,
-    fontWeight: '600',
-  },
-  roundActionBtnTextSecondary: {
-    color: Colors.primary,
-  },
-
-  // Handicap Table
-  handicapTable: {
-    backgroundColor: Colors.cardBackground,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    overflow: 'hidden',
-  },
-  tableHeaderRow: {
-    flexDirection: 'row',
-    backgroundColor: Colors.primary,
-    paddingVertical: Spacing.sm,
-  },
-  tableRow: {
-    flexDirection: 'row',
-    paddingVertical: Spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.borderLight,
-  },
-  tableRowAlt: {
-    backgroundColor: Colors.gray50,
-  },
-  tableNameCell: {
-    width: 120,
-    paddingHorizontal: Spacing.sm,
-    justifyContent: 'center',
-  },
-  tableIndexCell: {
-    width: 50,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderLeftWidth: 1,
-    borderLeftColor: Colors.borderLight,
-  },
-  tableCourseCell: {
-    width: 90,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.xs,
-    borderLeftWidth: 1,
-    borderLeftColor: Colors.borderLight,
-  },
-  tableHeaderText: {
-    fontSize: Typography.xs,
-    fontWeight: '600',
-    color: Colors.white,
-    textAlign: 'center',
-  },
-  tableFormatText: {
-    fontSize: 9,
-    color: Colors.white,
-    opacity: 0.85,
-    textAlign: 'center',
-    marginTop: 2,
-    fontStyle: 'italic',
-  },
-  tablePlayerName: {
-    fontSize: Typography.sm,
-    fontWeight: '500',
-    color: Colors.textPrimary,
-  },
-  tableTeamName: {
-    fontSize: Typography.xs,
-    color: Colors.textSecondary,
-    marginTop: 1,
-  },
-  tableIndexText: {
-    fontSize: Typography.sm,
-    fontWeight: '600',
-    color: Colors.primary,
-  },
-  tableCourseHcp: {
-    fontSize: Typography.md,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-  },
-  tableTeeLabel: {
-    fontSize: 9,
-    color: Colors.textSecondary,
-    marginTop: 1,
-  },
-  loadingContainer: {
-    alignItems: 'center',
-    paddingVertical: Spacing.xl,
-  },
-  loadingText: {
-    fontSize: Typography.sm,
-    color: Colors.textSecondary,
-    marginTop: Spacing.sm,
-  },
-});

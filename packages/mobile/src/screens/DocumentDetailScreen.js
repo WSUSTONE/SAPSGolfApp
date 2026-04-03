@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, StyleSheet, Alert, Linking, Share, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import { useTheme } from '../contexts/ThemeContext';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
@@ -17,6 +18,8 @@ const formatDate = (value) => {
 };
 
 const DocumentDetailScreen = ({ route }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const params = route?.params ?? {};
   const { docType, title, description, docMeta } = params;
 
@@ -202,7 +205,7 @@ const DocumentDetailScreen = ({ route }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   errorText: {
     color: Colors.error,
     marginBottom: Spacing.md,
@@ -227,14 +230,14 @@ const styles = StyleSheet.create({
   },
   metaLabel: {
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
     marginBottom: 4,
   },
   metaValue: {
     fontSize: Typography.md,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   mono: {
     fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
