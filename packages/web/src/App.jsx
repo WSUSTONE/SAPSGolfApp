@@ -47,6 +47,7 @@ const DraftView = React.lazy(() => import('./pages/admin/DraftView'));
 const PlayerMerge = React.lazy(() => import('./pages/admin/PlayerMerge'));
 const Season = React.lazy(() => import('./pages/Season'));
 const GetMobileApp = React.lazy(() => import('./pages/GetMobileApp'));
+const SeasonPreferences = React.lazy(() => import('./pages/SeasonPreferences'));
 
 // How-To pages
 const HowTos = React.lazy(() => import('./pages/HowTos'));
@@ -154,6 +155,7 @@ function App() {
           <Route path="/historical-stats" element={<HistoricalStats />} />
           <Route path="/historical-stats/:seasonId" element={<HistoricalStats />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/season-preferences" element={<SeasonPreferences />} />
           {pages.rulesAndBylaws && <Route path="/rulesandbylaws" element={<RulesandBylawsPage />} />}
           {pages.rulesAndBylaws && <Route path="/code-of-conduct" element={<CodeOfConductPage />} />}
           {pages.rulesAndBylaws && <Route path="/rules" element={<RulesPage />} />}

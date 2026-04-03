@@ -168,7 +168,6 @@ export default function Layout() {
     ...(pages.rulesAndBylaws ? [{ text: 'Rules & Bylaws', icon: <GavelIcon />, path: '/rulesandbylaws' }] : []),
     { text: 'Get Mobile App', icon: <PhoneIphoneIcon />, path: '/get-mobile-app' },
     { text: 'Support', icon: <HelpOutlineIcon />, path: '/support' },
-    { text: 'Settings', icon: <SettingsIcon />, path: '/settings' },
   ];
 
   // Admin status is now handled by AuthContext

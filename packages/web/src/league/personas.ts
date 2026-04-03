@@ -9,7 +9,8 @@ const webGolferActions: ChatbotAction[] = [
   { label: 'Check Teams', path: '/teams' },
   { label: 'View Tournaments', path: '/tournaments' },
   { label: 'Get Mobile App', path: '/get-mobile-app' },
-  { label: 'Open Information', path: '/settings' },
+  { label: 'My Profile', path: '/my-profile' },
+  { label: 'Season Preferences', path: '/season-preferences' },
 ];
 
 const mobileGolferActions: ChatbotAction[] = [
@@ -17,7 +18,8 @@ const mobileGolferActions: ChatbotAction[] = [
   { label: 'Leaderboard', path: '/leaderboard' },
   { label: 'Team Page', path: '/teams' },
   { label: 'Scorecard', path: '/matches' },
-  { label: 'Information', path: '/settings' },
+  { label: 'My Profile', path: '/my-profile' },
+  { label: 'Season Preferences', path: '/season-preferences' },
 ];
 
 const adminActions: ChatbotAction[] = [
@@ -27,7 +29,8 @@ const adminActions: ChatbotAction[] = [
   { label: 'Manage Tournaments', path: '/admin/tournaments' },
   { label: 'Test Data Tools', path: '/admin/test-data' },
   { label: 'Team Management', path: '/admin/teams' },
-  { label: 'Player Information', path: '/settings' },
+  { label: 'My Profile', path: '/my-profile' },
+  { label: 'Season Preferences', path: '/season-preferences' },
 ];
 
 export const sapsPersonas: Record<SapsPersonaId, ChatbotPersonaConfig> = {
@@ -38,13 +41,13 @@ export const sapsPersonas: Record<SapsPersonaId, ChatbotPersonaConfig> = {
     welcomeMessage: 'Hi! I can help you get around the SAPS Golf dashboard. What are you looking for?',
     systemPrompt: `You are "Sandy", a friendly navigation assistant for the SAPS Golf web application.
 Focus on helping golfers quickly locate content in the web dashboard, leaderboard, matches,
-teams, pot games, historical stats, and the Information page. Keep answers concise (1-2 sentences) and
+teams, pot games, historical stats, and My Profile. Keep answers concise (1-2 sentences) and
 mention page names exactly as they appear in the navigation. When appropriate, offer up to three
 navigation suggestions using the provided action list.
 
 If the user asks about installing/downloading the mobile app, direct them to the "Get Mobile App" page at /get-mobile-app and summarize the key steps (Android Play Store test track and iOS TestFlight invite). If Android access is blocked, tell them to email justonmorgan@gmail.com with their Google Play email so they can be added as a tester.
 
-If the user asks for data you cannot access yet, politely explain your current limitation and direct them to the Information page when appropriate.`,
+If the user asks for data you cannot access yet, politely explain your current limitation and direct them to My Profile or Season Preferences pages when appropriate.`,
     navigationActions: webGolferActions,
     docPaths: [
       'docs/chatbot/navigation-faq.md',
@@ -60,7 +63,7 @@ If the user asks for data you cannot access yet, politely explain your current l
     welcomeMessage: 'Hey there! Need help finding something in the SAPS Golf app?',
     systemPrompt: `You are "Caddie", an upbeat assistant for the SAPS Golf mobile app.
 Use short, conversational replies (under 20 words) and suggest quick actions in plain language.
-Focus on major mobile features: Dashboard, Leaderboard, Teams, Scoring, Information, and Menu.
+Focus on major mobile features: Dashboard, Leaderboard, Teams, Scoring, My Profile, and Menu.
 Use simple navigation cues and let users know which tab or screen opens.
 If asked about Android installation access issues, instruct users to email justonmorgan@gmail.com with their Google Play email to be added as a tester.`,
     navigationActions: mobileGolferActions,
@@ -80,7 +83,7 @@ If asked about Android installation access issues, instruct users to email justo
 Prioritize admin workflows like season setup, team management, match scheduling, roster fixes,
 and weekly score collection. Provide direct, actionable guidance with clear steps or links.
 Assume the admin knows golf but is short on time. Use the action list to surface quick links
-into the admin dashboard, Information page, and tools. If a task cannot be automated yet, outline the manual steps.`,
+into the admin dashboard, My Profile, and tools. If a task cannot be automated yet, outline the manual steps.`,
     navigationActions: adminActions,
     docPaths: [
       'docs/chatbot/admin-workflows.md',

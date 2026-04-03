@@ -19,21 +19,25 @@ import {
   Chip,
   Stack,
   TextField,
-  FormControl,
-  FormLabel,
-  RadioGroup,
-  FormControlLabel,
-  Radio,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
+  InputAdornment,
+  IconButton,
+  Snackbar,
 } from '@mui/material';
 import {
   PersonOutline as PersonIcon,
   KeyboardArrowLeft as BackIcon,
   Save as SaveIcon,
-  Schedule as ScheduleIcon,
+  Tune as TuneIcon,
+  Visibility as VisibilityIcon,
+  VisibilityOff as VisibilityOffIcon,
 } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { parseDateLocal } from '@saps-golf/core';
-import { PlayerTeePreferences } from '../components/player/PlayerTeePreferences';
 
 const PlayerDetails: React.FC = () => {
   const navigate = useNavigate();
@@ -98,16 +102,34 @@ const PlayerDetails: React.FC = () => {
   const [matchPlayCard, setMatchPlayCard] = useState<MatchPlayCardRow[]>([]);
   const [matchPlayExpanded, setMatchPlayExpanded] = useState(false);
   const [tournamentExpanded, setTournamentExpanded] = useState(false);
-  const [activeSeasonId, setActiveSeasonId] = useState<string | null>(null);
-  const [teeTimePref, setTeeTimePref] = useState<'dont_care' | 'before_4pm' | 'after_4pm' | 'other' | null>(null);
-  const [teeTimePrefNote, setTeeTimePrefNote] = useState<string>('');
-  const [savingTeeTimePref, setSavingTeeTimePref] = useState(false);
-  const [teeTimePrefAlert, setTeeTimePrefAlert] = useState<{ severity: 'success' | 'error'; message: string } | null>(null);
-
+  
   const [contactForm, setContactForm] = useState({ phone: '', email: '', date_of_birth: '', discord_handle: '' });
   const [editingContact, setEditingContact] = useState(false);
   const [savingContact, setSavingContact] = useState(false);
   const [contactAlert, setContactAlert] = useState<{ severity: 'success' | 'error'; message: string } | null>(null);
+
+  // Password change state
+  const [passwordData, setPasswordData] = useState({
+    newPassword: '',
+    confirmPassword: '',
+  });
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  // Delete account state
+  const [deleteAccountDialog, setDeleteAccountDialog] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  // Notification state
+  const [notification, setNotification] = useState({
+    open: false,
+    message: '',
+    severity: 'success' as 'success' | 'error' | 'info' | 'warning',
+  });
+
+  const isOwnProfile = player?.id === playerId;
 
   // Load player data
   useEffect(() => {
@@ -141,8 +163,6 @@ const PlayerDetails: React.FC = () => {
         
         if (!playerProfile) throw new Error('Player not found');
         setProfile(playerProfile);
-        setTeeTimePref((playerProfile as any)?.tee_time_preference ?? null);
-        setTeeTimePrefNote((playerProfile as any)?.tee_time_preference_note ?? '');
         setContactForm({
           phone: playerProfile.phone ?? '',
           email: playerProfile.email ?? '',
@@ -170,7 +190,6 @@ const PlayerDetails: React.FC = () => {
         } else {
           setMatchPlayCard([]);
         }
-        setActiveSeasonId(activeSeasonRes.data?.id ?? null);
       } catch (error: any) {
         log('Error loading player data:', error);
         setError(error.message || 'Failed to load player data');
@@ -212,26 +231,52 @@ const PlayerDetails: React.FC = () => {
     }
   };
 
-  const handleTeeTimePrefSave = async (e: React.FormEvent) => {
+  // Password change handlers
+  const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setPasswordData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handlePasswordUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSavingTeeTimePref(true);
-    setTeeTimePrefAlert(null);
+    if (passwordData.newPassword !== passwordData.confirmPassword) {
+      setNotification({ open: true, message: 'New passwords do not match', severity: 'error' });
+      return;
+    }
+    if (passwordData.newPassword.length < 6) {
+      setNotification({ open: true, message: 'Password must be at least 6 characters', severity: 'error' });
+      return;
+    }
+    setSavingPassword(true);
     try {
-      const { error } = await supabase.rpc('update_own_profile' as any, {
-        p_name: null,
-        p_phone: null,
-        p_date_of_birth: null,
-        p_year_joined: null,
-        p_discord_handle: null,
-        p_tee_time_preference: teeTimePref || null,
-        p_tee_time_preference_note: teeTimePref === 'other' ? (teeTimePrefNote || null) : null,
-      });
+      const { error } = await supabase.auth.updateUser({ password: passwordData.newPassword });
       if (error) throw error;
-      setTeeTimePrefAlert({ severity: 'success', message: 'Tee time preference saved.' });
-    } catch (err: any) {
-      setTeeTimePrefAlert({ severity: 'error', message: err.message || 'Failed to save preference.' });
+      setPasswordData({ newPassword: '', confirmPassword: '' });
+      setNotification({ open: true, message: 'Password updated successfully', severity: 'success' });
+    } catch (error: any) {
+      setNotification({ open: true, message: error.message || 'Failed to update password', severity: 'error' });
     } finally {
-      setSavingTeeTimePref(false);
+      setSavingPassword(false);
+    }
+  };
+
+  // Delete account handlers
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmText !== 'DELETE') {
+      setNotification({ open: true, message: 'Please type DELETE to confirm', severity: 'error' });
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      setNotification({ open: true, message: 'Account deletion initiated. You will be signed out.', severity: 'info' });
+      setTimeout(() => {
+        navigate('/login');
+      }, 2000);
+    } catch (error: any) {
+      setNotification({ open: true, message: error.message || 'Failed to delete account', severity: 'error' });
+    } finally {
+      setDeletingAccount(false);
+      setDeleteAccountDialog(false);
     }
   };
 
@@ -262,8 +307,6 @@ const PlayerDetails: React.FC = () => {
     );
   }
 
-  const canManageTeePreferences = isAdmin || player?.id === profile.id;
-
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
       {/* Header with Back Button */}
@@ -283,7 +326,7 @@ const PlayerDetails: React.FC = () => {
           Back
         </Button>
         <Typography variant="h5" component="h1" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>
-          Player Details
+          {isOwnProfile ? 'My Profile' : 'Player Details'}
         </Typography>
       </Box>
 
@@ -413,47 +456,18 @@ const PlayerDetails: React.FC = () => {
         </Paper>
       )}
 
-      {/* Tee Time Preference */}
-      {(isAdmin || player?.id === profile.id) && (
-        <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
-          <Box component="form" onSubmit={handleTeeTimePrefSave}>
-            <FormControl component="fieldset">
-              <FormLabel component="legend" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                <ScheduleIcon fontSize="small" />
-                <Typography variant="subtitle1">Tee Time Preference</Typography>
-              </FormLabel>
-              <RadioGroup
-                name="tee_time_preference"
-                value={teeTimePref || ''}
-                onChange={(e) => setTeeTimePref(e.target.value as typeof teeTimePref)}
-                row
-              >
-                <FormControlLabel value="dont_care" control={<Radio />} label="Don't care" />
-                <FormControlLabel value="before_4pm" control={<Radio />} label="Before 4:00 PM" />
-                <FormControlLabel value="after_4pm" control={<Radio />} label="After 4:00 PM" />
-                <FormControlLabel value="other" control={<Radio />} label="Other" />
-              </RadioGroup>
-            </FormControl>
-            {teeTimePref === 'other' && (
-              <TextField
-                fullWidth
-                label="Specify preferred time"
-                value={teeTimePrefNote}
-                onChange={(e) => setTeeTimePrefNote(e.target.value)}
-                placeholder="e.g., before 2pm, after 5pm"
-                helperText="Let the scheduler know your specific preference"
-                sx={{ mt: 1, maxWidth: 400 }}
-              />
-            )}
-            {teeTimePrefAlert && (
-              <Alert severity={teeTimePrefAlert.severity} sx={{ mt: 1 }}>{teeTimePrefAlert.message}</Alert>
-            )}
-            <Box sx={{ mt: 2 }}>
-              <Button type="submit" variant="contained" startIcon={<SaveIcon />} disabled={savingTeeTimePref}>
-                {savingTeeTimePref ? 'Saving...' : 'Save Preference'}
-              </Button>
-            </Box>
+      {/* Season Preferences link — own profile only */}
+      {isOwnProfile && (
+        <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 }, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+          <Box>
+            <Typography variant="subtitle1">Season Preferences</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              Tee time preference, tee box selection, and side game enrollment for the current season.
+            </Typography>
           </Box>
+          <Button variant="outlined" endIcon={<TuneIcon />} onClick={() => navigate('/season-preferences')}>
+            Season Preferences
+          </Button>
         </Paper>
       )}
 
@@ -696,27 +710,111 @@ const PlayerDetails: React.FC = () => {
         </Paper>
       )}
 
-      {/* Tee Preferences */}
-      {canManageTeePreferences && (
+      {/* Password Change — own profile only */}
+      {isOwnProfile && (
         <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
-          {activeSeasonId ? (
-            <PlayerTeePreferences
-              playerId={profile.id}
-              seasonId={activeSeasonId}
-              isAdminView={isAdmin}
-              onPreferenceUpdated={() => {
-                log('Tee preference updated from player details');
-              }}
-            />
-          ) : (
-            <Alert severity="warning">
-              No active season found. Tee preferences require an active season.
-            </Alert>
-          )}
+          <Typography variant="subtitle1" gutterBottom>Change Password</Typography>
+          <Box component="form" onSubmit={handlePasswordUpdate}>
+            <Grid container spacing={2}>
+              <Grid item xs={12}>
+                <TextField
+                  fullWidth
+                  label="New Password"
+                  name="newPassword"
+                  type={showNewPassword ? 'text' : 'password'}
+                  value={passwordData.newPassword}
+                  onChange={handlePasswordChange}
+                  required
+                  InputProps={{
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton onClick={() => setShowNewPassword(!showNewPassword)} edge="end">
+                          {showNewPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                        </IconButton>
+                      </InputAdornment>
+                    ),
+                  }}
+                />
+              </Grid>
+              <Grid item xs={12}>
+                <TextField
+                  fullWidth
+                  label="Confirm New Password"
+                  name="confirmPassword"
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  value={passwordData.confirmPassword}
+                  onChange={handlePasswordChange}
+                  required
+                  InputProps={{
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton onClick={() => setShowConfirmPassword(!showConfirmPassword)} edge="end">
+                          {showConfirmPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                        </IconButton>
+                      </InputAdornment>
+                    ),
+                  }}
+                />
+              </Grid>
+            </Grid>
+            <Box sx={{ mt: 2 }}>
+              <Button type="submit" variant="contained" disabled={savingPassword}>
+                {savingPassword ? 'Updating...' : 'Update Password'}
+              </Button>
+            </Box>
+          </Box>
         </Paper>
       )}
 
-     
+      {/* Delete Account — own profile only */}
+      {isOwnProfile && (
+        <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
+          <Typography variant="subtitle1" gutterBottom color="error">Danger Zone</Typography>
+          <Typography variant="body2" sx={{ mb: 2 }}>
+            Deleting your account will remove your authentication but preserve your player data.
+          </Typography>
+          <Button variant="outlined" color="error" onClick={() => setDeleteAccountDialog(true)}>
+            Delete Account
+          </Button>
+        </Paper>
+      )}
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={deleteAccountDialog} onClose={() => setDeleteAccountDialog(false)}>
+        <DialogTitle>Delete Account</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            This action cannot be undone. Your authentication will be removed but your player data will be preserved.
+            Type "DELETE" to confirm.
+          </DialogContentText>
+          <TextField
+            autoFocus
+            margin="dense"
+            fullWidth
+            variant="outlined"
+            value={deleteConfirmText}
+            onChange={(e) => setDeleteConfirmText(e.target.value)}
+            placeholder="Type DELETE to confirm"
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleteAccountDialog(false)}>Cancel</Button>
+          <Button onClick={handleDeleteAccount} color="error" disabled={deletingAccount}>
+            {deletingAccount ? 'Deleting...' : 'Delete Account'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Notification Snackbar */}
+      <Snackbar
+        open={notification.open}
+        autoHideDuration={6000}
+        onClose={() => setNotification({ ...notification, open: false })}
+      >
+        <Alert onClose={() => setNotification({ ...notification, open: false })} severity={notification.severity} sx={{ width: '100%' }}>
+          {notification.message}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 };

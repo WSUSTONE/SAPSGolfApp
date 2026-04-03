@@ -43,6 +43,7 @@ type PotGameRow = {
   inKpGame: boolean;
   hasPaid: boolean;
   amountPaid: number;
+  expectedFee: number;
   outstanding: number;
 };
 
@@ -65,35 +66,45 @@ const PotGamesManagement: React.FC = () => {
   const supabase = useSupabase();
 
   const activeSeason = seasons.find(s => s.is_active);
-  const fee = activeSeason?.pot_game_fee ?? 0;
+  const potFee = activeSeason?.pot_game_fee ?? 0;
+  const kpFee = activeSeason?.kp_game_fee ?? 0;
   const excludeCount = activeSeason?.pot_game_gross_exclude ?? 1;
+
+  const getExpectedFee = (inPotGame: boolean, inKpGame: boolean) =>
+    (inPotGame ? potFee : 0) + (inKpGame ? kpFee : 0);
 
   // Active tab: 'players' | 'payout'
   const [activeTab, setActiveTab] = useState<'players' | 'payout'>('players');
 
   // Fee config editing
   const [editingFee, setEditingFee] = useState(false);
-  const [feeInput, setFeeInput] = useState('');
+  const [potFeeInput, setPotFeeInput] = useState('');
+  const [kpFeeInput, setKpFeeInput] = useState('');
   const [excludeInput, setExcludeInput] = useState('');
   const [feeSaving, setFeeSaving] = useState(false);
 
   const handleStartEditFee = () => {
-    setFeeInput(fee > 0 ? fee.toString() : '');
+    setPotFeeInput(potFee > 0 ? potFee.toString() : '');
+    setKpFeeInput(kpFee > 0 ? kpFee.toString() : '');
     setExcludeInput(excludeCount.toString());
     setEditingFee(true);
   };
 
   const handleSaveFee = async () => {
-    if (!adminService || !activeSeason) return;
+    if (!activeSeason) return;
     setFeeSaving(true);
-    const newFee = parseFloat(feeInput) || 0;
+    const newPotFee = parseFloat(potFeeInput) || 0;
+    const newKpFee = parseFloat(kpFeeInput) || 0;
     const newExclude = parseInt(excludeInput, 10) || 1;
     try {
-      const result = await adminService.updateSeason(activeSeason.id, {
-        pot_game_fee: newFee,
-        pot_game_gross_exclude: newExclude,
-      } as any);
-      if (!result.success) throw new Error(result.error?.message ?? 'Failed to save');
+      const { data, error } = await (supabase as any).rpc('update_season_pot_fees', {
+        p_season_id: activeSeason.id,
+        p_pot_game_fee: newPotFee,
+        p_kp_game_fee: newKpFee,
+        p_pot_game_gross_exclude: newExclude,
+      });
+      if (error) throw error;
+      if (!data?.success) throw new Error(data?.error ?? 'Failed to save');
       await fetchData();
       showNotification('Pot game settings saved', 'success');
       setEditingFee(false);
@@ -126,27 +137,35 @@ const PotGamesManagement: React.FC = () => {
   const rows: PotGameRow[] = useMemo(() => {
     return players.map(player => {
       const sg = playerSideGames.find(s => s.player_id === player.id);
+      const inPotGame = sg?.in_pot_game ?? false;
+      const inKpGame = sg?.in_kp_game ?? false;
       const amountPaid = sg?.amount_paid ?? 0;
+      const hasPaid = sg?.has_paid ?? false;
+      const expectedFee = getExpectedFee(inPotGame, inKpGame);
       return {
         id: player.id,
         name: player.name,
-        inPotGame: sg?.in_pot_game ?? false,
-        inKpGame: sg?.in_kp_game ?? false,
-        hasPaid: sg?.has_paid ?? false,
+        inPotGame,
+        inKpGame,
+        hasPaid,
         amountPaid,
-        outstanding: fee > 0 ? Math.max(0, fee - amountPaid) : 0,
+        expectedFee,
+        // If marked paid, treat as settled regardless of amount entered
+        outstanding: hasPaid ? 0 : (expectedFee > 0 ? Math.max(0, expectedFee - amountPaid) : 0),
       };
     });
-  }, [players, playerSideGames, fee]);
+  }, [players, playerSideGames, getExpectedFee]);
 
   const filteredRows = showAll ? rows : rows.filter(r => r.inPotGame || r.inKpGame);
 
-  // Stats
+  // Stats — cover both pot-only, KP-only, and both-enrolled players
   const enrolledPot = rows.filter(r => r.inPotGame).length;
   const enrolledKp = rows.filter(r => r.inKpGame).length;
-  const paidCount = rows.filter(r => r.inPotGame && r.hasPaid).length;
-  const totalCollected = rows.filter(r => r.inPotGame).reduce((sum, r) => sum + r.amountPaid, 0);
-  const totalOutstanding = rows.filter(r => r.inPotGame).reduce((sum, r) => sum + r.outstanding, 0);
+  const enrolledAny = rows.filter(r => r.inPotGame || r.inKpGame);
+  const paidCount = enrolledAny.filter(r => r.hasPaid).length;
+  const totalCollected = enrolledAny.reduce((sum, r) => sum + r.amountPaid, 0);
+  const totalOutstanding = enrolledAny.reduce((sum, r) => sum + r.outstanding, 0);
+  const anyFeeSet = potFee > 0 || kpFee > 0;
 
   // Load weeks for payout tab
   const loadWeeks = useCallback(async () => {
@@ -308,7 +327,8 @@ const PotGamesManagement: React.FC = () => {
           inPotGame: r.inPotGame,
           inKpGame: r.inKpGame,
           hasPaid: true,
-          amountPaid: r.amountPaid,
+          // Set amountPaid to the full expected fee if not already at or above it
+          amountPaid: Math.max(r.amountPaid, r.expectedFee),
         }))
       );
       await fetchData();
@@ -330,7 +350,7 @@ const PotGamesManagement: React.FC = () => {
           onChange={toggleSelectAll}
           size="small"
         />
-      ),
+      ) as any,
       priority: 'high',
       minWidth: 50,
       align: 'center',
@@ -394,7 +414,7 @@ const PotGamesManagement: React.FC = () => {
       align: 'center',
       minWidth: 130,
       format: (_, row) => {
-        if (!row.inPotGame) return <Typography variant="body2" color="text.disabled">—</Typography>;
+        if (!row.inPotGame && !row.inKpGame) return <Typography variant="body2" color="text.disabled">—</Typography>;
         return (
           <Tooltip title="Click to edit payment" arrow>
             <Box
@@ -415,14 +435,14 @@ const PotGamesManagement: React.FC = () => {
         );
       },
     },
-    ...(fee > 0 ? [{
+    ...(anyFeeSet ? [{
       id: 'outstanding' as any,
       label: 'Outstanding',
       priority: 'medium' as const,
       align: 'center' as const,
       minWidth: 110,
       format: (_: any, row: PotGameRow) => {
-        if (!row.inPotGame) return <Typography variant="body2" color="text.disabled">—</Typography>;
+        if (!row.inPotGame && !row.inKpGame) return <Typography variant="body2" color="text.disabled">—</Typography>;
         if (row.outstanding === 0) return <Chip label="Settled" color="success" size="small" />;
         return (
           <Chip
@@ -470,11 +490,13 @@ const PotGamesManagement: React.FC = () => {
         {!editingFee ? (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Typography variant="body2" color="text.secondary">
-              Entry fee: <strong>{fee > 0 ? `$${fee.toFixed(2)}` : 'not set'}</strong>
+              Pot: <strong>{potFee > 0 ? `$${potFee.toFixed(2)}` : 'not set'}</strong>
+              {' · '}
+              KP: <strong>{kpFee > 0 ? `$${kpFee.toFixed(2)}` : 'not set'}</strong>
               {' · '}
               Excludes: <strong>{excludeCount} low gross</strong>
             </Typography>
-            <Tooltip title="Edit fee and net exclusion settings" arrow>
+            <Tooltip title="Edit fees and net exclusion settings" arrow>
               <Box component="span" onClick={handleStartEditFee} sx={{ cursor: 'pointer', color: 'primary.main', display: 'inline-flex' }}>
                 <EditIcon fontSize="small" />
               </Box>
@@ -483,11 +505,21 @@ const PotGamesManagement: React.FC = () => {
         ) : (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
             <TextField
-              label="Entry Fee"
+              label="Pot Game Fee"
               size="small"
               type="number"
-              value={feeInput}
-              onChange={e => setFeeInput(e.target.value)}
+              value={potFeeInput}
+              onChange={e => setPotFeeInput(e.target.value)}
+              InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment> }}
+              sx={{ width: 130 }}
+              inputProps={{ min: 0, step: '0.01' }}
+            />
+            <TextField
+              label="KP Game Fee"
+              size="small"
+              type="number"
+              value={kpFeeInput}
+              onChange={e => setKpFeeInput(e.target.value)}
               InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment> }}
               sx={{ width: 120 }}
               inputProps={{ min: 0, step: '0.01' }}
@@ -511,7 +543,7 @@ const PotGamesManagement: React.FC = () => {
 
       {/* Stats Cards */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
-        <Grid item xs={6} sm={fee > 0 ? 2 : 3}>
+        <Grid item xs={6} sm={anyFeeSet ? 2 : 3}>
           <Paper sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
             <CasinoIcon sx={{ fontSize: 32, color: 'primary.main' }} />
             <Box>
@@ -520,7 +552,7 @@ const PotGamesManagement: React.FC = () => {
             </Box>
           </Paper>
         </Grid>
-        <Grid item xs={6} sm={fee > 0 ? 2 : 3}>
+        <Grid item xs={6} sm={anyFeeSet ? 2 : 3}>
           <Paper sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
             <GolfCourseIcon sx={{ fontSize: 32, color: 'secondary.main' }} />
             <Box>
@@ -529,7 +561,7 @@ const PotGamesManagement: React.FC = () => {
             </Box>
           </Paper>
         </Grid>
-        <Grid item xs={6} sm={fee > 0 ? 2 : 3}>
+        <Grid item xs={6} sm={anyFeeSet ? 2 : 3}>
           <Paper sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
             <CheckCircleIcon sx={{ fontSize: 32, color: 'success.main' }} />
             <Box>
@@ -538,7 +570,7 @@ const PotGamesManagement: React.FC = () => {
             </Box>
           </Paper>
         </Grid>
-        <Grid item xs={6} sm={fee > 0 ? 2 : 3}>
+        <Grid item xs={6} sm={anyFeeSet ? 2 : 3}>
           <Paper sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
             <MoneyIcon sx={{ fontSize: 32, color: 'success.dark' }} />
             <Box>
@@ -547,13 +579,13 @@ const PotGamesManagement: React.FC = () => {
             </Box>
           </Paper>
         </Grid>
-        {fee > 0 && (
+        {anyFeeSet && (
           <Grid item xs={12} sm={4}>
             <Paper sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 1.5, borderLeft: 4, borderColor: 'warning.main' }}>
               <UnpaidIcon sx={{ fontSize: 32, color: 'warning.main' }} />
               <Box>
                 <Typography variant="h5" color="warning.main">${totalOutstanding.toFixed(2)}</Typography>
-                <Typography variant="body2" color="text.secondary">Outstanding ({enrolledPot - paidCount} players)</Typography>
+                <Typography variant="body2" color="text.secondary">Outstanding ({enrolledAny.length - paidCount} players)</Typography>
               </Box>
             </Paper>
           </Grid>
@@ -747,15 +779,31 @@ const PotGamesManagement: React.FC = () => {
       >
         <Box sx={{ p: 2, width: 220 }}>
           <Typography variant="subtitle2" gutterBottom>{payRow?.name}</Typography>
-          {fee > 0 && (
+          {payRow && anyFeeSet && (
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-              Entry fee: ${fee.toFixed(2)}
+              {[
+                payRow.inPotGame && potFee > 0 && `Pot $${potFee.toFixed(2)}`,
+                payRow.inKpGame && kpFee > 0 && `KP $${kpFee.toFixed(2)}`,
+              ].filter(Boolean).join(' + ')}
+              {' = '}
+              <strong>${payRow.expectedFee.toFixed(2)} owed</strong>
             </Typography>
           )}
           <Divider sx={{ mb: 1.5 }} />
           <FormControlLabel
             control={
-              <Switch checked={payHasPaid} onChange={(_, c) => setPayHasPaid(c)} color="success" size="small" />
+              <Switch
+                checked={payHasPaid}
+                onChange={(_, c) => {
+                  setPayHasPaid(c);
+                  // Auto-fill amount to expected fee when marking paid in full
+                  if (c && payRow && parseFloat(payAmount || '0') < payRow.expectedFee) {
+                    setPayAmount(payRow.expectedFee.toFixed(2));
+                  }
+                }}
+                color="success"
+                size="small"
+              />
             }
             label="Paid in full"
             sx={{ mb: 1, display: 'flex' }}

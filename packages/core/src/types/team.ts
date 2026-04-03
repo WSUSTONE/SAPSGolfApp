@@ -97,6 +97,15 @@ export interface Season {
 
   /** Timestamp when the record was last updated */
   updated_at: string | null;
+
+  /** Entry fee for the pot game per player for this season */
+  pot_game_fee?: number;
+
+  /** Entry fee for the KP (Closest to Pin) game per player for this season */
+  kp_game_fee?: number;
+
+  /** Number of low gross place winners excluded from the net competition payout */
+  pot_game_gross_exclude?: number;
 }
 
 /**

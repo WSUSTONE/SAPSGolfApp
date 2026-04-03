@@ -36,7 +36,8 @@ const routeMap: Record<string, string> = {
   '/leaderboard': 'Leaderboard',
   '/teams': 'TeamsBrowser',
   '/matches': 'Dashboard',
-  '/settings': 'Information',
+  '/my-profile': 'PlayerProfile',
+  '/season-preferences': 'SeasonPreferences',
   '/admin': 'Dashboard',
   '/admin/test-data': 'Dashboard',
 };
