@@ -3,12 +3,12 @@ import {
   Box,
   Grid,
   Paper,
-  Typography,
   Stack,
   Chip,
   Divider,
   Tab,
   Tabs,
+  Typography,
 } from '@mui/material';
 import {
   SportsGolf as SportsGolfIcon,
@@ -33,6 +33,7 @@ import {
   Chat as ChatIcon,
   Handshake as HandshakeIcon,
 } from '@mui/icons-material';
+import MainHero from '../components/common/MainHero';
 
 interface FeatureCard {
   icon: React.ReactNode;
@@ -300,15 +301,10 @@ const Features: React.FC = () => {
   return (
     <Box sx={{ p: { xs: 2, md: 3 }, maxWidth: 1200, mx: 'auto' }}>
       {/* Header */}
-      <Stack spacing={1} sx={{ mb: 3 }}>
-        <Typography variant="h4" component="h1" fontWeight={800}>
-          SAPS Golf App — Features
-        </Typography>
-        <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 680 }}>
-          Everything the SAPS Golf League needs to run a season — from live scoring on the course
-          to full league administration — in one place on web and mobile.
-        </Typography>
-      </Stack>
+      <MainHero
+        title="SAPS Golf App — Features"
+        subtitle="Everything the SAPS Golf League needs to run a season — from live scoring on the course to full league administration — in one place on web and mobile."
+      />
 
       <Divider sx={{ mb: 3 }} />
 

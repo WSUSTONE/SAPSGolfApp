@@ -20,6 +20,7 @@ import {
 } from '@mui/material';
 import { Search as SearchIcon } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
+import MainHero from '../components/common/MainHero';
 
 interface Player {
   id: string;
@@ -114,13 +115,11 @@ const PlayerDirectory: React.FC = () => {
   }
 
   return (
-    <Box>
-      <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-        <Typography variant="h4" component="h1">
-          Players
-        </Typography>
-        <Chip label={`${filteredPlayers.length} ${filteredPlayers.length === 1 ? 'player' : 'players'}`} color="primary" />
-      </Box>
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      <MainHero
+        title="Player Directory"
+        subtitle={`${filteredPlayers.length} active players`}
+      />
 
       <TextField
         fullWidth

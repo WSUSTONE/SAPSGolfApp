@@ -23,6 +23,7 @@ import { parseDateLocal } from '@saps-golf/core';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
+import MainHero from '../components/common/MainHero';
 
 const Schedule = () => {
   const navigate = useNavigate();
@@ -314,9 +315,10 @@ const Schedule = () => {
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-      <Typography variant="h4" gutterBottom sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}>
-        Season Schedule
-      </Typography>
+      <MainHero
+        title="Season Schedule"
+        subtitle={seasons.find(s => s.id === selectedSeason)?.name || 'Select a season'}
+      />
       
       <Box sx={{ mb: { xs: 2, sm: 3 } }}>
         <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 200 } }}>

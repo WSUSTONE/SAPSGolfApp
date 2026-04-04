@@ -23,6 +23,7 @@ import { TabPanel } from '../components/player';
 import { TransformedMatch, transformMatchList } from '../components/match/matchTransformers';
 import MatchCard from '../components/MatchCard';
 import { useOpponentContacts } from '../hooks/useOpponentContacts';
+import MainHero from '../components/common/MainHero';
 
 export default function Matches() {
   const { player } = useAuth();
@@ -137,8 +138,8 @@ export default function Matches() {
     if (filteredCompletedMatches.length > 0) {
       logMatches('Filtered completed matches', filteredCompletedMatches);
     }
-  }, [filteredUpcomingMatches, filteredCompletedMatches, logMatches]);
-  
+  }, [filteredUpcomingMatches, filteredCompletedMatches]);
+
   const handleTabChange = (_: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
   };
@@ -172,14 +173,11 @@ export default function Matches() {
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      <MainHero
+        title="My Matches"
+        subtitle="View your upcoming and completed matches"
+      />
       <Box mb={{ xs: 2, sm: 3 }}>
-        <Typography 
-          variant="h4" 
-          gutterBottom
-          sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}
-        >
-          My Matches
-        </Typography>
         
         {/* Season Selector */}
         <FormControl fullWidth sx={{ mb: 2 }}>

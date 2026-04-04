@@ -327,15 +327,17 @@ const TeamScorecard = () => {
           {members.map(m => (
             <Chip
               key={m.player_id}
-              label={`${m.player?.name ?? '?'} (${m.index_override ?? '—'})`}
+              label={tournament?.scoring_type === 'scramble_6' ? (m.player?.name ?? '?') : `${m.player?.name ?? '?'} (${m.index_override ?? '—'})`}
               size="small"
               variant="outlined"
             />
           ))}
         </Box>
-        <Typography variant="body2" sx={{ mt: 1, fontWeight: 'bold' }}>
-          Team Handicap: {teamHandicap}
-        </Typography>
+        {tournament?.scoring_type !== 'scramble_6' && (
+          <Typography variant="body2" sx={{ mt: 1, fontWeight: 'bold' }}>
+            Team Handicap: {teamHandicap}
+          </Typography>
+        )}
       </Paper>
 
       {/* Scorecard entry */}
@@ -419,16 +421,20 @@ const TeamScorecard = () => {
             <Typography variant="caption" color="text.secondary">Gross</Typography>
             <Typography variant="h6" fontWeight="bold">{gross ?? '—'}</Typography>
           </Box>
-          <Box>
-            <Typography variant="caption" color="text.secondary">Team Handicap</Typography>
-            <Typography variant="h6" fontWeight="bold">{teamHandicap}</Typography>
-          </Box>
-          <Box>
-            <Typography variant="caption" color="text.secondary">Net</Typography>
-            <Typography variant="h6" fontWeight="bold" color={net != null ? 'success.main' : undefined}>
-              {net ?? '—'}
-            </Typography>
-          </Box>
+          {tournament?.scoring_type !== 'scramble_6' && (
+            <>
+              <Box>
+                <Typography variant="caption" color="text.secondary">Team Handicap</Typography>
+                <Typography variant="h6" fontWeight="bold">{teamHandicap}</Typography>
+              </Box>
+              <Box>
+                <Typography variant="caption" color="text.secondary">Net</Typography>
+                <Typography variant="h6" fontWeight="bold" color={net != null ? 'success.main' : undefined}>
+                  {net ?? '—'}
+                </Typography>
+              </Box>
+            </>
+          )}
           {gross != null && (
             <Box>
               <Typography variant="caption" color="text.secondary">To Par</Typography>

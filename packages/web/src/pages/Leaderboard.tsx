@@ -34,6 +34,7 @@ import GroupIcon from '@mui/icons-material/Group';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import HistoryIcon from '@mui/icons-material/History';
 import PaidIcon from '@mui/icons-material/Paid';
+import MainHero from '../components/common/MainHero';
 import { SelectChangeEvent } from '@mui/material/Select';
 
 // --- Helper Components ---
@@ -380,28 +381,10 @@ const Leaderboard: React.FC = () => {
 
   return (
     <Box sx={{ width: '100%', p: { xs: 1, sm: 2, md: 3 } }}>
-      {/* Header */}
-      <Box sx={{ 
-        display: 'flex', 
-        flexDirection: { xs: 'column', sm: 'row' },
-        justifyContent: 'space-between', 
-        alignItems: { xs: 'flex-start', sm: 'center' }, 
-        gap: { xs: 1, sm: 2 },
-        mb: 2 
-      }}>
-        <Typography variant="h4" component="h1" sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}>
-          Leaderboard
-        </Typography>
-        <Button
-          variant="outlined"
-          startIcon={<HistoryIcon />}
-          onClick={() => navigate('/historical-stats')}
-          size="small"
-        >
-          View Historical Stats
-        </Button>
-      </Box>
-
+      <MainHero
+        title="Leaderboard"
+        subtitle="View player and team standings"
+      />
       <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap' }}>
         <FormControl variant="outlined" size="small" sx={{ minWidth: { xs: '100%', sm: 200 } }}>
           <InputLabel>Season</InputLabel>

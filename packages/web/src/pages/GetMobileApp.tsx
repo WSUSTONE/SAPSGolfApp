@@ -11,6 +11,7 @@ import {
 import AppleIcon from '@mui/icons-material/Apple';
 import AndroidIcon from '@mui/icons-material/Android';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import MainHero from '../components/common/MainHero';
 
 // Default URLs - can be overridden by environment variables
 const ANDROID_PLAY_STORE_URL = import.meta.env.VITE_ANDROID_PLAY_STORE_URL || 'https://play.google.com/store/apps/details?id=com.wsustone.sapsgolfapp';
@@ -46,9 +47,9 @@ const GetMobileApp: React.FC = () => {
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-      <Typography variant="h4" gutterBottom>
-        Get the Mobile App
-      </Typography>
+      <MainHero
+        title="Get the Mobile App"
+      />
 
       <Alert severity="info" sx={{ mb: 2 }}>
         Recommended for your device:{' '}

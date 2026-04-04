@@ -1,24 +1,20 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { 
-  AppBar, 
-  Badge,
   Box, 
   CssBaseline, 
   Divider, 
   Drawer, 
-  IconButton, 
   List, 
   ListItem, 
   ListItemButton, 
   ListItemIcon, 
   ListItemText, 
   Toolbar, 
-  Typography, 
-  Button,
+  Typography,
   Tooltip,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import {
-  Menu as MenuIcon,
   Dashboard as DashboardIcon,
   People as PeopleIcon,
   EmojiEvents as EmojiEventsIcon,
@@ -27,8 +23,6 @@ import {
   Logout as LogoutIcon,
   Event as EventIcon,
   History as HistoryIcon,
-  Brightness4 as DarkModeIcon,
-  Brightness7 as LightModeIcon,
   Description as DescriptionIcon,
   Gavel as GavelIcon,
   PersonSearch as PersonSearchIcon,
@@ -36,116 +30,37 @@ import {
   HowToReg as HowToRegIcon,
   PhoneIphone as PhoneIphoneIcon,
   HelpOutline as HelpOutlineIcon,
-  NotificationsNone as NotificationsIcon,
 } from '@mui/icons-material';
-import WeatherBadge from './WeatherBadge';
 import { Link, useNavigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useLeague } from '../contexts/LeagueContext';
-import { useSupabase } from '../contexts/SupabaseContext';
-import { useTheme } from '../contexts/ThemeContext.tsx';
-import { AdminModeToggle } from './common/AdminModeToggle';
 import { ChatWidget } from './ChatWidget';
 import { FeedbackWidget } from './feedback/FeedbackWidget';
 import { ImpersonationBanner } from './admin/ImpersonationBanner';
 import { PlayerImpersonationDialog } from './admin/PlayerImpersonationDialog';
 import MessageBanner from './MessageBanner';
 import { useActiveBanner } from '../hooks/useActiveBanner';
+import { LayoutProvider } from '../contexts/LayoutContext';
 
 const drawerWidth = 240;
 
 export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [impersonationDialogOpen, setImpersonationDialogOpen] = useState(false);
-  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   
-  const { user, player, signOut, isAdmin: hasAdminRole, adminModeEnabled, isImpersonating } = useAuth();
+  const { player, signOut, isAdmin: hasAdminRole, adminModeEnabled, isImpersonating } = useAuth();
   const { pages, features, branding } = useLeague();
-  const supabase = useSupabase();
-  const { themeMode, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const { banner } = useActiveBanner();
 
-  const fetchUnreadNotificationCount = useCallback(async () => {
-    if (!player?.id) {
-      setUnreadNotificationCount(0);
-      return;
-    }
-
-    try {
-      const { count, error } = await supabase
-        .from('notifications')
-        .select('id', { count: 'exact', head: true })
-        .or(`player_id.eq.${player.id},player_id.is.null`)
-        .is('read_at', null)
-        .is('dismissed_at', null);
-
-      if (error) {
-        throw error;
-      }
-
-      setUnreadNotificationCount(count || 0);
-    } catch (err) {
-      console.error('Failed to fetch unread notifications:', err);
-    }
-  }, [player?.id, supabase]);
-  
   useEffect(() => {
-    return () => {
-      // cleanup on unmount
-    };
-  }, []);
-
-  useEffect(() => {
-    fetchUnreadNotificationCount();
-
-    if (!player?.id) {
-      return undefined;
-    }
-
-    const channel = supabase
-      .channel(`web-notifications-unread-${player.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'notifications',
-        },
-        () => {
-          fetchUnreadNotificationCount();
-        }
-      )
-      .subscribe();
-
-    const handleFocus = () => {
-      fetchUnreadNotificationCount();
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        fetchUnreadNotificationCount();
-      }
-    };
-
-    window.addEventListener('focus', handleFocus);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      window.removeEventListener('focus', handleFocus);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      supabase.removeChannel(channel);
-    };
-  }, [fetchUnreadNotificationCount, player?.id, supabase]);
+    setMobileOpen(false);
+  }, [location.pathname]);
 
   const handleDrawerToggle = () => {
     setMobileOpen(!mobileOpen);
   };
-
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [location.pathname]);
 
   const handleSignOut = async () => {
     await signOut();
@@ -174,6 +89,32 @@ export default function Layout() {
 
   // Admin menu is a single link now (no submenu)
 
+  const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(`${path}/`);
+
+  const getMenuItemStyles = (active: boolean) => ({
+    minHeight: 44,
+    borderRadius: 2,
+    mx: 0.75,
+    my: 0.3,
+    px: 1.25,
+    color: active ? '#0f172a' : '#334155',
+    border: '1px solid',
+    borderColor: active ? alpha('#2563eb', 0.25) : 'transparent',
+    background: active
+      ? `linear-gradient(135deg, ${alpha('#dbeafe', 0.88)} 0%, ${alpha('#bfdbfe', 0.72)} 100%)`
+      : 'transparent',
+    boxShadow: active
+      ? `0 8px 18px ${alpha('#2563eb', 0.18)}`
+      : 'none',
+    transition: 'all 180ms ease',
+    '&:hover': {
+      background: active
+        ? `linear-gradient(135deg, ${alpha('#dbeafe', 0.95)} 0%, ${alpha('#bfdbfe', 0.78)} 100%)`
+        : alpha('#e2e8f0', 0.48),
+      borderColor: active ? alpha('#2563eb', 0.28) : alpha('#94a3b8', 0.24),
+    },
+  });
+
   const drawer = (
     <div>
       <Toolbar>
@@ -182,211 +123,218 @@ export default function Layout() {
         </Typography>
       </Toolbar>
       <Divider />
-      <List>
-        {menuItems.map((item) => (
-          <ListItem key={item.text} disablePadding component={Link} to={item.path}>
-            <ListItemButton onClick={() => {
-            }}>
-              <ListItemIcon>
-                {item.icon}
-              </ListItemIcon>
-              <ListItemText primary={item.text} />
-            </ListItemButton>
-          </ListItem>
-        ))}
+      <List sx={{ px: 0.75, py: 1 }}>
+        {menuItems.map((item) => {
+          const active = isActive(item.path);
+          return (
+            <Tooltip key={item.text} title={item.text} placement="right" arrow>
+              <ListItem disablePadding component={Link} to={item.path}>
+                <ListItemButton sx={getMenuItemStyles(active)}>
+                  <ListItemIcon sx={{ minWidth: 34, color: 'inherit', justifyContent: 'center' }}>
+                    {item.icon}
+                  </ListItemIcon>
+                  <ListItemText 
+                    primary={item.text} 
+                    primaryTypographyProps={{
+                      fontSize: '0.9rem',
+                      fontWeight: active ? 700 : 500,
+                      noWrap: true,
+                    }}
+                  />
+                </ListItemButton>
+              </ListItem>
+            </Tooltip>
+          );
+        })}
         
         {hasAdminRole && adminModeEnabled && (
           <>
-            <ListItem disablePadding component={Link} to="/admin/courses">
-              <ListItemButton>
-                <ListItemIcon>
-                  <SettingsIcon />
-                </ListItemIcon>
-                <ListItemText primary="Admin" />
-              </ListItemButton>
-            </ListItem>
-            {pages.meetingMinutes && (
-              <ListItem disablePadding component={Link} to="/admin/meeting-minutes">
-                <ListItemButton>
-                  <ListItemIcon>
-                    <DescriptionIcon />
+            <Divider sx={{ my: 0.9, mx: 0.5, opacity: 0.58 }} />
+            <Tooltip title="Admin" placement="right" arrow>
+              <ListItem disablePadding component={Link} to="/admin/courses">
+                <ListItemButton sx={getMenuItemStyles(isActive('/admin/courses'))}>
+                  <ListItemIcon sx={{ minWidth: 34, color: 'inherit', justifyContent: 'center' }}>
+                    <SettingsIcon />
                   </ListItemIcon>
-                  <ListItemText primary="Meeting Minutes" />
+                  <ListItemText 
+                    primary="Admin" 
+                    primaryTypographyProps={{
+                      fontSize: '0.9rem',
+                      fontWeight: isActive('/admin/courses') ? 700 : 500,
+                      noWrap: true,
+                    }}
+                  />
                 </ListItemButton>
               </ListItem>
+            </Tooltip>
+            {pages.meetingMinutes && (
+              <Tooltip title="Meeting Minutes" placement="right" arrow>
+                <ListItem disablePadding component={Link} to="/admin/meeting-minutes">
+                  <ListItemButton sx={getMenuItemStyles(isActive('/admin/meeting-minutes'))}>
+                    <ListItemIcon sx={{ minWidth: 34, color: 'inherit', justifyContent: 'center' }}>
+                      <DescriptionIcon />
+                    </ListItemIcon>
+                    <ListItemText 
+                      primary="Meeting Minutes" 
+                      primaryTypographyProps={{
+                        fontSize: '0.9rem',
+                        fontWeight: isActive('/admin/meeting-minutes') ? 700 : 500,
+                        noWrap: true,
+                      }}
+                    />
+                  </ListItemButton>
+                </ListItem>
+              </Tooltip>
             )}
-            <ListItem disablePadding>
-              <ListItemButton onClick={() => setImpersonationDialogOpen(true)}>
-                <ListItemIcon>
-                  <PersonSearchIcon />
-                </ListItemIcon>
-                <ListItemText primary="Impersonate" />
-              </ListItemButton>
-            </ListItem>
+            <Tooltip title="Impersonate" placement="right" arrow>
+              <ListItem disablePadding>
+                <ListItemButton 
+                  onClick={() => setImpersonationDialogOpen(true)}
+                  sx={getMenuItemStyles(false)}
+                >
+                  <ListItemIcon sx={{ minWidth: 34, color: 'inherit', justifyContent: 'center' }}>
+                    <PersonSearchIcon />
+                  </ListItemIcon>
+                  <ListItemText 
+                    primary="Impersonate" 
+                    primaryTypographyProps={{
+                      fontSize: '0.9rem',
+                      fontWeight: 500,
+                      noWrap: true,
+                    }}
+                  />
+                </ListItemButton>
+              </ListItem>
+            </Tooltip>
           </>
         )}
       </List>
-      <Divider />
-      <List>
-        <ListItem disablePadding component={Link} to="/privacy">
-          <ListItemButton>
-            <ListItemIcon>
-              <SettingsIcon />
-            </ListItemIcon>
-            <ListItemText primary="Privacy Policy" />
-          </ListItemButton>
-        </ListItem>
-        <ListItem disablePadding>
-          <ListItemButton onClick={handleSignOut}>
-            <ListItemIcon>
-              <LogoutIcon />
-            </ListItemIcon>
-            <ListItemText primary="Sign Out" />
-          </ListItemButton>
-        </ListItem>
+      <Divider sx={{ my: 0.9, mx: 1, opacity: 0.58 }} />
+      <List sx={{ px: 0.75, py: 1 }}>
+        <Tooltip title="Privacy Policy" placement="right" arrow>
+          <ListItem disablePadding component={Link} to="/privacy">
+            <ListItemButton sx={getMenuItemStyles(isActive('/privacy'))}>
+              <ListItemIcon sx={{ minWidth: 34, color: 'inherit', justifyContent: 'center' }}>
+                <SettingsIcon />
+              </ListItemIcon>
+              <ListItemText 
+                primary="Privacy Policy" 
+                primaryTypographyProps={{
+                  fontSize: '0.9rem',
+                  fontWeight: isActive('/privacy') ? 700 : 500,
+                  noWrap: true,
+                }}
+              />
+            </ListItemButton>
+          </ListItem>
+        </Tooltip>
+        <Tooltip title="Sign Out" placement="right" arrow>
+          <ListItem disablePadding>
+            <ListItemButton 
+              onClick={handleSignOut}
+              sx={getMenuItemStyles(false)}
+            >
+              <ListItemIcon sx={{ minWidth: 34, color: 'inherit', justifyContent: 'center' }}>
+                <LogoutIcon />
+              </ListItemIcon>
+              <ListItemText 
+                primary="Sign Out" 
+                primaryTypographyProps={{
+                  fontSize: '0.9rem',
+                  fontWeight: 500,
+                  noWrap: true,
+                }}
+              />
+            </ListItemButton>
+          </ListItem>
+        </Tooltip>
       </List>
     </div>
   );
 
   return (
-    <Box sx={{ display: 'flex', pt: isImpersonating ? '48px' : 0 }}>
-      <CssBaseline />
-      <AppBar
-        position="fixed"
-        sx={{
-          width: { sm: `calc(100% - ${drawerWidth}px)` },
-          ml: { sm: `${drawerWidth}px` },
-          top: isImpersonating ? '48px' : 0,
-        }}
-      >
-        <Toolbar>
-          <IconButton
-            color="inherit"
-            aria-label="open drawer"
-            edge="start"
-            onClick={handleDrawerToggle}
-            sx={{ mr: 2, display: { sm: 'none' } }}
+    <LayoutProvider onMenuClick={handleDrawerToggle}>
+      <Box sx={{ display: 'flex', pt: isImpersonating ? '48px' : 0 }}>
+        <CssBaseline />
+        {/* AppBar removed - navigation now handled by MainHero in each page */}
+        <Box
+          component="nav"
+          sx={{ width: { sm: drawerWidth }, flexShrink: { sm: 0 } }}
+          aria-label="navigation menu"
+        >
+          <Drawer
+            variant="temporary"
+            open={mobileOpen}
+            onClose={handleDrawerToggle}
+            ModalProps={{
+              keepMounted: true,
+            }}
+            sx={{
+              display: { xs: 'block', sm: 'none' },
+              '& .MuiDrawer-paper': { boxSizing: 'border-box', width: drawerWidth },
+            }}
           >
-            <MenuIcon />
-          </IconButton>
-          <Typography variant="h6" noWrap component="div">
-            SAPS Golf App
-          </Typography>
-          
-          {/* Admin Mode Toggle - Far Left, Small size for mobile usability */}
-          <Box sx={{ ml: 2, mr: 'auto' }}>
-            <AdminModeToggle size="sm" />
-          </Box>
-          
-          {/* Theme toggle button */}
-          <Tooltip title={`Switch to ${themeMode === 'light' ? 'dark' : 'light'} mode`}>
-            <IconButton color="inherit" onClick={toggleTheme} sx={{ ml: 1 }}>
-              {themeMode === 'light' ? <DarkModeIcon /> : <LightModeIcon />}
-            </IconButton>
-          </Tooltip>
-          {/* Weather badge in the AppBar */}
-          <Box sx={{ display: 'flex', alignItems: 'center', mr: 2 }}>
-            <WeatherBadge location="Portland, OR" />
-          </Box>
-
-          <Tooltip title={unreadNotificationCount > 0 ? `${unreadNotificationCount} unread notifications` : 'No unread notifications'}>
-            <Box sx={{ display: 'flex', alignItems: 'center', mr: 2 }}>
-              <Badge
-                color="error"
-                overlap="circular"
-                badgeContent={unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
-                invisible={unreadNotificationCount === 0}
-              >
-                <NotificationsIcon />
-              </Badge>
-            </Box>
-          </Tooltip>
-          
-          {user ? (
-            <Typography variant="body1" sx={{ mr: 2 }}>
-              {user.email}
-            </Typography>
-          ) : (
-            <Button color="inherit" component={Link} to="/login">
-              Login
-            </Button>
-          )}
-        </Toolbar>
-      </AppBar>
-      <Box
-        component="nav"
-        sx={{ width: { sm: drawerWidth }, flexShrink: { sm: 0 } }}
-        aria-label="navigation menu"
-      >
-        <Drawer
-          variant="temporary"
-          open={mobileOpen}
-          onClose={handleDrawerToggle}
-          ModalProps={{
-            keepMounted: true, // Better open performance on mobile.
-          }}
-          sx={{
-            display: { xs: 'block', sm: 'none' },
-            '& .MuiDrawer-paper': { boxSizing: 'border-box', width: drawerWidth },
-          }}
-        >
-          {drawer}
-        </Drawer>
-        <Drawer
-          variant="permanent"
-          sx={{
-            display: { xs: 'none', sm: 'block' },
-            '& .MuiDrawer-paper': { boxSizing: 'border-box', width: drawerWidth },
-          }}
-          open
-        >
-          {drawer}
-        </Drawer>
-      </Box>
-      <Box component="main" sx={{ 
-        flexGrow: 1, 
-        width: '100%',
-        maxWidth: '100%',
-        p: 0,
-        m: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        '& > .MuiToolbar-root': {
-          mb: 2
-        }
-      }}>
-        <Toolbar />
-        {/* Admin-managed banner */}
-        {banner && (
-          <MessageBanner
-            message={banner.message}
-            severity={banner.severity}
-            storageKey={banner.storage_key || undefined}
-            autoHideDuration={banner.auto_hide_duration || undefined}
-          />
-        )}
-        <Box sx={{ 
-          width: '100%', 
-          flexGrow: 1,
-          p: 0,
-          m: 0
-        }}>
-          <Outlet />
+            {drawer}
+          </Drawer>
+          <Drawer
+            variant="permanent"
+            sx={{
+              display: { xs: 'none', sm: 'block' },
+              '& .MuiDrawer-paper': { 
+                boxSizing: 'border-box', 
+                width: drawerWidth,
+                overflowX: 'hidden',
+                borderRightColor: alpha('#1f2937', 0.1),
+                background: `linear-gradient(180deg, ${alpha('#f8fafc', 0.98)} 0%, ${alpha('#ffffff', 0.96)} 100%)`,
+                boxShadow: `10px 0 28px -24px ${alpha('#0f172a', 0.4)}`,
+              },
+            }}
+            open
+          >
+            {drawer}
+          </Drawer>
         </Box>
+        <Box component="main" sx={{ 
+          flexGrow: 1, 
+          width: '100%',
+          maxWidth: '100%',
+          p: 0,
+          m: 0,
+          display: 'flex',
+          flexDirection: 'column',
+        }}>
+          {/* Admin-managed banner */}
+          {banner && (
+            <MessageBanner
+              message={banner.message}
+              severity={banner.severity}
+              storageKey={banner.storage_key || undefined}
+              autoHideDuration={banner.auto_hide_duration || undefined}
+            />
+          )}
+          <Box sx={{ 
+            width: '100%', 
+            flexGrow: 1,
+            p: 0,
+            m: 0
+          }}>
+            <Outlet />
+          </Box>
+        </Box>
+        
+        {/* Chatbot Widget */}
+        <ChatWidget persona={adminModeEnabled ? 'admin' : 'web_golfer'} />
+        <FeedbackWidget />
+        
+        {/* Impersonation Banner */}
+        <ImpersonationBanner />
+        
+        {/* Impersonation Dialog */}
+        <PlayerImpersonationDialog 
+          open={impersonationDialogOpen} 
+          onClose={() => setImpersonationDialogOpen(false)} 
+        />
       </Box>
-      
-      {/* Chatbot Widget */}
-      <ChatWidget persona={adminModeEnabled ? 'admin' : 'web_golfer'} />
-      <FeedbackWidget />
-      
-      {/* Impersonation Banner - shows when admin is viewing as another player */}
-      <ImpersonationBanner />
-      
-      {/* Impersonation Dialog */}
-      <PlayerImpersonationDialog 
-        open={impersonationDialogOpen} 
-        onClose={() => setImpersonationDialogOpen(false)} 
-      />
-    </Box>
+    </LayoutProvider>
   );
 }

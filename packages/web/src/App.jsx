@@ -115,12 +115,12 @@ function App() {
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/update-password" element={<UpdatePassword />} />
         <Route path="/privacy" element={
-          <UnprotectedLayout>
+          <UnprotectedLayout maxWidth={false}>
             <Privacy />
           </UnprotectedLayout>
         } />
         <Route path="/policy" element={
-          <UnprotectedLayout>
+          <UnprotectedLayout maxWidth={false}>
             <Privacy />
           </UnprotectedLayout>
         } />

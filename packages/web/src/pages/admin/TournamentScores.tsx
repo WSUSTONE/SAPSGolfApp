@@ -501,9 +501,6 @@ const TournamentScores = () => {
                             <Box>
                               <strong>{group.team.name}</strong>
                               <Typography variant="caption" color="text.secondary" display="block">
-                                Team HCP: {group.teamHandicap}
-                              </Typography>
-                              <Typography variant="caption" color="text.secondary" display="block">
                                 {group.members.map(m => m.player?.name ?? '?').join(', ')}
                               </Typography>
                             </Box>
@@ -671,8 +668,12 @@ const TournamentScores = () => {
                   )}
                   <TableCell align="center">DNF</TableCell>
                   <TableCell align="center">Gross Score</TableCell>
-                  <TableCell align="center">Handicap</TableCell>
-                  <TableCell align="center">Net Score</TableCell>
+                  {!isScramble6 && (
+                    <>
+                      <TableCell align="center">Handicap</TableCell>
+                      <TableCell align="center">Net Score</TableCell>
+                    </>
+                  )}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -721,30 +722,34 @@ const TournamentScores = () => {
                           />
                         </TableCell>
 
-                        <TableCell align="center">{group.teamHandicap}</TableCell>
+                        {!isScramble6 && (
+                          <>
+                            <TableCell align="center">{group.teamHandicap}</TableCell>
 
-                        <TableCell align="center">
-                          <TextField
-                            variant="standard"
-                            type="number"
-                            value={teamScore.net_score || ''}
-                            onChange={(e) => {
-                              const value = e.target.value === '' ? null : parseInt(e.target.value);
-                              updateScoreField(group.representative.player_id, 'net_score', value);
-                            }}
-                            disabled={teamScore.dnf}
-                            InputProps={{
-                              inputProps: { min: 1, style: { textAlign: 'center' } },
-                              startAdornment: <InputAdornment position="start">Net:</InputAdornment>,
-                            }}
-                            sx={{
-                              '& input[type=number]': { MozAppearance: 'textfield' },
-                              '& input[type=number]::-webkit-outer-spin-button, & input[type=number]::-webkit-inner-spin-button': {
-                                WebkitAppearance: 'none', margin: 0,
-                              },
-                            }}
-                          />
-                        </TableCell>
+                            <TableCell align="center">
+                              <TextField
+                                variant="standard"
+                                type="number"
+                                value={teamScore.net_score || ''}
+                                onChange={(e) => {
+                                  const value = e.target.value === '' ? null : parseInt(e.target.value);
+                                  updateScoreField(group.representative.player_id, 'net_score', value);
+                                }}
+                                disabled={teamScore.dnf}
+                                InputProps={{
+                                  inputProps: { min: 1, style: { textAlign: 'center' } },
+                                  startAdornment: <InputAdornment position="start">Net:</InputAdornment>,
+                                }}
+                                sx={{
+                                  '& input[type=number]': { MozAppearance: 'textfield' },
+                                  '& input[type=number]::-webkit-outer-spin-button, & input[type=number]::-webkit-inner-spin-button': {
+                                    WebkitAppearance: 'none', margin: 0,
+                                  },
+                                }}
+                              />
+                            </TableCell>
+                          </>
+                        )}
                       </TableRow>
                     );
                   })

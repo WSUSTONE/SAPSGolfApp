@@ -12,6 +12,7 @@ import AppleIcon from '@mui/icons-material/Apple';
 import AndroidIcon from '@mui/icons-material/Android';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { Link as RouterLink } from 'react-router-dom';
+import MainHero from '../components/common/MainHero';
 
 const DISCORD_INVITE_URL = 'https://discord.gg/GPtrCWCnSy';
 
@@ -45,16 +46,12 @@ const Support: React.FC = () => {
         mx: 'auto',
       }}
     >
-      <Stack spacing={1} sx={{ mb: 3 }}>
-        <Typography variant="h4" component="h1">
-          Support
-        </Typography>
-        <Typography variant="body1" color="text.secondary">
-          Get help with the SAPS Golf app.
-        </Typography>
-      </Stack>
+      <MainHero
+        title="Support"
+        subtitle="Get help with the SAPS Golf app."
+      />
 
-      <Grid container spacing={3}>
+      <Grid container spacing={3} sx={{ mt: 0 }}>
         <Grid item xs={12} md={6}>
           <Paper elevation={2} sx={{ p: { xs: 2, sm: 3 }, height: '100%' }}>
             <Stack spacing={2}>

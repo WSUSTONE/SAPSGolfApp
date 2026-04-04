@@ -33,6 +33,7 @@ import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import SearchIcon from '@mui/icons-material/Search';
 import EditIcon from '@mui/icons-material/Edit';
 import { AdminTeamService } from '@saps-golf/core';
+import MainHero from '../components/common/MainHero';
 
 interface Season {
   id: string;
@@ -178,13 +179,10 @@ const Teams: React.FC = () => {
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-      <Typography 
-        variant="h4" 
-        gutterBottom
-        sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}
-      >
-        Teams
-      </Typography>
+      <MainHero
+        title="Teams"
+        subtitle={`${filteredTeams.length} ${filteredTeams.length === 1 ? 'team' : 'teams'}`}
+      />
       
       {/* Season Selector */}
       <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>

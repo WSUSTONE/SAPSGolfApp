@@ -229,8 +229,12 @@ const TournamentScorecardViewer = () => {
                     </TableCell>
                   ))}
                   <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 48 }}>{nineLabel}</TableCell>
-                  <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 44 }}>HCP</TableCell>
-                  <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 44 }}>NET</TableCell>
+                  {!isScramble6 && (
+                    <>
+                      <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 44 }}>HCP</TableCell>
+                      <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 44 }}>NET</TableCell>
+                    </>
+                  )}
                 </TableRow>
 
                 {/* ── Par row ── */}
@@ -242,8 +246,12 @@ const TournamentScorecardViewer = () => {
                     </TableCell>
                   ))}
                   <TableCell sx={{ ...cellSx, fontWeight: 'bold', color: 'text.secondary' }}>{totalPar}</TableCell>
-                  <TableCell sx={cellSx} />
-                  <TableCell sx={cellSx} />
+                  {!isScramble6 && (
+                    <>
+                      <TableCell sx={cellSx} />
+                      <TableCell sx={cellSx} />
+                    </>
+                  )}
                 </TableRow>
               </TableHead>
 
@@ -328,13 +336,17 @@ const TournamentScorecardViewer = () => {
                         )}
                       </TableCell>
 
-                      {/* Handicap */}
-                      <TableCell sx={{ ...cellSx, color: 'text.secondary' }}>{group.teamHandicap}</TableCell>
+                      {!isScramble6 && (
+                        <>
+                          {/* Handicap */}
+                          <TableCell sx={{ ...cellSx, color: 'text.secondary' }}>{group.teamHandicap}</TableCell>
 
-                      {/* Net */}
-                      <TableCell sx={{ ...cellSx, fontWeight: 'bold', color: isLeader ? 'success.dark' : 'text.primary' }}>
-                        {dnf ? 'DNF' : (net ?? '')}
-                      </TableCell>
+                          {/* Net */}
+                          <TableCell sx={{ ...cellSx, fontWeight: 'bold', color: isLeader ? 'success.dark' : 'text.primary' }}>
+                            {dnf ? 'DNF' : (net ?? '')}
+                          </TableCell>
+                        </>
+                      )}
                     </TableRow>
                   );
                 })}

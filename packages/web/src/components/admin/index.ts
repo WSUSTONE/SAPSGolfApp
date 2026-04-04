@@ -2,6 +2,7 @@
 export { default as AdminLayout } from './layout/AdminLayout';
 
 // Common components
+export { default as AdminHero } from './common/AdminHero';
 export { default as NotificationHandler } from './common/NotificationHandler';
 export { default as ConfirmDialog } from './common/ConfirmDialog';
 

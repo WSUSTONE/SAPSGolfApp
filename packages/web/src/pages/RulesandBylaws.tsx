@@ -31,6 +31,7 @@ import {
   fetchLatestDocumentMetadata,
   formatDate,
 } from '../utils/documents';
+import MainHero from '../components/common/MainHero';
 
 const documentSections: {
   type: DocumentType;
@@ -234,16 +235,12 @@ const RulesandBylawsPage = () => {
   ];
 
   return (
-    <Container maxWidth="lg" sx={{ py: 6 }}>
+    <Container maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={4}>
-        <Box>
-          <Typography variant="h3" component="h1" gutterBottom>
-            SAPS Rules & Bylaws
-          </Typography>
-          <Typography variant="body1" color="text.secondary">
-            Centralize leadership contacts, financial expectations, and competition rules in one place. This hub will continue to grow as new documents are approved.
-          </Typography>
-        </Box>
+        <MainHero
+          title="SAPS Rules & Bylaws"
+          subtitle="Centralize leadership contacts, financial expectations, and competition rules in one place. This hub will continue to grow as new documents are approved."
+        />
 
         <Grid container spacing={3}>
           {sectionCards.map((section) => (

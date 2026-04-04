@@ -10,6 +10,7 @@ import {
 } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import { MenuBook as MenuBookIcon } from '@mui/icons-material';
+import MainHero from '../components/common/MainHero';
 
 const resources = [
   {
@@ -24,16 +25,12 @@ const resources = [
 const HowTos: React.FC = () => {
   return (
     <Box sx={{ p: { xs: 2, md: 3 }, maxWidth: 960, mx: 'auto' }}>
-      <Stack spacing={1} sx={{ mb: 3 }}>
-        <Typography variant="h4" component="h1">
-          How-To Library
-        </Typography>
-        <Typography variant="body1" color="text.secondary">
-          Helpful guides and walkthroughs for players, captains, and administrators using the SAPS Golf app.
-        </Typography>
-      </Stack>
+      <MainHero
+        title="How-To Library"
+        subtitle="Helpful guides and walkthroughs for players, captains, and administrators using the SAPS Golf app."
+      />
 
-      <Grid container spacing={3}>
+      <Grid container spacing={3} sx={{ mt: 0 }}>
         {resources.map((resource) => (
           <Grid item xs={12} key={resource.title}>
             <Paper elevation={2} sx={{ p: { xs: 2, sm: 3 } }}>

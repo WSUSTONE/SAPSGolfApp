@@ -14,6 +14,7 @@ import { PlayerNextMatchComponent } from '../components/PlayerNextMatch';
 import { PlayerTournamentMatches } from '../components/PlayerTournamentMatches';
 import MatchCard from '../components/MatchCard';
 import { DraftCard } from '../components/DraftCard';
+import MainHero from '../components/common/MainHero';
 import { useOpponentContacts } from '../hooks/useOpponentContacts';
 // PlayerLeaderboardEntry import removed as it's not used
 
@@ -258,14 +259,10 @@ const Dashboard = () => {
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 }, maxWidth: 1400, mx: 'auto' }}>
-      {/* Page title */}
-      <Typography
-        variant="h4"
-        gutterBottom
-        sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' }, mb: { xs: 1.5, sm: 2 } }}
-      >
-        {playerInfo.name}
-      </Typography>
+      <MainHero
+        title={playerInfo?.name || 'Dashboard'}
+        subtitle="Your SAPS Golf Dashboard"
+      />
 
       {/* Mobile App Banner — always full width */}
       <Paper sx={{ p: { xs: 1.5, sm: 2 }, borderLeft: '4px solid', borderColor: 'primary.main', mb: { xs: 1.5, sm: 2, md: 3 } }}>

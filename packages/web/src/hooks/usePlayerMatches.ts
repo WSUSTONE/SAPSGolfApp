@@ -30,12 +30,6 @@ export function usePlayerMatches(playerId?: string, seasonId?: string) {
         return;
       }
 
-      // Prevent duplicate calls while already loading
-      if (loading) {
-        logMatches('Already loading, skipping duplicate fetch.');
-        return;
-      }
-
       try {
         logMatches('Fetching matches', { playerId, seasonId });
         setLoading(true);

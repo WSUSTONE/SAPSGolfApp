@@ -34,6 +34,7 @@ import GroupIcon from '@mui/icons-material/Group';
 import TrophyIcon from '@mui/icons-material/EmojiEvents';
 import HistoryIcon from '@mui/icons-material/History';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import MainHero from '../components/common/MainHero';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -135,29 +136,12 @@ const HistoricalStats: React.FC = () => {
 
   return (
     <Box sx={{ width: '100%', p: { xs: 1, sm: 2, md: 3 } }}>
-      {/* Header */}
-      <Box sx={{ 
-        mb: { xs: 2, sm: 3 }, 
-        display: 'flex', 
-        flexDirection: { xs: 'column', sm: 'row' },
-        alignItems: { xs: 'flex-start', sm: 'center' }, 
-        gap: { xs: 1, sm: 2 } 
-      }}>
-        <Button
-          startIcon={<ArrowBackIcon />}
-          onClick={() => navigate('/leaderboard')}
-          variant="outlined"
-          size="small"
-        >
-          Back
-        </Button>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <HistoryIcon sx={{ fontSize: { xs: 24, sm: 32 }, color: 'primary.main' }} />
-          <Typography variant="h4" component="h1" sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}>
-            Historical Statistics
-          </Typography>
-        </Box>
-      </Box>
+      <MainHero
+        title="Historical Statistics"
+        subtitle={selectedSeason?.name || 'Select a season'}
+        showBackButton
+        backHref="/leaderboard"
+      />
 
       {/* Season Selector */}
       <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>

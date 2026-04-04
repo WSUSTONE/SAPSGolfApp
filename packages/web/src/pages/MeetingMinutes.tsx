@@ -13,7 +13,6 @@ import {
   Container,
   Grid,
   Stack,
-  Typography,
 } from '@mui/material';
 import {
   CalendarMonth as CalendarMonthIcon,
@@ -30,6 +29,8 @@ import {
   parseMeetingMinutesFile,
   sortMeetingMinutesEntries,
 } from '../utils/documents';
+import MainHero from '../components/common/MainHero';
+import { Typography } from '@mui/material';
 
 const MEETING_MINUTES_BUCKET = 'meeting_minutes';
 
@@ -117,13 +118,12 @@ const MeetingMinutesPage = () => {
   };
 
   return (
-    <Container maxWidth="lg" sx={{ py: 6 }}>
+    <Container maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={4}>
-        <Box>
-          <Typography variant="h3" component="h1" gutterBottom>
-            Meeting Minutes Archive
-          </Typography>
-        </Box>
+        <MainHero
+          title="Meeting Minutes Archive"
+          subtitle="Browse and download official SAPS meeting minutes"
+        />
 
         {error && <Alert severity="error">{error}</Alert>}
 

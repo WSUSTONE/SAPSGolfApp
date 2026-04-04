@@ -49,6 +49,7 @@ import {
 } from '@mui/icons-material';
 import { useLeague } from '../contexts/LeagueContext';
 import { PlayerTeePreferences } from '../components/player/PlayerTeePreferences';
+import MainHero from '../components/common/MainHero';
 import { format } from 'date-fns';
 import { parseDateLocal } from '@saps-golf/core';
 
@@ -456,26 +457,12 @@ const PlayerDetails: React.FC = () => {
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-      {/* Header with Back Button */}
-      <Box sx={{ 
-        display: 'flex', 
-        flexDirection: { xs: 'column', sm: 'row' },
-        alignItems: { xs: 'flex-start', sm: 'center' }, 
-        gap: { xs: 1, sm: 2 },
-        mb: { xs: 2, sm: 3 } 
-      }}>
-        <Button 
-          startIcon={<BackIcon />} 
-          variant="outlined" 
-          onClick={handleBack}
-          size="small"
-        >
-          Back
-        </Button>
-        <Typography variant="h5" component="h1" sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>
-          {isOwnProfile ? 'My Profile' : 'Player Details'}
-        </Typography>
-      </Box>
+      <MainHero
+        title={isOwnProfile ? 'My Profile' : 'Player Details'}
+        subtitle={profile?.name}
+        showBackButton
+        onBackClick={handleBack}
+      />
 
       {/* Player Profile Card */}
       <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>

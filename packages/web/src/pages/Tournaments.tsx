@@ -28,6 +28,7 @@ import {
 import { AdminService } from '@saps-golf/core/services/adminService';
 import { Tournament, ScoringTypeLabels, computeTournamentStatus, parseDateLocal } from '@saps-golf/core';
 import { useSupabase } from '../contexts/SupabaseContext';
+import MainHero from '../components/common/MainHero';
 
 const Tournaments = () => {
   const supabase = useSupabase();
@@ -135,9 +136,10 @@ const Tournaments = () => {
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-      <Typography variant="h5" component="h1" gutterBottom sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>
-        Tournaments
-      </Typography>
+      <MainHero
+        title="Tournaments"
+        subtitle={`${filteredTournaments.length} ${filteredTournaments.length === 1 ? 'tournament' : 'tournaments'} available`}
+      />
 
       <Paper elevation={2} sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
         <Grid container spacing={{ xs: 1, sm: 2 }} alignItems="center">
