@@ -81,16 +81,31 @@ const TournamentScorecardViewer = () => {
     });
   }, [isScramble6, teams, tournamentPlayers]);
 
-  // Sort teams by net score ascending (lowest net wins)
+  // Sort teams for leaderboard display.
+  // For scramble_6 we rank by gross score (UI hides net/handicap and users expect gross ordering).
+  // For other formats we keep net-first ordering with gross fallback.
   const rankedGroups = useMemo(() => {
     return [...teamGroups].sort((a, b) => {
       const sA = scores.find(s => s.player_id === a.representative?.player_id);
       const sB = scores.find(s => s.player_id === b.representative?.player_id);
-      const netA = sA?.net_score ?? sA?.gross_score ?? 999;
-      const netB = sB?.net_score ?? sB?.gross_score ?? 999;
-      return netA - netB;
+
+      // Always place DNF or missing scores at the bottom.
+      const aMissing = !sA || sA.dnf || sA.gross_score == null;
+      const bMissing = !sB || sB.dnf || sB.gross_score == null;
+      if (aMissing && bMissing) return 0;
+      if (aMissing) return 1;
+      if (bMissing) return -1;
+
+      const rankA = isScramble6
+        ? (sA.gross_score as number)
+        : (sA.net_score ?? sA.gross_score ?? Number.MAX_SAFE_INTEGER);
+      const rankB = isScramble6
+        ? (sB.gross_score as number)
+        : (sB.net_score ?? sB.gross_score ?? Number.MAX_SAFE_INTEGER);
+
+      return rankA - rankB;
     });
-  }, [teamGroups, scores]);
+  }, [teamGroups, scores, isScramble6]);
 
   useEffect(() => {
     const fetchData = async () => {
