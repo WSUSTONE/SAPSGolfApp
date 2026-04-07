@@ -24,7 +24,8 @@ import {
   Delete as DeleteIcon,
   Event as EventIcon,
   Group as GroupIcon,
-  Person as PersonIcon
+  Person as PersonIcon,
+  ListAlt as RoundsIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../contexts/AuthContext';
 import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams, ServiceFactory, parseDateLocal } from '@saps-golf/core';
@@ -111,6 +112,10 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
 
   const handleManageTeams = (id: string) => {
     navigate(`/admin/tournaments/${id}/teams`);
+  };
+
+  const handleManageRounds = (id: string) => {
+    navigate(`/admin/tournaments/${id}/rounds`);
   };
 
   const openDeleteDialog = (tournament: Tournament) => {
@@ -349,7 +354,18 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
                 >
                   <EditIcon fontSize="small" />
                 </IconButton>
-                <IconButton 
+                <IconButton
+                  onClick={() => handleManageRounds(row.id)}
+                  size="small"
+                  title="Manage Rounds & Scores"
+                  sx={{
+                    color: '#64748b',
+                    '&:hover': { color: '#3b82f6', backgroundColor: alpha('#3b82f6', 0.04) }
+                  }}
+                >
+                  <RoundsIcon fontSize="small" />
+                </IconButton>
+                <IconButton
                   onClick={() => handleManageTeams(row.id)}
                   size="small"
                   color="primary"
