@@ -37,7 +37,7 @@ import packageJson from '../../package.json';
 export default function DashboardScreen({ navigation }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { user, player, playerData, isLoading, isLinked } = useAuth();
+  const { user, player, playerData, isLoading, isLinked, refreshMatches } = useAuth();
   const { toggleMenu } = useMenu();
   const { openChat } = useChatContext();
   const insets = useSafeAreaInsets();
@@ -105,7 +105,7 @@ export default function DashboardScreen({ navigation }) {
     loadDashboardData();
   }, [loadDashboardData]);
 
-  // Refresh on screen focus so unread badge updates after returning from Notifications
+  // Refresh on screen focus so unread badge updates after returning from other screens
   useFocusEffect(
     useCallback(() => {
       loadDashboardData({ showLoader: false });
@@ -168,7 +168,10 @@ export default function DashboardScreen({ navigation }) {
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await loadDashboardData({ showLoader: false });
+      await Promise.all([
+        loadDashboardData({ showLoader: false }),
+        refreshMatches(),
+      ]);
     } catch { /* ignore */ } finally {
       setRefreshing(false);
     }
