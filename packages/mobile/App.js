@@ -50,6 +50,7 @@ import NotificationTestScreen from './src/screens/NotificationTestScreen';
 import DeleteAccountScreen from './src/screens/DeleteAccountScreen';
 import PlayScreen from './src/screens/PlayScreen';
 import MoreScreen from './src/screens/MoreScreen';
+import WeeklyTeeSheetScreen from './src/screens/WeeklyTeeSheetScreen';
 import MessageBanner from './src/components/MessageBanner';
 import { CommonStyles, Colors } from './src/styles/CommonStyles';
 import { MenuProvider } from './src/contexts/MenuContext';
@@ -361,6 +362,7 @@ const SCREEN_TITLES = {
   SeasonSignup: 'Season Signup',
   Feedback: 'Send Feedback',
   Notifications: 'Notifications',
+  WeeklyTeeSheet: 'Weekly Tee Sheet',
 };
 
 const ROOT_TAB_SCREENS = new Set(['Dashboard', 'Leaderboard', 'Play', 'Team', 'More']);
@@ -388,6 +390,7 @@ function HomeStack() {
   return (
     <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
       <Stack.Screen name="Dashboard" component={DashboardScreen} options={{ gestureEnabled: false }} />
+      <Stack.Screen name="WeeklyTeeSheet" component={WeeklyTeeSheetScreen} />
       <Stack.Screen name="Tournaments" component={TournamentsScreen} />
       <Stack.Screen name="TournamentDetails" component={TournamentDetailsScreen} />
       <Stack.Screen name="TournamentScorecard" component={TournamentScorecardScreen} />
@@ -420,6 +423,7 @@ function PlayStack() {
   return (
     <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
       <Stack.Screen name="Play" component={PlayScreen} />
+      <Stack.Screen name="WeeklyTeeSheet" component={WeeklyTeeSheetScreen} />
     </Stack.Navigator>
   );
 }

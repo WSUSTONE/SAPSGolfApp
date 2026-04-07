@@ -1,0 +1,417 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  TextInput,
+  StyleSheet,
+  ActivityIndicator,
+} from 'react-native';
+import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
+import { serviceFactory, supabase } from '../config/supabase';
+import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import { formatDateLocal, formatTeeTime } from '../utils/dateUtils';
+
+export default function WeeklyTeeSheetScreen({ route }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const { playerData } = useAuth();
+
+  const initialWeek = route?.params?.initialWeek ?? null;
+  const initialSeasonId = route?.params?.seasonId ?? null;
+
+  const [selectedSeasonId, setSelectedSeasonId] = useState(initialSeasonId);
+  const [weeks, setWeeks] = useState([]);
+  const [selectedWeek, setSelectedWeek] = useState(initialWeek);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [matches, setMatches] = useState([]);
+  const [loadingWeeks, setLoadingWeeks] = useState(true);
+  const [loadingMatches, setLoadingMatches] = useState(false);
+  const [error, setError] = useState(null);
+
+  const resolveSeasonAndWeeks = useCallback(async () => {
+    setLoadingWeeks(true);
+    setError(null);
+    try {
+      let seasonId = initialSeasonId || playerData?.upcomingMatches?.[0]?.season_id || null;
+
+      if (!seasonId) {
+        const { data: seasonData } = await supabase
+          .from('seasons')
+          .select('id')
+          .eq('is_active', true)
+          .order('start_date', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        seasonId = seasonData?.id || null;
+      }
+
+      if (!seasonId) {
+        setSelectedSeasonId(null);
+        setWeeks([]);
+        setSelectedWeek(null);
+        return;
+      }
+
+      setSelectedSeasonId(seasonId);
+
+      const { data: seasonMatches } = await supabase
+        .from('matches')
+        .select('week_number, date')
+        .eq('season_id', seasonId)
+        .order('week_number', { ascending: true });
+
+      const seenWeeks = new Map();
+      (seasonMatches || []).forEach((match) => {
+        if (match.week_number != null && !seenWeeks.has(match.week_number)) {
+          seenWeeks.set(match.week_number, match.date || null);
+        }
+      });
+
+      const seasonWeeks = Array.from(seenWeeks.entries()).map(([weekNumber, date]) => ({
+        week_number: weekNumber,
+        label: `Week ${weekNumber}`,
+        match_date: date,
+      }));
+
+      setWeeks(seasonWeeks);
+
+      const upcomingWeek = initialWeek ?? playerData?.upcomingMatches?.[0]?.week_number ?? null;
+      const resolvedWeek =
+        (upcomingWeek != null && seasonWeeks.some((w) => w.week_number === upcomingWeek) && upcomingWeek) ||
+        seasonWeeks[0]?.week_number ||
+        null;
+
+      setSelectedWeek(resolvedWeek);
+    } catch (err) {
+      console.error('Error loading weekly tee sheet metadata:', err);
+      setError('Failed to load tee sheet weeks. Pull down to retry.');
+    } finally {
+      setLoadingWeeks(false);
+    }
+  }, [initialSeasonId, initialWeek, playerData?.upcomingMatches]);
+
+  const loadMatches = useCallback(async () => {
+    if (!selectedSeasonId || selectedWeek == null) return;
+
+    setLoadingMatches(true);
+    setError(null);
+    try {
+      const matchesService = serviceFactory.getMatchesService();
+      const result = await matchesService.getPlayerMatchesByWeek(selectedSeasonId, selectedWeek);
+
+      if (result.success) {
+        setMatches(result.data || []);
+      } else {
+        setMatches([]);
+        setError(result.error || 'Failed to load tee sheet matches.');
+      }
+    } catch (err) {
+      console.error('Error loading weekly tee sheet matches:', err);
+      setMatches([]);
+      setError('Failed to load tee sheet matches. Pull down to retry.');
+    } finally {
+      setLoadingMatches(false);
+    }
+  }, [selectedSeasonId, selectedWeek]);
+
+  useEffect(() => {
+    resolveSeasonAndWeeks();
+  }, [resolveSeasonAndWeeks]);
+
+  useEffect(() => {
+    loadMatches();
+  }, [loadMatches]);
+
+  const deduplicatedMatches = useMemo(() => {
+    const seen = new Set();
+    return matches.filter((pm) => {
+      const ids = [pm.player_id, pm.opponent_id || ''].sort().join('|');
+      const key = `${pm.match_id || pm.id}|${ids}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [matches]);
+
+  const filteredMatches = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return deduplicatedMatches;
+
+    return deduplicatedMatches.filter((pm) => {
+      const fields = [
+        pm.player_name,
+        pm.opponent_name,
+        pm.home_team_name,
+        pm.away_team_name,
+        pm.course_name,
+        pm.match_name,
+        pm.tee_time ? formatTeeTime(pm.tee_time) : null,
+      ]
+        .filter(Boolean)
+        .map((value) => String(value).toLowerCase());
+
+      return fields.some((value) => value.includes(term));
+    });
+  }, [deduplicatedMatches, searchTerm]);
+
+  const teeTimeGroups = useMemo(() => {
+    const groups = {};
+    filteredMatches.forEach((pm) => {
+      const key = pm.tee_time || 'unassigned';
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(pm);
+    });
+
+    return Object.entries(groups)
+      .sort(([a], [b]) => {
+        if (a === 'unassigned') return 1;
+        if (b === 'unassigned') return -1;
+        return a.localeCompare(b);
+      })
+      .map(([teeTimeKey, groupMatches]) => ({
+        teeTimeKey,
+        matches: groupMatches.sort((a, b) => {
+          const sideOrder = (side) => {
+            if (side === 'front') return 0;
+            if (side === 'back') return 1;
+            return 2;
+          };
+
+          const sideCompare = sideOrder(a.nine_played) - sideOrder(b.nine_played);
+          if (sideCompare !== 0) return sideCompare;
+
+          const aCourse = a.course_name || '';
+          const bCourse = b.course_name || '';
+          const courseCompare = aCourse.localeCompare(bCourse);
+          if (courseCompare !== 0) return courseCompare;
+
+          return (a.player_name || '').localeCompare(b.player_name || '');
+        }),
+      }));
+  }, [filteredMatches]);
+
+  return (
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.title}>Weekly Tee Sheet</Text>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.weekScroll}>
+          <View style={styles.weekRow}>
+            {weeks.map((week) => {
+              const selected = selectedWeek === week.week_number;
+              return (
+                <TouchableOpacity
+                  key={week.week_number}
+                  style={[styles.weekChip, selected && styles.weekChipSelected]}
+                  onPress={() => setSelectedWeek(week.week_number)}
+                >
+                  <Text style={[styles.weekChipText, selected && styles.weekChipTextSelected]}>
+                    {week.label}
+                  </Text>
+                  {week.match_date && (
+                    <Text style={[styles.weekChipDate, selected && styles.weekChipTextSelected]}>
+                      {formatDateLocal(week.match_date)}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </ScrollView>
+
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search player, team, course, or tee time"
+          placeholderTextColor={colors.textSecondary}
+          value={searchTerm}
+          onChangeText={setSearchTerm}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+
+        {(loadingWeeks || loadingMatches) && (
+          <View style={styles.loadingWrap}>
+            <ActivityIndicator size="small" color={Colors.primary} />
+            <Text style={styles.loadingText}>Loading tee sheet...</Text>
+          </View>
+        )}
+
+        {!loadingWeeks && !loadingMatches && error && (
+          <Text style={styles.errorText}>{error}</Text>
+        )}
+
+        {!loadingWeeks && !loadingMatches && !error && teeTimeGroups.length === 0 && (
+          <Text style={styles.emptyText}>No tee times found for this week.</Text>
+        )}
+
+        {!loadingWeeks && !loadingMatches && teeTimeGroups.map((group) => (
+          <View key={group.teeTimeKey} style={styles.groupCard}>
+            <Text style={styles.groupTitle}>
+              {group.teeTimeKey === 'unassigned' ? 'Unassigned' : formatTeeTime(group.teeTimeKey)}
+            </Text>
+            {group.matches.map((pm, idx) => (
+              <View key={pm.id} style={[styles.row, idx === 0 && styles.rowFirst]}>
+                <View style={styles.rowMainLine}>
+                  <Text style={styles.rowMain}>{pm.player_name || 'Unknown'} vs {pm.opponent_name || 'TBD'}</Text>
+                  {pm.nine_played ? (
+                    <View style={styles.sideBadge}>
+                      <Text style={styles.sideBadgeText}>
+                        {pm.nine_played === 'back' ? 'Back 9' : pm.nine_played === 'front' ? 'Front 9' : pm.nine_played}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={styles.rowSub}>
+                  {(pm.home_team_name || 'Team A')} vs {(pm.away_team_name || 'Team B')}
+                </Text>
+                <Text style={styles.rowLocation}>📍 {pm.course_name || 'Location TBD'}</Text>
+              </View>
+            ))}
+          </View>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+const makeStyles = (colors) => StyleSheet.create({
+  content: {
+    padding: Spacing.md,
+    paddingBottom: Spacing.xxxl,
+  },
+  title: {
+    fontSize: Typography.xl,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  subtitle: {
+    marginTop: 4,
+    fontSize: Typography.sm,
+    color: colors.textSecondary,
+    marginBottom: Spacing.md,
+  },
+  weekScroll: {
+    marginBottom: Spacing.md,
+  },
+  weekRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  weekChip: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    backgroundColor: colors.cardBackground,
+  },
+  weekChipSelected: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primary,
+  },
+  weekChipText: {
+    fontSize: Typography.sm,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  weekChipTextSelected: {
+    color: Colors.white,
+  },
+  weekChipDate: {
+    marginTop: 2,
+    fontSize: Typography.xs,
+    color: colors.textSecondary,
+  },
+  searchInput: {
+    backgroundColor: colors.cardBackground,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: colors.textPrimary,
+    fontSize: Typography.sm,
+    marginBottom: Spacing.md,
+  },
+  loadingWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: Spacing.md,
+  },
+  loadingText: {
+    color: colors.textSecondary,
+    fontSize: Typography.sm,
+  },
+  errorText: {
+    color: Colors.error,
+    fontSize: Typography.sm,
+  },
+  emptyText: {
+    color: colors.textSecondary,
+    fontSize: Typography.sm,
+    textAlign: 'center',
+    paddingVertical: Spacing.lg,
+  },
+  groupCard: {
+    backgroundColor: colors.cardBackground,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    borderRadius: 12,
+    padding: Spacing.md,
+    marginBottom: Spacing.sm,
+  },
+  groupTitle: {
+    fontSize: Typography.md,
+    fontWeight: '700',
+    color: Colors.primary,
+    marginBottom: Spacing.sm,
+  },
+  row: {
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
+  },
+  rowFirst: {
+    borderTopWidth: 0,
+  },
+  rowMainLine: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  rowMain: {
+    flex: 1,
+    color: colors.textPrimary,
+    fontSize: Typography.sm,
+    fontWeight: '600',
+  },
+  rowSub: {
+    color: colors.textSecondary,
+    fontSize: Typography.xs,
+    marginTop: 4,
+  },
+  rowLocation: {
+    color: colors.textSecondary,
+    fontSize: Typography.xs,
+    marginTop: 2,
+  },
+  sideBadge: {
+    backgroundColor: Colors.primary + '22',
+    borderWidth: 1,
+    borderColor: Colors.primary + '66',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  sideBadgeText: {
+    color: Colors.primary,
+    fontSize: Typography.xs,
+    fontWeight: '700',
+  },
+});

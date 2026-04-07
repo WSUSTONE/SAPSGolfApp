@@ -320,10 +320,10 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         </View>
       </View>
 
-      {/* Match context — single compact line */}
+      {/* Match context — two stacked lines */}
       {match && (
         <View style={styles.matchContext}>
-          <Text style={styles.matchContextText} numberOfLines={1} ellipsizeMode="tail">
+          <Text style={styles.matchContextText} numberOfLines={2}>
             📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} · {match.course_name || match.course || 'Course'}
           </Text>
           <Text style={styles.matchContextText}>
@@ -537,9 +537,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   matchContext: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'column',
+    gap: 2,
     paddingHorizontal: Spacing.md,
     paddingVertical: 6,
     backgroundColor: Colors.cardBackground,

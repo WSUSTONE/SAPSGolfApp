@@ -71,6 +71,14 @@ export default function PlayScreen({ navigation }) {
         <Text style={styles.emptySubtitle}>
           Check the Tournaments tab for upcoming play days
         </Text>
+        <View style={{ marginTop: Spacing.md, width: '100%' }}>
+          <EnhancedButton
+            title="📋 Weekly Tee Sheet"
+            onPress={() => navigation.navigate('WeeklyTeeSheet')}
+            variant="secondary"
+            fullWidth={true}
+          />
+        </View>
       </View>
     );
   }
@@ -147,6 +155,18 @@ export default function PlayScreen({ navigation }) {
 
         {/* Action */}
         <View style={{ marginTop: Spacing.md }}>
+          <EnhancedButton
+            title="📋 Weekly Tee Sheet"
+            onPress={() =>
+              navigation.navigate('WeeklyTeeSheet', {
+                initialWeek: match.week_number,
+                seasonId: match.season_id,
+              })
+            }
+            variant="secondary"
+            fullWidth={true}
+          />
+          <View style={{ height: Spacing.sm }} />
           {match.status === MATCH_STATUS.IN_PROGRESS && (
             <EnhancedButton
               title="🚀 Continue Match"

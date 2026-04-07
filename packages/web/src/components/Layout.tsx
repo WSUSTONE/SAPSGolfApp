@@ -30,6 +30,7 @@ import {
   HowToReg as HowToRegIcon,
   PhoneIphone as PhoneIphoneIcon,
   HelpOutline as HelpOutlineIcon,
+  AccessTime as AccessTimeIcon,
 } from '@mui/icons-material';
 import { Link, useNavigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -73,6 +74,7 @@ export default function Layout() {
     { text: 'Players', icon: <PeopleIcon />, path: '/players' },
     ...(pages.seasonSignup ? [{ text: 'Season Signup', icon: <HowToRegIcon />, path: '/season' }] : []),
     ...(features.headToHeadMatchPlay ? [{ text: 'Matches', icon: <SportsGolfIcon />, path: '/matches' }] : []),
+    ...(features.headToHeadMatchPlay ? [{ text: 'Weekly Tee Sheet', icon: <AccessTimeIcon />, path: '/weekly-tee-sheet' }] : []),
     ...(features.teams ? [{ text: 'Teams', icon: <PeopleIcon />, path: '/teams' }] : []),
     ...(features.headToHeadMatchPlay ? [{ text: 'Schedule', icon: <SportsGolfIcon />, path: '/schedule' }] : []),
     { text: 'Tournaments', icon: <EventIcon />, path: '/tournaments' },
