@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, TextInput, ScrollView, StyleSheet } from 'react-native';
 import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 
 /**
  * Get score color based on relation to par
@@ -42,7 +43,7 @@ const getHandicapStrokes = (strokeIndex, courseHandicap) => {
 
 /**
  * HorizontalScorecard - Traditional horizontal golf scorecard with scrolling
- * 
+ *
  * @param {Array} holes - Course hole data
  * @param {Array} players - Player data with scores
  * @param {Object} teeData - Tee information per player
@@ -58,6 +59,9 @@ export default function HorizontalScorecard({
   onScoreChange,
   matchFormat = '',
 }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   // Split holes into front and back 9
   const frontNine = holes.filter(h => h.hole_number <= 9).sort((a, b) => a.hole_number - b.hole_number);
   const backNine = holes.filter(h => h.hole_number > 9).sort((a, b) => a.hole_number - b.hole_number);
@@ -66,11 +70,11 @@ export default function HorizontalScorecard({
   const calculateTotals = (playerId, holeList) => {
     const player = players.find(p => p.playerId === playerId);
     if (!player?.scores) return { gross: null, net: null };
-    
+
     let gross = 0;
     let net = 0;
     let hasScores = false;
-    
+
     holeList.forEach(hole => {
       const score = player.scores[hole.hole_number];
       if (score) {
@@ -80,7 +84,7 @@ export default function HorizontalScorecard({
         net += Math.max(0, score - strokes);
       }
     });
-    
+
     return hasScores ? { gross, net } : { gross: null, net: null };
   };
 
@@ -164,10 +168,10 @@ export default function HorizontalScorecard({
       {/* Player score rows */}
       {players.map((player, playerIdx) => {
         const totals = calculateTotals(player.playerId, holeList);
-        
+
         return (
-          <View 
-            key={player.playerId} 
+          <View
+            key={player.playerId}
             style={[styles.playerRow, playerIdx % 2 === 1 && styles.playerRowAlt]}
           >
             <View style={styles.labelCell}>
@@ -176,11 +180,11 @@ export default function HorizontalScorecard({
               </Text>
               <Text style={styles.playerHcp}>({player.courseHandicap ?? '-'})</Text>
             </View>
-            
+
             {holeList.map(hole => {
               const score = player.scores?.[hole.hole_number];
               const strokes = getHandicapStrokes(hole.stroke_index, player.courseHandicap);
-              
+
               return (
                 <View key={hole.hole_number} style={styles.holeCell}>
                   {/* Stroke indicator */}
@@ -190,7 +194,7 @@ export default function HorizontalScorecard({
                       <View style={styles.strokeDotSmall} />
                     </View>
                   )}
-                  
+
                   {readOnly ? (
                     <View style={[
                       styles.scoreBox,
@@ -226,7 +230,7 @@ export default function HorizontalScorecard({
                 </View>
               );
             })}
-            
+
             <View style={styles.totalCell}>
               <Text style={styles.totalScoreText}>
                 {totals.gross ?? '-'}
@@ -239,8 +243,8 @@ export default function HorizontalScorecard({
   );
 
   return (
-    <ScrollView 
-      horizontal 
+    <ScrollView
+      horizontal
       showsHorizontalScrollIndicator={true}
       style={styles.container}
       contentContainerStyle={styles.contentContainer}
@@ -248,7 +252,7 @@ export default function HorizontalScorecard({
       <View style={styles.scorecardWrapper}>
         {/* Front 9 */}
         {frontNine.length > 0 && renderNineSection(frontNine, 'FRONT', frontPar)}
-        
+
         {/* Back 9 */}
         {backNine.length > 0 && (
           <View style={styles.backNineContainer}>
@@ -280,17 +284,17 @@ export default function HorizontalScorecard({
               <Text style={styles.siText}>-</Text>
             </View>
           </View>
-          
+
           {players.map((player, playerIdx) => {
             const frontTotals = calculateTotals(player.playerId, frontNine);
             const backTotals = calculateTotals(player.playerId, backNine);
             const totalGross = (frontTotals.gross || 0) + (backTotals.gross || 0);
             const totalNet = (frontTotals.net || 0) + (backTotals.net || 0);
             const hasScores = frontTotals.gross !== null || backTotals.gross !== null;
-            
+
             return (
-              <View 
-                key={player.playerId} 
+              <View
+                key={player.playerId}
                 style={[styles.playerRow, playerIdx % 2 === 1 && styles.playerRowAlt]}
               >
                 <View style={styles.grandTotalCell}>
@@ -314,12 +318,12 @@ const CELL_WIDTH = 36;
 const LABEL_WIDTH = 70;
 const TOTAL_WIDTH = 44;
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: {
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderRadius: BorderRadius.lg,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: colors.borderLight,
   },
   contentContainer: {
     paddingVertical: Spacing.xs,
@@ -333,13 +337,13 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: Typography.md,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
 
   // Nine section
   nineSection: {
     borderRightWidth: 1,
-    borderRightColor: Colors.border,
+    borderRightColor: colors.border,
   },
   backNineContainer: {
     borderLeftWidth: 2,
@@ -389,33 +393,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingVertical: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
   },
   siRow: {
     backgroundColor: Colors.gray50,
   },
   rowLabel: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '500',
   },
   parText: {
     fontSize: Typography.sm,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontWeight: '500',
   },
   parTotalText: {
     fontSize: Typography.sm,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontWeight: '600',
   },
   yardageText: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   yardageTotalText: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '500',
   },
   siText: {
@@ -428,7 +432,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingVertical: Spacing.xs,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
     alignItems: 'center',
   },
   playerRowAlt: {
@@ -437,11 +441,11 @@ const styles = StyleSheet.create({
   playerName: {
     fontSize: Typography.xs,
     fontWeight: '600',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   playerHcp: {
     fontSize: 10,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
 
   // Stroke indicator
@@ -466,7 +470,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Colors.borderLight,
+    borderColor: colors.borderLight,
   },
   scoreText: {
     fontSize: Typography.sm,
@@ -480,7 +484,7 @@ const styles = StyleSheet.create({
     fontSize: Typography.sm,
     fontWeight: '600',
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     padding: 0,
   },
 
@@ -488,7 +492,7 @@ const styles = StyleSheet.create({
   totalScoreText: {
     fontSize: Typography.sm,
     fontWeight: '600',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
 
   // Grand total section
@@ -510,6 +514,6 @@ const styles = StyleSheet.create({
   },
   grandTotalNet: {
     fontSize: 10,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
 });

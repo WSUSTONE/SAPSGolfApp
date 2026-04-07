@@ -326,7 +326,7 @@ export default function SeasonSignupScreen({ navigation }) {
 
   if (loading) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         <LoadingSpinner text="Loading seasons..." color={Colors.primary} />
       </View>
@@ -335,7 +335,7 @@ export default function SeasonSignupScreen({ navigation }) {
 
   if (!selectedSeasonId) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         <ScrollView style={CommonStyles.scrollContent} contentContainerStyle={{ padding: Spacing.md }}>
           <Text style={styles.title}>Season Signup</Text>
@@ -350,7 +350,7 @@ export default function SeasonSignupScreen({ navigation }) {
   }
 
   return (
-    <View style={CommonStyles.container}>
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <StatusBar style="auto" />
 
       <ScrollView style={CommonStyles.scrollContent} contentContainerStyle={{ padding: Spacing.md }}>

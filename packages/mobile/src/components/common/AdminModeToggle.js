@@ -1,20 +1,24 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../contexts/AuthContext';
 import { Colors, Typography, Spacing, BorderRadius } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 import { PlayerImpersonationModal } from './PlayerImpersonationModal';
 
 export const AdminModeToggle = ({ size = 'md', style = {} }) => {
-  const { 
-    isAdmin, 
-    adminModeEnabled, 
+  const {
+    isAdmin,
+    adminModeEnabled,
     toggleAdminMode,
     isImpersonating,
     impersonatedPlayer,
     stopImpersonating,
   } = useAuth();
-  
+
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   const [showImpersonationModal, setShowImpersonationModal] = useState(false);
 
   // Only show toggle if user has admin privileges
@@ -34,7 +38,7 @@ export const AdminModeToggle = ({ size = 'md', style = {} }) => {
     <View style={styles.wrapper}>
       {/* Impersonation Banner */}
       {isImpersonating && impersonatedPlayer && (
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.impersonationBanner}
           onPress={stopImpersonating}
         >
@@ -45,7 +49,7 @@ export const AdminModeToggle = ({ size = 'md', style = {} }) => {
           <Ionicons name="close-circle" size={16} color={Colors.white} />
         </TouchableOpacity>
       )}
-      
+
       <View style={styles.buttonsRow}>
         {/* Admin Mode Toggle */}
         <TouchableOpacity
@@ -53,7 +57,7 @@ export const AdminModeToggle = ({ size = 'md', style = {} }) => {
             styles.container,
             {
               backgroundColor: adminModeEnabled ? Colors.error : Colors.surface,
-              borderColor: adminModeEnabled ? Colors.error : Colors.border,
+              borderColor: adminModeEnabled ? Colors.error : colors.border,
               paddingHorizontal: currentSize.padding,
               paddingVertical: currentSize.padding * 0.7,
             },
@@ -66,14 +70,14 @@ export const AdminModeToggle = ({ size = 'md', style = {} }) => {
             <Ionicons
               name="shield"
               size={currentSize.iconSize}
-              color={adminModeEnabled ? Colors.white : Colors.textSecondary}
+              color={adminModeEnabled ? Colors.white : colors.textSecondary}
             />
             <Text
               style={[
                 styles.label,
                 {
                   fontSize: currentSize.fontSize,
-                  color: adminModeEnabled ? Colors.white : Colors.textSecondary,
+                  color: adminModeEnabled ? Colors.white : colors.textSecondary,
                 }
               ]}
             >
@@ -113,7 +117,7 @@ export const AdminModeToggle = ({ size = 'md', style = {} }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   wrapper: {
     alignItems: 'flex-end',
   },

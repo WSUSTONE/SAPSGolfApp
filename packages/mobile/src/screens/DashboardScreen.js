@@ -351,7 +351,7 @@ export default function DashboardScreen({ navigation }) {
 
   if (isLoading) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         <LoadingSpinner 
           text="Loading SAPS Golf..."
@@ -364,7 +364,7 @@ export default function DashboardScreen({ navigation }) {
   // Check if user is not linked to a player
   if (user && !isLinked) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         <View style={CommonStyles.emptyContainer}>
           <Text style={CommonStyles.emptyTitle}>⚠️ Account Not Linked</Text>

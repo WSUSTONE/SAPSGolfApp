@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -16,6 +16,7 @@ import { formatDateLocal } from '../utils/dateUtils';
 
 export default function PotGamesScreen({ navigation }) {
   const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' or 'weekly'
   const [potGamePlayers, setPotGamePlayers] = useState([]);
@@ -249,7 +250,7 @@ export default function PotGamesScreen({ navigation }) {
         {error && (
           <EnhancedCard style={{ marginBottom: Spacing.md, padding: Spacing.lg, alignItems: 'center' }}>
             <Text style={{ color: Colors.error, fontWeight: '600', marginBottom: Spacing.xs }}>Something went wrong</Text>
-            <Text style={{ color: Colors.darkGray, textAlign: 'center' }}>{error}</Text>
+            <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>{error}</Text>
           </EnhancedCard>
         )}
 
@@ -396,7 +397,7 @@ export default function PotGamesScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   header: {
     padding: Spacing.lg,
     backgroundColor: Colors.primary,
@@ -415,7 +416,7 @@ const styles = StyleSheet.create({
   },
   tabContainer: {
     flexDirection: 'row',
-    backgroundColor: Colors.lightGray,
+    backgroundColor: colors.backgroundSecondary,
     borderRadius: 8,
     padding: 4,
     marginBottom: Spacing.md,
@@ -427,11 +428,11 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   activeTab: {
-    backgroundColor: Colors.white,
+    backgroundColor: colors.cardBackground,
   },
   tabText: {
     ...Typography.body,
-    color: Colors.darkGray,
+    color: colors.textSecondary,
   },
   activeTabText: {
     color: Colors.primary,
@@ -461,7 +462,7 @@ const styles = StyleSheet.create({
   },
   teamName: {
     ...Typography.caption,
-    color: Colors.darkGray,
+    color: colors.textSecondary,
   },
   statusColumn: {
     alignItems: 'flex-end',
@@ -471,7 +472,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
     borderRadius: 6,
-    backgroundColor: Colors.lightGray,
+    backgroundColor: colors.backgroundSecondary,
   },
   statusPaid: {
     backgroundColor: '#dcfce7',
@@ -500,7 +501,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     ...Typography.body,
-    color: Colors.darkGray,
+    color: colors.textSecondary,
     textAlign: 'center',
   },
   weekSelector: {
@@ -511,14 +512,14 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     marginRight: Spacing.sm,
     borderRadius: 8,
-    backgroundColor: Colors.lightGray,
+    backgroundColor: colors.backgroundSecondary,
   },
   weekButtonActive: {
     backgroundColor: Colors.primary,
   },
   weekButtonText: {
     ...Typography.body,
-    color: Colors.darkGray,
+    color: colors.textSecondary,
   },
   weekButtonTextActive: {
     color: Colors.white,
@@ -535,14 +536,14 @@ const styles = StyleSheet.create({
   },
   dateText: {
     ...Typography.caption,
-    color: Colors.darkGray,
+    color: colors.textSecondary,
   },
   scoreDetails: {
     gap: Spacing.sm,
   },
   courseText: {
     ...Typography.body,
-    color: Colors.darkGray,
+    color: colors.textSecondary,
     marginBottom: Spacing.xs,
   },
   scoresRow: {
@@ -551,14 +552,14 @@ const styles = StyleSheet.create({
   },
   scoreItem: {
     flex: 1,
-    backgroundColor: Colors.lightGray,
+    backgroundColor: colors.backgroundSecondary,
     padding: Spacing.sm,
     borderRadius: 8,
     alignItems: 'center',
   },
   scoreLabel: {
     ...Typography.caption,
-    color: Colors.darkGray,
+    color: colors.textSecondary,
     marginBottom: Spacing.xs,
   },
   scoreValue: {

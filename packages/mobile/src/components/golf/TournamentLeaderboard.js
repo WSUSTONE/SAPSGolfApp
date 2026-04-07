@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { supabase } from '../../config/supabase';
 import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 
 const ScoringTypeRequiresTeams = (scoringType) =>
   ['combined_net', 'combined_gross', 'best_ball', 'scramble', 'scramble_6', 'team_cup'].includes(scoringType);
@@ -50,9 +51,13 @@ export default function TournamentLeaderboard({
   rounds = [],
   currentPlayerId,
 }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   const [loading, setLoading] = useState(true);
   const [playerScores, setPlayerScores] = useState([]);
   const [teamScores, setTeamScores] = useState([]);
+  const [roundTeamIds, setRoundTeamIds] = useState({});
   const [roundFilter, setRoundFilter] = useState('all');
   const [viewMode, setViewMode] = useState(
     ScoringTypeRequiresTeams(tournament?.scoring_type) ? 'team' : 'individual'
@@ -69,6 +74,23 @@ export default function TournamentLeaderboard({
   const fetchScores = async () => {
     setLoading(true);
     try {
+      let assignmentMap = {};
+      if (tournament?.scoring_type === 'scramble_6' && rounds.length > 0) {
+        const roundIds = rounds.map((r) => r.id).filter(Boolean);
+        if (roundIds.length > 0) {
+          const { data: assignmentRows } = await supabase
+            .from('tournament_round_teams')
+            .select('round_id, team_id')
+            .in('round_id', roundIds);
+
+          (assignmentRows || []).forEach((row) => {
+            if (!assignmentMap[row.round_id]) assignmentMap[row.round_id] = [];
+            assignmentMap[row.round_id].push(row.team_id);
+          });
+        }
+      }
+      setRoundTeamIds(assignmentMap);
+
       const { data: scoresData, error: scoresError } = await supabase
         .from('tournament_scores')
         .select('*')
@@ -149,11 +171,16 @@ export default function TournamentLeaderboard({
             const teamId = score.team_id || player?.team_id;
             if (!teamId || !teamScoresMap[teamId]) return;
 
+            const assignedTeamIds = assignmentMap[score.round_id] || [];
+            if (assignedTeamIds.length > 0 && !assignedTeamIds.includes(teamId)) {
+              return;
+            }
+
             const teamMembers = players.filter((p) => p.team_id === teamId);
             teamScoresMap[teamId].players = teamMembers.map((p) => p.player_id);
 
             if (!score.dnf) {
-              const roundScore = score.net_score ?? score.gross_score ?? 0;
+              const roundScore = score.gross_score ?? score.net_score ?? 0;
               teamScoresMap[teamId].total_score += roundScore;
               teamScoresMap[teamId].round_scores[score.round_id] = roundScore;
             }
@@ -244,6 +271,12 @@ export default function TournamentLeaderboard({
   };
 
   const isTeamTournament = ScoringTypeRequiresTeams(tournament?.scoring_type);
+  const isAssignedToRound = (teamId, roundId) => {
+    if (tournament?.scoring_type !== 'scramble_6') return true;
+    const assignedTeamIds = roundTeamIds[roundId] || [];
+    if (assignedTeamIds.length === 0) return true;
+    return assignedTeamIds.includes(teamId);
+  };
 
   if (loading) {
     return (
@@ -330,7 +363,7 @@ export default function TournamentLeaderboard({
               // Group by round — each team only plays one round
               namedRounds.map((r) => {
                 const roundTeams = teamScores
-                  .filter((t) => t.round_scores[r.id] != null)
+                  .filter((t) => isAssignedToRound(t.id, r.id) && t.round_scores[r.id] != null)
                   .sort((a, b) => a.round_scores[r.id] - b.round_scores[r.id])
                   .map((t, i) => ({ ...t, roundPosition: i + 1 }));
                 if (roundTeams.length === 0) return null;
@@ -355,7 +388,7 @@ export default function TournamentLeaderboard({
             ) : (
               // Single round — only show teams that played in it, sorted by score
               teamScores
-                .filter((t) => t.round_scores[roundFilter] != null)
+                .filter((t) => isAssignedToRound(t.id, roundFilter) && t.round_scores[roundFilter] != null)
                 .sort((a, b) => a.round_scores[roundFilter] - b.round_scores[roundFilter])
                 .map((team, i) => (
                   <TeamRow
@@ -371,7 +404,7 @@ export default function TournamentLeaderboard({
 
             {/* If no teams have scores yet for selected round */}
             {roundFilter !== 'all' &&
-              teamScores.filter((t) => t.round_scores[roundFilter] != null).length === 0 && (
+              teamScores.filter((t) => isAssignedToRound(t.id, roundFilter) && t.round_scores[roundFilter] != null).length === 0 && (
                 <View style={styles.center}>
                   <Text style={styles.emptyText}>No scores recorded yet</Text>
                 </View>
@@ -475,7 +508,7 @@ const COL_NAME = 140;
 const COL_TEAM_LABEL = 110;
 const COL_SCORE = 72;
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: { flex: 1 },
   center: {
     flex: 1,
@@ -486,10 +519,10 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: Spacing.sm,
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   emptyIcon: { fontSize: 40, marginBottom: Spacing.sm },
-  emptyText: { fontSize: Typography.md, color: Colors.textSecondary },
+  emptyText: { fontSize: Typography.md, color: colors.textSecondary },
 
   filterRow: {
     marginBottom: Spacing.sm,
@@ -498,17 +531,17 @@ const styles = StyleSheet.create({
   chip: {
     paddingHorizontal: Spacing.md,
     paddingVertical: 5,
-    backgroundColor: Colors.backgroundSecondary,
+    backgroundColor: colors.backgroundSecondary,
     borderRadius: BorderRadius.full,
     marginRight: Spacing.xs,
   },
   chipActive: { backgroundColor: Colors.primary },
-  chipText: { fontSize: Typography.sm, color: Colors.textSecondary },
+  chipText: { fontSize: Typography.sm, color: colors.textSecondary },
   chipTextActive: { color: '#fff', fontWeight: '600' },
 
   toggle: {
     flexDirection: 'row',
-    backgroundColor: Colors.backgroundSecondary,
+    backgroundColor: colors.backgroundSecondary,
     borderRadius: BorderRadius.md,
     padding: 3,
     marginBottom: Spacing.sm,
@@ -519,8 +552,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: BorderRadius.sm,
   },
-  toggleBtnActive: { backgroundColor: Colors.cardBackground },
-  toggleText: { fontSize: Typography.sm, color: Colors.textSecondary },
+  toggleBtnActive: { backgroundColor: colors.cardBackground },
+  toggleText: { fontSize: Typography.sm, color: colors.textSecondary },
   toggleTextActive: { color: Colors.primary, fontWeight: '600' },
 
   headerRow: {
@@ -542,17 +575,17 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderRadius: BorderRadius.sm,
     marginBottom: 2,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: colors.borderLight,
   },
   topRow: {
     borderColor: Colors.warning,
   },
   sectionHeader: {
-    backgroundColor: Colors.backgroundSecondary,
+    backgroundColor: colors.backgroundSecondary,
     paddingVertical: 6,
     paddingHorizontal: 8,
     marginTop: Spacing.sm,
@@ -562,7 +595,7 @@ const styles = StyleSheet.create({
   sectionHeaderText: {
     fontSize: Typography.sm,
     fontWeight: '700',
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -576,7 +609,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     textAlign: 'center',
     fontSize: Typography.sm,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
 
   posCol: { width: COL_POS },
@@ -584,9 +617,9 @@ const styles = StyleSheet.create({
   teamLabelCol: { width: COL_TEAM_LABEL },
   scoreCol: { width: COL_SCORE },
 
-  posText: { color: Colors.textSecondary, fontWeight: '600' },
-  nameText: { fontSize: Typography.sm, fontWeight: '500', color: Colors.textPrimary },
+  posText: { color: colors.textSecondary, fontWeight: '600' },
+  nameText: { fontSize: Typography.sm, fontWeight: '500', color: colors.textPrimary },
   meName: { fontWeight: '700', color: Colors.primary },
-  subText: { fontSize: Typography.xs, color: Colors.textSecondary, marginTop: 1 },
+  subText: { fontSize: Typography.xs, color: colors.textSecondary, marginTop: 1 },
   totalText: { fontWeight: '700' },
 });

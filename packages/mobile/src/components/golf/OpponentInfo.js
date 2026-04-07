@@ -1,16 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { View, Text, Linking } from 'react-native';
 import { serviceFactory } from '../../config/supabase';
 import { CommonStyles, Colors, Spacing } from '../../styles/CommonStyles';
 
 const OpponentInfo = ({ match }) => {
-  const [contact, setContact] = useState({
+  const [contact, setContact] = React.useState({
     email: match.opponent_email || null,
     phone: match.opponent_phone || null,
   });
-  const [loadingContact, setLoadingContact] = useState(false);
+  const [loadingContact, setLoadingContact] = React.useState(false);
 
-  useEffect(() => {
+  React.useEffect(() => {
     let isMounted = true;
     const loadContact = async () => {
       try {

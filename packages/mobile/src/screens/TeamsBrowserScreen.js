@@ -434,7 +434,7 @@ export default function TeamsBrowserScreen({ navigation, route }) {
       <StatusBar style="dark" />
 
       <ScrollView
-        style={CommonStyles.scrollContainer}
+        style={{ backgroundColor: colors.backgroundSecondary }}
         refreshControl={
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />
         }

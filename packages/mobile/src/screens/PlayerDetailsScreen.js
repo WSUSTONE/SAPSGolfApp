@@ -333,7 +333,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
 
   if (isLoading) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         
         <LoadingSpinner 
@@ -346,7 +346,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
 
   if (error) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         
         <View style={CommonStyles.emptyContainer}>

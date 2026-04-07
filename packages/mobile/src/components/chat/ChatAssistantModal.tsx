@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { personaConfig, defaultPersonaId, ChatbotPersonaId } from '../../chatbot/personaConfig';
 import { useChatAssistant } from '../../hooks/useChatAssistant';
 import { Colors } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 import { navigationRef } from '../../navigation/navigationRef';
 
 interface ChatAssistantModalProps {
@@ -47,6 +48,8 @@ export const ChatAssistantModal: React.FC<ChatAssistantModalProps> = ({
   onDismiss,
 }) => {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -219,10 +222,10 @@ export const ChatAssistantModal: React.FC<ChatAssistantModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: any) => StyleSheet.create({
   modalContainer: {
     flex: 1,
-    backgroundColor: '#f9fafb',
+    backgroundColor: colors.backgroundSecondary,
   },
   header: {
     flexDirection: 'row',
@@ -231,8 +234,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: '#d1d5db',
-    backgroundColor: '#fff',
+    borderColor: colors.border,
+    backgroundColor: colors.cardBackground,
   },
   title: {
     fontSize: 18,
@@ -274,16 +277,16 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   assistantBubble: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.cardBackground,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#d1d5db',
+    borderColor: colors.border,
   },
   userText: {
     color: '#fff',
     fontSize: 15,
   },
   assistantText: {
-    color: '#111827',
+    color: colors.textPrimary,
     fontSize: 15,
   },
   actionsRow: {
@@ -314,9 +317,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#fff',
+    backgroundColor: colors.cardBackground,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: '#d1d5db',
+    borderColor: colors.border,
   },
   input: {
     flex: 1,
@@ -326,8 +329,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    color: '#111827',
+    borderColor: colors.border,
+    color: colors.textPrimary,
     marginRight: 12,
   },
   sendButton: {

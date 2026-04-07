@@ -39,6 +39,7 @@ interface PlayerData {
   hcp: number;
   grossScore: number | string;
   netScore: number | string;
+  teeTime?: string;
   position: number;
   points: number;
   status: string;
@@ -110,6 +111,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
       hcp: playerIsHome ? (playerMatch.player_handicap || 0) : (playerMatch.opponent_handicap || 0),
       grossScore: playerIsHome ? (playerMatch.gross_score?.toString() ?? '-') : (playerMatch.opponent_gross_score?.toString() ?? '-'),
       netScore: playerIsHome ? (playerMatch.net_score?.toString() ?? '-') : (playerMatch.opponent_net_score?.toString() ?? '-'),
+      teeTime: playerMatch.tee_time,
       position: playerMatch.position || 0,
       points: playerIsHome ? (playerMatch.points ?? 0) : (playerMatch.opponent_points ?? 0),
       status: playerMatch.status || MatchStatus.InProgress,
@@ -121,6 +123,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
       hcp: playerIsHome ? (playerMatch.opponent_handicap || 0) : (playerMatch.player_handicap || 0),
       grossScore: playerIsHome ? (playerMatch.opponent_gross_score?.toString() ?? '-') : (playerMatch.gross_score?.toString() ?? '-'),
       netScore: playerIsHome ? (playerMatch.opponent_net_score?.toString() ?? '-') : (playerMatch.net_score?.toString() ?? '-'),
+      teeTime: playerMatch.tee_time,
       position: playerMatch.position || 0,
       points: playerIsHome ? (playerMatch.opponent_points ?? 0) : (playerMatch.points ?? 0),
       status: playerMatch.status || MatchStatus.InProgress,
@@ -160,6 +163,14 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
     return `${grossScore}/${netScore}`;
   };
 
+  const formatTeeTime = (teeTime?: string) => {
+    if (!teeTime) return '-';
+    const [h, m] = teeTime.split(':');
+    const hour = parseInt(h, 10);
+    if (Number.isNaN(hour)) return teeTime;
+    return `${hour % 12 || 12}:${m} ${hour >= 12 ? 'PM' : 'AM'}`;
+  };
+
   return (
     <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
       <Table size="small">
@@ -176,6 +187,9 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
             </TableCell>
             <TableCell align="right">
               <Typography fontWeight="medium" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>Pts</Typography>
+            </TableCell>
+            <TableCell align="center">
+              <Typography variant="body2">Tee Time</Typography>
             </TableCell>
             <TableCell align="center">
               <Typography variant="body2" color="textSecondary" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>Pos</Typography>
@@ -248,6 +262,11 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                 </Typography>
               </TableCell>
               <TableCell align="center">
+                <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>
+                  {formatTeeTime(pair.player.teeTime)}
+                </Typography>
+              </TableCell>
+              <TableCell align="center">
                 <Typography variant="body2" color="textSecondary" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>
                   {pair.player.position}
                 </Typography>
@@ -316,10 +335,11 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
               <Typography fontWeight="bold" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>Total</Typography>
             </TableCell>
             <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }} />
-            <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }} />
+            <TableCell />
             <TableCell align="right">
               <Typography fontWeight="bold" color="primary" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>{totalHomePoints}</Typography>
             </TableCell>
+            <TableCell />
             <TableCell />
             <TableCell align="right">
               <Typography fontWeight="bold" color="primary" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>{totalAwayPoints}</Typography>

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 import { formatDateWithWeekday, formatTeeTime } from '../../utils/dateUtils';
 
 // Match format labels
@@ -19,18 +20,18 @@ const MatchFormatLabels = {
 const getOpponentNames = (match) => {
   const isHome = match.is_home;
   const opponentPlayers = isHome ? match.metadata?.away_players : match.metadata?.home_players;
-  
+
   if (!opponentPlayers || opponentPlayers.length === 0) {
     return isHome ? match.away_team_name : match.home_team_name;
   }
-  
+
   // Get first names for cleaner display
   const names = opponentPlayers.map(p => {
     const fullName = p.player_name || p.name || '';
     const firstName = fullName.split(' ')[0];
     return firstName;
   });
-  
+
   if (names.length === 1) {
     return opponentPlayers[0].player_name || opponentPlayers[0].name;
   }
@@ -43,18 +44,18 @@ const getOpponentNames = (match) => {
 const getPartnerNames = (match) => {
   const isHome = match.is_home;
   const teamPlayers = isHome ? match.metadata?.home_players : match.metadata?.away_players;
-  
+
   if (!teamPlayers || teamPlayers.length <= 1) {
     return null;
   }
-  
+
   // Get partner names (excluding the current player would require player ID)
   const names = teamPlayers.map(p => {
     const fullName = p.player_name || p.name || '';
     const firstName = fullName.split(' ')[0];
     return firstName;
   });
-  
+
   return names.join(' & ');
 };
 
@@ -63,28 +64,31 @@ const getPartnerNames = (match) => {
  * Matches web design: Tournament name, format badge, date/time, course, opponent info
  */
 export default function TournamentMatchCard({ match, onPress }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   if (!match) return null;
 
   const tournament = match.tournament;
   const day = match.day;
   const session = match.session;
   const matchFormat = MatchFormatLabels[match.match_format || session?.match_format] || match.match_format;
-  
+
   // Get course name - check match override first, then session, then day, then tournament
   const courseName = match.match_course?.name || session?.course?.name || day?.course?.name || tournament?.course?.name;
-  
+
   // Build date/time string - tee_time is on the match itself, not the session
   const dateStr = day?.date ? formatDateWithWeekday(day.date) : '';
   const timeStr = match.tee_time ? formatTeeTime(match.tee_time) : '';
   const dateTimeStr = dateStr && timeStr ? `${dateStr} @ ${timeStr}` : dateStr || timeStr;
-  
+
   // Get opponent info
   const opponentNames = getOpponentNames(match);
   const partnerNames = getPartnerNames(match);
 
   return (
-    <TouchableOpacity 
-      style={styles.container} 
+    <TouchableOpacity
+      style={styles.container}
       onPress={onPress}
       activeOpacity={0.7}
     >
@@ -122,18 +126,18 @@ export default function TournamentMatchCard({ match, onPress }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: {
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderRadius: BorderRadius.lg,
     padding: Spacing.md,
     marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: colors.borderLight,
     borderLeftWidth: 4,
     borderLeftColor: Colors.warning,
   },
-  
+
   // Header row with tournament name and format badge
   headerRow: {
     flexDirection: 'row',
@@ -148,7 +152,7 @@ const styles = StyleSheet.create({
   tournamentName: {
     fontSize: Typography.md,
     fontWeight: '600',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   formatBadge: {
     backgroundColor: Colors.gray200,
@@ -161,7 +165,7 @@ const styles = StyleSheet.create({
   formatText: {
     fontSize: Typography.xs,
     fontWeight: '500',
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
 
   // Detail row (date/time/course)
@@ -176,7 +180,7 @@ const styles = StyleSheet.create({
   },
   detailText: {
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     flex: 1,
   },
 
@@ -191,7 +195,7 @@ const styles = StyleSheet.create({
   },
   opponentText: {
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     flex: 1,
   },
 });

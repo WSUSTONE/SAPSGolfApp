@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing } from '../../styles/theme';
+import { useTheme } from '../../contexts/ThemeContext';
 import ScorePad from './ScorePad';
 import { CommonStyles } from '../../styles/CommonStyles';
 import { formatDateLocal, formatTeeTime } from '../../utils/dateUtils';
@@ -65,6 +66,8 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   scorecardImageUrl,
 }) => {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   // Camera tooltip
   const tooltipOpacity = useRef(new Animated.Value(0)).current;
   const tooltipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -524,10 +527,10 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: any) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: colors.background,
   },
   holeHeader: {
     paddingHorizontal: Spacing.lg,
@@ -541,13 +544,13 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingHorizontal: Spacing.md,
     paddingVertical: 6,
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
   },
   matchContextText: {
     fontSize: 12,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   headerInfo: {
     flexDirection: 'row',
@@ -634,9 +637,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: Spacing.md,
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
   },
   navPointsContainer: {
     alignItems: 'center',
@@ -647,13 +650,13 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
     textAlign: 'center',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   navPointsLabel: {
     fontSize: 11,
     marginTop: 1,
     textAlign: 'center',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontWeight: '500',
   },
   navButton: {
@@ -665,7 +668,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   navButtonDisabled: {
-    backgroundColor: Colors.borderLight,
+    backgroundColor: colors.borderLight,
   },
   navButtonText: {
     fontSize: 15,
@@ -673,7 +676,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   navButtonTextDisabled: {
-    color: Colors.textLight,
+    color: colors.textLight,
   },
   playersContainer: {
     flex: 1,
@@ -681,7 +684,7 @@ const styles = StyleSheet.create({
   },
   
   playerCard: {
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderRadius: 12,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.md,
@@ -695,7 +698,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 3,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: colors.borderLight,
   },
   playerCardSelected: {
     borderWidth: 2,
@@ -713,12 +716,12 @@ const styles = StyleSheet.create({
   playerName: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#1a1a1a',
+    color: colors.textPrimary,
   },
   playerHandicap: {
     fontSize: 13,
     fontWeight: '400',
-    color: '#666666',
+    color: colors.textSecondary,
     marginTop: 2,
   },
   strokeBadge: {
@@ -744,7 +747,7 @@ const styles = StyleSheet.create({
   },
   netScore: {
     fontSize: 12,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
     marginTop: 1,
   },
@@ -752,30 +755,30 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
     textAlign: 'center',
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   scoreDiff: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#1a1a1a',
+    color: colors.textPrimary,
     marginTop: 4,
   },
   noScore: {
     fontSize: 16,
     fontWeight: '400',
-    color: '#999999',
+    color: colors.textLight,
     textAlign: 'center',
   },
   quickScoreContainer: {
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     padding: Spacing.md,
     borderTopWidth: 1,
-    borderTopColor: Colors.borderLight,
+    borderTopColor: colors.borderLight,
   },
   quickScoreTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#666666',
+    color: colors.textSecondary,
     textAlign: 'center',
     marginBottom: 8,
   },
@@ -784,7 +787,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
   },
   quickScoreButton: {
-    backgroundColor: Colors.borderLight,
+    backgroundColor: colors.borderLight,
     width: 50,
     height: 50,
     borderRadius: 25,
@@ -797,7 +800,7 @@ const styles = StyleSheet.create({
   quickScoreButtonText: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#1a1a1a',
+    color: colors.textPrimary,
   },
   quickScoreButtonTextPar: {
     color: Colors.textOnPrimary,
@@ -811,7 +814,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     backgroundColor: Colors.primary,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: colors.border,
   },
   exitButton: {
     paddingVertical: 8,
@@ -840,7 +843,7 @@ const styles = StyleSheet.create({
   },
   // Read-only styles for completed matches (no opacity reduction — just neutral bg)
   readOnlyCard: {
-    backgroundColor: '#f9f9f9',
+    backgroundColor: colors.backgroundSecondary,
   },
   // Result section styles
   resultSection: {
@@ -865,9 +868,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     gap: 7,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.backgroundSecondary,
     borderBottomWidth: 1,
-    borderBottomColor: '#dde3ea',
+    borderBottomColor: colors.border,
   },
   holeDot: {
     width: 8,
@@ -901,7 +904,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   stepperButtonDisabled: {
-    backgroundColor: Colors.borderLight,
+    backgroundColor: colors.borderLight,
   },
   stepperButtonText: {
     fontSize: 26,

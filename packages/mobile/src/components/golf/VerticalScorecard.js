@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, TextInput, StyleSheet, TouchableOpacity } from 'react-native';
 import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 
 /**
  * Get score color based on relation to par
@@ -44,7 +45,7 @@ const getHandicapStrokes = (strokeIndex, courseHandicap) => {
 
 /**
  * VerticalScorecard - Mobile-optimized vertical hole-by-hole scorecard
- * 
+ *
  * @param {Array} holes - Course hole data with par, yardage, stroke_index
  * @param {Array} players - Player data with scores
  * @param {Object} teeData - Tee information per player
@@ -60,11 +61,14 @@ export default function VerticalScorecard({
   onScoreChange,
   matchFormat = '',
 }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   // Calculate running totals for each player
   const calculateRunningTotal = (playerId, upToHole) => {
     const player = players.find(p => p.playerId === playerId);
     if (!player?.scores) return null;
-    
+
     let total = 0;
     for (let i = 1; i <= upToHole; i++) {
       const score = player.scores[i];
@@ -77,24 +81,24 @@ export default function VerticalScorecard({
   const calculateNineTotals = (playerId, startHole, endHole) => {
     const player = players.find(p => p.playerId === playerId);
     if (!player?.scores) return { gross: null, net: null };
-    
+
     let gross = 0;
     let net = 0;
     let hasScores = false;
-    
+
     for (let i = startHole; i <= endHole; i++) {
       const score = player.scores[i];
       if (score) {
         hasScores = true;
         gross += score;
-        
+
         // Calculate net (score minus handicap strokes)
         const hole = holes.find(h => h.hole_number === i);
         const strokes = getHandicapStrokes(hole?.stroke_index, player.courseHandicap);
         net += Math.max(0, score - strokes);
       }
     }
-    
+
     return hasScores ? { gross, net } : { gross: null, net: null };
   };
 
@@ -133,7 +137,7 @@ export default function VerticalScorecard({
       {/* Hole rows */}
       {holes.map((hole) => {
         const isNineBreak = hole.hole_number === 10;
-        
+
         return (
           <React.Fragment key={hole.hole_number}>
             {/* Front 9 summary before hole 10 */}
@@ -175,7 +179,7 @@ export default function VerticalScorecard({
                 const score = player.scores?.[hole.hole_number];
                 const strokes = getHandicapStrokes(hole.stroke_index, player.courseHandicap);
                 const netScore = score ? Math.max(0, score - strokes) : null;
-                
+
                 return (
                   <View key={player.playerId} style={styles.playerColumn}>
                     {/* Handicap dots */}
@@ -186,7 +190,7 @@ export default function VerticalScorecard({
                         ))}
                       </View>
                     )}
-                    
+
                     {/* Score input/display */}
                     {readOnly ? (
                       <View style={[
@@ -220,7 +224,7 @@ export default function VerticalScorecard({
                         selectTextOnFocus
                       />
                     )}
-                    
+
                     {/* Net score */}
                     {netScore !== null && netScore !== score && (
                       <Text style={styles.netScore}>({netScore})</Text>
@@ -263,7 +267,7 @@ export default function VerticalScorecard({
           const totalGross = (front.gross || 0) + (back.gross || 0);
           const totalNet = (front.net || 0) + (back.net || 0);
           const hasScores = front.gross !== null || back.gross !== null;
-          
+
           return (
             <View key={player.playerId} style={styles.playerColumn}>
               <Text style={styles.totalScore}>
@@ -280,13 +284,13 @@ export default function VerticalScorecard({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: {
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderRadius: BorderRadius.lg,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: colors.borderLight,
   },
   emptyContainer: {
     padding: Spacing.xl,
@@ -294,7 +298,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: Typography.md,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
 
   // Header
@@ -335,7 +339,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.xs,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
     alignItems: 'center',
   },
   holeRowAlt: {
@@ -360,7 +364,7 @@ const styles = StyleSheet.create({
   },
   holePar: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '500',
   },
   holeYardage: {
@@ -393,7 +397,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: colors.borderLight,
   },
   scoreText: {
     fontSize: Typography.lg,
@@ -407,12 +411,12 @@ const styles = StyleSheet.create({
     fontSize: Typography.lg,
     fontWeight: '600',
     borderWidth: 1,
-    borderColor: Colors.border,
-    color: Colors.textPrimary,
+    borderColor: colors.border,
+    color: colors.textPrimary,
   },
   netScore: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginTop: 2,
   },
 
@@ -423,22 +427,22 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.xs,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: colors.border,
     alignItems: 'center',
   },
   summaryLabel: {
     fontSize: Typography.sm,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   summaryPar: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   summaryScore: {
     fontSize: Typography.md,
     fontWeight: '600',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
 
   // Total row
@@ -448,7 +452,7 @@ const styles = StyleSheet.create({
   totalLabel: {
     fontSize: Typography.md,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   totalScore: {
     fontSize: Typography.lg,
@@ -457,7 +461,7 @@ const styles = StyleSheet.create({
   },
   totalNet: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginTop: 2,
   },
 });

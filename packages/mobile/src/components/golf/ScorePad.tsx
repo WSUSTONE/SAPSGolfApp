@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Modal, View, Text, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing } from '../../styles/theme';
+import { useTheme } from '../../contexts/ThemeContext';
 
 interface ScorePadProps {
   visible: boolean;
@@ -14,6 +15,8 @@ const digitKeys = ['1','2','3','4','5','6','7','8','9','0'];
 
 const ScorePad: React.FC<ScorePadProps> = ({ visible, initialValue, onConfirm, onCancel }) => {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [value, setValue] = React.useState<string>(initialValue ? String(initialValue) : '');
   React.useEffect(() => {
     setValue(initialValue ? String(initialValue) : '');
@@ -100,7 +103,7 @@ const ScorePad: React.FC<ScorePadProps> = ({ visible, initialValue, onConfirm, o
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: any) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',
@@ -111,16 +114,16 @@ const styles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: '#fff',
+    backgroundColor: colors.cardBackground,
     borderRadius: 12,
     padding: Spacing.lg,
   },
-  title: { fontSize: 18, fontWeight: '700', marginBottom: Spacing.md, color: '#111' },
+  title: { fontSize: 18, fontWeight: '700', marginBottom: Spacing.md, color: colors.textPrimary },
   display: {
     alignItems: 'center',
     marginBottom: Spacing.md,
   },
-  displayText: { fontSize: 36, fontWeight: '800', color: '#111' },
+  displayText: { fontSize: 36, fontWeight: '800', color: colors.textPrimary },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -129,7 +132,7 @@ const styles = StyleSheet.create({
   key: {
     width: '31%',
     marginBottom: Spacing.sm,
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderRadius: 8,
     paddingVertical: Spacing.md,
     alignItems: 'center',
@@ -143,7 +146,7 @@ const styles = StyleSheet.create({
   keyPrimaryText: {
     color: '#fff',
   },
-  keyText: { fontSize: 18, fontWeight: '700', color: '#111' },
+  keyText: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
   actions: {
     marginTop: Spacing.md,
     flexDirection: 'row',
@@ -151,9 +154,9 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   btn: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8 },
-  cancel: { backgroundColor: Colors.borderLight },
+  cancel: { backgroundColor: colors.borderLight },
   save: { backgroundColor: Colors.primary },
-  btnText: { fontSize: 16, fontWeight: '700', color: '#222' },
+  btnText: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
   saveText: { color: '#fff' },
 });
 

@@ -108,7 +108,7 @@ const DocumentDetailScreen = ({ route }) => {
 
   if (!docType) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         <View style={CommonStyles.emptyContainer}>
           <Text style={CommonStyles.emptyTitle}>Missing Document</Text>
@@ -198,7 +198,7 @@ const DocumentDetailScreen = ({ route }) => {
   );
 
   return (
-    <View style={CommonStyles.container}>
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <StatusBar style="auto" />
       {loading && !metadata ? <LoadingSpinner text="Loading document..." color={Colors.primary} /> : body}
     </View>

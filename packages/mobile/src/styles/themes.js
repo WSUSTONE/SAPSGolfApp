@@ -59,15 +59,15 @@ export const themes = {
     isDark: true,
     colors: {
       ...shared,
-      success: '#4ade80',
+      success: '#86efac',
       warning: '#fbbf24',
       error: '#f87171',
       info: '#60a5fa',
 
-      primary: '#4ade80',
-      primaryLight: '#86efac',
-      primaryDark: '#22c55e',
-      accent: '#4ade80',
+      primary: '#86efac',
+      primaryLight: '#bbf7d0',
+      primaryDark: '#4ade80',
+      accent: '#86efac',
 
       background: '#0f172a',
       backgroundSecondary: '#0f172a',
@@ -89,7 +89,7 @@ export const themes = {
 
       tabBarBackground: '#1e293b',
       tabBarBorder: '#334155',
-      tabBarActive: '#4ade80',
+      tabBarActive: '#86efac',
       tabBarInactive: '#64748b',
     },
   },

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, RefreshControl, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { serviceFactory } from '../config/supabase';
 import { CommonStyles, Colors, Spacing, Typography, BorderRadius } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
@@ -9,6 +10,8 @@ import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { formatDateLocal } from '../utils/dateUtils';
 
 export default function InformationScreen({ navigation }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { user, player, isLinked, isAdmin } = useAuth();
   const [cardRows, setCardRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -55,7 +58,7 @@ export default function InformationScreen({ navigation }) {
 
   if (loading) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         {/* Removed custom header - using native header back button */}
         <LoadingSpinner text="Loading handicap card..." color={Colors.primary} />
@@ -65,7 +68,7 @@ export default function InformationScreen({ navigation }) {
 
   if (error) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         {/* Removed custom header - using native header back button */}
         <View style={CommonStyles.emptyContainer}>
@@ -80,7 +83,7 @@ export default function InformationScreen({ navigation }) {
   }
 
   return (
-    <View style={CommonStyles.container}>
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <StatusBar style="auto" />
       {/* Removed custom header - using native header back button */}
 
@@ -175,11 +178,11 @@ export default function InformationScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   sectionTitle: {
     fontSize: Typography.lg,
     fontWeight: Typography.semibold,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   hiValue: {
     fontSize: Typography.xxl,
@@ -189,7 +192,7 @@ const styles = StyleSheet.create({
   caption: {
     marginTop: Spacing.xs,
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   grid: {
     flexDirection: 'row',
@@ -202,10 +205,10 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   tile: {
-    backgroundColor: Colors.backgroundCard,
+    backgroundColor: colors.cardBackground,
     borderRadius: BorderRadius.card,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: colors.borderLight,
     paddingVertical: 8,
     paddingHorizontal: 6,
     alignItems: 'center',
@@ -229,22 +232,22 @@ const styles = StyleSheet.create({
   diffValue: {
     fontSize: Typography.lg,
     fontWeight: Typography.bold,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   diffUsed: {
     color: Colors.success,
   },
   metaText: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   dateText: {
     marginTop: 2,
     fontSize: Typography.xs,
-    color: Colors.textMuted,
+    color: colors.textLight,
   },
   emptyText: {
     fontSize: Typography.lg,
-    color: Colors.textLight,
+    color: colors.textLight,
   },
 });

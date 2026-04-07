@@ -164,7 +164,7 @@ export default function PlayerDirectoryScreen({ navigation }) {
 
   if (isLoading) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         <LoadingSpinner text="Loading players..." color={Colors.primary} />
       </View>

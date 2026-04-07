@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { supabase } from '../config/supabase';
 
 export default function CreateAccountScreen({ onBackToLogin }) {
@@ -25,6 +26,8 @@ export default function CreateAccountScreen({ onBackToLogin }) {
   const [emailSent, setEmailSent] = useState(false);
   const [sentToEmail, setSentToEmail] = useState('');
   const { signUp } = useAuth();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
 
   // Password validation (matches web)
   const validatePassword = (pwd) => {
@@ -265,10 +268,10 @@ export default function CreateAccountScreen({ onBackToLogin }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: colors.backgroundSecondary,
   },
   scrollContent: {
     flexGrow: 1,
@@ -282,16 +285,16 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 32,
     fontWeight: 'bold',
-    color: '#2c3e50',
+    color: colors.textPrimary,
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 18,
-    color: '#7f8c8d',
+    color: colors.textSecondary,
     textAlign: 'center',
   },
   form: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.cardBackground,
     borderRadius: 16,
     padding: 24,
     shadowColor: '#000',
@@ -309,25 +312,25 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#2c3e50',
+    color: colors.textPrimary,
     marginBottom: 8,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#e1e8ed',
+    borderColor: colors.border,
     borderRadius: 12,
     padding: 16,
     fontSize: 16,
-    backgroundColor: '#f8f9fa',
-    color: '#2c3e50',
+    backgroundColor: colors.backgroundSecondary,
+    color: colors.textPrimary,
   },
   passwordContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#e1e8ed',
+    borderColor: colors.border,
     borderRadius: 12,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: colors.backgroundSecondary,
   },
   passwordInput: {
     flex: 1,
@@ -354,7 +357,7 @@ const styles = StyleSheet.create({
   },
   hintText: {
     fontSize: 14,
-    color: '#7f8c8d',
+    color: colors.textSecondary,
     marginTop: 8,
     marginBottom: 16,
   },
@@ -396,26 +399,26 @@ const styles = StyleSheet.create({
   confirmTitle: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#2c3e50',
+    color: colors.textPrimary,
     marginBottom: 16,
     textAlign: 'center',
   },
   confirmBody: {
     fontSize: 16,
-    color: '#7f8c8d',
+    color: colors.textSecondary,
     textAlign: 'center',
     marginBottom: 4,
   },
   confirmEmail: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#2c3e50',
+    color: colors.textPrimary,
     marginBottom: 24,
     textAlign: 'center',
   },
   confirmInstructions: {
     fontSize: 15,
-    color: '#7f8c8d',
+    color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: 40,

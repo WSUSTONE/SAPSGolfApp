@@ -1,16 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { TouchableOpacity, Text, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useNavigationState } from '@react-navigation/native';
 import { useMenu } from '../../contexts/MenuContext';
+import { useTheme } from '../../contexts/ThemeContext';
 import { Colors, Spacing } from '../../styles/CommonStyles';
 import { AdminModeToggle } from '../common/AdminModeToggle';
 
 export default function HamburgerButton() {
   const insets = useSafeAreaInsets();
   const { toggleMenu } = useMenu();
+  const { colors } = useTheme();
   const navigation = useNavigation();
-  
+
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   // Use useNavigationState hook instead of getState()
   const currentRouteName = useNavigationState(state => {
     if (!state || !state.routes || state.routes.length === 0) {
@@ -18,12 +22,12 @@ export default function HamburgerButton() {
     }
     return state.routes[state.index]?.name;
   });
-  
+
   // Only show on Dashboard
   if (currentRouteName !== 'Dashboard') {
     return null;
   }
-  
+
   return (
     <View style={[styles.container, { top: insets.top + 8 }]}>
       {/* Hamburger Menu Button */}
@@ -36,7 +40,7 @@ export default function HamburgerButton() {
       >
         <Text style={styles.text}>☰</Text>
       </TouchableOpacity>
-      
+
       {/* Admin Mode Toggle - Right side */}
       <View style={styles.adminToggleContainer}>
         <AdminModeToggle size="sm" />
@@ -45,7 +49,7 @@ export default function HamburgerButton() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: {
     position: 'absolute',
     left: 0,
@@ -66,7 +70,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   text: {
-    color: Colors.white,
+    color: colors.cardBackground,
     fontSize: 20,
     fontWeight: 'bold',
   },

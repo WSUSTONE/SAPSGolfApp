@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 import { formatTeeTime } from '../../utils/dateUtils';
 import ScorePad from './ScorePad';
 
@@ -61,7 +62,7 @@ const getHandicapStrokes = (strokeIndex, courseHandicap) => {
 /**
  * TournamentHoleView - Hole-by-hole scoring for tournament matches
  * Supports multiple players per team and various match formats
- * 
+ *
  * @param {Object} currentHole - Current hole data
  * @param {Array} holes - All holes data
  * @param {Array} players - All players with teamId, isHome, scores
@@ -97,6 +98,9 @@ export default function TournamentHoleView({
   awayShambleDrives = {},
   onShambleDriveChange,
 }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   const insets = useSafeAreaInsets();
   const [selectedPlayerId, setSelectedPlayerId] = useState(null);
   const [scorePadVisible, setScorePadVisible] = useState(false);
@@ -121,7 +125,7 @@ export default function TournamentHoleView({
     const player = players.find(p => p.playerId === playerId);
     const gross = player?.scores?.[currentHole.hole_number];
     if (!gross) return null;
-    
+
     const strokes = getHandicapStrokes(currentHole.stroke_index, player.courseHandicap);
     return Math.max(1, gross - strokes);
   };
@@ -130,14 +134,14 @@ export default function TournamentHoleView({
   const getTeamBestNet = (isHome) => {
     const teamPlayers = isHome ? homePlayers : awayPlayers;
     let bestNet = null;
-    
+
     teamPlayers.forEach(player => {
       const net = getNetScore(player.playerId);
       if (net !== null && (bestNet === null || net < bestNet)) {
         bestNet = net;
       }
     });
-    
+
     return bestNet;
   };
 
@@ -188,7 +192,7 @@ export default function TournamentHoleView({
       } else if (isTeamFormat) {
         let homeBest = null;
         let awayBest = null;
-        
+
         homePlayers.forEach(p => {
           const gross = p.scores?.[hole.hole_number];
           if (gross) {
@@ -197,7 +201,7 @@ export default function TournamentHoleView({
             if (homeBest === null || net < homeBest) homeBest = net;
           }
         });
-        
+
         awayPlayers.forEach(p => {
           const gross = p.scores?.[hole.hole_number];
           if (gross) {
@@ -206,7 +210,7 @@ export default function TournamentHoleView({
             if (awayBest === null || net < awayBest) awayBest = net;
           }
         });
-        
+
         if (homeBest !== null && awayBest !== null) {
           if (homeBest < awayBest) homeWins++;
           else if (awayBest < homeBest) awayWins++;
@@ -218,7 +222,7 @@ export default function TournamentHoleView({
         const awayPlayer = awayPlayers[0];
         const homeGross = homePlayer?.scores?.[hole.hole_number];
         const awayGross = awayPlayer?.scores?.[hole.hole_number];
-        
+
         if (homeGross && awayGross) {
           const homeNet = Math.max(1, homeGross - getHandicapStrokes(hole.stroke_index, homePlayer.courseHandicap));
           const awayNet = Math.max(1, awayGross - getHandicapStrokes(hole.stroke_index, awayPlayer.courseHandicap));
@@ -276,11 +280,11 @@ export default function TournamentHoleView({
     const currentDrivePlayerId = currentDrivesMap?.[currentHole.hole_number] || null;
 
     // Team-specific colors (from database or defaults)
-    const teamColor = isHome 
-      ? (teamColors?.home?.primary || Colors.teamHome) 
+    const teamColor = isHome
+      ? (teamColors?.home?.primary || Colors.teamHome)
       : (teamColors?.away?.primary || Colors.teamAway);
-    const teamColorLight = isHome 
-      ? (teamColors?.home?.light || Colors.teamHomeLight) 
+    const teamColorLight = isHome
+      ? (teamColors?.home?.light || Colors.teamHomeLight)
       : (teamColors?.away?.light || Colors.teamAwayLight);
 
     return (
@@ -455,8 +459,8 @@ export default function TournamentHoleView({
             const teamName = isHomeLeading
               ? (teams.home?.name || 'Home')
               : (teams.away?.name || 'Away');
-            const leadingTeamColor = isHomeLeading 
-              ? (teamColors?.home?.primary || Colors.teamHome) 
+            const leadingTeamColor = isHomeLeading
+              ? (teamColors?.home?.primary || Colors.teamHome)
               : (teamColors?.away?.primary || Colors.teamAway);
             return (
               <Text style={[styles.runningScoreText, { color: leadingTeamColor }]}>
@@ -481,7 +485,7 @@ export default function TournamentHoleView({
       <ScrollView style={styles.teamsContainer} contentContainerStyle={styles.teamsContent}>
         {renderTeamSection(homePlayers, true)}
         {renderTeamSection(awayPlayers, false)}
-        
+
         {/* Footer (e.g., confirmation section) */}
         {renderFooter && renderFooter()}
       </ScrollView>
@@ -497,7 +501,7 @@ export default function TournamentHoleView({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -505,13 +509,13 @@ const styles = StyleSheet.create({
   courseBanner: {
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.xs,
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
   },
   courseText: {
     ...Typography.caption,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   playerNameRow: {
     flexDirection: 'row',
@@ -523,8 +527,8 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.cardBackground,
+    borderColor: colors.border,
+    backgroundColor: colors.cardBackground,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
@@ -532,7 +536,7 @@ const styles = StyleSheet.create({
   playerIndexChipText: {
     ...Typography.caption,
     fontSize: 10,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '600',
   },
   shambleDriveRow: {
@@ -544,7 +548,7 @@ const styles = StyleSheet.create({
   },
   shambleDriveLabel: {
     ...Typography.caption,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginRight: Spacing.xs,
   },
   shambleDriveChip: {
@@ -552,12 +556,12 @@ const styles = StyleSheet.create({
     height: 24,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginHorizontal: 2,
     paddingHorizontal: 4,
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
   },
   shambleDriveChipSelected: {
     backgroundColor: Colors.primary,
@@ -565,7 +569,7 @@ const styles = StyleSheet.create({
   },
   shambleDriveChipText: {
     ...Typography.caption,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '600',
   },
   shambleDriveChipTextSelected: {
@@ -579,19 +583,19 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
     paddingHorizontal: Spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
   },
   infoBarSpacer: {
     width: 70,
   },
   teeTimeText: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '500',
   },
   formatText: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
     fontWeight: '500',
     flex: 1,
@@ -638,9 +642,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.md,
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
   },
   navButton: {
     paddingVertical: Spacing.xs,
@@ -655,7 +659,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   navButtonTextDisabled: {
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   runningScore: {
     alignItems: 'center',
@@ -663,11 +667,11 @@ const styles = StyleSheet.create({
   runningScoreText: {
     fontSize: Typography.lg,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   runningScoreLabel: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   teamsContainer: {
     flex: 1,
@@ -677,7 +681,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.xxxl,
   },
   teamSection: {
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderRadius: BorderRadius.md,
     padding: Spacing.md,
     marginBottom: Spacing.sm,
@@ -686,7 +690,7 @@ const styles = StyleSheet.create({
   },
   teamWinning: {
     borderColor: Colors.success,
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
   },
   teamHeader: {
     flexDirection: 'row',
@@ -696,25 +700,25 @@ const styles = StyleSheet.create({
   teamName: {
     fontSize: Typography.md,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     flex: 1,
   },
   teamBestBadge: {
-    backgroundColor: Colors.backgroundSecondary,
+    backgroundColor: colors.backgroundSecondary,
     paddingHorizontal: Spacing.sm,
     paddingVertical: 2,
     borderRadius: BorderRadius.sm,
     marginRight: Spacing.sm,
   },
   teamBestWinning: {
-    backgroundColor: Colors.backgroundSecondary,
+    backgroundColor: colors.backgroundSecondary,
     borderWidth: 1,
     borderColor: Colors.success,
   },
   teamBestText: {
     fontSize: Typography.xs,
     fontWeight: '600',
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   teamBestTextWinning: {
     color: Colors.success,
@@ -728,7 +732,7 @@ const styles = StyleSheet.create({
     padding: Spacing.sm,
     marginTop: Spacing.xs,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: colors.borderLight,
   },
   playerCardSelected: {
     borderColor: Colors.primary,
@@ -747,7 +751,7 @@ const styles = StyleSheet.create({
   playerName: {
     fontSize: Typography.md,
     fontWeight: '500',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   playerMeta: {
     flexDirection: 'row',
@@ -756,7 +760,7 @@ const styles = StyleSheet.create({
   },
   playerHandicap: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   strokeBadge: {
     backgroundColor: Colors.warning,
@@ -789,11 +793,11 @@ const styles = StyleSheet.create({
   },
   netScore: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   noScore: {
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   vsDivider: {
     alignItems: 'center',
@@ -802,6 +806,6 @@ const styles = StyleSheet.create({
   vsText: {
     fontSize: Typography.sm,
     fontWeight: '700',
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
 });
