@@ -189,7 +189,10 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
               <Typography fontWeight="medium" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>Pts</Typography>
             </TableCell>
             <TableCell align="center">
-              <Typography variant="body2">Tee Time</Typography>
+              <Typography variant="body2" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>
+                <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>Tee</Box>
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Tee Time</Box>
+              </Typography>
             </TableCell>
             <TableCell align="center">
               <Typography variant="body2" color="textSecondary" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>Pos</Typography>
