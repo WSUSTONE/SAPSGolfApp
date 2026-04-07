@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { CommonStyles, Colors, Spacing, Typography, BorderRadius } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 
-const EnhancedListItem = ({ 
+const EnhancedListItem = ({
   title,
   subtitle,
   description,
@@ -15,14 +16,16 @@ const EnhancedListItem = ({
   subtitleStyle = {},
   descriptionStyle = {}
 }) => {
+  const { colors } = useTheme();
+
   const itemStyle = [
     {
-      backgroundColor: highlighted ? Colors.primaryLight + '20' : Colors.backgroundCard,
+      backgroundColor: highlighted ? Colors.primaryLight + '20' : colors.cardBackground,
       padding: Spacing.cardPadding,
       borderRadius: BorderRadius.card,
       marginBottom: Spacing.sm,
       borderWidth: 1,
-      borderColor: highlighted ? Colors.primary : Colors.borderLight,
+      borderColor: highlighted ? Colors.primary : colors.borderLight,
       ...CommonStyles.shadows?.sm,
     },
     style
@@ -45,7 +48,7 @@ const EnhancedListItem = ({
               {
                 fontSize: Typography.md,
                 fontWeight: '600',
-                color: highlighted ? Colors.primary : Colors.textPrimary,
+                color: highlighted ? Colors.primary : colors.textPrimary,
                 marginBottom: subtitle || description ? Spacing.xs : 0,
               },
               titleStyle
@@ -53,12 +56,12 @@ const EnhancedListItem = ({
               {title}
             </Text>
           )}
-          
+
           {subtitle && (
             <Text style={[
               {
                 fontSize: Typography.sm,
-                color: Colors.textSecondary,
+                color: colors.textSecondary,
                 marginBottom: description ? Spacing.xs : 0,
               },
               subtitleStyle
@@ -66,12 +69,12 @@ const EnhancedListItem = ({
               {subtitle}
             </Text>
           )}
-          
+
           {description && (
             <Text style={[
               {
                 fontSize: Typography.sm,
-                color: Colors.textMuted,
+                color: colors.textLight,
                 lineHeight: 20,
               },
               descriptionStyle

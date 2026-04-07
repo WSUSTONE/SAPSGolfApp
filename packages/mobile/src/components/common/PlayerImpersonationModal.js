@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -14,12 +14,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../config/supabase';
 import { Colors, Typography, Spacing, BorderRadius } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 
 /**
  * Modal that allows admins to select a player to impersonate.
  */
 export const PlayerImpersonationModal = ({ visible, onClose }) => {
   const { impersonatePlayer, isAdmin, player: currentPlayer } = useAuth();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   const insets = useSafeAreaInsets();
   const [players, setPlayers] = useState([]);
   const [filteredPlayers, setFilteredPlayers] = useState([]);
@@ -63,7 +67,7 @@ export const PlayerImpersonationModal = ({ visible, onClose }) => {
         (p) => p.id !== currentPlayer?.id
       );
 
-      
+
       setPlayers(otherPlayers);
       setFilteredPlayers(otherPlayers);
     } catch (error) {
@@ -96,7 +100,7 @@ export const PlayerImpersonationModal = ({ visible, onClose }) => {
 
   const renderPlayerItem = ({ item }) => {
     const isSelected = selectedPlayer?.id === item.id;
-    
+
     return (
       <TouchableOpacity
         style={[styles.playerItem, isSelected && styles.playerItemSelected]}
@@ -106,7 +110,7 @@ export const PlayerImpersonationModal = ({ visible, onClose }) => {
           <Ionicons
             name="person-circle"
             size={40}
-            color={isSelected ? Colors.primary : Colors.textSecondary}
+            color={isSelected ? Colors.primary : colors.textSecondary}
           />
         </View>
         <View style={styles.playerInfo}>
@@ -138,7 +142,7 @@ export const PlayerImpersonationModal = ({ visible, onClose }) => {
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
-            <Ionicons name="close" size={24} color={Colors.textPrimary} />
+            <Ionicons name="close" size={24} color={colors.textPrimary} />
           </TouchableOpacity>
           <View style={styles.headerTitleContainer}>
             <Ionicons name="person-circle" size={24} color={Colors.primary} />
@@ -153,11 +157,11 @@ export const PlayerImpersonationModal = ({ visible, onClose }) => {
 
         {/* Search */}
         <View style={styles.searchContainer}>
-          <Ionicons name="search" size={20} color={Colors.textSecondary} />
+          <Ionicons name="search" size={20} color={colors.textSecondary} />
           <TextInput
             style={styles.searchInput}
             placeholder="Search by name or email..."
-            placeholderTextColor={Colors.textSecondary}
+            placeholderTextColor={colors.textSecondary}
             value={searchTerm}
             onChangeText={setSearchTerm}
             autoCapitalize="none"
@@ -165,7 +169,7 @@ export const PlayerImpersonationModal = ({ visible, onClose }) => {
           />
           {searchTerm.length > 0 && (
             <TouchableOpacity onPress={() => setSearchTerm('')}>
-              <Ionicons name="close-circle" size={20} color={Colors.textSecondary} />
+              <Ionicons name="close-circle" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           )}
         </View>
@@ -178,7 +182,7 @@ export const PlayerImpersonationModal = ({ visible, onClose }) => {
           </View>
         ) : filteredPlayers.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <Ionicons name="people-outline" size={48} color={Colors.textSecondary} />
+            <Ionicons name="people-outline" size={48} color={colors.textSecondary} />
             <Text style={styles.emptyText}>
               {searchTerm
                 ? 'No players match your search'
@@ -222,7 +226,7 @@ export const PlayerImpersonationModal = ({ visible, onClose }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -234,7 +238,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
   },
   closeButton: {
     padding: Spacing.xs,
@@ -247,14 +251,14 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: Typography.lg,
     fontWeight: '600',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   headerSpacer: {
     width: 32,
   },
   subtitle: {
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
@@ -262,19 +266,19 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     marginHorizontal: Spacing.md,
     marginVertical: Spacing.sm,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     borderRadius: BorderRadius.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: colors.borderLight,
   },
   searchInput: {
     flex: 1,
     fontSize: Typography.md,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     marginLeft: Spacing.sm,
     paddingVertical: Spacing.xs,
   },
@@ -286,7 +290,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: Spacing.md,
     fontSize: Typography.md,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   emptyContainer: {
     flex: 1,
@@ -297,7 +301,7 @@ const styles = StyleSheet.create({
   emptyText: {
     marginTop: Spacing.md,
     fontSize: Typography.md,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
   },
   listContent: {
@@ -307,7 +311,7 @@ const styles = StyleSheet.create({
   playerItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     padding: Spacing.md,
     marginVertical: Spacing.xs,
     borderRadius: BorderRadius.md,
@@ -327,19 +331,19 @@ const styles = StyleSheet.create({
   playerName: {
     fontSize: Typography.md,
     fontWeight: '600',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   playerNameSelected: {
     color: Colors.primary,
   },
   playerEmail: {
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginTop: 2,
   },
   playerHandicap: {
     fontSize: Typography.xs,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginTop: 2,
   },
   footer: {
@@ -347,7 +351,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.md,
     borderTopWidth: 1,
-    borderTopColor: Colors.borderLight,
+    borderTopColor: colors.borderLight,
     gap: Spacing.sm,
   },
   cancelButton: {
@@ -355,12 +359,12 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     borderRadius: BorderRadius.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    borderColor: colors.borderLight,
     alignItems: 'center',
   },
   cancelButtonText: {
     fontSize: Typography.md,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '600',
   },
   impersonateButton: {

@@ -209,7 +209,7 @@ export default function NotificationsScreen() {
   }
 
   return (
-    <View style={CommonStyles.container}>
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <View style={styles.toolbar}>
         <View style={styles.tabGroup}>
           <TouchableOpacity

@@ -296,9 +296,9 @@ export default function TeamScreen({ navigation, route }) {
 
   if (isLoading) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="dark" />
-        <LoadingSpinner 
+        <LoadingSpinner
           text="Loading team roster..."
           color={Colors.primary}
         />
@@ -311,7 +311,7 @@ export default function TeamScreen({ navigation, route }) {
       <StatusBar style="dark" />
 
       <ScrollView
-        style={CommonStyles.scrollContainer}
+        style={{ backgroundColor: colors.backgroundSecondary }}
         refreshControl={
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />
         }

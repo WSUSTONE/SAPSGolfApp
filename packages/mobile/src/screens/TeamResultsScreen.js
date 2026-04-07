@@ -366,7 +366,7 @@ export default function TeamResultsScreen({ navigation, route }) {
         <EnhancedCard priority={true} size="sm" dense={true} style={{ marginVertical: Spacing.xs }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <View style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={[CommonStyles.cardTitle, { color: Colors.primary }]} numberOfLines={1} ellipsizeMode="tail">
+              <Text style={[CommonStyles.cardTitle, { color: colors.textPrimary }]} numberOfLines={1} ellipsizeMode="tail">
                 {matchDetails.home_team_name}
               </Text>
               <Text style={[CommonStyles.cardValue, { fontSize: Typography.lg, fontWeight: 'bold' }]}>
@@ -384,7 +384,7 @@ export default function TeamResultsScreen({ navigation, route }) {
               </Text>
             </View>
             <View style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={[CommonStyles.cardTitle, { color: Colors.secondary }]} numberOfLines={1} ellipsizeMode="tail">
+              <Text style={[CommonStyles.cardTitle, { color: colors.textPrimary }]} numberOfLines={1} ellipsizeMode="tail">
                 {matchDetails.away_team_name}
               </Text>
               <Text style={[CommonStyles.cardValue, { fontSize: Typography.lg, fontWeight: 'bold' }]}>
@@ -488,7 +488,7 @@ export default function TeamResultsScreen({ navigation, route }) {
               </View>
               {/* Player */}
               <View style={{ flex: 1, marginRight: Spacing.sm }}>
-                <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: Colors.primary }]} numberOfLines={1} ellipsizeMode="tail">
+                <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: colors.textPrimary }]} numberOfLines={1} ellipsizeMode="tail">
                   {pair.playerMatch?.player_name || 'TBD'}
                 </Text>
                 {pair.playerMatch && (
@@ -509,7 +509,7 @@ export default function TeamResultsScreen({ navigation, route }) {
               </View>
               {/* Opponent */}
               <View style={{ flex: 1, marginLeft: Spacing.sm, alignItems: 'flex-end' }}>
-                <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: Colors.secondary, textAlign: 'right' }]} numberOfLines={1} ellipsizeMode="tail">
+                <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: colors.textPrimary, textAlign: 'right' }]} numberOfLines={1} ellipsizeMode="tail">
                   {pair.playerMatch?.opponent_name || 'TBD'}
                 </Text>
                 {pair.playerMatch && (
@@ -528,7 +528,7 @@ export default function TeamResultsScreen({ navigation, route }) {
   // Loading state
   if (isLoading) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         <LoadingSpinner text="Loading team results..." color={Colors.primary} />
       </View>
@@ -538,7 +538,7 @@ export default function TeamResultsScreen({ navigation, route }) {
   // Error state
   if (error) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         <View style={CommonStyles.centerContainer}>
           <Text style={CommonStyles.errorText}>{error}</Text>
@@ -554,11 +554,11 @@ export default function TeamResultsScreen({ navigation, route }) {
   }
 
   return (
-    <View style={CommonStyles.container}>
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <StatusBar style="auto" />
 
       <ScrollView
-        style={CommonStyles.scrollContainer}
+        style={{ backgroundColor: colors.backgroundSecondary }}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}

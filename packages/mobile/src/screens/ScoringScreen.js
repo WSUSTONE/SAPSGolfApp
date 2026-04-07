@@ -670,7 +670,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
 
   if (isLoading) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <LoadingSpinner 
           text="Loading match data..."
           color={Colors.primary}

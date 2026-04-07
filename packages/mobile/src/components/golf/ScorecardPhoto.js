@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../config/supabase';
 import { Colors } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 
 const BUCKET_NAME = 'scorecard-images';
 
@@ -32,6 +33,9 @@ const getImagePickerModule = async () => {
 };
 
 const ScorecardPhoto = ({ playerMatchId, existingImageUrl, canEdit, onImageChanged, triggerOpen, onTriggerHandled }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   const [imageUrl, setImageUrl] = useState(existingImageUrl || null);
   const [uploading, setUploading] = useState(false);
   const [previewVisible, setPreviewVisible] = useState(false);
@@ -292,7 +296,7 @@ const ScorecardPhoto = ({ playerMatchId, existingImageUrl, canEdit, onImageChang
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: {
     marginVertical: 8,
     marginHorizontal: 16,
@@ -301,22 +305,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.backgroundCard || '#fff',
+    backgroundColor: colors.cardBackground,
     borderRadius: 8,
     padding: 12,
     borderWidth: 1,
-    borderColor: Colors.gray300 || '#E0E0E0',
+    borderColor: colors.border,
   },
   uploadingText: {
     marginLeft: 8,
     fontSize: 14,
-    color: Colors.gray600 || '#757575',
+    color: colors.textLight,
   },
   thumbnailContainer: {
     borderRadius: 8,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: Colors.gray300 || '#E0E0E0',
+    borderColor: colors.border,
   },
   thumbnail: {
     width: '100%',
@@ -343,7 +347,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.backgroundCard || '#fff',
+    backgroundColor: colors.cardBackground,
     borderRadius: 8,
     padding: 12,
     borderWidth: 1,
@@ -360,11 +364,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.backgroundCard || '#fafafa',
+    backgroundColor: colors.cardBackground,
     borderRadius: 8,
     padding: 10,
     borderWidth: 1,
-    borderColor: Colors.gray200 || '#EEEEEE',
+    borderColor: colors.borderLight,
     gap: 6,
   },
   noPhotoText: {

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   View,
@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing } from '../../styles/theme';
+import { useTheme } from '../../contexts/ThemeContext';
 import ScorePad from './ScorePad';
 import ScorecardPhoto from './ScorecardPhoto';
 import { CommonStyles } from '../../styles/CommonStyles';
@@ -222,6 +223,8 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   scorecardImageUrl,
 }) => {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   // Camera tooltip
   const tooltipOpacity = useRef(new Animated.Value(0)).current;
   const tooltipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -591,10 +594,10 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: any) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: colors.background,
     paddingTop: 0, // Remove any top padding
     width: '100%', // Ensure full width usage
     minWidth: '100%', // Force full width in landscape
@@ -617,18 +620,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: Spacing.md,
     paddingVertical: 3,
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
   },
   compactHeaderLeft: {
     fontSize: 11,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     flex: 1,
   },
   compactHeaderRight: {
     fontSize: 11,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'right',
     marginLeft: 8,
   },
@@ -638,15 +641,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    backgroundColor: 'white',
+    backgroundColor: colors.cardBackground,
     borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    borderBottomColor: colors.border,
   },
   matchTitle: {
     flex: 1,
     fontSize: 13,
     fontWeight: '700',
-    color: '#1a1a1a',
+    color: colors.textPrimary,
     textAlign: 'center',
   },
   header: {
@@ -662,7 +665,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   scorecard: {
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     marginHorizontal: 4, // Smaller horizontal margins in landscape
     marginVertical: 4,
     borderRadius: 6,
@@ -758,14 +761,14 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 8,
     borderRightWidth: 1,
-    borderRightColor: Colors.border,
+    borderRightColor: colors.border,
     justifyContent: 'center',
   },
   holeColumn: {
     paddingVertical: 4,
     paddingHorizontal: 6,
     borderRightWidth: 1,
-    borderRightColor: Colors.border,
+    borderRightColor: colors.border,
     alignItems: 'center',
     minHeight: 50,
     justifyContent: 'center',
@@ -783,7 +786,7 @@ const styles = StyleSheet.create({
   headerCell: {
     backgroundColor: Colors.primaryLight,
     borderRightWidth: 1,
-    borderRightColor: Colors.border,
+    borderRightColor: colors.border,
   },
   headerText: {
     fontSize: 12,
@@ -817,25 +820,25 @@ const styles = StyleSheet.create({
   playerRow: {
     flexDirection: 'row',
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
     minHeight: 40,
   },
   playerName: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#1a1a1a',
+    color: colors.textPrimary,
   },
   playerHandicap: {
     fontSize: 10,
     fontWeight: '400',
-    color: '#666666',
+    color: colors.textSecondary,
     marginTop: 1,
   },
   scoreCell: {
     paddingVertical: 8,
     paddingHorizontal: 6,
     borderRightWidth: 1,
-    borderRightColor: Colors.borderLight,
+    borderRightColor: colors.borderLight,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 40,
@@ -843,42 +846,42 @@ const styles = StyleSheet.create({
   scoreText: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1a1a1a',
+    color: colors.textPrimary,
     lineHeight: 18,
   },
   netScoreText: {
     fontSize: 9,
     fontWeight: '500',
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     lineHeight: 11,
   },
   emptyScore: {
     fontSize: 16,
     fontWeight: '400',
-    color: '#999999',
+    color: colors.textLight,
   },
   totalText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#1a1a1a',
+    color: colors.textPrimary,
   },
   pointsRow: {
     flexDirection: 'row',
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
     minHeight: 30,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: colors.backgroundSecondary,
   },
   pointsLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   pointsCell: {
     paddingVertical: 6,
     paddingHorizontal: 6,
     borderRightWidth: 1,
-    borderRightColor: Colors.borderLight,
+    borderRightColor: colors.borderLight,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 30,
@@ -955,7 +958,7 @@ const styles = StyleSheet.create({
   resultLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#1a1a1a',
+    color: colors.textPrimary,
     textAlign: 'center',
   },
   resultCell: {
@@ -973,12 +976,12 @@ const styles = StyleSheet.create({
   resultTotalText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#666666',
+    color: colors.textSecondary,
     textAlign: 'center',
   },
   // Read-only styles for completed matches
   readOnlyCell: {
     opacity: 0.7,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: colors.backgroundSecondary,
   },
 });

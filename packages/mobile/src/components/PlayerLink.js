@@ -1,19 +1,21 @@
 import React from 'react';
 import { TouchableOpacity, Text } from 'react-native';
 import { CommonStyles, Colors } from '../styles/CommonStyles';
+import { useTheme } from '../contexts/ThemeContext';
 
 /**
  * Universal PlayerLink component for mobile
  * Makes player names clickable and navigates to player profile
  */
-export const PlayerLink = ({ 
-  playerId, 
-  playerName, 
-  navigation, 
+export const PlayerLink = ({
+  playerId,
+  playerName,
+  navigation,
   style = {},
   textStyle = {},
-  disabled = false 
+  disabled = false
 }) => {
+  const { colors } = useTheme();
   const handlePress = () => {
     if (disabled || !playerId || !navigation) {
       return;
@@ -49,15 +51,11 @@ export const PlayerLink = ({
       ]}
       activeOpacity={0.7}
     >
-      <Text 
+      <Text
         style={[
           CommonStyles.listItemName,
-          {
-            color: Colors.primary,
-            textDecorationLine: 'underline',
-            textDecorationColor: Colors.primary,
-          },
-          textStyle
+          { color: colors.textPrimary },
+          textStyle,
         ]}
       >
         {playerName || 'Unknown Player'}

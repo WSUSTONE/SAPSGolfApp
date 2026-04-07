@@ -139,6 +139,15 @@ export const PlayerNextMatchComponent: React.FC = () => {
         <CardContent sx={{ py: 1.5 }}>
           <Typography variant="body1" fontWeight="bold">No upcoming matches scheduled</Typography>
           <Typography variant="body2" color="textSecondary">Check back later for your next match.</Typography>
+          <Box sx={{ mt: 1.5 }}>
+            <Button
+              variant="outlined"
+              size="small"
+              onClick={() => navigate('/weekly-tee-sheet')}
+            >
+              Weekly Tee Sheet
+            </Button>
+          </Box>
         </CardContent>
       </Card>
     );
@@ -163,6 +172,24 @@ export const PlayerNextMatchComponent: React.FC = () => {
       <CardContent>
         <Box display="flex" justifyContent="flex-start" alignItems="center" gap={1} mb={2}>
           {getStatusChip(nextMatch.status)}
+          <Button
+            variant="outlined"
+            size="small"
+            onClick={(e) => {
+              e.stopPropagation();
+              const params = new URLSearchParams();
+              if ((nextMatch as any).week_number != null) {
+                params.set('week', String((nextMatch as any).week_number));
+              }
+              if ((nextMatch as any).season_id) {
+                params.set('seasonId', String((nextMatch as any).season_id));
+              }
+              const query = params.toString();
+              navigate(query ? `/weekly-tee-sheet?${query}` : '/weekly-tee-sheet');
+            }}
+          >
+            Tee Sheet
+          </Button>
           {nextMatch.status === 'in_progress' && (
             <Button 
               variant="outlined" 

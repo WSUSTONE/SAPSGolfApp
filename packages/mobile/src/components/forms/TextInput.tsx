@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, TextInput as RNTextInput, Text, StyleSheet, ViewStyle, TextStyle, TextInputProps } from 'react-native';
 import { Colors, Typography, BorderRadius, Spacing, ComponentStyles } from '../../styles/theme';
+import { useTheme } from '../../contexts/ThemeContext';
 import { createTextStyle } from '../../styles/styleUtils';
 
 interface CustomTextInputProps extends Omit<TextInputProps, 'style'> {
@@ -22,11 +23,13 @@ export const TextInput: React.FC<CustomTextInputProps> = ({
   ...textInputProps
 }) => {
   const [isFocused, setIsFocused] = useState(false);
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const getBorderColor = () => {
     if (error) return Colors.error;
     if (isFocused) return Colors.primary;
-    return Colors.border;
+    return colors.border;
   };
 
   return (
@@ -45,7 +48,7 @@ export const TextInput: React.FC<CustomTextInputProps> = ({
           error && styles.errorInput,
           inputStyle,
         ]}
-        placeholderTextColor={Colors.textLight}
+        placeholderTextColor={colors.textLight}
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
         {...textInputProps}
@@ -62,12 +65,13 @@ export const TextInput: React.FC<CustomTextInputProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: any) => StyleSheet.create({
   container: {
     marginBottom: Spacing.md,
   },
   label: {
     ...createTextStyle('body', 'textPrimary'),
+    color: colors.textPrimary,
     fontWeight: Typography.fontWeight.medium,
     marginBottom: Spacing.xs,
   },
@@ -84,6 +88,7 @@ const styles = StyleSheet.create({
   },
   helperText: {
     ...createTextStyle('caption', 'textSecondary'),
+    color: colors.textSecondary,
     marginTop: Spacing.xs,
   },
 });

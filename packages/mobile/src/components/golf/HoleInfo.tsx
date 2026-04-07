@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Card } from '../ui/Card';
 import { Colors, Typography, Spacing } from '../../styles/theme';
+import { useTheme } from '../../contexts/ThemeContext';
 import { createTextStyle, spacing } from '../../styles/styleUtils';
 
 interface HoleInfoProps {
@@ -19,17 +20,20 @@ export const HoleInfo: React.FC<HoleInfoProps> = ({
   distance,
   isCurrentHole = false,
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   const getParColor = (par: number) => {
     switch (par) {
       case 3: return Colors.info;
       case 4: return Colors.success;
       case 5: return Colors.warning;
-      default: return Colors.textPrimary;
+      default: return colors.textPrimary;
     }
   };
 
   return (
-    <Card 
+    <Card
       variant={isCurrentHole ? "elevated" : "flat"}
       style={{
         ...styles.container,
@@ -44,7 +48,7 @@ export const HoleInfo: React.FC<HoleInfoProps> = ({
           <Text style={styles.parText}>Par {par}</Text>
         </View>
       </View>
-      
+
       <View style={styles.details}>
         {strokeIndex !== undefined && (
           <View style={styles.detailItem}>
@@ -52,7 +56,7 @@ export const HoleInfo: React.FC<HoleInfoProps> = ({
             <Text style={styles.detailValue}>{strokeIndex}</Text>
           </View>
         )}
-        
+
         {distance !== undefined && (
           <View style={styles.detailItem}>
             <Text style={styles.detailLabel}>Distance</Text>
@@ -64,7 +68,7 @@ export const HoleInfo: React.FC<HoleInfoProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: any) => StyleSheet.create({
   container: {
     marginBottom: Spacing.sm,
     minHeight: 80,
@@ -81,6 +85,7 @@ const styles = StyleSheet.create({
   },
   holeNumber: {
     ...createTextStyle('h2', 'textPrimary'),
+    color: colors.textPrimary,
   },
   parBadge: {
     paddingHorizontal: Spacing.sm,
@@ -100,10 +105,12 @@ const styles = StyleSheet.create({
   },
   detailLabel: {
     ...createTextStyle('body', 'textSecondary'),
+    color: colors.textSecondary,
     marginBottom: 4,
   },
   detailValue: {
     ...createTextStyle('h3', 'textPrimary'),
+    color: colors.textPrimary,
     fontWeight: Typography.fontWeight.bold,
   },
 });

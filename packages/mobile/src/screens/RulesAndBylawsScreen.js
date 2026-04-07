@@ -308,7 +308,7 @@ const RulesAndBylawsScreen = ({ navigation }) => {
   );
 
   return (
-    <View style={CommonStyles.container}>
+    <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
       <StatusBar style="auto" />
       {loading && !refreshing && Object.keys(documents || {}).length === 0 ? (
         <LoadingSpinner text="Loading documents..." color={Colors.primary} />

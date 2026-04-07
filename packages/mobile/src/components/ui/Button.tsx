@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { TouchableOpacity, Text, StyleSheet, ActivityIndicator, ViewStyle, TextStyle } from 'react-native';
 import { Colors, Typography, BorderRadius, Spacing } from '../../styles/theme';
+import { useTheme } from '../../contexts/ThemeContext';
 import { createButtonStyle, createTextStyle } from '../../styles/styleUtils';
 
 interface ButtonProps {
@@ -24,10 +25,12 @@ export const Button: React.FC<ButtonProps> = ({
   style,
   textStyle,
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const buttonStyle = createButtonStyle(variant, size);
-  
+
   const getTextColor = () => {
-    if (disabled) return Colors.textLight;
+    if (disabled) return colors.textLight;
     if (variant === 'outline') return Colors.primary;
     return Colors.textOnPrimary;
   };
@@ -70,7 +73,7 @@ export const Button: React.FC<ButtonProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: any) => StyleSheet.create({
   disabled: {
     opacity: 0.5,
   },

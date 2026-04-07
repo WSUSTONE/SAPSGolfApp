@@ -1,12 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, TouchableOpacity, Linking, Alert } from 'react-native';
 import { serviceFactory } from '../../config/supabase';
 import { Colors, Spacing } from '../../styles/CommonStyles';
+import { useTheme } from '../../contexts/ThemeContext';
 
 /**
  * OpponentContactInline - Displays opponent contact info inline (email/phone side by side)
  */
 export default function OpponentContactInline({ match }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   const [contact, setContact] = useState({
     email: match?.opponent_email || null,
     phone: match?.opponent_phone || match?.opponent_phone_number || null,
@@ -18,17 +22,17 @@ export default function OpponentContactInline({ match }) {
       try {
         if (match?.opponent_email || match?.opponent_phone || match?.opponent_phone_number) return;
         if (!match?.opponent_id) return;
-        
+
         const playerService = serviceFactory.getPlayerService();
         if (!playerService) return;
-        
+
         const { data, error } = await playerService.getPlayerByUserId(match.opponent_id);
         if (error) return;
-        
+
         if (isMounted && data) {
-          setContact({ 
-            email: data.email || null, 
-            phone: data.phone || null 
+          setContact({
+            email: data.email || null,
+            phone: data.phone || null
           });
         }
       } catch (e) {
@@ -76,7 +80,7 @@ export default function OpponentContactInline({ match }) {
   );
 }
 
-const styles = {
+const makeStyles = (_colors) => ({
   container: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -97,4 +101,4 @@ const styles = {
     fontWeight: '500',
     color: Colors.link || '#2563eb',
   },
-};
+});

@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Card } from '../ui/Card';
 import { Colors, Typography, Spacing } from '../../styles/theme';
+import { useTheme } from '../../contexts/ThemeContext';
 import { createTextStyle, spacing } from '../../styles/styleUtils';
 
 interface PlayerCardProps {
@@ -23,9 +24,12 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
   totalPoints,
   isCurrentPlayer = false,
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   return (
-    <Card 
-      variant={isCurrentPlayer ? "elevated" : "default"} 
+    <Card
+      variant={isCurrentPlayer ? "elevated" : "default"}
       style={{
         ...styles.container,
         ...(isCurrentPlayer && styles.currentPlayerCard)
@@ -37,7 +41,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
           <Text style={styles.teamName}>{teamName}</Text>
         )}
       </View>
-      
+
       <View style={styles.stats}>
         {handicap !== undefined && (
           <View style={styles.statItem}>
@@ -45,21 +49,21 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
             <Text style={styles.statValue}>{handicap}</Text>
           </View>
         )}
-        
+
         {totalGross !== undefined && (
           <View style={styles.statItem}>
             <Text style={styles.statLabel}>Gross</Text>
             <Text style={styles.statValue}>{totalGross}</Text>
           </View>
         )}
-        
+
         {totalNet !== undefined && (
           <View style={styles.statItem}>
             <Text style={styles.statLabel}>Net</Text>
             <Text style={styles.statValue}>{totalNet}</Text>
           </View>
         )}
-        
+
         {totalPoints !== undefined && (
           <View style={styles.statItem}>
             <Text style={styles.statLabel}>Points</Text>
@@ -71,7 +75,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: any) => StyleSheet.create({
   container: {
     marginBottom: Spacing.sm,
   },
@@ -84,10 +88,12 @@ const styles = StyleSheet.create({
   },
   playerName: {
     ...createTextStyle('h2', 'textPrimary'),
+    color: colors.textPrimary,
     marginBottom: Spacing.xs,
   },
   teamName: {
     ...createTextStyle('h3', 'textSecondary'),
+    color: colors.textSecondary,
   },
   stats: {
     flexDirection: 'row',
@@ -101,10 +107,12 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     ...createTextStyle('body', 'textSecondary'),
+    color: colors.textSecondary,
     marginBottom: 4,
   },
   statValue: {
     ...createTextStyle('h3', 'textPrimary'),
+    color: colors.textPrimary,
     fontWeight: Typography.fontWeight.bold,
   },
 });

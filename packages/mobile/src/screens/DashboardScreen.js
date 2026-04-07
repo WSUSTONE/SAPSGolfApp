@@ -37,7 +37,7 @@ import packageJson from '../../package.json';
 export default function DashboardScreen({ navigation }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { user, player, playerData, isLoading, isLinked } = useAuth();
+  const { user, player, playerData, isLoading, isLinked, refreshMatches } = useAuth();
   const { toggleMenu } = useMenu();
   const { openChat } = useChatContext();
   const insets = useSafeAreaInsets();
@@ -105,7 +105,7 @@ export default function DashboardScreen({ navigation }) {
     loadDashboardData();
   }, [loadDashboardData]);
 
-  // Refresh on screen focus so unread badge updates after returning from Notifications
+  // Refresh on screen focus so unread badge updates after returning from other screens
   useFocusEffect(
     useCallback(() => {
       loadDashboardData({ showLoader: false });
@@ -168,7 +168,10 @@ export default function DashboardScreen({ navigation }) {
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await loadDashboardData({ showLoader: false });
+      await Promise.all([
+        loadDashboardData({ showLoader: false }),
+        refreshMatches(),
+      ]);
     } catch { /* ignore */ } finally {
       setRefreshing(false);
     }
@@ -348,7 +351,7 @@ export default function DashboardScreen({ navigation }) {
 
   if (isLoading) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         <LoadingSpinner 
           text="Loading SAPS Golf..."
@@ -361,7 +364,7 @@ export default function DashboardScreen({ navigation }) {
   // Check if user is not linked to a player
   if (user && !isLinked) {
     return (
-      <View style={CommonStyles.container}>
+      <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
         <StatusBar style="auto" />
         <View style={CommonStyles.emptyContainer}>
           <Text style={CommonStyles.emptyTitle}>⚠️ Account Not Linked</Text>
@@ -729,6 +732,18 @@ export default function DashboardScreen({ navigation }) {
                     
                     {/* Action Button */}
                     <View style={{ marginTop: Spacing.md }}>
+                      <EnhancedButton
+                        title="📋 Weekly Tee Sheet"
+                        onPress={() =>
+                          navigation.navigate('WeeklyTeeSheet', {
+                            initialWeek: match.week_number,
+                            seasonId: match.season_id,
+                          })
+                        }
+                        variant="secondary"
+                        fullWidth={true}
+                      />
+                      <View style={{ height: Spacing.sm }} />
                       {match.status === MATCH_STATUS.IN_PROGRESS && (
                         <EnhancedButton
                           title="🚀 Continue Match"
@@ -758,6 +773,14 @@ export default function DashboardScreen({ navigation }) {
             priority={true}
           >
             <Text style={CommonStyles.cardDetail}>No upcoming matches scheduled</Text>
+            <View style={{ marginTop: Spacing.md }}>
+              <EnhancedButton
+                title="📋 Weekly Tee Sheet"
+                onPress={() => navigation.navigate('WeeklyTeeSheet')}
+                variant="secondary"
+                fullWidth={true}
+              />
+            </View>
           </EnhancedCard>
         )}
 

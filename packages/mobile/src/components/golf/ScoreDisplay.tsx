@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Colors, Typography, Spacing } from '../../styles/theme';
+import { useTheme } from '../../contexts/ThemeContext';
 import { createTextStyle } from '../../styles/styleUtils';
 
 interface ScoreDisplayProps {
@@ -16,11 +17,14 @@ export const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
   size = 'md',
   showRelativeToPar = true,
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   const getScoreColor = (score: number, par: number) => {
     const diff = score - par;
     if (diff < 0) return Colors.error;     // Under par = red
     if (diff === 0) return Colors.info;    // Par = blue
-    return Colors.textPrimary;             // Over par = black
+    return colors.textPrimary;             // Over par = theme text
   };
 
   const getScoreText = (score: number, par: number) => {
@@ -71,7 +75,7 @@ export const ScoreDisplay: React.FC<ScoreDisplayProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: any) => StyleSheet.create({
   container: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -79,18 +83,22 @@ const styles = StyleSheet.create({
   },
   smallScore: {
     ...createTextStyle('body', 'textPrimary'),
+    color: colors.textPrimary,
     fontWeight: Typography.fontWeight.semibold,
   },
   mediumScore: {
     ...createTextStyle('h3', 'textPrimary'),
+    color: colors.textPrimary,
     fontWeight: Typography.fontWeight.bold,
   },
   largeScore: {
     ...createTextStyle('h2', 'textPrimary'),
+    color: colors.textPrimary,
     fontWeight: Typography.fontWeight.bold,
   },
   scoreName: {
     ...createTextStyle('caption', 'textSecondary'),
+    color: colors.textSecondary,
     marginTop: 2,
     fontWeight: Typography.fontWeight.medium,
   },

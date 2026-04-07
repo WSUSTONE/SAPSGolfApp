@@ -524,6 +524,26 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Re-fetch matches and update playerData.upcomingMatches / recentMatches in place.
+  // Called by Dashboard on pull-to-refresh so tee time changes appear without re-login.
+  const refreshMatches = async () => {
+    const currentPlayer = player;
+    if (!currentPlayer?.id) return;
+    try {
+      const matchesService = serviceFactory.getMatchesService();
+      const playerMatches = await matchesService.getPlayerMatchesByPlayerId(currentPlayer.id);
+      const { upcomingMatches, completedMatches, lastCompletedMatch } = processMatches(playerMatches);
+      setPlayerData(prev => prev ? {
+        ...prev,
+        upcomingMatches: upcomingMatches.slice(0, 5),
+        recentMatches: completedMatches.slice(0, 5),
+        lastCompletedMatch,
+      } : prev);
+    } catch {
+      // Non-critical; ignore errors
+    }
+  };
+
   // Stop impersonating and restore original player
   const stopImpersonating = () => {
     if (originalPlayer) {
@@ -553,6 +573,7 @@ export const AuthProvider = ({ children }) => {
     originalPlayer,
     impersonatePlayer,
     stopImpersonating,
+    refreshMatches,
     signIn,
     signUp,
     signOut,

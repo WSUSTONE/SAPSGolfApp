@@ -1730,7 +1730,7 @@ const TournamentDetails = () => {
                     <TableBody>
                       {rounds.map((round) => (
                         <TableRow key={round.id} hover>
-                          <TableCell>Round {round.round_number}</TableCell>
+                          <TableCell>{round.name?.trim() || `Round ${round.round_number}`}</TableCell>
                           <TableCell>{round.date && formatDate(round.date)}</TableCell>
                           {tournament!.scoring_type === 'scramble_6' && (
                             <TableCell>{getRoundTeeTimeDisplay(round.id)}</TableCell>

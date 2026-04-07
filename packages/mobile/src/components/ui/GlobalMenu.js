@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, TouchableOpacity, Animated, Easing, StyleSheet, Dimensions, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMenu } from '../../contexts/MenuContext';
 import { useAuth } from '../../contexts/AuthContext';
+import { useTheme } from '../../contexts/ThemeContext';
 import { CommonStyles, Colors, Spacing, Typography } from '../../styles/CommonStyles';
 import { navigate, resetTo } from '../../navigation/navigationRef';
 import { supabase } from '../../config/supabase';
@@ -13,11 +14,14 @@ const SCREEN_WIDTH = Dimensions.get('window').width;
 export default function GlobalMenu() {
   const { isOpen, closeMenu } = useMenu();
   const { signOut, playerData, player } = useAuth();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
 
   const [anim] = React.useState(new Animated.Value(0));
   const [activeTournamentCount, setActiveTournamentCount] = useState(0);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+
+  const styles = useMemo(() => makeStyles(colors), [colors]);
 
   // Fetch active tournament count + unread notification count
   useEffect(() => {
@@ -218,36 +222,36 @@ export default function GlobalMenu() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   drawer: {
     position: 'absolute',
     left: 0,
     top: 0,
     bottom: 0,
     width: SCREEN_WIDTH * 0.75,
-    backgroundColor: Colors.cardBackground,
-    borderRightColor: Colors.borderLight,
+    backgroundColor: colors.cardBackground,
+    borderRightColor: colors.borderLight,
     borderRightWidth: 1,
     paddingHorizontal: Spacing.md,
   },
   menuTitle: {
     fontSize: Typography.lg,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     marginBottom: Spacing.md,
   },
   item: {
     paddingVertical: Spacing.md,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   itemText: {
     fontSize: Typography.md,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   divider: {
     height: 1,
-    backgroundColor: Colors.border,
+    backgroundColor: colors.border,
     marginVertical: Spacing.md,
   },
   deleteItem: {

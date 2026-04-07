@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from '../contexts/ThemeContext';
 import { serviceFactory } from '../config/supabase';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { CommonStyles, Colors, Spacing, BorderRadius, Typography } from '../styles/CommonStyles';
@@ -27,6 +28,8 @@ const STATUS_FILTERS = [
  * TournamentsScreen - Displays list of all tournaments with filtering
  */
 export default function TournamentsScreen({ navigation }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -209,10 +212,10 @@ export default function TournamentsScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: colors.cardBackground,
   },
   centerContent: {
     justifyContent: 'center',
@@ -222,7 +225,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: Spacing.md,
     fontSize: Typography.md,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   errorIcon: {
     fontSize: 48,
@@ -247,14 +250,14 @@ const styles = StyleSheet.create({
   },
   searchContainer: {
     padding: Spacing.md,
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
   },
   searchInputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.backgroundInput,
+    backgroundColor: colors.backgroundSecondary,
     borderRadius: BorderRadius.md,
     paddingHorizontal: Spacing.md,
   },
@@ -266,7 +269,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: Spacing.md,
     fontSize: Typography.md,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
   },
   clearIcon: {
     fontSize: 16,
@@ -274,9 +277,9 @@ const styles = StyleSheet.create({
     padding: Spacing.xs,
   },
   filterContainer: {
-    backgroundColor: Colors.cardBackground,
+    backgroundColor: colors.cardBackground,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    borderBottomColor: colors.borderLight,
   },
   filterScrollContent: {
     paddingHorizontal: Spacing.md,
@@ -287,7 +290,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     borderRadius: BorderRadius.full,
-    backgroundColor: Colors.gray100,
+    backgroundColor: colors.backgroundSecondary,
     marginRight: Spacing.sm,
   },
   filterPillActive: {
@@ -295,7 +298,7 @@ const styles = StyleSheet.create({
   },
   filterPillText: {
     fontSize: Typography.sm,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '500',
   },
   filterPillTextActive: {
@@ -321,12 +324,12 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: Typography.lg,
     fontWeight: '600',
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     marginBottom: Spacing.sm,
   },
   emptyText: {
     fontSize: Typography.md,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
   },
 });

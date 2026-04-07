@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, Alert, StyleSheet } from 'react-native';
 import { CommonStyles, Colors, Spacing } from '../styles/CommonStyles';
+import { useTheme } from '../contexts/ThemeContext';
 import EnhancedCard from './ui/EnhancedCard';
 import EnhancedButton from './ui/EnhancedButton';
 import StatusBadge from './ui/StatusBadge';
 
 const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
+  const { colors } = useTheme();
   const [draftInfo, setDraftInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [countdown, setCountdown] = useState('');
@@ -200,7 +202,7 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
       )}
 
       {!playerInDraft && draft.status !== 'completed' && (
-        <Text style={[CommonStyles.caption, { fontStyle: 'italic', color: Colors.textSecondary }]}>
+        <Text style={[CommonStyles.caption, { fontStyle: 'italic', color: colors.textSecondary }]}>
           You're not participating in this draft
         </Text>
       )}
