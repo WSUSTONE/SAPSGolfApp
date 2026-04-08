@@ -111,7 +111,7 @@ export const PlayerTournamentMatches: React.FC = () => {
 
         const upcomingMatches = playerMatches.filter((match: any) => {
           const tournament = match.tournaments;
-          if (!tournament || tournament.is_test) return false;
+          if (!tournament || tournament.is_test || tournament.is_hidden) return false;
           return tournament.status === 'scheduled' || tournament.status === 'in_progress';
         });
 
@@ -171,7 +171,7 @@ export const PlayerTournamentMatches: React.FC = () => {
         const tournamentMap = new Map<string, UpcomingTournament>();
         for (const row of (playerTournamentRows || []) as any[]) {
           const tournament = row.tournaments;
-          if (!tournament || tournament.is_test) continue;
+          if (!tournament || tournament.is_test || tournament.is_hidden) continue;
 
           const derivedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
           const isVisibleUpcoming =

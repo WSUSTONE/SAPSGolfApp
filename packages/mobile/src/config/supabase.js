@@ -769,7 +769,7 @@ export const tournamentService = {
           tournament_id,
           team_id,
           tournament:tournaments!inner(
-            id, name, start_date, end_date, status, scoring_type, format_category, description, is_test
+            id, name, start_date, end_date, status, scoring_type, format_category, description, is_test, is_hidden
           )
         `)
         .eq('player_id', playerId)
@@ -779,7 +779,7 @@ export const tournamentService = {
 
       const upcoming = (data || [])
         .map(r => ({ ...r.tournament, team_id: r.team_id }))
-        .filter(t => t && !t.is_test && ['scheduled', 'in_progress'].includes(t.status))
+        .filter(t => t && !t.is_test && !t.is_hidden && ['scheduled', 'in_progress'].includes(t.status))
         .sort((a, b) => (a.start_date || '').localeCompare(b.start_date || ''));
 
       // For each tournament, fetch upcoming rounds with team tee times

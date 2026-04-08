@@ -109,6 +109,8 @@ Stores player-specific match data including scores, handicaps, and scorecard ima
 | opponent_net_score | integer | YES | | Opponent's net score |
 | opponent_adjusted_gross_score | integer | YES | | Opponent's adjusted gross score |
 | opponent_points | numeric | YES | | Opponent's points earned |
+| player_absent | boolean | NO | false | Whether the player was absent for this match (opponent awarded 8 pts, player's scores not counted for handicap) |
+| opponent_absent | boolean | NO | false | Whether the opponent was absent for this match (player awarded 8 pts, opponent's scores not counted for handicap) |
 | status | text | YES | | Match status (inherits from parent match) |
 | scorecard_image_url | text | YES | | URL to uploaded scorecard photo in Supabase Storage |
 | created_at | timestamptz | YES | NOW() | When the record was created |

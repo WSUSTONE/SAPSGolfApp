@@ -33,6 +33,7 @@ interface ScoreManagementActions {
   handleConfirmScorecard: (playerType: 'player' | 'opponent') => Promise<void>;
   handleAdminConfirmBoth: () => Promise<void>;
   handleReopenMatch: () => Promise<void>;
+  handleMarkSelfAbsent: () => Promise<void>;
   setEditingScore: (editingScore: ScoreManagementState['editingScore']) => void;
   clearSaveError: () => void;
 }
@@ -361,6 +362,36 @@ export const useScoreManagement = ({
     }
   }, [playerMatch, playerMatchId, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts, serviceFactory, onDataRefresh]);
 
+  // Allow the player to self-report as absent for their match.
+  // Backend enforces that only the player or an admin may call the RPC.
+  const handleMarkSelfAbsent = useCallback(async (): Promise<void> => {
+    if (!playerMatch || !playerMatchId) return;
+
+    updateState({ confirming: true });
+
+    try {
+      const result = await serviceFactory.getMatchesService().markPlayerAbsent(playerMatchId);
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to mark as absent');
+      }
+
+      logScores('Player marked as absent', { playerMatchId });
+
+      if (onDataRefresh) {
+        await onDataRefresh();
+      }
+
+      updateState({ confirming: false });
+    } catch (error) {
+      logScores('Error marking player as absent', error);
+      updateState({
+        confirming: false,
+        saveError: error instanceof Error ? error.message : 'Failed to mark as absent',
+        showSaveError: true,
+      });
+    }
+  }, [playerMatch, playerMatchId, serviceFactory, onDataRefresh, logScores, updateState]);
+
   // Handle admin reopening a completed match
   const handleReopenMatch = useCallback(async (): Promise<void> => {
     if (!playerMatch || !playerMatchId || !userIsAdmin || !adminModeEnabled) return;
@@ -399,6 +430,7 @@ export const useScoreManagement = ({
     handleConfirmScorecard,
     handleAdminConfirmBoth,
     handleReopenMatch,
+    handleMarkSelfAbsent,
     setEditingScore: (editingScore) => updateState({ editingScore }),
     clearSaveError: () => updateState({ saveError: null, showSaveError: false }),
   };

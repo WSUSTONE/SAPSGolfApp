@@ -30,6 +30,14 @@ const Dashboard = () => {
   const [leaderboardStats, setLeaderboardStats] = useState<LeaderboardStats | null>(null);
   const [lastCompletedMatch, setLastCompletedMatch] = useState<any>(null);
   const [draftInfo, setDraftInfo] = useState<any>(null);
+  const [draftDismissed, setDraftDismissed] = useState(() => {
+    try {
+      const dismissed = JSON.parse(localStorage.getItem('dismissedDrafts') || '[]');
+      return dismissed as string[];
+    } catch {
+      return [] as string[];
+    }
+  });
   const logDashboard = useDebugLogger('ui', 'Dashboard');
 
   const lastMatchOpponentId = lastCompletedMatch?.opponent_id;
@@ -283,7 +291,7 @@ const Dashboard = () => {
       </Paper>
 
       {/* Draft Card — full width */}
-      {draftInfo && (
+      {draftInfo && !draftDismissed.includes(draftInfo.draft?.id) && (
         <Box sx={{ mb: { xs: 1.5, sm: 2, md: 3 } }}>
           <DraftCard
             draft={draftInfo.draft}
@@ -291,6 +299,11 @@ const Dashboard = () => {
             isPlayersTurn={draftInfo.isPlayersTurn}
             playerTeamName={draftInfo.playerTeamName}
             playerPositionBucket={draftInfo.playerPositionBucket}
+            onDismiss={draftInfo.draft?.status === 'completed' ? () => {
+              const next = [...draftDismissed, draftInfo.draft.id];
+              setDraftDismissed(next);
+              localStorage.setItem('dismissedDrafts', JSON.stringify(next));
+            } : undefined}
           />
         </Box>
       )}

@@ -274,6 +274,9 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
                 {row.is_test && (
                   <Chip label="TEST" size="small" color="secondary" variant="outlined" />
                 )}
+                {row.is_hidden && (
+                  <Chip label="HIDDEN" size="small" color="default" variant="outlined" />
+                )}
               </Box>
             ),
           },

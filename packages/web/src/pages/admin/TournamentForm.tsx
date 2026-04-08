@@ -238,6 +238,7 @@ const TournamentForm = () => {
           start_date: data.start_date ?? undefined,
           end_date: data.end_date ?? undefined,
           exclude_from_index: (data as any).exclude_from_index ?? false,
+          is_hidden: (data as any).is_hidden ?? false,
         };
         setTournament(normalized);
 
@@ -755,6 +756,8 @@ const TournamentForm = () => {
         if (tournament.exclude_from_index !== undefined) {
           updatePayload.exclude_from_index = tournament.exclude_from_index;
         }
+        // Include is_hidden
+        updatePayload.is_hidden = tournament.is_hidden ?? false;
         // Only include optional fields if they have values
         if (tournament.description?.trim()) {
           updatePayload.description = tournament.description.trim();
@@ -1056,6 +1059,20 @@ const TournamentForm = () => {
             <MenuItem value="completed">Completed</MenuItem>
           </Select>
         </FormControl>
+      </Grid>
+      <Grid item xs={12} sm={4}>
+        <FormControlLabel
+          control={
+            <Switch
+              checked={tournament.is_hidden ?? false}
+              onChange={(e) => setTournament(prev => ({ ...prev, is_hidden: e.target.checked }))}
+            />
+          }
+          label="Hide from public listings"
+        />
+        <Typography variant="caption" color="text.secondary" display="block">
+          Hides this tournament from player dashboards and the tournaments page.
+        </Typography>
       </Grid>
     </Grid>
   );

@@ -14,9 +14,15 @@ import Alert from '@mui/material/Alert';
 import CircularProgress from '@mui/material/CircularProgress';
 import Chip from '@mui/material/Chip';
 import Divider from '@mui/material/Divider';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogActions from '@mui/material/DialogActions';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import GolfCourseIcon from '@mui/icons-material/GolfCourse';
+import PersonOffIcon from '@mui/icons-material/PersonOff';
 import { useAuth } from '../../contexts/AuthContext';
 import { MatchStatus, NinePlayed, parseDateLocal } from '@saps-golf/core';
 import { HoleNumber } from '@saps-golf/core/types/scoreTypes';
@@ -29,7 +35,7 @@ import { useScoreManagement } from './hooks/useScoreManagement';
 
 const MatchScorecard: React.FC = (): React.ReactElement | null => {
   const { id: playerMatchId } = useParams<{ id: string }>();
-  const { user, isAdmin: userIsAdmin, adminModeEnabled } = useAuth();
+  const { user, player, isAdmin: userIsAdmin, adminModeEnabled } = useAuth();
   const navigate = useNavigate();
   
   // Data fetching hook
@@ -48,10 +54,13 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
   }, [playerMatch]);
 
   // Score management hook
+  const [absentDialogOpen, setAbsentDialogOpen] = useState(false);
+
   const {
     saving, confirming, canEditScores, editingScore, playerConfirmed, opponentConfirmed,
     showSaveSuccess, showSaveError, saveError,
     handleScoreSave, handleConfirmScorecard, handleAdminConfirmBoth, handleReopenMatch,
+    handleMarkSelfAbsent,
     setEditingScore, clearSaveError
   } = useScoreManagement({
     playerMatchId, playerMatch, playerScores, opponentScores, holes,
@@ -109,6 +118,11 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
 
   const statusString = playerMatch?.status as string;
   const isMatchCompleted = statusString === MatchStatus.Completed;
+
+  // True when the currently logged-in player is the 'player' side of this row
+  // (each player views their own player_match row, so this is the common case)
+  const isSelfPlayer = !!(player?.id && playerMatch?.player_id === player.id);
+  const alreadyMarkedAbsent = !!(playerMatch as any)?.player_absent;
 
   // Navigate back to matches
   const goBack = useCallback((): void => {
@@ -394,6 +408,32 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         </Table>
       </TableContainer>
 
+      {/* Absent self-report card — only visible to the player themselves */}
+      {isSelfPlayer && !isMatchCompleted && (
+        <Alert
+          severity={alreadyMarkedAbsent ? 'warning' : 'info'}
+          icon={<PersonOffIcon />}
+          sx={{ mb: 2, borderRadius: 2 }}
+          action={
+            !alreadyMarkedAbsent ? (
+              <Button
+                color="inherit"
+                size="small"
+                startIcon={<PersonOffIcon />}
+                onClick={() => setAbsentDialogOpen(true)}
+                disabled={confirming}
+              >
+                Can't Make It
+              </Button>
+            ) : undefined
+          }
+        >
+          {alreadyMarkedAbsent
+            ? 'You have been marked absent for this match. Your opponent has been awarded 8 points.'
+            : 'Not going to make it? Let your opponent know so they can receive their points.'}
+        </Alert>
+      )}
+
       {/* Confirmation Card — outside the table for clean layout */}
       {!isMatchCompleted && (
         <Paper elevation={1} sx={{ p: { xs: 1.5, sm: 2 }, mb: 2, borderRadius: 2, backgroundColor: 'rgba(25,118,210,0.04)', border: '1px solid rgba(25,118,210,0.15)' }}>
@@ -439,6 +479,33 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
           </Box>
         </Paper>
       )}
+
+      {/* Absent confirm dialog */}
+      <Dialog open={absentDialogOpen} onClose={() => setAbsentDialogOpen(false)}>
+        <DialogTitle>Mark Yourself as Absent?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            This will record you as absent for this match. Your opponent will automatically receive
+            <strong> 8 points</strong> and the match will be marked as complete. No round data will
+            be recorded for your handicap. This action cannot be undone by you.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAbsentDialogOpen(false)} disabled={confirming}>Cancel</Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={confirming}
+            startIcon={<PersonOffIcon />}
+            onClick={async () => {
+              setAbsentDialogOpen(false);
+              await handleMarkSelfAbsent();
+            }}
+          >
+            Yes, I'm Absent
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Admin reopen — shown when completed */}
       {userIsAdmin && adminModeEnabled && isMatchCompleted && (

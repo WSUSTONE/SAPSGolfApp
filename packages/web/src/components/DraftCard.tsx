@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Paper, Typography, Box, Button, Chip } from '@mui/material';
-import { Gavel as DraftIcon, CalendarToday as CalendarIcon, EmojiEvents as TrophyIcon, Timer as TimerIcon } from '@mui/icons-material';
+import { Paper, Typography, Box, Button, Chip, IconButton } from '@mui/material';
+import { Gavel as DraftIcon, CalendarToday as CalendarIcon, EmojiEvents as TrophyIcon, Timer as TimerIcon, Close as CloseIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 
 interface DraftCardProps {
@@ -17,14 +17,16 @@ interface DraftCardProps {
   isPlayersTurn?: boolean;
   playerTeamName?: string;
   playerPositionBucket?: number;
+  onDismiss?: () => void;
 }
 
-export const DraftCard: React.FC<DraftCardProps> = ({ 
-  draft, 
-  playerInDraft, 
+export const DraftCard: React.FC<DraftCardProps> = ({
+  draft,
+  playerInDraft,
   isPlayersTurn,
   playerTeamName,
-  playerPositionBucket
+  playerPositionBucket,
+  onDismiss,
 }) => {
   const navigate = useNavigate();
   const [countdown, setCountdown] = useState<string>('');
@@ -130,14 +132,21 @@ export const DraftCard: React.FC<DraftCardProps> = ({
               )}
             </Box>
           </Box>
-          <Button
-            variant="outlined"
-            size="small"
-            onClick={() => navigate(`/draft/${draft.id}`)}
-            sx={{ minWidth: 'auto', px: 1.5, whiteSpace: 'nowrap' }}
-          >
-            View Results
-          </Button>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <Button
+              variant="outlined"
+              size="small"
+              onClick={() => navigate(`/draft/${draft.id}`)}
+              sx={{ minWidth: 'auto', px: 1.5, whiteSpace: 'nowrap' }}
+            >
+              View Results
+            </Button>
+            {onDismiss && (
+              <IconButton size="small" onClick={onDismiss} title="Dismiss">
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            )}
+          </Box>
         </Box>
       </Paper>
     );

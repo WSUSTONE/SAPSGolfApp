@@ -23,19 +23,21 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
+  Switch,
+  FormControlLabel,
+  Tooltip,
 } from '@mui/material';
-import { alpha } from '@mui/material/styles';
 import {
   Save as SaveIcon,
   Cancel as CancelIcon,
   Edit as EditIcon,
   ScoreboardOutlined as ScoreIcon,
+  PersonOff as PersonOffIcon,
 } from '@mui/icons-material';
 import {
   adminPageShellSx,
   adminPanelPaperSx,
   adminTableSurfaceSx,
-  adminTableHeaderRowSx,
   adminLoadingPaperSx,
   adminSelectSx,
   adminScorecardSurfaceSx,
@@ -98,6 +100,10 @@ const AdminScoreEntry: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState(false);
+  const [playerAbsent, setPlayerAbsent] = useState(false);
+  const [opponentAbsent, setOpponentAbsent] = useState(false);
+
+  const ABSENT_WINNER_POINTS = 8;
 
   useEffect(() => {
     if (seasons.length > 0 && !selectedSeason) {
@@ -140,6 +146,8 @@ const AdminScoreEntry: React.FC = () => {
 
   const loadScorecard = async (playerMatchId: string) => {
     setLoading(true);
+    setPlayerAbsent(false);
+    setOpponentAbsent(false);
     try {
       const matchesService = serviceFactory.getMatchesService();
       const result = await matchesService.getPlayerMatchScorecard(playerMatchId);
@@ -194,6 +202,32 @@ const AdminScoreEntry: React.FC = () => {
       playerAdjGross: 0, opponentAdjGross: 0,
       playerPoints: 0, opponentPoints: 0 
     };
+
+    // Absent override: present player wins 8 pts, absent player gets 0
+    if (opponentAbsent) {
+      let playerGross = 0, playerNet = 0, playerAdjGross = 0;
+      scorecard.holes.forEach(hole => {
+        const s = parseInt(scores[hole.hole_number]?.player || '0');
+        if (s > 0) {
+          playerGross += s;
+          playerAdjGross += Math.min(s, hole.par + 2 + (hole.player_gets_stroke ? 1 : 0));
+          playerNet += s - (hole.player_gets_stroke ? 1 : 0);
+        }
+      });
+      return { playerGross, opponentGross: 0, playerNet, opponentNet: 0, playerAdjGross, opponentAdjGross: 0, playerPoints: ABSENT_WINNER_POINTS, opponentPoints: 0 };
+    }
+    if (playerAbsent) {
+      let opponentGross = 0, opponentNet = 0, opponentAdjGross = 0;
+      scorecard.holes.forEach(hole => {
+        const s = parseInt(scores[hole.hole_number]?.opponent || '0');
+        if (s > 0) {
+          opponentGross += s;
+          opponentAdjGross += Math.min(s, hole.par + 2 + (hole.opponent_gets_stroke ? 1 : 0));
+          opponentNet += s - (hole.opponent_gets_stroke ? 1 : 0);
+        }
+      });
+      return { playerGross: 0, opponentGross, playerNet: 0, opponentNet, playerAdjGross: 0, opponentAdjGross, playerPoints: 0, opponentPoints: ABSENT_WINNER_POINTS };
+    }
     
     let playerGross = 0;
     let opponentGross = 0;
@@ -253,15 +287,17 @@ const AdminScoreEntry: React.FC = () => {
   const handleSave = async () => {
     if (!scorecard || !selectedMatch) return;
     
-    // Validate all holes have scores
+    // Validate: only the present player needs scores when someone is absent
     const missingScores = scorecard.holes.some(hole => {
       const playerScore = parseInt(scores[hole.hole_number]?.player || '0');
       const opponentScore = parseInt(scores[hole.hole_number]?.opponent || '0');
+      if (opponentAbsent) return playerScore === 0;   // only need player scores
+      if (playerAbsent) return opponentScore === 0;   // only need opponent scores
       return playerScore === 0 || opponentScore === 0;
     });
     
     if (missingScores) {
-      showNotification('Please enter scores for all holes', 'warning');
+      showNotification('Please enter scores for the present player', 'warning');
       return;
     }
     
@@ -277,11 +313,13 @@ const AdminScoreEntry: React.FC = () => {
     try {
       const matchesService = serviceFactory.getMatchesService();
       
-      // Format scores for RPC
+      // Format scores for RPC.
+      // When a player is absent their scores are zeroed out so they don't
+      // get written to the `scores` table for handicap purposes.
       const formattedScores = scorecard.holes.map(hole => ({
         hole_number: hole.hole_number,
-        player_gross: parseInt(scores[hole.hole_number]?.player || '0'),
-        opponent_gross: parseInt(scores[hole.hole_number]?.opponent || '0'),
+        player_gross: playerAbsent ? 0 : parseInt(scores[hole.hole_number]?.player || '0'),
+        opponent_gross: opponentAbsent ? 0 : parseInt(scores[hole.hole_number]?.opponent || '0'),
       }));
       
       const result = await matchesService.savePlayerMatchScores(selectedMatch, formattedScores);
@@ -289,8 +327,17 @@ const AdminScoreEntry: React.FC = () => {
       if (result.success) {
         const totals = calculateTotals();
 
-        // Update the single player_matches row with all totals and points
-        const updateResult = await matchesService.updatePlayerMatchTotals(selectedMatch, totals);
+        // Update the single player_matches row with all totals, points, and absent flags
+        const updateResult = await matchesService.updatePlayerMatchTotals(selectedMatch, {
+          playerGross: totals.playerGross,
+          playerNet: totals.playerNet,
+          opponentGross: totals.opponentGross,
+          opponentNet: totals.opponentNet,
+          playerPoints: totals.playerPoints,
+          opponentPoints: totals.opponentPoints,
+          playerAbsent,
+          opponentAbsent,
+        });
         if (!updateResult.success) {
           showNotification(`Warning: scores saved but totals update failed: ${updateResult.error}`, 'warning');
         }
@@ -302,6 +349,8 @@ const AdminScoreEntry: React.FC = () => {
         setSelectedMatch(null);
         setScorecard(null);
         setScores({});
+        setPlayerAbsent(false);
+        setOpponentAbsent(false);
         await loadPlayerMatches();
       } else {
         showNotification(result.error || 'Failed to save scores', 'error');
@@ -318,6 +367,8 @@ const AdminScoreEntry: React.FC = () => {
     setSelectedMatch(null);
     setScorecard(null);
     setScores({});
+    setPlayerAbsent(false);
+    setOpponentAbsent(false);
   };
 
   const getStatusColor = (status: string) => {
@@ -481,11 +532,56 @@ const AdminScoreEntry: React.FC = () => {
                     Week {scorecard.week_number} • {scorecard.course_name} • {scorecard.nine_played === 'front' ? 'Front 9' : 'Back 9'}
                   </Typography>
                 </Box>
-                <Box display="flex" gap={1} flexWrap="wrap">
+                <Box display="flex" gap={1} flexWrap="wrap" alignItems="center">
                   <Chip label={`${scorecard.player_name}: ${scorecard.player_handicap}`} size="small" />
                   <Chip label={`${scorecard.opponent_name}: ${scorecard.opponent_handicap}`} size="small" />
                 </Box>
               </Box>
+
+              {/* Absent toggles */}
+              <Box display="flex" gap={3} mb={2} flexWrap="wrap">
+                <Tooltip title="Mark as absent – opponent is awarded 8 points and this player's scores won't count toward handicap">
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={playerAbsent}
+                        onChange={e => { setPlayerAbsent(e.target.checked); if (e.target.checked) setOpponentAbsent(false); }}
+                        color="warning"
+                      />
+                    }
+                    label={
+                      <Box display="flex" alignItems="center" gap={0.5}>
+                        <PersonOffIcon fontSize="small" color={playerAbsent ? 'warning' : 'disabled'} />
+                        <Typography variant="body2">{scorecard.player_name} absent</Typography>
+                      </Box>
+                    }
+                  />
+                </Tooltip>
+                <Tooltip title="Mark as absent – player is awarded 8 points and opponent's scores won't count toward handicap">
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={opponentAbsent}
+                        onChange={e => { setOpponentAbsent(e.target.checked); if (e.target.checked) setPlayerAbsent(false); }}
+                        color="warning"
+                      />
+                    }
+                    label={
+                      <Box display="flex" alignItems="center" gap={0.5}>
+                        <PersonOffIcon fontSize="small" color={opponentAbsent ? 'warning' : 'disabled'} />
+                        <Typography variant="body2">{scorecard.opponent_name} absent</Typography>
+                      </Box>
+                    }
+                  />
+                </Tooltip>
+              </Box>
+              {(playerAbsent || opponentAbsent) && (
+                <Alert severity="warning" icon={<PersonOffIcon />} sx={{ mb: 2 }}>
+                  <strong>{playerAbsent ? scorecard.player_name : scorecard.opponent_name}</strong> is marked absent.
+                  {' '}<strong>{playerAbsent ? scorecard.opponent_name : scorecard.player_name}</strong> is awarded <strong>8 points</strong>.
+                  Only the present player's scores count toward handicap.
+                </Alert>
+              )}
 
               <TableContainer sx={adminInnerTableSx}>
                 <Table size="small" sx={{ '& .MuiTableCell-root': { py: 0.5, px: 1 } }}>
@@ -530,9 +626,12 @@ const AdminScoreEntry: React.FC = () => {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    <TableRow>
+                    <TableRow sx={{ opacity: playerAbsent ? 0.45 : 1 }}>
                       <TableCell sx={{ minWidth: 100 }}>
-                        <Typography variant="body2" fontWeight="bold">{scorecard.player_name}</Typography>
+                        <Box display="flex" alignItems="center" gap={0.5}>
+                          {playerAbsent && <PersonOffIcon fontSize="small" color="warning" />}
+                          <Typography variant="body2" fontWeight="bold">{scorecard.player_name}</Typography>
+                        </Box>
                       </TableCell>
                       {scorecard.holes.map((hole) => {
                         const playerScore = parseInt(scores[hole.hole_number]?.player || '0');
@@ -547,6 +646,7 @@ const AdminScoreEntry: React.FC = () => {
                               </Typography>
                               <TextField
                                 type="number"
+                                disabled={playerAbsent}
                                 value={scores[hole.hole_number]?.player || ''}
                                 onChange={(e) => handleScoreChange(hole.hole_number, 'player', e.target.value)}
                                 inputProps={{ min: 1, max: 15, style: { textAlign: 'center', width: '100%' } }}
@@ -621,9 +721,12 @@ const AdminScoreEntry: React.FC = () => {
                       </TableCell>
                     </TableRow>
 
-                    <TableRow>
+                    <TableRow sx={{ opacity: opponentAbsent ? 0.45 : 1 }}>
                       <TableCell sx={{ minWidth: 100 }}>
-                        <Typography variant="body2" fontWeight="bold">{scorecard.opponent_name}</Typography>
+                        <Box display="flex" alignItems="center" gap={0.5}>
+                          {opponentAbsent && <PersonOffIcon fontSize="small" color="warning" />}
+                          <Typography variant="body2" fontWeight="bold">{scorecard.opponent_name}</Typography>
+                        </Box>
                       </TableCell>
                       {scorecard.holes.map((hole) => {
                         const opponentScore = parseInt(scores[hole.hole_number]?.opponent || '0');
@@ -638,6 +741,7 @@ const AdminScoreEntry: React.FC = () => {
                               </Typography>
                               <TextField
                                 type="number"
+                                disabled={opponentAbsent}
                                 value={scores[hole.hole_number]?.opponent || ''}
                                 onChange={(e) => handleScoreChange(hole.hole_number, 'opponent', e.target.value)}
                                 inputProps={{ min: 1, max: 15, style: { textAlign: 'center', width: '100%' } }}
@@ -717,21 +821,31 @@ const AdminScoreEntry: React.FC = () => {
           </Typography>
           {scorecard && (
             <Box mt={2}>
+              {(playerAbsent || opponentAbsent) && (
+                <Alert severity="warning" icon={<PersonOffIcon />} sx={{ mb: 2 }}>
+                  <strong>{playerAbsent ? scorecard.player_name : scorecard.opponent_name}</strong> is absent.
+                  {' '}<strong>{playerAbsent ? scorecard.opponent_name : scorecard.player_name}</strong> receives <strong>8 points</strong>.
+                </Alert>
+              )}
               <Typography variant="body2">
                 <strong>{scorecard.player_name}:</strong> {totals.playerPoints} points
+                {playerAbsent && <Chip label="Absent" size="small" color="warning" sx={{ ml: 1 }} />}
               </Typography>
               <Typography variant="caption" display="block" color="text.secondary" sx={{ ml: 2 }}>
-                {totals.playerGross} / {totals.playerNet} - {totals.playerAdjGross}
+                {totals.playerGross > 0 ? `${totals.playerGross} / ${totals.playerNet} - ${totals.playerAdjGross}` : 'No round data recorded'}
               </Typography>
               <Typography variant="body2" sx={{ mt: 1 }}>
                 <strong>{scorecard.opponent_name}:</strong> {totals.opponentPoints} points
+                {opponentAbsent && <Chip label="Absent" size="small" color="warning" sx={{ ml: 1 }} />}
               </Typography>
               <Typography variant="caption" display="block" color="text.secondary" sx={{ ml: 2 }}>
-                {totals.opponentGross} / {totals.opponentNet} - {totals.opponentAdjGross}
+                {totals.opponentGross > 0 ? `${totals.opponentGross} / ${totals.opponentNet} - ${totals.opponentAdjGross}` : 'No round data recorded'}
               </Typography>
-              <Alert severity="info" sx={{ mt: 2 }}>
-                Max score per hole = Net Double Bogey (Par + 2 + handicap strokes)
-              </Alert>
+              {!playerAbsent && !opponentAbsent && (
+                <Alert severity="info" sx={{ mt: 2 }}>
+                  Max score per hole = Net Double Bogey (Par + 2 + handicap strokes)
+                </Alert>
+              )}
             </Box>
           )}
         </DialogContent>

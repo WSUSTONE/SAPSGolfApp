@@ -185,6 +185,9 @@ export interface Tournament {
   
   /** Flag to mark test tournaments (hidden from regular users) */
   is_test?: boolean;
+
+  /** Flag for admins to hide a tournament from public listings */
+  is_hidden?: boolean;
   
   /** Name of the tournament */
   name: string;

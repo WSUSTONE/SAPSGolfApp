@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, Alert, StyleSheet } from 'react-native';
+import { View, Text, Alert, StyleSheet, TouchableOpacity } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CommonStyles, Colors, Spacing } from '../styles/CommonStyles';
 import { useTheme } from '../contexts/ThemeContext';
 import EnhancedCard from './ui/EnhancedCard';
@@ -11,6 +12,7 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
   const [draftInfo, setDraftInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [countdown, setCountdown] = useState('');
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
     loadDraftInfo();
@@ -61,11 +63,34 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
       const result = await draftService.getActiveSeasonDraft();
       if (result.success && result.data?.draft) {
         setDraftInfo(result.data);
+        // Check if this completed draft was dismissed
+        if (result.data.draft.status === 'completed') {
+          const raw = await AsyncStorage.getItem('dismissedDrafts');
+          const dismissed = raw ? JSON.parse(raw) : [];
+          if (dismissed.includes(result.data.draft.id)) {
+            setDismissed(true);
+          }
+        }
       }
     } catch (error) {
       console.error('Error loading draft:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDismiss = async () => {
+    if (!draftInfo?.draft?.id) return;
+    try {
+      const raw = await AsyncStorage.getItem('dismissedDrafts');
+      const list = raw ? JSON.parse(raw) : [];
+      if (!list.includes(draftInfo.draft.id)) {
+        list.push(draftInfo.draft.id);
+        await AsyncStorage.setItem('dismissedDrafts', JSON.stringify(list));
+      }
+      setDismissed(true);
+    } catch (error) {
+      console.error('Error dismissing draft:', error);
     }
   };
 
@@ -125,7 +150,7 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
 
   // Summary layout for completed drafts
   if (draft.status === 'completed') {
-    if (hideWhenCompleted) {
+    if (hideWhenCompleted || dismissed) {
       return null;
     }
 
@@ -152,13 +177,18 @@ const DraftCard = ({ navigation, hideWhenCompleted = false }) => {
               )}
             </View>
           </View>
-          <EnhancedButton
-            title="View Results"
-            onPress={handleDraftPress}
-            variant="primary"
-            style={completedStyles.button}
-            textStyle={completedStyles.buttonText}
-          />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <EnhancedButton
+              title="View Results"
+              onPress={handleDraftPress}
+              variant="primary"
+              style={completedStyles.button}
+              textStyle={completedStyles.buttonText}
+            />
+            <TouchableOpacity onPress={handleDismiss} style={completedStyles.dismissButton}>
+              <Text style={completedStyles.dismissText}>✕</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     );
@@ -258,6 +288,19 @@ const completedStyles = StyleSheet.create({
     color: '#fff',
     fontWeight: '700',
     fontSize: 14,
+  },
+  dismissButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dismissText: {
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 13,
+    fontWeight: '700',
   },
 });
 

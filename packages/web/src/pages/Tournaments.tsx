@@ -49,7 +49,7 @@ const Tournaments = () => {
         if (result.success && result.data) {
           // Explicitly cast to the imported Tournament type
           // Filter out test tournaments for non-admin users
-          const tournamentsData = (result.data as Tournament[]).filter(t => !t.is_test);
+          const tournamentsData = (result.data as Tournament[]).filter(t => !t.is_test && !t.is_hidden);
           setTournaments(tournamentsData);
           setFilteredTournaments(tournamentsData);
         } else {
