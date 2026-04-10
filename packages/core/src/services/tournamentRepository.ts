@@ -87,7 +87,7 @@ export class TournamentRepository {
       .from('tournament_players')
       .select(`
         *,
-        player:player_id (*)
+        player:players (*)
       `)
       .eq('tournament_id', tournamentId);
 

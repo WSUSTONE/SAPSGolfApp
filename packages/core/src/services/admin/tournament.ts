@@ -182,7 +182,7 @@ export class TournamentService {
               *,
               members:tournament_players (
                 *,
-                player:player_id (*)
+                player:players (*)
               )
             `)
             .eq('tournament_id', tournamentId)
@@ -265,7 +265,7 @@ export class TournamentService {
               *,
               members:tournament_players (
                 *,
-                player:player_id (*)
+                player:players (*)
               )
             `)
             .eq('id', createdTeam.id)
@@ -314,7 +314,7 @@ export class TournamentService {
               *,
               members:tournament_players (
                 *,
-                player:player_id (*)
+                player:players (*)
               )
             `)
             .eq('id', teamId)
@@ -469,7 +469,7 @@ export class TournamentService {
             .from('tournament_players')
             .select(`
               *,
-              player:player_id (*),
+              player:players (*),
               team:team_id (*)
             `)
             .eq('tournament_id', tournamentId)

@@ -154,11 +154,11 @@ export class SchedulingService {
         // 2. Fetch players for both teams (including player info for handicap calculation)
         const { data: homePlayers, error: homePlayersError } = await this.supabase
             .from('team_players')
-            .select('*, player:player_id(id, index)')
+            .select('*, player:players(id, index)')
             .eq('team_id', homeTeamId);
         const { data: awayPlayers, error: awayPlayersError } = await this.supabase
             .from('team_players')
-            .select('*, player:player_id(id, index)')
+            .select('*, player:players(id, index)')
             .eq('team_id', awayTeamId);
 
         if (homePlayersError || awayPlayersError || !homePlayers || !awayPlayers) {
