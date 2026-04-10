@@ -136,10 +136,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           const search = window.location.search || '';
           const isRecoveryLink =
             hash.includes('type=recovery') ||
-            hash.includes('access_token') ||
-            search.includes('type=recovery') ||
-            search.includes('token_hash=') ||
-            search.includes('access_token=');
+            search.includes('type=recovery');
 
           if (isRecoveryLink && window.location.pathname !== updatePasswordPath) {
             window.location.replace(`${updatePasswordPath}${search}${hash}`);

@@ -22,10 +22,7 @@ const pathname = window.location.pathname;
 
 const isRecoveryLink =
   hash.includes('type=recovery') ||
-  hash.includes('access_token') ||
-  search.includes('type=recovery') ||
-  search.includes('token_hash=') ||
-  search.includes('access_token=');
+  search.includes('type=recovery');
 
 if (isRecoveryLink && pathname !== updatePasswordPath) {
   // Preserve the full URL (search + hash) which contains the tokens
