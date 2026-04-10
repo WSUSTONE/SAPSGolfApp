@@ -43,9 +43,15 @@ const Dashboard = () => {
   const lastMatchOpponentId = lastCompletedMatch?.opponent_id;
   const opponentContacts = useOpponentContacts(lastMatchOpponentId ? [lastMatchOpponentId] : []);
 
-  const getYearsInLeague = (yearJoined?: number | null) => {
+  const getYearsInLeague = (yearJoined?: number | null, skippedYears?: number[] | null) => {
     if (!yearJoined) return null;
-    return Math.max(0, new Date().getFullYear() - yearJoined + 1);
+    const currentYear = new Date().getFullYear();
+    const rawYears = Math.max(0, currentYear - yearJoined + 1);
+    const validSkippedYears = Array.isArray(skippedYears)
+      ? skippedYears.filter((year) => Number.isFinite(Number(year)) && Number(year) >= yearJoined && Number(year) <= currentYear)
+      : [];
+
+    return Math.max(0, rawYears - validSkippedYears.length);
   };
 
   const resolveJoinYear = (record: any): number | null => {
@@ -96,6 +102,9 @@ const Dashboard = () => {
         const fallbackJoinYear = resolveJoinYear(player as any);
         if (fallbackJoinYear != null) {
           fallbackPlayerInfo.year_joined = fallbackJoinYear;
+        }
+        if (Array.isArray((player as any).skipped_years)) {
+          (fallbackPlayerInfo as any).skipped_years = (player as any).skipped_years;
         }
 
         // Some RPC paths can omit year_joined; preserve it from auth-linked player context.
@@ -339,6 +348,11 @@ const Dashboard = () => {
                     <Typography variant="body2" color="textSecondary">
                       Your match results will appear here after completion.
                     </Typography>
+                    {playerInfo && (
+                      <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
+                        {getYearsInLeague(resolveJoinYear(playerInfo as any), (playerInfo as any)?.skipped_years)} years in league
+                      </Typography>
+                    )}
                   </Box>
                 )}
               </Paper>

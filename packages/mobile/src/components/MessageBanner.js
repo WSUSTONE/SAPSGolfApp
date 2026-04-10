@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useTheme } from '../contexts/ThemeContext';
 
 const MessageBanner = ({
   message,
@@ -17,6 +18,7 @@ const MessageBanner = ({
   onClose = null, // Callback when banner is closed
 }) => {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const [visible, setVisible] = useState(true);
   const [fadeAnim] = useState(new Animated.Value(1));
 
@@ -74,62 +76,47 @@ const MessageBanner = ({
     return null;
   }
 
-  const getBackgroundColor = () => {
+  const getColors = () => {
     switch (severity) {
       case 'error':
-        return '#ffebee';
+        return { bg: colors.error + '22', text: colors.error };
       case 'warning':
-        return '#fff3e0';
+        return { bg: colors.warning + '22', text: colors.warning };
       case 'success':
-        return '#e8f5e9';
+        return { bg: colors.success + '22', text: colors.success };
       case 'info':
       default:
-        return '#e3f2fd';
-    }
-  };
-
-  const getTextColor = () => {
-    switch (severity) {
-      case 'error':
-        return '#c62828';
-      case 'warning':
-        return '#e65100';
-      case 'success':
-        return '#2e7d32';
-      case 'info':
-      default:
-        return '#1565c0';
+        return { bg: colors.info + '22', text: colors.info };
     }
   };
 
   const getIcon = () => {
     switch (severity) {
-      case 'error':
-        return '❌';
-      case 'warning':
-        return '⚠️';
-      case 'success':
-        return '✅';
+      case 'error':   return '❌';
+      case 'warning': return '⚠️';
+      case 'success': return '✅';
       case 'info':
-      default:
-        return 'ℹ️';
+      default:        return 'ℹ️';
     }
   };
+
+  const { bg, text } = getColors();
 
   return (
     <Animated.View
       style={[
         styles.container,
-        { 
-          backgroundColor: getBackgroundColor(), 
+        {
+          backgroundColor: bg,
           opacity: fadeAnim,
           paddingTop: insets.top + 12,
+          borderBottomColor: text + '33',
         },
       ]}
     >
       <View style={styles.content}>
         <Text style={styles.icon}>{getIcon()}</Text>
-        <Text style={[styles.message, { color: getTextColor() }]}>
+        <Text style={[styles.message, { color: text }]}>
           {message}
         </Text>
         <TouchableOpacity
@@ -137,7 +124,7 @@ const MessageBanner = ({
           style={styles.closeButton}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <Text style={[styles.closeIcon, { color: getTextColor() }]}>✕</Text>
+          <Text style={[styles.closeIcon, { color: text }]}>✕</Text>
         </TouchableOpacity>
       </View>
     </Animated.View>
@@ -150,7 +137,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0, 0, 0, 0.1)',
   },
   content: {
     flexDirection: 'row',

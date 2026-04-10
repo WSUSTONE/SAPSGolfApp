@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as Calendar from 'expo-calendar';
-import { CommonStyles, Colors, Spacing, Typography, BorderRadius } from '../styles/CommonStyles';
+import { CommonStyles, Spacing, Typography, BorderRadius } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
@@ -82,7 +82,13 @@ export default function PlayerDetailsScreen({ route, navigation }) {
         : null;
 
     if (joinYear == null) return null;
-    return Math.max(0, new Date().getFullYear() - joinYear + 1);
+    const currentYear = new Date().getFullYear();
+    const rawYears = Math.max(0, currentYear - joinYear + 1);
+    const skippedYears = Array.isArray(player.skipped_years)
+      ? player.skipped_years.filter((year) => Number.isFinite(Number(year)) && Number(year) >= joinYear && Number(year) <= currentYear)
+      : [];
+
+    return Math.max(0, rawYears - skippedYears.length);
   };
 
   const loadPlayerData = useCallback(async () => {
@@ -338,7 +344,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
         
         <LoadingSpinner 
           text="Loading player details..."
-          color={Colors.primary}
+          color={colors.primary}
         />
       </View>
     );
@@ -401,8 +407,8 @@ export default function PlayerDetailsScreen({ route, navigation }) {
               await loadPlayerData();
               setRefreshing(false);
             }}
-            colors={[Colors.primary]}
-            tintColor={Colors.primary}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
           />
         }
       >
@@ -416,7 +422,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                   width: 72,
                   height: 72,
                   borderRadius: 36,
-                  backgroundColor: Colors.primary,
+                  backgroundColor: colors.primary,
                   alignItems: 'center',
                   justifyContent: 'center',
                   marginBottom: Spacing.sm,
@@ -426,7 +432,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                   shadowRadius: 4,
                   elevation: 3,
                 }}>
-                  <Text style={{ color: Colors.white, fontSize: 28, fontWeight: '700' }}>
+                  <Text style={{ color: colors.white, fontSize: 28, fontWeight: '700' }}>
                     {initials}
                   </Text>
                 </View>
@@ -439,20 +445,20 @@ export default function PlayerDetailsScreen({ route, navigation }) {
               {/* Stat tiles row */}
               <View style={{ flexDirection: 'row', marginTop: Spacing.md, gap: Spacing.sm }}>
                 <View style={{
-                  flex: 1, backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
+                  flex: 1, backgroundColor: colors.backgroundSecondary,
                   borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
                 }}>
-                  <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.primary }}>
+                  <Text style={{ fontSize: 22, fontWeight: '800', color: colors.primary }}>
                     {playerData.index != null ? Number(playerData.index).toFixed(1) : '—'}
                   </Text>
                   <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginTop: 2 }}>Handicap</Text>
                 </View>
                 {yearsInLeague != null && (
                   <View style={{
-                    flex: 1, backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
+                    flex: 1, backgroundColor: colors.backgroundSecondary,
                     borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
                   }}>
-                    <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.primary }}>
+                    <Text style={{ fontSize: 22, fontWeight: '800', color: colors.primary }}>
                       {yearsInLeague}
                     </Text>
                     <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginTop: 2 }}>Years in SAPS</Text>
@@ -460,10 +466,10 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                 )}
                 {playerData.date_of_birth && (
                   <View style={{
-                    flex: 1, backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
+                    flex: 1, backgroundColor: colors.backgroundSecondary,
                     borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
                   }}>
-                    <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.primary }}>
+                    <Text style={{ fontSize: 22, fontWeight: '800', color: colors.primary }}>
                       {new Date().getFullYear() - parseDateLocal(playerData.date_of_birth).getFullYear()}
                     </Text>
                     <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginTop: 2 }}>Age</Text>
@@ -473,24 +479,24 @@ export default function PlayerDetailsScreen({ route, navigation }) {
 
               {/* Contact rows — always visible */}
               {(playerData.email || playerData.phone || playerData.discord_handle) && (
-                <View style={{ marginTop: Spacing.md, borderTopWidth: 1, borderTopColor: Colors.gray200 || '#eee' }}>
+                <View style={{ marginTop: Spacing.md, borderTopWidth: 1, borderTopColor: colors.border }}>
                   {playerData.email && (
                     <TouchableOpacity
                       style={{
                         flexDirection: 'row', alignItems: 'center',
                         paddingVertical: 10,
                         borderBottomWidth: playerData.phone || playerData.discord_handle ? 1 : 0,
-                        borderBottomColor: Colors.gray200 || '#eee',
+                        borderBottomColor: colors.border,
                       }}
                       onPress={() => handleEmailPress(playerData.email)}
                       activeOpacity={0.6}
                     >
-                      <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#e8f5e9', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
+                      <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.primary + '20', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
                         <Text style={{ fontSize: 16 }}>📧</Text>
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: 1 }}>Email</Text>
-                        <Text style={{ fontSize: Typography.sm, color: Colors.primary, textDecorationLine: 'underline' }}>
+                        <Text style={{ fontSize: Typography.sm, color: colors.primary, textDecorationLine: 'underline' }}>
                           {playerData.email}
                         </Text>
                       </View>
@@ -503,17 +509,17 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                         flexDirection: 'row', alignItems: 'center',
                         paddingVertical: 10,
                         borderBottomWidth: playerData.discord_handle ? 1 : 0,
-                        borderBottomColor: Colors.gray200 || '#eee',
+                        borderBottomColor: colors.border,
                       }}
                       onPress={() => handlePhonePress(playerData.phone)}
                       activeOpacity={0.6}
                     >
-                      <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#e8f5e9', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
+                      <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.primary + '20', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
                         <Text style={{ fontSize: 16 }}>📞</Text>
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: 1 }}>Phone</Text>
-                        <Text style={{ fontSize: Typography.sm, color: Colors.primary, textDecorationLine: 'underline' }}>
+                        <Text style={{ fontSize: Typography.sm, color: colors.primary, textDecorationLine: 'underline' }}>
                           {playerData.phone}
                         </Text>
                       </View>
@@ -522,7 +528,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                   )}
                   {playerData.discord_handle && (
                     <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10 }}>
-                      <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#e8eaf6', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
+                      <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.primary + '20', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.sm }}>
                         <Text style={{ fontSize: 16 }}>💬</Text>
                       </View>
                       <View style={{ flex: 1 }}>
@@ -541,7 +547,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
             {isOwnProfile && (
               <EnhancedCard style={{ marginBottom: Spacing.md }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Text style={[CommonStyles.sectionTitle, { marginBottom: 0 }]}>Edit Profile</Text>
+                  <Text style={{ fontSize: Typography.lg, fontWeight: '600', color: colors.textPrimary, marginBottom: 0 }}>Edit Profile</Text>
                   {!contactEditing && (
                     <TouchableOpacity
                       onPress={() => {
@@ -557,10 +563,10 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                       activeOpacity={0.7}
                       style={{
                         paddingHorizontal: 14, paddingVertical: 6,
-                        borderRadius: 6, borderWidth: 1, borderColor: Colors.primary,
+                        borderRadius: 6, borderWidth: 1, borderColor: colors.primary,
                       }}
                     >
-                      <Text style={{ fontSize: Typography.xs, color: Colors.primary, fontWeight: '600' }}>Edit</Text>
+                      <Text style={{ fontSize: Typography.xs, color: colors.primary, fontWeight: '600' }}>Edit</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -570,7 +576,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: 6 }}>Phone</Text>
                     <TextInput
                       style={{
-                        borderWidth: 1, borderColor: Colors.gray200 || '#ddd',
+                        borderWidth: 1, borderColor: colors.border,
                         borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
                         fontSize: Typography.sm, color: colors.textPrimary,
                         marginBottom: Spacing.sm,
@@ -585,7 +591,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: 6 }}>Email</Text>
                     <TextInput
                       style={{
-                        borderWidth: 1, borderColor: Colors.gray200 || '#ddd',
+                        borderWidth: 1, borderColor: colors.border,
                         borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
                         fontSize: Typography.sm, color: colors.textPrimary,
                         marginBottom: Spacing.sm,
@@ -601,7 +607,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: 6 }}>Date of Birth</Text>
                     <TextInput
                       style={{
-                        borderWidth: 1, borderColor: Colors.gray200 || '#ddd',
+                        borderWidth: 1, borderColor: colors.border,
                         borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
                         fontSize: Typography.sm, color: colors.textPrimary,
                         marginBottom: Spacing.sm,
@@ -615,7 +621,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: 6 }}>Discord Handle</Text>
                     <TextInput
                       style={{
-                        borderWidth: 1, borderColor: Colors.gray200 || '#ddd',
+                        borderWidth: 1, borderColor: colors.border,
                         borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
                         fontSize: Typography.sm, color: colors.textPrimary,
                         marginBottom: Spacing.sm,
@@ -628,7 +634,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     />
 
                     {contactSaveError && (
-                      <Text style={{ color: Colors.error || '#d32f2f', fontSize: Typography.xs, marginBottom: Spacing.sm }}>
+                      <Text style={{ color: colors.error, fontSize: Typography.xs, marginBottom: Spacing.sm }}>
                         {contactSaveError}
                       </Text>
                     )}
@@ -667,7 +673,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                   onPress={() => setIndexBreakdownExpanded((prev) => !prev)}
                   style={{ flexDirection: 'row', alignItems: 'center' }}
                 >
-                  <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Index Breakdown</Text>
+                  <Text style={[{ fontSize: Typography.lg, fontWeight: '600', color: colors.textPrimary, flex: 1, marginBottom: 0 }]}>Index Breakdown</Text>
                   <Text style={{ fontSize: 18, color: colors.textSecondary }}>
                     {indexBreakdownExpanded ? '▲' : '▼'}
                   </Text>
@@ -684,8 +690,8 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                   <View style={{ marginTop: Spacing.sm }}>
                     {/* Stat tiles */}
                     <View style={{ flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.sm }}>
-                      <View style={{ flex: 1, backgroundColor: '#e8f5e9', borderRadius: 10, padding: Spacing.sm, alignItems: 'center' }}>
-                        <Text style={{ fontSize: 20, fontWeight: '800', color: '#2e7d32' }}>
+                      <View style={{ flex: 1, backgroundColor: colors.success + '22', borderRadius: 10, padding: Spacing.sm, alignItems: 'center' }}>
+                        <Text style={{ fontSize: 20, fontWeight: '800', color: colors.success }}>
                           {indexBreakdown.match_index != null ? Number(indexBreakdown.match_index).toFixed(1) : 'N/A'}
                         </Text>
                         <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginTop: 2 }}>
@@ -695,12 +701,12 @@ export default function PlayerDetailsScreen({ route, navigation }) {
 
                       <View style={{
                         flex: 1,
-                        backgroundColor: indexBreakdown.tournament_source === 'historical' ? '#fff3e0' : indexBreakdown.tournament_source === 'real' ? '#e3f2fd' : '#f5f5f5',
+                        backgroundColor: indexBreakdown.tournament_source === 'historical' ? colors.warning + '22' : indexBreakdown.tournament_source === 'real' ? colors.info + '22' : colors.backgroundTertiary,
                         borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
                       }}>
                         <Text style={{
                           fontSize: 20, fontWeight: '800',
-                          color: indexBreakdown.tournament_source === 'historical' ? '#e65100' : indexBreakdown.tournament_source === 'real' ? '#1565c0' : colors.textSecondary,
+                          color: indexBreakdown.tournament_source === 'historical' ? colors.warning : indexBreakdown.tournament_source === 'real' ? colors.info : colors.textSecondary,
                         }}>
                           {indexBreakdown.tournament_index != null ? Number(indexBreakdown.tournament_index).toFixed(1) : 'N/A'}
                         </Text>
@@ -710,9 +716,9 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                         {indexBreakdown.tournament_source !== 'none' && (
                           <View style={{
                             marginTop: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8,
-                            backgroundColor: indexBreakdown.tournament_source === 'historical' ? '#ff9800' : '#4caf50',
+                            backgroundColor: indexBreakdown.tournament_source === 'historical' ? colors.warning : colors.success,
                           }}>
-                            <Text style={{ fontSize: 9, color: '#fff', fontWeight: '700' }}>
+                            <Text style={{ fontSize: 9, color: colors.textOnPrimary, fontWeight: '700' }}>
                               {indexBreakdown.tournament_source === 'historical' ? 'HISTORICAL' : 'LIVE'}
                             </Text>
                           </View>
@@ -720,11 +726,11 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                       </View>
 
                       <View style={{
-                        flex: 1, backgroundColor: Colors.backgroundSecondary || '#f5f5f5',
+                        flex: 1, backgroundColor: colors.backgroundSecondary,
                         borderRadius: 10, padding: Spacing.sm, alignItems: 'center',
-                        borderWidth: 2, borderColor: Colors.primary,
+                        borderWidth: 2, borderColor: colors.primary,
                       }}>
-                        <Text style={{ fontSize: 20, fontWeight: '800', color: Colors.primary }}>
+                        <Text style={{ fontSize: 20, fontWeight: '800', color: colors.primary }}>
                           {indexBreakdown.stored_index != null ? Number(indexBreakdown.stored_index).toFixed(1) : 'N/A'}
                         </Text>
                         <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginTop: 2 }}>Combined</Text>
@@ -740,7 +746,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     {/* Match Play Rounds sub-section */}
                     {matchPlayCard.length > 0 && (
                       <View style={{ marginTop: Spacing.sm }}>
-                        <View style={{ height: 1, backgroundColor: Colors.gray200 || '#eee', marginBottom: Spacing.sm }} />
+                        <View style={{ height: 1, backgroundColor: colors.border, marginBottom: Spacing.sm }} />
                         <TouchableOpacity
                           activeOpacity={0.7}
                           onPress={() => setMatchPlayExpanded((prev) => !prev)}
@@ -817,7 +823,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                       const hasData = totalCount > 0;
                       return (
                         <View style={{ marginTop: Spacing.sm }}>
-                          <View style={{ height: 1, backgroundColor: Colors.gray200 || '#eee', marginBottom: Spacing.sm }} />
+                          <View style={{ height: 1, backgroundColor: colors.border, marginBottom: Spacing.sm }} />
                           <TouchableOpacity
                             activeOpacity={hasData ? 0.7 : 1}
                             onPress={() => hasData && setTournamentExpanded((prev) => !prev)}
@@ -827,13 +833,13 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                               Tournament Rounds
                             </Text>
                             {indexBreakdown?.tournament_source === 'historical' && (
-                              <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: '#ff9800', marginRight: 8 }}>
-                                <Text style={{ fontSize: 9, color: '#fff', fontWeight: '700' }}>HISTORICAL</Text>
+                              <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: colors.warning, marginRight: 8 }}>
+                                <Text style={{ fontSize: 9, color: colors.textOnPrimary, fontWeight: '700' }}>HISTORICAL</Text>
                               </View>
                             )}
                             {indexBreakdown?.tournament_source === 'real' && (
-                              <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: '#4caf50', marginRight: 8 }}>
-                                <Text style={{ fontSize: 9, color: '#fff', fontWeight: '700' }}>LIVE</Text>
+                              <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: colors.success, marginRight: 8 }}>
+                                <Text style={{ fontSize: 9, color: colors.textOnPrimary, fontWeight: '700' }}>LIVE</Text>
                               </View>
                             )}
                             {hasData && (
@@ -897,7 +903,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                   onPress={() => setTeePrefsExpanded((prev) => !prev)}
                   style={{ flexDirection: 'row', alignItems: 'center' }}
                 >
-                  <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Tee Time Preference</Text>
+                  <Text style={[{ fontSize: Typography.lg, fontWeight: '600', color: colors.textPrimary, flex: 1, marginBottom: 0 }]}>Tee Time Preference</Text>
                   <Text style={{ fontSize: 18, color: colors.textSecondary }}>
                     {teePrefsExpanded ? '▲' : '▼'}
                   </Text>
@@ -919,18 +925,18 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                         style={{
                           flexDirection: 'row', alignItems: 'center',
                           paddingVertical: 10,
-                          borderBottomWidth: 1, borderBottomColor: Colors.gray200 || '#eee',
+                          borderBottomWidth: 1, borderBottomColor: colors.border,
                         }}
                       >
                         <View style={{
                           width: 22, height: 22, borderRadius: 11,
-                          borderWidth: 2, borderColor: Colors.primary,
-                          backgroundColor: teeTimePref === option.value ? Colors.primary : 'transparent',
+                          borderWidth: 2, borderColor: colors.primary,
+                          backgroundColor: teeTimePref === option.value ? colors.primary : 'transparent',
                           marginRight: Spacing.sm,
                           alignItems: 'center', justifyContent: 'center',
                         }}>
                           {teeTimePref === option.value && (
-                            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.white }} />
+                            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.white }} />
                           )}
                         </View>
                         <Text style={{ fontSize: Typography.sm, color: colors.textPrimary, flex: 1 }}>
@@ -943,7 +949,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                       <TextInput
                         style={{
                           marginTop: Spacing.sm,
-                          borderWidth: 1, borderColor: Colors.gray200 || '#ddd',
+                          borderWidth: 1, borderColor: colors.border,
                           borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8,
                           fontSize: Typography.sm, color: colors.textPrimary,
                         }}
@@ -956,7 +962,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     )}
 
                     {teeTimeSaveError && (
-                      <Text style={{ color: Colors.error || '#d32f2f', fontSize: Typography.xs, marginTop: Spacing.sm }}>
+                      <Text style={{ color: colors.error, fontSize: Typography.xs, marginTop: Spacing.sm }}>
                         {teeTimeSaveError}
                       </Text>
                     )}
@@ -981,7 +987,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                   onPress={() => setTeeSelectionExpanded(function(prev) { return !prev; })}
                   style={{ flexDirection: 'row', alignItems: 'center' }}
                 >
-                  <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Tee Selection by Age</Text>
+                  <Text style={[{ fontSize: Typography.lg, fontWeight: '600', color: colors.textPrimary, flex: 1, marginBottom: 0 }]}>Tee Selection by Age</Text>
                   {teeLocked && (
                     <Text style={{ fontSize: 14, marginRight: 6 }}>🔒</Text>
                   )}
@@ -1016,7 +1022,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                             Tee preference is locked for the current season.
                           </Text>
                         </View>
-                        <View style={{ backgroundColor: Colors.backgroundSecondary || '#f5f5f5', borderRadius: 8, padding: Spacing.sm }}>
+                        <View style={{ backgroundColor: colors.backgroundSecondary, borderRadius: 8, padding: Spacing.sm }}>
                           <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: 2 }}>Current preference</Text>
                           <Text style={{ fontSize: Typography.sm, color: colors.textPrimary, fontWeight: '600' }}>
                             {teeEligibility.uses_age_adjusted
@@ -1041,12 +1047,12 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                         >
                           <View style={{
                             width: 44, height: 26, borderRadius: 13,
-                            backgroundColor: useAgeAdjusted ? Colors.primary : (Colors.gray300 || '#ccc'),
+                            backgroundColor: useAgeAdjusted ? colors.primary : colors.textLight,
                             justifyContent: 'center', paddingHorizontal: 2, marginRight: Spacing.sm,
                           }}>
                             <View style={{
                               width: 22, height: 22, borderRadius: 11,
-                              backgroundColor: Colors.white,
+                              backgroundColor: colors.white,
                               alignSelf: useAgeAdjusted ? 'flex-end' : 'flex-start',
                               shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
                               shadowOpacity: 0.2, shadowRadius: 2, elevation: 2,
@@ -1077,17 +1083,17 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                                   style={{
                                     flexDirection: 'row', alignItems: 'center',
                                     paddingVertical: 10,
-                                    borderBottomWidth: 1, borderBottomColor: Colors.gray200 || '#eee',
+                                    borderBottomWidth: 1, borderBottomColor: colors.border,
                                   }}
                                 >
                                   <View style={{
                                     width: 22, height: 22, borderRadius: 11,
-                                    borderWidth: 2, borderColor: Colors.primary,
-                                    backgroundColor: selectedTeeId === tee.tee_id ? Colors.primary : 'transparent',
+                                    borderWidth: 2, borderColor: colors.primary,
+                                    backgroundColor: selectedTeeId === tee.tee_id ? colors.primary : 'transparent',
                                     marginRight: Spacing.sm, alignItems: 'center', justifyContent: 'center',
                                   }}>
                                     {selectedTeeId === tee.tee_id && (
-                                      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.white }} />
+                                      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.white }} />
                                     )}
                                   </View>
                                   <View style={{ flex: 1 }}>
@@ -1101,7 +1107,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                         )}
 
                         {teeSelectionSaveError && (
-                          <Text style={{ color: Colors.error || '#d32f2f', fontSize: Typography.xs, marginTop: Spacing.sm }}>
+                          <Text style={{ color: colors.error, fontSize: Typography.xs, marginTop: Spacing.sm }}>
                             {teeSelectionSaveError}
                           </Text>
                         )}
@@ -1128,7 +1134,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                   onPress={() => setSideGamesExpanded((prev) => !prev)}
                   style={{ flexDirection: 'row', alignItems: 'center' }}
                 >
-                  <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Side Games</Text>
+                  <Text style={[{ fontSize: Typography.lg, fontWeight: '600', color: colors.textPrimary, flex: 1, marginBottom: 0 }]}>Side Games</Text>
                   <Text style={{ fontSize: 18, color: colors.textSecondary }}>
                     {sideGamesExpanded ? '▲' : '▼'}
                   </Text>
@@ -1154,7 +1160,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     {/* Pot Game */}
                     <View style={{
                       borderWidth: 1,
-                      borderColor: sideGames.in_pot_game ? Colors.success : Colors.gray200,
+                      borderColor: sideGames.in_pot_game ? colors.success : colors.border,
                       borderRadius: 8,
                       padding: Spacing.sm,
                       marginBottom: Spacing.sm,
@@ -1165,7 +1171,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                           Pot Game
                         </Text>
                         {sideGamesFee.pot_game_fee > 0 && (
-                          <Text style={{ fontSize: Typography.xs, color: Colors.primary, fontWeight: '600' }}>
+                          <Text style={{ fontSize: Typography.xs, color: colors.primary, fontWeight: '600' }}>
                             ${sideGamesFee.pot_game_fee}
                           </Text>
                         )}
@@ -1177,20 +1183,20 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                       {sideGames.in_pot_game ? (
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                           {sideGames.has_paid ? (
-                            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#dcfce7', paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, borderRadius: 6 }}>
-                              <Text style={{ fontSize: Typography.xs, color: '#166534', fontWeight: '600' }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.success + '22', paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, borderRadius: 6 }}>
+                              <Text style={{ fontSize: Typography.xs, color: colors.success, fontWeight: '600' }}>
                                 ✓ Enrolled & Paid
                               </Text>
                             </View>
                           ) : (
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fef3c7', paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, borderRadius: 6, marginRight: Spacing.sm }}>
-                                <Text style={{ fontSize: Typography.xs, color: '#92400e', fontWeight: '600' }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.warning + '22', paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, borderRadius: 6, marginRight: Spacing.sm }}>
+                                <Text style={{ fontSize: Typography.xs, color: colors.warning, fontWeight: '600' }}>
                                   Enrolled — Payment Due
                                 </Text>
                               </View>
                               {sideGamesFee.pot_game_fee > 0 && (
-                                <Text style={{ fontSize: Typography.xs, color: Colors.warning, fontWeight: '600' }}>
+                                <Text style={{ fontSize: Typography.xs, color: colors.warning, fontWeight: '600' }}>
                                   ${(sideGamesFee.pot_game_fee - (sideGames.amount_paid || 0)).toFixed(2)} owed
                                 </Text>
                               )}
@@ -1211,7 +1217,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     {/* KP Game */}
                     <View style={{
                       borderWidth: 1,
-                      borderColor: sideGames.in_kp_game ? Colors.success : Colors.gray200,
+                      borderColor: sideGames.in_kp_game ? colors.success : colors.border,
                       borderRadius: 8,
                       padding: Spacing.sm,
                       marginBottom: Spacing.sm,
@@ -1222,7 +1228,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                           KP Game (Closest to Pin)
                         </Text>
                         {sideGamesFee.kp_game_fee > 0 && (
-                          <Text style={{ fontSize: Typography.xs, color: Colors.primary, fontWeight: '600' }}>
+                          <Text style={{ fontSize: Typography.xs, color: colors.primary, fontWeight: '600' }}>
                             ${sideGamesFee.kp_game_fee}
                           </Text>
                         )}
@@ -1234,20 +1240,20 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                       {sideGames.in_kp_game ? (
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                           {sideGames.has_paid ? (
-                            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#dcfce7', paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, borderRadius: 6 }}>
-                              <Text style={{ fontSize: Typography.xs, color: '#166534', fontWeight: '600' }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.success + '22', paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, borderRadius: 6 }}>
+                              <Text style={{ fontSize: Typography.xs, color: colors.success, fontWeight: '600' }}>
                                 ✓ Enrolled & Paid
                               </Text>
                             </View>
                           ) : (
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fef3c7', paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, borderRadius: 6, marginRight: Spacing.sm }}>
-                                <Text style={{ fontSize: Typography.xs, color: '#92400e', fontWeight: '600' }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.warning + '22', paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, borderRadius: 6, marginRight: Spacing.sm }}>
+                                <Text style={{ fontSize: Typography.xs, color: colors.warning, fontWeight: '600' }}>
                                   Enrolled — Payment Due
                                 </Text>
                               </View>
                               {sideGamesFee.kp_game_fee > 0 && (
-                                <Text style={{ fontSize: Typography.xs, color: Colors.warning, fontWeight: '600' }}>
+                                <Text style={{ fontSize: Typography.xs, color: colors.warning, fontWeight: '600' }}>
                                   ${(sideGamesFee.kp_game_fee - (sideGames.amount_paid || 0)).toFixed(2)} owed
                                 </Text>
                               )}
@@ -1266,7 +1272,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     </View>
 
                     {sideGamesSaveError && (
-                      <Text style={{ color: Colors.error, fontSize: Typography.xs, marginTop: Spacing.sm }}>
+                      <Text style={{ color: colors.error, fontSize: Typography.xs, marginTop: Spacing.sm }}>
                         {sideGamesSaveError}
                       </Text>
                     )}
@@ -1283,7 +1289,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                   onPress={() => setCalendarSyncExpanded((prev) => !prev)}
                   style={{ flexDirection: 'row', alignItems: 'center' }}
                 >
-                  <Text style={[CommonStyles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Calendar Sync</Text>
+                  <Text style={[{ fontSize: Typography.lg, fontWeight: '600', color: colors.textPrimary, flex: 1, marginBottom: 0 }]}>Calendar Sync</Text>
                   <Text style={{ fontSize: 18, color: colors.textSecondary }}>
                     {calendarSyncExpanded ? '▲' : '▼'}
                   </Text>
@@ -1331,12 +1337,12 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     >
                       <View style={{
                         width: 44, height: 26, borderRadius: 13,
-                        backgroundColor: calendarSyncEnabled ? Colors.primary : (Colors.gray300 || '#ccc'),
+                        backgroundColor: calendarSyncEnabled ? colors.primary : colors.textLight,
                         justifyContent: 'center', paddingHorizontal: 2, marginRight: Spacing.sm,
                       }}>
                         <View style={{
                           width: 22, height: 22, borderRadius: 11,
-                          backgroundColor: Colors.white,
+                          backgroundColor: colors.white,
                           alignSelf: calendarSyncEnabled ? 'flex-end' : 'flex-start',
                           shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
                           shadowOpacity: 0.2, shadowRadius: 2, elevation: 2,
@@ -1357,7 +1363,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     {calendarSyncEnabled && (
                       <TouchableOpacity
                         style={[{
-                          backgroundColor: Colors.primary,
+                          backgroundColor: colors.primary,
                           paddingVertical: 12,
                           paddingHorizontal: Spacing.md,
                           borderRadius: 8,
@@ -1389,7 +1395,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                         }}
                         disabled={calendarSyncLoading}
                       >
-                        <Text style={{ color: Colors.white, fontSize: Typography.sm, fontWeight: '600' }}>
+                        <Text style={{ color: colors.white, fontSize: Typography.sm, fontWeight: '600' }}>
                           {calendarSyncLoading ? 'Syncing...' : 'Sync Now'}
                         </Text>
                       </TouchableOpacity>
@@ -1428,11 +1434,11 @@ const makeMpStyles = (colors) => StyleSheet.create({
     minHeight: 88,
   },
   tileUsed: {
-    backgroundColor: Colors.successLight || '#e8f5e9',
-    borderColor: Colors.success || '#4caf50',
+    backgroundColor: colors.success + '22',
+    borderColor: colors.success,
   },
   tileAdjusted: {
-    borderColor: '#FF8C00',
+    borderColor: colors.warning,
     borderWidth: 2,
   },
   tileEmpty: {
@@ -1444,14 +1450,14 @@ const makeMpStyles = (colors) => StyleSheet.create({
     color: colors.textPrimary,
   },
   diffUsed: {
-    color: Colors.success || '#4caf50',
+    color: colors.success,
   },
   metaText: {
     fontSize: Typography.xs || 10,
     color: colors.textSecondary,
   },
   adjustedText: {
-    color: '#FF8C00',
+    color: colors.warning,
     fontWeight: '600',
   },
   dateText: {

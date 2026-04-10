@@ -557,6 +557,18 @@ export const AuthProvider = ({ children }) => {
     setIsImpersonating(false);
   };
 
+  // Called by PlayerSetupScreen after successfully linking a player profile,
+  // so the app can transition out of setup without requiring a sign-out/sign-in.
+  const refreshPlayerLink = async () => {
+    if (!user?.id) return;
+    setIsLoading(true);
+    try {
+      await loadPlayerData(user.id);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const value = {
     user,
     session,
@@ -574,6 +586,7 @@ export const AuthProvider = ({ children }) => {
     impersonatePlayer,
     stopImpersonating,
     refreshMatches,
+    refreshPlayerLink,
     signIn,
     signUp,
     signOut,

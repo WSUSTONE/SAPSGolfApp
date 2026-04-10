@@ -101,6 +101,10 @@ const TeamManagement: React.FC = () => {
   useEffect(() => {
     const fetchTeamPlayers = async () => {
       if (!adminService) return;
+      if (teams.length === 0) {
+        setTeamPlayers({});
+        return;
+      }
       
       const teamPlayersMap: Record<string, Player[]> = {};
       
@@ -111,26 +115,27 @@ const TeamManagement: React.FC = () => {
           // Team player data loaded successfully
           
           const teamPlayersList = result.data.map(tp => {
+            const playerData = tp.player || tp.players;
             // Player data is nested under a 'player' property in team_players
-            if (!tp.player) return null;
+            if (!playerData) return null;
             
             // Handle both name formats (unified name field or first_name/last_name fields)
             let playerName = '';
-            if (tp.player.name) {
-              playerName = tp.player.name;
-            } else if (tp.player.first_name || tp.player.last_name) {
-              playerName = `${tp.player.first_name || ''} ${tp.player.last_name || ''}`.trim();
+            if (playerData.name) {
+              playerName = playerData.name;
+            } else if (playerData.first_name || playerData.last_name) {
+              playerName = `${playerData.first_name || ''} ${playerData.last_name || ''}`.trim();
             }
             
             return {
               id: tp.player_id,
               name: playerName,
-              email: tp.player.email || '',
-              phone: tp.player.phone || null,
-              index: tp.player.index || 0,
-              date_of_birth: tp.player.date_of_birth || null,
-              created_at: tp.player.created_at || null,
-              updated_at: tp.player.updated_at || null,
+              email: playerData.email || '',
+              phone: playerData.phone || null,
+              index: playerData.index || 0,
+              date_of_birth: playerData.date_of_birth || null,
+              created_at: playerData.created_at || null,
+              updated_at: playerData.updated_at || null,
               position: tp.position,
             } as PlayerWithPosition;
           }).filter(Boolean) as PlayerWithPosition[];
@@ -145,10 +150,8 @@ const TeamManagement: React.FC = () => {
       setTeamPlayers(teamPlayersMap);
     };
     
-    if (teams.length > 0 && players.length > 0) {
-      fetchTeamPlayers();
-    }
-  }, [teams, players, adminService]);
+    fetchTeamPlayers();
+  }, [teams, adminService]);
 
   // Filter teams by selected season - only show teams when season is selected
   const filteredTeams = selectedSeason 

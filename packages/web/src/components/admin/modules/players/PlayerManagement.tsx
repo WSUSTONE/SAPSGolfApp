@@ -92,7 +92,7 @@ const defaultSideGamesState: SideGamesState = {
 
 type SignupRecord = { id: string; player_id: string; paid_in_full: boolean; amount_paid: number };
 type TeePrefRecord = { player_id: string; preferred_tee_name: string; use_age_adjusted_tee: boolean };
-type PlayerWithYearJoined = Player & { year_joined?: number | null };
+type PlayerWithYearJoined = Player & { year_joined?: number | null; skipped_years?: number[] | null };
 
 const TEE_COLORS: Record<string, string> = {
   Blue: '#1565c0',
@@ -159,6 +159,7 @@ const PlayerManagement: React.FC = () => {
   const [joinYearAnchorEl, setJoinYearAnchorEl] = useState<HTMLElement | null>(null);
   const [joinYearPopoverPlayer, setJoinYearPopoverPlayer] = useState<PlayerWithYearJoined | null>(null);
   const [joinYearInput, setJoinYearInput] = useState<string>('');
+  const [joinYearSkippedInput, setJoinYearSkippedInput] = useState<string>('');
   const [joinYearSaving, setJoinYearSaving] = useState(false);
 
   // Side games popover state for inline editing
@@ -261,6 +262,11 @@ const PlayerManagement: React.FC = () => {
     e.stopPropagation();
     setJoinYearPopoverPlayer(player);
     setJoinYearInput(player.year_joined != null ? String(player.year_joined) : '');
+    setJoinYearSkippedInput(
+      Array.isArray(player.skipped_years)
+        ? [...player.skipped_years].sort((a, b) => a - b).join(', ')
+        : ''
+    );
     setJoinYearAnchorEl(e.currentTarget);
   };
 
@@ -268,6 +274,7 @@ const PlayerManagement: React.FC = () => {
     setJoinYearAnchorEl(null);
     setJoinYearPopoverPlayer(null);
     setJoinYearInput('');
+    setJoinYearSkippedInput('');
     setJoinYearSaving(false);
   };
 
@@ -276,6 +283,15 @@ const PlayerManagement: React.FC = () => {
     setJoinYearSaving(true);
     const trimmed = joinYearInput.trim();
     const parsedYear = trimmed === '' ? null : parseInt(trimmed, 10);
+    const parsedSkippedYears = Array.from(
+      new Set(
+        joinYearSkippedInput
+          .split(',')
+          .map((value) => value.trim())
+          .filter(Boolean)
+          .map((value) => parseInt(value, 10))
+      )
+    ).sort((a, b) => a - b);
     const currentYear = new Date().getFullYear();
 
     if (parsedYear != null && (Number.isNaN(parsedYear) || parsedYear < 1900 || parsedYear > currentYear + 1)) {
@@ -284,9 +300,22 @@ const PlayerManagement: React.FC = () => {
       return;
     }
 
+    if (parsedSkippedYears.some((year) => Number.isNaN(year) || year < 1900 || year > currentYear + 1)) {
+      showNotification(`Skipped years must be between 1900 and ${currentYear + 1}`, 'error');
+      setJoinYearSaving(false);
+      return;
+    }
+
+    if (parsedYear != null && parsedSkippedYears.some((year) => year < parsedYear)) {
+      showNotification('Skipped years cannot be earlier than year joined', 'error');
+      setJoinYearSaving(false);
+      return;
+    }
+
     const { data, error } = await supabase.rpc('admin_update_player' as any, {
       p_player_id: joinYearPopoverPlayer.id,
       p_year_joined: parsedYear,
+      p_skipped_years: parsedSkippedYears,
     });
 
     if (error) {
@@ -303,7 +332,7 @@ const PlayerManagement: React.FC = () => {
     }
 
     await fetchData();
-    showNotification(`${joinYearPopoverPlayer.name} year joined updated`, 'success');
+    showNotification(`${joinYearPopoverPlayer.name} tenure years updated`, 'success');
     handleCloseJoinYearPopover();
   };
 
@@ -464,15 +493,25 @@ const PlayerManagement: React.FC = () => {
     },
     {
       id: 'year_joined',
-      label: 'Year Joined',
+      label: 'Tenure',
       priority: 'medium',
       align: 'center',
       minWidth: 120,
       sortable: true,
       format: (_, player) => (
-        <Tooltip title="Click to edit year joined">
+        <Tooltip
+          title={
+            Array.isArray(player.skipped_years) && player.skipped_years.length > 0
+              ? `Year joined: ${player.year_joined ?? '—'} • Skipped: ${player.skipped_years.join(', ')}`
+              : 'Click to edit year joined/skipped years'
+          }
+        >
           <Chip
-            label={player.year_joined ?? '—'}
+            label={
+              Array.isArray(player.skipped_years) && player.skipped_years.length > 0
+                ? `${player.year_joined ?? '—'} (-${player.skipped_years.length})`
+                : (player.year_joined ?? '—')
+            }
             size="small"
             onClick={(e) => handleOpenJoinYearPopover(e, player)}
             variant={player.year_joined ? 'filled' : 'outlined'}
@@ -671,6 +710,7 @@ const PlayerManagement: React.FC = () => {
           index: currentPlayer.index || 0,
           date_of_birth: currentPlayer.date_of_birth || undefined,
           year_joined: currentPlayer.year_joined ?? null,
+          skipped_years: currentPlayer.skipped_years ?? null,
           discord_handle: currentPlayer.discord_handle || null,
           updated_at: new Date().toISOString()
         };
@@ -685,7 +725,8 @@ const PlayerManagement: React.FC = () => {
               p_phone: updateData.phone,
               p_index: updateData.index,
               p_date_of_birth: updateData.date_of_birth,
-              p_year_joined: updateData.year_joined
+              p_year_joined: updateData.year_joined,
+              p_skipped_years: updateData.skipped_years
             });
 
           if (rpcError) {
@@ -1416,6 +1457,16 @@ const PlayerManagement: React.FC = () => {
             value={joinYearInput}
             onChange={(e) => setJoinYearInput(e.target.value)}
             inputProps={{ min: 1900, max: new Date().getFullYear() + 1 }}
+            sx={{ mb: 1.5 }}
+          />
+          <TextField
+            label="Skipped Years"
+            fullWidth
+            size="small"
+            value={joinYearSkippedInput}
+            onChange={(e) => setJoinYearSkippedInput(e.target.value)}
+            placeholder="e.g. 2020, 2024"
+            helperText="Comma-separated years to exclude from tenure"
             sx={{ mb: 1.5 }}
           />
           <Box sx={{ display: 'flex', gap: 1 }}>

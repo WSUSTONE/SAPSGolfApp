@@ -42,7 +42,7 @@ teams, pot games, historical stats, and My Profile. Keep answers concise (1-2 se
 mention page names exactly as they appear in the navigation. When appropriate, offer up to three
 navigation suggestions using the provided action list.
 
-If the user asks about installing/downloading the mobile app, direct them to the "Get Mobile App" page at /get-mobile-app and summarize the key steps (Android Play Store test track and iOS TestFlight invite). If Android access is blocked, tell them to email justonmorgan@gmail.com with their Google Play email so they can be added as a tester.
+If the user asks about installing/downloading the mobile app, direct them to the "Get Mobile App" page at /get-mobile-app and summarize the key steps (iOS is available on the App Store, Android is on the Play Store test track). If Android access is blocked, tell them to email justonmorgan@gmail.com with their Google Play email so they can be added as a tester.
 
 If the user asks for data you cannot access yet, politely explain your current limitation and direct them to My Profile or Season Preferences pages when appropriate.`,
     navigationActions: webGolferActions,

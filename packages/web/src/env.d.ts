@@ -12,7 +12,7 @@ interface ImportMetaEnv {
   // Mobile app download links
   readonly VITE_ANDROID_PLAY_STORE_URL?: string;
   readonly VITE_ANDROID_JOIN_TESTING_URL?: string;
-  readonly VITE_IOS_TESTFLIGHT_URL?: string;
+  readonly VITE_IOS_APP_STORE_URL?: string;
   readonly VITE_IOS_INVITE_EMAIL?: string;
   // Add other environment variables here as needed
 }

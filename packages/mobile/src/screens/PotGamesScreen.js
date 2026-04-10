@@ -7,7 +7,7 @@ import {
   StyleSheet,
   TouchableOpacity,
 } from 'react-native';
-import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import { CommonStyles, Spacing, Typography } from '../styles/CommonStyles';
 import { useTheme } from '../contexts/ThemeContext';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
@@ -217,7 +217,7 @@ export default function PotGamesScreen({ navigation }) {
   if (loading) {
     return (
       <View style={[CommonStyles.container, CommonStyles.centerContent]}>
-        <LoadingSpinner size="large" color={Colors.primary} />
+        <LoadingSpinner size="large" color={colors.primary} />
       </View>
     );
   }
@@ -234,8 +234,8 @@ export default function PotGamesScreen({ navigation }) {
               await loadData();
               setRefreshing(false);
             }}
-            colors={[Colors.primary]}
-            tintColor={Colors.primary}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
           />
         }
       >
@@ -249,7 +249,7 @@ export default function PotGamesScreen({ navigation }) {
 
         {error && (
           <EnhancedCard style={{ marginBottom: Spacing.md, padding: Spacing.lg, alignItems: 'center' }}>
-            <Text style={{ color: Colors.error, fontWeight: '600', marginBottom: Spacing.xs }}>Something went wrong</Text>
+            <Text style={{ color: colors.error, fontWeight: '600', marginBottom: Spacing.xs }}>Something went wrong</Text>
             <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>{error}</Text>
           </EnhancedCard>
         )}
@@ -400,18 +400,18 @@ export default function PotGamesScreen({ navigation }) {
 const makeStyles = (colors) => StyleSheet.create({
   header: {
     padding: Spacing.lg,
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
     borderRadius: 12,
     marginBottom: Spacing.md,
   },
   title: {
     ...Typography.h1,
-    color: Colors.white,
+    color: colors.textOnPrimary,
     marginBottom: Spacing.xs,
   },
   subtitle: {
     ...Typography.body,
-    color: Colors.white,
+    color: colors.textOnPrimary,
     opacity: 0.9,
   },
   tabContainer: {
@@ -435,7 +435,7 @@ const makeStyles = (colors) => StyleSheet.create({
     color: colors.textSecondary,
   },
   activeTabText: {
-    color: Colors.primary,
+    color: colors.primary,
     fontWeight: '600',
   },
   content: {
@@ -475,24 +475,24 @@ const makeStyles = (colors) => StyleSheet.create({
     backgroundColor: colors.backgroundSecondary,
   },
   statusPaid: {
-    backgroundColor: '#dcfce7',
+    backgroundColor: colors.success + '22',
   },
   statusUnpaid: {
-    backgroundColor: '#fef3c7',
+    backgroundColor: colors.warning + '22',
   },
   statusText: {
     ...Typography.caption,
     fontWeight: '600',
   },
   statusTextPaid: {
-    color: '#166534',
+    color: colors.success,
   },
   statusTextUnpaid: {
-    color: '#92400e',
+    color: colors.warning,
   },
   outstandingText: {
     fontSize: 11,
-    color: Colors.warning || '#f59e0b',
+    color: colors.warning,
     fontWeight: '600',
   },
   emptyCard: {
@@ -515,14 +515,14 @@ const makeStyles = (colors) => StyleSheet.create({
     backgroundColor: colors.backgroundSecondary,
   },
   weekButtonActive: {
-    backgroundColor: Colors.primary,
+    backgroundColor: colors.primary,
   },
   weekButtonText: {
     ...Typography.body,
     color: colors.textSecondary,
   },
   weekButtonTextActive: {
-    color: Colors.white,
+    color: colors.textOnPrimary,
     fontWeight: '600',
   },
   scoreCard: {
@@ -564,6 +564,6 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   scoreValue: {
     ...Typography.h3,
-    color: Colors.primary,
+    color: colors.primary,
   },
 });

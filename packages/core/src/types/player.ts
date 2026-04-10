@@ -23,6 +23,9 @@ export interface Player {
   
   /** Calendar year the player joined the league */
   year_joined: number | null;
+
+  /** Years where the player was not participating (excluded from tenure calculations) */
+  skipped_years?: number[];
   
   /** Timestamp when the record was created */
   created_at: string | null;

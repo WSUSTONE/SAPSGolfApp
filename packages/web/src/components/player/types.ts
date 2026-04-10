@@ -8,6 +8,7 @@ export interface PlayerData {
   team_name?: string;
   position?: number;
   year_joined?: number;
+  skipped_years?: number[];
   date_of_birth?: string;
 }
 

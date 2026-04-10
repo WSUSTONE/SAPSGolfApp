@@ -20,13 +20,14 @@ import { useTheme } from '../contexts/ThemeContext';
 export default function PlayerSetupScreen({ navigation }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { user } = useAuth();
+  const { user, refreshPlayerLink, signOut } = useAuth();
   const [isChecking, setIsChecking] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [existingPlayer, setExistingPlayer] = useState(null);
   const [showClaimOption, setShowClaimOption] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showAlreadyClaimed, setShowAlreadyClaimed] = useState(false);
 
   const resolveJoinYear = (playerRecord) => {
     if (!playerRecord) return null;
@@ -83,7 +84,7 @@ export default function PlayerSetupScreen({ navigation }) {
           const linkedToCurrentUser = Boolean(existingMapping && existingMapping.length > 0);
 
           if (!linkedToCurrentUser) {
-            setError('This player profile is already linked to another account. Please contact an administrator.');
+            setShowAlreadyClaimed(true);
           }
 
           setShowClaimOption(false);
@@ -170,10 +171,7 @@ export default function PlayerSetupScreen({ navigation }) {
         );
       }
 
-      Alert.alert(
-        'Profile Claimed!',
-        'Your player profile has been successfully linked. Welcome back!'
-      );
+      await refreshPlayerLink();
     } catch (err) {
       setError(err.message || 'Failed to claim player profile.');
       Alert.alert('Error', err.message || 'Failed to claim player profile.');
@@ -261,10 +259,7 @@ export default function PlayerSetupScreen({ navigation }) {
         );
       }
 
-      Alert.alert(
-        'Profile Created!',
-        'Your player profile has been created successfully. Your account is pending admin approval.'
-      );
+      await refreshPlayerLink();
     } catch (err) {
       setError(err.message || 'Failed to create player profile.');
       Alert.alert('Error', err.message || 'Failed to create player profile.');
@@ -314,7 +309,7 @@ export default function PlayerSetupScreen({ navigation }) {
   if (isChecking) {
     return (
       <View style={styles.loadingContainer}>
-        <LoadingSpinner text="Checking for existing profile..." color="#007AFF" />
+        <LoadingSpinner text="Checking for existing profile..." color={colors.primary} />
       </View>
     );
   }
@@ -323,6 +318,30 @@ export default function PlayerSetupScreen({ navigation }) {
     return (
       <View style={styles.container}>
         <Text style={styles.errorText}>Please log in to continue</Text>
+      </View>
+    );
+  }
+
+  if (showAlreadyClaimed) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 32 }]}>
+        <StatusBar style="auto" />
+        <Text style={{ fontSize: 48, marginBottom: 16 }}>🔒</Text>
+        <Text style={{ fontSize: 20, fontWeight: '700', color: colors.textPrimary, textAlign: 'center', marginBottom: 12 }}>
+          Profile Already Claimed
+        </Text>
+        <Text style={{ fontSize: 15, color: colors.textSecondary, textAlign: 'center', lineHeight: 22, marginBottom: 32 }}>
+          The player profile associated with{'\n'}
+          <Text style={{ fontWeight: '700', color: colors.textPrimary }}>{user.email}</Text>
+          {'\n'}is already linked to a different account.{'\n\n'}
+          Please contact a league administrator to resolve this.
+        </Text>
+        <TouchableOpacity
+          style={[styles.secondaryButton, { width: '100%' }]}
+          onPress={signOut}
+        >
+          <Text style={styles.secondaryButtonText}>Sign Out & Try Another Account</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -385,7 +404,7 @@ export default function PlayerSetupScreen({ navigation }) {
               disabled={isSubmitting}
             >
               {isSubmitting ? (
-                <ActivityIndicator color="#ffffff" />
+                <ActivityIndicator color={colors.textOnPrimary} />
               ) : (
                 <Text style={styles.primaryButtonText}>Claim This Profile</Text>
               )}
@@ -503,7 +522,7 @@ export default function PlayerSetupScreen({ navigation }) {
               disabled={isSubmitting}
             >
               {isSubmitting ? (
-                <ActivityIndicator color="#ffffff" />
+                <ActivityIndicator color={colors.textOnPrimary} />
               ) : (
                 <Text style={styles.primaryButtonText}>Create Player Profile</Text>
               )}
@@ -576,14 +595,14 @@ const makeStyles = (colors) => StyleSheet.create({
     elevation: 4,
   },
   infoBox: {
-    backgroundColor: '#e3f2fd',
+    backgroundColor: colors.info + '22',
     borderRadius: 8,
     padding: 12,
     marginBottom: 16,
   },
   infoText: {
     fontSize: 14,
-    color: '#1976d2',
+    color: colors.info,
   },
   boldText: {
     fontWeight: 'bold',
@@ -645,30 +664,30 @@ const makeStyles = (colors) => StyleSheet.create({
     marginTop: 4,
   },
   primaryButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: colors.primary,
     borderRadius: 8,
     padding: 14,
     alignItems: 'center',
     marginTop: 8,
   },
   disabledButton: {
-    backgroundColor: '#95a5a6',
+    backgroundColor: colors.textLight,
   },
   primaryButtonText: {
-    color: '#ffffff',
+    color: colors.textOnPrimary,
     fontSize: 16,
     fontWeight: '600',
   },
   secondaryButton: {
     borderWidth: 1,
-    borderColor: '#007AFF',
+    borderColor: colors.primary,
     borderRadius: 8,
     padding: 14,
     alignItems: 'center',
     marginTop: 12,
   },
   secondaryButtonText: {
-    color: '#007AFF',
+    color: colors.primary,
     fontSize: 16,
     fontWeight: '500',
   },
@@ -678,17 +697,17 @@ const makeStyles = (colors) => StyleSheet.create({
     marginTop: 8,
   },
   textButtonText: {
-    color: '#007AFF',
+    color: colors.primary,
     fontSize: 14,
   },
   errorContainer: {
-    backgroundColor: '#ffebee',
+    backgroundColor: colors.error + '22',
     borderRadius: 8,
     padding: 12,
     marginBottom: 16,
   },
   errorText: {
-    color: '#c62828',
+    color: colors.error,
     fontSize: 14,
   },
 });

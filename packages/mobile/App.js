@@ -52,7 +52,7 @@ import PlayScreen from './src/screens/PlayScreen';
 import MoreScreen from './src/screens/MoreScreen';
 import WeeklyTeeSheetScreen from './src/screens/WeeklyTeeSheetScreen';
 import MessageBanner from './src/components/MessageBanner';
-import { CommonStyles, Colors } from './src/styles/CommonStyles';
+import { CommonStyles } from './src/styles/CommonStyles';
 import { MenuProvider } from './src/contexts/MenuContext';
 import { navigationRef } from './src/navigation/navigationRef';
 import { Provider as PaperProvider } from 'react-native-paper';
@@ -277,6 +277,7 @@ function BackButton({ navigation, label = 'Back' }) {
 function NotificationsHeaderButton() {
   const navigation = useNavigation();
   const { user } = useAuth();
+  const { colors } = useTheme();
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
@@ -507,7 +508,7 @@ function MainTabs() {
         options={{
           title: 'Play',
           tabBarBadge: hasActiveMatch ? '' : undefined,
-          tabBarBadgeStyle: { backgroundColor: '#ff3b30', minWidth: 10, height: 10, borderRadius: 5 },
+          tabBarBadgeStyle: { backgroundColor: colors.error, minWidth: 10, height: 10, borderRadius: 5 },
         }}
       />
       <Tab.Screen name="TeamTab" component={TeamStack} options={{ title: 'Team' }} />
@@ -579,7 +580,7 @@ function AppContent() {
       <View style={{ flex: 1, backgroundColor: colors.background }}>
         <StatusBar style={isDark ? 'light' : 'dark'} />
         <View style={CommonStyles.loadingContainer}>
-          <ActivityIndicator size="large" color="#34C759" />
+          <ActivityIndicator size="large" color={colors.primary} />
           <Text style={CommonStyles.loadingText}>Connecting to SAPS Golf...</Text>
         </View>
       </View>
@@ -599,28 +600,15 @@ function AppContent() {
     return (
       <View style={{ flex: 1 }}>
         <NavigationContainer ref={navigationRef}>
-          <Stack.Navigator 
+          <Stack.Navigator
             initialRouteName="PlayerSetup"
             screenOptions={{
-              headerShown: true,
-              headerStyle: {
-                backgroundColor: Colors.primary,
-              },
-              headerTintColor: '#fff',
-              headerTitleStyle: {
-                fontWeight: 'bold',
-              },
+              headerShown: false,
+              gestureEnabled: false,
+              contentStyle: { backgroundColor: colors.backgroundSecondary },
             }}
           >
-            <Stack.Screen 
-              name="PlayerSetup" 
-              component={PlayerSetupScreen} 
-              options={{ 
-                title: 'Complete Your Profile',
-                headerShown: false,
-                gestureEnabled: false
-              }}
-            />
+            <Stack.Screen name="PlayerSetup" component={PlayerSetupScreen} />
           </Stack.Navigator>
         </NavigationContainer>
       </View>
@@ -779,7 +767,7 @@ const styles = StyleSheet.create({
     height: 18,
     paddingHorizontal: 4,
     borderRadius: 9,
-    backgroundColor: '#ff3b30',
+    backgroundColor: '#ff3b30', // system notification red — intentionally static
     borderWidth: 1.5,
     borderColor: '#fff',
     alignItems: 'center',

@@ -154,7 +154,7 @@ export class TeamService {
         .from('team_players')
         .select(`
           *,
-          player:player_id (*)
+          player:players (*)
         `)
         .eq('team_id', teamId)
         .order('position');

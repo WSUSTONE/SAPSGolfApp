@@ -16,7 +16,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../contexts/AuthContext';
 import { useMenu } from '../contexts/MenuContext';
 import { serviceFactory, supabase } from '../config/supabase';
-import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
+import { CommonStyles, Spacing, Typography } from '../styles/CommonStyles';
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
@@ -355,7 +355,7 @@ export default function DashboardScreen({ navigation }) {
         <StatusBar style="auto" />
         <LoadingSpinner 
           text="Loading SAPS Golf..."
-          color={Colors.primary}
+          color={colors.primary}
         />
       </View>
     );
@@ -384,7 +384,7 @@ export default function DashboardScreen({ navigation }) {
         contentContainerStyle={CommonStyles.scrollContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.primary]} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
         }
       >
         {/* Draft Card - shown for active and completed drafts */}
@@ -423,7 +423,7 @@ export default function DashboardScreen({ navigation }) {
                   style={{
                     paddingVertical: Spacing.sm,
                     borderBottomWidth: 1,
-                    borderBottomColor: Colors.borderLight,
+                    borderBottomColor: colors.borderLight,
                   }}
                 >
                   <TouchableOpacity
@@ -474,9 +474,9 @@ export default function DashboardScreen({ navigation }) {
                             marginTop: Spacing.xs,
                             marginBottom: Spacing.sm,
                             borderRadius: 6,
-                            backgroundColor: Colors.primary + '15',
+                            backgroundColor: colors.primary + '15',
                             borderWidth: 1,
-                            borderColor: Colors.primary + '40',
+                            borderColor: colors.primary + '40',
                             alignSelf: 'flex-start',
                           }}
                           onPress={async () => {
@@ -510,7 +510,7 @@ export default function DashboardScreen({ navigation }) {
                           }}
                         >
                           <Text style={{ fontSize: 13, marginRight: 4 }}>📅</Text>
-                          <Text style={{ color: Colors.primary, fontSize: 12, fontWeight: '600' }}>
+                          <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}>
                             Add to Calendar
                           </Text>
                         </TouchableOpacity>
@@ -545,7 +545,7 @@ export default function DashboardScreen({ navigation }) {
           >
             {loadingTournamentMatches ? (
               <View style={{ alignItems: 'center', paddingVertical: Spacing.md }}>
-                <ActivityIndicator size="small" color={Colors.primary} />
+                <ActivityIndicator size="small" color={colors.primary} />
                 <Text style={[CommonStyles.cardDetail, { marginTop: Spacing.xs }]}>
                   Loading tournament matches...
                 </Text>
@@ -611,7 +611,7 @@ export default function DashboardScreen({ navigation }) {
                 {match.status === 'in_progress' && (
                   <View style={[styles.liveIndicator, { flexDirection: 'row', alignItems: 'center' }]}>
                     <View style={styles.pulseDot} />
-                    <Text style={{ color: Colors.success, fontWeight: '600', fontSize: 12 }}>Live</Text>
+                    <Text style={{ color: colors.success, fontWeight: '600', fontSize: 12 }}>Live</Text>
                   </View>
                 )}
               </View>
@@ -668,7 +668,7 @@ export default function DashboardScreen({ navigation }) {
                         }
                         return (
                           <Text style={[styles.strokesLine, { 
-                            color: result.isAdvantage ? Colors.success : Colors.error 
+                            color: result.isAdvantage ? colors.success : colors.error
                           }]}>
                             {result.isAdvantage 
                               ? `Receiving ${result.value} stroke${result.value !== 1 ? 's' : ''}` 
@@ -691,9 +691,9 @@ export default function DashboardScreen({ navigation }) {
                         paddingHorizontal: 12,
                         marginTop: Spacing.sm,
                         borderRadius: 6,
-                        backgroundColor: Colors.primary + '15',
+                        backgroundColor: colors.primary + '15',
                         borderWidth: 1,
-                        borderColor: Colors.primary + '40',
+                        borderColor: colors.primary + '40',
                         alignSelf: 'flex-start',
                       }}
                       onPress={async () => {
@@ -725,7 +725,7 @@ export default function DashboardScreen({ navigation }) {
                       }}
                     >
                       <Text style={{ fontSize: 13, marginRight: 4 }}>📅</Text>
-                      <Text style={{ color: Colors.primary, fontSize: 12, fontWeight: '600' }}>
+                      <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}>
                         Add to Calendar
                       </Text>
                     </TouchableOpacity>
@@ -907,17 +907,17 @@ export default function DashboardScreen({ navigation }) {
 
 const makeStyles = (colors) => StyleSheet.create({
   sideGameBadge: {
-    backgroundColor: Colors.primary + '1A',
+    backgroundColor: colors.primary + '1A',
     borderRadius: 6,
     paddingHorizontal: Spacing.sm,
     paddingVertical: 3,
     borderWidth: 1,
-    borderColor: Colors.primary + '40',
+    borderColor: colors.primary + '40',
   },
   sideGameBadgeText: {
     fontSize: 13,
     fontWeight: '600',
-    color: Colors.primary,
+    color: colors.primary,
   },
   // Next Match Card Styles
   matchInfoRow: {
@@ -956,7 +956,7 @@ const makeStyles = (colors) => StyleSheet.create({
     marginTop: 2,
   },
   liveIndicator: {
-    backgroundColor: Colors.success + '15',
+    backgroundColor: colors.success + '15',
     paddingHorizontal: Spacing.sm,
     paddingVertical: 4,
     borderRadius: 12,
@@ -966,7 +966,7 @@ const makeStyles = (colors) => StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: Colors.success,
+    backgroundColor: colors.success,
   },
 });
 

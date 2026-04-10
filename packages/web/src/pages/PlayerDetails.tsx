@@ -62,9 +62,15 @@ const PlayerDetails: React.FC = () => {
   const log = useDebugLogger('core', 'PlayerDetails');
   const playerService = useMemo(() => serviceFactory.getPlayerService(), [serviceFactory]);
 
-  const getYearsInLeague = (yearJoined?: number | null) => {
+  const getYearsInLeague = (yearJoined?: number | null, skippedYears?: number[] | null) => {
     if (!yearJoined) return null;
-    return Math.max(0, new Date().getFullYear() - yearJoined + 1);
+    const currentYear = new Date().getFullYear();
+    const rawYears = Math.max(0, currentYear - yearJoined + 1);
+    const validSkippedYears = Array.isArray(skippedYears)
+      ? skippedYears.filter((year) => Number.isFinite(Number(year)) && Number(year) >= yearJoined && Number(year) <= currentYear)
+      : [];
+
+    return Math.max(0, rawYears - validSkippedYears.length);
   };
 
   const resolveJoinYear = (record: any): number | null => {
@@ -510,7 +516,7 @@ const PlayerDetails: React.FC = () => {
           </Grid>
           <Grid item xs={12} sm={6}>
             <Typography variant="subtitle2" color="text.secondary">Years in League</Typography>
-            <Typography variant="body1">{getYearsInLeague(resolveJoinYear(profile as any)) ?? 'N/A'}</Typography>
+            <Typography variant="body1">{getYearsInLeague(resolveJoinYear(profile as any), (profile as any)?.skipped_years) ?? 'N/A'}</Typography>
           </Grid>
           {profile.date_of_birth && (
             <Grid item xs={12}>

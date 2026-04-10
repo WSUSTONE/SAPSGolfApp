@@ -33,7 +33,13 @@ export default function PlayerDirectoryScreen({ navigation }) {
         : null;
 
     if (joinYear == null) return null;
-    return Math.max(0, new Date().getFullYear() - joinYear + 1);
+    const currentYear = new Date().getFullYear();
+    const rawYears = Math.max(0, currentYear - joinYear + 1);
+    const skippedYears = Array.isArray(player.skipped_years)
+      ? player.skipped_years.filter((year) => Number.isFinite(Number(year)) && Number(year) >= joinYear && Number(year) <= currentYear)
+      : [];
+
+    return Math.max(0, rawYears - skippedYears.length);
   }, []);
 
   const loadPlayers = useCallback(async () => {
@@ -41,7 +47,7 @@ export default function PlayerDirectoryScreen({ navigation }) {
       setError(null);
       const { data, error: fetchError } = await supabase
         .from('players')
-        .select('id, name, index, year_joined, years_active')
+        .select('id, name, index, year_joined, years_active, skipped_years')
         .eq('is_active', true)
         .order('name', { ascending: true });
 

@@ -27,6 +27,7 @@ interface Player {
   name: string;
   index: number | null;
   year_joined: number | null;
+  skipped_years?: number[] | null;
 }
 
 const PlayerDirectory: React.FC = () => {
@@ -44,9 +45,15 @@ const PlayerDirectory: React.FC = () => {
     setSortField(field);
   };
 
-  const getYearsInLeague = (yearJoined: number | null) => {
+  const getYearsInLeague = (yearJoined: number | null, skippedYears?: number[] | null) => {
     if (!yearJoined) return null;
-    return Math.max(0, new Date().getFullYear() - yearJoined + 1);
+    const currentYear = new Date().getFullYear();
+    const rawYears = Math.max(0, currentYear - yearJoined + 1);
+    const validSkippedYears = Array.isArray(skippedYears)
+      ? skippedYears.filter((year) => Number.isFinite(Number(year)) && Number(year) >= yearJoined && Number(year) <= currentYear)
+      : [];
+
+    return Math.max(0, rawYears - validSkippedYears.length);
   };
 
   useEffect(() => {
@@ -55,7 +62,7 @@ const PlayerDirectory: React.FC = () => {
         setError(null);
         const { data, error: fetchError } = await supabase
           .from('players')
-          .select('id, name, index, year_joined')
+          .select('id, name, index, year_joined, skipped_years')
           .eq('is_active', true)
           .order('name', { ascending: true });
 
@@ -65,6 +72,7 @@ const PlayerDirectory: React.FC = () => {
           name: row.name,
           index: row.index ?? null,
           year_joined: row.year_joined ?? null,
+          skipped_years: row.skipped_years ?? null,
         }));
         setPlayers(normalizedPlayers);
       } catch (err: any) {
@@ -86,7 +94,7 @@ const PlayerDirectory: React.FC = () => {
       if (sortField === 'name') return (a.name || '').localeCompare(b.name || '') * dir;
       if (sortField === 'index') return ((a.index ?? Infinity) - (b.index ?? Infinity)) * dir;
       if (sortField === 'years_in_league') {
-        return ((getYearsInLeague(a.year_joined) ?? -1) - (getYearsInLeague(b.year_joined) ?? -1)) * dir;
+        return ((getYearsInLeague(a.year_joined, a.skipped_years) ?? -1) - (getYearsInLeague(b.year_joined, b.skipped_years) ?? -1)) * dir;
       }
       return 0;
     });
@@ -218,7 +226,7 @@ const PlayerDirectory: React.FC = () => {
                   </TableCell>
                   <TableCell align="center">
                     <Typography variant="body2" color="text.secondary">
-                      {getYearsInLeague(player.year_joined) ?? '—'}
+                      {getYearsInLeague(player.year_joined, player.skipped_years) ?? '—'}
                     </Typography>
                   </TableCell>
                 </TableRow>

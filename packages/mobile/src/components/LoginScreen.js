@@ -219,17 +219,17 @@ const makeStyles = (colors) => StyleSheet.create({
     color: colors.textPrimary,
   },
   authButton: {
-    backgroundColor: '#34C759',
+    backgroundColor: colors.primary,
     borderRadius: 8,
     padding: 16,
     alignItems: 'center',
     marginTop: 10,
   },
   disabledButton: {
-    backgroundColor: '#a0a0a0',
+    backgroundColor: colors.textLight,
   },
   authButtonText: {
-    color: '#ffffff',
+    color: colors.textOnPrimary,
     fontSize: 18,
     fontWeight: '600',
   },
@@ -238,7 +238,7 @@ const makeStyles = (colors) => StyleSheet.create({
     alignItems: 'center',
   },
   switchButtonText: {
-    color: '#007AFF',
+    color: colors.primary,
     fontSize: 16,
     fontWeight: '500',
   },

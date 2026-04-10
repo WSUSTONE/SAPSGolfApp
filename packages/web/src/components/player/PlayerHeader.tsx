@@ -13,6 +13,7 @@ import { Player } from '@saps-golf/core';
 type PlayerWithJoinYear = Omit<Player, 'years_active' | 'year_joined'> & {
   year_joined?: number | null;
   years_active?: number | null;
+  skipped_years?: number[] | null;
 };
 
 interface PlayerHeaderProps {
@@ -37,7 +38,15 @@ const PlayerHeader: React.FC<PlayerHeaderProps> = ({
       ? new Date().getFullYear() - Number(playerData.years_active)
       : null);
   const yearsInLeague = joinYear != null
-    ? Math.max(0, new Date().getFullYear() - Number(joinYear) + 1)
+    ? (() => {
+        const currentYear = new Date().getFullYear();
+        const rawYears = Math.max(0, currentYear - Number(joinYear) + 1);
+        const skippedYears = Array.isArray(playerData.skipped_years)
+          ? playerData.skipped_years.filter((year) => Number.isFinite(Number(year)) && Number(year) >= Number(joinYear) && Number(year) <= currentYear)
+          : [];
+
+        return Math.max(0, rawYears - skippedYears.length);
+      })()
     : null;
 
   // Calculate season stats for display

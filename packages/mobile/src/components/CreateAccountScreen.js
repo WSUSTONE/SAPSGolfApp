@@ -141,7 +141,7 @@ export default function CreateAccountScreen({ onBackToLogin }) {
         </Text>
         <Text style={styles.confirmEmail}>{sentToEmail}</Text>
         <Text style={styles.confirmInstructions}>
-          Click the link in that email to verify your account, then come back here and sign in.
+          Open that email and tap the confirmation link. It will open in your browser — that's expected. Once confirmed, come back to the app and sign in.
         </Text>
         <TouchableOpacity style={styles.confirmBackButton} onPress={onBackToLogin}>
           <Text style={styles.confirmBackText}>← Back to Sign In</Text>
@@ -245,7 +245,7 @@ export default function CreateAccountScreen({ onBackToLogin }) {
             disabled={isLoading}
           >
             {isLoading ? (
-              <ActivityIndicator color="#ffffff" />
+              <ActivityIndicator color={colors.textOnPrimary} />
             ) : (
               <Text style={styles.createButtonText}>
                 🆕 Create Account
@@ -362,7 +362,7 @@ const makeStyles = (colors) => StyleSheet.create({
     marginBottom: 16,
   },
   createButton: {
-    backgroundColor: '#27ae60',
+    backgroundColor: colors.primary,
     borderRadius: 12,
     padding: 16,
     alignItems: 'center',
@@ -370,10 +370,10 @@ const makeStyles = (colors) => StyleSheet.create({
     marginBottom: 16,
   },
   disabledButton: {
-    backgroundColor: '#95a5a6',
+    backgroundColor: colors.textLight,
   },
   createButtonText: {
-    color: '#ffffff',
+    color: colors.textOnPrimary,
     fontSize: 18,
     fontWeight: '600',
   },
@@ -382,7 +382,7 @@ const makeStyles = (colors) => StyleSheet.create({
     padding: 12,
   },
   backButtonText: {
-    color: '#007AFF',
+    color: colors.primary,
     fontSize: 16,
     fontWeight: '500',
   },
@@ -428,10 +428,10 @@ const makeStyles = (colors) => StyleSheet.create({
     paddingHorizontal: 32,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#007AFF',
+    borderColor: colors.primary,
   },
   confirmBackText: {
-    color: '#007AFF',
+    color: colors.primary,
     fontSize: 16,
     fontWeight: '600',
   },
