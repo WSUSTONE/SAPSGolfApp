@@ -192,6 +192,38 @@ export const dashboardService = {
 
 // Mobile-only matches service using RLS functions
 export const matchesService = {
+  normalizeMatchPerspective(match, requestedPlayerId) {
+    const requestedId = String(requestedPlayerId || '');
+    const rowPlayerId = String(match?.player_id || '');
+    const rowOpponentId = String(match?.opponent_id || '');
+
+    if (!requestedId || rowPlayerId === requestedId || rowOpponentId !== requestedId) {
+      return match;
+    }
+
+    return {
+      ...match,
+      player_id: match.opponent_id ?? match.player_id,
+      opponent_id: match.player_id ?? match.opponent_id,
+      player_name: match.opponent_name ?? match.player_name,
+      opponent_name: match.player_name ?? match.opponent_name,
+      player_handicap: match.opponent_handicap ?? match.player_handicap,
+      opponent_handicap: match.player_handicap ?? match.opponent_handicap,
+      player_team_id: match.opponent_team_id ?? match.player_team_id ?? match.opponent_actual_team_id,
+      opponent_team_id: match.player_team_id ?? match.opponent_team_id,
+      player_team_name: match.opponent_team_name ?? match.player_team_name ?? match.opponent_actual_team_name,
+      opponent_team_name: match.player_team_name ?? match.opponent_team_name,
+      player_tee_id: match.opponent_tee_id ?? match.player_tee_id,
+      opponent_tee_id: match.player_tee_id ?? match.opponent_tee_id,
+      points: match.opponent_points ?? match.points,
+      opponent_points: match.points ?? match.opponent_points,
+      gross_score: match.opponent_gross_score ?? match.gross_score,
+      opponent_gross_score: match.gross_score ?? match.opponent_gross_score,
+      net_score: match.opponent_net_score ?? match.net_score,
+      opponent_net_score: match.net_score ?? match.opponent_net_score,
+    };
+  },
+
   async getPlayerMatches(playerId) {
     try {
       // Use RLS function to get player matches with separate tee IDs
@@ -207,15 +239,17 @@ export const matchesService = {
         return [];
       }
 
-      const normalizedMatches = matches.map((match) => ({
-        ...match,
-        status:
-          match.status ??
-          match.match_status ??
-          match.player_match_status ??
-          match.match_state ??
-          null,
-      }));
+      const normalizedMatches = matches
+        .map((match) => this.normalizeMatchPerspective(match, playerId))
+        .map((match) => ({
+          ...match,
+          status:
+            match.status ??
+            match.match_status ??
+            match.player_match_status ??
+            match.match_state ??
+            null,
+        }));
 
       // The RLS function already returns data with player_tee_id and opponent_tee_id
       // Sort by most recent first

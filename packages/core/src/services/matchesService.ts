@@ -43,6 +43,39 @@ export class MatchesService {
     this.playerRepo = factory.getPlayerRepository();
   }
 
+  private normalizeMatchPerspective(match: any, requestedPlayerId: string): any {
+    const requestedId = String(requestedPlayerId || '');
+    const rowPlayerId = String(match?.player_id || '');
+    const rowOpponentId = String(match?.opponent_id || '');
+
+    if (!requestedId || rowPlayerId === requestedId || rowOpponentId !== requestedId) {
+      return match;
+    }
+
+    return {
+      ...match,
+      player_id: match.opponent_id ?? match.player_id,
+      opponent_id: match.player_id ?? match.opponent_id,
+      player_name: match.opponent_name ?? match.player_name,
+      opponent_name: match.player_name ?? match.opponent_name,
+      player_handicap: match.opponent_handicap ?? match.player_handicap,
+      opponent_handicap: match.player_handicap ?? match.opponent_handicap,
+      player_team_id: match.opponent_team_id ?? match.player_team_id ?? match.opponent_actual_team_id,
+      opponent_team_id: match.player_team_id ?? match.opponent_team_id,
+      player_team_name: match.opponent_team_name ?? match.player_team_name ?? match.opponent_actual_team_name,
+      opponent_team_name: match.player_team_name ?? match.opponent_team_name,
+      player_tee_id: match.opponent_tee_id ?? match.player_tee_id,
+      opponent_tee_id: match.player_tee_id ?? match.opponent_tee_id,
+      tee_id: match.opponent_tee_id ?? match.player_tee_id ?? match.tee_id,
+      points: match.opponent_points ?? match.points,
+      opponent_points: match.points ?? match.opponent_points,
+      gross_score: match.opponent_gross_score ?? match.gross_score,
+      opponent_gross_score: match.gross_score ?? match.opponent_gross_score,
+      net_score: match.opponent_net_score ?? match.net_score,
+      opponent_net_score: match.net_score ?? match.opponent_net_score,
+    };
+  }
+
   /**
    * Get the actual match ID from a player match ID
    * This handles cases where the URL contains a player_matches.id instead of matches.id
@@ -176,8 +209,12 @@ export class MatchesService {
         });
       }
 
+      const normalizedPerspectiveData = (rpcData || []).map((match: any) =>
+        this.normalizeMatchPerspective(match, playerId)
+      );
+
       // Transform the RLS function data to match PlayerMatchExtended interface
-      const transformedData = (rpcData || []).map((match: any) => ({
+      const transformedData = normalizedPerspectiveData.map((match: any) => ({
         ...match,
         status:
           match.status ??
@@ -370,8 +407,12 @@ export class MatchesService {
         return null;
       }
 
+      const normalizedPerspectiveData = rpcData.map((match: any) =>
+        this.normalizeMatchPerspective(match, playerId)
+      );
+
       // Filter for active matches and sort by priority
-      const activeMatches = rpcData.filter((match: any) => 
+      const activeMatches = normalizedPerspectiveData.filter((match: any) => 
         ['in_progress', 'scheduled', 'upcoming'].includes(match.status)
       );
 
