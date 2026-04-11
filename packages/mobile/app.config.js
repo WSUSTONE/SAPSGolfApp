@@ -53,22 +53,6 @@ const getVersion = () => {
   return fallbackVersion;
 };
 
-// Generate build number from CI or git commit count
-const getBuildNumber = () => {
-  // 1. Use BUILD_NUMBER from CI (already set in GitHub Actions)
-  if (process.env.BUILD_NUMBER) return process.env.BUILD_NUMBER;
-  
-  // 2. For local development, use timestamp (format: YYMMDD.HHmm)
-  const now = new Date();
-  const localBuildNumber = now.getFullYear().toString().slice(-2) + 
-    String(now.getMonth() + 1).padStart(2, '0') +
-    String(now.getDate()).padStart(2, '0') + '.' +
-    String(now.getHours()).padStart(2, '0') +
-    String(now.getMinutes()).padStart(2, '0');
-    
-  return localBuildNumber;
-};
-
 // iOS requires a monotonically increasing buildNumber (string).
 // Use Unix time in seconds to guarantee monotonic growth across all environments.
 const getIosBuildNumber = () => {
