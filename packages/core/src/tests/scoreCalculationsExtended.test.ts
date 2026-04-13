@@ -3,6 +3,7 @@ import {
   calculateTotalPoints,
   calculateHolePoints,
   maxScore,
+  getStrokeCountsPerHole,
 } from '../utils/scoreCalculations';
 
 /**
@@ -152,6 +153,79 @@ describe('scoreCalculations — extended', () => {
 
     it('should handle boolean false (backward compat)', () => {
       expect(maxScore(4, false)).toBe(6); // 4 + 2 + 0
+    });
+  });
+
+  describe('getStrokeCountsPerHole', () => {
+    // Front nine: odd SIs on holes 1-5, even SIs on holes 6-9
+    // SI pattern: 1,3,5,7,9,2,4,6,8  → holes 1-9
+    const frontNineSIs = [1, 3, 5, 7, 9, 2, 4, 6, 8];
+
+    // Back nine: even SIs on holes 10-14, odd SIs on holes 15-18
+    // SI pattern: 2,4,6,8,10,1,3,5,7  → holes 1-9 within the back-nine slice
+    const backNineSIs = [2, 4, 6, 8, 10, 1, 3, 5, 7];
+
+    it('should return empty map when handicaps are equal (no differential)', () => {
+      const result = getStrokeCountsPerHole(8, 8, frontNineSIs, 'front');
+      expect([...result.values()].every(v => v === 0)).toBe(true);
+    });
+
+    it('should return empty map when player hcp is lower than opponent (opponent gets strokes)', () => {
+      const result = getStrokeCountsPerHole(6, 10, frontNineSIs, 'front');
+      expect([...result.values()].every(v => v === 0)).toBe(true);
+    });
+
+    it('front nine: allocates 3 strokes to hardest odd-SI holes first', () => {
+      // Differential = 3. Front nine priority: odd SIs (1,3,5,...) before even SIs.
+      // Strokes go to SI 1 (hole 1), SI 3 (hole 2), SI 5 (hole 3).
+      const result = getStrokeCountsPerHole(10, 7, frontNineSIs, 'front');
+      expect(result.get(1)).toBe(1); // SI 1 → hole 1
+      expect(result.get(2)).toBe(1); // SI 3 → hole 2
+      expect(result.get(3)).toBe(1); // SI 5 → hole 3
+      expect(result.get(6)).toBe(0); // SI 2 (even) → hole 6, no stroke yet
+    });
+
+    it('back nine: allocates 3 strokes to hardest even-SI holes first', () => {
+      // Differential = 3. Back nine priority: even SIs (2,4,6,...) before odd SIs.
+      // Strokes go to SI 2 (hole 1), SI 4 (hole 2), SI 6 (hole 3).
+      const result = getStrokeCountsPerHole(10, 7, backNineSIs, 'back');
+      expect(result.get(1)).toBe(1); // SI 2 → hole 1
+      expect(result.get(2)).toBe(1); // SI 4 → hole 2
+      expect(result.get(3)).toBe(1); // SI 6 → hole 3
+      expect(result.get(6)).toBe(0); // SI 1 (odd) → hole 6, no stroke yet
+    });
+
+    it('front vs back nine produce DIFFERENT stroke holes for the same differential on mixed SI data', () => {
+      // This test demonstrates the bug that ninePlayed fixes:
+      // same handicaps and same SIs but different nine → different stroke allocation.
+      const frontResult = getStrokeCountsPerHole(10, 7, backNineSIs, 'front');
+      const backResult  = getStrokeCountsPerHole(10, 7, backNineSIs, 'back');
+
+      // Convert to sets of stroke holes for comparison
+      const frontStrokeHoles = [...frontResult.entries()].filter(([, v]) => v > 0).map(([h]) => h).sort();
+      const backStrokeHoles  = [...backResult.entries()].filter(([, v]) => v > 0).map(([h]) => h).sort();
+
+      expect(frontStrokeHoles).not.toEqual(backStrokeHoles);
+    });
+
+    it('should give 1 stroke per hole when differential equals 9', () => {
+      const result = getStrokeCountsPerHole(16, 7, frontNineSIs, 'front');
+      for (let hole = 1; hole <= 9; hole++) {
+        expect(result.get(hole)).toBe(1);
+      }
+    });
+
+    it('should give 2 strokes to lowest-SI holes when differential exceeds 9', () => {
+      // frontNineSIs = [1,3,5,7,9,2,4,6,8] → hole 1=SI1, hole 2=SI3, hole 6=SI2
+      // Differential = 11: 1 stroke on every hole + 2nd stroke on 2 lowest raw SIs.
+      // Extra strokes: SI 1 (hole 1) and SI 2 (hole 6) — sorted numerically, not by odd/even.
+      const result = getStrokeCountsPerHole(18, 7, frontNineSIs, 'front');
+      expect(result.get(1)).toBe(2); // SI 1 — lowest SI
+      expect(result.get(6)).toBe(2); // SI 2 — second-lowest SI
+      // All other holes get exactly 1 stroke
+      for (const hole of [2, 3, 4, 5, 7, 8, 9]) {
+        expect(result.get(hole)).toBe(1);
+      }
     });
   });
 });

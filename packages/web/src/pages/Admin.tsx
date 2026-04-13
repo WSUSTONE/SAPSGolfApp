@@ -22,6 +22,7 @@ import {
   AccountBalance as AccountBalanceIcon,
   SwapHoriz as SwapHorizIcon,
   Casino as CasinoIcon,
+  EventBusy as EventBusyIcon,
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLeague } from '../contexts/LeagueContext';
@@ -47,6 +48,7 @@ import FeedbackManagement from '../components/admin/modules/feedback/FeedbackMan
 import BannerManagement from './admin/BannerManagement';
 import DraftManagement from '../components/admin/modules/drafts/DraftManagement';
 import HandicapManagement from '../components/admin/modules/players/HandicapManagement';
+import AbsenceReport from '../components/admin/modules/players/AbsenceReport';
 import PotGamesManagement from '../components/admin/modules/players/PotGamesManagement';
 import NotificationManagement from '../components/admin/modules/notifications/NotificationManagement';
 import BoardMemberManagement from '../components/admin/modules/board/BoardMemberManagement';
@@ -172,6 +174,12 @@ const Admin = () => {
       icon: <AccessibilityIcon />,
       component: <HandicapManagement />,
       slug: 'handicaps',
+    },
+    {
+      label: 'Absences',
+      icon: <EventBusyIcon />,
+      component: <AbsenceReport />,
+      slug: 'absences',
     },
     {
       label: 'Notifications',

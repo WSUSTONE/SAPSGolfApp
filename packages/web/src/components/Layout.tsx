@@ -33,6 +33,7 @@ import {
   AccessTime as AccessTimeIcon,
 } from '@mui/icons-material';
 import { Link, useNavigate, Outlet, useLocation } from 'react-router-dom';
+import { useTheme } from '@mui/material/styles';
 import { useAuth } from '../contexts/AuthContext';
 import { useLeague } from '../contexts/LeagueContext';
 import { ChatWidget } from './ChatWidget';
@@ -49,6 +50,7 @@ export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [impersonationDialogOpen, setImpersonationDialogOpen] = useState(false);
   
+  const theme = useTheme();
   const { player, signOut, isAdmin: hasAdminRole, adminModeEnabled, isImpersonating } = useAuth();
   const { pages, features, branding } = useLeague();
   const navigate = useNavigate();
@@ -93,27 +95,35 @@ export default function Layout() {
 
   const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(`${path}/`);
 
+  const isDark = theme.palette.mode === 'dark';
+
   const getMenuItemStyles = (active: boolean) => ({
     minHeight: 44,
     borderRadius: 2,
     mx: 0.75,
     my: 0.3,
     px: 1.25,
-    color: active ? '#0f172a' : '#334155',
+    color: isDark
+      ? (active ? '#e2e8f0' : '#94a3b8')
+      : (active ? '#0f172a' : '#334155'),
     border: '1px solid',
-    borderColor: active ? alpha('#2563eb', 0.25) : 'transparent',
+    borderColor: active ? alpha('#2563eb', 0.35) : 'transparent',
     background: active
-      ? `linear-gradient(135deg, ${alpha('#dbeafe', 0.88)} 0%, ${alpha('#bfdbfe', 0.72)} 100%)`
+      ? isDark
+        ? `linear-gradient(135deg, ${alpha('#1e3a5f', 0.9)} 0%, ${alpha('#1e40af', 0.5)} 100%)`
+        : `linear-gradient(135deg, ${alpha('#dbeafe', 0.88)} 0%, ${alpha('#bfdbfe', 0.72)} 100%)`
       : 'transparent',
-    boxShadow: active
-      ? `0 8px 18px ${alpha('#2563eb', 0.18)}`
-      : 'none',
+    boxShadow: active ? `0 8px 18px ${alpha('#2563eb', 0.18)}` : 'none',
     transition: 'all 180ms ease',
     '&:hover': {
       background: active
-        ? `linear-gradient(135deg, ${alpha('#dbeafe', 0.95)} 0%, ${alpha('#bfdbfe', 0.78)} 100%)`
-        : alpha('#e2e8f0', 0.48),
-      borderColor: active ? alpha('#2563eb', 0.28) : alpha('#94a3b8', 0.24),
+        ? isDark
+          ? `linear-gradient(135deg, ${alpha('#1e3a5f', 1.0)} 0%, ${alpha('#1e40af', 0.6)} 100%)`
+          : `linear-gradient(135deg, ${alpha('#dbeafe', 0.95)} 0%, ${alpha('#bfdbfe', 0.78)} 100%)`
+        : isDark
+          ? alpha('#334155', 0.6)
+          : alpha('#e2e8f0', 0.48),
+      borderColor: active ? alpha('#2563eb', 0.4) : alpha('#94a3b8', 0.24),
     },
   });
 
@@ -282,12 +292,14 @@ export default function Layout() {
             variant="permanent"
             sx={{
               display: { xs: 'none', sm: 'block' },
-              '& .MuiDrawer-paper': { 
-                boxSizing: 'border-box', 
+              '& .MuiDrawer-paper': {
+                boxSizing: 'border-box',
                 width: drawerWidth,
                 overflowX: 'hidden',
-                borderRightColor: alpha('#1f2937', 0.1),
-                background: `linear-gradient(180deg, ${alpha('#f8fafc', 0.98)} 0%, ${alpha('#ffffff', 0.96)} 100%)`,
+                borderRightColor: isDark ? alpha('#475569', 0.3) : alpha('#1f2937', 0.1),
+                background: isDark
+                  ? `linear-gradient(180deg, ${alpha('#0f172a', 0.98)} 0%, ${alpha('#1e293b', 0.96)} 100%)`
+                  : `linear-gradient(180deg, ${alpha('#f8fafc', 0.98)} 0%, ${alpha('#ffffff', 0.96)} 100%)`,
                 boxShadow: `10px 0 28px -24px ${alpha('#0f172a', 0.4)}`,
               },
             }}

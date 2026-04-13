@@ -183,7 +183,14 @@ const PotGamesManagement: React.FC = () => {
     const weekList: WeekOption[] = Array.from(seen.entries()).map(([wn, date]) => ({ week_number: wn, date }));
     setWeeks(weekList);
     if (weekList.length > 0 && selectedWeek == null) {
-      setSelectedWeek(weekList[weekList.length - 1].week_number);
+      // Default to the most recent week that has already occurred (date <= today),
+      // falling back to the highest week number if dates aren't set.
+      const today = new Date().toISOString().slice(0, 10);
+      const pastWeeks = weekList.filter(w => !w.date || w.date <= today);
+      const best = pastWeeks.length > 0
+        ? pastWeeks[pastWeeks.length - 1]
+        : weekList[weekList.length - 1];
+      setSelectedWeek(best.week_number);
     }
   }, [supabase, activeSeason?.id]);
 

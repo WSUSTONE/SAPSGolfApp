@@ -134,17 +134,18 @@ export const useScoreManagement = ({
     const opponentNineHoleHandicap = playerMatch.opponent_handicap ?? 0;
     
     const strokeIndexes = holes.map(h => h.strokeIndex);
+    const ninePlayed = playerMatch.nine_played ?? undefined;
 
     const playerStrokeCounts = playerNineHoleHandicap > 0 && opponentNineHoleHandicap >= 0
-      ? getStrokeCountsPerHole(playerNineHoleHandicap, opponentNineHoleHandicap, strokeIndexes)
+      ? getStrokeCountsPerHole(playerNineHoleHandicap, opponentNineHoleHandicap, strokeIndexes, ninePlayed)
       : new Map<number, number>();
 
     const opponentStrokeCounts = opponentNineHoleHandicap > 0 && playerNineHoleHandicap >= 0
-      ? getStrokeCountsPerHole(opponentNineHoleHandicap, playerNineHoleHandicap, strokeIndexes)
+      ? getStrokeCountsPerHole(opponentNineHoleHandicap, playerNineHoleHandicap, strokeIndexes, ninePlayed)
       : new Map<number, number>();
 
     return { playerStrokeCounts, opponentStrokeCounts };
-  }, [playerMatch?.player_handicap, playerMatch?.opponent_handicap, holes]);
+  }, [playerMatch?.player_handicap, playerMatch?.opponent_handicap, playerMatch?.nine_played, holes]);
 
   // Determine edit permissions
   const canEditScores = useMemo(() => {

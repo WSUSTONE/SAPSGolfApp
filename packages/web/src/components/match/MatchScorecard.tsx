@@ -79,13 +79,14 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
     const opponentNineHoleHandicap = playerMatch.opponent_handicap ?? 0;
     
     const strokeIndexes = holes.map(h => h.strokeIndex);
+    const ninePlayed = playerMatch.nine_played ?? undefined;
 
     const playerStrokeCounts = playerNineHoleHandicap > 0 && opponentNineHoleHandicap >= 0
-      ? getStrokeCountsPerHole(playerNineHoleHandicap, opponentNineHoleHandicap, strokeIndexes)
+      ? getStrokeCountsPerHole(playerNineHoleHandicap, opponentNineHoleHandicap, strokeIndexes, ninePlayed)
       : new Map<number, number>();
 
     const opponentStrokeCounts = opponentNineHoleHandicap > 0 && playerNineHoleHandicap >= 0
-      ? getStrokeCountsPerHole(opponentNineHoleHandicap, playerNineHoleHandicap, strokeIndexes)
+      ? getStrokeCountsPerHole(opponentNineHoleHandicap, playerNineHoleHandicap, strokeIndexes, ninePlayed)
       : new Map<number, number>();
 
     // Convert stroke counts to arrays for backward compatibility with ScoreRow
@@ -104,7 +105,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
     });
 
     return { playerStrokeHoles, opponentStrokeHoles };
-  }, [playerMatch?.player_handicap, playerMatch?.opponent_handicap, holes]);
+  }, [playerMatch?.player_handicap, playerMatch?.opponent_handicap, playerMatch?.nine_played, holes]);
 
   // Calculate totals for player and opponent
   const playerTotal = Object.values<number | null>(playerScores).reduce<number>(

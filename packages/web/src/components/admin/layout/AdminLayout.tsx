@@ -205,7 +205,9 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ tabs, activeSlug, onTabChange
                   variant="overline"
                   sx={{
                     px: 1.5,
-                    color: alpha('#334155', 0.82),
+                    color: theme.palette.mode === 'dark'
+                      ? alpha('#94a3b8', 0.82)
+                      : alpha('#334155', 0.82),
                     letterSpacing: 1.2,
                     fontSize: '0.62rem',
                     fontWeight: 700,
@@ -240,11 +242,15 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ tabs, activeSlug, onTabChange
                             borderRadius: 2,
                             justifyContent: isDesktopExpanded || isMobile ? 'flex-start' : 'center',
                             px: isDesktopExpanded || isMobile ? 1.25 : 1,
-                            color: selected ? '#0f172a' : '#334155',
+                            color: theme.palette.mode === 'dark'
+                              ? (selected ? '#e2e8f0' : '#94a3b8')
+                              : (selected ? '#0f172a' : '#334155'),
                             border: '1px solid',
-                            borderColor: selected ? alpha('#2563eb', 0.25) : 'transparent',
+                            borderColor: selected ? alpha('#2563eb', 0.35) : 'transparent',
                             background: selected
-                              ? `linear-gradient(135deg, ${alpha('#dbeafe', 0.88)} 0%, ${alpha('#bfdbfe', 0.72)} 100%)`
+                              ? theme.palette.mode === 'dark'
+                                ? `linear-gradient(135deg, ${alpha('#1e3a5f', 0.9)} 0%, ${alpha('#1e40af', 0.5)} 100%)`
+                                : `linear-gradient(135deg, ${alpha('#dbeafe', 0.88)} 0%, ${alpha('#bfdbfe', 0.72)} 100%)`
                               : 'transparent',
                             boxShadow: selected
                               ? `0 8px 18px ${alpha('#2563eb', 0.18)}`
@@ -252,9 +258,13 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ tabs, activeSlug, onTabChange
                             transition: 'all 180ms ease',
                             '&:hover': {
                               background: selected
-                                ? `linear-gradient(135deg, ${alpha('#dbeafe', 0.95)} 0%, ${alpha('#bfdbfe', 0.78)} 100%)`
-                                : alpha('#e2e8f0', 0.48),
-                              borderColor: selected ? alpha('#2563eb', 0.28) : alpha('#94a3b8', 0.24),
+                                ? theme.palette.mode === 'dark'
+                                  ? `linear-gradient(135deg, ${alpha('#1e3a5f', 1.0)} 0%, ${alpha('#1e40af', 0.6)} 100%)`
+                                  : `linear-gradient(135deg, ${alpha('#dbeafe', 0.95)} 0%, ${alpha('#bfdbfe', 0.78)} 100%)`
+                                : theme.palette.mode === 'dark'
+                                  ? alpha('#334155', 0.6)
+                                  : alpha('#e2e8f0', 0.48),
+                              borderColor: selected ? alpha('#2563eb', 0.4) : alpha('#94a3b8', 0.24),
                             },
                           }}
                         >
@@ -377,8 +387,10 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ tabs, activeSlug, onTabChange
               boxSizing: 'border-box',
               width: drawerWidth,
               overflowX: 'hidden',
-              borderRightColor: alpha('#1f2937', 0.1),
-              background: `linear-gradient(180deg, ${alpha('#f8fafc', 0.98)} 0%, ${alpha('#ffffff', 0.96)} 100%)`,
+              borderRightColor: theme.palette.mode === 'dark' ? alpha('#475569', 0.3) : alpha('#1f2937', 0.1),
+              background: theme.palette.mode === 'dark'
+                ? `linear-gradient(180deg, ${alpha('#0f172a', 0.98)} 0%, ${alpha('#1e293b', 0.96)} 100%)`
+                : `linear-gradient(180deg, ${alpha('#f8fafc', 0.98)} 0%, ${alpha('#ffffff', 0.96)} 100%)`,
               boxShadow: `10px 0 28px -24px ${alpha('#0f172a', 0.4)}`,
               transition: theme.transitions.create('width', {
                 easing: theme.transitions.easing.easeOut,
