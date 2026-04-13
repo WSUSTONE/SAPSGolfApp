@@ -73,16 +73,19 @@ class CalendarService {
         : matchDate;
       const endDate = new Date(startDate.getTime() + 4 * 60 * 60 * 1000); // 4 hours
 
-      const homeTeam = match.home_team_name || match.home_team?.name || 'Home';
-      const awayTeam = match.away_team_name || match.away_team?.name || 'Away';
+      const homeTeam = match.home_team_name || match.home_team?.name
+        || match.player_team_name || 'Home';
+      const awayTeam = match.away_team_name || match.away_team?.name
+        || match.opponent_team_name || 'Away';
       const courseName = match.course_name || match.course?.name || 'TBD';
+      const weekLabel = match.week_number ? ` (Wk ${match.week_number})` : '';
 
       const eventDetails = {
-        title: `⛳ ${homeTeam} vs ${awayTeam}`,
+        title: `⛳ ${homeTeam} vs ${awayTeam}${weekLabel}`,
         startDate,
         endDate,
         location: courseName,
-        notes: `SAPS Golf Match\n\nMatch #${match.match_number || ''}\nTee Time: ${match.tee_time || 'TBD'}\n\nGood luck!`,
+        notes: `SAPS Golf Match\n\nMatch #${match.match_number || match.week_number || ''}\nTee Time: ${match.tee_time || 'TBD'}\n\nGood luck!`,
         alarms: [
           { relativeOffset: -1440 }, // 24 hours before
           { relativeOffset: -60 },   // 1 hour before
@@ -184,21 +187,18 @@ class CalendarService {
   /**
    * Find existing event in device calendar by title and start date
    */
-  async findEventInCalendar(calendarId, title, startDate) {
+  async findEventInCalendar(calendarId, title, matchDate) {
     try {
-      const startOfDay = new Date(startDate);
+      // Search the entire match day so a changed tee time doesn't prevent finding the old event
+      const startOfDay = new Date(matchDate);
       startOfDay.setHours(0, 0, 0, 0);
       const endOfDay = new Date(startOfDay);
       endOfDay.setHours(23, 59, 59, 999);
 
       const events = await Calendar.getEventsAsync([calendarId], startOfDay, endOfDay);
       
-      // Look for event with matching title and start time (within 5 minutes)
-      const matchingEvent = events.find(event => {
-        const eventStart = new Date(event.startDate);
-        const timeDiff = Math.abs(eventStart.getTime() - startDate.getTime());
-        return event.title === title && timeDiff < 5 * 60 * 1000; // 5 minutes
-      });
+      // Match by title only — the time may have changed, which is exactly why we're searching
+      const matchingEvent = events.find(event => event.title === title);
 
       return matchingEvent?.id || null;
     } catch (error) {

@@ -8,7 +8,9 @@ import {
   RefreshControl,
   Linking,
   StyleSheet,
+  Alert,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import * as Calendar from 'expo-calendar';
 import { CommonStyles, Spacing, Typography, BorderRadius } from '../styles/CommonStyles';
@@ -71,6 +73,32 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const [calendarSyncExpanded, setCalendarSyncExpanded] = useState(false);
   const [calendarSyncEnabled, setCalendarSyncEnabled] = useState(false);
   const [calendarSyncLoading, setCalendarSyncLoading] = useState(false);
+
+  // Load persisted calendar sync preference and silently re-sync on mount
+  // (picks up any tee time changes that happened since the last visit)
+  useEffect(() => {
+    if (!isOwnProfile) return;
+    const SYNC_KEY = `@saps_calendar_sync_${playerId}`;
+    AsyncStorage.getItem(SYNC_KEY)
+      .then(async (value) => {
+        const isEnabled = value === 'true';
+        setCalendarSyncEnabled(isEnabled);
+        if (!isEnabled) return;
+        // Silent background sync to pick up any tee time changes
+        try {
+          const { calendarService } = await import('../services/calendarService');
+          const { data: matches } = await supabase
+            .rpc('get_player_matches_by_id', { p_player_id: playerId });
+          const upcoming = (matches || []).filter(
+            m => m.status === 'scheduled' || m.status === 'upcoming'
+          );
+          if (upcoming.length > 0) {
+            await calendarService.syncUpcomingMatches(playerId, upcoming);
+          }
+        } catch (_) { /* silent */ }
+      })
+      .catch(() => {});
+  }, [playerId, isOwnProfile]);
 
   const resolveYearsInLeague = (player) => {
     if (!player) return null;
@@ -1320,7 +1348,25 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                             const { status } = await Calendar.requestCalendarPermissionsAsync();
                             if (status === 'granted') {
                               setCalendarSyncEnabled(true);
-                              // TODO: Trigger sync of upcoming matches
+                              await AsyncStorage.setItem(`@saps_calendar_sync_${playerId}`, 'true');
+                              // Sync upcoming matches immediately after enabling
+                              try {
+                                const { calendarService } = await import('../services/calendarService');
+                                const { data: matches } = await supabase
+                                  .rpc('get_player_matches_by_id', { p_player_id: playerId });
+                                const upcomingMatches = (matches || []).filter(m =>
+                                  m.status === 'scheduled' || m.status === 'upcoming'
+                                );
+                                const results = await calendarService.syncUpcomingMatches(playerId, upcomingMatches);
+                                if (results.success.length > 0) {
+                                  Alert.alert(
+                                    'Calendar Sync On',
+                                    `${results.success.length} upcoming match${results.success.length !== 1 ? 'es' : ''} synced to your calendar.`
+                                  );
+                                }
+                              } catch (syncError) {
+                                console.error('Initial calendar sync error:', syncError);
+                              }
                             } else {
                               Alert.alert('Permission Required', 'Calendar access is needed to sync tee times.');
                             }
@@ -1331,6 +1377,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                           }
                         } else {
                           setCalendarSyncEnabled(false);
+                          AsyncStorage.setItem(`@saps_calendar_sync_${playerId}`, 'false').catch(() => {});
                         }
                       }}
                       style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.sm }}
@@ -1383,8 +1430,8 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                             
                             const results = await calendarService.syncUpcomingMatches(playerId, upcomingMatches);
                             Alert.alert(
-                              'Sync Complete', 
-                              `Added ${results.success.length} matches to calendar${results.failed.length > 0 ? `, ${results.failed.length} failed` : ''}`
+                              'Sync Complete',
+                              `Synced ${results.success.length} match${results.success.length !== 1 ? 'es' : ''} to calendar${results.failed.length > 0 ? `, ${results.failed.length} failed` : ''}`
                             );
                           } catch (error) {
                             Alert.alert('Error', 'Failed to sync matches to calendar.');
