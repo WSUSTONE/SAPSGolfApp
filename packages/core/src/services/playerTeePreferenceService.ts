@@ -220,7 +220,7 @@ export class PlayerTeePreferenceService {
     }
 
     const eligible = overrides
-      .filter(o => o.eligible)
+      .filter((o: any) => o.eligible && (o.tier === 'senior' || o.min_age >= 70))
       .sort((a, b) => a.min_age - b.min_age);
 
     if (eligible.length > 0) {
@@ -317,8 +317,8 @@ export class PlayerTeePreferenceService {
               tee_name: tee.name,
               slope: tee.slope,
               rating: tee.rating,
-              label: `${tee.name} (Senior/forward mapping)`,
-              description: 'Configured by admin for age-adjusted players',
+              label: `${tee.name} (70+ senior tee)`,
+              description: 'Configured for players age 70+',
               is_default_for_position: false
             });
           }
@@ -327,8 +327,12 @@ export class PlayerTeePreferenceService {
 
       // Get age-eligible tees from eligibility info
       if (eligibilityInfo) {
-        // Admins see all configured overrides; regular players only see ones they're eligible for
-        const eligibleOverrides = (eligibilityInfo.eligible_age_overrides || []).filter(o => adminOverride || o.eligible);
+        // Only 'senior' (group-3 / 70+) overrides are explicitly selectable.
+        // 'forward' (group-2 / 60+) tees are applied automatically and must not
+        // appear here — they would block the correct 70+ Grey entry via dedup.
+        const eligibleOverrides = (eligibilityInfo.eligible_age_overrides || []).filter(
+          (o: any) => (o.tier === 'senior' || o.min_age >= 70) && (adminOverride || o.eligible)
+        );
         
         for (const override of eligibleOverrides) {
           if (!addedTeeNames.has(override.tee_name)) {

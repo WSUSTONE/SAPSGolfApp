@@ -6,7 +6,6 @@ import {
   TextField,
   Grid,
   Paper,
-  InputAdornment,
   Switch,
   Tooltip,
   Chip,
@@ -19,7 +18,6 @@ import {
 import { alpha } from '@mui/material/styles';
 import {
   Add as AddIcon,
-  Search as SearchIcon,
   People as PeopleIcon,
   CheckCircle as CheckCircleIcon,
   Cancel as CancelIcon,
@@ -68,10 +66,10 @@ const calculateAge = (dateOfBirth: string | null): number | null => {
 // Helper function to get tee eligibility text
 const getTeeEligibilityText = (age: number | null): string => {
   if (age === null) return '';
-  if (age >= 70) return '(Eligible: Yellow tees)';
-  if (age >= 60) return '(Eligible: White tees)';
-  const yearsToWhite = 60 - age;
-  return `(${yearsToWhite} years to White tees)`;
+  if (age >= 70) return '(Eligible: Grey tees 70+)';
+  if (age >= 60) return '(Eligible: Light Blue tees 60+)';
+  const yearsToLightBlue = 60 - age;
+  return `(${yearsToLightBlue} years to Light Blue tees)`;
 };
 
 type SideGamesState = {
@@ -128,7 +126,6 @@ const PlayerManagement: React.FC = () => {
   const [openDialog, setOpenDialog] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [currentPlayer, setCurrentPlayer] = useState<Partial<PlayerWithYearJoined>>({});
-  const [searchTerm, setSearchTerm] = useState('');
   const [activeFilter, setActiveFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [sortField, setSortField] = useState<string>('name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
@@ -621,16 +618,12 @@ const PlayerManagement: React.FC = () => {
   const activePlayers = players.filter(p => p.is_active).length;
   const inactivePlayers = totalPlayers - activePlayers;
 
-  // Filter players based on search term and active status
+  // Filter players based on active status (text search handled by SearchableTable)
   const filteredPlayers = (players as PlayerWithYearJoined[])
     .filter(player => {
-      const matchesSearch = player.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        player.email?.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesActiveFilter =
-        activeFilter === 'all' ? true :
+      return activeFilter === 'all' ? true :
         activeFilter === 'active' ? player.is_active :
         !player.is_active;
-      return matchesSearch && matchesActiveFilter;
     })
     .sort((a, b) => {
       const dir = sortDirection === 'asc' ? 1 : -1;
@@ -944,30 +937,6 @@ const PlayerManagement: React.FC = () => {
         elevation={0}
         sx={adminPanelPaperSx}
       >
-        {/* Search bar */}
-        <TextField
-          fullWidth
-          placeholder="Search players by name or email"
-          variant="outlined"
-          margin="normal"
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchIcon sx={{ color: 'text.secondary' }} />
-              </InputAdornment>
-            ),
-          }}
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          sx={{
-            mb: 2,
-            '& .MuiOutlinedInput-root': {
-              borderRadius: 2,
-              backgroundColor: alpha('#f8fafc', 0.8),
-            },
-          }}
-        />
-
         {/* Filter Buttons */}
         <Box sx={{ mb: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
           <Chip

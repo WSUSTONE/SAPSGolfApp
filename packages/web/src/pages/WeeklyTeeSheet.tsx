@@ -8,7 +8,9 @@ import {
   Chip,
   Stack,
   Divider,
+  Button,
 } from '@mui/material';
+import DownloadIcon from '@mui/icons-material/Download';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
@@ -16,6 +18,8 @@ import { useSupabase } from '../contexts/SupabaseContext';
 import MainHero from '../components/common/MainHero';
 import { format } from 'date-fns';
 import { parseDateLocal } from '@saps-golf/core';
+import jsPDF from 'jspdf';
+import logoUrl from '../assets/saps_512.png';
 
 type WeekOption = {
   week_number: number;
@@ -34,6 +38,10 @@ type TeeSheetMatch = {
   course_name: string | null;
   tee_time: string | null;
   nine_played: string | null;
+  player_handicap: number | null;
+  player_tee_name: string | null;
+  opponent_handicap: number | null;
+  opponent_tee_name: string | null;
 };
 
 const formatTeeTime = (teeTime: string | null | undefined) => {
@@ -59,7 +67,7 @@ const getSideLabel = (side: string | null | undefined) => {
 };
 
 export default function WeeklyTeeSheet() {
-  const { player } = useAuth();
+  const { player, isAdmin, adminModeEnabled } = useAuth();
   const serviceFactory = useServiceFactory();
   const supabase = useSupabase();
   const [searchParams] = useSearchParams();
@@ -238,6 +246,325 @@ export default function WeeklyTeeSheet() {
       }));
   }, [filteredMatches]);
 
+  const selectedWeekOption = weeks.find((w) => w.week_number === selectedWeek) ?? null;
+
+  // Abbreviate a tee name for the compact PDF cell (e.g. "Light Blue" → "L.Blue")
+  const abbrevTee = (name: string | null | undefined): string => {
+    if (!name) return '';
+    if (name.length <= 7) return name;
+    const words = name.split(/\s+/);
+    const last   = words[words.length - 1];
+    const prefix = words.slice(0, -1).map(w => w[0]).join('');
+    return `${prefix}.${last}`;
+  };
+
+  // Shorten a player name to first name + last initial when it would overflow
+  const shortenName = (name: string | null | undefined, maxLen = 15): string => {
+    if (!name) return '';
+    if (name.length <= maxLen) return name;
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) return `${parts[0]} ${parts[parts.length - 1][0]}.`;
+    return name.slice(0, maxLen);
+  };
+
+  const handleDownloadPdf = async () => {
+    // Fetch logo as data URL so jsPDF can embed it
+    const logoDataUrl = await fetch(logoUrl)
+      .then((r) => r.blob())
+      .then((blob) => new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.readAsDataURL(blob);
+      }));
+
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'letter' });
+
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const margin = 36;
+
+    // ── Column geometry ───────────────────────────────────────────────────────
+    // | Time (narrow) | Front 9 (half of remainder) | Back 9 (half of remainder) |
+    const TIME_COL_W = 52;
+    const DIVIDER_W = 1;
+    const dataW = pageW - margin * 2 - TIME_COL_W - DIVIDER_W * 2;
+    const DATA_COL_W = dataW / 2;
+    const timeX   = margin;
+    const frontX  = margin + TIME_COL_W + DIVIDER_W;
+    const backX   = frontX + DATA_COL_W + DIVIDER_W;
+
+    // ── Sizing constants ──────────────────────────────────────────────────────
+    const CELL_PAD  = 5;   // padding inside each data cell
+    const ROW_H     = 13;  // height per matchup row
+    const HDR_H     = 16;  // table header row height
+    const MIN_ROW_H = ROW_H + CELL_PAD * 2; // minimum tee-time row height
+
+    // ── Split each tee-time group into front / back ───────────────────────────
+    type SplitRow = { teeTimeKey: string; front: TeeSheetMatch[]; back: TeeSheetMatch[] };
+    const splitRows: SplitRow[] = groupedByTeeTime.map((g) => ({
+      teeTimeKey: g.teeTimeKey,
+      front: g.rows.filter((r) => r.nine_played === 'front'),
+      back:  g.rows.filter((r) => r.nine_played === 'back'),
+    })).filter((r) => r.front.length > 0 || r.back.length > 0);
+
+    const rowContentH = (r: SplitRow) =>
+      Math.max(r.front.length, r.back.length, 1) * ROW_H + CELL_PAD * 2;
+
+    // ── Page header ───────────────────────────────────────────────────────────
+    const weekLabel = selectedWeekOption
+      ? `Round ${selectedWeekOption.week_number}${selectedWeekOption.match_date ? ` – ${format(parseDateLocal(selectedWeekOption.match_date)!, 'EEE, MMM d')}` : ''}`
+      : `Week ${selectedWeek}`;
+
+    const logoMaxH = 30;
+    const logoDims = await new Promise<{ w: number; h: number }>((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+      img.src = logoDataUrl;
+    });
+    const logoW = (logoDims.w / logoDims.h) * logoMaxH;
+    doc.addImage(logoDataUrl, 'PNG', margin, margin - 10, logoW, logoMaxH);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text('SAPS Golf League', pageW / 2, margin, { align: 'center' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.text(`Tee Sheet – ${weekLabel}`, pageW / 2, margin + 14, { align: 'center' });
+
+    // ── Table header (drawn once per page) ────────────────────────────────────
+    const drawTableHeader = (y: number) => {
+      // Time column — dark background
+      doc.setFillColor(30, 30, 30);
+      doc.rect(margin, y, TIME_COL_W, HDR_H, 'F');
+
+      // Front 9 column — green
+      doc.setFillColor(60, 100, 60);
+      doc.rect(frontX, y, DATA_COL_W, HDR_H, 'F');
+
+      // Back 9 column — blue
+      doc.setFillColor(60, 60, 110);
+      doc.rect(backX, y, DATA_COL_W, HDR_H, 'F');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(255, 255, 255);
+
+      doc.text('Time',   timeX  + TIME_COL_W / 2, y + HDR_H - 5, { align: 'center' });
+      doc.text('Front 9', frontX + DATA_COL_W / 2, y + HDR_H - 5, { align: 'center' });
+      doc.text('Back 9',  backX  + DATA_COL_W / 2, y + HDR_H - 5, { align: 'center' });
+
+      // Column dividers
+      doc.setDrawColor(80, 80, 80);
+      doc.setLineWidth(0.4);
+      doc.line(frontX, y, frontX, y + HDR_H);
+      doc.line(backX,  y, backX,  y + HDR_H);
+
+      doc.setTextColor(0, 0, 0);
+      return y + HDR_H;
+    };
+
+    // ── Draw one column's worth of matchup rows ───────────────────────────────
+    const drawMatchCell = (
+      rows: TeeSheetMatch[],
+      x: number,
+      cellY: number,
+      cellH: number,
+      isFront: boolean,
+    ) => {
+      rows.forEach((pm, idx) => {
+        const ry = cellY + CELL_PAD + idx * ROW_H;
+
+        // Zebra — slightly darker shade of the column tint
+        if (idx % 2 === 1) {
+          if (isFront) doc.setFillColor(210, 232, 210);
+          else         doc.setFillColor(210, 210, 236);
+          doc.rect(x, ry - 1, DATA_COL_W, ROW_H, 'F');
+        }
+
+        const hcp    = [pm.player_handicap   != null ? String(Math.round(pm.player_handicap))   : '–', abbrevTee(pm.player_tee_name)].filter(Boolean).join('·');
+        const oppHcp = [pm.opponent_handicap != null ? String(Math.round(pm.opponent_handicap)) : '–', abbrevTee(pm.opponent_tee_name)].filter(Boolean).join('·');
+
+        // ── player side (left half of data col) ──
+        const halfW = DATA_COL_W / 2;
+        // Reserve space for the HCP+tee label (measured at current font size)
+        doc.setFontSize(7);
+        const hcpW    = doc.getTextWidth(hcp)    + 2;
+        const oppHcpW = doc.getTextWidth(oppHcp) + 2;
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text(shortenName(pm.player_name || 'Unknown'), x + CELL_PAD, ry + ROW_H - 4, { maxWidth: halfW - hcpW - CELL_PAD });
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        doc.setTextColor(70, 70, 70);
+        doc.text(hcp, x + halfW - CELL_PAD, ry + ROW_H - 4, { align: 'right' });
+
+        // Mid divider
+        doc.setDrawColor(210, 210, 210);
+        doc.setLineWidth(0.25);
+        doc.line(x + halfW, ry, x + halfW, ry + ROW_H - 1);
+
+        // ── opponent side (right half) ──
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text(shortenName(pm.opponent_name || 'TBD'), x + halfW + CELL_PAD, ry + ROW_H - 4, { maxWidth: halfW - oppHcpW - CELL_PAD });
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        doc.setTextColor(70, 70, 70);
+        doc.text(oppHcp, x + DATA_COL_W - CELL_PAD, ry + ROW_H - 4, { align: 'right' });
+      });
+
+      // Empty-cell placeholder so the cell isn't visually blank
+      if (rows.length === 0) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        doc.setTextColor(180, 180, 180);
+        doc.text('—', x + DATA_COL_W / 2, cellY + cellH / 2 + 3, { align: 'center' });
+      }
+
+      doc.setTextColor(0, 0, 0);
+    };
+
+    // ── Draw one table row (tee time + both cells) ────────────────────────────
+    const drawTableRow = (row: SplitRow, y: number, rh: number, shade: boolean) => {
+      const tableW = pageW - margin * 2;
+
+      // Row background (alternating)
+      if (shade) {
+        doc.setFillColor(252, 252, 252);
+        doc.rect(margin, y, tableW, rh, 'F');
+      }
+
+      // ── Time cell ──
+      const timeLabel = row.teeTimeKey === 'unassigned'
+        ? 'Unassigned'
+        : formatTeeTime(row.teeTimeKey);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(0, 0, 0);
+      doc.text(timeLabel, timeX + TIME_COL_W / 2, y + rh / 2 + 3, { align: 'center' });
+
+      // ── Column tint backgrounds ──
+      if (shade) { doc.setFillColor(220, 238, 220); } else { doc.setFillColor(235, 245, 235); }
+      doc.rect(frontX, y, DATA_COL_W, rh, 'F');
+      if (shade) { doc.setFillColor(220, 220, 242); } else { doc.setFillColor(235, 235, 248); }
+      doc.rect(backX, y, DATA_COL_W, rh, 'F');
+
+      // ── Match cells ──
+      drawMatchCell(row.front, frontX, y, rh, true);
+      drawMatchCell(row.back,  backX,  y, rh, false);
+
+      // ── Grid lines ──
+      doc.setDrawColor(200, 200, 200);
+      doc.setLineWidth(0.4);
+      // bottom border of row
+      doc.line(margin, y + rh, margin + tableW, y + rh);
+      // vertical dividers
+      doc.line(frontX, y, frontX, y + rh);
+      doc.line(backX,  y, backX,  y + rh);
+      // mid dividers inside each data column
+      doc.setDrawColor(225, 225, 225);
+      doc.setLineWidth(0.25);
+      doc.line(frontX + DATA_COL_W / 2, y, frontX + DATA_COL_W / 2, y + rh);
+      doc.line(backX  + DATA_COL_W / 2, y, backX  + DATA_COL_W / 2, y + rh);
+    };
+
+    // ── Layout ────────────────────────────────────────────────────────────────
+    let curY = margin + 30;
+    curY = drawTableHeader(curY);
+
+    // outer border top
+    doc.setDrawColor(160, 160, 160);
+    doc.setLineWidth(0.5);
+    doc.line(margin, margin + 30, margin + (pageW - margin * 2), margin + 30);
+
+    splitRows.forEach((row, idx) => {
+      const rh = Math.max(rowContentH(row), MIN_ROW_H);
+
+      if (curY + rh > pageH - margin - 20) {
+        // Draw outer right/left borders before page break
+        doc.setDrawColor(160, 160, 160);
+        doc.setLineWidth(0.5);
+        doc.line(margin,                    margin + 30, margin,                    curY);
+        doc.line(margin + (pageW - margin * 2), margin + 30, margin + (pageW - margin * 2), curY);
+
+        doc.addPage();
+        curY = margin;
+        curY = drawTableHeader(curY);
+        doc.setDrawColor(160, 160, 160);
+        doc.setLineWidth(0.5);
+        doc.line(margin, margin, margin + (pageW - margin * 2), margin);
+      }
+
+      drawTableRow(row, curY, rh, idx % 2 === 1);
+      curY += rh;
+    });
+
+    // Outer border (left, right, bottom)
+    const tableTop = margin + 30;
+    const tableW   = pageW - margin * 2;
+    doc.setDrawColor(160, 160, 160);
+    doc.setLineWidth(0.5);
+    doc.line(margin,          tableTop, margin,          curY);
+    doc.line(margin + tableW, tableTop, margin + tableW, curY);
+
+    // ── Page numbers ──────────────────────────────────────────────────────────
+    const pageCount = (doc.internal as any).getNumberOfPages?.() ?? 1;
+    for (let i = 1; i <= pageCount; i++) {
+      doc.setPage(i);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7);
+      doc.setTextColor(150, 150, 150);
+      doc.text(`Page ${i} of ${pageCount}`, pageW / 2, pageH - 14, { align: 'center' });
+    }
+
+    doc.save(`tee-sheet-week${selectedWeek ?? ''}.pdf`);
+  };
+
+  const handleDownloadCsv = () => {
+    const escape = (v: string | null | undefined) => {
+      const s = v ?? '';
+      return s.includes(',') || s.includes('"') || s.includes('\n')
+        ? `"${s.replace(/"/g, '""')}"`
+        : s;
+    };
+
+    const rows: string[][] = [
+      ['Tee Time', 'Nine', 'Course', 'Player', 'Player HCP', 'Player Tee', 'Opponent', 'Opponent HCP', 'Opponent Tee'],
+    ];
+
+    groupedByTeeTime.forEach((group) => {
+      const timeLabel = group.teeTimeKey === 'unassigned' ? 'Unassigned' : formatTeeTime(group.teeTimeKey);
+      group.rows.forEach((pm) => {
+        rows.push([
+          timeLabel,
+          pm.nine_played === 'front' ? 'Front 9' : pm.nine_played === 'back' ? 'Back 9' : (pm.nine_played ?? ''),
+          pm.course_name ?? '',
+          pm.player_name ?? '',
+          pm.player_handicap != null ? String(Math.round(pm.player_handicap)) : '',
+          pm.player_tee_name ?? '',
+          pm.opponent_name ?? '',
+          pm.opponent_handicap != null ? String(Math.round(pm.opponent_handicap)) : '',
+          pm.opponent_tee_name ?? '',
+        ]);
+      });
+    });
+
+    const csv = rows.map((r) => r.map(escape).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tee-sheet-week${selectedWeek ?? ''}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <Box sx={{ p: { xs: 1.5, sm: 2, md: 3 }, maxWidth: 1200, mx: 'auto' }}>
       <MainHero title="Weekly Tee Sheet" subtitle="Grouped by tee time and searchable" />
@@ -259,13 +586,39 @@ export default function WeeklyTeeSheet() {
           ))}
         </Stack>
 
-        <TextField
-          fullWidth
-          label="Search player, team, course, or tee time"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          size="small"
-        />
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+          <TextField
+            fullWidth
+            label="Search player, team, course, or tee time"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            size="small"
+          />
+          {isAdmin && adminModeEnabled && (
+            <>
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<DownloadIcon />}
+                onClick={handleDownloadPdf}
+                disabled={groupedByTeeTime.length === 0}
+                sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+              >
+                PDF
+              </Button>
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<DownloadIcon />}
+                onClick={handleDownloadCsv}
+                disabled={groupedByTeeTime.length === 0}
+                sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+              >
+                CSV
+              </Button>
+            </>
+          )}
+        </Box>
       </Paper>
 
       {(loadingMeta || loadingMatches) && (
@@ -283,40 +636,57 @@ export default function WeeklyTeeSheet() {
         <Typography color="text.secondary">No tee times found for this week.</Typography>
       )}
 
-      {!loadingMeta && !loadingMatches && groupedByTeeTime.map((group) => (
-        <Paper key={group.teeTimeKey} sx={{ p: { xs: 1.5, sm: 2 }, mb: 1.5 }}>
-          <Typography variant="h6" sx={{ mb: 1 }}>
-            {group.teeTimeKey === 'unassigned' ? 'Unassigned' : formatTeeTime(group.teeTimeKey)}
-          </Typography>
-          <Divider sx={{ mb: 1 }} />
-          <Stack spacing={1.25} divider={<Divider flexItem />}>
-            {group.rows.map((pm) => (
-              <Box key={pm.id}>
-                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                  <Typography variant="body1" sx={{ fontWeight: 600, flex: 1 }}>
-                    {pm.player_name || 'Unknown'} vs {pm.opponent_name || 'TBD'}
-                  </Typography>
-                  {getSideLabel(pm.nine_played) && (
-                    <Chip
-                      label={getSideLabel(pm.nine_played)}
-                      size="small"
-                      color="primary"
-                      variant="outlined"
-                      sx={{ fontWeight: 700 }}
-                    />
-                  )}
-                </Box>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-                  {(pm.home_team_name || 'Team A')} vs {(pm.away_team_name || 'Team B')}
+      {!loadingMeta && !loadingMatches && groupedByTeeTime.map((group) => {
+        const courseName = group.rows[0]?.course_name || null;
+        return (
+          <Paper key={group.teeTimeKey} sx={{ p: { xs: 1.5, sm: 2 }, mb: 1.5 }}>
+            <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, mb: 1 }}>
+              <Typography variant="h6">
+                {group.teeTimeKey === 'unassigned' ? 'Unassigned' : formatTeeTime(group.teeTimeKey)}
+              </Typography>
+              {courseName && (
+                <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 1, minWidth: 0 }}>
+                  📍 {courseName}
                 </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.15 }}>
-                  📍 {pm.course_name || 'Location TBD'}
-                </Typography>
-              </Box>
-            ))}
-          </Stack>
-        </Paper>
-      ))}
+              )}
+            </Box>
+            <Divider sx={{ mb: 1 }} />
+            <Stack spacing={1.25} divider={<Divider flexItem />}>
+              {group.rows.map((pm) => {
+                const playerHcp = pm.player_handicap != null ? Math.round(pm.player_handicap) : null;
+                const oppHcp = pm.opponent_handicap != null ? Math.round(pm.opponent_handicap) : null;
+                const playerSuffix = [playerHcp != null ? String(playerHcp) : null, pm.player_tee_name].filter(Boolean).join(' · ');
+                const oppSuffix = [oppHcp != null ? String(oppHcp) : null, pm.opponent_tee_name].filter(Boolean).join(' · ');
+                return (
+                  <Box key={pm.id}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                      <Typography variant="body1" sx={{ fontWeight: 600, flex: 1 }}>
+                        {pm.player_name || 'Unknown'}
+                        {playerSuffix ? ` (${playerSuffix})` : ''}
+                        {' vs '}
+                        {pm.opponent_name || 'TBD'}
+                        {oppSuffix ? ` (${oppSuffix})` : ''}
+                      </Typography>
+                      {getSideLabel(pm.nine_played) && (
+                        <Chip
+                          label={getSideLabel(pm.nine_played)}
+                          size="small"
+                          color="primary"
+                          variant="outlined"
+                          sx={{ fontWeight: 700 }}
+                        />
+                      )}
+                    </Box>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                      {(pm.home_team_name || 'Team A')} vs {(pm.away_team_name || 'Team B')}
+                    </Typography>
+                  </Box>
+                );
+              })}
+            </Stack>
+          </Paper>
+        );
+      })}
 
       {!player?.id && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>

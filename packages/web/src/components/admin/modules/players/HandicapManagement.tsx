@@ -77,6 +77,7 @@ interface CourseOption {
 interface TeeOption {
   id: string;
   name: string;
+  gender: 'men' | 'women' | null;
   slope: number;
   rating: number;
   front_nine_slope: number | null;
@@ -137,7 +138,7 @@ const HandicapManagement: React.FC = () => {
   const [edits, setEdits] = useState<EditState>({});
   const [seasons, setSeasons] = useState<any[]>([]);
   const [selectedSeason, setSelectedSeason] = useState<string>('');
-  const [teePrefs, setTeePrefs] = useState<Record<string, string>>({});
+  const [teePrefs, setTeePrefs] = useState<Record<string, { preferred_tee_name: string | null; use_age_adjusted_tee: boolean }>>({});
   const [recalculating, setRecalculating] = useState<Record<string, boolean>>({});
   const [recalcAllLoading, setRecalcAllLoading] = useState(false);
 
@@ -199,18 +200,38 @@ const HandicapManagement: React.FC = () => {
   const fetchTeePreferences = async (seasonId: string) => {
     if (!supabase || !seasonId) return;
     try {
-      const { data } = await supabase
-        .from('player_season_tee_preferences')
-        .select('player_id, preferred_tee_name')
-        .eq('season_id', seasonId);
+      const { data, error: rpcError } = await (supabase as any).rpc('get_season_tee_prefs_admin', { p_season_id: seasonId });
 
-      const prefs: Record<string, string> = {};
+      if (rpcError) {
+        // RPC not deployed yet — fall back to direct table read (only returns rows that exist)
+        console.warn('get_season_tee_prefs_admin RPC failed, falling back to direct query:', rpcError.message);
+        const { data: fallbackData, error: fallbackErr } = await supabase
+          .from('player_season_tee_preferences')
+          .select('player_id, preferred_tee_name, use_age_adjusted_tee')
+          .eq('season_id', seasonId);
+        if (fallbackErr) throw fallbackErr;
+        const prefs: Record<string, { preferred_tee_name: string | null; use_age_adjusted_tee: boolean }> = {};
+        (fallbackData || []).forEach((row: any) => {
+          prefs[row.player_id] = {
+            preferred_tee_name: row.preferred_tee_name,
+            use_age_adjusted_tee: row.use_age_adjusted_tee ?? false,
+          };
+        });
+        setTeePrefs(prefs);
+        return;
+      }
+
+      const prefs: Record<string, { preferred_tee_name: string | null; use_age_adjusted_tee: boolean }> = {};
       (data || []).forEach((row: any) => {
-        prefs[row.player_id] = row.preferred_tee_name;
+        prefs[row.player_id] = {
+          preferred_tee_name: row.preferred_tee_name,
+          use_age_adjusted_tee: row.use_age_adjusted_tee ?? false,
+        };
       });
       setTeePrefs(prefs);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error fetching tee preferences:', err);
+      setError(`Failed to load tee preferences: ${err.message}`);
     }
   };
 
@@ -410,16 +431,28 @@ const HandicapManagement: React.FC = () => {
     setSuccessMsg(null);
 
     try {
+      // Step 1: recalculate player indexes from round history
       const { data, error: rpcError } = await supabase.rpc('update_all_player_indexes' as any);
-
       if (rpcError) throw rpcError;
 
       const results = data as Array<{ player_id: string; player_name: string; new_index: number | null; updated: boolean }> || [];
       const updatedCount = results.filter((r) => r.updated).length;
       const skippedCount = results.filter((r) => !r.updated).length;
 
+      // Step 2: propagate updated indexes to match handicaps for the selected season
+      let matchMsg = '';
+      if (selectedSeason) {
+        const { data: matchData, error: matchError } = await (supabase as any).rpc(
+          'recalculate_season_match_handicaps',
+          { p_season_id: selectedSeason }
+        );
+        if (matchError) throw matchError;
+        const matchesProcessed = matchData?.matches_processed ?? 0;
+        matchMsg = ` · ${matchesProcessed} match(es) updated`;
+      }
+
       setSuccessMsg(
-        `Recalculation complete: ${updatedCount} player(s) updated, ${skippedCount} skipped (insufficient rounds)`
+        `Recalculation complete: ${updatedCount} player(s) updated, ${skippedCount} skipped (insufficient rounds)${matchMsg}`
       );
       await fetchPlayers();
     } catch (err: any) {
@@ -649,8 +682,15 @@ const HandicapManagement: React.FC = () => {
                     )}
                   </TableCell>
                   <TableCell>
-                    {teePref ? (
-                      <Chip label={teePref} color={getTeeColor(teePref) as any} size="small" />
+                    {teePref?.use_age_adjusted_tee ? (
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        <Chip label="Age Adjusted" color="info" size="small" />
+                        {teePref.preferred_tee_name && (
+                          <Chip label={teePref.preferred_tee_name} color={getTeeColor(teePref.preferred_tee_name) as any} size="small" />
+                        )}
+                      </Box>
+                    ) : teePref?.preferred_tee_name ? (
+                      <Chip label={teePref.preferred_tee_name} color={getTeeColor(teePref.preferred_tee_name) as any} size="small" />
                     ) : (
                       <Typography variant="caption" color="text.secondary">Default</Typography>
                     )}
@@ -858,7 +898,12 @@ const HandicapManagement: React.FC = () => {
                 {courseTees.map(t => (
                   <MenuItem key={t.id} value={t.id}>
                     {t.name}
-                    <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                    {t.gender && (
+                      <Typography variant="caption" color={t.gender === 'men' ? 'primary' : 'secondary'} sx={{ ml: 0.75 }}>
+                        {t.gender === 'men' ? 'M' : 'W'}
+                      </Typography>
+                    )}
+                    <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>
                       ({t.slope}/{t.rating})
                     </Typography>
                   </MenuItem>

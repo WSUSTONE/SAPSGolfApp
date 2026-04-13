@@ -5398,10 +5398,14 @@ export type Database = {
           id: string
           match_id: string
           nine_played: string
+          opponent_handicap: number | null
           opponent_id: string
           opponent_name: string
+          opponent_tee_name: string | null
+          player_handicap: number | null
           player_id: string
           player_name: string
+          player_tee_name: string | null
           status: string
           tee_time: string
           week_number: number

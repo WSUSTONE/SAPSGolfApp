@@ -248,31 +248,50 @@ export default function WeeklyTeeSheetScreen({ route }) {
           <Text style={styles.emptyText}>No tee times found for this week.</Text>
         )}
 
-        {!loadingWeeks && !loadingMatches && teeTimeGroups.map((group) => (
-          <View key={group.teeTimeKey} style={styles.groupCard}>
-            <Text style={styles.groupTitle}>
-              {group.teeTimeKey === 'unassigned' ? 'Unassigned' : formatTeeTime(group.teeTimeKey)}
-            </Text>
-            {group.matches.map((pm, idx) => (
-              <View key={pm.id} style={[styles.row, idx === 0 && styles.rowFirst]}>
-                <View style={styles.rowMainLine}>
-                  <Text style={styles.rowMain}>{pm.player_name || 'Unknown'} vs {pm.opponent_name || 'TBD'}</Text>
-                  {pm.nine_played ? (
-                    <View style={styles.sideBadge}>
-                      <Text style={styles.sideBadgeText}>
-                        {pm.nine_played === 'back' ? 'Back 9' : pm.nine_played === 'front' ? 'Front 9' : pm.nine_played}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-                <Text style={styles.rowSub}>
-                  {(pm.home_team_name || 'Team A')} vs {(pm.away_team_name || 'Team B')}
+        {!loadingWeeks && !loadingMatches && teeTimeGroups.map((group) => {
+          const courseName = group.matches[0]?.course_name || null;
+          return (
+            <View key={group.teeTimeKey} style={styles.groupCard}>
+              <View style={styles.groupHeader}>
+                <Text style={styles.groupTitle}>
+                  {group.teeTimeKey === 'unassigned' ? 'Unassigned' : formatTeeTime(group.teeTimeKey)}
                 </Text>
-                <Text style={styles.rowLocation}>📍 {pm.course_name || 'Location TBD'}</Text>
+                {courseName ? (
+                  <Text style={styles.groupCourse}>📍 {courseName}</Text>
+                ) : null}
               </View>
-            ))}
-          </View>
-        ))}
+              {group.matches.map((pm, idx) => {
+                const playerHcp = pm.player_handicap != null ? Math.round(pm.player_handicap) : null;
+                const oppHcp = pm.opponent_handicap != null ? Math.round(pm.opponent_handicap) : null;
+                const playerSuffix = [playerHcp != null ? String(playerHcp) : null, pm.player_tee_name].filter(Boolean).join(' · ');
+                const oppSuffix = [oppHcp != null ? String(oppHcp) : null, pm.opponent_tee_name].filter(Boolean).join(' · ');
+                return (
+                  <View key={pm.id} style={[styles.row, idx === 0 && styles.rowFirst]}>
+                    <View style={styles.rowMainLine}>
+                      <Text style={styles.rowMain}>
+                        {pm.player_name || 'Unknown'}
+                        {playerSuffix ? ` (${playerSuffix})` : ''}
+                        {' vs '}
+                        {pm.opponent_name || 'TBD'}
+                        {oppSuffix ? ` (${oppSuffix})` : ''}
+                      </Text>
+                      {pm.nine_played ? (
+                        <View style={styles.sideBadge}>
+                          <Text style={styles.sideBadgeText}>
+                            {pm.nine_played === 'back' ? 'Back 9' : pm.nine_played === 'front' ? 'Front 9' : pm.nine_played}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={styles.rowSub}>
+                      {(pm.home_team_name || 'Team A')} vs {(pm.away_team_name || 'Team B')}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          );
+        })}
       </ScrollView>
     </View>
   );
@@ -365,11 +384,22 @@ const makeStyles = (colors) => StyleSheet.create({
     padding: Spacing.md,
     marginBottom: Spacing.sm,
   },
+  groupHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginBottom: Spacing.sm,
+    gap: Spacing.sm,
+  },
   groupTitle: {
     fontSize: Typography.md,
     fontWeight: '700',
     color: Colors.primary,
-    marginBottom: Spacing.sm,
+  },
+  groupCourse: {
+    fontSize: Typography.xs,
+    color: colors.textSecondary,
+    flexShrink: 1,
   },
   row: {
     paddingVertical: 8,
@@ -395,11 +425,6 @@ const makeStyles = (colors) => StyleSheet.create({
     color: colors.textSecondary,
     fontSize: Typography.xs,
     marginTop: 4,
-  },
-  rowLocation: {
-    color: colors.textSecondary,
-    fontSize: Typography.xs,
-    marginTop: 2,
   },
   sideBadge: {
     backgroundColor: Colors.primary + '22',
