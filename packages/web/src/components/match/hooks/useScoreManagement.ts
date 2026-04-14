@@ -251,7 +251,6 @@ export const useScoreManagement = ({
       if (isMatchCompleted) {
         const completeResult = await serviceFactory.getScoreService().completeMatch({
           playerMatchId,
-          opponentMatchId: playerMatch.opponent_id || '',
           playerGrossTotal, playerNetTotal, opponentGrossTotal, opponentNetTotal,
           playerPoints: totalPoints.player1Points,
           opponentPoints: totalPoints.player2Points
@@ -323,7 +322,6 @@ export const useScoreManagement = ({
 
     const completeResult = await serviceFactory.getScoreService().completeMatch({
       playerMatchId,
-      opponentMatchId: playerMatch.opponent_id || '',
       playerGrossTotal, playerNetTotal, opponentGrossTotal, opponentNetTotal,
       playerPoints: totalPoints.player1Points,
       opponentPoints: totalPoints.player2Points
@@ -407,12 +405,15 @@ export const useScoreManagement = ({
       }
       
       logScores('Match reopened successfully');
-      
+
+      // Reset confirmed state so buttons appear again after reopen
+      updateState({ playerConfirmed: false, opponentConfirmed: false });
+
       // Refresh data to get updated status
       if (onDataRefresh) {
         await onDataRefresh();
       }
-      
+
       updateState({ confirming: false });
     } catch (error) {
       logScores('Error reopening match', error);

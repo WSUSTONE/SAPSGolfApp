@@ -127,12 +127,7 @@ const AdminScoreEntry: React.FC = () => {
       const result = await matchesService.getPlayerMatchesByWeek(selectedSeason, selectedWeek);
       
       if (result.success && result.data) {
-        // Filter to show only one side of each match (avoid duplicates)
-        // Keep the match where player_id < opponent_id to ensure consistency
-        const uniqueMatches = result.data.filter((match: any) => 
-          match.player_id < match.opponent_id
-        );
-        setPlayerMatches(uniqueMatches);
+        setPlayerMatches(result.data);
       } else {
         showNotification(result.error || 'Failed to load player matches', 'error');
       }
@@ -153,13 +148,19 @@ const AdminScoreEntry: React.FC = () => {
       const result = await matchesService.getPlayerMatchScorecard(playerMatchId);
       
       if (result.success && result.data) {
-        setScorecard(result.data);
+        const holes: HoleData[] = result.data.holes ?? [];
+        if (holes.length === 0) {
+          showNotification('No hole data found for this match. The tee configuration may need updating via Admin → Handicaps → Repopulate Tees.', 'error');
+          setLoading(false);
+          return;
+        }
+        setScorecard({ ...result.data, holes });
         setSelectedMatch(playerMatchId);
-        
+
         // Initialize scores from existing data
         const initialScores: Record<number, { player: string; opponent: string }> = {};
-        result.data.holes.forEach((hole: HoleData) => {
-          const existing = result.data.existing_scores[hole.hole_number.toString()];
+        holes.forEach((hole: HoleData) => {
+          const existing = result.data.existing_scores?.[hole.hole_number.toString()];
           initialScores[hole.hole_number] = {
             player: existing?.player_gross?.toString() || '',
             opponent: existing?.opponent_gross?.toString() || '',
@@ -196,17 +197,15 @@ const AdminScoreEntry: React.FC = () => {
   };
 
   const calculateTotals = () => {
-    if (!scorecard) return { 
-      playerGross: 0, opponentGross: 0, 
-      playerNet: 0, opponentNet: 0, 
-      playerAdjGross: 0, opponentAdjGross: 0,
-      playerPoints: 0, opponentPoints: 0 
-    };
+    const empty = { playerGross: 0, opponentGross: 0, playerNet: 0, opponentNet: 0, playerAdjGross: 0, opponentAdjGross: 0, playerPoints: 0, opponentPoints: 0 };
+    if (!scorecard) return empty;
+    const holes: HoleData[] = scorecard.holes ?? [];
+    if (holes.length === 0) return empty;
 
     // Absent override: present player wins 8 pts, absent player gets 0
     if (opponentAbsent) {
       let playerGross = 0, playerNet = 0, playerAdjGross = 0;
-      scorecard.holes.forEach(hole => {
+      holes.forEach(hole => {
         const s = parseInt(scores[hole.hole_number]?.player || '0');
         if (s > 0) {
           playerGross += s;
@@ -218,7 +217,7 @@ const AdminScoreEntry: React.FC = () => {
     }
     if (playerAbsent) {
       let opponentGross = 0, opponentNet = 0, opponentAdjGross = 0;
-      scorecard.holes.forEach(hole => {
+      holes.forEach(hole => {
         const s = parseInt(scores[hole.hole_number]?.opponent || '0');
         if (s > 0) {
           opponentGross += s;
@@ -238,7 +237,7 @@ const AdminScoreEntry: React.FC = () => {
     let playerPoints = 0;
     let opponentPoints = 0;
     
-    scorecard.holes.forEach(hole => {
+    holes.forEach(hole => {
       const playerScore = parseInt(scores[hole.hole_number]?.player || '0');
       const opponentScore = parseInt(scores[hole.hole_number]?.opponent || '0');
       
@@ -288,7 +287,7 @@ const AdminScoreEntry: React.FC = () => {
     if (!scorecard || !selectedMatch) return;
     
     // Validate: only the present player needs scores when someone is absent
-    const missingScores = scorecard.holes.some(hole => {
+    const missingScores = (scorecard.holes ?? []).some(hole => {
       const playerScore = parseInt(scores[hole.hole_number]?.player || '0');
       const opponentScore = parseInt(scores[hole.hole_number]?.opponent || '0');
       if (opponentAbsent) return playerScore === 0;   // only need player scores
@@ -316,7 +315,7 @@ const AdminScoreEntry: React.FC = () => {
       // Format scores for RPC.
       // When a player is absent their scores are zeroed out so they don't
       // get written to the `scores` table for handicap purposes.
-      const formattedScores = scorecard.holes.map(hole => ({
+      const formattedScores = (scorecard.holes ?? []).map(hole => ({
         hole_number: hole.hole_number,
         player_gross: playerAbsent ? 0 : parseInt(scores[hole.hole_number]?.player || '0'),
         opponent_gross: opponentAbsent ? 0 : parseInt(scores[hole.hole_number]?.opponent || '0'),

@@ -47,13 +47,24 @@ export class MatchesService {
     const requestedId = String(requestedPlayerId || '');
     const rowPlayerId = String(match?.player_id || '');
     const rowOpponentId = String(match?.opponent_id || '');
+    const orientationMeta = {
+      row_player_id: match?.player_id ?? null,
+      row_opponent_id: match?.opponent_id ?? null,
+      is_perspective_normalized: false,
+    };
 
     if (!requestedId || rowPlayerId === requestedId || rowOpponentId !== requestedId) {
-      return match;
+      return {
+        ...match,
+        ...orientationMeta,
+      };
     }
 
     return {
       ...match,
+      row_player_id: match?.player_id ?? null,
+      row_opponent_id: match?.opponent_id ?? null,
+      is_perspective_normalized: true,
       player_id: match.opponent_id ?? match.player_id,
       opponent_id: match.player_id ?? match.opponent_id,
       player_name: match.opponent_name ?? match.player_name,
@@ -1219,8 +1230,11 @@ export class MatchesService {
         return { success: false, error: error.message };
       }
 
+      // The function returns jsonb (single object). Guard against the case where
+      // it was previously deployed as RETURNS TABLE, which gives a one-row array.
+      const record = Array.isArray(data) ? data[0] : data;
       console.log('[GetScorecard] ✅ Successfully retrieved scorecard');
-      return { success: true, data };
+      return { success: true, data: record };
     } catch (error) {
       console.error('[GetScorecard] ❌ Exception caught:', error);
       return { success: false, error: 'Failed to get scorecard' };
@@ -1263,32 +1277,19 @@ export class MatchesService {
   }
 
   /**
-   * Get the player_match id for a specific player in a match (used to find opponent's row)
+   * Get the player_match row id for a given player within a match.
+   * player_matches uses a single-row-per-pair model: one row holds both players.
+   * A player appears as either player_id or opponent_id, so we check both columns.
    */
-  public async getOpponentPlayerMatchId(matchId: string, opponentPlayerId: string, currentPlayerId?: string): Promise<string | null> {
+  public async getOpponentPlayerMatchId(matchId: string, opponentPlayerId: string): Promise<string | null> {
     try {
-      // First try: find row where player_id = opponentPlayerId
-      const { data: byPlayer } = await this.supabase
+      const { data } = await this.supabase
         .from('player_matches')
-        .select('id, player_id, opponent_id')
+        .select('id')
         .eq('match_id', matchId)
-        .eq('player_id', opponentPlayerId)
+        .or(`player_id.eq.${opponentPlayerId},opponent_id.eq.${opponentPlayerId}`)
         .limit(1);
-      if (byPlayer && byPlayer.length > 0) return (byPlayer[0] as any).id;
-
-      // Fallback: find row where opponent_id = currentPlayerId (mirror row)
-      if (currentPlayerId) {
-        const { data: byOpponent } = await this.supabase
-          .from('player_matches')
-          .select('id, player_id, opponent_id')
-          .eq('match_id', matchId)
-          .eq('opponent_id', currentPlayerId)
-          .neq('player_id', currentPlayerId)
-          .limit(1);
-        if (byOpponent && byOpponent.length > 0) return (byOpponent[0] as any).id;
-      }
-
-      return null;
+      return data?.[0]?.id ?? null;
     } catch {
       return null;
     }

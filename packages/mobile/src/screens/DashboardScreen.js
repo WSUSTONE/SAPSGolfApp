@@ -594,6 +594,13 @@ export default function DashboardScreen({ navigation }) {
         {playerData?.upcomingMatches && playerData.upcomingMatches.length > 0 ? (() => {
           const match = playerData.upcomingMatches[0];
           const { label: statusLabel, variant: statusVariant } = getStatusBadgeProps(match.status);
+          // Determine which player is the "opponent" from current player's perspective
+          const currentPlayerId = player?.id;
+          const isCurrentPlayerOpponent = currentPlayerId && match.opponent_id === currentPlayerId;
+          const displayOpponentName = isCurrentPlayerOpponent ? match.player_name : match.opponent_name;
+          const displayOpponentHandicap = isCurrentPlayerOpponent ? match.player_handicap : match.opponent_handicap;
+          const displayOpponentTeam = isCurrentPlayerOpponent ? match.player_team_name : match.opponent_team_name;
+          const displayPlayerHandicap = isCurrentPlayerOpponent ? match.opponent_handicap : match.player_handicap;
           return (
           <EnhancedCard
             title="Scheduled Tee Times"
@@ -650,14 +657,14 @@ export default function DashboardScreen({ navigation }) {
 
                     {/* Opponent: Team - Name (HCP) + Strokes */}
                     <View style={styles.opponentRow}>
-                      {match.opponent_team_name && (
-                        <Text style={[styles.opponentTeamLabel, { color: colors.textSecondary }]}>{match.opponent_team_name}</Text>
+                      {displayOpponentTeam && (
+                        <Text style={[styles.opponentTeamLabel, { color: colors.textSecondary }]}>{displayOpponentTeam}</Text>
                       )}
                       <Text style={[styles.opponentNameMain, { color: colors.textPrimary }]}>
-                        {match.opponent_name || 'TBD'} {match.opponent_handicap != null && `(HCP: ${match.opponent_handicap})`}
+                        {displayOpponentName || 'TBD'} {displayOpponentHandicap != null && `(HCP: ${displayOpponentHandicap})`}
                       </Text>
-                      {match.player_handicap != null && match.opponent_handicap != null && (() => {
-                        const result = calculateStrokesGiven(match.player_handicap, match.opponent_handicap);
+                      {displayPlayerHandicap != null && displayOpponentHandicap != null && (() => {
+                        const result = calculateStrokesGiven(displayPlayerHandicap, displayOpponentHandicap);
                         if (!result) return null;
                         if (result.value === 0) {
                           return (
@@ -670,9 +677,7 @@ export default function DashboardScreen({ navigation }) {
                           <Text style={[styles.strokesLine, { 
                             color: result.isAdvantage ? colors.success : colors.error
                           }]}>
-                            {result.isAdvantage 
-                              ? `Receiving ${result.value} stroke${result.value !== 1 ? 's' : ''}` 
-                              : `Giving ${result.value} stroke${result.value !== 1 ? 's' : ''}`}
+                            {result.label}
                           </Text>
                         );
                       })()}

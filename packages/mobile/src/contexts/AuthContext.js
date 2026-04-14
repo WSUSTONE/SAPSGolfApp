@@ -174,6 +174,7 @@ export const AuthProvider = ({ children }) => {
   const [impersonatedPlayer, setImpersonatedPlayer] = useState(null);
   const [originalPlayer, setOriginalPlayer] = useState(null);
   const [originalPlayerData, setOriginalPlayerData] = useState(null);
+  const isImpersonatingRef = React.useRef(false);
   
   // Load admin mode from storage on init
   useEffect(() => {
@@ -227,6 +228,11 @@ export const AuthProvider = ({ children }) => {
         setUser(session?.user ?? null);
 
         if (session?.user) {
+          // Skip loading player data if currently impersonating (preserves impersonated state)
+          if (isImpersonatingRef.current) {
+            setIsLoading(false);
+            return;
+          }
           try {
             const loadPromise = loadPlayerData(session.user.id);
             const timeoutPromise = new Promise((_, reject) =>
@@ -429,44 +435,9 @@ export const AuthProvider = ({ children }) => {
 
   // Admin status is now managed via state and checked properly in loadPlayerData
 
-  // Helper to orient match data with the target player as the primary player
-  const orientMatchesForPlayer = (matches, targetPlayerId) => {
-    return matches.map(match => {
-      // If the target player is already the primary player_id, no change needed
-      if (match.player_id === targetPlayerId) {
-        return match;
-      }
-      
-      // If the target player is the opponent, flip the match data
-      if (match.opponent_id === targetPlayerId) {
-        return {
-          ...match,
-          // Flip player/opponent fields
-          player_id: match.opponent_id,
-          player_name: match.opponent_name,
-          player_handicap: match.opponent_handicap,
-          player_tee_id: match.opponent_tee_id,
-          player_team_id: match.opponent_team_id,
-          player_team_name: match.opponent_team_name,
-          gross_score: match.opponent_gross_score,
-          net_score: match.opponent_net_score,
-          points: match.opponent_points,
-          
-          opponent_id: match.player_id,
-          opponent_name: match.player_name,
-          opponent_handicap: match.player_handicap,
-          opponent_tee_id: match.player_tee_id,
-          opponent_team_id: match.player_team_id,
-          opponent_team_name: match.player_team_name,
-          opponent_gross_score: match.gross_score,
-          opponent_net_score: match.net_score,
-          opponent_points: match.points,
-        };
-      }
-      
-      // If neither matches (shouldn't happen), return as-is
-      return match;
-    });
+  // Helper kept for backward compatibility - now returns raw DB order without flipping
+  const orientMatchesForPlayer = (matches) => {
+    return matches;
   };
 
   // Impersonate another player (admin only) — does a full data reload for the target
@@ -479,6 +450,7 @@ export const AuthProvider = ({ children }) => {
       setOriginalPlayer(player);
       setOriginalPlayerData(playerData);
       setIsImpersonating(true);
+      isImpersonatingRef.current = true;
       setImpersonatedPlayer(targetPlayer);
 
       // Full data reload for the target player
@@ -490,8 +462,8 @@ export const AuthProvider = ({ children }) => {
         matchesService.getPlayerMatchesByPlayerId(targetPlayer.id),
       ]);
 
-      // Orient matches so the target player is always the primary player
-      const orientedMatches = orientMatchesForPlayer(playerMatches, targetPlayer.id);
+      // Use raw DB order (no orientation flipping)
+      const orientedMatches = orientMatchesForPlayer(playerMatches);
       
       const { upcomingMatches, completedMatches, lastCompletedMatch } = processMatches(orientedMatches);
       const { entry: playerLeaderboardEntry, teamInfo: lbTeamInfo } =
@@ -518,10 +490,25 @@ export const AuthProvider = ({ children }) => {
       console.error('Failed to impersonate player:', error);
       // Roll back on failure
       setIsImpersonating(false);
+      isImpersonatingRef.current = false;
       setImpersonatedPlayer(null);
       setOriginalPlayer(null);
       setOriginalPlayerData(null);
     }
+  };
+
+  // Stop impersonating and restore original player
+  const stopImpersonating = () => {
+    if (originalPlayer) {
+      setPlayer(originalPlayer);
+      setPlayerData(originalPlayerData);
+      log(`🎭 Stopped impersonating, restored: ${originalPlayer.name}`);
+    }
+    setImpersonatedPlayer(null);
+    setOriginalPlayer(null);
+    setOriginalPlayerData(null);
+    setIsImpersonating(false);
+    isImpersonatingRef.current = false;
   };
 
   // Re-fetch matches and update playerData.upcomingMatches / recentMatches in place.
@@ -542,19 +529,6 @@ export const AuthProvider = ({ children }) => {
     } catch {
       // Non-critical; ignore errors
     }
-  };
-
-  // Stop impersonating and restore original player
-  const stopImpersonating = () => {
-    if (originalPlayer) {
-      setPlayer(originalPlayer);
-      setPlayerData(originalPlayerData);
-      log(`🎭 Stopped impersonating, restored: ${originalPlayer.name}`);
-    }
-    setImpersonatedPlayer(null);
-    setOriginalPlayer(null);
-    setOriginalPlayerData(null);
-    setIsImpersonating(false);
   };
 
   // Called by PlayerSetupScreen after successfully linking a player profile,

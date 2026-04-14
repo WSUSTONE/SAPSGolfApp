@@ -453,29 +453,21 @@ export class ScoreService {
 
 
   /**
-   * Complete a match and update both player records in the database
-   * @param playerMatchId Player's match ID
-   * @param opponentMatchId Opponent's match ID
-   * @param playerGrossTotal Player's gross total score
-   * @param playerNetTotal Player's net total score
-   * @param opponentGrossTotal Opponent's gross total score
-   * @param opponentNetTotal Opponent's net total score
-   * @param playerPoints Player's total match points
-   * @param opponentPoints Opponent's total match points
-   * @returns Promise with success/error result
+   * Complete a match and write final scores/points to the single player_matches row.
+   *
+   * player_matches is a single-row-per-pair model — both players' data lives in one row.
+   * Uses the complete_player_match RPC (same as mobile) which accepts a single row ID.
    */
   async completeMatch({
     playerMatchId,
-    opponentMatchId,
     playerGrossTotal,
     playerNetTotal,
     opponentGrossTotal,
     opponentNetTotal,
     playerPoints,
-    opponentPoints
+    opponentPoints,
   }: {
     playerMatchId: string;
-    opponentMatchId: string;
     playerGrossTotal: number;
     playerNetTotal: number;
     opponentGrossTotal: number;
@@ -484,15 +476,14 @@ export class ScoreService {
     opponentPoints: number;
   }): Promise<{ success: boolean; error?: string; data?: any }> {
     try {
-      const { data, error } = await this.supabase.rpc('complete_match', {
+      const { data, error } = await this.supabase.rpc('complete_player_match', {
         p_player_match_id: playerMatchId,
-        p_opponent_match_id: opponentMatchId,
-        p_player_gross_total: playerGrossTotal,
-        p_player_net_total: playerNetTotal,
-        p_opponent_gross_total: opponentGrossTotal,
-        p_opponent_net_total: opponentNetTotal,
+        p_player_gross: playerGrossTotal,
+        p_player_net: playerNetTotal,
+        p_opponent_gross: opponentGrossTotal,
+        p_opponent_net: opponentNetTotal,
         p_player_points: playerPoints,
-        p_opponent_points: opponentPoints
+        p_opponent_points: opponentPoints,
       });
 
       if (error) {
@@ -507,74 +498,36 @@ export class ScoreService {
       return { success: true, data };
     } catch (error) {
       console.error('Error completing match:', error);
-      return { 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error occurred' 
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error occurred',
       };
     }
   }
 
   /**
    * Reopen a completed match for editing (admin only)
-   * @param playerMatchId Player's match ID
-   * @param opponentMatchId Opponent's match ID (optional, will be looked up if not provided)
-   * @returns Promise with success/error result
+   *
+   * player_matches is a single-row-per-pair model — one row holds both players.
+   * Simply reset that one row's status back to in_progress.
    */
-  async reopenMatch(playerMatchId: string, opponentMatchId?: string): Promise<{ success: boolean; error?: string }> {
+  async reopenMatch(playerMatchId: string): Promise<{ success: boolean; error?: string }> {
     try {
-      // If opponent match ID not provided, look it up
-      let opponentId = opponentMatchId;
-      if (!opponentId) {
-        const { data: playerMatch, error: fetchError } = await this.supabase
-          .from('player_matches')
-          .select('opponent_id, match_id')
-          .eq('id', playerMatchId)
-          .single();
-
-        if (fetchError || !playerMatch) {
-          return { success: false, error: 'Could not find player match' };
-        }
-
-        // Find opponent's player_match record
-        const { data: opponentMatch, error: opponentError } = await this.supabase
-          .from('player_matches')
-          .select('id')
-          .eq('match_id', playerMatch.match_id)
-          .eq('player_id', playerMatch.opponent_id)
-          .single();
-
-        if (opponentError || !opponentMatch) {
-          return { success: false, error: 'Could not find opponent match' };
-        }
-
-        opponentId = opponentMatch.id;
-      }
-
-      // Update both player_matches to in_progress status
-      const { error: playerError } = await this.supabase
+      const { error } = await this.supabase
         .from('player_matches')
         .update({ status: 'in_progress', updated_at: new Date().toISOString() })
         .eq('id', playerMatchId);
 
-      if (playerError) {
-        return { success: false, error: playerError.message };
-      }
-
-      const { error: opponentError } = await this.supabase
-        .from('player_matches')
-        .update({ status: 'in_progress', updated_at: new Date().toISOString() })
-        .eq('id', opponentId);
-
-      if (opponentError) {
-        return { success: false, error: opponentError.message };
+      if (error) {
+        return { success: false, error: error.message };
       }
 
       return { success: true };
     } catch (error) {
       console.error('Error reopening match:', error);
-      return { 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error occurred' 
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error occurred',
       };
     }
   }

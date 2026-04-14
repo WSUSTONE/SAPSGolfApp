@@ -92,6 +92,48 @@ const makeStyles = (colors) => StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
   },
+  confirmTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 10,
+  },
+  confirmRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 10,
+  },
+  confirmButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: '#2563eb',
+    alignItems: 'center',
+  },
+  confirmButtonDone: {
+    backgroundColor: '#22c55e',
+    borderColor: '#22c55e',
+  },
+  confirmButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2563eb',
+  },
+  confirmButtonTextDone: {
+    color: 'white',
+  },
+  finishButtonSecondary: {
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  finishButtonSecondaryText: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    fontWeight: '500',
+  },
 });
 
 const ScoringScreen = ({ match, onClose, readOnly = false }) => {
@@ -104,6 +146,9 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   const [players, setPlayers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  // Confirm scorecard state — mirrors web playerConfirmed / opponentConfirmed
+  const [playerConfirmed, setPlayerConfirmed] = useState(false);
+  const [opponentConfirmed, setOpponentConfirmed] = useState(false);
   const [scorecardImageUrl, setScorecardImageUrl] = useState(match?.scorecard_image_url || null);
   const [isLandscape, setIsLandscape] = useState(false);
   const [currentOrientation, setCurrentOrientation] = useState('portrait');
@@ -121,6 +166,8 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   const [queuedKeys, setQueuedKeys] = useState([]); // ["hole-player"]
   const [savedKeys, setSavedKeys] = useState([]);   // transient ["hole-player"]
   const savedTimeoutsRef = React.useRef(new Map());
+  const rowPlayerIdRef = React.useRef(match?.player_id || null);
+  const rowOpponentIdRef = React.useRef(match?.opponent_id || null);
 
   // Permission logic - same as web app
   const canEditScores = React.useMemo(() => {
@@ -144,6 +191,11 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   const updateQueuedKeysState = () => {
     const unique = Array.from(new Set(queueRef.current.map(q => keyFor(q.holeNumber, q.playerId))));
     setQueuedKeys(unique);
+  };
+
+  const isDbPlayerSide = (playerId) => {
+    const rowPlayerId = rowPlayerIdRef.current || match?.player_id || null;
+    return !!playerId && !!rowPlayerId && playerId === rowPlayerId;
   };
 
   // Orientation detection using Dimensions with proper change detection
@@ -180,6 +232,11 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   useEffect(() => {
     loadMatchData();
   }, [match]);
+
+  useEffect(() => {
+    rowPlayerIdRef.current = match?.player_id || null;
+    rowOpponentIdRef.current = match?.opponent_id || null;
+  }, [match?.id, match?.player_id, match?.opponent_id]);
 
   // Fallback: fetch scorecard image URL if not already on the match object
   // (e.g. when navigating from TeamResultsScreen which builds match manually)
@@ -339,6 +396,24 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         strokeIndex: hole.stroke_index || hole.handicap || 1,
         distance: resolveDistanceYards(hole)
       }));
+
+      // Resolve raw DB row orientation for this player_match row.
+      // UI data may be perspective-normalized (player/opponent flipped),
+      // but score RPC columns p_hole/o_hole are anchored to DB row orientation.
+      try {
+        const { data: rowData, error: rowError } = await supabase
+          .from('player_matches')
+          .select('player_id, opponent_id')
+          .eq('id', match.id)
+          .single();
+        if (!rowError && rowData) {
+          rowPlayerIdRef.current = rowData.player_id || match.player_id;
+          rowOpponentIdRef.current = rowData.opponent_id || match.opponent_id;
+        }
+      } catch {}
+
+      const rowPlayerId = rowPlayerIdRef.current || match.player_id;
+      const rowOpponentId = rowOpponentIdRef.current || match.opponent_id;
       
       // Set up players from match data
       const players = [
@@ -388,7 +463,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             if (playerScore && playerScore > 0) {
               existingScores.push({
                 hole_number: actualHoleNum,
-                player_id: players[0]?.id, // Main player
+                player_id: rowPlayerId,
                 gross_score: playerScore
               });
             }
@@ -396,7 +471,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             if (opponentScore && opponentScore > 0) {
               existingScores.push({
                 hole_number: actualHoleNum,
-                player_id: players[1]?.id, // Opponent
+                player_id: rowOpponentId,
                 gross_score: opponentScore
               });
             }
@@ -467,7 +542,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         try {
           const { holeNumber, playerId, strokes } = lastSaveArgsRef.current || {};
           if (!holeNumber || !playerId) return;
-          const isPlayer = playerId === players[0]?.id;
+          const isPlayer = isDbPlayerSide(playerId);
           if (!isOnline) {
             await enqueueSave({ holeNumber, playerId, strokes, isPlayer });
             if (Platform.OS === 'android') { ToastAndroid.show('Queued (offline)', ToastAndroid.SHORT); }
@@ -530,7 +605,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       if (lastSaveArgsRef.current) {
         const { holeNumber, playerId, strokes } = lastSaveArgsRef.current;
         if (holeNumber && playerId) {
-          const isPlayer = playerId === players[0]?.id;
+          const isPlayer = isDbPlayerSide(playerId);
           try {
             await supabase.rpc('update_player_score', {
               p_player_match_id: match.id,
@@ -584,7 +659,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
               if (lastSaveArgsRef.current) {
                 const { holeNumber, playerId, strokes } = lastSaveArgsRef.current;
                 if (holeNumber && playerId) {
-                  const isPlayer = playerId === players[0]?.id;
+                  const isPlayer = isDbPlayerSide(playerId);
                   try {
                     await supabase.rpc('update_player_score', {
                       p_player_match_id: match.id,
@@ -668,6 +743,22 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     try { Vibration.vibrate(15); } catch {}
   };
 
+  // Per-player confirmation — mirrors web handleConfirmScorecard.
+  // Both players confirm on the same device (or the scorer confirms both).
+  // When both are confirmed, completeMatch is triggered.
+  const handleConfirmScorecard = async (side) => {
+    const newPlayerConfirmed = side === 'player' ? true : playerConfirmed;
+    const newOpponentConfirmed = side === 'opponent' ? true : opponentConfirmed;
+
+    if (side === 'player') setPlayerConfirmed(true);
+    if (side === 'opponent') setOpponentConfirmed(true);
+
+    if (newPlayerConfirmed && newOpponentConfirmed) {
+      // Both confirmed — complete the match using the existing finish logic
+      handleFinishRound(/* auto-confirm */ true);
+    }
+  };
+
   if (isLoading) {
     return (
       <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
@@ -680,8 +771,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   }
 
   const currentHole = holes[currentHoleIndex];
-  const isLastHole = currentHoleIndex === holes.length - 1;
-  
+
   // Check if match is completed (read-only)
   const isMatchCompleted = match?.status === 'completed' || match?.status === 'Completed';
   
@@ -736,14 +826,49 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         />
       </View>
 
-      {/* Finish Round button — portrait only, last hole */}
-      {!isLandscape && isLastHole && !isMatchCompleted && canEditScores && (
+      {/* Confirm Scorecard — portrait only, shown once all 9 holes have scores for both players */}
+      {!isLandscape && !isMatchCompleted && canEditScores && (() => {
+        const p1 = players[0];
+        const p2 = players[1];
+        const allScored = holes.length > 0 && holes.every(h =>
+          (scores.find(s => s.holeNumber === h.number && s.playerId === p1?.id)?.strokes || 0) > 0 &&
+          (scores.find(s => s.holeNumber === h.number && s.playerId === p2?.id)?.strokes || 0) > 0
+        );
+        return allScored;
+      })() && (
         <View style={styles.bottomActions}>
+          <Text style={styles.confirmTitle}>Confirm Scorecard</Text>
+          <View style={styles.confirmRow}>
+            {/* Player confirm button */}
+            <TouchableOpacity
+              style={[styles.confirmButton, playerConfirmed && styles.confirmButtonDone]}
+              onPress={() => !playerConfirmed && handleConfirmScorecard('player')}
+              disabled={playerConfirmed || isSaving}
+            >
+              <Text style={[styles.confirmButtonText, playerConfirmed && styles.confirmButtonTextDone]}>
+                {playerConfirmed ? `✓ ${players[0]?.name || 'Player'}` : `${players[0]?.name || 'Player'}`}
+              </Text>
+            </TouchableOpacity>
+
+            {/* Opponent confirm button */}
+            <TouchableOpacity
+              style={[styles.confirmButton, opponentConfirmed && styles.confirmButtonDone]}
+              onPress={() => !opponentConfirmed && handleConfirmScorecard('opponent')}
+              disabled={opponentConfirmed || isSaving}
+            >
+              <Text style={[styles.confirmButtonText, opponentConfirmed && styles.confirmButtonTextDone]}>
+                {opponentConfirmed ? `✓ ${players[1]?.name || 'Opponent'}` : `${players[1]?.name || 'Opponent'}`}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Fallback: direct finish for when both just want to complete immediately */}
           <TouchableOpacity
-            style={styles.finishButton}
+            style={styles.finishButtonSecondary}
             onPress={handleFinishRound}
+            disabled={isSaving}
           >
-            <Text style={styles.finishButtonText}>🏁 Finish Round</Text>
+            <Text style={styles.finishButtonSecondaryText}>🏁 Finish Round Directly</Text>
           </TouchableOpacity>
         </View>
       )}
