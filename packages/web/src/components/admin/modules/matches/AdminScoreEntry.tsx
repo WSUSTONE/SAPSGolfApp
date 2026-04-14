@@ -27,6 +27,7 @@ import {
   FormControlLabel,
   Tooltip,
 } from '@mui/material';
+import { Theme } from '@mui/material/styles';
 import {
   Save as SaveIcon,
   Cancel as CancelIcon,
@@ -326,12 +327,15 @@ const AdminScoreEntry: React.FC = () => {
       if (result.success) {
         const totals = calculateTotals();
 
-        // Update the single player_matches row with all totals, points, and absent flags
+        // Update the single player_matches row with all totals, points, and absent flags.
+        // Net = gross - full 9-hole match handicap (same formula shown in the scorecard).
+        const playerNet = totals.playerGross > 0 ? totals.playerGross - Number(scorecard!.player_handicap ?? 0) : 0;
+        const opponentNet = totals.opponentGross > 0 ? totals.opponentGross - Number(scorecard!.opponent_handicap ?? 0) : 0;
         const updateResult = await matchesService.updatePlayerMatchTotals(selectedMatch, {
           playerGross: totals.playerGross,
-          playerNet: totals.playerNet,
+          playerNet,
           opponentGross: totals.opponentGross,
-          opponentNet: totals.opponentNet,
+          opponentNet,
           playerPoints: totals.playerPoints,
           opponentPoints: totals.opponentPoints,
           playerAbsent,
@@ -383,7 +387,7 @@ const AdminScoreEntry: React.FC = () => {
   const totals = calculateTotals();
 
   return (
-    <Box sx={adminPageShellSx}>
+    <Box sx={(theme) => adminPageShellSx(theme)}>
       <AdminHero
         title="Score Entry"
         subtitle="Enter and review head-to-head scores with net, adjusted gross, and points totals"
@@ -394,7 +398,7 @@ const AdminScoreEntry: React.FC = () => {
         <>
           <Paper
             elevation={0}
-            sx={adminPanelPaperSx}
+            sx={(theme) => adminPanelPaperSx(theme)}
           >
             <Grid container spacing={2}>
               <Grid item xs={12} md={6}>
@@ -404,7 +408,7 @@ const AdminScoreEntry: React.FC = () => {
                     value={selectedSeason}
                     onChange={(e) => setSelectedSeason(e.target.value)}
                     label="Season"
-                    sx={adminSelectSx}
+                    sx={(theme) => adminSelectSx(theme)}
                   >
                     {seasons.map((season) => (
                       <MenuItem key={season.id} value={season.id}>
@@ -421,7 +425,7 @@ const AdminScoreEntry: React.FC = () => {
                     value={selectedWeek}
                     onChange={(e) => setSelectedWeek(Number(e.target.value))}
                     label="Week"
-                    sx={adminSelectSx}
+                    sx={(theme) => adminSelectSx(theme)}
                   >
                     {Array.from({ length: 18 }, (_, i) => i + 1).map((week) => (
                       <MenuItem key={week} value={week}>
@@ -435,7 +439,7 @@ const AdminScoreEntry: React.FC = () => {
           </Paper>
 
           {loading ? (
-            <Paper elevation={0} sx={adminLoadingPaperSx}>
+            <Paper elevation={0} sx={(theme) => adminLoadingPaperSx(theme)}>
               <CircularProgress />
             </Paper>
           ) : playerMatches.length === 0 ? (
@@ -507,20 +511,20 @@ const AdminScoreEntry: React.FC = () => {
                 },
               ]}
               maxHeight={560}
-              sx={adminTableSurfaceSx}
+              sx={(theme: Theme) => adminTableSurfaceSx(theme)}
             />
           )}
         </>
       ) : (
         <>
           {loading ? (
-            <Paper elevation={0} sx={adminLoadingPaperSx}>
+            <Paper elevation={0} sx={(theme) => adminLoadingPaperSx(theme)}>
               <CircularProgress />
             </Paper>
           ) : scorecard && (
             <Paper
               elevation={0}
-              sx={adminScorecardSurfaceSx}
+              sx={(theme) => adminScorecardSurfaceSx(theme)}
             >
               <Box mb={2} display="flex" justifyContent="space-between" alignItems={{ xs: 'flex-start', md: 'center' }} gap={1.5} flexWrap="wrap">
                 <Box>
@@ -530,10 +534,6 @@ const AdminScoreEntry: React.FC = () => {
                   <Typography variant="caption" color="text.secondary">
                     Week {scorecard.week_number} • {scorecard.course_name} • {scorecard.nine_played === 'front' ? 'Front 9' : 'Back 9'}
                   </Typography>
-                </Box>
-                <Box display="flex" gap={1} flexWrap="wrap" alignItems="center">
-                  <Chip label={`${scorecard.player_name}: ${scorecard.player_handicap}`} size="small" />
-                  <Chip label={`${scorecard.opponent_name}: ${scorecard.opponent_handicap}`} size="small" />
                 </Box>
               </Box>
 
@@ -582,9 +582,9 @@ const AdminScoreEntry: React.FC = () => {
                 </Alert>
               )}
 
-              <TableContainer sx={adminInnerTableSx}>
+              <TableContainer sx={(theme) => adminInnerTableSx(theme)}>
                 <Table size="small" sx={{ '& .MuiTableCell-root': { py: 0.5, px: 1 } }}>
-                  <TableHead sx={adminInnerTableHeadSx}>
+                  <TableHead sx={(theme) => adminInnerTableHeadSx(theme)}>
                     <TableRow>
                       <TableCell>Hole</TableCell>
                       {scorecard.holes.map((hole) => (
@@ -592,7 +592,15 @@ const AdminScoreEntry: React.FC = () => {
                           {hole.hole_number}
                         </TableCell>
                       ))}
-                      <TableCell align="center"><strong>Total</strong></TableCell>
+                      <TableCell align="center">
+                        <strong>Total</strong>
+                        <Typography variant="caption" display="block" color="text.secondary">
+                          Gross / Net
+                        </Typography>
+                        <Typography variant="caption" display="block" color="text.secondary">
+                          Adj
+                        </Typography>
+                      </TableCell>
                     </TableRow>
                     <TableRow>
                       <TableCell>Par</TableCell>
@@ -626,10 +634,15 @@ const AdminScoreEntry: React.FC = () => {
                   </TableHead>
                   <TableBody>
                     <TableRow sx={{ opacity: playerAbsent ? 0.45 : 1 }}>
-                      <TableCell sx={{ minWidth: 100 }}>
+                      <TableCell sx={{ minWidth: 110 }}>
                         <Box display="flex" alignItems="center" gap={0.5}>
                           {playerAbsent && <PersonOffIcon fontSize="small" color="warning" />}
-                          <Typography variant="body2" fontWeight="bold">{scorecard.player_name}</Typography>
+                          <Box>
+                            <Typography variant="body2" fontWeight="bold">{scorecard.player_name}</Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              HCP {scorecard.player_handicap}
+                            </Typography>
+                          </Box>
                         </Box>
                       </TableCell>
                       {scorecard.holes.map((hole) => {
@@ -675,7 +688,7 @@ const AdminScoreEntry: React.FC = () => {
                         <Typography variant="body2">
                           <strong>{totals.playerGross > 0 ? totals.playerGross : '-'}</strong>
                           {' / '}
-                          <strong>{totals.playerNet > 0 ? totals.playerNet : '-'}</strong>
+                          <strong>{totals.playerGross > 0 ? totals.playerGross - Number(scorecard.player_handicap ?? 0) : '-'}</strong>
                         </Typography>
                         <Typography
                           variant="caption"
@@ -721,10 +734,15 @@ const AdminScoreEntry: React.FC = () => {
                     </TableRow>
 
                     <TableRow sx={{ opacity: opponentAbsent ? 0.45 : 1 }}>
-                      <TableCell sx={{ minWidth: 100 }}>
+                      <TableCell sx={{ minWidth: 110 }}>
                         <Box display="flex" alignItems="center" gap={0.5}>
                           {opponentAbsent && <PersonOffIcon fontSize="small" color="warning" />}
-                          <Typography variant="body2" fontWeight="bold">{scorecard.opponent_name}</Typography>
+                          <Box>
+                            <Typography variant="body2" fontWeight="bold">{scorecard.opponent_name}</Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              HCP {scorecard.opponent_handicap}
+                            </Typography>
+                          </Box>
                         </Box>
                       </TableCell>
                       {scorecard.holes.map((hole) => {
@@ -770,7 +788,7 @@ const AdminScoreEntry: React.FC = () => {
                         <Typography variant="body2">
                           <strong>{totals.opponentGross > 0 ? totals.opponentGross : '-'}</strong>
                           {' / '}
-                          <strong>{totals.opponentNet > 0 ? totals.opponentNet : '-'}</strong>
+                          <strong>{totals.opponentGross > 0 ? totals.opponentGross - Number(scorecard.opponent_handicap ?? 0) : '-'}</strong>
                         </Typography>
                         <Typography
                           variant="caption"
@@ -831,14 +849,18 @@ const AdminScoreEntry: React.FC = () => {
                 {playerAbsent && <Chip label="Absent" size="small" color="warning" sx={{ ml: 1 }} />}
               </Typography>
               <Typography variant="caption" display="block" color="text.secondary" sx={{ ml: 2 }}>
-                {totals.playerGross > 0 ? `${totals.playerGross} / ${totals.playerNet} - ${totals.playerAdjGross}` : 'No round data recorded'}
+                {totals.playerGross > 0
+                  ? `Gross: ${totals.playerGross}  |  Net: ${totals.playerGross - (scorecard.player_handicap ?? 0)}  |  Adj: ${totals.playerAdjGross}`
+                  : 'No round data recorded'}
               </Typography>
               <Typography variant="body2" sx={{ mt: 1 }}>
                 <strong>{scorecard.opponent_name}:</strong> {totals.opponentPoints} points
                 {opponentAbsent && <Chip label="Absent" size="small" color="warning" sx={{ ml: 1 }} />}
               </Typography>
               <Typography variant="caption" display="block" color="text.secondary" sx={{ ml: 2 }}>
-                {totals.opponentGross > 0 ? `${totals.opponentGross} / ${totals.opponentNet} - ${totals.opponentAdjGross}` : 'No round data recorded'}
+                {totals.opponentGross > 0
+                  ? `Gross: ${totals.opponentGross}  |  Net: ${totals.opponentGross - (scorecard.opponent_handicap ?? 0)}  |  Adj: ${totals.opponentAdjGross}`
+                  : 'No round data recorded'}
               </Typography>
               {!playerAbsent && !opponentAbsent && (
                 <Alert severity="info" sx={{ mt: 2 }}>

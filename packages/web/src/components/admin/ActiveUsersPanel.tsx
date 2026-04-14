@@ -262,7 +262,7 @@ export const ActiveUsersPanel: React.FC = () => {
           },
         ]}
         emptyMessage="No active users in the selected time range"
-        sx={adminTableSurfaceSx}
+        sx={(theme) => adminTableSurfaceSx(theme)}
       />
     </>
   );

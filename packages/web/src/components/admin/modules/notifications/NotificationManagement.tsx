@@ -473,7 +473,7 @@ const NotificationManagement: React.FC = () => {
           },
         ]}
         emptyMessage="No notifications found."
-        sx={adminTableSurfaceSx}
+        sx={(theme) => adminTableSurfaceSx(theme)}
       />
 
       {/* Compose Dialog */}

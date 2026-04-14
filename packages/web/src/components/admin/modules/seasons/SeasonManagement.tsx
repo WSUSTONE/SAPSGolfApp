@@ -838,12 +838,12 @@ const SeasonManagement: React.FC = () => {
                 <IconButton
                   size="small"
                   onClick={() => handleOpenDialog(row)}
-                  sx={{ 
-                    color: '#64748b',
-                    '&:hover': { 
-                      color: '#356935', 
-                      backgroundColor: alpha('#356935', 0.04) 
-                    } 
+                  sx={{
+                    color: 'text.secondary',
+                    '&:hover': {
+                      color: 'primary.main',
+                      backgroundColor: (theme) => alpha(theme.palette.primary.main, 0.04)
+                    }
                   }}
                 >
                   <EditIcon fontSize="small" />
@@ -851,12 +851,12 @@ const SeasonManagement: React.FC = () => {
                 <IconButton
                   size="small"
                   onClick={() => handleDeleteSeason(row)}
-                  sx={{ 
-                    color: '#64748b',
-                    '&:hover': { 
-                      color: '#dc2626', 
-                      backgroundColor: alpha('#dc2626', 0.04) 
-                    } 
+                  sx={{
+                    color: 'text.secondary',
+                    '&:hover': {
+                      color: 'error.main',
+                      backgroundColor: (theme) => alpha(theme.palette.error.main, 0.04)
+                    }
                   }}
                 >
                   <DeleteIcon fontSize="small" />
@@ -866,7 +866,7 @@ const SeasonManagement: React.FC = () => {
           },
         ]}
         emptyMessage="No seasons found"
-        sx={adminTableSurfaceSx}
+        sx={(theme) => adminTableSurfaceSx(theme)}
       />
 
       {/* Season Tee Mappings */}
@@ -1000,8 +1000,8 @@ const SeasonManagement: React.FC = () => {
                   <strong>Required:</strong> {teamCount * 6} active players&nbsp;&nbsp;
                   <strong>Available:</strong> {activePlayers} players&nbsp;&nbsp;
                   {activePlayers >= teamCount * 6
-                    ? <span style={{ color: 'green' }}>✓ Ready</span>
-                    : <span style={{ color: 'red' }}>✗ Need {teamCount * 6 - activePlayers} more</span>
+                    ? <Box component="span" sx={{ color: 'success.main', fontWeight: 'bold' }}>✓ Ready</Box>
+                    : <Box component="span" sx={{ color: 'error.main', fontWeight: 'bold' }}>✗ Need {teamCount * 6 - activePlayers} more</Box>
                   }
                 </Typography>
               </Box>

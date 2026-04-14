@@ -347,7 +347,7 @@ const NineSideManagement: React.FC = () => {
         },
       ]}
       emptyMessage={`No ${slotList === frontSlots ? 'front' : 'back'} nine slots found`}
-      sx={adminTableSurfaceSx}
+      sx={(theme) => adminTableSurfaceSx(theme)}
     />
   );
 

@@ -452,11 +452,11 @@ const SeasonTeeMappings: React.FC = () => {
         }}
       >
         {/* Guidance Section */}
-        <Alert 
-          severity="info" 
-          sx={{ 
+        <Alert
+          severity="info"
+          sx={{
             mb: 3,
-            backgroundColor: 'rgba(255, 255, 255, 0.9)',
+            backgroundColor: (theme) => theme.palette.mode === 'dark' ? 'rgba(30, 41, 59, 0.9)' : 'rgba(255, 255, 255, 0.9)',
             color: colors.accent,
             '& .MuiAlert-icon': {
               color: colors.accent,

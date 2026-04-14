@@ -329,7 +329,7 @@ const FeedbackManagement: React.FC = () => {
           },
         ]}
         emptyMessage="No feedback matches your filters yet."
-        sx={adminTableSurfaceSx}
+        sx={(theme) => adminTableSurfaceSx(theme)}
         onRowClick={(row: any) => setSelectedEntry(row)}
       />
 

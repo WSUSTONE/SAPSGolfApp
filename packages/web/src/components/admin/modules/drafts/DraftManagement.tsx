@@ -227,7 +227,7 @@ const DraftManagement: React.FC = () => {
             },
           ]}
           emptyMessage="No drafts found. Drafts are created from the Seasons tab when setting up a new team-based season."
-          sx={adminTableSurfaceSx}
+          sx={(theme) => adminTableSurfaceSx(theme)}
         />
       )}
     </>

@@ -417,7 +417,7 @@ const BoardMemberManagement: React.FC = () => {
           },
         ]}
         emptyMessage="No board positions defined yet. Click 'Add Position' to create your first board position."
-        sx={adminTableSurfaceSx}
+        sx={(theme) => adminTableSurfaceSx(theme)}
       />
 
       {/* Add/Edit Dialog */}

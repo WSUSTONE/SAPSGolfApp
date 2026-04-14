@@ -343,7 +343,7 @@ const TournamentScoreImport: React.FC = () => {
           </Typography>
           {Object.entries(tournamentGroups).map(([tournamentKey, rows]) => (
             <Paper key={tournamentKey} variant="outlined" sx={{ mb: 2 }}>
-              <Box sx={{ px: 2, py: 1, bgcolor: 'grey.50', borderBottom: '1px solid', borderColor: 'divider' }}>
+              <Box sx={{ px: 2, py: 1, bgcolor: 'background.paper', borderBottom: '1px solid', borderColor: 'divider' }}>
                 <Typography variant="subtitle2">{tournamentKey}</Typography>
                 <Typography variant="caption" color="text.secondary">
                   Season: {rows[0].season_name} · Course: {rows[0].course_name} · {rows.length} players
@@ -386,7 +386,7 @@ const TournamentScoreImport: React.FC = () => {
             p: 4,
             textAlign: 'center',
             color: 'text.secondary',
-            bgcolor: 'grey.50',
+            bgcolor: 'background.paper',
           }}
         >
           <UploadIcon sx={{ fontSize: 48, mb: 1, opacity: 0.5 }} />

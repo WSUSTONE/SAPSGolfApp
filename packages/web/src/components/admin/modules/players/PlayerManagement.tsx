@@ -15,7 +15,7 @@ import {
   Divider,
   Avatar,
 } from '@mui/material';
-import { alpha } from '@mui/material/styles';
+import { alpha, useTheme } from '@mui/material/styles';
 import {
   Add as AddIcon,
   People as PeopleIcon,
@@ -103,22 +103,25 @@ const getInitials = (name: string): string => {
   return name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 };
 
-const statCardSx = {
+const statCardSx = (theme: any) => ({
   p: 2.25,
   borderRadius: 3,
   border: '1px solid',
-  borderColor: alpha('#1f2937', 0.08),
+  borderColor: theme.palette.mode === 'dark' ? alpha('#475569', 0.2) : alpha('#1f2937', 0.08),
   display: 'flex',
   alignItems: 'center',
   gap: 2,
-  background: `linear-gradient(155deg, ${alpha('#ffffff', 0.96)} 10%, ${alpha('#f8fafc', 0.92)} 100%)`,
+  background: theme.palette.mode === 'dark'
+    ? `linear-gradient(155deg, ${alpha('#1e293b', 0.96)} 10%, ${alpha('#0f172a', 0.92)} 100%)`
+    : `linear-gradient(155deg, ${alpha('#ffffff', 0.96)} 10%, ${alpha('#f8fafc', 0.92)} 100%)`,
   boxShadow: `0 8px 24px ${alpha('#0f172a', 0.08)}`,
-};
+});
 
 const PlayerManagement: React.FC = () => {
   const { adminService, players, seasons, playerSideGames, fetchData, showNotification, showConfirmDialog, handleDeleteItem } = useAdmin();
   const supabase = useSupabase();
   const navigate = useNavigate();
+  const theme = useTheme();
   
   // Get centralized button styles
   const buttonStyles = getAdminButtonStyles('green');
@@ -905,7 +908,7 @@ const PlayerManagement: React.FC = () => {
       {/* Stats Cards */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid item xs={12} sm={4}>
-          <Paper sx={statCardSx}>
+          <Paper sx={statCardSx(theme)}>
             <PeopleIcon sx={{ fontSize: 38, color: 'primary.main' }} />
             <Box>
               <Typography variant="h4" sx={{ fontWeight: 700, lineHeight: 1 }}>{totalPlayers}</Typography>
@@ -914,7 +917,7 @@ const PlayerManagement: React.FC = () => {
           </Paper>
         </Grid>
         <Grid item xs={12} sm={4}>
-          <Paper sx={statCardSx}>
+          <Paper sx={statCardSx(theme)}>
             <CheckCircleIcon sx={{ fontSize: 38, color: 'success.main' }} />
             <Box>
               <Typography variant="h4" sx={{ fontWeight: 700, lineHeight: 1 }} color="success.main">{activePlayers}</Typography>
@@ -923,7 +926,7 @@ const PlayerManagement: React.FC = () => {
           </Paper>
         </Grid>
         <Grid item xs={12} sm={4}>
-          <Paper sx={statCardSx}>
+          <Paper sx={statCardSx(theme)}>
             <CancelIcon sx={{ fontSize: 38, color: 'text.disabled' }} />
             <Box>
               <Typography variant="h4" sx={{ fontWeight: 700, lineHeight: 1 }} color="text.secondary">{inactivePlayers}</Typography>
@@ -973,10 +976,10 @@ const PlayerManagement: React.FC = () => {
       {/* Players Table */}
       <Paper
         elevation={0}
-        sx={{
-          ...adminTableSurfaceSx,
+        sx={(theme) => ({
+          ...adminTableSurfaceSx(theme),
           p: { xs: 1, md: 1.5 },
-        }}
+        })}
       >
         <SearchableTable
           columns={playerColumns}

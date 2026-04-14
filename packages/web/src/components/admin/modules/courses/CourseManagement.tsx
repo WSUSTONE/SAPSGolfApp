@@ -257,7 +257,7 @@ const CourseManagement: React.FC = () => {
           },
         ]}
         emptyMessage="No courses found"
-        sx={adminTableSurfaceSx}
+        sx={(theme) => adminTableSurfaceSx(theme)}
       />
 
       {/* Course Dialog */}

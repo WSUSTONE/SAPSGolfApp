@@ -82,9 +82,11 @@ const ResponsiveTable = <T extends Record<string, any>>({
         ...(desktopMaxHeight ? { maxHeight: desktopMaxHeight, overflowY: 'auto' } : {}),
         borderRadius: 2.5,
         border: '1px solid',
-        borderColor: alpha('#1f2937', 0.1),
-        background: `linear-gradient(180deg, ${alpha('#ffffff', 0.98)} 0%, ${alpha('#f8fafc', 0.94)} 100%)`,
-        boxShadow: `0 1px 2px ${alpha('#0f172a', 0.06)}, 0 10px 26px ${alpha('#0f172a', 0.08)}`,
+        borderColor: (theme) => alpha(theme.palette.divider, 0.5),
+        background: (theme) => theme.palette.mode === 'dark'
+          ? `linear-gradient(180deg, ${alpha('#1e293b', 0.98)} 0%, ${alpha('#0f172a', 0.94)} 100%)`
+          : `linear-gradient(180deg, ${alpha('#ffffff', 0.98)} 0%, ${alpha('#f8fafc', 0.94)} 100%)`,
+        boxShadow: (theme) => `0 1px 2px ${alpha(theme.palette.common.black, 0.06)}, 0 10px 26px ${alpha(theme.palette.common.black, 0.08)}`,
       }}
     >
       <Table stickyHeader>
@@ -95,15 +97,15 @@ const ResponsiveTable = <T extends Record<string, any>>({
                 key={column.id}
                 align={column.align}
                 style={{ minWidth: column.minWidth }}
-                sx={{ 
+                sx={{
                   fontWeight: 700,
                   fontSize: '0.78rem',
                   letterSpacing: 0.4,
                   textTransform: 'uppercase',
                   color: 'text.secondary',
-                  backgroundColor: alpha('#f8fafc', 0.96),
-                  borderBottomColor: alpha('#1f2937', 0.12),
-                  boxShadow: `inset 0 -1px 0 ${alpha('#1f2937', 0.12)}, 0 10px 14px -16px ${alpha('#0f172a', 0.6)}`,
+                  backgroundColor: (theme) => theme.palette.mode === 'dark' ? alpha('#1e293b', 0.96) : alpha('#f8fafc', 0.96),
+                  borderBottomColor: (theme) => alpha(theme.palette.divider, 0.5),
+                  boxShadow: (theme) => `inset 0 -1px 0 ${alpha(theme.palette.divider, 0.5)}, 0 10px 14px -16px ${alpha(theme.palette.common.black, 0.6)}`,
                   cursor: column.sortable ? 'pointer' : 'default',
                 }}
               >
@@ -218,13 +220,15 @@ const ResponsiveTable = <T extends Record<string, any>>({
               cursor: onRowClick ? 'pointer' : 'default',
               borderRadius: 2.5,
               border: '1px solid',
-              borderColor: alpha('#1f2937', 0.1),
-              background: `linear-gradient(180deg, ${alpha('#ffffff', 0.98)} 0%, ${alpha('#f8fafc', 0.95)} 100%)`,
-              boxShadow: `0 1px 2px ${alpha('#0f172a', 0.05)}, 0 8px 20px ${alpha('#0f172a', 0.08)}`,
+              borderColor: (t) => alpha(t.palette.divider, 0.5),
+              background: (t) => t.palette.mode === 'dark'
+                ? `linear-gradient(180deg, ${alpha('#1e293b', 0.98)} 0%, ${alpha('#0f172a', 0.95)} 100%)`
+                : `linear-gradient(180deg, ${alpha('#ffffff', 0.98)} 0%, ${alpha('#f8fafc', 0.95)} 100%)`,
+              boxShadow: (t) => `0 1px 2px ${alpha(t.palette.common.black, 0.05)}, 0 8px 20px ${alpha(t.palette.common.black, 0.08)}`,
               transition: 'box-shadow 180ms ease, transform 180ms ease, border-color 180ms ease',
               '&:hover': {
-                boxShadow: onRowClick ? theme.shadows[8] : `0 1px 2px ${alpha('#0f172a', 0.05)}, 0 10px 24px ${alpha('#0f172a', 0.09)}`,
-                borderColor: alpha('#1d4ed8', 0.22),
+                boxShadow: onRowClick ? theme.shadows[8] : (t) => `0 1px 2px ${alpha(t.palette.common.black, 0.05)}, 0 10px 24px ${alpha(t.palette.common.black, 0.09)}`,
+                borderColor: (t) => alpha(t.palette.primary.main, 0.22),
                 transform: onRowClick ? 'translateY(-2px)' : 'none',
               },
             }}

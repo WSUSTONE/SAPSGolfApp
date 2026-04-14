@@ -740,7 +740,7 @@ const TestDataTools: React.FC = () => {
                 <Box>
                   {/* Index Breakdown Summary */}
                   {indexBreakdown && (
-                    <Box sx={{ mb: 2, p: 2, bgcolor: 'grey.50', borderRadius: 1, border: '1px solid', borderColor: 'divider' }}>
+                    <Box sx={{ mb: 2, p: 2, bgcolor: 'background.paper', borderRadius: 1, border: '1px solid', borderColor: 'divider' }}>
                       <Typography variant="subtitle2" gutterBottom>Combined Index Breakdown</Typography>
                       <Stack direction="row" spacing={3} flexWrap="wrap" useFlexGap>
                         <Box>

@@ -93,22 +93,22 @@ const SearchableTable = <T extends Record<string, any>>({
               </InputAdornment>
             ),
             sx: {
-              backgroundColor: alpha('#ffffff', 0.95),
+              backgroundColor: (theme) => theme.palette.mode === 'dark' ? alpha('#1e293b', 0.95) : alpha('#ffffff', 0.95),
               borderRadius: 2,
               border: '1px solid',
-              borderColor: alpha('#e2e8f0', 0.8),
-              boxShadow: `0 1px 3px ${alpha('#000000', 0.1)}`,
+              borderColor: (theme) => theme.palette.mode === 'dark' ? alpha('#475569', 0.5) : alpha('#e2e8f0', 0.8),
+              boxShadow: (theme) => `0 1px 3px ${alpha(theme.palette.common.black, 0.1)}`,
               transition: theme.transitions.create(['border-color', 'box-shadow'], {
                 duration: 200,
               }),
               '&:hover': {
-                borderColor: alpha('#cbd5e1', 0.9),
-                boxShadow: `0 2px 4px ${alpha('#000000', 0.12)}`,
+                borderColor: (theme) => theme.palette.mode === 'dark' ? alpha('#64748b', 0.5) : alpha('#cbd5e1', 0.9),
+                boxShadow: (theme) => `0 2px 4px ${alpha(theme.palette.common.black, 0.12)}`,
               },
               '&.Mui-focused': {
-                borderColor: '#3b82f6',
-                boxShadow: `0 0 0 3px ${alpha('#3b82f6', 0.1)}, 0 2px 4px ${alpha('#000000', 0.12)}`,
-                backgroundColor: '#ffffff',
+                borderColor: 'primary.main',
+                boxShadow: (theme) => `0 0 0 3px ${alpha(theme.palette.primary.main, 0.1)}, 0 2px 4px ${alpha(theme.palette.common.black, 0.12)}`,
+                backgroundColor: (theme) => theme.palette.mode === 'dark' ? alpha('#1e293b', 0.95) : alpha('#ffffff', 0.95),
               },
               '& .MuiOutlinedInput-notchedOutline': {
                 border: 'none',

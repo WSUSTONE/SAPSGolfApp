@@ -89,5 +89,9 @@ const darkTheme = createTheme({
     secondary: {
       main: '#f48fb1',
     },
+    background: {
+      default: '#0f172a',  // Slate 900
+      paper: '#1e293b',    // Slate 800
+    },
   },
 });

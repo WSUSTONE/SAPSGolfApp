@@ -804,7 +804,7 @@ const HistoricalTournament9hImport: React.FC = () => {
             p: 4,
             textAlign: 'center',
             color: 'text.secondary',
-            bgcolor: 'grey.50',
+            bgcolor: 'background.paper',
           }}
         >
           <UploadIcon sx={{ fontSize: 48, mb: 1, opacity: 0.5 }} />

@@ -239,29 +239,16 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
       <TableCell align="center">
         <Typography variant="body2" fontWeight="bold">
           {(() => {
-            // Calculate net total from individual hole net scores
-            let netTotal = 0;
-            let completedHoles = 0;
-            
-            for (let holeNumber = 1; holeNumber <= 9; holeNumber++) {
-              const grossScore = scores[holeNumber as HoleNumber];
-              if (grossScore && grossScore > 0) {
-                const strokeCount = strokeHoles instanceof Set 
-                  ? (strokeHoles.has(holeNumber) ? 1 : 0)
-                  : strokeHoles.filter(hole => hole === holeNumber).length;
-                const netScore = calculateNetScore(grossScore, strokeCount);
-                netTotal += netScore;
-                completedHoles++;
-              }
-            }
-            
-            // Show gross/net format if there are completed holes and net is different from gross
-            if (completedHoles > 0 && netTotal !== total) {
-              return `${total}/${netTotal}`;
+            const grossTotal = typeof total === 'number' ? total : parseInt(total as string, 10);
+            if (!grossTotal || grossTotal <= 0) return total;
+
+            // Show gross / net where net = gross − full 9-hole match handicap
+            const hcp = Number(fullHandicap ?? 0);
+            if (hcp > 0) {
+              return `${grossTotal}/${grossTotal - hcp}`;
             }
             return total;
-          })()
-          }
+          })()}
         </Typography>
       </TableCell>
     </TableRow>
