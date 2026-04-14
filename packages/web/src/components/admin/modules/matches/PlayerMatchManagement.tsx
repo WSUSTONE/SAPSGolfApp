@@ -128,8 +128,16 @@ const PlayerMatchManagement: React.FC = () => {
   useEffect(() => {
     if (playerMatches.length === 0) { setPrefMap({}); return; }
     const ids = [...new Set(playerMatches.flatMap(pm => [pm.player_id, pm.opponent_id].filter(Boolean) as string[]))];
-    // Note: tee_time_preference column doesn't exist in players table, using empty map for now
-    setPrefMap({});
+    supabase
+      .from('players')
+      .select('id, tee_time_preference')
+      .in('id', ids)
+      .then(({ data }) => {
+        if (!data) return;
+        const map: Record<string, string | null> = {};
+        data.forEach(p => { map[p.id] = p.tee_time_preference ?? null; });
+        setPrefMap(map);
+      });
   }, [playerMatches]);
 
   const loadPlayerMatches = async () => {
