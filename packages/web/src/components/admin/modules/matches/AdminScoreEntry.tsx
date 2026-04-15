@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Box,
   Button,
@@ -11,6 +11,9 @@ import {
   Select,
   MenuItem,
   Chip,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
 } from '@mui/material';
 import { Theme } from '@mui/material/styles';
 import {
@@ -49,6 +52,7 @@ const AdminScoreEntry: React.FC = () => {
   const [selectedSeason, setSelectedSeason] = useState<string>('');
   const [selectedWeek, setSelectedWeek] = useState<number>(1);
   const [playerMatches, setPlayerMatches] = useState<PlayerMatch[]>([]);
+  const [sortBy, setSortBy] = useState<'player' | 'status' | 'nine'>('player');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -101,6 +105,24 @@ const AdminScoreEntry: React.FC = () => {
     }
   };
 
+  // Sort matches for consistent ordering
+  const sortedMatches = useMemo(() => {
+    const sorted = [...playerMatches];
+    switch (sortBy) {
+      case 'player':
+        return sorted.sort((a, b) => a.player_name.localeCompare(b.player_name));
+      case 'status':
+        // In progress first, then completed, then others
+        const statusOrder: Record<string, number> = { in_progress: 0, upcoming: 1, scheduled: 2, completed: 3 };
+        return sorted.sort((a, b) => (statusOrder[a.status] ?? 99) - (statusOrder[b.status] ?? 99));
+      case 'nine':
+        // Front 9 first, then Back 9
+        return sorted.sort((a, b) => (a.nine_played === 'front' ? 0 : 1) - (b.nine_played === 'front' ? 0 : 1));
+      default:
+        return sorted;
+    }
+  }, [playerMatches, sortBy]);
+
   return (
     <Box sx={(theme) => adminPageShellSx(theme)}>
       <AdminHero
@@ -145,6 +167,21 @@ const AdminScoreEntry: React.FC = () => {
               </Select>
             </FormControl>
           </Grid>
+          <Grid item xs={12}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+              <Typography variant="body2" color="text.secondary">Sort by:</Typography>
+              <ToggleButtonGroup
+                value={sortBy}
+                exclusive
+                onChange={(_, value) => value && setSortBy(value)}
+                size="small"
+              >
+                <ToggleButton value="player">Player Name</ToggleButton>
+                <ToggleButton value="status">Status</ToggleButton>
+                <ToggleButton value="nine">Front/Back</ToggleButton>
+              </ToggleButtonGroup>
+            </Box>
+          </Grid>
         </Grid>
       </Paper>
 
@@ -152,13 +189,13 @@ const AdminScoreEntry: React.FC = () => {
         <Paper elevation={0} sx={(theme) => adminLoadingPaperSx(theme)}>
           <CircularProgress />
         </Paper>
-      ) : playerMatches.length === 0 ? (
+      ) : sortedMatches.length === 0 ? (
         <Alert severity="info" sx={{ borderRadius: 2 }}>
           No player matches found for this week.
         </Alert>
       ) : (
         <SearchableTable
-          data={playerMatches}
+          data={sortedMatches}
           keyField="id"
           searchFields={['player_name', 'opponent_name', 'course_name']}
           searchPlaceholder="Search by player, opponent, or course..."
