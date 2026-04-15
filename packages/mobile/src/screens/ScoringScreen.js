@@ -636,21 +636,48 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     }
   };
 
-  const handleFinishRound = () => {
+  // Returns a Map<positionalHole (1-9), strokeCount> for the player with the higher handicap.
+  // Mirrors the web getStrokeCountsPerHole utility from @saps-golf/core.
+  const calcStrokeCounts = (playerHcp, opponentHcp, holeStrokeIndexes, ninePlayed) => {
+    const diff = playerHcp - opponentHcp;
+    const effectiveStrokes = diff > 0 ? Math.round(diff) : 0;
+    const counts = new Map();
+    for (let i = 1; i <= holeStrokeIndexes.length; i++) counts.set(i, 0);
+    if (effectiveStrokes === 0) return counts;
+
+    const isFront = ninePlayed !== 'back';
+    const siToHole = new Map();
+    holeStrokeIndexes.forEach((si, idx) => siToHole.set(si, idx + 1));
+
+    const oddSIs  = holeStrokeIndexes.filter(si => si % 2 === 1).sort((a, b) => a - b);
+    const evenSIs = holeStrokeIndexes.filter(si => si % 2 === 0).sort((a, b) => a - b);
+    const order   = isFront ? [...oddSIs, ...evenSIs] : [...evenSIs, ...oddSIs];
+
+    if (effectiveStrokes <= 9) {
+      order.slice(0, effectiveStrokes).forEach(si => {
+        const h = siToHole.get(si);
+        if (h) counts.set(h, 1);
+      });
+    } else {
+      for (let h = 1; h <= holeStrokeIndexes.length; h++) counts.set(h, 1);
+      const sorted = [...holeStrokeIndexes].sort((a, b) => a - b);
+      for (let i = 0; i < effectiveStrokes - 9 && i < sorted.length; i++) {
+        const h = siToHole.get(sorted[i]);
+        if (h) counts.set(h, (counts.get(h) || 0) + 1);
+      }
+    }
+    return counts;
+  };
+
+  // skipDialog = true when triggered automatically after both players confirm —
+  // no need to ask "are you sure?" again.
+  const handleFinishRound = (skipDialog = false) => {
     const hasPending = (queueRef.current?.length || 0) > 0;
-    Alert.alert(
-      'Finish Round',
-      hasPending
-        ? 'You have queued scores that haven\'t synced yet. Finish anyway? They will sync when you\'re back online.'
-        : 'Are you sure you want to finish this round? All scores will be saved and the match will be marked as completed.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Finish',
-          onPress: async () => {
+
+    const doFinish = async () => {
             try {
               setIsSaving(true);
-              
+
               // Flush all pending scores first
               if (saveTimerRef.current) {
                 clearTimeout(saveTimerRef.current);
@@ -672,56 +699,70 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
                 lastSaveArgsRef.current = null;
               }
               await flushQueue();
-              
-              // Calculate final points
+
+              // Build stroke-count maps for each player (uses net score comparison,
+              // same logic as the web app and the calculate_stroke_allocation SQL fn).
+              const strokeIndexes = holes.map(h => h.strokeIndex);
+              const ninePlayed = match.nine_played || 'front';
+              const pHcp = players[0]?.handicap || 0;
+              const oHcp = players[1]?.handicap || 0;
+              const pStrokeCounts = calcStrokeCounts(pHcp, oHcp, strokeIndexes, ninePlayed);
+              const oStrokeCounts = calcStrokeCounts(oHcp, pHcp, strokeIndexes, ninePlayed);
+
+              // Calculate final points using net scores (handicap-adjusted per hole)
               let playerPoints = 0;
               let opponentPoints = 0;
               let playerGross = 0;
               let opponentGross = 0;
-              
-              holes.forEach(hole => {
+              let playerMatchNet = 0;
+              let opponentMatchNet = 0;
+
+              holes.forEach((hole, idx) => {
+                const positional = idx + 1; // positional 1-9 index
                 const pScore = scores.find(s => s.holeNumber === hole.number && s.playerId === players[0]?.id);
                 const oScore = scores.find(s => s.holeNumber === hole.number && s.playerId === players[1]?.id);
                 const ps = pScore?.strokes || 0;
                 const os = oScore?.strokes || 0;
                 if (ps > 0) playerGross += ps;
                 if (os > 0) opponentGross += os;
-                // Hole-by-hole net points (simplified — strokes not factored here since RPC handles it)
+
                 if (ps > 0 && os > 0) {
-                  if (ps < os) playerPoints += 1;
-                  else if (os < ps) opponentPoints += 1;
+                  const pStrokes = pStrokeCounts.get(positional) || 0;
+                  const oStrokes = oStrokeCounts.get(positional) || 0;
+                  const pNet = ps - pStrokes;
+                  const oNet = os - oStrokes;
+                  playerMatchNet += pNet;
+                  opponentMatchNet += oNet;
+                  // Hole point: lower net wins
+                  if (pNet < oNet) playerPoints += 1;
+                  else if (oNet < pNet) opponentPoints += 1;
                   else { playerPoints += 0.5; opponentPoints += 0.5; }
                 }
               });
-              // Bonus 3 pts for lowest gross (simplified mobile version)
-              if (playerGross > 0 && opponentGross > 0) {
-                if (playerGross < opponentGross) playerPoints += 3;
-                else if (opponentGross < playerGross) opponentPoints += 3;
+
+              // Bonus 3 pts for lowest NET total (matches web scoring)
+              if (playerMatchNet > 0 && opponentMatchNet > 0) {
+                if (playerMatchNet < opponentMatchNet) playerPoints += 3;
+                else if (opponentMatchNet < playerMatchNet) opponentPoints += 3;
                 else { playerPoints += 1.5; opponentPoints += 1.5; }
               }
               
-              // Update match status to completed via RPC
-              const { error: completeError } = await supabase.rpc('complete_player_match', {
+              // Save totals and mark completed
+              const { data: completeData, error: completeError } = await supabase.rpc('update_player_match_totals', {
                 p_player_match_id: match.id,
-                p_player_gross: playerGross,
-                p_player_net: playerGross - (players[0]?.handicap || 0),
-                p_opponent_gross: opponentGross,
-                p_opponent_net: opponentGross - (players[1]?.handicap || 0),
-                p_player_points: playerPoints,
+                p_gross_score: playerGross,
+                p_net_score: playerGross - pHcp,
+                p_opponent_gross_score: opponentGross,
+                p_opponent_net_score: opponentGross - oHcp,
+                p_points: playerPoints,
                 p_opponent_points: opponentPoints,
+                p_player_absent: false,
+                p_opponent_absent: false,
               });
-              
-              if (completeError) {
-                // Fallback: just update status directly
-                const { error: statusError } = await supabase
-                  .from('player_matches')
-                  .update({ status: 'completed' })
-                  .eq('id', match.id);
-                if (statusError) {
-                  throw statusError;
-                }
-              }
-              
+
+              if (completeError) throw completeError;
+              if (completeData && !completeData.success) throw new Error(completeData.error || 'Failed to complete match');
+
               Alert.alert(
                 'Round Complete! 🏁',
                 `Match has been completed and scores saved.`,
@@ -729,23 +770,36 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
               );
               try { Vibration.vibrate(20); } catch {}
               if (Platform.OS === 'android') { ToastAndroid.show('Round completed!', ToastAndroid.SHORT); }
-              
+
             } catch (error) {
               console.error('Error finishing round:', error);
               Alert.alert('Error', 'Failed to complete the round. Your scores are saved but the match may not be marked as completed.');
             } finally {
               setIsSaving(false);
             }
-          }
-        }
-      ]
-    );
-    try { Vibration.vibrate(15); } catch {}
+    };
+
+    if (skipDialog) {
+      // Triggered automatically after both players confirmed — no need to ask again
+      doFinish();
+    } else {
+      Alert.alert(
+        'Finish Round',
+        hasPending
+          ? "You have queued scores that haven't synced yet. Finish anyway? They will sync when you're back online."
+          : 'Are you sure you want to finish this round? All scores will be saved and the match will be marked as completed.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Finish', onPress: doFinish },
+        ]
+      );
+      try { Vibration.vibrate(15); } catch {}
+    }
   };
 
   // Per-player confirmation — mirrors web handleConfirmScorecard.
   // Both players confirm on the same device (or the scorer confirms both).
-  // When both are confirmed, completeMatch is triggered.
+  // When both are confirmed, completeMatch is triggered automatically (no extra dialog).
   const handleConfirmScorecard = async (side) => {
     const newPlayerConfirmed = side === 'player' ? true : playerConfirmed;
     const newOpponentConfirmed = side === 'opponent' ? true : opponentConfirmed;
@@ -754,8 +808,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     if (side === 'opponent') setOpponentConfirmed(true);
 
     if (newPlayerConfirmed && newOpponentConfirmed) {
-      // Both confirmed — complete the match using the existing finish logic
-      handleFinishRound(/* auto-confirm */ true);
+      handleFinishRound(true); // skipDialog — both already confirmed
     }
   };
 

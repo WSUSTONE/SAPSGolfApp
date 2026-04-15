@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
@@ -37,9 +37,10 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
   const { id: playerMatchId } = useParams<{ id: string }>();
   const { user, player, isAdmin: userIsAdmin, adminModeEnabled } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   
   // Data fetching hook
-  const { playerMatch, playerScores, opponentScores, holes, loading, error, refetch } = usePlayerMatchData(playerMatchId);
+  const { playerMatch, playerScores, opponentScores, holes, loading, error, refetch, patchPlayerMatch } = usePlayerMatchData(playerMatchId);
 
   // Scorecard image state — initialize from DB, then track local changes
   const [scorecardImageUrl, setScorecardImageUrl] = useState<string | null>(
@@ -60,11 +61,12 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
     saving, confirming, canEditScores, editingScore, playerConfirmed, opponentConfirmed,
     showSaveSuccess, showSaveError, saveError,
     handleScoreSave, handleConfirmScorecard, handleAdminConfirmBoth, handleReopenMatch,
-    handleMarkSelfAbsent,
+    handleMarkSelfAbsent, handleMarkBothAbsent,
     setEditingScore, clearSaveError
   } = useScoreManagement({
     playerMatchId, playerMatch, playerScores, opponentScores, holes,
-    onDataRefresh: refetch
+    onDataRefresh: refetch,
+    onPatchPlayerMatch: patchPlayerMatch,
   });
 
   // Calculate stroke counts for display
@@ -125,14 +127,17 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
   const isSelfPlayer = !!(player?.id && playerMatch?.player_id === player.id);
   const alreadyMarkedAbsent = !!(playerMatch as any)?.player_absent;
 
-  // Navigate back to matches
+  // Navigate back — return to admin score entry if navigated from there
   const goBack = useCallback((): void => {
-    if (playerMatch?.match_id) {
+    const adminReturn = (location.state as any)?.adminReturn;
+    if (adminReturn) {
+      navigate('/admin/score-entry');
+    } else if (playerMatch?.match_id) {
       navigate(`/matchDetails/${playerMatch.match_id}`);
     } else {
       navigate('/matches');
     }
-  }, [navigate, playerMatch?.match_id]);
+  }, [navigate, location.state, playerMatch?.match_id]);
 
   if (!user) return null;
 
@@ -194,7 +199,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
 
       {/* Back button */}
       <Button startIcon={<ArrowBackIcon />} onClick={goBack} sx={{ mb: 1.5 }} size="small">
-        Back to Matches
+        {(location.state as any)?.adminReturn ? 'Back to Score Entry' : 'Back to Matches'}
       </Button>
 
       {/* Match Info Card */}
@@ -472,6 +477,11 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
             {userIsAdmin && adminModeEnabled && (!playerConfirmed || !opponentConfirmed) && (
               <Button size="small" variant="contained" color="warning" disabled={confirming} onClick={handleAdminConfirmBoth}>
                 Admin: Confirm Both
+              </Button>
+            )}
+            {userIsAdmin && adminModeEnabled && !isMatchCompleted && (
+              <Button size="small" variant="outlined" color="error" disabled={confirming} onClick={handleMarkBothAbsent}>
+                Both Absent (0 pts)
               </Button>
             )}
             {playerConfirmed && opponentConfirmed && (

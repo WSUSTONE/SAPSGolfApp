@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useServiceFactory } from '../../../contexts/ServiceContext';
-import { PlayerMatchExtended, NinePlayed } from '@saps-golf/core';
+import { PlayerMatchExtended, NinePlayed, MatchStatus } from '@saps-golf/core';
 import { Hole, PlayerScores, HoleNumber } from '@saps-golf/core/types/scoreTypes';
 import { useDebugLogger } from '../../../contexts/DebugLoggingContext';
 import { 
@@ -34,6 +34,7 @@ interface ScoreManagementActions {
   handleAdminConfirmBoth: () => Promise<void>;
   handleReopenMatch: () => Promise<void>;
   handleMarkSelfAbsent: () => Promise<void>;
+  handleMarkBothAbsent: () => Promise<void>;
   setEditingScore: (editingScore: ScoreManagementState['editingScore']) => void;
   clearSaveError: () => void;
 }
@@ -45,6 +46,7 @@ interface UseScoreManagementProps {
   opponentScores: PlayerScores;
   holes: Hole[];
   onDataRefresh?: () => Promise<void>;
+  onPatchPlayerMatch?: (patch: Partial<PlayerMatchExtended>) => void;
 }
 
 // Helper: compute gross/net totals and points from current scores (avoids duplication)
@@ -64,9 +66,12 @@ function computeMatchTotals(
 
   holes.forEach((hole, index) => {
     const holeNum = hole.number || (index + 1);
+    // scoreKey maps actual hole number → the 1-9 key used in playerScores/opponentScores
     const scoreKey = playerMatch.nine_played === NinePlayed.Back
       ? ((holeNum - 9) as HoleNumber)
       : (holeNum as HoleNumber);
+    // strokeKey is always positional 1-9 (same keys getStrokeCountsPerHole returns)
+    const strokeKey = index + 1;
 
     const pScore = playerScores[scoreKey] || 0;
     const oScore = opponentScores[scoreKey] || 0;
@@ -75,8 +80,8 @@ function computeMatchTotals(
     if (oScore > 0) opponentGrossTotal += oScore;
 
     if (pScore > 0 && oScore > 0) {
-      const pStrokes = playerStrokeCounts.get(holeNum) || 0;
-      const oStrokes = opponentStrokeCounts.get(holeNum) || 0;
+      const pStrokes = playerStrokeCounts.get(strokeKey) || 0;
+      const oStrokes = opponentStrokeCounts.get(strokeKey) || 0;
       const pNet = calculateNetScore(pScore, pStrokes);
       const oNet = calculateNetScore(oScore, oStrokes);
       playerMatchNetTotal += pNet;
@@ -100,7 +105,8 @@ export const useScoreManagement = ({
   playerScores,
   opponentScores,
   holes,
-  onDataRefresh
+  onDataRefresh,
+  onPatchPlayerMatch,
 }: UseScoreManagementProps): ScoreManagementState & ScoreManagementActions => {
   const { user, player, isLinked, isAdmin: userIsAdmin, adminModeEnabled } = useAuth();
   const serviceFactory = useServiceFactory();
@@ -309,7 +315,8 @@ export const useScoreManagement = ({
       updateState({ confirming: false });
     } catch (error) {
       logScores('Error with admin confirmation', error);
-      updateState({ confirming: false });
+      const msg = error instanceof Error ? error.message : String(error);
+      updateState({ confirming: false, showSaveError: true, saveError: `Failed to complete match: ${msg}` });
     }
   }, [playerMatch, user, userIsAdmin, adminModeEnabled, logScores, updateState]);
 
@@ -391,39 +398,68 @@ export const useScoreManagement = ({
     }
   }, [playerMatch, playerMatchId, serviceFactory, onDataRefresh, logScores, updateState]);
 
-  // Handle admin reopening a completed match
-  const handleReopenMatch = useCallback(async (): Promise<void> => {
-    if (!playerMatch || !playerMatchId || !userIsAdmin || !adminModeEnabled) return;
-    
+  // Allow an admin to mark both players as absent (0 points each)
+  const handleMarkBothAbsent = useCallback(async (): Promise<void> => {
+    if (!playerMatch || !playerMatchId || !userIsAdmin || !adminModeEnabled) {
+      console.warn('[MarkBothAbsent] guard blocked — returning early');
+      return;
+    }
+
     updateState({ confirming: true });
-    
+
     try {
-      const reopenResult = await serviceFactory.getScoreService().reopenMatch(playerMatchId);
-      
-      if (!reopenResult.success) {
-        throw new Error(reopenResult.error || 'Failed to reopen match');
+      const result = await serviceFactory.getMatchesService().markBothAbsent(playerMatchId);
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to mark both as absent');
       }
-      
-      logScores('Match reopened successfully');
 
-      // Reset confirmed state so buttons appear again after reopen
-      updateState({ playerConfirmed: false, opponentConfirmed: false });
+      logScores('Both players marked as absent', { playerMatchId });
 
-      // Refresh data to get updated status
       if (onDataRefresh) {
         await onDataRefresh();
       }
 
       updateState({ confirming: false });
     } catch (error) {
+      logScores('Error marking both as absent', error);
+      updateState({
+        confirming: false,
+        saveError: error instanceof Error ? error.message : 'Failed to mark both as absent',
+        showSaveError: true,
+      });
+    }
+  }, [playerMatch, playerMatchId, userIsAdmin, adminModeEnabled, serviceFactory, onDataRefresh, logScores, updateState]);
+
+  // Handle admin reopening a completed match
+  const handleReopenMatch = useCallback(async (): Promise<void> => {
+    if (!playerMatch || !playerMatchId || !userIsAdmin || !adminModeEnabled) return;
+
+    updateState({ confirming: true });
+
+    try {
+      const reopenResult = await serviceFactory.getScoreService().reopenMatch(playerMatchId);
+
+      if (!reopenResult.success) {
+        throw new Error(reopenResult.error || 'Failed to reopen match');
+      }
+
+      logScores('Match reopened successfully');
+      // Patch local state immediately — do NOT call onDataRefresh here because
+      // the DB may lag returning the new status and would overwrite the patch.
+      // Scores haven't changed so a re-fetch is unnecessary.
+      if (onPatchPlayerMatch) {
+        onPatchPlayerMatch({ status: MatchStatus.InProgress });
+      }
+      updateState({ playerConfirmed: false, opponentConfirmed: false, confirming: false });
+    } catch (error) {
       logScores('Error reopening match', error);
-      updateState({ 
+      updateState({
         confirming: false,
         saveError: error instanceof Error ? error.message : 'Failed to reopen match',
         showSaveError: true
       });
     }
-  }, [playerMatch, playerMatchId, userIsAdmin, adminModeEnabled, serviceFactory, onDataRefresh]);
+  }, [playerMatch, playerMatchId, userIsAdmin, adminModeEnabled, serviceFactory, onPatchPlayerMatch]);
 
   return {
     ...state,
@@ -433,6 +469,7 @@ export const useScoreManagement = ({
     handleAdminConfirmBoth,
     handleReopenMatch,
     handleMarkSelfAbsent,
+    handleMarkBothAbsent,
     setEditingScore: (editingScore) => updateState({ editingScore }),
     clearSaveError: () => updateState({ saveError: null, showSaveError: false }),
   };

@@ -1254,7 +1254,8 @@ export class MatchesService {
     opponentPoints: number;
     playerAbsent?: boolean;
     opponentAbsent?: boolean;
-  }): Promise<{ success: boolean; error?: string }> {
+    status?: 'completed' | 'in_progress' | null;
+  }): Promise<{ success: boolean; error?: string; status?: string }> {
     try {
       const { data, error } = await (this.supabase as any).rpc('update_player_match_totals', {
         p_player_match_id: playerMatchId,
@@ -1266,6 +1267,7 @@ export class MatchesService {
         p_opponent_points: totals.opponentPoints,
         p_player_absent: totals.playerAbsent ?? false,
         p_opponent_absent: totals.opponentAbsent ?? false,
+        p_status: totals.status ?? null,
       });
       if (error) return { success: false, error: error.message };
       if (data && !data.success) return { success: false, error: data.error };
@@ -1310,6 +1312,24 @@ export class MatchesService {
       return { success: true };
     } catch (err: any) {
       console.error('[MarkAbsent] exception:', err);
+      return { success: false, error: err.message };
+    }
+  }
+
+  /**
+   * Mark both players as absent for their match (admin only).
+   * Awards 0 points to both players.
+   */
+  public async markBothAbsent(playerMatchId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const { data, error } = await (this.supabase as any).rpc('mark_both_absent', {
+        p_player_match_id: playerMatchId,
+      });
+      if (error) return { success: false, error: error.message };
+      if (data && !data.success) return { success: false, error: data.error };
+      return { success: true };
+    } catch (err: any) {
+      console.error('[MarkBothAbsent] exception:', err);
       return { success: false, error: err.message };
     }
   }

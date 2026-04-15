@@ -456,7 +456,8 @@ export class ScoreService {
    * Complete a match and write final scores/points to the single player_matches row.
    *
    * player_matches is a single-row-per-pair model — both players' data lives in one row.
-   * Uses the complete_player_match RPC (same as mobile) which accepts a single row ID.
+   * Delegates to update_player_match_totals which sets status='completed' and propagates
+   * to the parent matches row when all siblings are done.
    */
   async completeMatch({
     playerMatchId,
@@ -476,14 +477,16 @@ export class ScoreService {
     opponentPoints: number;
   }): Promise<{ success: boolean; error?: string; data?: any }> {
     try {
-      const { data, error } = await this.supabase.rpc('complete_player_match', {
+      const { data, error } = await (this.supabase as any).rpc('update_player_match_totals', {
         p_player_match_id: playerMatchId,
-        p_player_gross: playerGrossTotal,
-        p_player_net: playerNetTotal,
-        p_opponent_gross: opponentGrossTotal,
-        p_opponent_net: opponentNetTotal,
-        p_player_points: playerPoints,
+        p_gross_score: playerGrossTotal,
+        p_net_score: playerNetTotal,
+        p_opponent_gross_score: opponentGrossTotal,
+        p_opponent_net_score: opponentNetTotal,
+        p_points: playerPoints,
         p_opponent_points: opponentPoints,
+        p_player_absent: false,
+        p_opponent_absent: false,
       });
 
       if (error) {
@@ -506,20 +509,23 @@ export class ScoreService {
   }
 
   /**
-   * Reopen a completed match for editing (admin only)
-   *
-   * player_matches is a single-row-per-pair model — one row holds both players.
-   * Simply reset that one row's status back to in_progress.
+   * Reopen a completed match for editing (admin only).
+   * Uses reopen_player_match RPC (SECURITY DEFINER) so the update is not
+   * blocked by RLS. Also resets the parent match status to in_progress.
    */
   async reopenMatch(playerMatchId: string): Promise<{ success: boolean; error?: string }> {
     try {
-      const { error } = await this.supabase
-        .from('player_matches')
-        .update({ status: 'in_progress', updated_at: new Date().toISOString() })
-        .eq('id', playerMatchId);
+      const { data, error } = await (this.supabase as any).rpc('reopen_player_match', {
+        p_player_match_id: playerMatchId,
+      });
 
       if (error) {
+        console.error('Error reopening match:', error);
         return { success: false, error: error.message };
+      }
+
+      if (data && !data.success) {
+        return { success: false, error: data.error };
       }
 
       return { success: true };

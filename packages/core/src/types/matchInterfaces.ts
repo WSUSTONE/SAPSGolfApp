@@ -102,10 +102,8 @@ export interface PlayerMatch {
 }
 
 /**
- * Extended player match information from the player_matches_extended view
- * 
- * NOTE: This interface has been corrected to match the actual database view structure.
- * Some fields previously documented may not exist in the actual view.
+ * Extended player match information from get_player_matches_for_match RPC
+ * Clean structure with explicit player/opponent fields and backward compatibility aliases
  */
 export interface PlayerMatchExtended {
   /** Unique identifier */
@@ -116,57 +114,85 @@ export interface PlayerMatchExtended {
   player_id: string;
   /** Opponent ID */
   opponent_id: string;
-  /** Optional tee time */
-  tee_time?: string;
-  /** Optional tee ID */
-  tee_id: string;
   /** Player position (rank) */
   position: number;
   /** Which nine holes are played (front/back) */
   nine_played: NinePlayed;
+  /** Match status */
+  status: MatchStatus;
+  
   /** Player's gross score */
   gross_score?: number;
   /** Player's net score */
   net_score?: number;
   /** Player's points */
-  points: number;
+  points?: number;
   /** Opponent's gross score */
   opponent_gross_score?: number;
   /** Opponent's net score */
   opponent_net_score?: number;
   /** Opponent's points */
   opponent_points?: number;
-  /** When the record was created */
-  created_at?: string;
-  /** When the record was last updated */
-  updated_at?: string;
+  
+  /** Player's 9-hole course handicap for this match */
+  player_handicap?: number;
+  /** Opponent's 9-hole course handicap for this match */
+  opponent_handicap?: number;
+  
+  /** Player's team ID (explicit) */
+  player_team_id?: string;
+  /** Opponent's team ID (explicit) */
+  opponent_team_id?: string;
+  /** Backward compatibility alias for player_team_id */
+  team_id?: string;
+  /** Backward compatibility alias for opponent_team_id */
+  opponent_actual_team_id?: string;
+  
+  /** Tee ID for player */
+  tee_id?: string;
+  /** Tee name for player */
+  tee_name?: string;
+  /** Tee ID for opponent */
+  opponent_tee_id?: string;
+  /** Tee name for opponent */
+  opponent_tee_name?: string;
+  /** Scheduled tee time */
+  tee_time?: string;
+  
   /** Match date */
   date: string;
   /** Week number in the season */
   week_number: number;
-  /** Match status */
-  status: MatchStatus;
+  /** Season ID */
+  season_id?: string;
   /** Course ID */
   course_id: string;
+  /** Course name */
+  course_name?: string;
+  
   /** Player name */
   player_name: string;
-  /** Player's 9-hole course handicap for this match */
-  player_handicap: number;
   /** Opponent name */
   opponent_name: string;
-  /** Opponent's 9-hole course handicap for this match */
-  opponent_handicap: number;
-  /** Team ID */
-  team_id: string;
   
-  // Backward compatibility fields for legacy components
-  // These may not exist in the actual database view but are needed for type compatibility
-  course_name: string;
-  team_name: string;
-  opponent_team_id: string;
+  /** Player's team name */
+  player_team_name?: string;
+  /** Opponent's team name */
   opponent_team_name?: string;
-  opponent_actual_team_id?: string;
-  opponent_actual_team_name?: string;
+  /** Backward compatibility alias for player_team_name */
+  team_name?: string;
+  
+  /** Player absent flag */
+  player_absent?: boolean;
+  /** Opponent absent flag */
+  opponent_absent?: boolean;
+  
+  /** When the record was created */
+  created_at?: string;
+  /** When the record was last updated */
+  updated_at?: string;
+  
+  // Legacy fields for backward compatibility
   is_complete?: boolean;
   scorecard_image_url?: string | null;
 }

@@ -12,11 +12,19 @@ interface PlayerMatchData {
   loading: boolean;
   error: string | null;
   refetch: () => Promise<void>;
+  patchPlayerMatch: (patch: Partial<PlayerMatchExtended>) => void;
 }
 
 export const usePlayerMatchData = (playerMatchId: string | undefined): PlayerMatchData => {
   const serviceFactory = useServiceFactory();
   const logMatch = useDebugLogger('matches', 'usePlayerMatchData');
+  const patchPlayerMatch = useCallback((patch: Partial<PlayerMatchExtended>) => {
+    setData(prev => ({
+      ...prev,
+      playerMatch: prev.playerMatch ? { ...prev.playerMatch, ...patch } : null,
+    }));
+  }, []);
+
   const [data, setData] = useState<PlayerMatchData>({
     playerMatch: null,
     playerScores: createEmptyScores(),
@@ -25,6 +33,7 @@ export const usePlayerMatchData = (playerMatchId: string | undefined): PlayerMat
     loading: true,
     error: null,
     refetch: async () => {},
+    patchPlayerMatch,
   });
 
   const fetchData = useCallback(async () => {
@@ -103,5 +112,7 @@ export const usePlayerMatchData = (playerMatchId: string | undefined): PlayerMat
     fetchData();
   }, [fetchData]);
 
-  return data;
+  // Return patchPlayerMatch directly (not from data state) so it's always the
+  // stable useCallback reference, unaffected by setData calls.
+  return { ...data, patchPlayerMatch };
 };
