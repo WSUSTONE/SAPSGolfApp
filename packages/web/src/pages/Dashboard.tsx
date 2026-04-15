@@ -380,7 +380,7 @@ const Dashboard = () => {
                     )}
                     <Typography variant="body2"><strong>Points:</strong> {leaderboardStats.points}</Typography>
                     {leaderboardStats.team_rank !== undefined && (
-                      <Typography variant="body2"><strong>Team Standing:</strong> {leaderboardStats.team_rank}</Typography>
+                      <Typography variant="body2"><strong>Team Standing:</strong> #{leaderboardStats.team_rank}</Typography>
                     )}
                   </Box>
                 </Paper>

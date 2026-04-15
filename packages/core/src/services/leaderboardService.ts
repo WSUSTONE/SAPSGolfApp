@@ -533,12 +533,14 @@ export class LeaderboardService {
       const viewMap = new Map<string, any>();
       (viewRows || []).forEach((row: any) => viewMap.set(row.team_id, row));
 
-      // Merge: all season teams, using view stats where available, zeros otherwise
+      // Build team stats from view data (use rank directly from team_leaderboard_view)
       const teamStats: TeamLeaderboardEntry[] = teams.map(team => {
         const v = viewMap.get(team.id);
         const totalPoints = v ? parseFloat(v.total_points) : 0;
         const matchesWon = v ? parseInt(v.matches_won) : 0;
         const matchesPlayed = v ? parseInt(v.matches_played) : 0;
+        // Use the rank from the view if available, otherwise 0
+        const rank = v ? parseInt(v.rank) : 0;
         return {
           team_id: team.id,
           team_name: team.name,
@@ -548,17 +550,14 @@ export class LeaderboardService {
           total_points: totalPoints,
           player_count: 0,
           win_percentage: matchesPlayed > 0 ? Math.round((matchesWon / matchesPlayed) * 10000) / 100 : 0,
-          rank: 0,
+          rank: rank,
         } as TeamLeaderboardEntry;
       });
 
-      teamStats.sort((a, b) =>
-        b.total_points !== a.total_points
-          ? b.total_points - a.total_points
-          : b.matches_won - a.matches_won
-      );
+      // Sort by the view's rank to maintain consistent ordering
+      teamStats.sort((a, b) => a.rank - b.rank);
 
-      return teamStats.map((team, index) => ({ ...team, rank: index + 1 }));
+      return teamStats;
     } catch (error) {
       console.error('Error in getTeamLeaderboard:', error);
       throw error;
@@ -743,6 +742,7 @@ export class LeaderboardService {
             opponent_id: match.opponent_id ?? null,
             opponent_name: match.opponent_name ?? null,
             team_name: player?.team_name ?? null,
+            team_position: player?.team_position ?? null,
             week_number: match.week_number,
             week_label: `Week ${match.week_number}`,
             match_date: match.date,

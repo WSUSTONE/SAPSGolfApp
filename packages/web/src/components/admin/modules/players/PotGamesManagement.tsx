@@ -133,6 +133,9 @@ const PotGamesManagement: React.FC = () => {
   const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
   const [weekScores, setWeekScores] = useState<MatchScore[]>([]);
   const [loadingScores, setLoadingScores] = useState(false);
+  const [sortBy, setSortBy] = useState<'gross' | 'net'>('gross');
+  const [selectedPositions, setSelectedPositions] = useState<Set<number> | null>(null);
+  const [teamPositionMap, setTeamPositionMap] = useState<Map<string, number>>(new Map());
 
   const rows: PotGameRow[] = useMemo(() => {
     return players.map(player => {
@@ -167,6 +170,22 @@ const PotGamesManagement: React.FC = () => {
   const totalOutstanding = enrolledAny.reduce((sum, r) => sum + r.outstanding, 0);
   const anyFeeSet = potFee > 0 || kpFee > 0;
 
+  // Load team positions for pot game players
+  useEffect(() => {
+    if (!supabase || !activeSeason?.id) return;
+    (supabase as any)
+      .from('team_players')
+      .select('player_id, position, teams!inner(season_id)')
+      .eq('teams.season_id', activeSeason.id)
+      .then(({ data }: { data: any[] | null }) => {
+        const map = new Map<string, number>();
+        for (const row of (data ?? [])) {
+          if (row.player_id && row.position != null) map.set(row.player_id, row.position);
+        }
+        setTeamPositionMap(map);
+      });
+  }, [supabase, activeSeason?.id]);
+
   // Load weeks for payout tab
   const loadWeeks = useCallback(async () => {
     if (!supabase || !activeSeason?.id) return;
@@ -197,13 +216,48 @@ const PotGamesManagement: React.FC = () => {
   const loadWeekScores = useCallback(async () => {
     if (!supabase || !activeSeason?.id || selectedWeek == null) return;
     setLoadingScores(true);
-    const { data } = await (supabase as any).rpc('get_player_matches_by_week', {
-      p_season_id: activeSeason.id,
-      p_week_number: selectedWeek,
-    });
-    setWeekScores(data ?? []);
+
+    // Get match IDs for this season/week
+    const { data: matchData } = await supabase
+      .from('matches')
+      .select('id')
+      .eq('season_id', activeSeason.id)
+      .eq('week_number', selectedWeek);
+
+    const matchIds = (matchData ?? []).map((m: any) => m.id);
+
+    if (matchIds.length === 0) {
+      setWeekScores([]);
+      setLoadingScores(false);
+      return;
+    }
+
+    // Fetch scores from both sides of each player_match
+    const { data: pmData } = await supabase
+      .from('player_matches')
+      .select('player_id, opponent_id, gross_score, net_score, opponent_gross_score, opponent_net_score')
+      .in('match_id', matchIds);
+
+    const playerNameById = new Map(players.map(p => [p.id, p.name]));
+    const scoreMap = new Map<string, { gross_score: number | null; net_score: number | null }>();
+    for (const pm of (pmData ?? []) as any[]) {
+      if (pm.player_id && !scoreMap.has(pm.player_id) && pm.gross_score !== 0) {
+        scoreMap.set(pm.player_id, { gross_score: pm.gross_score, net_score: pm.net_score });
+      }
+      if (pm.opponent_id && !scoreMap.has(pm.opponent_id) && pm.opponent_gross_score !== 0) {
+        scoreMap.set(pm.opponent_id, { gross_score: pm.opponent_gross_score, net_score: pm.opponent_net_score });
+      }
+    }
+    const scores: MatchScore[] = Array.from(scoreMap.entries()).map(([player_id, s]) => ({
+      player_id,
+      player_name: playerNameById.get(player_id) ?? 'Unknown',
+      gross_score: s.gross_score,
+      net_score: s.net_score,
+    }));
+
+    setWeekScores(scores);
     setLoadingScores(false);
-  }, [supabase, activeSeason?.id, selectedWeek]);
+  }, [supabase, activeSeason?.id, selectedWeek, players]);
 
   useEffect(() => { loadWeeks(); }, [loadWeeks]);
   useEffect(() => {
@@ -213,24 +267,64 @@ const PotGamesManagement: React.FC = () => {
   // Compute payout leaderboards
   const potPlayerIds = useMemo(() => new Set(rows.filter(r => r.inPotGame).map(r => r.id)), [rows]);
 
-  const { grossLeaderboard, netLeaderboard } = useMemo(() => {
-    const potScores = weekScores
-      .filter(s => potPlayerIds.has(s.player_id) && s.gross_score != null);
-
-    const grossSorted = [...potScores]
+  const leaderboard = useMemo(() => {
+    const potScores = weekScores.filter(s => potPlayerIds.has(s.player_id));
+    const grossSorted = potScores
+      .filter(s => s.gross_score != null)
       .sort((a, b) => (a.gross_score ?? 999) - (b.gross_score ?? 999));
-
-    const excludedIds = new Set(grossSorted.slice(0, excludeCount).map(s => s.player_id));
-
     const netSorted = potScores
-      .filter(s => !excludedIds.has(s.player_id) && s.net_score != null)
+      .filter(s => s.net_score != null)
       .sort((a, b) => (a.net_score ?? 999) - (b.net_score ?? 999));
+    return grossSorted.map((s, i) => {
+      const netIdx = netSorted.findIndex(n => n.player_id === s.player_id);
+      return {
+        player_id: s.player_id,
+        player_name: s.player_name,
+        gross_score: s.gross_score,
+        net_score: s.net_score,
+        gross_position: i + 1,
+        net_position: netIdx >= 0 ? netIdx + 1 : (null as number | null),
+        team_position: teamPositionMap.get(s.player_id) ?? null,
+      };
+    });
+  }, [weekScores, potPlayerIds, teamPositionMap]);
 
-    return {
-      grossLeaderboard: grossSorted.map((s, i) => ({ ...s, position: i + 1 })),
-      netLeaderboard: netSorted.map((s, i) => ({ ...s, position: i + 1 })),
-    };
-  }, [weekScores, potPlayerIds, excludeCount]);
+  const displayedLeaderboard = useMemo(() => {
+    let sorted = [...leaderboard];
+    if (sortBy === 'net') {
+      const withNet = sorted.filter(r => r.net_position != null).sort((a, b) => (a.net_position ?? 999) - (b.net_position ?? 999));
+      const noNet = sorted.filter(r => r.net_position == null);
+      sorted = [...withNet, ...noNet];
+    }
+    if (selectedPositions && selectedPositions.size > 0) {
+      sorted = sorted.filter(r => r.team_position != null && selectedPositions.has(r.team_position));
+    }
+    return sorted;
+  }, [leaderboard, sortBy, selectedPositions]);
+
+  const POSITION_PRESETS = [
+    { label: 'All', positions: null as Set<number> | null },
+    { label: '1 · 3 · 6', positions: new Set([1, 3, 6]) },
+    { label: '2 · 4 · 5', positions: new Set([2, 4, 5]) },
+  ];
+
+  const isPresetActive = (preset: { positions: Set<number> | null }) => {
+    if (!preset.positions && !selectedPositions) return true;
+    if (!preset.positions || !selectedPositions) return false;
+    if (preset.positions.size !== selectedPositions.size) return false;
+    for (const p of preset.positions) if (!selectedPositions.has(p)) return false;
+    return true;
+  };
+
+  const togglePosition = (pos: number) => {
+    setSelectedPositions(prev => {
+      if (!prev) return new Set([pos]);
+      const next = new Set(prev);
+      if (next.has(pos)) { next.delete(pos); return next.size === 0 ? null : next; }
+      next.add(pos);
+      return next;
+    });
+  };
 
   // Players tab handlers
   const handleToggle = async (row: PotGameRow, field: 'inPotGame' | 'inKpGame') => {
@@ -678,98 +772,124 @@ const PotGamesManagement: React.FC = () => {
                 </Box>
               ) : selectedWeek == null ? (
                 <Alert severity="info">Select a week to view payout positions.</Alert>
-              ) : grossLeaderboard.length === 0 ? (
+              ) : leaderboard.length === 0 ? (
                 <Alert severity="info">No scores recorded for pot game players in Week {selectedWeek}.</Alert>
               ) : (
-                <Grid container spacing={2}>
-                  {/* Gross Leaderboard */}
-                  <Grid item xs={12} md={6}>
-                    <Paper sx={{ p: 2 }}>
-                      <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <TrophyIcon color="warning" /> Low Gross
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
-                        Top {excludeCount} excluded from net competition
-                      </Typography>
-                      <Divider sx={{ mb: 1 }} />
-                      {grossLeaderboard.map((entry, idx) => (
-                        <React.Fragment key={entry.player_id}>
-                          {idx === 3 && (
-                            <Divider sx={{ my: 1 }}>
-                              <Chip label="Group B" size="small" color="info" />
-                            </Divider>
-                          )}
-                          <Box
-                            sx={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 1.5,
-                              py: 0.75,
-                              px: 1,
-                              borderRadius: 1,
-                              bgcolor: entry.position <= 3 ? 'success.50' : entry.position <= 6 ? 'info.50' : 'transparent',
-                              opacity: entry.position > 6 ? 0.6 : 1,
-                            }}
-                          >
-                            <Chip
-                              label={ordinal(entry.position)}
-                              size="small"
-                              color={entry.position <= 3 ? 'success' : entry.position <= 6 ? 'info' : 'default'}
-                              sx={{ minWidth: 44 }}
-                            />
-                            <Typography variant="body2" sx={{ flex: 1 }}>{entry.player_name}</Typography>
-                            <Typography variant="body2" fontWeight={700}>{entry.gross_score}</Typography>
-                          </Box>
-                        </React.Fragment>
-                      ))}
-                    </Paper>
-                  </Grid>
+                <Box>
+                  {/* Sort + position filter controls */}
+                  <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <ToggleButtonGroup
+                      value={sortBy}
+                      exclusive
+                      onChange={(_, v) => { if (v) { setSortBy(v); setSelectedPositions(null); } }}
+                      size="small"
+                    >
+                      <ToggleButton value="gross">Sort by Gross</ToggleButton>
+                      <ToggleButton value="net">Sort by Net</ToggleButton>
+                    </ToggleButtonGroup>
 
-                  {/* Net Leaderboard */}
-                  <Grid item xs={12} md={6}>
-                    <Paper sx={{ p: 2 }}>
-                      <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <TrophyIcon color="info" /> Low Net
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
-                        {excludeCount} low gross winner{excludeCount !== 1 ? 's' : ''} excluded
-                      </Typography>
-                      <Divider sx={{ mb: 1 }} />
-                      {netLeaderboard.length === 0 ? (
-                        <Typography variant="body2" color="text.secondary">No net scores available.</Typography>
-                      ) : netLeaderboard.map((entry, idx) => (
-                        <React.Fragment key={entry.player_id}>
-                          {idx === 3 && (
-                            <Divider sx={{ my: 1 }}>
-                              <Chip label="Group B" size="small" color="info" />
-                            </Divider>
-                          )}
-                          <Box
-                            sx={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 1.5,
-                              py: 0.75,
-                              px: 1,
-                              borderRadius: 1,
-                              bgcolor: entry.position <= 3 ? 'success.50' : entry.position <= 6 ? 'info.50' : 'transparent',
-                              opacity: entry.position > 6 ? 0.6 : 1,
-                            }}
-                          >
-                            <Chip
-                              label={ordinal(entry.position)}
-                              size="small"
-                              color={entry.position <= 3 ? 'success' : entry.position <= 6 ? 'info' : 'default'}
-                              sx={{ minWidth: 44 }}
-                            />
-                            <Typography variant="body2" sx={{ flex: 1 }}>{entry.player_name}</Typography>
-                            <Typography variant="body2" fontWeight={700}>{entry.net_score}</Typography>
-                          </Box>
-                        </React.Fragment>
+                    <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <Typography variant="caption" color="text.secondary" sx={{ mr: 0.25 }}>Team Pos:</Typography>
+                      {POSITION_PRESETS.map(preset => (
+                        <Chip
+                          key={preset.label}
+                          label={preset.label}
+                          onClick={() => setSelectedPositions(preset.positions ? new Set(preset.positions) : null)}
+                          color={isPresetActive(preset) ? 'primary' : 'default'}
+                          variant={isPresetActive(preset) ? 'filled' : 'outlined'}
+                          size="small"
+                        />
                       ))}
-                    </Paper>
-                  </Grid>
-                </Grid>
+                      <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+                      {[1,2,3,4,5,6].map(pos => (
+                        <Chip
+                          key={pos}
+                          label={pos}
+                          onClick={() => togglePosition(pos)}
+                          color={selectedPositions?.has(pos) ? 'secondary' : 'default'}
+                          variant={selectedPositions?.has(pos) ? 'filled' : 'outlined'}
+                          size="small"
+                          sx={{ minWidth: 36 }}
+                        />
+                      ))}
+                    </Box>
+                  </Box>
+
+                  {/* Unified leaderboard */}
+                  <Paper sx={{ p: 2 }}>
+                    <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <TrophyIcon color="warning" />
+                      {sortBy === 'gross' ? 'Low Gross' : 'Low Net'} Rankings
+                      {selectedPositions && selectedPositions.size > 0 && (
+                        <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 0.5 }}>
+                          — positions {Array.from(selectedPositions).sort((a, b) => a - b).join(', ')}
+                        </Typography>
+                      )}
+                    </Typography>
+                    <Divider sx={{ mb: 1 }} />
+
+                    {/* Column headers */}
+                    <Box sx={{ display: 'grid', gridTemplateColumns: '56px 36px 1fr 70px 70px', gap: 1, px: 1, mb: 0.5 }}>
+                      <Typography variant="caption" color="text.secondary">Rank</Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Pos</Typography>
+                      <Typography variant="caption" color="text.secondary">Player</Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'right' }}>Gross</Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'right' }}>Net</Typography>
+                    </Box>
+                    <Divider sx={{ mb: 0.5 }} />
+
+                    {displayedLeaderboard.map(entry => {
+                      const position = sortBy === 'gross' ? entry.gross_position : entry.net_position;
+                      const isSelected = selectedPositions ? (entry.team_position != null && selectedPositions.has(entry.team_position)) : false;
+                      return (
+                        <Box
+                          key={entry.player_id}
+                          sx={{
+                            display: 'grid',
+                            gridTemplateColumns: '56px 36px 1fr 70px 70px',
+                            gap: 1,
+                            alignItems: 'center',
+                            py: 0.75,
+                            px: 1,
+                            borderRadius: 1,
+                            bgcolor: isSelected ? 'action.selected' : 'transparent',
+                          }}
+                        >
+                          <Chip
+                            label={position != null ? ordinal(position) : '—'}
+                            size="small"
+                            color={position === 1 ? 'warning' : position != null && position <= 3 ? 'success' : 'default'}
+                            sx={{ minWidth: 44 }}
+                          />
+                          <Typography variant="body2" sx={{ textAlign: 'center', color: 'text.secondary' }}>
+                            {entry.team_position ?? '—'}
+                          </Typography>
+                          <Typography variant="body2">{entry.player_name}</Typography>
+                          <Typography
+                            variant="body2"
+                            fontWeight={sortBy === 'gross' ? 700 : 400}
+                            sx={{ textAlign: 'right' }}
+                          >
+                            {entry.gross_score ?? '—'}
+                          </Typography>
+                          <Typography
+                            variant="body2"
+                            fontWeight={sortBy === 'net' ? 700 : 400}
+                            sx={{ textAlign: 'right' }}
+                          >
+                            {entry.net_score ?? '—'}
+                          </Typography>
+                        </Box>
+                      );
+                    })}
+
+                    {displayedLeaderboard.length === 0 && (
+                      <Typography variant="body2" color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>
+                        No players at selected positions.
+                      </Typography>
+                    )}
+                  </Paper>
+                </Box>
               )}
             </>
           )}

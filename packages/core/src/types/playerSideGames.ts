@@ -30,6 +30,7 @@ export interface PlayerPotGameWeekEntry {
   opponent_id: string | null;
   opponent_name: string | null;
   team_name: string | null;
+  team_position: number | null;
   week_number: number;
   week_label: string;
   match_date: string;

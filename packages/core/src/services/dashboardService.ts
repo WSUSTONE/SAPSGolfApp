@@ -2,7 +2,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../types/supabase';
 import { NinePlayed, MatchStatus } from '../types/enums';
 import { ServiceFactory } from './serviceFactory';
-import { PlayerLeaderboardEntry } from '../types';
+import { PlayerLeaderboardEntry, TeamLeaderboardEntry } from '../types';
 
 /**
  * Player information for the dashboard
@@ -177,7 +177,16 @@ export class DashboardService {
 
       // Get the leaderboard service to fetch player leaderboard data
       const leaderboardService = await this.factory.getLeaderboardService();
-      const playerLeaderboard = await leaderboardService.getPlayerLeaderboard();
+      
+      // Get active season for filtering
+      const { data: activeSeason } = await this.supabase
+        .from('seasons')
+        .select('id')
+        .eq('is_active', true)
+        .single();
+      const activeSeasonId = activeSeason?.id;
+      
+      const playerLeaderboard = await leaderboardService.getPlayerLeaderboard(activeSeasonId);
       
       if (!playerLeaderboard || playerLeaderboard.length === 0) {
         console.warn('No leaderboard data available');
@@ -192,12 +201,36 @@ export class DashboardService {
         return null;
       }
 
+      // Get team standing from team leaderboard (filtered by active season)
+      let teamRank: number | undefined;
+      
+      // Get the player's current team from team_players (source of truth)
+      const { data: playerTeam } = await this.supabase
+        .from('team_players')
+        .select('team_id, position')
+        .eq('player_id', playerId)
+        .limit(1)
+        .maybeSingle();
+      
+      const currentTeamId = playerTeam?.team_id;
+      console.log('Player current team_id:', currentTeamId);
+      
+      if (currentTeamId) {
+        const teamLeaderboard = await leaderboardService.getTeamLeaderboard(activeSeasonId);
+        console.log('Team leaderboard:', teamLeaderboard.length, 'teams for season', activeSeasonId);
+        console.log('Looking for team_id:', currentTeamId);
+        const teamEntry = teamLeaderboard.find((t: TeamLeaderboardEntry) => t.team_id === currentTeamId);
+        console.log('Found team entry:', teamEntry);
+        teamRank = teamEntry?.rank;
+        console.log('Team rank:', teamRank);
+      }
+
       return {
         player_id: playerId,
         rank: playerEntry.overall_rank || 0,
         points: playerEntry.total_points || 0,
         total_players: playerLeaderboard.length,
-        team_rank: playerEntry.team_position || undefined,
+        team_rank: teamRank,
         position_in_team: playerEntry.team_position || undefined,
         team_id: playerEntry.team_id || undefined,
         team_name: playerEntry.team_name || undefined

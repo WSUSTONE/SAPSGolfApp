@@ -28,6 +28,10 @@ import {
   IconButton,
   Tooltip,
   Button,
+  Chip,
+  Divider,
+  ToggleButtonGroup,
+  ToggleButton,
 } from '@mui/material';
 import PersonIcon from '@mui/icons-material/Person';
 import GroupIcon from '@mui/icons-material/Group';
@@ -52,6 +56,19 @@ function TabPanel(props: TabPanelProps) {
     </div>
   );
 }
+
+// --- Constants ---
+const POSITION_PRESETS = [
+  { label: 'All', positions: null as Set<number> | null },
+  { label: '1 · 3 · 6', positions: new Set([1, 3, 6]) },
+  { label: '2 · 4 · 5', positions: new Set([2, 4, 5]) },
+];
+
+const ordinal = (n: number) => {
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+};
 
 // --- Type Definitions ---
 type SortDirection = 'asc' | 'desc';
@@ -94,6 +111,8 @@ const Leaderboard: React.FC = () => {
   const [teamSortDirection, setTeamSortDirection] = useState<SortDirection>('asc');
   const [potGameSubTab, setPotGameSubTab] = useState(0);
   const [cachedPotGameEntries, setCachedPotGameEntries] = useState<PlayerPotGameEntry[]>([]);
+  const [weekSortBy, setWeekSortBy] = useState<'gross' | 'net'>('gross');
+  const [weekSelectedPositions, setWeekSelectedPositions] = useState<Set<number> | null>(null);
 
   // --- Data Fetching ---
   // Accept explicit seasonId OR fall back to the freshly-loaded active season.
@@ -205,52 +224,67 @@ const Leaderboard: React.FC = () => {
           return;
         }
 
-        // Fetch all matches for this week
-        const matchesService = serviceFactory.getMatchesService();
-        const matchesByWeek = await matchesService.getPlayerMatchesByWeek(selectedSeasonId, selectedWeekNumber);
-        const matchData = matchesByWeek.success ? matchesByWeek.data || [] : [];
+        // Get match IDs and metadata for this week
+        const { data: matchRows } = await supabase
+          .from('matches')
+          .select('id, date, course')
+          .eq('season_id', selectedSeasonId)
+          .eq('week_number', selectedWeekNumber as number);
 
-        // Create a map of player_id -> match data for quick lookup
-        const playerMatchMap = new Map<string, any>();
-        matchData.forEach((match: any) => {
-          // Store match for the main player
-          if (match.player_id) {
-            playerMatchMap.set(match.player_id, match);
-          }
-          // Also check if any pot game player is the opponent
-          if (match.opponent_id) {
-            const opponentMatch = {
-              match_id: match.match_id,
-              player_id: match.opponent_id,
-              player_name: match.opponent_name,
-              opponent_id: match.player_id,
-              opponent_name: match.player_name,
-              date: match.date,
-              course_name: match.course_name,
-              gross_score: match.opponent_gross_score,
-              net_score: match.opponent_net_score,
-              week_number: match.week_number,
-            };
-            playerMatchMap.set(match.opponent_id, opponentMatch);
-          }
-        });
+        const matchIds = (matchRows ?? []).map((m: any) => m.id as string);
 
-        // Map all pot game players and add their match data if it exists
-        const entries = cachedPotGameEntries.map(player => {
-          const match = playerMatchMap.get(player.player_id);
+        if (matchIds.length === 0) {
+          setPotGameWeekEntries([]);
+          return;
+        }
+
+        const matchMetaById = new Map<string, { date: string; course_name: string }>(
+          (matchRows ?? []).map((m: any) => [m.id, { date: m.date, course_name: m.course ?? null }])
+        );
+
+        // Fetch scores directly from player_matches — both sides of each match
+        const { data: pmRows } = await supabase
+          .from('player_matches')
+          .select('player_id, opponent_id, match_id, gross_score, net_score, opponent_gross_score, opponent_net_score')
+          .in('match_id', matchIds);
+
+        const scoreByPlayerId = new Map<string, { match_id: string; gross_score: number | null; net_score: number | null; date: string | null; course_name: string | null }>();
+        const absentIds = new Set<string>();
+        for (const pm of (pmRows ?? []) as any[]) {
+          const meta = matchMetaById.get(pm.match_id);
+          const shared = { match_id: pm.match_id, date: meta?.date ?? null, course_name: meta?.course_name ?? null };
+          if (pm.player_id) {
+            if (pm.gross_score === 0) {
+              absentIds.add(pm.player_id);
+            } else if (!scoreByPlayerId.has(pm.player_id)) {
+              scoreByPlayerId.set(pm.player_id, { ...shared, gross_score: pm.gross_score, net_score: pm.net_score });
+            }
+          }
+          if (pm.opponent_id) {
+            if (pm.opponent_gross_score === 0) {
+              absentIds.add(pm.opponent_id);
+            } else if (!scoreByPlayerId.has(pm.opponent_id)) {
+              scoreByPlayerId.set(pm.opponent_id, { ...shared, gross_score: pm.opponent_gross_score, net_score: pm.opponent_net_score });
+            }
+          }
+        }
+
+        const entries = cachedPotGameEntries.filter(p => !absentIds.has(p.player_id)).map(player => {
+          const score = scoreByPlayerId.get(player.player_id);
           return {
-            match_id: match?.match_id ?? `no-match-${player.player_id}`,
+            match_id: score?.match_id ?? `no-match-${player.player_id}`,
             player_id: player.player_id,
             player_name: player.player_name,
-            opponent_id: match?.opponent_id ?? null,
-            opponent_name: match?.opponent_name ?? null,
+            opponent_id: null,
+            opponent_name: null,
             team_name: player.team_name ?? null,
+            team_position: player.team_position ?? null,
             week_number: selectedWeekNumber as number,
             week_label: `Week ${selectedWeekNumber}`,
-            match_date: match?.date ?? null,
-            course_name: match?.course_name ?? null,
-            gross_score: match?.gross_score ?? null,
-            net_score: match?.net_score ?? null,
+            match_date: score?.date ?? '',
+            course_name: score?.course_name ?? null,
+            gross_score: score?.gross_score ?? null,
+            net_score: score?.net_score ?? null,
             kp_awarded: false,
           };
         });
@@ -334,9 +368,59 @@ const Leaderboard: React.FC = () => {
     return [...potGameEntries].sort((a, b) => a.player_name.localeCompare(b.player_name));
   }, [potGameEntries]);
 
-  const sortedPotGameWeekEntries = useMemo(() => {
-    return [...potGameWeekEntries].sort((a, b) => a.player_name.localeCompare(b.player_name));
+  const potGameTeamPositionMap = useMemo(
+    () => new Map(cachedPotGameEntries.map(e => [e.player_id, e.team_position ?? null])),
+    [cachedPotGameEntries]
+  );
+
+  const rankedWeekEntries = useMemo(() => {
+    const withScores = potGameWeekEntries.filter(e => e.gross_score != null);
+    const noScores = potGameWeekEntries.filter(e => e.gross_score == null);
+
+    const grossSorted = [...withScores].sort((a, b) => (a.gross_score ?? 999) - (b.gross_score ?? 999));
+    const netSorted = [...withScores].filter(e => e.net_score != null).sort((a, b) => (a.net_score ?? 999) - (b.net_score ?? 999));
+
+    const ranked = grossSorted.map((e, i) => {
+      const netIdx = netSorted.findIndex(n => n.player_id === e.player_id);
+      return { ...e, gross_position: i + 1, net_position: netIdx >= 0 ? netIdx + 1 : (null as number | null) };
+    });
+    const unranked = noScores.map(e => ({ ...e, gross_position: null as number | null, net_position: null as number | null }));
+    return [...ranked, ...unranked];
   }, [potGameWeekEntries]);
+
+  const displayedWeekEntries = useMemo(() => {
+    let sorted = [...rankedWeekEntries];
+    if (weekSortBy === 'net') {
+      const withNet = sorted.filter(r => r.net_position != null).sort((a, b) => (a.net_position ?? 999) - (b.net_position ?? 999));
+      const rest = sorted.filter(r => r.net_position == null);
+      sorted = [...withNet, ...rest];
+    }
+    if (weekSelectedPositions && weekSelectedPositions.size > 0) {
+      sorted = sorted.filter(r => {
+        const teamPos = potGameTeamPositionMap.get(r.player_id);
+        return teamPos != null && weekSelectedPositions.has(teamPos);
+      });
+    }
+    return sorted;
+  }, [rankedWeekEntries, weekSortBy, weekSelectedPositions, potGameTeamPositionMap]);
+
+  const isWeekPresetActive = (preset: typeof POSITION_PRESETS[0]) => {
+    if (!preset.positions && !weekSelectedPositions) return true;
+    if (!preset.positions || !weekSelectedPositions) return false;
+    if (preset.positions.size !== weekSelectedPositions.size) return false;
+    for (const p of preset.positions) if (!weekSelectedPositions.has(p)) return false;
+    return true;
+  };
+
+  const toggleWeekPosition = (pos: number) => {
+    setWeekSelectedPositions(prev => {
+      if (!prev) return new Set([pos]);
+      const next = new Set(prev);
+      if (next.has(pos)) { next.delete(pos); return next.size === 0 ? null : next; }
+      next.add(pos);
+      return next;
+    });
+  };
 
   // --- Event Handlers ---
   const handlePlayerSort = (field: PlayerSortField) => {
@@ -537,6 +621,7 @@ const Leaderboard: React.FC = () => {
 
         {/* Weekly Scores Sub-Tab */}
         <TabPanel value={potGameSubTab} index={1}>
+          {/* Week selector */}
           <Box sx={{ display: 'flex', gap: { xs: 1, sm: 2 }, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
             <FormControl variant="outlined" size="small" sx={{ minWidth: { xs: '100%', sm: 180 } }} disabled={seasonWeeks.length === 0}>
               <InputLabel>Week</InputLabel>
@@ -555,10 +640,53 @@ const Leaderboard: React.FC = () => {
             </FormControl>
           </Box>
 
+          {/* Sort + position filter controls */}
+          {rankedWeekEntries.some(e => e.gross_position != null) && (
+            <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
+              <ToggleButtonGroup
+                value={weekSortBy}
+                exclusive
+                onChange={(_, v) => { if (v) { setWeekSortBy(v); setWeekSelectedPositions(null); } }}
+                size="small"
+              >
+                <ToggleButton value="gross">Sort by Gross</ToggleButton>
+                <ToggleButton value="net">Sort by Net</ToggleButton>
+              </ToggleButtonGroup>
+
+              <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center' }}>
+                <Typography variant="caption" color="text.secondary" sx={{ mr: 0.25 }}>Team Pos:</Typography>
+                {POSITION_PRESETS.map(preset => (
+                  <Chip
+                    key={preset.label}
+                    label={preset.label}
+                    onClick={() => setWeekSelectedPositions(preset.positions ? new Set(preset.positions) : null)}
+                    color={isWeekPresetActive(preset) ? 'primary' : 'default'}
+                    variant={isWeekPresetActive(preset) ? 'filled' : 'outlined'}
+                    size="small"
+                  />
+                ))}
+                <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+                {[1,2,3,4,5,6].map(pos => (
+                  <Chip
+                    key={pos}
+                    label={pos}
+                    onClick={() => toggleWeekPosition(pos)}
+                    color={weekSelectedPositions?.has(pos) ? 'secondary' : 'default'}
+                    variant={weekSelectedPositions?.has(pos) ? 'filled' : 'outlined'}
+                    size="small"
+                    sx={{ minWidth: 36 }}
+                  />
+                ))}
+              </Box>
+            </Box>
+          )}
+
           <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
             <Table size="small">
               <TableHead>
                 <TableRow>
+                  <TableCell sx={{ width: 56 }}>Rank</TableCell>
+                  <TableCell sx={{ width: 48 }} align="center">Pos</TableCell>
                   <TableCell>Player</TableCell>
                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Date</TableCell>
                   <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Course</TableCell>
@@ -567,22 +695,48 @@ const Leaderboard: React.FC = () => {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {sortedPotGameWeekEntries.length === 0 ? (
+                {displayedWeekEntries.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} align="center">
+                    <TableCell colSpan={7} align="center">
                       {selectedWeekNumber === '' ? 'Select a week to view scores.' : 'No scores recorded for this week yet.'}
                     </TableCell>
                   </TableRow>
                 ) : (
-                  sortedPotGameWeekEntries.map(entry => (
-                    <TableRow key={`${entry.match_id}-${entry.player_id}`} hover>
-                      <TableCell>{entry.player_name}</TableCell>
-                      <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{formatDate(entry.match_date)}</TableCell>
-                      <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{entry.course_name ?? 'TBD'}</TableCell>
-                      <TableCell align="right">{entry.gross_score ?? '-'}</TableCell>
-                      <TableCell align="right">{entry.net_score ?? '-'}</TableCell>
-                    </TableRow>
-                  ))
+                  displayedWeekEntries.map(entry => {
+                    const position = weekSortBy === 'gross' ? entry.gross_position : entry.net_position;
+                    const teamPos = potGameTeamPositionMap.get(entry.player_id);
+                    const isSelected = weekSelectedPositions ? (teamPos != null && weekSelectedPositions.has(teamPos)) : false;
+                    return (
+                      <TableRow
+                        key={`${entry.match_id}-${entry.player_id}`}
+                        hover
+                        sx={{ bgcolor: isSelected ? 'action.selected' : undefined }}
+                      >
+                        <TableCell>
+                          {position != null ? (
+                            <Chip
+                              label={ordinal(position)}
+                              size="small"
+                              color={position === 1 ? 'warning' : position <= 3 ? 'success' : 'default'}
+                              sx={{ minWidth: 44 }}
+                            />
+                          ) : '—'}
+                        </TableCell>
+                        <TableCell align="center">
+                          <Typography variant="body2" color="text.secondary">{teamPos ?? '—'}</Typography>
+                        </TableCell>
+                        <TableCell>{entry.player_name}</TableCell>
+                        <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{formatDate(entry.match_date)}</TableCell>
+                        <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{entry.course_name ?? 'TBD'}</TableCell>
+                        <TableCell align="right" sx={{ fontWeight: weekSortBy === 'gross' ? 700 : 400 }}>
+                          {entry.gross_score ?? '-'}
+                        </TableCell>
+                        <TableCell align="right" sx={{ fontWeight: weekSortBy === 'net' ? 700 : 400 }}>
+                          {entry.net_score ?? '-'}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
                 )}
               </TableBody>
             </Table>
