@@ -48,7 +48,6 @@ import SeasonSignupScreen from './src/screens/SeasonSignupScreen';
 import PlayerSetupScreen from './src/screens/PlayerSetupScreen';
 import NotificationTestScreen from './src/screens/NotificationTestScreen';
 import DeleteAccountScreen from './src/screens/DeleteAccountScreen';
-import PlayScreen from './src/screens/PlayScreen';
 import MoreScreen from './src/screens/MoreScreen';
 import WeeklyTeeSheetScreen from './src/screens/WeeklyTeeSheetScreen';
 import MessageBanner from './src/components/MessageBanner';
@@ -128,16 +127,18 @@ const Tab = createBottomTabNavigator();
 // ScoringScreen wrapper for stack navigation
 function ScoringScreenWrapper({ route, navigation }) {
   const { match, readOnly = false } = route.params;
-  
+  // Support readOnly passed either as route param or inside match object
+  const effectiveReadOnly = readOnly || match?.readOnly || false;
+
   const handleClose = () => {
     navigation.goBack();
   };
-  
+
   return (
-    <ScoringScreen 
+    <ScoringScreen
       match={match}
       onClose={handleClose}
-      readOnly={readOnly} // Pass read-only flag to ScoringScreen
+      readOnly={effectiveReadOnly} // Pass read-only flag to ScoringScreen
     />
   );
 }
@@ -391,6 +392,11 @@ function HomeStack() {
   return (
     <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
       <Stack.Screen name="Dashboard" component={DashboardScreen} options={{ gestureEnabled: false }} />
+      {/* Match scoring - used by Dashboard next match card */}
+      <Stack.Screen name="ScoringScreen" component={ScoringScreenWrapper} />
+      {/* Team results - used by Dashboard last match card */}
+      <Stack.Screen name="TeamResults" component={TeamResultsScreen} />
+      {/* WeeklyTeeSheet moved to TeeSheetTab - kept here for cross-tab navigation */}
       <Stack.Screen name="WeeklyTeeSheet" component={WeeklyTeeSheetScreen} />
       <Stack.Screen name="Tournaments" component={TournamentsScreen} />
       <Stack.Screen name="TournamentDetails" component={TournamentDetailsScreen} />
@@ -408,6 +414,18 @@ function HomeStack() {
   );
 }
 
+function TeeSheetStack() {
+  const { colors } = useTheme();
+  return (
+    <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
+      <Stack.Screen name="WeeklyTeeSheet" component={WeeklyTeeSheetScreen} options={{ title: 'Tee Sheet' }} />
+      {/* Cross-tab navigation targets */}
+      <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
+      <Stack.Screen name="Team" component={TeamScreen} />
+    </Stack.Navigator>
+  );
+}
+
 function StandingsStack() {
   const { colors } = useTheme();
   return (
@@ -415,16 +433,6 @@ function StandingsStack() {
       <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
       <Stack.Screen name="PotGames" component={PotGamesScreen} />
       <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
-    </Stack.Navigator>
-  );
-}
-
-function PlayStack() {
-  const { colors } = useTheme();
-  return (
-    <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
-      <Stack.Screen name="Play" component={PlayScreen} />
-      <Stack.Screen name="WeeklyTeeSheet" component={WeeklyTeeSheetScreen} />
     </Stack.Navigator>
   );
 }
@@ -468,9 +476,7 @@ function MoreStack() {
 // ---------------------------------------------------------------------------
 
 function MainTabs() {
-  const { playerData } = useAuth();
   const { colors } = useTheme();
-  const hasActiveMatch = playerData?.upcomingMatches?.some(m => m.status === 'in_progress');
 
   return (
     <Tab.Navigator
@@ -491,8 +497,8 @@ function MainTabs() {
         tabBarIcon: ({ focused, color }) => {
           const icons = {
             HomeTab:      focused ? 'home'                          : 'home-outline',
+            TeeSheetTab:  focused ? 'calendar'                      : 'calendar-outline',
             StandingsTab: focused ? 'trophy'                        : 'trophy-outline',
-            PlayTab:      focused ? 'flag'                          : 'flag-outline',
             TeamTab:      focused ? 'people'                        : 'people-outline',
             MoreTab:      focused ? 'ellipsis-horizontal-circle'    : 'ellipsis-horizontal-circle-outline',
           };
@@ -501,16 +507,8 @@ function MainTabs() {
       })}
     >
       <Tab.Screen name="HomeTab"      component={HomeStack}      options={{ title: 'Home' }} />
+      <Tab.Screen name="TeeSheetTab"  component={TeeSheetStack}  options={{ title: 'Tee Sheet' }} />
       <Tab.Screen name="StandingsTab" component={StandingsStack} options={{ title: 'Standings' }} />
-      <Tab.Screen
-        name="PlayTab"
-        component={PlayStack}
-        options={{
-          title: 'Play',
-          tabBarBadge: hasActiveMatch ? '' : undefined,
-          tabBarBadgeStyle: { backgroundColor: colors.error, minWidth: 10, height: 10, borderRadius: 5 },
-        }}
-      />
       <Tab.Screen name="TeamTab" component={TeamStack} options={{ title: 'Team' }} />
       <Tab.Screen name="MoreTab" component={MoreStack} options={{ title: 'More' }} />
     </Tab.Navigator>

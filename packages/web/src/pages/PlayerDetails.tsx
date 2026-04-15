@@ -91,6 +91,7 @@ const PlayerDetails: React.FC = () => {
     stored_index: number | null;
     season_id: string | null;
     season_name: string | null;
+    is_first_year: boolean;
   };
   type TournamentCardRow = {
     row_id: string;
@@ -842,7 +843,17 @@ const PlayerDetails: React.FC = () => {
           {indexBreakdown && (
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 1, sm: 3 }} flexWrap="wrap" useFlexGap>
               <Box>
-                <Typography variant="caption" color="text.secondary">Match Index</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Match Index
+                  {indexBreakdown.is_first_year && (
+                    <Chip
+                      label="1st year · 3×"
+                      size="small"
+                      color="info"
+                      sx={{ ml: 0.5, height: 16, fontSize: '0.65rem' }}
+                    />
+                  )}
+                </Typography>
                 <Typography variant="body2" fontWeight="bold">
                   {indexBreakdown.match_index != null ? indexBreakdown.match_index.toFixed(1) : 'N/A'}
                   <Typography component="span" variant="caption" color="text.secondary">

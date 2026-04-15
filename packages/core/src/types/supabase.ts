@@ -5216,6 +5216,7 @@ export type Database = {
       get_player_handicap_card: {
         Args: { p_player_id: string }
         Returns: {
+          adjusted_gross_total: number | null
           course_name: string
           differential: number
           gross_total: number
@@ -5231,6 +5232,7 @@ export type Database = {
       get_player_last_20_gross: {
         Args: { p_player_id: string }
         Returns: {
+          adjusted_gross_total: number | null
           course_id: string
           course_name: string
           gross_total: number

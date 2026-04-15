@@ -179,12 +179,12 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       (match.player_id === player.id || match.opponent_id === player.id);
     
     const statusString = match.status?.toLowerCase();
-    const isMatchCompleted = statusString === 'completed';
-    
-    // Admins can always edit (even completed matches)
+    const isMatchCompleted = statusString === 'completed' || readOnly;
+
+    // Admins can always edit (even completed matches) unless readOnly is explicitly set
     // Players can only edit if match is not completed and not in readOnly mode
     if (isAdminWithMode && !readOnly) return true;
-    
+
     return !!(isPlayerInMatch) && !isMatchCompleted && !readOnly;
   }, [match, user, isAdmin, adminModeEnabled, isLinked, player?.id, readOnly]);
   const keyFor = (holeNumber, playerId) => `${holeNumber}-${playerId}`;
@@ -345,7 +345,18 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   const loadMatchData = async () => {
     try {
       setIsLoading(true);
-      
+
+      // Debug: Log match data to diagnose confirmation issues
+      const effectiveReadOnly = readOnly || match?.readOnly || false;
+      console.log('[ScoringScreen] Match data:', {
+        id: match?.id,
+        status: match?.status,
+        readOnly: readOnly,
+        matchReadOnly: match?.readOnly,
+        effectiveReadOnly: effectiveReadOnly,
+        isMatchCompleted: match?.status === 'completed' || match?.status === 'Completed' || effectiveReadOnly
+      });
+
       // Get course holes data using the RPC function
       if (!match.course_id) {
         throw new Error('Match is missing course data. Cannot load scorecard.');
@@ -400,15 +411,32 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       // Resolve raw DB row orientation for this player_match row.
       // UI data may be perspective-normalized (player/opponent flipped),
       // but score RPC columns p_hole/o_hole are anchored to DB row orientation.
+      // Also fetch latest status to ensure we have current confirmation state.
       try {
         const { data: rowData, error: rowError } = await supabase
           .from('player_matches')
-          .select('player_id, opponent_id')
+          .select('player_id, opponent_id, status, player_confirmed, opponent_confirmed')
           .eq('id', match.id)
           .single();
         if (!rowError && rowData) {
           rowPlayerIdRef.current = rowData.player_id || match.player_id;
           rowOpponentIdRef.current = rowData.opponent_id || match.opponent_id;
+          // Update match status and confirmation from database
+          if (rowData.status) {
+            match.status = rowData.status;
+          }
+          // Set confirmation state if available in database
+          if (rowData.player_confirmed !== undefined) {
+            setPlayerConfirmed(rowData.player_confirmed);
+          }
+          if (rowData.opponent_confirmed !== undefined) {
+            setOpponentConfirmed(rowData.opponent_confirmed);
+          }
+          console.log('[ScoringScreen] Loaded match status from DB:', {
+            status: rowData.status,
+            player_confirmed: rowData.player_confirmed,
+            opponent_confirmed: rowData.opponent_confirmed
+          });
         }
       } catch {}
 
@@ -492,11 +520,12 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       // Initialize scores array with existing data or zeros
       const initialScores = [];
       holes.forEach(hole => {
+        if (!hole) return; // Guard against undefined holes
         players.forEach(player => {
-          const existingScore = existingScores?.find(s => 
+          const existingScore = existingScores?.find(s =>
             s.hole_number === hole.number && s.player_id === player.id
           );
-          
+
           const strokes = existingScore?.gross_score || 0;
           initialScores.push({
             holeNumber: hole.number,
@@ -511,7 +540,17 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       setScores(initialScores);
       
     } catch (error) {
-      Alert.alert('Error', 'Failed to load match data');
+      console.error('[ScoringScreen] loadMatchData error:', error);
+      console.error('[ScoringScreen] Error details:', {
+        message: error?.message,
+        stack: error?.stack,
+        match: match,
+        matchId: match?.id,
+        courseId: match?.course_id,
+        playerId: match?.player_id,
+        opponentId: match?.opponent_id
+      });
+      Alert.alert('Error', `Failed to load match data: ${error?.message || 'Unknown error'}`);
     } finally {
       setIsLoading(false);
     }
@@ -702,7 +741,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
 
               // Build stroke-count maps for each player (uses net score comparison,
               // same logic as the web app and the calculate_stroke_allocation SQL fn).
-              const strokeIndexes = holes.map(h => h.strokeIndex);
+              const strokeIndexes = holes.filter(h => h).map(h => h.strokeIndex);
               const ninePlayed = match.nine_played || 'front';
               const pHcp = players[0]?.handicap || 0;
               const oHcp = players[1]?.handicap || 0;
@@ -718,6 +757,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
               let opponentMatchNet = 0;
 
               holes.forEach((hole, idx) => {
+                if (!hole) return; // Guard against undefined holes
                 const positional = idx + 1; // positional 1-9 index
                 const pScore = scores.find(s => s.holeNumber === hole.number && s.playerId === players[0]?.id);
                 const oScore = scores.find(s => s.holeNumber === hole.number && s.playerId === players[1]?.id);
@@ -825,9 +865,9 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
 
   const currentHole = holes[currentHoleIndex];
 
-  // Check if match is completed (read-only)
-  const isMatchCompleted = match?.status === 'completed' || match?.status === 'Completed';
-  
+  // Check if match is completed (read-only) - consider both status and explicit readOnly prop
+  const isMatchCompleted = match?.status === 'completed' || match?.status === 'Completed' || readOnly;
+
   // Use permission-based read-only instead of just match completion
   const isReadOnlyMode = !canEditScores || isMatchCompleted;
 
@@ -884,8 +924,8 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         const p1 = players[0];
         const p2 = players[1];
         const allScored = holes.length > 0 && holes.every(h =>
-          (scores.find(s => s.holeNumber === h.number && s.playerId === p1?.id)?.strokes || 0) > 0 &&
-          (scores.find(s => s.holeNumber === h.number && s.playerId === p2?.id)?.strokes || 0) > 0
+          h && (scores.find(s => s.holeNumber === h.number && s.playerId === p1?.id)?.strokes || 0) > 0 &&
+          h && (scores.find(s => s.holeNumber === h.number && s.playerId === p2?.id)?.strokes || 0) > 0
         );
         return allScored;
       })() && (

@@ -68,6 +68,15 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+
+  // Guard against undefined currentHole
+  if (!currentHole) {
+    return (
+      <View style={styles.container}>
+        <Text style={{ textAlign: 'center', marginTop: 40 }}>Loading hole data...</Text>
+      </View>
+    );
+  }
   // Camera tooltip
   const tooltipOpacity = useRef(new Animated.Value(0)).current;
   const tooltipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -172,9 +181,9 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   const higherId = p1hcp > p2hcp ? (player1?.id || '') : (p2hcp > p1hcp ? (player2?.id || '') : '');
   
   // Extract stroke indexes for proper USGA stroke allocation
-  const allHoles = holes.length > 0 ? holes : (currentHole ? [currentHole] : []);
-  const strokeIndexes = allHoles.map(hole => hole.strokeIndex ?? 1);
-  const holeNumbers = allHoles.map(hole => hole.number);
+  const allHoles = holes.length > 0 ? holes.filter(h => h) : (currentHole ? [currentHole] : []);
+  const strokeIndexes = allHoles.map(hole => hole?.strokeIndex ?? 1);
+  const holeNumbers = allHoles.map(hole => hole?.number ?? 0);
   
   const strokeCounts = getStrokeCountsPerHole(
     p1hcp >= p2hcp ? p1hcp : p2hcp,
@@ -231,9 +240,9 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   const currentHolePoints = calcHolePoints(currentHole.number);
   
   // Calculate running total of points for all holes
-  const runningTotal = holes.reduce(
+  const runningTotal = holes.filter(h => h).reduce(
     (acc, h) => {
-      const points = calcHolePoints(h.number);
+      const points = calcHolePoints(h?.number ?? 0);
       return {
         p1: acc.p1 + points.p1,
         p2: acc.p2 + points.p2,
@@ -246,9 +255,9 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   const finalTotal = { ...runningTotal };
   if (isReadOnly) {
     // Check if all holes have scores to determine if match is truly complete
-    const allHolesHaveScores = holes.every(hole => {
-      const p1Score = scores.find(s => s.holeNumber === hole.number && s.playerId === (player1?.id || ''));
-      const p2Score = scores.find(s => s.holeNumber === hole.number && s.playerId === (player2?.id || ''));
+    const allHolesHaveScores = holes.filter(h => h).every(hole => {
+      const p1Score = scores.find(s => s.holeNumber === hole?.number && s.playerId === (player1?.id || ''));
+      const p2Score = scores.find(s => s.holeNumber === hole?.number && s.playerId === (player2?.id || ''));
       return p1Score && p1Score.strokes > 0 && p2Score && p2Score.strokes > 0;
     });
     
@@ -337,16 +346,16 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
       )}
 
       {/* Hole Progress Dots */}
-      {holes.length > 1 && (
+      {holes.filter(h => h).length > 1 && (
         <View style={styles.holeProgress}>
-          {holes.map(h => {
-            const p1Done = scores.some(s => s.holeNumber === h.number && s.playerId === (player1?.id || '') && (s.strokes ?? 0) > 0);
-            const p2Done = scores.some(s => s.holeNumber === h.number && s.playerId === (player2?.id || '') && (s.strokes ?? 0) > 0);
+          {holes.filter(h => h).map(h => {
+            const p1Done = scores.some(s => s.holeNumber === h?.number && s.playerId === (player1?.id || '') && (s.strokes ?? 0) > 0);
+            const p2Done = scores.some(s => s.holeNumber === h?.number && s.playerId === (player2?.id || '') && (s.strokes ?? 0) > 0);
             const complete = p1Done && p2Done;
-            const isCurrent = h.number === currentHole.number;
+            const isCurrent = h?.number === currentHole?.number;
             return (
               <View
-                key={h.number}
+                key={h?.number ?? 'unknown'}
                 style={[
                   styles.holeDot,
                   complete && styles.holeDotComplete,

@@ -399,7 +399,8 @@ export default function DashboardScreen({ navigation }) {
           <EnhancedCard
             title="🏅 My Tournaments"
             priority={false}
-            size="md"
+            size="sm"
+            dense={true}
             headerRight={
               <StatusBadge
                 text={headerStatusLabel}
@@ -541,7 +542,8 @@ export default function DashboardScreen({ navigation }) {
           <EnhancedCard
             title="🏆 Tournament Matches"
             priority={true}
-            size="md"
+            size="sm"
+            dense={true}
           >
             {loadingTournamentMatches ? (
               <View style={{ alignItems: 'center', paddingVertical: Spacing.md }}>
@@ -590,9 +592,15 @@ export default function DashboardScreen({ navigation }) {
           </EnhancedCard>
         )}
 
-        {/* Next Match - Priority #1 */}
-        {playerData?.upcomingMatches && playerData.upcomingMatches.length > 0 ? (() => {
-          const match = playerData.upcomingMatches[0];
+        {/* Next Match - Priority #1 - Filter out completed matches */}
+        {playerData?.upcomingMatches && playerData.upcomingMatches.length > 0
+          ? (() => {
+          // Filter to only non-completed matches
+          const activeMatches = playerData.upcomingMatches.filter(
+            m => m.status !== 'completed' && m.status !== 'Completed'
+          );
+          if (activeMatches.length === 0) return null;
+          const match = activeMatches[0];
           const { label: statusLabel, variant: statusVariant } = getStatusBadgeProps(match.status);
           // Determine which player is the "opponent" from current player's perspective
           const currentPlayerId = player?.id;
@@ -603,10 +611,10 @@ export default function DashboardScreen({ navigation }) {
           const displayPlayerHandicap = isCurrentPlayerOpponent ? match.opponent_handicap : match.player_handicap;
           return (
           <EnhancedCard
-            title="Scheduled Tee Times"
+            title="⏰ Next Match"
             priority={true}
-            size="md"
-            dense={false}
+            size="sm"
+            dense={true}
             headerRight={
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
                 <StatusBadge
@@ -684,7 +692,7 @@ export default function DashboardScreen({ navigation }) {
                     </View>
 
                     {/* Contact: Email - Phone */}
-                    <OpponentContactInline match={match} />
+                    <OpponentContactInline match={match} isOpponentPerspective={isCurrentPlayerOpponent} />
                     
                     {/* Add to Calendar Button - Compact */}
                     <TouchableOpacity
@@ -735,20 +743,8 @@ export default function DashboardScreen({ navigation }) {
                       </Text>
                     </TouchableOpacity>
                     
-                    {/* Action Button */}
-                    <View style={{ marginTop: Spacing.md }}>
-                      <EnhancedButton
-                        title="📋 Weekly Tee Sheet"
-                        onPress={() =>
-                          navigation.navigate('WeeklyTeeSheet', {
-                            initialWeek: match.week_number,
-                            seasonId: match.season_id,
-                          })
-                        }
-                        variant="secondary"
-                        fullWidth={true}
-                      />
-                      <View style={{ height: Spacing.sm }} />
+                    {/* Action Buttons */}
+                    <View style={{ marginTop: Spacing.md, gap: Spacing.sm }}>
                       {match.status === MATCH_STATUS.IN_PROGRESS && (
                         <EnhancedButton
                           title="🚀 Continue Match"
@@ -759,7 +755,7 @@ export default function DashboardScreen({ navigation }) {
                       )}
                       {match.status === MATCH_STATUS.SCHEDULED && (
                         <EnhancedButton
-                          title="🚀 Start Match"
+                          title="Start Match"
                           onPress={() => startMatch(match)}
                           loading={isStartingMatch}
                           disabled={isStartingMatch}
@@ -767,70 +763,71 @@ export default function DashboardScreen({ navigation }) {
                           fullWidth={true}
                         />
                       )}
+                      <EnhancedButton
+                        title="Team Details"
+                        onPress={() => {
+                          navigation.navigate('TeamResults', {
+                            teamId: isCurrentPlayerOpponent ? match.opponent_team_id : match.player_team_id,
+                            teamName: isCurrentPlayerOpponent ? match.opponent_team_name : match.player_team_name,
+                            initialMatchId: match.match_id,
+                            weekNumber: match.week_number
+                          });
+                        }}
+                        variant="secondary"
+                        fullWidth={true}
+                      />
                     </View>
                   </View>
                 </TouchableOpacity>
           </EnhancedCard>
           );
-        })() : (
-          <EnhancedCard
-            title="🎯 Next Match"
-            priority={true}
-          >
-            <Text style={CommonStyles.cardDetail}>No upcoming matches scheduled</Text>
-            <View style={{ marginTop: Spacing.md }}>
-              <EnhancedButton
-                title="📋 Weekly Tee Sheet"
-                onPress={() => navigation.navigate('WeeklyTeeSheet')}
-                variant="secondary"
-                fullWidth={true}
-              />
-            </View>
-          </EnhancedCard>
-        )}
+        })()
+          : null}
 
         {/* Last Completed Match */}
-        {playerData?.lastCompletedMatch ? (
-          <EnhancedCard 
-            title="🏆 Last Match Result"
-            priority={true}
-            size="md"
-            dense={true}
-          >
-            <View style={CommonStyles.infoRow}>
-              <Text style={CommonStyles.infoText} numberOfLines={1} ellipsizeMode="tail">📍{playerData.lastCompletedMatch.nine_played === 'back' ? 'Back 9' : 'Front 9'} {playerData.lastCompletedMatch.course_name || 'Course'}</Text>
-            </View>
-            <View style={CommonStyles.infoRow}>
-              <Text style={CommonStyles.infoText}>
-                📅 {playerData.lastCompletedMatch.date
-                  ? formatDateLocal(playerData.lastCompletedMatch.date)
-                  : (playerData.lastCompletedMatch.match_date
-                      ? formatDateLocal(playerData.lastCompletedMatch.match_date)
-                      : '-')}
-                {playerData.lastCompletedMatch.tee_time
-                  ? ` at ${formatTeeTime(playerData.lastCompletedMatch.tee_time)}`
-                  : ''}
-              </Text>
-            </View>
-            {playerData.lastCompletedMatch.gross_score && (
-              <Text style={CommonStyles.cardValue}>
-                🏌️ Score: {playerData.lastCompletedMatch.gross_score}
-                {playerData.lastCompletedMatch.points && ` (${playerData.lastCompletedMatch.points} pts)`}
-              </Text>
-            )}
+        {playerData?.lastCompletedMatch ? (() => {
+          const lcm = playerData.lastCompletedMatch;
+          const playerPoints = parseFloat(lcm.points) || 0;
+          const opponentPoints = parseFloat(lcm.opponent_points) || 0;
             
-            <View style={{ marginTop: Spacing.md }}>
+          return (
+          <EnhancedCard 
+            title="🏆 Last Match"
+            priority={true}
+            size="sm"
+            dense={true}
+            
+          >
+            {/* Opponent & Points Row - Compact */}
+            <View style={styles.compactMatchRow}>
+              <Text style={styles.compactOpponent} numberOfLines={1}>
+                vs {lcm.opponent_name || 'Opponent'}
+                {lcm.opponent_handicap != null && ` (HCP: ${lcm.opponent_handicap})`}
+              </Text>
+              <View style={styles.compactPoints}>
+                <Text style={[styles.compactPointsYou, { color: colors.primary }]}>{playerPoints}</Text>
+                <Text style={styles.compactPointsDivider}>-</Text>
+                <Text style={[styles.compactPointsOpp, { color: colors.textSecondary }]}>{opponentPoints}</Text>
+              </View>
+            </View>
+            
+            {/* Match Details - Inline */}
+            <Text style={styles.compactDetails} numberOfLines={1}>
+              📍 {lcm.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {lcm.course_name || 'Course'} • {lcm.match_date ? formatDateLocal(lcm.match_date) : '-'}
+            </Text>
+            
+            <View style={{ marginTop: Spacing.sm, gap: Spacing.sm }}>
               <EnhancedButton
-                title="📊 View Full Results"
+                title="View Match"
                 onPress={() => {
                   // Navigate to read-only ScoringScreen for completed match
-                  // Create match object with required data for ScoringScreen
                   const lcm = playerData.lastCompletedMatch;
                   const matchForScoring = {
                     ...lcm,
                     id: lcm.id,
                     match_id: lcm.match_id,
                     player_match_id: lcm.id,
+                    status: lcm.status || 'completed', // Default to completed for last completed match
                     tee_id: lcm.player_tee_id || lcm.tee_id,
                     course_id: lcm.course_id,
                     course_name: lcm.course_name,
@@ -845,7 +842,21 @@ export default function DashboardScreen({ navigation }) {
                   
                   navigation.navigate('ScoringScreen', {
                     match: matchForScoring,
-                    readOnly: true // Enable read-only mode
+                    readOnly: true
+                  });
+                }}
+                variant="primary"
+                fullWidth={true}
+              />
+              <EnhancedButton
+                title="Team Details"
+                onPress={() => {
+                  const lcm = playerData.lastCompletedMatch;
+                  navigation.navigate('TeamResults', {
+                    teamId: lcm.team_id,
+                    teamName: lcm.team_name,
+                    initialMatchId: lcm.match_id,
+                    weekNumber: lcm.week_number
                   });
                 }}
                 variant="secondary"
@@ -853,7 +864,9 @@ export default function DashboardScreen({ navigation }) {
               />
             </View>
           </EnhancedCard>
-        ) : (
+          );
+        })()
+          : (
           <EnhancedCard 
             title="🏆 Last Match Result"
             priority={true}
@@ -972,6 +985,56 @@ const makeStyles = (colors) => StyleSheet.create({
     height: 8,
     borderRadius: 4,
     backgroundColor: colors.success,
+  },
+  // Compact Match Result Styles
+  resultBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  resultBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  // Compact Last Match Styles
+  compactMatchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  compactOpponent: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    flex: 1,
+    flexShrink: 1,
+  },
+  compactPoints: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  compactPointsYou: {
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  compactPointsDivider: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  compactPointsOpp: {
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  compactDetails: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    marginTop: 2,
   },
 });
 

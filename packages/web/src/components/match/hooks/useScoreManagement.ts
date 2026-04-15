@@ -327,12 +327,22 @@ export const useScoreManagement = ({
     const { playerGrossTotal, opponentGrossTotal, playerNetTotal, opponentNetTotal, totalPoints } =
       computeMatchTotals(playerMatch, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts);
 
+    console.log('[completeMatch] Computed totals:', {
+      playerGrossTotal, playerNetTotal, opponentGrossTotal, opponentNetTotal,
+      playerPoints: totalPoints.player1Points, opponentPoints: totalPoints.player2Points,
+      nine_played: playerMatch.nine_played,
+      playerHcp: playerMatch.player_handicap, opponentHcp: playerMatch.opponent_handicap,
+      strokeMapSize: playerStrokeCounts.size,
+    });
+
     const completeResult = await serviceFactory.getScoreService().completeMatch({
       playerMatchId,
       playerGrossTotal, playerNetTotal, opponentGrossTotal, opponentNetTotal,
       playerPoints: totalPoints.player1Points,
       opponentPoints: totalPoints.player2Points
     });
+
+    console.log('[completeMatch] RPC result:', completeResult);
 
     if (!completeResult.success) {
       throw new Error(completeResult.error || 'Failed to complete match');

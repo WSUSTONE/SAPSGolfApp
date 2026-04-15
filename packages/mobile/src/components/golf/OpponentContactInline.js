@@ -6,27 +6,40 @@ import { useTheme } from '../../contexts/ThemeContext';
 
 /**
  * OpponentContactInline - Displays opponent contact info inline (email/phone side by side)
+ * @param {Object} match - The match data
+ * @param {boolean} isOpponentPerspective - If true, current player is the opponent in the row,
+ *                                            so we need to swap to player_email/player_phone
  */
-export default function OpponentContactInline({ match }) {
+export default function OpponentContactInline({ match, isOpponentPerspective = false }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
+  // When current player is the opponent in the row, swap field sources
+  const opponentEmail = isOpponentPerspective
+    ? (match?.player_email || match?.email)
+    : (match?.opponent_email || match?.email);
+  const opponentPhone = isOpponentPerspective
+    ? (match?.player_phone || match?.player_phone_number)
+    : (match?.opponent_phone || match?.opponent_phone_number);
+  const opponentId = isOpponentPerspective ? match?.player_id : match?.opponent_id;
+
   const [contact, setContact] = useState({
-    email: match?.opponent_email || null,
-    phone: match?.opponent_phone || match?.opponent_phone_number || null,
+    email: opponentEmail || null,
+    phone: opponentPhone || null,
   });
 
   useEffect(() => {
     let isMounted = true;
     const loadContact = async () => {
       try {
-        if (match?.opponent_email || match?.opponent_phone || match?.opponent_phone_number) return;
-        if (!match?.opponent_id) return;
+        // If we already have email/phone from match data, don't fetch
+        if (opponentEmail || opponentPhone) return;
+        if (!opponentId) return;
 
         const playerService = serviceFactory.getPlayerService();
         if (!playerService) return;
 
-        const { data, error } = await playerService.getPlayerByUserId(match.opponent_id);
+        const { data, error } = await playerService.getPlayerByUserId(opponentId);
         if (error) return;
 
         if (isMounted && data) {
@@ -41,8 +54,8 @@ export default function OpponentContactInline({ match }) {
     };
 
     loadContact();
-    return () => { isMounted = false; };
-  }, [match?.opponent_id, match?.opponent_email, match?.opponent_phone, match?.opponent_phone_number]);
+    return () => { isMounted = false };
+  }, [opponentId, opponentEmail, opponentPhone]);
 
   if (!contact.phone && !contact.email) return null;
 

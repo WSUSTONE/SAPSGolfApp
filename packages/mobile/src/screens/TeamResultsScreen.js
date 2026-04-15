@@ -31,7 +31,7 @@ const makeStyles = (colors) => StyleSheet.create({
   compactPlayerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: Spacing.sm,
+    paddingVertical: Spacing.xs,
   },
   positionBadge: {
     width: 32,
@@ -200,9 +200,32 @@ export default function TeamResultsScreen({ navigation, route }) {
 
       setTeamMatches(transformedMatches);
 
-      // Don't auto-load any match - let user choose which week to view
-      setSelectedMatch(null); // Clear any previous selection
-      setMatchDetails(null);
+      // Auto-select initial match
+      let initialMatchId = route?.params?.initialMatchId;
+      
+      if (!initialMatchId && transformedMatches.length > 0) {
+        // Find most recent completed match, or earliest upcoming match
+        const completedMatches = transformedMatches.filter(m => m.status === 'completed');
+        const upcomingMatches = transformedMatches.filter(m => m.status !== 'completed');
+        
+        if (upcomingMatches.length > 0) {
+          // Show next upcoming match
+          initialMatchId = upcomingMatches[0].id;
+        } else if (completedMatches.length > 0) {
+          // Show most recent completed match (last in array since sorted ascending)
+          initialMatchId = completedMatches[completedMatches.length - 1].id;
+        } else {
+          initialMatchId = transformedMatches[0].id;
+        }
+      }
+      
+      if (initialMatchId) {
+        setSelectedMatch(initialMatchId);
+        await loadMatchDetails(initialMatchId);
+      } else {
+        setSelectedMatch(null);
+        setMatchDetails(null);
+      }
 
     } catch (err) {
       console.error('Error loading team matches:', err);
@@ -311,7 +334,8 @@ export default function TeamResultsScreen({ navigation, route }) {
 
     } catch (err) {
       console.error('Error loading match details:', err);
-      setError('Failed to load match details');
+      console.error('Error details:', err.message, err.code, err.details);
+      setError(`Failed to load match details: ${err.message || 'Unknown error'}`);
     }
   };
 
@@ -319,6 +343,24 @@ export default function TeamResultsScreen({ navigation, route }) {
   useEffect(() => {
     loadTeamMatches();
   }, [teamId]);
+
+  // Calculate season record from completed matches
+  const calculateSeasonRecord = () => {
+    if (!teamMatches || teamMatches.length === 0) return null;
+    
+    let wins = 0;
+    let losses = 0;
+    let ties = 0;
+    
+    teamMatches.forEach(match => {
+      if (match.status !== 'completed') return;
+      
+      // We need match details with scores to determine win/loss
+      // For now, we'll calculate this from available data
+    });
+    
+    return { wins, losses, ties, total: wins + losses + ties };
+  };
 
   // Format score display as gross/net without labels (e.g., 44/38)
   const formatScore = (grossScore, netScore) => {
@@ -330,24 +372,77 @@ export default function TeamResultsScreen({ navigation, route }) {
     return `${g}/${n}`;
   };
 
+  // Get match result for a team match
+  const getMatchResult = (match) => {
+    if (match.status !== 'completed') return { label: 'UP', color: colors.warning, icon: '⏳' };
+    
+    // For completed matches, we'd need scores to determine win/loss
+    // This is a placeholder - in production, match results should be stored
+    return { label: 'DONE', color: colors.success, icon: '✓' };
+  };
+
   // Render match selection buttons
   const renderMatchSelector = () => {
     if (!teamMatches || teamMatches.length === 0) return null;
 
     return (
-      <View style={[CommonStyles.section, styles.sectionCompact, styles.sectionTight]}>
+      <View style={[CommonStyles.section, { marginVertical: 0, paddingVertical: Spacing.xs }]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {teamMatches.map((match) => (
-            <EnhancedButton
-              key={match.id}
-              title={`Week ${match.week_number}`}
-              subtitle={`vs ${match.opponent}`}
-              variant={selectedMatch === match.id ? 'primary' : 'secondary'}
-              size="small"
-              onPress={() => loadMatchDetails(match.id)}
-              style={{ marginRight: Spacing.sm, minWidth: 100 }}
-            />
-          ))}
+          {teamMatches.map((match) => {
+            const result = getMatchResult(match);
+            const isSelected = selectedMatch === match.id;
+            
+            return (
+              <TouchableOpacity
+                key={match.id}
+                onPress={() => loadMatchDetails(match.id)}
+                style={{
+                  marginRight: Spacing.sm,
+                  minWidth: 90,
+                  paddingVertical: Spacing.sm,
+                  paddingHorizontal: Spacing.md,
+                  backgroundColor: isSelected ? colors.primary : colors.cardBackground,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: isSelected ? colors.primary : colors.border,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{
+                  fontSize: 14,
+                  fontWeight: '700',
+                  color: isSelected ? '#fff' : colors.textPrimary,
+                }}>
+                  Week {match.week_number}
+                </Text>
+                <Text 
+                  numberOfLines={1}
+                  style={{
+                    fontSize: 11,
+                    color: isSelected ? '#fff' : colors.textSecondary,
+                    marginTop: 2,
+                  }}
+                >
+                  vs {match.opponent}
+                </Text>
+                <View style={{
+                  marginTop: 4,
+                  paddingHorizontal: 8,
+                  paddingVertical: 2,
+                  backgroundColor: isSelected ? 'rgba(255,255,255,0.3)' : result.color + '20',
+                  borderRadius: 8,
+                }}>
+                  <Text style={{
+                    fontSize: 10,
+                    fontWeight: '700',
+                    color: isSelected ? '#fff' : result.color,
+                  }}>
+                    {result.icon} {result.label}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       </View>
     );
@@ -362,8 +457,8 @@ export default function TeamResultsScreen({ navigation, route }) {
     const isCompleted = matchDetails.status === 'completed';
 
     return (
-      <View style={[CommonStyles.section, styles.sectionCompact, styles.sectionTight]}>
-        <EnhancedCard priority={true} size="sm" dense={true} style={{ marginVertical: Spacing.xs }}>
+      <View style={[CommonStyles.section, { marginVertical: 0, paddingVertical: Spacing.xs }]}>
+        <EnhancedCard priority={true} size="sm" dense={true} style={{ marginVertical: 2 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <View style={{ flex: 1, alignItems: 'center' }}>
               <Text style={[CommonStyles.cardTitle, { color: colors.textPrimary }]} numberOfLines={1} ellipsizeMode="tail">
@@ -427,14 +522,14 @@ export default function TeamResultsScreen({ navigation, route }) {
     const hasPlayerData = matchDetails.player_matches && matchDetails.player_matches.length > 0;
 
     return (
-      <View style={[CommonStyles.section, styles.sectionCompact, styles.sectionTight]}>
+      <View style={[CommonStyles.section, { marginVertical: 0, paddingVertical: Spacing.xs }]}>
         {/* Player vs Opponent Matchup Tiles */}
         {playerPairs.map((pair) => (
-          <EnhancedCard 
+          <EnhancedCard
             key={pair.playerMatch?.id || `${pair.position}-${pair.playerMatch?.player_id || 'unknown'}`}
             size="sm"
             dense={true}
-            style={{ marginVertical: Spacing.xs }}
+            style={{ marginVertical: 0, paddingVertical: 2 }}
             onPress={() => {
               // Use RLS data directly - each record has complete player and opponent info
               const pm = pair.playerMatch;
@@ -472,28 +567,15 @@ export default function TeamResultsScreen({ navigation, route }) {
           >
             {/* Compact single-row layout */}
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              {/* Position Badge small */}
-              <View style={{
-                backgroundColor: Colors.primary,
-                borderRadius: 12,
-                width: 24,
-                height: 24,
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginRight: Spacing.sm
-              }}>
-                <Text style={{ color: Colors.white, fontSize: Typography.xs, fontWeight: 'bold' }}>
-                  {pair.position}
-                </Text>
-              </View>
               {/* Player */}
               <View style={{ flex: 1, marginRight: Spacing.sm }}>
                 <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: colors.textPrimary }]} numberOfLines={1} ellipsizeMode="tail">
                   {pair.playerMatch?.player_name || 'TBD'}
                 </Text>
                 {pair.playerMatch && (
-                  <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]} numberOfLines={1}>
-                    ⛳ HCP {pair.playerMatch.player_handicap} • ⭐ {pair.playerMatch.points || 0}
+                  <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]} numberOfLines={2}>
+                    HCP {pair.playerMatch.player_handicap} {'\n'} 
+                    Points: {pair.playerMatch.points || 0}
                   </Text>
                 )}
               </View>
@@ -513,8 +595,9 @@ export default function TeamResultsScreen({ navigation, route }) {
                   {pair.playerMatch?.opponent_name || 'TBD'}
                 </Text>
                 {pair.playerMatch && (
-                  <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs, textAlign: 'right' }]} numberOfLines={1}>
-                    ⭐ {pair.playerMatch.opponent_points || 0} • ⛳ HCP {pair.playerMatch.opponent_handicap}
+                  <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs, textAlign: 'right' }]} numberOfLines={2}>
+                    HCP {pair.playerMatch.opponent_handicap} {'\n'}
+                    Points: {pair.playerMatch.opponent_points || 0}
                   </Text>
                 )}
               </View>
@@ -567,6 +650,19 @@ export default function TeamResultsScreen({ navigation, route }) {
           />
         }
       >
+        {/* Inline Error Display */}
+        {error && (
+          <View style={[CommonStyles.section, { backgroundColor: colors.cardBackground, margin: Spacing.md }]}>
+            <Text style={{ color: Colors.error, textAlign: 'center' }}>{error}</Text>
+            <TouchableOpacity
+              style={[CommonStyles.buttonPrimary, { marginTop: Spacing.md }]}
+              onPress={() => loadMatchDetails(selectedMatch)}
+            >
+              <Text style={CommonStyles.buttonTextPrimary}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {renderMatchSelector()}
         {renderMatchHeader()}
         {renderPlayerMatchups()}
