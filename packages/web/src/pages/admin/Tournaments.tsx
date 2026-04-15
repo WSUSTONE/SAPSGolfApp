@@ -26,6 +26,8 @@ import {
   Group as GroupIcon,
   Person as PersonIcon,
   ListAlt as RoundsIcon,
+  Visibility as VisibilityIcon,
+  VisibilityOff as VisibilityOffIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../../contexts/AuthContext';
 import { Tournament, ScoringTypeLabels, ScoringTypeRequiresTeams, ServiceFactory, parseDateLocal } from '@saps-golf/core';
@@ -184,6 +186,39 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
       }
     } finally {
       setDeleting(false);
+    }
+  };
+
+  // Toggle tournament visibility (is_hidden) using RPC
+  const handleToggleVisibility = async (tournament: Tournament) => {
+    try {
+      const newHiddenState = !tournament.is_hidden;
+      const { error } = await supabase.rpc('toggle_tournament_visibility', {
+        p_tournament_id: tournament.id,
+        p_is_hidden: newHiddenState
+      });
+
+      if (error) throw error;
+
+      // Update local state
+      setTournaments(prev => prev.map(t =>
+        t.id === tournament.id ? { ...t, is_hidden: newHiddenState } : t
+      ));
+
+      if (setNotification) {
+        setNotification({
+          message: `Tournament ${newHiddenState ? 'hidden' : 'shown'} successfully`,
+          severity: 'success'
+        });
+      }
+    } catch (err) {
+      console.error('Error toggling tournament visibility:', err);
+      if (setNotification) {
+        setNotification({
+          message: 'Failed to toggle tournament visibility',
+          severity: 'error'
+        });
+      }
     }
   };
 
@@ -381,12 +416,26 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
                     <GroupIcon fontSize="small" /> : 
                     <PersonIcon fontSize="small" />}
                 </IconButton>
-                <IconButton 
+                <IconButton
+                  onClick={() => handleToggleVisibility(row)}
+                  size="small"
+                  title={row.is_hidden ? 'Show Tournament' : 'Hide Tournament'}
+                  sx={{
+                    '&:hover': { backgroundColor: alpha('#3b82f6', 0.04) }
+                  }}
+                >
+                  {row.is_hidden ? (
+                    <VisibilityOffIcon fontSize="small" />
+                  ) : (
+                    <VisibilityIcon fontSize="small" />
+                  )}
+                </IconButton>
+                <IconButton
                   onClick={() => openDeleteDialog(row)}
                   size="small"
                   color="error"
                   title="Delete Tournament"
-                  sx={{ 
+                  sx={{
                     '&:hover': { backgroundColor: alpha('#ef4444', 0.04) }
                   }}
                 >

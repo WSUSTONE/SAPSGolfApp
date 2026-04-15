@@ -1060,20 +1060,6 @@ const TournamentForm = () => {
           </Select>
         </FormControl>
       </Grid>
-      <Grid item xs={12} sm={4}>
-        <FormControlLabel
-          control={
-            <Switch
-              checked={tournament.is_hidden ?? false}
-              onChange={(e) => setTournament(prev => ({ ...prev, is_hidden: e.target.checked }))}
-            />
-          }
-          label="Hide from public listings"
-        />
-        <Typography variant="caption" color="text.secondary" display="block">
-          Hides this tournament from player dashboards and the tournaments page.
-        </Typography>
-      </Grid>
     </Grid>
   );
 

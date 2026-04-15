@@ -892,19 +892,29 @@ export const tournamentService = {
   // Get player's upcoming tournament matches
   async getPlayerTournamentMatches(playerId) {
     try {
-      // First get tournaments the player is registered for
+      // First get tournaments the player is registered for (include is_hidden to filter)
       const { data: registrations, error: regError } = await supabase
         .from('tournament_players')
-        .select('tournament_id, team_id')
+        .select(`
+          tournament_id,
+          team_id,
+          tournaments!inner(id, is_hidden)
+        `)
         .eq('player_id', playerId)
         .eq('is_active', true);
-      
+
       if (regError || !registrations?.length) {
         return { data: [], error: regError };
       }
 
-      const tournamentIds = registrations.map(r => r.tournament_id);
-      const teamIds = registrations.map(r => r.team_id).filter(Boolean);
+      // Filter out hidden tournaments before extracting IDs
+      const visibleRegistrations = registrations.filter(r => !r.tournaments?.is_hidden);
+      if (!visibleRegistrations.length) {
+        return { data: [], error: null };
+      }
+
+      const tournamentIds = visibleRegistrations.map(r => r.tournament_id);
+      const teamIds = visibleRegistrations.map(r => r.team_id).filter(Boolean);
 
       // Get session matches where player's team is participating
       // and tournament is in_progress or scheduled
@@ -928,7 +938,13 @@ export const tournamentService = {
       // Filter matches client-side:
       // 1. Only show matches where this specific player is assigned (in metadata)
       // 2. Exclude completed matches
+      // 3. Exclude matches from hidden tournaments
       const filteredMatches = (matches || []).filter(m => {
+        // Check if tournament is hidden
+        if (m.tournament?.is_hidden) {
+          return false;
+        }
+
         // Check if player is in this match's metadata
         const metadata = m.metadata || {};
         const homePlayers = metadata.home_players || [];
@@ -938,11 +954,11 @@ export const tournamentService = {
           ...awayPlayers.map(p => p.player_id)
         ];
         const playerInMatch = allPlayerIds.includes(playerId);
-        
+
         if (!playerInMatch) {
           return false;
         }
-        
+
         // If no result exists or result status is not 'completed', show the match
         const result = m.result?.[0] || m.result;
         return !result || result.status !== 'completed';

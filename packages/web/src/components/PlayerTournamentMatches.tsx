@@ -158,6 +158,7 @@ export const PlayerTournamentMatches: React.FC = () => {
               name,
               status,
               is_test,
+              is_hidden,
               start_date,
               end_date,
               scoring_type
