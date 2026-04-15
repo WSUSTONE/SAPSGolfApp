@@ -1194,7 +1194,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
         <Text style={styles.errorIcon}>⚠️</Text>
         <Text style={styles.errorText}>{error || 'Match not found'}</Text>
         <TouchableOpacity style={styles.retryButton} onPress={() => navigation.goBack()}>
-          <Text style={styles.retryButtonText}>Go Back</Text>
+          <Text style={styles.retryButtonText}>❮</Text>
         </TouchableOpacity>
       </View>
     );
@@ -1207,7 +1207,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
         <Text style={styles.errorIcon}>⚠️</Text>
         <Text style={styles.errorText}>Course data is unavailable. Please go back and try again.</Text>
         <TouchableOpacity style={styles.retryButton} onPress={() => navigation.goBack()}>
-          <Text style={styles.retryButtonText}>Go Back</Text>
+          <Text style={styles.retryButtonText}>❮</Text>
         </TouchableOpacity>
       </View>
     );
@@ -1267,7 +1267,7 @@ export default function TournamentScorecardScreen({ route, navigation }) {
           <Text style={styles.emptyIcon}>⛳</Text>
           <Text style={styles.emptyText}>No players assigned to this match</Text>
           <TouchableOpacity style={styles.retryButton} onPress={() => navigation.goBack()}>
-            <Text style={styles.retryButtonText}>Go Back</Text>
+            <Text style={styles.retryButtonText}>❮</Text>
           </TouchableOpacity>
         </View>
       </View>

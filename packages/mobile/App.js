@@ -155,8 +155,8 @@ function CustomHeader({ navigation, title, showBack = true }) {
     ]}>
       <View style={customHeaderStyles.left}>
         {showBack && (
-          <Text onPress={() => navigation.goBack()} style={[customHeaderStyles.backButton, { color: colors.headerText }]}>
-            ← Back
+          <Text onPress={() => navigation.goBack()} style={[customHeaderStyles.backButton, { color: colors.headerText }]} accessibilityLabel="Back">
+            ❮
           </Text>
         )}
       </View>
@@ -247,9 +247,9 @@ const customHeaderStyles = StyleSheet.create({
   },
   backButton: {
     color: '#fff',
-    fontSize: 17,
+    fontSize: 24,
     fontWeight: '400',
-    paddingHorizontal: 4,
+    paddingHorizontal: 8
   },
   title: {
     color: '#fff',
@@ -270,7 +270,7 @@ function ChatHeaderButton() {
 // Standard back button for headers (works on iOS and Android)
 function BackButton({ navigation, label = 'Back' }) {
   return (
-    <Text onPress={() => navigation.goBack()} style={styles.backButtonText} accessibilityLabel={label}>← {label}</Text>
+    <Text onPress={() => navigation.goBack()} style={styles.backButtonText} accessibilityLabel={label}>❮</Text>
   );
 }
 

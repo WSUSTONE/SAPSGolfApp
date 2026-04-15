@@ -142,7 +142,7 @@ export const PageHero: React.FC<PageHeroProps> = ({
   showBackButton = false,
   backHref,
   onBackClick,
-  backButtonText = '← Back',
+  backButtonText,
   menuButton,
 }) => {
   const navigate = useNavigate();

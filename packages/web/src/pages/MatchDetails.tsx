@@ -508,7 +508,7 @@ const MatchDetailsPage: React.FC = () => {
       <Box p={3}>
         <Typography color="error">Error: {error.message}</Typography>
         <Button startIcon={<ArrowBack />} onClick={() => navigate(-1)} sx={{ mt: 2 }}>
-          Go Back
+          
         </Button>
       </Box>
     );

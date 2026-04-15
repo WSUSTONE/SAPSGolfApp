@@ -455,7 +455,7 @@ const PlayerDetails: React.FC = () => {
             variant="outlined" 
             onClick={handleBack}
           >
-            Go Back
+            
           </Button>
         </Box>
       </Box>
