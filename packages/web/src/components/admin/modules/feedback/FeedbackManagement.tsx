@@ -22,10 +22,15 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import SearchIcon from '@mui/icons-material/Search';
 import MarkEmailReadIcon from '@mui/icons-material/MarkEmailRead';
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
+import DeleteIcon from '@mui/icons-material/Delete';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import IconButton from '@mui/material/IconButton';
 import type { Database } from '@saps-golf/core';
 import { useAdmin } from '../../../../contexts/AdminContext';
+import { useSupabase } from '../../../../contexts/SupabaseContext';
 import SearchableTable from '../../common/SearchableTable';
 import AdminHero from '../../common/AdminHero';
+import ConfirmDialog from '../../common/ConfirmDialog';
 import {
   adminTableSurfaceSx,
 } from '../../common/adminModernStyles';
@@ -67,7 +72,8 @@ const getCategoryChipColor = (category?: string | null) => {
 };
 
 const FeedbackManagement: React.FC = () => {
-  const { adminService, showNotification } = useAdmin();
+  const { adminService, showNotification, showConfirmDialog } = useAdmin();
+  const { supabase } = useSupabase();
   
   // Get centralized button styles
   const buttonStyles = getAdminButtonStyles('green');
@@ -180,6 +186,50 @@ const FeedbackManagement: React.FC = () => {
     fetchFeedback();
   }, [fetchFeedback]);
 
+  const handleDelete = useCallback(async (entry: WebsiteFeedbackRow) => {
+    const confirmed = await showConfirmDialog(
+      'Delete Feedback',
+      `Are you sure you want to delete feedback from ${entry.email || 'anonymous'}? This action cannot be undone.`,
+      'Delete'
+    );
+    
+    if (!confirmed) return;
+    
+    try {
+      const { error } = await supabase
+        .from('website_feedback')
+        .delete()
+        .eq('id', entry.id);
+      
+      if (error) throw error;
+      
+      setFeedbackEntries((prev) => prev.filter((e) => e.id !== entry.id));
+      showNotification('Feedback deleted', 'success');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      console.error('[FeedbackManagement] Delete error:', err);
+      showNotification(`Failed to delete feedback: ${message}`, 'error');
+    }
+  }, [showNotification, showConfirmDialog]);
+
+  const handleResolve = useCallback(async (entry: WebsiteFeedbackRow) => {
+    try {
+      const { error } = await supabase
+        .from('website_feedback')
+        .update({ is_resolved: true, resolved_at: new Date().toISOString() })
+        .eq('id', entry.id);
+      
+      if (error) throw error;
+      
+      setFeedbackEntries((prev) =>
+        prev.map((e) => (e.id === entry.id ? { ...e, is_resolved: true } : e))
+      );
+      showNotification('Marked as resolved', 'success');
+    } catch (err) {
+      showNotification('Failed to resolve feedback', 'error');
+    }
+  }, [showNotification]);
+
   const filteredEntries = useMemo(() => {
     return feedbackEntries.filter((entry) => {
       const matchesCategory =
@@ -196,6 +246,7 @@ const FeedbackManagement: React.FC = () => {
 
   return (
     <>
+      <ConfirmDialog />
       <AdminHero
         title="Website Feedback"
         subtitle="View the most recent submissions from the public feedback widget. Only admins can access this data."
@@ -325,6 +376,37 @@ const FeedbackManagement: React.FC = () => {
               <Typography variant="body2" color="text.secondary">
                 {row.player_name ?? (row.user_id ? `User ${row.user_id}` : 'Public')}
               </Typography>
+            ),
+          },
+          {
+            id: 'actions',
+            label: 'Actions',
+            minWidth: 100,
+            format: (_value: any, row: any) => (
+              <Stack direction="row" spacing={1}>
+                <IconButton
+                  size="small"
+                  color="success"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleResolve(row);
+                  }}
+                  title="Mark as resolved"
+                >
+                  <CheckCircleIcon fontSize="small" />
+                </IconButton>
+                <IconButton
+                  size="small"
+                  color="error"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDelete(row);
+                  }}
+                  title="Delete"
+                >
+                  <DeleteIcon fontSize="small" />
+                </IconButton>
+              </Stack>
             ),
           },
         ]}
