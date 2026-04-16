@@ -27,7 +27,7 @@ interface Flyer {
   file_name: string;
   file_type: string | null;
   file_size: number | null;
-  updated_at: string;
+  updated_at: string | null;
 }
 
 const getFileIcon = (fileType: string | null | undefined) => {
@@ -76,7 +76,7 @@ const Flyers: React.FC = () => {
     try {
       const { data } = await supabase
         .storage
-        .from('flyers')
+        .from('documents')
         .getPublicUrl(flyer.file_path);
       
       if (data?.publicUrl) {
@@ -201,7 +201,7 @@ const Flyers: React.FC = () => {
                       variant="outlined"
                     />
                     <Typography variant="caption" color="text.secondary">
-                      {format(new Date(flyer.created_at), 'MMM d, yyyy')}
+                      {flyer.updated_at ? format(new Date(flyer.updated_at), 'MMM d, yyyy') : ''}
                     </Typography>
                   </Box>
 
