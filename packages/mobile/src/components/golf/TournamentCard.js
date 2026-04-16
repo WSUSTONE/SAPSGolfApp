@@ -97,8 +97,7 @@ export default function TournamentCard({ tournament, onPress }) {
 
         {/* Course */}
         {tournament.course?.name && (
-          <View style={styles.detailRow}>
-            <Text style={styles.detailIcon}>📍</Text>
+          <View style={styles.detailRow}>            
             <Text style={styles.detailText} numberOfLines={1} ellipsizeMode="tail">
               {tournament.course.name}
             </Text>

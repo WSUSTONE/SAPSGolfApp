@@ -57,6 +57,10 @@ const Features = React.lazy(() => import('./pages/Features'));
 // Course management
 const CourseForm = React.lazy(() => import('./pages/admin/CourseForm'));
 
+// Flyers/Documents
+const Flyers = React.lazy(() => import('./pages/Flyers'));
+const FlyersManagement = React.lazy(() => import('./components/admin/modules/flyers/FlyersManagement'));
+
 const Layout = React.lazy(() => import('./components/Layout'));
 const UnprotectedLayout = React.lazy(() => import('./components/UnprotectedLayout'));
 const Privacy = React.lazy(() => import('./pages/Privacy'));
@@ -167,6 +171,7 @@ function App() {
           <Route path="/how-tos" element={<HowTos />} />
           <Route path="/features" element={<Features />} />
           <Route path="/how-tos/player-quick-start" element={<PlayerQuickStart />} />
+          <Route path="/flyers" element={<Flyers />} />
           {features.teamDraft && <Route path="/draft/:draftId" element={<DraftView />} />}
           {features.teamDraft && <Route path="/admin/draft/:draftId" element={<DraftView />} />}
           {pages.seasonSignup && <Route path="/season" element={<Season />} />}
@@ -185,6 +190,7 @@ function App() {
           </AdminRoute>
         )}>
           {pages.meetingMinutes && <Route path="/admin/meeting-minutes" element={<MeetingMinutesPage />} />}
+          <Route path="/admin/flyers" element={<FlyersManagement />} />
           <Route path="/admin/tournaments/new" element={<TournamentForm />} />
           <Route path="/admin/tournaments/edit/:id" element={<TournamentForm />} />
           <Route path="/admin/tournaments/:id/teams" element={<TournamentTeams />} />

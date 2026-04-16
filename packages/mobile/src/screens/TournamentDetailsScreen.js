@@ -1511,7 +1511,7 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
                     <Text style={styles.formatBadgeText}>{formatLabel}</Text>
                   </View>
                   {courseName && (
-                    <Text style={styles.sessionCourse}>📍 {courseName}</Text>
+                    <Text style={styles.sessionCourse}>{courseName}</Text>
                   )}
                 </View>
                 
@@ -1621,10 +1621,10 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
               </View>
             </View>
             {round.date && (
-              <Text style={styles.roundDate}>📅 {formatDateLocal(round.date)}</Text>
+              <Text style={styles.roundDate}>{formatDateLocal(round.date)}</Text>
             )}
             {round.course?.name && (
-              <Text style={styles.roundCourse}>📍 {round.course.name}</Text>
+              <Text style={styles.roundCourse}>{round.course.name}</Text>
             )}
             {isScramble6 && navigation && (
               <View style={styles.roundActions}>

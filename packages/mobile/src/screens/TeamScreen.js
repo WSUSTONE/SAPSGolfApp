@@ -64,7 +64,8 @@ export default function TeamScreen({ navigation, route }) {
               name,
               index,
               phone,
-              email
+              email,
+              year_joined
             )
           `)
           .eq('team_id', teamId)
@@ -80,6 +81,7 @@ export default function TeamScreen({ navigation, route }) {
             index: tp.players.index,
             phone: tp.players.phone,
             email: tp.players.email,
+            year_joined: tp.players.year_joined ?? null,
             isCurrentPlayer: tp.players.id === player?.id
           }));
         } else {
@@ -221,11 +223,12 @@ export default function TeamScreen({ navigation, route }) {
           </Text>
         ) : (
           // For current players, use PlayerLink for navigation
-          <PlayerLink 
+          <PlayerLink
             playerId={player.id}
             playerName={player.name}
             navigation={navigation}
-            textStyle={{ 
+            isRookie={player.year_joined === new Date().getFullYear()}
+            textStyle={{
               fontSize: Typography.md,
               fontWeight: player.isCurrentPlayer ? '600' : '500'
             }}
@@ -326,7 +329,7 @@ export default function TeamScreen({ navigation, route }) {
         {/* Action Buttons */}
         <View style={[CommonStyles.section, { backgroundColor: colors.cardBackground }]}>
           <EnhancedButton
-            title="📊 View Match Details"
+            title="Team Results"
             onPress={handleViewMatchDetails}
             variant="primary"
             fullWidth={true}
@@ -334,7 +337,7 @@ export default function TeamScreen({ navigation, route }) {
           />
 
           <EnhancedButton
-            title="🏌️ Browse Other Teams"
+            title="Browse Other Teams"
             onPress={handleBrowseOtherTeams}
             variant="secondary"
             fullWidth={true}

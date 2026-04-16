@@ -307,31 +307,58 @@ export type Database = {
       }
       documents: {
         Row: {
-          doc_type: string
+          created_at: string | null
+          description: string | null
+          display_order: number | null
+          doc_type: string | null
+          file_name: string | null
+          file_path: string | null
+          file_size: number | null
+          file_type: string | null
           id: string
-          storage_path: string
+          is_active: boolean | null
+          storage_path: string | null
           title: string
-          uploaded_at: string
+          updated_at: string | null
+          uploaded_at: string | null
           uploaded_by: string | null
-          version: string
+          version: string | null
         }
         Insert: {
-          doc_type: string
+          created_at?: string | null
+          description?: string | null
+          display_order?: number | null
+          doc_type?: string | null
+          file_name?: string | null
+          file_path?: string | null
+          file_size?: number | null
+          file_type?: string | null
           id?: string
-          storage_path: string
+          is_active?: boolean | null
+          storage_path?: string | null
           title: string
-          uploaded_at?: string
+          updated_at?: string | null
+          uploaded_at?: string | null
           uploaded_by?: string | null
-          version: string
+          version?: string | null
         }
         Update: {
-          doc_type?: string
+          created_at?: string | null
+          description?: string | null
+          display_order?: number | null
+          doc_type?: string | null
+          file_name?: string | null
+          file_path?: string | null
+          file_size?: number | null
+          file_type?: string | null
           id?: string
-          storage_path?: string
+          is_active?: boolean | null
+          storage_path?: string | null
           title?: string
-          uploaded_at?: string
+          updated_at?: string | null
+          uploaded_at?: string | null
           uploaded_by?: string | null
-          version?: string
+          version?: string | null
         }
         Relationships: []
       }

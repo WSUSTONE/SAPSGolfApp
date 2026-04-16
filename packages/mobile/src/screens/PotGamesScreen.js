@@ -13,6 +13,7 @@ import EnhancedCard from '../components/ui/EnhancedCard';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { supabase, serviceFactory } from '../config/supabase';
 import { formatDateLocal } from '../utils/dateUtils';
+import { RookieBadge } from '../components/ui/RookieBadge';
 
 export default function PotGamesScreen({ navigation }) {
   const { colors } = useTheme();
@@ -30,6 +31,7 @@ export default function PotGamesScreen({ navigation }) {
   const [potGameFee, setPotGameFee] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [rookiePlayerIds, setRookiePlayerIds] = useState(new Set());
 
   useEffect(() => {
     loadData();
@@ -94,12 +96,15 @@ export default function PotGamesScreen({ navigation }) {
           .select('player_id, team_id, position, teams!inner(id, name, season_id)')
           .eq('teams.season_id', selectedSeasonId);
 
-        // Get player names
+        // Get player names and year_joined for rookie detection
         const playerIds = potGameRecords.map(sg => sg.player_id);
         const { data: players } = await supabase
           .from('players')
-          .select('id, name')
+          .select('id, name, year_joined')
           .in('id', playerIds);
+
+        const currentYear = new Date().getFullYear();
+        setRookiePlayerIds(new Set((players ?? []).filter(p => p.year_joined === currentYear).map(p => p.id)));
 
         // Map to pot game entries
         const entries = potGameRecords.map(record => {
@@ -292,7 +297,10 @@ export default function PotGamesScreen({ navigation }) {
                   <EnhancedCard key={player.player_id} style={styles.playerCard}>
                     <View style={styles.playerRow}>
                       <View style={styles.playerInfo}>
-                        <Text style={styles.playerName}>{player.player_name}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Text style={styles.playerName}>{player.player_name}</Text>
+                          {rookiePlayerIds.has(player.player_id) && <RookieBadge size={16} />}
+                        </View>
                         {player.team_name && (
                           <Text style={styles.teamName}>{player.team_name}</Text>
                         )}
@@ -324,7 +332,10 @@ export default function PotGamesScreen({ navigation }) {
             ) : (
               kpGamePlayers.map((player) => (
                 <EnhancedCard key={player.player_id} style={styles.playerCard}>
-                  <Text style={styles.playerName}>{player.player_name}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={styles.playerName}>{player.player_name}</Text>
+                    {rookiePlayerIds.has(player.player_id) && <RookieBadge size={16} />}
+                  </View>
                 </EnhancedCard>
               ))
             )}

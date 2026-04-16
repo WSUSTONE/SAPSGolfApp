@@ -18,6 +18,7 @@ import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
+import { RookieBadge } from '../components/ui/RookieBadge';
 import { playerService, supabase } from '../config/supabase';
 import { formatDateLocal, parseDateLocal } from '../utils/dateUtils';
 import { useAuth } from '../contexts/AuthContext';
@@ -154,6 +155,13 @@ export default function PlayerDetailsScreen({ route, navigation }) {
         throw playerResult.error;
       }
       setPlayerData(playerResult.data);
+
+      if (!breakdownResult.error && breakdownResult.data) {
+        setIndexBreakdown(breakdownResult.data);
+      } else {
+        setIndexBreakdown(null);
+      }
+
       setTeeTimePref(playerResult.data?.tee_time_preference ?? null);
       setTeeTimePrefNote(playerResult.data?.tee_time_preference_note ?? '');
       setContactForm({
@@ -464,9 +472,12 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                     {initials}
                   </Text>
                 </View>
-                <Text style={{ fontSize: Typography.xl, fontWeight: '700', color: colors.textPrimary, marginBottom: 6 }}>
-                  {playerData.name || 'Unknown Player'}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                  <Text style={{ fontSize: Typography.xl, fontWeight: '700', color: colors.textPrimary }}>
+                    {playerData.name || 'Unknown Player'}
+                  </Text>
+                  {playerData.year_joined === new Date().getFullYear() && <RookieBadge size={22} />}
+                </View>
                 <StatusBadge status="active" text="Active Player" size="small" />
               </View>
 

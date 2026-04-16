@@ -390,7 +390,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
       {match && (
         <View style={styles.compactHeader}>
           <Text style={styles.compactHeaderLeft} numberOfLines={1} ellipsizeMode="tail">
-            📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} · {match.course_name || match.course || 'Course'}
+            {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} · {match.course_name || match.course || 'Course'}
           </Text>
           <Text style={styles.compactHeaderRight} numberOfLines={1} ellipsizeMode="tail">
             {formatDateLocal(match.date || match.match_date)}

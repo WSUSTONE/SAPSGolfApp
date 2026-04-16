@@ -418,7 +418,7 @@ export default function TournamentHoleView({
       {courseName && (
         <View style={styles.courseBanner}>
           <Text style={styles.courseText} numberOfLines={1} ellipsizeMode="tail">
-            📍 {courseName}
+            {courseName}
           </Text>
         </View>
       )}

@@ -11,6 +11,7 @@ import {
   Button,
 } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
@@ -25,6 +26,7 @@ import logoUrl from '../assets/saps_512.png';
 type WeekOption = {
   week_number: number;
   match_date: string | null;
+  is_done: boolean;
 };
 
 type TeeSheetMatch = {
@@ -117,20 +119,25 @@ export default function WeeklyTeeSheet() {
 
       const { data: seasonMatches } = await supabase
         .from('matches')
-        .select('week_number, date')
+        .select('week_number, date, status')
         .eq('season_id', resolvedSeasonId)
         .order('week_number', { ascending: true });
 
-      const seenWeeks = new Map<number, string | null>();
+      const weekMap = new Map<number, { date: string | null; allDone: boolean }>();
       (seasonMatches || []).forEach((m: any) => {
-        if (m.week_number != null && !seenWeeks.has(m.week_number)) {
-          seenWeeks.set(m.week_number, m.date || null);
+        if (m.week_number == null) return;
+        const existing = weekMap.get(m.week_number);
+        if (!existing) {
+          weekMap.set(m.week_number, { date: m.date || null, allDone: m.status === 'completed' });
+        } else {
+          existing.allDone = existing.allDone && m.status === 'completed';
         }
       });
 
-      const options = Array.from(seenWeeks.entries()).map(([week_number, match_date]) => ({
+      const options = Array.from(weekMap.entries()).map(([week_number, { date, allDone }]) => ({
         week_number,
-        match_date,
+        match_date: date,
+        is_done: allDone,
       }));
 
       setWeeks(options);
@@ -595,9 +602,10 @@ export default function WeeklyTeeSheet() {
                   ? `Week ${w.week_number} • ${formatMatchDate(w.match_date)}`
                   : `Week ${w.week_number}`
               }
-              color={selectedWeek === w.week_number ? 'primary' : 'default'}
+              color={selectedWeek === w.week_number ? 'primary' : w.is_done ? 'success' : 'default'}
+              icon={w.is_done ? <CheckCircleIcon sx={{ fontSize: '1rem' }} /> : undefined}
               onClick={() => setSelectedWeek(w.week_number)}
-              variant={selectedWeek === w.week_number ? 'filled' : 'outlined'}
+              variant={selectedWeek === w.week_number ? 'filled' : w.is_done ? 'filled' : 'outlined'}
             />
           ))}
         </Stack>
@@ -662,7 +670,7 @@ export default function WeeklyTeeSheet() {
               </Typography>
               {courseName && (
                 <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 1, minWidth: 0 }}>
-                  📍 {courseName}
+                  {courseName}
                 </Typography>
               )}
             </Box>

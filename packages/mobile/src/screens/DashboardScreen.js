@@ -22,9 +22,7 @@ import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge, { MATCH_STATUS, getStatusBadgeProps } from '../components/ui/StatusBadge';
 import DraftCard from '../components/DraftCard';
-import { AdminModeToggle } from '../components/common/AdminModeToggle';
 import TournamentMatchCard from '../components/golf/TournamentMatchCard';
-import OpponentInfo from '../components/golf/OpponentInfo';
 import OpponentContactInline from '../components/golf/OpponentContactInline';
 import { formatDateLocal, formatTeeTime } from '../utils/dateUtils';
 import { notificationService } from '../services/notificationService';
@@ -48,6 +46,7 @@ export default function DashboardScreen({ navigation }) {
   const [sideGameStatus, setSideGameStatus] = useState(null);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [rookiePlayerIds, setRookiePlayerIds] = useState(new Set());
   const appStateRef = useRef(AppState.currentState);
 
   const refreshUnreadNotificationCount = useCallback(async () => {
@@ -104,6 +103,17 @@ export default function DashboardScreen({ navigation }) {
   useEffect(() => {
     loadDashboardData();
   }, [loadDashboardData]);
+
+  useEffect(() => {
+    const year = new Date().getFullYear();
+    supabase
+      .from('players')
+      .select('id')
+      .eq('year_joined', year)
+      .then(({ data }) => {
+        setRookiePlayerIds(new Set((data ?? []).map(p => p.id)));
+      });
+  }, []);
 
   // Refresh on screen focus so unread badge updates after returning from other screens
   useFocusEffect(
@@ -397,7 +407,7 @@ export default function DashboardScreen({ navigation }) {
           const headerStatusVariant = activeTournament.status === 'in_progress' ? 'success' : 'info';
           return (
           <EnhancedCard
-            title="🏅 My Tournaments"
+            title="My Tournaments"
             priority={false}
             size="sm"
             dense={true}
@@ -444,7 +454,7 @@ export default function DashboardScreen({ navigation }) {
                     {/* Info Row: Date + Format */}
                     <View style={[styles.matchInfoRow, { marginBottom: Spacing.xs }]}>
                       <Text style={[styles.matchInfoItem, { color: colors.textPrimary }]}>
-                        📅 {dateRange}
+                        {dateRange}
                       </Text>
                       {tournament.format_category && (
                         <Text style={[styles.matchInfoItem, styles.matchInfoDivider, { color: colors.textSecondary }]}>
@@ -458,7 +468,7 @@ export default function DashboardScreen({ navigation }) {
                       <>
                         <View style={[styles.matchInfoRow, { marginBottom: Spacing.xs }]}>
                           <Text style={[styles.matchInfoItem, { color: colors.textPrimary }]}>
-                            ⏰ {formatTeeTime(nextRound.tee_time)}
+                            {formatTeeTime(nextRound.tee_time)}
                             {nextRound.course?.name ? ` at ${nextRound.course.name}` : ''}
                             {nextRound.name ? ` (${nextRound.name})` : nextRound.round_number ? ` (Round ${nextRound.round_number})` : ''}
                           </Text>
@@ -540,7 +550,7 @@ export default function DashboardScreen({ navigation }) {
         {/* Tournament Matches Section */}
         {(tournamentMatches.length > 0 || loadingTournamentMatches) && (
           <EnhancedCard
-            title="🏆 Tournament Matches"
+            title="Tournament Matches"
             priority={true}
             size="sm"
             dense={true}
@@ -611,7 +621,7 @@ export default function DashboardScreen({ navigation }) {
           const displayPlayerHandicap = isCurrentPlayerOpponent ? match.opponent_handicap : match.player_handicap;
           return (
           <EnhancedCard
-            title="⏰ Next Match"
+            title="Next Match"
             priority={true}
             size="sm"
             dense={true}
@@ -655,10 +665,10 @@ export default function DashboardScreen({ navigation }) {
                     {/* Match Info: Location - Date (responsive row) */}
                     <View style={[styles.matchInfoRow, { marginBottom: Spacing.sm }]}>
                       <Text style={[styles.matchInfoItem, { color: colors.textPrimary }]}>
-                        📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {match.course_name || 'TBD'}
+                        {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {match.course_name || 'TBD'}
                       </Text>
                       <Text style={[styles.matchInfoItem, styles.matchInfoDivider, { color: colors.textSecondary }]}>
-                        📅 {match.date ? formatDateLocal(match.date) : 'Date TBD'}
+                        {match.date ? formatDateLocal(match.date) : 'Date TBD'}
                         {match.tee_time && ` at ${formatTeeTime(match.tee_time)}`}
                       </Text>
                     </View>
@@ -747,7 +757,7 @@ export default function DashboardScreen({ navigation }) {
                     <View style={{ marginTop: Spacing.md, gap: Spacing.sm }}>
                       {match.status === MATCH_STATUS.IN_PROGRESS && (
                         <EnhancedButton
-                          title="🚀 Continue Match"
+                          title="Continue Match"
                           onPress={() => openScoringScreen(match)}
                           variant="primary"
                           fullWidth={true}
@@ -764,7 +774,7 @@ export default function DashboardScreen({ navigation }) {
                         />
                       )}
                       <EnhancedButton
-                        title="Team Details"
+                        title="Team Results"
                         onPress={() => {
                           navigation.navigate('TeamResults', {
                             teamId: isCurrentPlayerOpponent ? match.opponent_team_id : match.player_team_id,
@@ -800,10 +810,17 @@ export default function DashboardScreen({ navigation }) {
           >
             {/* Opponent & Points Row - Compact */}
             <View style={styles.compactMatchRow}>
-              <Text style={styles.compactOpponent} numberOfLines={1}>
-                vs {lcm.opponent_name || 'Opponent'}
-                {lcm.opponent_handicap != null && ` (HCP: ${lcm.opponent_handicap})`}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                <Text style={styles.compactOpponent} numberOfLines={1}>
+                  vs {lcm.opponent_name || 'Opponent'}
+                  {lcm.opponent_handicap != null && ` (HCP: ${lcm.opponent_handicap})`}
+                </Text>
+                {lcm.opponent_id && rookiePlayerIds.has(lcm.opponent_id) && (
+                  <View style={{ backgroundColor: 'transparent', borderWidth: 1, borderColor: '#f59e0b', borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1 }}>
+                    <Text style={{ fontSize: 10, color: '#f59e0b', fontWeight: '600' }}>1st Year</Text>
+                  </View>
+                )}
+              </View>
               <View style={styles.compactPoints}>
                 <Text style={[styles.compactPointsYou, { color: colors.primary }]}>{playerPoints}</Text>
                 <Text style={styles.compactPointsDivider}>-</Text>
@@ -813,7 +830,7 @@ export default function DashboardScreen({ navigation }) {
             
             {/* Match Details - Inline */}
             <Text style={styles.compactDetails} numberOfLines={1}>
-              📍 {lcm.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {lcm.course_name || 'Course'} • {lcm.match_date ? formatDateLocal(lcm.match_date) : '-'}
+              {lcm.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {lcm.course_name || 'Course'} • {lcm.match_date ? formatDateLocal(lcm.match_date) : '-' }
             </Text>
             
             <View style={{ marginTop: Spacing.sm, gap: Spacing.sm }}>
@@ -849,7 +866,7 @@ export default function DashboardScreen({ navigation }) {
                 fullWidth={true}
               />
               <EnhancedButton
-                title="Team Details"
+                title="Team Results"
                 onPress={() => {
                   const lcm = playerData.lastCompletedMatch;
                   navigation.navigate('TeamResults', {

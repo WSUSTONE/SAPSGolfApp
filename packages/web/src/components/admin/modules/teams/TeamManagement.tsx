@@ -338,7 +338,7 @@ const TeamManagement: React.FC = () => {
         </DialogTitle>
         <DialogContent>
           <Grid container spacing={3} sx={{ mt: 0 }}>
-            {/* Team Details */}
+            {/* Team Results */}
             <Grid item xs={12}>
               <Grid container spacing={2}>
                 <Grid item xs={12}>

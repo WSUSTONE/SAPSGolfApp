@@ -15,7 +15,7 @@ if (-not (Test-Path ".git")) {
 
 # Get current branch
 $currentBranch = git branch --show-current
-Write-Host "📍 Current branch: $currentBranch" -ForegroundColor Yellow
+Write-Host "Current branch: $currentBranch" -ForegroundColor Yellow
 
 # Ensure we're on main/master
 if ($currentBranch -ne "main" -and $currentBranch -ne "master") {

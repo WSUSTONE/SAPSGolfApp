@@ -115,10 +115,10 @@ export default function PlayScreen({ navigation }) {
         {/* Location + Date */}
         <View style={styles.infoRow}>
           <Text style={styles.infoItem}>
-            📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {match.course_name || 'TBD'}
+            {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {match.course_name || 'TBD'}
           </Text>
           <Text style={[styles.infoItem, styles.infoItemSecondary]}>
-            📅 {match.date ? formatDateLocal(match.date) : 'Date TBD'}
+            {match.date ? formatDateLocal(match.date) : 'Date TBD'}
             {match.tee_time ? ` at ${formatTeeTime(match.tee_time)}` : ''}
           </Text>
         </View>

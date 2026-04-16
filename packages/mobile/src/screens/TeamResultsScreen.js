@@ -16,6 +16,7 @@ import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyle
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import StatusBadge from '../components/ui/StatusBadge';
+import { RookieBadge } from '../components/ui/RookieBadge';
 import { supabase } from '../config/supabase';
 import { formatDateLocal } from '../utils/dateUtils';
 
@@ -145,6 +146,7 @@ export default function TeamResultsScreen({ navigation, route }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [rookiePlayerIds, setRookiePlayerIds] = useState(new Set());
 
   // Get team ID from route params or player data
   const teamId = route?.params?.teamId || playerData?.teamInfo?.team_id;
@@ -342,6 +344,12 @@ export default function TeamResultsScreen({ navigation, route }) {
   // Initialize data loading
   useEffect(() => {
     loadTeamMatches();
+    const year = new Date().getFullYear();
+    supabase
+      .from('players')
+      .select('id')
+      .eq('year_joined', year)
+      .then(({ data }) => setRookiePlayerIds(new Set((data ?? []).map(p => p.id))));
   }, [teamId]);
 
   // Calculate season record from completed matches
@@ -569,9 +577,12 @@ export default function TeamResultsScreen({ navigation, route }) {
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               {/* Player */}
               <View style={{ flex: 1, marginRight: Spacing.sm }}>
-                <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: colors.textPrimary }]} numberOfLines={1} ellipsizeMode="tail">
-                  {pair.playerMatch?.player_name || 'TBD'}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: colors.textPrimary }]} numberOfLines={1} ellipsizeMode="tail">
+                    {pair.playerMatch?.player_name || 'TBD'}
+                  </Text>
+                  {pair.playerMatch?.player_id && rookiePlayerIds.has(pair.playerMatch.player_id) && <RookieBadge size={14} />}
+                </View>
                 {pair.playerMatch && (
                   <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]} numberOfLines={2}>
                     HCP {pair.playerMatch.player_handicap} {'\n'} 
@@ -591,9 +602,12 @@ export default function TeamResultsScreen({ navigation, route }) {
               </View>
               {/* Opponent */}
               <View style={{ flex: 1, marginLeft: Spacing.sm, alignItems: 'flex-end' }}>
-                <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: colors.textPrimary, textAlign: 'right' }]} numberOfLines={1} ellipsizeMode="tail">
-                  {pair.playerMatch?.opponent_name || 'TBD'}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
+                  {pair.playerMatch?.opponent_id && rookiePlayerIds.has(pair.playerMatch.opponent_id) && <RookieBadge size={14} />}
+                  <Text style={[CommonStyles.cardTitle, { fontSize: Typography.sm, color: colors.textPrimary, textAlign: 'right' }]} numberOfLines={1} ellipsizeMode="tail">
+                    {pair.playerMatch?.opponent_name || 'TBD'}
+                  </Text>
+                </View>
                 {pair.playerMatch && (
                   <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs, textAlign: 'right' }]} numberOfLines={2}>
                     HCP {pair.playerMatch.opponent_handicap} {'\n'}

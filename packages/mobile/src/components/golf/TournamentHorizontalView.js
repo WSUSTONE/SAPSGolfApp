@@ -517,7 +517,7 @@ export default function TournamentHorizontalView({
           <Text style={styles.infoBarText}>⏰ {formattedTeeTime}</Text>
         )}
         {courseName && (
-          <Text style={styles.infoBarText} numberOfLines={1}>📍 {courseName}</Text>
+          <Text style={styles.infoBarText} numberOfLines={1}>{courseName}</Text>
         )}
         <Text style={styles.infoBarText} numberOfLines={1}>{getFormatLabel(matchFormat)}</Text>
         {matchStatus && (

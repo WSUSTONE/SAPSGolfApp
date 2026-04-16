@@ -393,7 +393,7 @@ function HomeStack() {
     <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
       <Stack.Screen name="Dashboard" component={DashboardScreen} options={{ gestureEnabled: false }} />
       {/* Match scoring - used by Dashboard next match card */}
-      <Stack.Screen name="ScoringScreen" component={ScoringScreenWrapper} />
+      <Stack.Screen name="ScoringScreen" component={ScoringScreenWrapper} options={{ headerShown: false }} />
       {/* Team results - used by Dashboard last match card */}
       <Stack.Screen name="TeamResults" component={TeamResultsScreen} />
       {/* WeeklyTeeSheet moved to TeeSheetTab - kept here for cross-tab navigation */}
@@ -632,12 +632,11 @@ function AppContent() {
           <Stack.Screen
             name="ScoringScreen"
             component={ScoringScreenWrapper}
-            options={({ navigation }) => ({
-              headerShown: true,
+            options={{
+              headerShown: false,
               presentation: 'fullScreenModal',
               animation: 'slide_from_bottom',
-              header: () => <CustomHeader navigation={navigation} title="Scorecard" />,
-            })}
+            }}
           />
         </Stack.Navigator>
       </NavigationContainer>

@@ -1,7 +1,8 @@
 import React from 'react';
-import { TouchableOpacity, Text } from 'react-native';
+import { TouchableOpacity, Text, View } from 'react-native';
 import { CommonStyles, Colors } from '../styles/CommonStyles';
 import { useTheme } from '../contexts/ThemeContext';
+import { RookieBadge } from './ui/RookieBadge';
 
 /**
  * Universal PlayerLink component for mobile
@@ -13,7 +14,8 @@ export const PlayerLink = ({
   navigation,
   style = {},
   textStyle = {},
-  disabled = false
+  disabled = false,
+  isRookie = false,
 }) => {
   const { colors } = useTheme();
   const handlePress = () => {
@@ -29,38 +31,35 @@ export const PlayerLink = ({
   };
 
   if (disabled || !playerId || !navigation) {
-    // Render as plain text if disabled or missing required props
     return (
-      <Text style={[CommonStyles.listItemName, textStyle, style]}>
-        {playerName || 'Unknown Player'}
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Text style={[CommonStyles.listItemName, textStyle, style]}>
+          {playerName || 'Unknown Player'}
+        </Text>
+        {isRookie && <RookieBadge />}
+      </View>
     );
   }
 
   return (
-    <TouchableOpacity 
-      onPress={handlePress}
-      style={[
-        {
-          // Add subtle visual feedback for clickable text
-          borderRadius: 4,
-          paddingHorizontal: 2,
-          paddingVertical: 1,
-        },
-        style
-      ]}
-      activeOpacity={0.7}
-    >
-      <Text
-        style={[
-          CommonStyles.listItemName,
-          { color: colors.textPrimary },
-          textStyle,
-        ]}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <TouchableOpacity
+        onPress={handlePress}
+        style={[{ borderRadius: 4, paddingHorizontal: 2, paddingVertical: 1 }, style]}
+        activeOpacity={0.7}
       >
-        {playerName || 'Unknown Player'}
-      </Text>
-    </TouchableOpacity>
+        <Text
+          style={[
+            CommonStyles.listItemName,
+            { color: colors.textPrimary },
+            textStyle,
+          ]}
+        >
+          {playerName || 'Unknown Player'}
+        </Text>
+      </TouchableOpacity>
+      {isRookie && <RookieBadge />}
+    </View>
   );
 };
 

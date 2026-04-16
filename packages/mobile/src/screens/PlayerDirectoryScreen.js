@@ -14,6 +14,7 @@ import EnhancedCard from '../components/ui/EnhancedCard';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { supabase } from '../config/supabase';
 import { useTheme } from '../contexts/ThemeContext';
+import { RookieBadge } from '../components/ui/RookieBadge';
 
 export default function PlayerDirectoryScreen({ navigation }) {
   const { colors } = useTheme();
@@ -128,16 +129,19 @@ export default function PlayerDirectoryScreen({ navigation }) {
 
         {/* Name */}
         <View style={{ flex: 1 }}>
-          <Text
-            style={{
-              fontSize: Typography.md,
-              fontWeight: '600',
-              color: colors.textPrimary,
-            }}
-            numberOfLines={1}
-          >
-            {item.name}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text
+              style={{
+                fontSize: Typography.md,
+                fontWeight: '600',
+                color: colors.textPrimary,
+              }}
+              numberOfLines={1}
+            >
+              {item.name}
+            </Text>
+            {item.year_joined === new Date().getFullYear() && <RookieBadge />}
+          </View>
           {yearsInLeague != null && (
             <Text style={{ fontSize: Typography.xs, color: colors.textSecondary }}>
               {yearsInLeague} yr{yearsInLeague !== 1 ? 's' : ''} in SAPS

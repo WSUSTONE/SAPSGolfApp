@@ -13,6 +13,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { serviceFactory, supabase } from '../config/supabase';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import { formatDateLocal, formatTeeTime } from '../utils/dateUtils';
+import { RookieBadge } from '../components/ui/RookieBadge';
 
 export default function WeeklyTeeSheetScreen({ route }) {
   const { colors } = useTheme();
@@ -30,6 +31,7 @@ export default function WeeklyTeeSheetScreen({ route }) {
   const [loadingWeeks, setLoadingWeeks] = useState(true);
   const [loadingMatches, setLoadingMatches] = useState(false);
   const [error, setError] = useState(null);
+  const [rookiePlayerIds, setRookiePlayerIds] = useState(new Set());
 
   const resolveSeasonAndWeeks = useCallback(async () => {
     setLoadingWeeks(true);
@@ -60,21 +62,26 @@ export default function WeeklyTeeSheetScreen({ route }) {
 
       const { data: seasonMatches } = await supabase
         .from('matches')
-        .select('week_number, date')
+        .select('week_number, date, status')
         .eq('season_id', seasonId)
         .order('week_number', { ascending: true });
 
-      const seenWeeks = new Map();
+      const weekMap = new Map();
       (seasonMatches || []).forEach((match) => {
-        if (match.week_number != null && !seenWeeks.has(match.week_number)) {
-          seenWeeks.set(match.week_number, match.date || null);
+        if (match.week_number == null) return;
+        const existing = weekMap.get(match.week_number);
+        if (!existing) {
+          weekMap.set(match.week_number, { date: match.date || null, allDone: match.status === 'completed' });
+        } else {
+          existing.allDone = existing.allDone && match.status === 'completed';
         }
       });
 
-      const seasonWeeks = Array.from(seenWeeks.entries()).map(([weekNumber, date]) => ({
+      const seasonWeeks = Array.from(weekMap.entries()).map(([weekNumber, { date, allDone }]) => ({
         week_number: weekNumber,
         label: `Week ${weekNumber}`,
         match_date: date,
+        is_done: allDone,
       }));
 
       setWeeks(seasonWeeks);
@@ -120,6 +127,12 @@ export default function WeeklyTeeSheetScreen({ route }) {
 
   useEffect(() => {
     resolveSeasonAndWeeks();
+    const year = new Date().getFullYear();
+    supabase
+      .from('players')
+      .select('id')
+      .eq('year_joined', year)
+      .then(({ data }) => setRookiePlayerIds(new Set((data ?? []).map(p => p.id))));
   }, [resolveSeasonAndWeeks]);
 
   useEffect(() => {
@@ -203,18 +216,24 @@ export default function WeeklyTeeSheetScreen({ route }) {
           <View style={styles.weekRow}>
             {weeks.map((week) => {
               const selected = selectedWeek === week.week_number;
+              const done = week.is_done && !selected;
               return (
                 <TouchableOpacity
                   key={week.week_number}
-                  style={[styles.weekChip, selected && styles.weekChipSelected]}
+                  style={[styles.weekChip, selected && styles.weekChipSelected, done && styles.weekChipDone]}
                   onPress={() => setSelectedWeek(week.week_number)}
                 >
-                  <Text style={[styles.weekChipText, selected && styles.weekChipTextSelected]}>
+                  <Text style={[styles.weekChipText, selected && styles.weekChipTextSelected, done && styles.weekChipTextDone]}>
                     {week.label}
                   </Text>
                   {week.match_date && (
-                    <Text style={[styles.weekChipDate, selected && styles.weekChipTextSelected]}>
+                    <Text style={[styles.weekChipDate, (selected || done) && styles.weekChipTextSelected]}>
                       {formatDateLocal(week.match_date)}
+                    </Text>
+                  )}
+                  {week.is_done && (
+                    <Text style={[styles.weekChipDoneLabel, selected && styles.weekChipTextSelected]}>
+                      ✓ Done
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -257,7 +276,7 @@ export default function WeeklyTeeSheetScreen({ route }) {
                   {group.teeTimeKey === 'unassigned' ? 'Unassigned' : formatTeeTime(group.teeTimeKey)}
                 </Text>
                 {courseName ? (
-                  <Text style={styles.groupCourse}>📍 {courseName}</Text>
+                  <Text style={styles.groupCourse}>{courseName}</Text>
                 ) : null}
               </View>
               {group.matches.map((pm, idx) => {
@@ -268,13 +287,17 @@ export default function WeeklyTeeSheetScreen({ route }) {
                 return (
                   <View key={pm.id} style={[styles.row, idx === 0 && styles.rowFirst]}>
                     <View style={styles.rowMainLine}>
-                      <Text style={styles.rowMain}>
-                        {pm.player_name || 'Unknown'}
-                        {playerSuffix ? ` (${playerSuffix})` : ''}
-                        {' vs '}
-                        {pm.opponent_name || 'TBD'}
-                        {oppSuffix ? ` (${oppSuffix})` : ''}
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4, flex: 1 }}>
+                        <Text style={styles.rowMain}>
+                          {pm.player_name || 'Unknown'}{playerSuffix ? ` (${playerSuffix})` : ''}
+                        </Text>
+                        {pm.player_id && rookiePlayerIds.has(pm.player_id) && <RookieBadge size={16} />}
+                        <Text style={styles.rowMain}>{' vs '}</Text>
+                        <Text style={styles.rowMain}>
+                          {pm.opponent_name || 'TBD'}{oppSuffix ? ` (${oppSuffix})` : ''}
+                        </Text>
+                        {pm.opponent_id && rookiePlayerIds.has(pm.opponent_id) && <RookieBadge size={16} />}
+                      </View>
                       {pm.nine_played ? (
                         <View style={styles.sideBadge}>
                           <Text style={styles.sideBadgeText}>
@@ -332,6 +355,10 @@ const makeStyles = (colors) => StyleSheet.create({
     borderColor: Colors.primary,
     backgroundColor: Colors.primary,
   },
+  weekChipDone: {
+    borderColor: Colors.success,
+    backgroundColor: Colors.success,
+  },
   weekChipText: {
     fontSize: Typography.sm,
     fontWeight: '600',
@@ -340,10 +367,19 @@ const makeStyles = (colors) => StyleSheet.create({
   weekChipTextSelected: {
     color: Colors.white,
   },
+  weekChipTextDone: {
+    color: Colors.white,
+  },
   weekChipDate: {
     marginTop: 2,
     fontSize: Typography.xs,
     color: colors.textSecondary,
+  },
+  weekChipDoneLabel: {
+    marginTop: 2,
+    fontSize: Typography.xs,
+    fontWeight: '700',
+    color: Colors.white,
   },
   searchInput: {
     backgroundColor: colors.cardBackground,

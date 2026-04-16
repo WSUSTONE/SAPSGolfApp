@@ -303,6 +303,17 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
 
   return (
     <View style={styles.container}>
+      {/* Exit/Close Header with Safe Area */}
+      <View style={[styles.exitHeader, { paddingTop: insets.top + 12 }]}>
+        <View style={styles.exitButtonPlaceholder} />
+        <Text style={styles.exitTitle}>
+          {isReadOnly ? 'Match Completed' : 'Hole-by-Hole Scoring'}
+        </Text>
+        <TouchableOpacity onPress={onClose} style={styles.exitButton}>
+          <Text style={styles.exitButtonText}>Close</Text>
+        </TouchableOpacity>
+      </View>
+
       {/* Hole Header — compact green bar */}
       <View style={[styles.holeHeader, { backgroundColor: getParColor(currentHole.par) }]}>
         <View>
@@ -336,10 +347,10 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
       {match && (
         <View style={styles.matchContext}>
           <Text style={styles.matchContextText} numberOfLines={2}>
-            📍 {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} · {match.course_name || match.course || 'Course'}
+            {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} · {match.course_name || match.course || 'Course'}
           </Text>
           <Text style={styles.matchContextText}>
-            📅 {formatDateLocal(match.date || match.match_date)}
+            {formatDateLocal(match.date || match.match_date)}
             {match.tee_time ? ` at ${formatTeeTime(match.tee_time)}` : ''}
           </Text>
         </View>

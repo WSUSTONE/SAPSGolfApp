@@ -592,7 +592,7 @@ export default function TeamScorecardScreen({ route, navigation }) {
             {dateLabel ? ` · ${dateLabel}` : ''}
           </Text>
           {round.course?.name && (
-            <Text style={styles.subheader}>📍 {round.course.name}</Text>
+            <Text style={styles.subheader}>{round.course.name}</Text>
           )}
           <View style={styles.membersRow}>
             {members.map(m => (

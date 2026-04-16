@@ -39,6 +39,7 @@ export default function LeaderboardScreen({ navigation }) {
   const [showSeasonModal, setShowSeasonModal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [rookiePlayerIds, setRookiePlayerIds] = useState(new Set());
 
   // Load leaderboard data function (moved outside useEffect to be accessible)
   const loadLeaderboard = async (seasonId = null) => {
@@ -289,6 +290,12 @@ export default function LeaderboardScreen({ navigation }) {
   // Load leaderboard data on component mount
   useEffect(() => {
     loadLeaderboard();
+    const year = new Date().getFullYear();
+    supabase
+      .from('players')
+      .select('id')
+      .eq('year_joined', year)
+      .then(({ data }) => setRookiePlayerIds(new Set((data ?? []).map(p => p.id))));
   }, []);
 
   // Load team data when tab switches to teams
@@ -372,6 +379,7 @@ export default function LeaderboardScreen({ navigation }) {
                     playerId={player.player_id}
                     playerName={player.player_name || 'Unknown Player'}
                     navigation={navigation}
+                    isRookie={rookiePlayerIds.has(player.player_id)}
                   />
                   <Text style={CommonStyles.listItemDetails}>
                     {player.team_name ? `${player.team_name}` : ''}

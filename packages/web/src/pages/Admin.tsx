@@ -23,6 +23,7 @@ import {
   SwapHoriz as SwapHorizIcon,
   Casino as CasinoIcon,
   EventBusy as EventBusyIcon,
+  CloudUpload as CloudUploadIcon,
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLeague } from '../contexts/LeagueContext';
@@ -41,6 +42,7 @@ import NineSideManagement from '../components/admin/modules/matches/NineSideMana
 import AdminScoreEntry from '../components/admin/modules/matches/AdminScoreEntry';
 import TestDataTools from '../components/admin/TestDataTools';
 import DocumentsManagement from '../components/admin/modules/documents/DocumentsManagement';
+import FlyersManagement from '../components/admin/modules/flyers/FlyersManagement';
 import SystemSettings from '../components/admin/modules/system/SystemSettings';
 import AdminTournaments from './admin/Tournaments';
 import ActiveUsersPanel from '../components/admin/ActiveUsersPanel';
@@ -126,6 +128,12 @@ const Admin = () => {
       component: <DocumentsManagement />,
       slug: 'documents',
     }] : []),
+    {
+      label: 'Flyers',
+      icon: <CloudUploadIcon />,
+      component: <FlyersManagement />,
+      slug: 'flyers',
+    },
     ...(features.headToHeadMatchPlay ? [{
       label: 'Score Entry',
       icon: <ScoreIcon />,

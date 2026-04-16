@@ -84,6 +84,7 @@ export default function Layout() {
     { text: 'Historical Stats', icon: <HistoryIcon />, path: '/historical-stats' },
     { text: 'Features', icon: <DescriptionIcon />, path: '/features' },
     { text: 'How-Tos', icon: <MenuBookIcon />, path: '/how-tos' },
+    { text: 'Documents', icon: <DescriptionIcon />, path: '/flyers' },
     ...(pages.rulesAndBylaws ? [{ text: 'Rules & Bylaws', icon: <GavelIcon />, path: '/rulesandbylaws' }] : []),
     { text: 'Get Mobile App', icon: <PhoneIphoneIcon />, path: '/get-mobile-app' },
     { text: 'Support', icon: <HelpOutlineIcon />, path: '/support' },
