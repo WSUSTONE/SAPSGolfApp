@@ -20,6 +20,7 @@ export interface PageHeroProps {
   showWeather?: boolean;
   weatherLocation?: string;
   actions?: React.ReactNode;
+  statsRow?: React.ReactNode;
   theme?: 'green' | 'blue' | 'purple' | 'orange' | 'red' | 'teal' | 'indigo' | 'gray' | 'primary' | 'secondary';
   variant?: 'hero' | 'simple';
   showBackButton?: boolean;
@@ -137,6 +138,7 @@ export const PageHero: React.FC<PageHeroProps> = ({
   showWeather,
   weatherLocation = 'Portland, OR',
   actions,
+  statsRow,
   theme = 'primary',
   variant = 'simple',
   showBackButton = false,
@@ -300,6 +302,11 @@ export const PageHero: React.FC<PageHeroProps> = ({
             </Box>
           )}
         </Box>
+        {statsRow && (
+          <Box sx={{ mt: 1.5, pt: 1.5, borderTop: '1px solid', borderColor: alpha(colors.accent, 0.12) }}>
+            {statsRow}
+          </Box>
+        )}
       </Paper>
     );
   }
@@ -399,6 +406,11 @@ export const PageHero: React.FC<PageHeroProps> = ({
               }
               return child;
             })}
+          </Box>
+        )}
+        {statsRow && (
+          <Box sx={{ mt: 2, pt: 2, borderTop: `1px solid ${alpha('#ffffff', 0.2)}` }}>
+            {statsRow}
           </Box>
         )}
       </Paper>

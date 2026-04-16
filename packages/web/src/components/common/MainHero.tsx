@@ -12,7 +12,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { useLayout } from '../../contexts/LayoutContext';
 import { AdminModeToggle } from './AdminModeToggle';
 
-interface MainHeroProps extends Omit<PageHeroProps, 'userName' | 'showWeather' | 'actions'> {
+interface MainHeroProps extends Omit<PageHeroProps, 'userName' | 'showWeather' | 'actions' | 'statsRow'> {
   showWeather?: boolean;
   weatherLocation?: string;
   showNotifications?: boolean;
@@ -121,9 +121,6 @@ const MainHero: React.FC<MainHeroProps> = ({
           </IconButton>
         </Tooltip>
       )}
-
-      {/* Custom actions passed from parent */}
-      {customActions}
     </Box>
   );
 
@@ -135,6 +132,7 @@ const MainHero: React.FC<MainHeroProps> = ({
       showWeather={showWeather}
       weatherLocation={weatherLocation}
       actions={actions}
+      statsRow={customActions}
       theme={theme}
       variant={variant}
       showBackButton={showBackButton}

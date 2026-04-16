@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
-import { Typography, Box, Paper, Grid, Button, Skeleton } from '@mui/material';
+import { Typography, Box, Paper, Grid, Button, Skeleton, Chip } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import PhoneIphoneIcon from '@mui/icons-material/PhoneIphone';
 import RefreshIcon from '@mui/icons-material/Refresh';
@@ -279,6 +279,30 @@ const Dashboard = () => {
       <MainHero
         title={playerInfo?.name || 'Dashboard'}
         subtitle="Your SAPS Golf Dashboard"
+        customActions={leaderboardStats ? (
+          <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center' }}>
+            {leaderboardStats.rank > 0 && (
+              <Chip
+                label={`Individual Rank: #${leaderboardStats.rank} of ${leaderboardStats.total_players}`}
+                size="small"
+                color="primary"
+                variant="outlined"
+              />
+            )}
+            <Chip
+              label={`Individual Points: ${leaderboardStats.points}`}
+              size="small"
+              color="primary"
+            />
+            {leaderboardStats.team_rank !== undefined && (
+              <Chip
+                label={`Team Rank: #${leaderboardStats.team_rank}`}
+                size="small"
+                variant="outlined"
+              />
+            )}
+          </Box>
+        ) : undefined}
       />
 
       {/* Mobile App Banner — always full width */}
@@ -322,72 +346,36 @@ const Dashboard = () => {
         <PlayerTournamentMatches />
       </Box>
 
-      {/* Main 2-column layout: left=matches, right=leaderboard */}
-      <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }} alignItems="flex-start">
+      {/* Matches — full width */}
+      <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
 
-        {/* ── LEFT COLUMN (matches) ── */}
-        <Grid item xs={12} md={8}>
-          <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
-
-            {/* Next Match (Coming Up) */}
-            <Grid item xs={12}>
-              <PlayerNextMatchComponent />
-            </Grid>
-
-            {/* Last Completed Match */}
-            <Grid item xs={12}>
-              <Paper sx={{ p: { xs: 1.5, sm: 2 } }}>
-                <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
-                  Last Completed Match
-                </Typography>
-                {lastCompletedMatch ? (
-                  <MatchCard match={lastCompletedMatch} opponentContact={lastMatchOpponentId ? opponentContacts[lastMatchOpponentId] : undefined} />
-                ) : (
-                  <Box sx={{ py: 1 }}>
-                    <Typography variant="body2" fontWeight="bold">No completed matches yet</Typography>
-                    <Typography variant="body2" color="textSecondary">
-                      Your match results will appear here after completion.
-                    </Typography>
-                    {playerInfo && (
-                      <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
-                        {getYearsInLeague(resolveJoinYear(playerInfo as any), (playerInfo as any)?.skipped_years)} years in league
-                      </Typography>
-                    )}
-                  </Box>
-                )}
-              </Paper>
-            </Grid>
-
-          </Grid>
+        {/* Next Match (Coming Up) */}
+        <Grid item xs={12}>
+          <PlayerNextMatchComponent />
         </Grid>
 
-        {/* ── RIGHT COLUMN (leaderboard only) ── */}
-        <Grid item xs={12} md={4}>
-          <Grid container spacing={{ xs: 1.5, sm: 2, md: 3 }}>
-
-            {/* Leaderboard Card */}
-            {leaderboardStats && (
-              <Grid item xs={12} sm={6} md={12}>
-                <Paper sx={{ p: { xs: 1.5, sm: 2 } }}>
-                  <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
-                    Leaderboard
+        {/* Last Completed Match */}
+        <Grid item xs={12}>
+          <Paper sx={{ p: { xs: 1.5, sm: 2 } }}>
+            <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
+              Last Completed Match
+            </Typography>
+            {lastCompletedMatch ? (
+              <MatchCard match={lastCompletedMatch} opponentContact={lastMatchOpponentId ? opponentContacts[lastMatchOpponentId] : undefined} />
+            ) : (
+              <Box sx={{ py: 1 }}>
+                <Typography variant="body2" fontWeight="bold">No completed matches yet</Typography>
+                <Typography variant="body2" color="textSecondary">
+                  Your match results will appear here after completion.
+                </Typography>
+                {playerInfo && (
+                  <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
+                    {getYearsInLeague(resolveJoinYear(playerInfo as any), (playerInfo as any)?.skipped_years)} years in league
                   </Typography>
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                    {leaderboardStats.rank > 0 && (
-                      <Typography variant="body2">
-                        <strong>Overall Position:</strong> #{leaderboardStats.rank} of {leaderboardStats.total_players}
-                      </Typography>
-                    )}
-                    <Typography variant="body2"><strong>Points:</strong> {leaderboardStats.points}</Typography>
-                    {leaderboardStats.team_rank !== undefined && (
-                      <Typography variant="body2"><strong>Team Standing:</strong> #{leaderboardStats.team_rank}</Typography>
-                    )}
-                  </Box>
-                </Paper>
-              </Grid>
+                )}
+              </Box>
             )}
-
-          </Grid>
+          </Paper>
         </Grid>
 
       </Grid>
