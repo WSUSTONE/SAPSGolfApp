@@ -37,6 +37,7 @@ import {
 } from '@mui/icons-material';
 import { Team, Player, TeamPlayerInput } from '@saps-golf/core';
 import { useAdmin } from '../../../../contexts/AdminContext';
+import { useTeams, DisplayTeam } from '../../../../hooks/useTeams';
 
 // Define a combined player with position type
 type PlayerWithPosition = Player & { position: number };
@@ -45,10 +46,9 @@ const TeamManagement: React.FC = () => {
   // Get centralized button styles
   const buttonStyles = getAdminButtonStyles('green');
   
-  // Get all values from context
+  // Get admin context for seasons and admin functions
   const {
     adminService,
-    teams = [],
     players = [],
     seasons = [],
     fetchData,
@@ -63,8 +63,10 @@ const TeamManagement: React.FC = () => {
   const [editMode, setEditMode] = useState(false);
   const [currentTeam, setCurrentTeam] = useState<Partial<Team>>({});
   const [selectedPlayers, setSelectedPlayers] = useState<TeamPlayerInput[]>([]);
-  const [teamPlayers, setTeamPlayers] = useState<Record<string, Player[]>>({});
   const [selectedSeason, setSelectedSeason] = useState<string>('');
+
+  // Use optimized useTeams hook - fetches teams with players in one query
+  const { teams, refetch: refetchTeams } = useTeams(selectedSeason);
 
   // Set default season to the most recent one
   useEffect(() => {
@@ -97,66 +99,8 @@ const TeamManagement: React.FC = () => {
     setReplacementPlayerId('');
   };
 
-  // Effect to load team players when teams change
-  useEffect(() => {
-    const fetchTeamPlayers = async () => {
-      if (!adminService) return;
-      if (teams.length === 0) {
-        setTeamPlayers({});
-        return;
-      }
-      
-      const teamPlayersMap: Record<string, Player[]> = {};
-      
-      for (const team of teams) {
-        const result = await adminService.getTeamPlayers(team.id);
-        if (result.success && result.data) {
-                  // Access player data from the nested player property returned by the API
-          // Team player data loaded successfully
-          
-          const teamPlayersList = result.data.map(tp => {
-            const playerData = tp.player || tp.players;
-            // Player data is nested under a 'player' property in team_players
-            if (!playerData) return null;
-            
-            // Handle both name formats (unified name field or first_name/last_name fields)
-            let playerName = '';
-            if (playerData.name) {
-              playerName = playerData.name;
-            } else if (playerData.first_name || playerData.last_name) {
-              playerName = `${playerData.first_name || ''} ${playerData.last_name || ''}`.trim();
-            }
-            
-            return {
-              id: tp.player_id,
-              name: playerName,
-              email: playerData.email || '',
-              phone: playerData.phone || null,
-              index: playerData.index || 0,
-              date_of_birth: playerData.date_of_birth || null,
-              created_at: playerData.created_at || null,
-              updated_at: playerData.updated_at || null,
-              position: tp.position,
-            } as PlayerWithPosition;
-          }).filter(Boolean) as PlayerWithPosition[];
-          
-          // Sort by position
-          teamPlayersList.sort((a, b) => a.position - b.position);
-          
-          teamPlayersMap[team.id] = teamPlayersList;
-        }
-      }
-      
-      setTeamPlayers(teamPlayersMap);
-    };
-    
-    fetchTeamPlayers();
-  }, [teams, adminService]);
-
-  // Filter teams by selected season - only show teams when season is selected
-  const filteredTeams = selectedSeason 
-    ? teams.filter(team => team.season_id === selectedSeason)
-    : [];
+  // Teams are already filtered by season via useTeams hook
+  const filteredTeams = teams;
 
   // Open dialog for adding or editing a team
   const handleOpenTeamDialog = async (team?: Team) => {
@@ -245,6 +189,7 @@ const TeamManagement: React.FC = () => {
       }
 
       await fetchData();
+      await refetchTeams();
       if (showNotification) {
         showNotification(`Team ${editMode ? 'updated' : 'created'} successfully`, 'success');
       }
@@ -265,6 +210,7 @@ const TeamManagement: React.FC = () => {
 
     if (!confirmed) return;
     await handleDeleteItem(id, 'team');
+    await refetchTeams();
   };
 
   // Get available players (not already selected)
@@ -315,8 +261,9 @@ const TeamManagement: React.FC = () => {
       <Grid container spacing={3}>
         {filteredTeams && filteredTeams.length > 0 ? (
           filteredTeams.map((team) => {
-            const teamPlayerList = teamPlayers[team.id] || [];
-            const seasonName = seasons.find(s => s.id === team.season_id)?.name || 'Unknown Season';
+            const displayTeam = team as DisplayTeam;
+            const teamPlayerList = displayTeam.team_players || [];
+            const seasonName = seasons.find(s => s.id === selectedSeason)?.name || 'Unknown Season';
             
             return (
               <Grid item xs={12} md={6} key={team.id}>
@@ -326,7 +273,7 @@ const TeamManagement: React.FC = () => {
                     subheader={`Season: ${seasonName}`}
                     action={
                       <Box>
-                        <IconButton onClick={() => handleOpenTeamDialog(team)}>
+                        <IconButton onClick={() => handleOpenTeamDialog(team as unknown as Team)}>
                           <EditIcon />
                         </IconButton>
                         <IconButton onClick={() => handleDeleteTeam(team.id, team.name)}>
@@ -349,7 +296,7 @@ const TeamManagement: React.FC = () => {
                               secondary={`Position: ${player.position}`}
                             />
                             <ListItemSecondaryAction>
-                              <IconButton edge="end" title="Replace Player" onClick={() => openReplaceDialog(team, player)}>
+                              <IconButton edge="end" title="Replace Player" onClick={() => openReplaceDialog(team as unknown as Team, player as PlayerWithPosition)}>
                                 <SwapHorizIcon />
                               </IconButton>
                             </ListItemSecondaryAction>
@@ -534,11 +481,12 @@ const TeamManagement: React.FC = () => {
                 const candidatesSource = players || [];
                 const teamId = replaceTeam?.id || '';
                 const seasonId = replaceTeam?.season_id || '';
-                const currentRosterIds = new Set((teamPlayers[teamId] || []).map(p => p.id));
+                const replaceTeamWithPlayers = teams.find(t => t.id === teamId) as DisplayTeam | undefined;
+                const currentRosterIds = new Set((replaceTeamWithPlayers?.team_players || []).map(p => p.player_id));
                 const usedInSeasonIds = new Set<string>();
                 if (seasonId) {
-                  teams.filter(t => t.season_id === seasonId).forEach(t => {
-                    (teamPlayers[t.id] || []).forEach(p => usedInSeasonIds.add(p.id));
+                  teams.filter(t => (t as DisplayTeam).season_id === seasonId).forEach(t => {
+                    ((t as DisplayTeam).team_players || []).forEach(p => usedInSeasonIds.add(p.player_id));
                   });
                 }
                 return candidatesSource
@@ -585,6 +533,7 @@ const TeamManagement: React.FC = () => {
                   );
                   if (!res.success) throw new Error(res.error?.message || 'Failed to replace player');
                   await fetchData();
+                  await refetchTeams();
                   showNotification('Player replaced successfully', 'success');
                   closeReplaceDialog();
                 } catch (err) {

@@ -34,6 +34,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import EditIcon from '@mui/icons-material/Edit';
 import { AdminTeamService } from '@saps-golf/core';
 import MainHero from '../components/common/MainHero';
+import { RookieChip } from '../components/RookieChip';
 
 interface Season {
   id: string;
@@ -111,7 +112,7 @@ const Teams: React.FC = () => {
   const filteredTeams = allTeams.filter((team: DisplayTeam) => 
     team.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     team?.team_players?.some(tp => 
-      tp.player_name.toLowerCase().includes(searchQuery.toLowerCase())
+      tp.name.toLowerCase().includes(searchQuery.toLowerCase())
     )
   );
 
@@ -242,8 +243,13 @@ const Teams: React.FC = () => {
                       {member.position}
                     </Avatar>
                     <ListItemText
-                      primary={member.player_name}
-                      secondary={`Position: ${member.position} | Index: ${member.player_index}`}
+                      primary={
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                          <span>{member.name}</span>
+                          {member.year_joined === new Date().getFullYear() && <RookieChip />}
+                        </Box>
+                      }
+                      secondary={`Position: ${member.position} | Index: ${member.index}`}
                       primaryTypographyProps={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}
                       secondaryTypographyProps={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}
                     />
@@ -289,8 +295,13 @@ const Teams: React.FC = () => {
                           {member.position}
                         </Avatar>
                         <ListItemText
-                          primary={member.player_name}
-                          secondary={`Index: ${member.player_index}`}
+                          primary={
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                              <span>{member.name}</span>
+                              {member.year_joined === new Date().getFullYear() && <RookieChip />}
+                            </Box>
+                          }
+                          secondary={`Index: ${member.index}`}
                           primaryTypographyProps={{ fontSize: { xs: '0.8rem', sm: '0.875rem' } }}
                           secondaryTypographyProps={{ fontSize: { xs: '0.7rem', sm: '0.75rem' } }}
                         />

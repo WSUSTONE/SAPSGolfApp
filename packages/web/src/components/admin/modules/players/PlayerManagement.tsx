@@ -48,6 +48,7 @@ import { Player } from '@saps-golf/core';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import PlayerRoundsManagement from './PlayerRoundsManagement';
+import { RookieChip } from '../../../../components/RookieChip';
 import { PlayerTeePreferences } from '../../../player/PlayerTeePreferences';
 
 // Helper function to calculate age from date of birth
@@ -407,6 +408,7 @@ const PlayerManagement: React.FC = () => {
             {getInitials(player?.name ?? '')}
           </Avatar>
           <Typography variant="body2" fontWeight={500}>{value as string}</Typography>
+          {player?.year_joined === new Date().getFullYear() && <RookieChip />}
         </Box>
       ),
     },

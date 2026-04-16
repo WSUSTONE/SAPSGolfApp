@@ -44,6 +44,7 @@ import {
 } from '@mui/icons-material';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import AdminHero from '../../common/AdminHero';
+import { RookieChip } from '../../../../components/RookieChip';
 
 interface PlayerHandicap {
   id: string;
@@ -53,6 +54,7 @@ interface PlayerHandicap {
   is_active: boolean;
   date_of_birth: string | null;
   tee_preference?: string | null;
+  year_joined?: number | null;
 }
 
 interface EditState {
@@ -164,7 +166,7 @@ const HandicapManagement: React.FC = () => {
     try {
       const { data, error: fetchError } = await supabase
         .from('players')
-        .select('id, name, email, index, is_active, date_of_birth')
+        .select('id, name, email, index, is_active, date_of_birth, year_joined')
         .order('name', { ascending: true });
 
       if (fetchError) throw fetchError;
@@ -643,7 +645,10 @@ const HandicapManagement: React.FC = () => {
                         {getInitials(player.name)}
                       </Avatar>
                       <Box>
-                        <Typography variant="body2" fontWeight={500}>{player.name}</Typography>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                          <Typography variant="body2" fontWeight={500}>{player.name}</Typography>
+                          {player.year_joined === new Date().getFullYear() && <RookieChip />}
+                        </Box>
                         <Typography variant="caption" color="text.secondary">{player.email}</Typography>
                       </Box>
                     </Box>

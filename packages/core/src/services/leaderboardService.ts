@@ -135,24 +135,25 @@ export class LeaderboardService {
       const { data: teamPlayers, error: tpError } = seasonTeamIds.length > 0
         ? await this.supabase
             .from('team_players')
-            .select('player_id, team_id, position, players!inner(id, name, index)')
+            .select('player_id, team_id, position, players!inner(id, name, index, year_joined)')
             .in('team_id', seasonTeamIds)
         : { data: [], error: null };
       if (tpError) throw tpError;
 
       // Build a map of player_id -> team/position/name/index
       const rosterMap = new Map<string, {
-        player_id: string; player_name: string; player_index: number;
+        player_id: string; player_name: string; player_index: number; year_joined: number | null;
         team_id: string; team_name: string; team_position: number;
       }>();
       (teamPlayers || []).forEach((row: any) => {
-        const player = row.players as { id: string; name: string; index: number } | null;
+        const player = row.players as { id: string; name: string; index: number; year_joined: number | null } | null;
         const teamName = teamNameMap.get(row.team_id);
         if (player && teamName) {
           rosterMap.set(row.player_id, {
             player_id: row.player_id,
             player_name: player.name,
             player_index: player.index ?? 0,
+            year_joined: player.year_joined ?? null,
             team_id: row.team_id,
             team_name: teamName,
             team_position: row.position ?? 0,
@@ -210,6 +211,7 @@ export class LeaderboardService {
           player_id: roster.player_id,
           player_name: roster.player_name,
           player_index: roster.player_index,
+          year_joined: roster.year_joined,
           team_id: roster.team_id,
           team_name: roster.team_name,
           team_position: roster.team_position,
@@ -412,6 +414,7 @@ export class LeaderboardService {
             player_id: stats.player_id,
             player_name: stats.player_name,
             player_index: stats.team_position || 0, // Use team position instead of handicap index
+            year_joined: null,
             team_id: stats.team_id,
             team_name: stats.team_name,
             team_position: stats.team_position, // Show team position (1-6)

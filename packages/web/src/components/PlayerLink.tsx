@@ -1,7 +1,8 @@
 import React from 'react';
-import { Link, Typography, TypographyProps } from '@mui/material';
+import { Box, Link, Typography, TypographyProps } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { styled } from '@mui/material/styles';
+import { RookieChip } from './RookieChip';
 
 interface PlayerLinkProps {
   playerId: string;
@@ -11,6 +12,7 @@ interface PlayerLinkProps {
   className?: string;
   onClick?: () => void;
   disabled?: boolean;
+  isRookie?: boolean;
 }
 
 const StyledPlayerLink = styled(Link)(({ theme }) => ({
@@ -43,6 +45,7 @@ export const PlayerLink: React.FC<PlayerLinkProps> = ({
   className,
   onClick,
   disabled = false,
+  isRookie = false,
 }) => {
   const navigate = useNavigate();
 
@@ -65,32 +68,38 @@ export const PlayerLink: React.FC<PlayerLinkProps> = ({
 
   if (disabled) {
     return (
-      <Typography 
-        variant={variant} 
-        color="textSecondary"
-        className={className}
-      >
-        {playerName}
-      </Typography>
+      <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+        <Typography
+          variant={variant}
+          color="textSecondary"
+          className={className}
+        >
+          {playerName}
+        </Typography>
+        {isRookie && <RookieChip />}
+      </Box>
     );
   }
 
   return (
-    <StyledPlayerLink
-      onClick={handleClick}
-      className={className}
-      sx={{ 
-        border: 'none',
-        background: 'none',
-        padding: 0,
-        font: 'inherit',
-        display: 'inline-block',
-      }}
-    >
-      <Typography variant={variant} color={color}>
-        {playerName}
-      </Typography>
-    </StyledPlayerLink>
+    <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+      <StyledPlayerLink
+        onClick={handleClick}
+        className={className}
+        sx={{
+          border: 'none',
+          background: 'none',
+          padding: 0,
+          font: 'inherit',
+          display: 'inline-block',
+        }}
+      >
+        <Typography variant={variant} color={color}>
+          {playerName}
+        </Typography>
+      </StyledPlayerLink>
+      {isRookie && <RookieChip />}
+    </Box>
   );
 };
 

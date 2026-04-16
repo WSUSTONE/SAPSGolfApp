@@ -32,9 +32,12 @@ import AdminHero from '../../common/AdminHero';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
 import { useNavigate } from 'react-router-dom';
+import { RookieChip } from '../../../../components/RookieChip';
 
 interface PlayerMatch {
   id: string;
+  player_id?: string;
+  opponent_id?: string;
   player_name: string;
   opponent_name: string;
   status: string;
@@ -45,7 +48,12 @@ interface PlayerMatch {
 }
 
 const AdminScoreEntry: React.FC = () => {
-  const { seasons, showNotification } = useAdmin();
+  const { seasons, players, showNotification } = useAdmin();
+  const currentYear = new Date().getFullYear();
+  const rookiePlayerIds = useMemo(
+    () => new Set(players.filter(p => (p as any).year_joined === currentYear).map(p => p.id)),
+    [players, currentYear]
+  );
   const serviceFactory = useServiceFactory();
   const navigate = useNavigate();
 
@@ -204,12 +212,23 @@ const AdminScoreEntry: React.FC = () => {
               id: 'player_name',
               label: 'Player',
               minWidth: 150,
+              format: (value: any, row: any) => (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                  <span>{value}</span>
+                  {row.player_id && rookiePlayerIds.has(row.player_id) && <RookieChip />}
+                </Box>
+              ),
             },
             {
               id: 'opponent_name',
               label: 'Opponent',
               minWidth: 150,
-              format: (value: any) => value || 'TBD',
+              format: (value: any, row: any) => value ? (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                  <span>{value}</span>
+                  {row.opponent_id && rookiePlayerIds.has(row.opponent_id) && <RookieChip />}
+                </Box>
+              ) : 'TBD',
             },
             {
               id: 'course_name',

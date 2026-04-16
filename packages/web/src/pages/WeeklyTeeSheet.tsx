@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   Box,
   Typography,
@@ -16,6 +16,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useServiceFactory } from '../contexts/ServiceContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import MainHero from '../components/common/MainHero';
+import { RookieChip } from '../components/RookieChip';
 import { format } from 'date-fns';
 import { parseDateLocal } from '@saps-golf/core';
 import jsPDF from 'jspdf';
@@ -83,6 +84,8 @@ export default function WeeklyTeeSheet() {
   const [loadingMeta, setLoadingMeta] = useState(true);
   const [loadingMatches, setLoadingMatches] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [rookiePlayerIds, setRookiePlayerIds] = useState<Set<string>>(new Set());
+  const rookieLoadedRef = useRef(false);
 
   const loadMeta = useCallback(async () => {
     setLoadingMeta(true);
@@ -179,6 +182,19 @@ export default function WeeklyTeeSheet() {
   useEffect(() => {
     loadMatches();
   }, [loadMatches]);
+
+  useEffect(() => {
+    if (rookieLoadedRef.current) return;
+    rookieLoadedRef.current = true;
+    const year = new Date().getFullYear();
+    supabase
+      .from('players')
+      .select('id, year_joined')
+      .eq('year_joined', year)
+      .then(({ data }) => {
+        setRookiePlayerIds(new Set((data ?? []).map((p: any) => p.id)));
+      });
+  }, [supabase]);
 
   const dedupedMatches = useMemo(() => {
     const seen = new Set<string>();
@@ -660,13 +676,17 @@ export default function WeeklyTeeSheet() {
                 return (
                   <Box key={pm.id}>
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                      <Typography variant="body1" sx={{ fontWeight: 600, flex: 1 }}>
-                        {pm.player_name || 'Unknown'}
-                        {playerSuffix ? ` (${playerSuffix})` : ''}
-                        {' vs '}
-                        {pm.opponent_name || 'TBD'}
-                        {oppSuffix ? ` (${oppSuffix})` : ''}
-                      </Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, flexWrap: 'wrap' }}>
+                        <Typography variant="body1" sx={{ fontWeight: 600 }}>
+                          {pm.player_name || 'Unknown'}{playerSuffix ? ` (${playerSuffix})` : ''}
+                        </Typography>
+                        {rookiePlayerIds.has(pm.player_id) && <RookieChip />}
+                        <Typography variant="body1" sx={{ fontWeight: 600 }}>{' vs '}</Typography>
+                        <Typography variant="body1" sx={{ fontWeight: 600 }}>
+                          {pm.opponent_name || 'TBD'}{oppSuffix ? ` (${oppSuffix})` : ''}
+                        </Typography>
+                        {pm.opponent_id && rookiePlayerIds.has(pm.opponent_id) && <RookieChip />}
+                      </Box>
                       {getSideLabel(pm.nine_played) && (
                         <Chip
                           label={getSideLabel(pm.nine_played)}

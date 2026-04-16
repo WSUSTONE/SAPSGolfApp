@@ -5,11 +5,18 @@ import { useDebugLogger } from '../contexts/DebugLoggingContext';
 export interface DisplayTeam {
   id: string;
   name: string;
+  season_id?: string;
   team_players: Array<{
     id: string;
     player_id: string;
-    player_name: string;
-    player_index: number;
+    name: string;
+    email: string;
+    phone: string | null;
+    index: number;
+    date_of_birth: string | null;
+    created_at: string | null;
+    updated_at: string | null;
+    year_joined: number | null;
     position: number;
   }>;
 }
@@ -44,7 +51,8 @@ export const useTeams = (seasonId?: string) => {
             position,
             players (
               name,
-              index
+              index,
+              year_joined
             )
           )
         `)
@@ -53,14 +61,19 @@ export const useTeams = (seasonId?: string) => {
       if (error) throw error;
 
       const transformedTeams: DisplayTeam[] = (data || []).map(team => ({
-        id: team.id,
-        name: team.name,
+        ...team,
         team_players: (team.team_players || [])
           .map((tp: any) => ({
             id: tp.id,
             player_id: tp.player_id,
-            player_name: tp.players?.name || 'Unknown',
-            player_index: tp.players?.index || 0,
+            name: tp.players?.name || 'Unknown',
+            email: tp.players?.email || '',
+            phone: tp.players?.phone || null,
+            index: tp.players?.index || 0,
+            date_of_birth: tp.players?.date_of_birth || null,
+            created_at: tp.players?.created_at || null,
+            updated_at: tp.players?.updated_at || null,
+            year_joined: tp.players?.year_joined ?? null,
             position: tp.position,
           }))
           .sort((a: any, b: any) => a.position - b.position),

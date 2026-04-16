@@ -213,16 +213,11 @@ export class DashboardService {
         .maybeSingle();
       
       const currentTeamId = playerTeam?.team_id;
-      console.log('Player current team_id:', currentTeamId);
-      
+
       if (currentTeamId) {
         const teamLeaderboard = await leaderboardService.getTeamLeaderboard(activeSeasonId);
-        console.log('Team leaderboard:', teamLeaderboard.length, 'teams for season', activeSeasonId);
-        console.log('Looking for team_id:', currentTeamId);
         const teamEntry = teamLeaderboard.find((t: TeamLeaderboardEntry) => t.team_id === currentTeamId);
-        console.log('Found team entry:', teamEntry);
         teamRank = teamEntry?.rank;
-        console.log('Team rank:', teamRank);
       }
 
       return {

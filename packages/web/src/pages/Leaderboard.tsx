@@ -373,6 +373,12 @@ const Leaderboard: React.FC = () => {
     [cachedPotGameEntries]
   );
 
+  const currentYear = new Date().getFullYear();
+  const rookiePlayerIds = useMemo(
+    () => new Set(playerLeaderboard.filter(p => p.year_joined === currentYear).map(p => p.player_id)),
+    [playerLeaderboard, currentYear]
+  );
+
   const rankedWeekEntries = useMemo(() => {
     const withScores = potGameWeekEntries.filter(e => e.gross_score != null);
     const noScores = potGameWeekEntries.filter(e => e.gross_score == null);
@@ -458,7 +464,6 @@ const Leaderboard: React.FC = () => {
     { id: 'rank', label: 'Rank' },
     { id: 'team_name', label: 'Team' },
     { id: 'total_points', label: 'Total Points' },
-    { id: 'matches_won', label: 'Wins' },
   ];
 
   const showTeamColumns = currentSeason?.season_type !== 'individual';
@@ -558,11 +563,12 @@ const Leaderboard: React.FC = () => {
                 <TableRow key={player.player_id} hover>
                   <TableCell>{player.overall_rank}</TableCell>
                   <TableCell>
-                    <PlayerLink 
-                      playerId={player.player_id} 
+                    <PlayerLink
+                      playerId={player.player_id}
                       playerName={player.player_name}
                       variant="body2"
                       color="primary"
+                      isRookie={player.year_joined === new Date().getFullYear()}
                     />
                   </TableCell>
                   <TableCell>{player.total_points}</TableCell>
@@ -606,7 +612,15 @@ const Leaderboard: React.FC = () => {
                 ) : (
                   sortedPotGameEntries.map(entry => (
                     <TableRow key={entry.player_id} hover>
-                      <TableCell>{entry.player_name}</TableCell>
+                      <TableCell>
+                        <PlayerLink
+                          playerId={entry.player_id}
+                          playerName={entry.player_name}
+                          variant="body2"
+                          color="primary"
+                          isRookie={rookiePlayerIds.has(entry.player_id)}
+                        />
+                      </TableCell>
                       <TableCell align="center">{entry.in_pot_game ? 'Yes' : 'No'}</TableCell>
                       <TableCell align="center">{entry.in_kp_game ? 'Yes' : 'No'}</TableCell>
                       <TableCell align="center">{entry.has_paid ? 'Yes' : 'No'}</TableCell>
@@ -725,7 +739,15 @@ const Leaderboard: React.FC = () => {
                         <TableCell align="center">
                           <Typography variant="body2" color="text.secondary">{teamPos ?? '—'}</Typography>
                         </TableCell>
-                        <TableCell>{entry.player_name}</TableCell>
+                        <TableCell>
+                          <PlayerLink
+                            playerId={entry.player_id}
+                            playerName={entry.player_name}
+                            variant="body2"
+                            color="primary"
+                            isRookie={rookiePlayerIds.has(entry.player_id)}
+                          />
+                        </TableCell>
                         <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{formatDate(entry.match_date)}</TableCell>
                         <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{entry.course_name ?? 'TBD'}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: weekSortBy === 'gross' ? 700 : 400 }}>
@@ -769,7 +791,6 @@ const Leaderboard: React.FC = () => {
                   <TableCell>{team.rank}</TableCell>
                   <TableCell>{team.team_name}</TableCell>
                   <TableCell>{team.total_points}</TableCell>
-                  <TableCell>{team.matches_won}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

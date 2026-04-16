@@ -21,6 +21,7 @@ import {
 import { Search as SearchIcon } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
 import MainHero from '../components/common/MainHero';
+import { RookieChip } from '../components/RookieChip';
 
 interface Player {
   id: string;
@@ -214,6 +215,7 @@ const PlayerDirectory: React.FC = () => {
                       <Typography variant="body2" fontWeight={500}>
                         {player.name}
                       </Typography>
+                      {player.year_joined === new Date().getFullYear() && <RookieChip />}
                     </Box>
                   </TableCell>
                   <TableCell align="center">

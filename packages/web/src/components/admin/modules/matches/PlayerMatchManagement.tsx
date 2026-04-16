@@ -51,6 +51,7 @@ import { formatDateLocal } from '@saps-golf/core';
 import PlayerMatchEditor from './PlayerMatchEditor';
 import AdminHero from '../../common/AdminHero';
 import SearchableTable from '../../common/SearchableTable';
+import { RookieChip } from '../../../../components/RookieChip';
 import {
   adminTableSurfaceSx,
 } from '../../common/adminModernStyles';
@@ -76,7 +77,12 @@ interface PlayerMatch {
 }
 
 const PlayerMatchManagement: React.FC = () => {
-  const { seasons, showNotification } = useAdmin();
+  const { seasons, players, showNotification } = useAdmin();
+  const currentYear = new Date().getFullYear();
+  const rookiePlayerIds = React.useMemo(
+    () => new Set(players.filter(p => (p as any).year_joined === currentYear).map(p => p.id)),
+    [players, currentYear]
+  );
   const serviceFactory = useServiceFactory();
   const supabase = useSupabase();
   
@@ -660,9 +666,15 @@ const PlayerMatchManagement: React.FC = () => {
                                   </Tooltip>
                                 )}
                                 {match.player_name}
+                                {rookiePlayerIds.has(match.player_id) && <RookieChip />}
                               </Box>
                             </TableCell>
-                            <TableCell>{match.opponent_name || 'TBD'}</TableCell>
+                            <TableCell>
+                              <Box display="flex" alignItems="center" gap={0.5}>
+                                {match.opponent_name || 'TBD'}
+                                {match.opponent_id && rookiePlayerIds.has(match.opponent_id) && <RookieChip />}
+                              </Box>
+                            </TableCell>
                             <TableCell>
                               <Chip
                                 label={match.nine_played === 'front' ? 'Front' : 'Back'}
@@ -770,6 +782,7 @@ const PlayerMatchManagement: React.FC = () => {
                                     </Tooltip>
                                   )}
                                   <Typography variant="body2">{pm.player_name}</Typography>
+                                  {rookiePlayerIds.has(pm.player_id) && <RookieChip />}
                                 </Box>
                                 <Typography variant="body2" color="text.secondary">vs</Typography>
                                 <Box display="flex" alignItems="center" gap={0.25}>
@@ -779,6 +792,7 @@ const PlayerMatchManagement: React.FC = () => {
                                     </Tooltip>
                                   )}
                                   <Typography variant="body2">{pm.opponent_name || 'TBD'}</Typography>
+                                  {pm.opponent_id && rookiePlayerIds.has(pm.opponent_id) && <RookieChip />}
                                 </Box>
                               </Box>
                             </TableCell>

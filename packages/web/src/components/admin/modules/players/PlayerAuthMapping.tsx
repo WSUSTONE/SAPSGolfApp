@@ -38,6 +38,7 @@ import {
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { Player } from '@saps-golf/core';
 import AdminHero from '../../common/AdminHero';
+import { RookieChip } from '../../../../components/RookieChip';
 
 interface AuthUser {
   id: string;
@@ -386,6 +387,7 @@ const PlayerAuthMapping: React.FC = () => {
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <PersonIcon color="primary" />
                         {mapping.player?.name}
+                        {mapping.player?.year_joined === new Date().getFullYear() && <RookieChip />}
                       </Box>
                     </TableCell>
                     <TableCell>{mapping.email}</TableCell>
@@ -467,6 +469,7 @@ const PlayerAuthMapping: React.FC = () => {
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <PersonIcon color="disabled" />
                         {player.name}
+                        {player.year_joined === new Date().getFullYear() && <RookieChip />}
                       </Box>
                     </TableCell>
                     <TableCell>{player.email || 'No email'}</TableCell>

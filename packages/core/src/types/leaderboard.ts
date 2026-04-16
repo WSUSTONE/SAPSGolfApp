@@ -74,6 +74,7 @@ export interface PlayerLeaderboardEntry {
   player_id: string;
   player_name: string;
   player_index: number;
+  year_joined: number | null;
   team_id: string | null;
   team_name: string | null;
   team_position: number | null;

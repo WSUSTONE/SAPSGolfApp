@@ -35,6 +35,7 @@ import ResponsiveTable, { TableColumn } from '../../common/ResponsiveTable';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import AdminHero from '../../common/AdminHero';
+import { RookieChip } from '../../../../components/RookieChip';
 
 type PotGameRow = {
   id: string;
@@ -136,6 +137,12 @@ const PotGamesManagement: React.FC = () => {
   const [sortBy, setSortBy] = useState<'gross' | 'net'>('gross');
   const [selectedPositions, setSelectedPositions] = useState<Set<number> | null>(null);
   const [teamPositionMap, setTeamPositionMap] = useState<Map<string, number>>(new Map());
+
+  const currentYear = new Date().getFullYear();
+  const rookiePlayerIds = useMemo(
+    () => new Set(players.filter(p => (p as any).year_joined === currentYear).map(p => p.id)),
+    [players, currentYear]
+  );
 
   const rows: PotGameRow[] = useMemo(() => {
     return players.map(player => {
@@ -470,7 +477,12 @@ const PotGamesManagement: React.FC = () => {
       label: 'Player',
       priority: 'high',
       minWidth: 160,
-      format: (value) => <Typography variant="body2" fontWeight={500}>{value as string}</Typography>,
+      format: (value, row) => (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          <Typography variant="body2" fontWeight={500}>{value as string}</Typography>
+          {rookiePlayerIds.has(row.id) && <RookieChip />}
+        </Box>
+      ),
     },
     {
       id: 'inPotGame' as any,
@@ -864,7 +876,10 @@ const PotGamesManagement: React.FC = () => {
                           <Typography variant="body2" sx={{ textAlign: 'center', color: 'text.secondary' }}>
                             {entry.team_position ?? '—'}
                           </Typography>
-                          <Typography variant="body2">{entry.player_name}</Typography>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                            <Typography variant="body2">{entry.player_name}</Typography>
+                            {rookiePlayerIds.has(entry.player_id) && <RookieChip />}
+                          </Box>
                           <Typography
                             variant="body2"
                             fontWeight={sortBy === 'gross' ? 700 : 400}

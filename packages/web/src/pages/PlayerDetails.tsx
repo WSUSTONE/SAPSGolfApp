@@ -46,6 +46,7 @@ import {
   HourglassEmpty as PendingIcon,
   ExpandMore as ExpandMoreIcon,
   ExpandLess as ExpandLessIcon,
+  AutoAwesome as AutoAwesomeIcon,
 } from '@mui/icons-material';
 import { useLeague } from '../contexts/LeagueContext';
 import { PlayerTeePreferences } from '../components/player/PlayerTeePreferences';
@@ -470,6 +471,17 @@ const PlayerDetails: React.FC = () => {
         showBackButton
         onBackClick={handleBack}
       />
+
+      {/* First-year banner */}
+      {profile?.year_joined === new Date().getFullYear() && (
+        <Alert
+          severity="warning"
+          icon={<AutoAwesomeIcon />}
+          sx={{ mb: { xs: 2, sm: 3 }, fontWeight: 500 }}
+        >
+          First Season — {new Date().getFullYear()} is {profile.name}'s first year in the league
+        </Alert>
+      )}
 
       {/* Player Profile Card */}
       <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>
