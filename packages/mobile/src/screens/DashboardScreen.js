@@ -29,6 +29,7 @@ import { notificationService } from '../services/notificationService';
 import { useChatContext } from '../contexts/ChatContext';
 import { useTheme } from '../contexts/ThemeContext';
 import * as Calendar from 'expo-calendar';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import packageJson from '../../package.json';
 
 // Dashboard Screen Component
@@ -136,6 +137,20 @@ export default function DashboardScreen({ navigation }) {
       subscription.remove();
     };
   }, [loadDashboardData]);
+
+  // Background calendar sync — picks up any tee time changes since last open
+  useEffect(() => {
+    const upcoming = playerData?.upcomingMatches;
+    if (!player?.id || !upcoming?.length) return;
+    const SYNC_KEY = `@saps_calendar_sync_${player.id}`;
+    AsyncStorage.getItem(SYNC_KEY).then(async (value) => {
+      if (value !== 'true') return;
+      try {
+        const { calendarService } = await import('../services/calendarService');
+        await calendarService.syncUpcomingMatches(player.id, upcoming);
+      } catch (_) { /* silent — calendar sync is best-effort */ }
+    }).catch(() => {});
+  }, [player?.id, playerData?.upcomingMatches]);
 
   // Keep unread badge in sync while app is open
   useEffect(() => {
