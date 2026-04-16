@@ -138,6 +138,14 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   const totalHomePoints = isCompleted ? sortedPairs.reduce((sum, p) => sum + (p.player.points ?? 0), 0) : 0;
   const totalAwayPoints = isCompleted ? sortedPairs.reduce((sum, p) => sum + (p.opponent.points ?? 0), 0) : 0;
 
+  const BEST_N = 4;
+  const bestHomePoints = isCompleted
+    ? [...sortedPairs].map(p => p.player.points ?? 0).sort((a, b) => b - a).slice(0, BEST_N).reduce((s, v) => s + v, 0)
+    : 0;
+  const bestAwayPoints = isCompleted
+    ? [...sortedPairs].map(p => p.opponent.points ?? 0).sort((a, b) => b - a).slice(0, BEST_N).reduce((s, v) => s + v, 0)
+    : 0;
+
   // Helper function to determine match leader for in-progress matches
   const getMatchLeader = (playerPoints: number, opponentPoints: number) => {
     if (match.status !== MatchStatus.InProgress) return null;
@@ -340,12 +348,26 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
             <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }} />
             <TableCell />
             <TableCell align="right">
-              <Typography fontWeight="bold" color="primary" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>{totalHomePoints}</Typography>
+              <Typography fontWeight="bold" color="primary" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>
+                {isCompleted ? `${bestHomePoints} / ${totalHomePoints}` : '—'}
+              </Typography>
+              {isCompleted && (
+                <Typography variant="caption" color="text.secondary" display="block" textAlign="right">
+                  best {BEST_N} / total
+                </Typography>
+              )}
             </TableCell>
             <TableCell />
             <TableCell />
             <TableCell align="right">
-              <Typography fontWeight="bold" color="primary" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>{totalAwayPoints}</Typography>
+              <Typography fontWeight="bold" color="primary" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>
+                {isCompleted ? `${bestAwayPoints} / ${totalAwayPoints}` : '—'}
+              </Typography>
+              {isCompleted && (
+                <Typography variant="caption" color="text.secondary" display="block" textAlign="right">
+                  best {BEST_N} / total
+                </Typography>
+              )}
             </TableCell>
             <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }} />
             <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }} />

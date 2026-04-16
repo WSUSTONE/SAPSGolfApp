@@ -456,13 +456,56 @@ export default function TeamResultsScreen({ navigation, route }) {
     );
   };
 
+  // Calculate best-N scores from a list of point values
+  const calcBest4 = (pointsArr) => {
+    const valid = pointsArr.filter(p => typeof p === 'number' && isFinite(p));
+    if (valid.length === 0) return null;
+    const sorted = [...valid].sort((a, b) => b - a);
+    const best4 = sorted.slice(0, 4).reduce((s, v) => s + v, 0);
+    const total = valid.reduce((s, v) => s + v, 0);
+    return { best4, total, count: valid.length };
+  };
+
   // Render team vs team header
   const renderMatchHeader = () => {
     if (!matchDetails) return null;
 
-    const homeTeamScore = matchDetails.home_team_score || 0;
-    const awayTeamScore = matchDetails.away_team_score || 0;
     const isCompleted = matchDetails.status === 'completed';
+
+    // Deduplicate player matches (same logic as renderPlayerMatchups)
+    const seenIds = new Set();
+    const uniqueMatches = (matchDetails.player_matches || []).filter(pm => {
+      if (seenIds.has(pm.id)) return false;
+      seenIds.add(pm.id);
+      return true;
+    });
+
+    const homePointsRaw = uniqueMatches.map(pm => pm.points).filter(p => p !== null && p !== undefined);
+    const awayPointsRaw = uniqueMatches.map(pm => pm.opponent_points).filter(p => p !== null && p !== undefined);
+
+    const homeScores = calcBest4(homePointsRaw);
+    const awayScores = calcBest4(awayPointsRaw);
+
+    const renderScore = (scores) => {
+      if (!scores) return <Text style={[CommonStyles.cardValue, { fontSize: Typography.lg, fontWeight: 'bold' }]}>-</Text>;
+      if (scores.count <= 4) {
+        return (
+          <Text style={[CommonStyles.cardValue, { fontSize: Typography.lg, fontWeight: 'bold' }]}>
+            {scores.total % 1 === 0 ? scores.total : scores.total.toFixed(1)}
+          </Text>
+        );
+      }
+      return (
+        <View style={{ alignItems: 'center' }}>
+          <Text style={[CommonStyles.cardValue, { fontSize: Typography.lg, fontWeight: 'bold' }]}>
+            {scores.best4 % 1 === 0 ? scores.best4 : scores.best4.toFixed(1)}
+          </Text>
+          <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
+            best 4 / {scores.total % 1 === 0 ? scores.total : scores.total.toFixed(1)}
+          </Text>
+        </View>
+      );
+    };
 
     return (
       <View style={[CommonStyles.section, { marginVertical: 0, paddingVertical: Spacing.xs }]}>
@@ -472,9 +515,7 @@ export default function TeamResultsScreen({ navigation, route }) {
               <Text style={[CommonStyles.cardTitle, { color: colors.textPrimary }]} numberOfLines={1} ellipsizeMode="tail">
                 {matchDetails.home_team_name}
               </Text>
-              <Text style={[CommonStyles.cardValue, { fontSize: Typography.lg, fontWeight: 'bold' }]}>
-                {homeTeamScore}
-              </Text>
+              {renderScore(homeScores)}
             </View>
             <View style={{ paddingHorizontal: Spacing.sm, alignItems: 'center' }}>
               <StatusBadge
@@ -490,9 +531,7 @@ export default function TeamResultsScreen({ navigation, route }) {
               <Text style={[CommonStyles.cardTitle, { color: colors.textPrimary }]} numberOfLines={1} ellipsizeMode="tail">
                 {matchDetails.away_team_name}
               </Text>
-              <Text style={[CommonStyles.cardValue, { fontSize: Typography.lg, fontWeight: 'bold' }]}>
-                {awayTeamScore}
-              </Text>
+              {renderScore(awayScores)}
             </View>
           </View>
         </EnhancedCard>
