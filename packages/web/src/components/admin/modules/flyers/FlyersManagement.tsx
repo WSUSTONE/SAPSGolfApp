@@ -3,7 +3,6 @@ import {
   Box,
   Button,
   Card,
-  CardContent,
   Chip,
   CircularProgress,
   Dialog,
@@ -27,7 +26,6 @@ import {
   Delete as DeleteIcon,
   Edit as EditIcon,
   Visibility as ViewIcon,
-  Refresh as RefreshIcon,
   PictureAsPdf as PdfIcon,
   Image as ImageIcon,
   InsertDriveFile as FileIcon,
@@ -35,6 +33,7 @@ import {
 import { useSupabase } from '../../../../contexts/SupabaseContext';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import AdminHero from '../../common/AdminHero';
+import ConfirmDialog from '../../common/ConfirmDialog';
 import { format } from 'date-fns';
 
 interface Flyer {
@@ -84,7 +83,7 @@ const FlyersManagement: React.FC = () => {
     setLoading(true);
     try {
       const { data, error } = await supabase
-        .from('documents')
+        .from('flyers')
         .select('*')
         .order('display_order', { ascending: true })
         .order('updated_at', { ascending: false });
@@ -164,14 +163,14 @@ const FlyersManagement: React.FC = () => {
         const extension = file.name.split('.').pop() || '';
         const timestamp = Date.now();
         const safeName = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
-        filePath = `flyers/${timestamp}-${safeName}.${extension}`;
+        filePath = `${timestamp}-${safeName}.${extension}`;
         fileName = file.name;
         fileType = file.type;
         fileSize = file.size;
 
         const { error: uploadError } = await supabase
           .storage
-          .from('documents')
+          .from('flyers')
           .upload(filePath, file, {
             cacheControl: '3600',
             upsert: false,
@@ -183,7 +182,7 @@ const FlyersManagement: React.FC = () => {
         if (editingFlyer && editingFlyer.file_path !== filePath) {
           // Delete old file if path changed
           if (editingFlyer.file_path !== filePath) {
-            await supabase.storage.from('documents').remove([editingFlyer.file_path]);
+            await supabase.storage.from('flyers').remove([editingFlyer.file_path]);
           }
         }
       }
@@ -201,13 +200,13 @@ const FlyersManagement: React.FC = () => {
 
       if (editingFlyer) {
         const { error } = await supabase
-          .from('documents')
+          .from('flyers')
           .update(flyerData)
           .eq('id', editingFlyer.id);
         if (error) throw error;
         showNotification('Flyer updated successfully', 'success');
       } else {
-        const { error } = await supabase.from('documents').insert(flyerData);
+        const { error } = await supabase.from('flyers').insert(flyerData);
         if (error) throw error;
         showNotification('Flyer uploaded successfully', 'success');
       }
@@ -225,9 +224,7 @@ const FlyersManagement: React.FC = () => {
   const handleDelete = async (flyer: Flyer) => {
     const confirmed = await showConfirmDialog(
       'Delete Flyer',
-      `Are you sure you want to delete "${flyer.title}"? This action cannot be undone.`,
-      'Delete',
-      'error'
+      `Are you sure you want to delete "${flyer.title}"? This action cannot be undone.`
     );
 
     if (!confirmed) return;
@@ -235,11 +232,11 @@ const FlyersManagement: React.FC = () => {
     try {
       // Delete from storage first
       if (flyer.file_path) {
-        await supabase.storage.from('documents').remove([flyer.file_path]);
+        await supabase.storage.from('flyers').remove([flyer.file_path]);
       }
-      
+
       // Delete from database
-      const { error } = await supabase.from('documents').delete().eq('id', flyer.id);
+      const { error } = await supabase.from('flyers').delete().eq('id', flyer.id);
       if (error) throw error;
 
       showNotification('Flyer deleted successfully', 'success');
@@ -254,7 +251,7 @@ const FlyersManagement: React.FC = () => {
     try {
       const { data } = await supabase
         .storage
-        .from('documents')
+        .from('flyers')
         .getPublicUrl(flyer.file_path);
       
       if (data?.publicUrl) {
@@ -268,36 +265,20 @@ const FlyersManagement: React.FC = () => {
 
   return (
     <Box>
+      <ConfirmDialog />
       <AdminHero
         title="Flyers & Announcements"
         subtitle="Upload and manage league flyers, announcements, and shared documents"
-        theme="blue"
+        actions={
+          <Button
+            variant="contained"
+            startIcon={<UploadIcon />}
+            onClick={openCreateDialog}
+          >
+            Upload Flyer
+          </Button>
+        }
       />
-
-      <Card sx={{ mb: 3 }}>
-        <CardContent>
-          <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
-            <Box>
-              <Typography variant="h6">League Flyers</Typography>
-              <Typography variant="body2" color="text.secondary">
-                Upload PDFs, images, or documents to share with league members
-              </Typography>
-            </Box>
-            <Stack direction="row" spacing={1}>
-              <IconButton onClick={fetchFlyers} disabled={loading} aria-label="Refresh">
-                {loading ? <CircularProgress size={20} /> : <RefreshIcon />}
-              </IconButton>
-              <Button
-                variant="contained"
-                startIcon={<UploadIcon />}
-                onClick={openCreateDialog}
-              >
-                Upload Flyer
-              </Button>
-            </Stack>
-          </Stack>
-        </CardContent>
-      </Card>
 
       <TableContainer component={Card}>
         <Table>

@@ -25,9 +25,9 @@ interface Flyer {
   description: string | null;
   file_path: string;
   file_name: string;
-  file_type: string | null;
+  file_type: string;
   file_size: number | null;
-  updated_at: string | null;
+  updated_at: string;
 }
 
 const getFileIcon = (fileType: string | null | undefined) => {
@@ -53,7 +53,7 @@ const Flyers: React.FC = () => {
     const fetchFlyers = async () => {
       try {
         const { data, error } = await supabase
-          .from('documents')
+          .from('flyers')
           .select('*')
           .eq('is_active', true)
           .order('display_order', { ascending: true })
@@ -76,7 +76,7 @@ const Flyers: React.FC = () => {
     try {
       const { data } = await supabase
         .storage
-        .from('documents')
+        .from('flyers')
         .getPublicUrl(flyer.file_path);
       
       if (data?.publicUrl) {
@@ -201,7 +201,7 @@ const Flyers: React.FC = () => {
                       variant="outlined"
                     />
                     <Typography variant="caption" color="text.secondary">
-                      {flyer.updated_at ? format(new Date(flyer.updated_at), 'MMM d, yyyy') : ''}
+                      {format(new Date(flyer.updated_at), 'MMM d, yyyy')}
                     </Typography>
                   </Box>
 

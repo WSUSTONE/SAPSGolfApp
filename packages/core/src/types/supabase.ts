@@ -307,58 +307,73 @@ export type Database = {
       }
       documents: {
         Row: {
-          created_at: string | null
-          description: string | null
-          display_order: number | null
-          doc_type: string | null
-          file_name: string | null
-          file_path: string | null
-          file_size: number | null
-          file_type: string | null
+          doc_type: string
           id: string
-          is_active: boolean | null
-          storage_path: string | null
+          storage_path: string
           title: string
-          updated_at: string | null
-          uploaded_at: string | null
+          uploaded_at: string
           uploaded_by: string | null
-          version: string | null
+          version: string
         }
         Insert: {
-          created_at?: string | null
-          description?: string | null
-          display_order?: number | null
-          doc_type?: string | null
-          file_name?: string | null
-          file_path?: string | null
-          file_size?: number | null
-          file_type?: string | null
+          doc_type: string
           id?: string
-          is_active?: boolean | null
-          storage_path?: string | null
+          storage_path: string
           title: string
-          updated_at?: string | null
-          uploaded_at?: string | null
+          uploaded_at?: string
           uploaded_by?: string | null
-          version?: string | null
+          version: string
         }
         Update: {
-          created_at?: string | null
-          description?: string | null
-          display_order?: number | null
-          doc_type?: string | null
-          file_name?: string | null
-          file_path?: string | null
-          file_size?: number | null
-          file_type?: string | null
+          doc_type?: string
           id?: string
-          is_active?: boolean | null
-          storage_path?: string | null
+          storage_path?: string
           title?: string
-          updated_at?: string | null
-          uploaded_at?: string | null
+          uploaded_at?: string
           uploaded_by?: string | null
-          version?: string | null
+          version?: string
+        }
+        Relationships: []
+      }
+      flyers: {
+        Row: {
+          id: string
+          title: string
+          description: string | null
+          file_name: string
+          file_path: string
+          file_type: string
+          file_size: number | null
+          is_active: boolean
+          display_order: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          title: string
+          description?: string | null
+          file_name: string
+          file_path: string
+          file_type: string
+          file_size?: number | null
+          is_active?: boolean
+          display_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          title?: string
+          description?: string | null
+          file_name?: string
+          file_path?: string
+          file_type?: string
+          file_size?: number | null
+          is_active?: boolean
+          display_order?: number
+          created_at?: string
+          updated_at?: string
         }
         Relationships: []
       }
