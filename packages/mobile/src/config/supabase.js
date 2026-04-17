@@ -459,7 +459,33 @@ export const leaderboardService = {
   // Alias for getPlayerLeaderboard for compatibility
   async getLeaderboard() {
     return await this.getPlayerLeaderboard();
-  }
+  },
+
+  // Get a team's rank in the active season leaderboard
+  async getTeamRank(teamId) {
+    if (!teamId) return null;
+    try {
+      const { data: seasons } = await supabase
+        .from('seasons')
+        .select('id')
+        .eq('is_active', true)
+        .limit(1);
+      const seasonId = seasons?.[0]?.id;
+      if (!seasonId) return null;
+
+      const { data, error } = await supabase
+        .from('team_leaderboard_view')
+        .select('rank')
+        .eq('team_id', teamId)
+        .eq('season_id', seasonId)
+        .maybeSingle();
+
+      if (error || !data) return null;
+      return data.rank ?? null;
+    } catch {
+      return null;
+    }
+  },
 };
 
 // Mobile-only historical data service using direct queries

@@ -27,7 +27,7 @@ const Dashboard = () => {
   const supabase = useSupabase();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [leaderboardStats, setLeaderboardStats] = useState<LeaderboardStats | null>(null);
+  const [leaderboardStats, setLeaderboardStats] = useState<(LeaderboardStats & { avg_points?: number; matches_won?: number }) | null>(null);
   const [lastCompletedMatch, setLastCompletedMatch] = useState<any>(null);
   const [draftInfo, setDraftInfo] = useState<any>(null);
   const [draftDismissed, setDraftDismissed] = useState(() => {
@@ -174,12 +174,15 @@ const Dashboard = () => {
           const totalPoints = completedMatches.reduce((sum: number, match: any) => sum + (match.points_earned || match.points || 0), 0);
           const matchesPlayed = completedMatches.length;
           const avgPoints = matchesPlayed > 0 ? (totalPoints / matchesPlayed) : 0;
-          
-          const calculatedStats: LeaderboardStats = {
+          const matchesWon = completedMatches.filter((match: any) => (match.points || 0) > (match.opponent_points || 0)).length;
+
+          const calculatedStats: LeaderboardStats & { avg_points?: number; matches_won?: number } = {
             player_id: player.id,
             rank: 0,
             points: totalPoints,
             total_players: matchesPlayed,
+            avg_points: avgPoints,
+            matches_won: matchesWon,
           };
           
           // Try to get actual rank from leaderboard service (non-blocking)
@@ -281,22 +284,29 @@ const Dashboard = () => {
         subtitle="Your SAPS Golf Dashboard"
         customActions={leaderboardStats ? (
           <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center' }}>
-            {leaderboardStats.rank > 0 && (
+            <Chip
+              label={`Season Pts: ${leaderboardStats.points}`}
+              size="small"
+              color="primary"
+            />
+            {leaderboardStats.team_rank != null && leaderboardStats.team_rank > 0 && (
               <Chip
-                label={`Individual Rank: #${leaderboardStats.rank} of ${leaderboardStats.total_players}`}
+                label={`Team Rank: #${leaderboardStats.team_rank}`}
                 size="small"
                 color="primary"
                 variant="outlined"
               />
             )}
-            <Chip
-              label={`Individual Points: ${leaderboardStats.points}`}
-              size="small"
-              color="primary"
-            />
-            {leaderboardStats.team_rank !== undefined && (
+            {leaderboardStats.avg_points != null && (
               <Chip
-                label={`Team Rank: #${leaderboardStats.team_rank}`}
+                label={`Avg Pts: ${Number(leaderboardStats.avg_points).toFixed(1)}`}
+                size="small"
+                variant="outlined"
+              />
+            )}
+            {leaderboardStats.matches_won != null && (
+              <Chip
+                label={`Wins: ${leaderboardStats.matches_won}`}
                 size="small"
                 variant="outlined"
               />

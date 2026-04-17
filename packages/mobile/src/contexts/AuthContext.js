@@ -86,18 +86,38 @@ const processMatches = (playerMatches) => {
 const calcLeaderboardStats = (linkedPlayer, completedMatches, playerMatches) => {
   if (!playerMatches.length) return { entry: null, teamInfo: null };
 
-  const totalPoints = completedMatches.reduce((sum, m) => sum + (m.points || 0), 0);
   const matchesPlayed = completedMatches.length;
+  // Use player_id to determine which side is the current player, since mobile does not flip
+  // match fields the way the web/core normalizeMatchPerspective does.
+  const totalPoints = completedMatches.reduce((sum, m) => {
+    const isRowPlayer = String(m.player_id) === String(linkedPlayer.id);
+    return sum + ((isRowPlayer ? m.points : m.opponent_points) || 0);
+  }, 0);
+  const matchesWon = completedMatches.filter(m => {
+    const isRowPlayer = String(m.player_id) === String(linkedPlayer.id);
+    const myPts = (isRowPlayer ? m.points : m.opponent_points) || 0;
+    const theirPts = (isRowPlayer ? m.opponent_points : m.points) || 0;
+    return myPts > theirPts;
+  }).length;
 
+  const firstMatch = playerMatches[0];
+  const firstIsRowPlayer = firstMatch ? String(firstMatch.player_id) === String(linkedPlayer.id) : true;
+  const myTeamId = firstIsRowPlayer
+    ? (firstMatch?.player_team_id || firstMatch?.team_id || null)
+    : (firstMatch?.opponent_team_id || null);
+  const myTeamName = firstIsRowPlayer
+    ? (firstMatch?.player_team_name || firstMatch?.team_name || null)
+    : (firstMatch?.opponent_team_name || null);
   const entry = {
     player_id: linkedPlayer.id,
     player_name: linkedPlayer.name,
     total_points: totalPoints,
     matches_played: matchesPlayed,
+    matches_won: matchesWon,
     avg_points: matchesPlayed > 0 ? totalPoints / matchesPlayed : 0,
-    team_id: playerMatches[0]?.team_id || null,
-    team_name: playerMatches[0]?.team_name || null,
-    team_position: playerMatches[0]?.team_position || null,
+    team_id: myTeamId,
+    team_name: myTeamName,
+    team_position: firstMatch?.team_position || null,
   };
 
   const teamInfo = entry.team_id ? {
@@ -299,8 +319,15 @@ export const AuthProvider = ({ children }) => {
       log('Matches:', playerMatches.length, 'total,', upcomingMatches.length, 'upcoming,', completedMatches.length, 'completed');
 
       // Step 4: Calculate leaderboard stats + team info
-      const { entry: playerLeaderboardEntry, teamInfo: lbTeamInfo } =
+      const { entry: calcEntry, teamInfo: lbTeamInfo } =
         calcLeaderboardStats(linkedPlayer, completedMatches, playerMatches);
+      const teamRank = calcEntry?.team_id
+        ? await serviceFactory.getLeaderboardService().getTeamRank(calcEntry.team_id).catch(() => null)
+        : null;
+      const playerLeaderboardEntry = calcEntry ? {
+        ...calcEntry,
+        team_rank: teamRank,
+      } : null;
 
       let teamInfo = lbTeamInfo;
       if (!teamInfo) {
@@ -466,8 +493,15 @@ export const AuthProvider = ({ children }) => {
       const orientedMatches = orientMatchesForPlayer(playerMatches);
       
       const { upcomingMatches, completedMatches, lastCompletedMatch } = processMatches(orientedMatches);
-      const { entry: playerLeaderboardEntry, teamInfo: lbTeamInfo } =
+      const { entry: calcEntry2, teamInfo: lbTeamInfo } =
         calcLeaderboardStats(targetPlayer, completedMatches, orientedMatches);
+      const teamRank2 = calcEntry2?.team_id
+        ? await serviceFactory.getLeaderboardService().getTeamRank(calcEntry2.team_id).catch(() => null)
+        : null;
+      const playerLeaderboardEntry = calcEntry2 ? {
+        ...calcEntry2,
+        team_rank: teamRank2,
+      } : null;
 
       let teamInfo = lbTeamInfo;
       if (!teamInfo) {

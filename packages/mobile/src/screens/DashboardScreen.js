@@ -412,6 +412,33 @@ export default function DashboardScreen({ navigation }) {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
         }
       >
+        {/* Leaderboard Stats Strip */}
+        {playerData?.playerLeaderboardEntry && (
+          <View style={styles.statsStrip}>
+            <View style={styles.statChip}>
+              <Text style={styles.statChipLabel}>Season Pts</Text>
+              <Text style={styles.statChipValue}>{playerData.playerLeaderboardEntry.total_points}</Text>
+            </View>
+            <View style={styles.statChipDivider} />
+            <View style={styles.statChip}>
+              <Text style={styles.statChipLabel}>Team Rank</Text>
+              <Text style={styles.statChipValue}>
+                {playerData.playerLeaderboardEntry.team_rank != null ? `#${playerData.playerLeaderboardEntry.team_rank}` : '—'}
+              </Text>
+            </View>
+            <View style={styles.statChipDivider} />
+            <View style={styles.statChip}>
+              <Text style={styles.statChipLabel}>Avg Pts</Text>
+              <Text style={styles.statChipValue}>{Number(playerData.playerLeaderboardEntry.avg_points).toFixed(1)}</Text>
+            </View>
+            <View style={styles.statChipDivider} />
+            <View style={styles.statChip}>
+              <Text style={styles.statChipLabel}>Wins</Text>
+              <Text style={styles.statChipValue}>{playerData.playerLeaderboardEntry.matches_won ?? 0}</Text>
+            </View>
+          </View>
+        )}
+
         {/* Draft Card - shown for active and completed drafts */}
         <DraftCard navigation={navigation} />
 
@@ -956,6 +983,47 @@ export default function DashboardScreen({ navigation }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
+  statsStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    marginBottom: Spacing.sm,
+  },
+  statChip: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  statChipTeam: {
+    flex: 2,
+  },
+  statChipDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: colors.border,
+    marginHorizontal: Spacing.xs,
+  },
+  statChipLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    marginBottom: 2,
+  },
+  statChipValue: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  statChipValueTeam: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
   sideGameBadge: {
     backgroundColor: colors.primary + '1A',
     borderRadius: 6,
