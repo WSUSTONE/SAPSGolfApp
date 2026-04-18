@@ -52,6 +52,7 @@ interface SeasonFormData {
   end_date: string;
   is_active: boolean;
   season_type?: 'team_based' | 'individual' | 'tournament';
+  split_week_number?: number | null;
 }
 const SeasonManagement: React.FC = () => {
   const { adminService, seasons, players, fetchData, showNotification } = useAdmin();
@@ -105,11 +106,12 @@ const SeasonManagement: React.FC = () => {
   const [openDialog, setOpenDialog] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [currentSeason, setCurrentSeason] = useState<SeasonFormData>({
-    name: '', 
-    start_date: '', 
-    end_date: '', 
+    name: '',
+    start_date: '',
+    end_date: '',
     is_active: false,
-    season_type: 'team_based'
+    season_type: 'team_based',
+    split_week_number: null,
   });
   
   // Draft initialization state
@@ -157,7 +159,7 @@ const SeasonManagement: React.FC = () => {
       setCurrentSeason({ ...season });
       setEditMode(true);
     } else {
-      setCurrentSeason({ name: '', start_date: '', end_date: '', is_active: false, season_type: 'team_based' });
+      setCurrentSeason({ name: '', start_date: '', end_date: '', is_active: false, season_type: 'team_based', split_week_number: null });
       setEditMode(false);
     }
     setOpenDialog(true);
@@ -167,11 +169,12 @@ const SeasonManagement: React.FC = () => {
   const handleCloseDialog = () => {
     setOpenDialog(false);
     setCurrentSeason({
-      name: '', 
-      start_date: '', 
-      end_date: '', 
+      name: '',
+      start_date: '',
+      end_date: '',
       is_active: false,
-      season_type: 'team_based'
+      season_type: 'team_based',
+      split_week_number: null,
     });
   };
 
@@ -199,7 +202,8 @@ const SeasonManagement: React.FC = () => {
           return endDate.toISOString().split('T')[0]; // Format as YYYY-MM-DD
         })(),
         is_active: currentSeason.is_active || false,
-        season_type: currentSeason.season_type || 'team_based'
+        season_type: currentSeason.season_type || 'team_based',
+        split_week_number: currentSeason.split_week_number || null,
       };
       
       let result;
@@ -925,6 +929,26 @@ const SeasonManagement: React.FC = () => {
                 helperText="If not specified, will default to one year after start date"
               />
             </Grid>
+            {currentSeason.season_type === 'team_based' && (
+              <Grid item xs={12}>
+                <TextField
+                  label="Split Week Number"
+                  type="number"
+                  fullWidth
+                  InputLabelProps={{ shrink: true }}
+                  inputProps={{ min: 1 }}
+                  value={currentSeason.split_week_number ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCurrentSeason({
+                      ...currentSeason,
+                      split_week_number: val === '' ? null : parseInt(val, 10),
+                    });
+                  }}
+                  helperText="Last week of the first half. Leave blank for no split. Team scores reset after this week; individual points always accumulate."
+                />
+              </Grid>
+            )}
             <Grid item xs={12}>
               <FormControlLabel
                 control={

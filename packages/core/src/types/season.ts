@@ -42,6 +42,12 @@ export interface Season {
 
   /** Number of low gross place winners excluded from the net competition payout */
   pot_game_gross_exclude?: number;
+
+  /** Week number after which team scores reset for the second half.
+   *  When set, team standings are tracked per half. Individual player
+   *  points always accumulate across the full season.
+   *  NULL means no split — single standing season. */
+  split_week_number?: number | null;
 }
 
 /**

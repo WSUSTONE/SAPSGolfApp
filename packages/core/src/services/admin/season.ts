@@ -85,7 +85,8 @@ export class SeasonService {
             p_start_date: seasonData.start_date,
             p_end_date: seasonData.end_date,
             p_is_active: seasonData.is_active || false,
-            p_season_type: seasonData.season_type || 'team_based'
+            p_season_type: seasonData.season_type || 'team_based',
+            p_split_week_number: seasonData.split_week_number ?? null,
           };
           
           console.log('🚀 RPC Parameters:', rpcParams);
@@ -135,7 +136,8 @@ export class SeasonService {
             p_start_date: seasonData.start_date,
             p_end_date: seasonData.end_date,
             p_is_active: seasonData.is_active,
-            p_season_type: seasonData.season_type
+            p_season_type: seasonData.season_type,
+            p_split_week_number: seasonData.split_week_number ?? null,
           });
           
           if (error) {
