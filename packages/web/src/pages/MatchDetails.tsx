@@ -26,7 +26,13 @@ import {
   Tooltip,
   IconButton,
 } from '@mui/material';
-import { ArrowBack, PlayArrow, TrendingUp, CameraAlt } from '@mui/icons-material';
+import { ArrowBack, PlayArrow, TrendingUp, CameraAlt, PersonOff } from '@mui/icons-material';
+import Dialog from '@mui/material/Dialog';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogActions from '@mui/material/DialogActions';
+import Alert from '@mui/material/Alert';
 import { format } from 'date-fns';
 import { parseDateLocal } from '@saps-golf/core';
 import { useMatchDetails } from '../hooks/MatchDetailsHook';
@@ -45,6 +51,12 @@ interface PlayerData {
   status: string;
 }
 
+interface AbsentConfirm {
+  playerMatchId: string;
+  side: 'player' | 'opponent';
+  name: string;
+}
+
 interface HeadToHeadTableProps {
   playerMatches: PlayerMatchView[];
   opponentMatches: PlayerMatchView[];
@@ -52,7 +64,10 @@ interface HeadToHeadTableProps {
   highlightPlayerId?: string;
   match: MatchDetails;
   currentUserId?: string;
+  isAdmin?: boolean;
+  adminModeEnabled?: boolean;
   onStartMatch?: () => Promise<void>;
+  onMarkAbsent?: (playerMatchId: string, side: 'player' | 'opponent') => Promise<void>;
 }
 
 const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
@@ -62,8 +77,14 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   highlightPlayerId,
   match,
   currentUserId,
+  isAdmin = false,
+  adminModeEnabled = false,
   onStartMatch,
+  onMarkAbsent,
 }) => {
+  const [absentConfirm, setAbsentConfirm] = useState<AbsentConfirm | null>(null);
+  const [absentProcessing, setAbsentProcessing] = useState(false);
+  const [absentError, setAbsentError] = useState<string | null>(null);
   const navigate = useNavigate();
   const logMatches = useDebugLogger('matches', 'HeadToHeadTable');
 
@@ -135,16 +156,14 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   });
 
   const sortedPairs = [...playerPairs].sort((a, b) => a.player.position - b.player.position);
-  const totalHomePoints = isCompleted ? sortedPairs.reduce((sum, p) => sum + (p.player.points ?? 0), 0) : 0;
-  const totalAwayPoints = isCompleted ? sortedPairs.reduce((sum, p) => sum + (p.opponent.points ?? 0), 0) : 0;
+  // Always accumulate points from finished rows so running totals show during in-progress matches
+  const totalHomePoints = sortedPairs.reduce((sum, p) => sum + (p.player.points ?? 0), 0);
+  const totalAwayPoints = sortedPairs.reduce((sum, p) => sum + (p.opponent.points ?? 0), 0);
 
   const BEST_N = 4;
-  const bestHomePoints = isCompleted
-    ? [...sortedPairs].map(p => p.player.points ?? 0).sort((a, b) => b - a).slice(0, BEST_N).reduce((s, v) => s + v, 0)
-    : 0;
-  const bestAwayPoints = isCompleted
-    ? [...sortedPairs].map(p => p.opponent.points ?? 0).sort((a, b) => b - a).slice(0, BEST_N).reduce((s, v) => s + v, 0)
-    : 0;
+  const completedPairs = sortedPairs.filter(p => p.player.status === MatchStatus.Completed);
+  const bestHomePoints = [...completedPairs].map(p => p.player.points ?? 0).sort((a, b) => b - a).slice(0, BEST_N).reduce((s, v) => s + v, 0);
+  const bestAwayPoints = [...completedPairs].map(p => p.opponent.points ?? 0).sort((a, b) => b - a).slice(0, BEST_N).reduce((s, v) => s + v, 0);
 
   // Helper function to determine match leader for in-progress matches
   const getMatchLeader = (playerPoints: number, opponentPoints: number) => {
@@ -180,6 +199,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
   };
 
   return (
+    <>
     <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
       <Table size="small">
         <TableHead>
@@ -307,33 +327,66 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                 </Box>
               </TableCell>
               <TableCell align="center" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
-                  {pair.playerMatch?.scorecard_image_url && (
-                    <Tooltip title="Scorecard photo uploaded" arrow>
-                      <CameraAlt sx={{ fontSize: 16, color: 'success.main' }} />
-                    </Tooltip>
-                  )}
-                  {!isCompleted && match.status !== MatchStatus.InProgress && (
-                    <Tooltip title="Start Match" arrow>
-                      <IconButton
-                        size="small"
-                        color="primary"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onStartMatch?.();
-                        }}
-                      >
-                        <PlayArrow />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-                  {match.status === MatchStatus.InProgress && (
-                    <Typography
-                      variant="body2"
-                      color={pair.player.status === MatchStatus.Completed ? 'success.main' : 'primary.main'}
-                    >
-                      {pair.player.status === MatchStatus.Completed ? 'Completed' : 'In Progress'}
-                    </Typography>
+                <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                    {pair.playerMatch?.scorecard_image_url && (
+                      <Tooltip title="Scorecard photo uploaded" arrow>
+                        <CameraAlt sx={{ fontSize: 16, color: 'success.main' }} />
+                      </Tooltip>
+                    )}
+                    {!isCompleted && match.status !== MatchStatus.InProgress && (
+                      <Tooltip title="Start Match" arrow>
+                        <IconButton
+                          size="small"
+                          color="primary"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onStartMatch?.();
+                          }}
+                        >
+                          <PlayArrow />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    {match.status === MatchStatus.InProgress && pair.player.status !== MatchStatus.Completed && (
+                      <Typography variant="body2" color="primary.main">In Progress</Typography>
+                    )}
+                    {pair.player.status === MatchStatus.Completed && (
+                      <Typography variant="body2" color="success.main">Completed</Typography>
+                    )}
+                  </Box>
+                  {/* Admin absent controls — only for in-progress, not-yet-completed rows */}
+                  {isAdmin && adminModeEnabled && pair.player.status !== MatchStatus.Completed && (
+                    <Box sx={{ display: 'flex', gap: 0.5 }} onClick={(e) => e.stopPropagation()}>
+                      {!pair.playerMatch.player_absent && (
+                        <Tooltip title={`Mark ${pair.player.name} absent`} arrow>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="warning"
+                            startIcon={<PersonOff sx={{ fontSize: 12 }} />}
+                            sx={{ fontSize: '0.65rem', py: 0.25, px: 0.75, minWidth: 0 }}
+                            onClick={() => setAbsentConfirm({ playerMatchId: pair.playerMatch.id, side: 'player', name: pair.player.name })}
+                          >
+                            {pair.player.name.split(' ')[0]}
+                          </Button>
+                        </Tooltip>
+                      )}
+                      {!pair.playerMatch.opponent_absent && (
+                        <Tooltip title={`Mark ${pair.opponent.name} absent`} arrow>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="warning"
+                            startIcon={<PersonOff sx={{ fontSize: 12 }} />}
+                            sx={{ fontSize: '0.65rem', py: 0.25, px: 0.75, minWidth: 0 }}
+                            onClick={() => setAbsentConfirm({ playerMatchId: pair.playerMatch.id, side: 'opponent', name: pair.opponent.name })}
+                          >
+                            {pair.opponent.name.split(' ')[0]}
+                          </Button>
+                        </Tooltip>
+                      )}
+                    </Box>
                   )}
                 </Box>
               </TableCell>
@@ -349,25 +402,21 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
             <TableCell />
             <TableCell align="right">
               <Typography fontWeight="bold" color="primary" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>
-                {isCompleted ? `${bestHomePoints} / ${totalHomePoints}` : '—'}
+                {`${bestHomePoints} / ${totalHomePoints}`}
               </Typography>
-              {isCompleted && (
-                <Typography variant="caption" color="text.secondary" display="block" textAlign="right">
-                  best {BEST_N} / total
-                </Typography>
-              )}
+              <Typography variant="caption" color="text.secondary" display="block" textAlign="right">
+                {`best ${BEST_N} completed matches`}
+              </Typography>
             </TableCell>
             <TableCell />
             <TableCell />
             <TableCell align="right">
               <Typography fontWeight="bold" color="primary" sx={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}>
-                {isCompleted ? `${bestAwayPoints} / ${totalAwayPoints}` : '—'}
+                {`${bestAwayPoints} / ${totalAwayPoints}`}
               </Typography>
-              {isCompleted && (
-                <Typography variant="caption" color="text.secondary" display="block" textAlign="right">
-                  best {BEST_N} / total
-                </Typography>
-              )}
+              <Typography variant="caption" color="text.secondary" display="block" textAlign="right">
+                {`best ${BEST_N} completed matches`}
+              </Typography>
             </TableCell>
             <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }} />
             <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }} />
@@ -377,6 +426,46 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
         </TableBody>
       </Table>
     </TableContainer>
+
+    {absentError && (
+      <Alert severity="error" sx={{ mt: 1 }} onClose={() => setAbsentError(null)}>{absentError}</Alert>
+    )}
+
+    {/* Admin absent confirmation dialog */}
+    <Dialog open={!!absentConfirm} onClose={() => !absentProcessing && setAbsentConfirm(null)}>
+      <DialogTitle>Mark Player Absent?</DialogTitle>
+      <DialogContent>
+        <DialogContentText>
+          Mark <strong>{absentConfirm?.name}</strong> as absent for this match?
+          Their opponent will receive <strong>8 points</strong> and the match will be completed.
+        </DialogContentText>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={() => setAbsentConfirm(null)} disabled={absentProcessing}>Cancel</Button>
+        <Button
+          color="warning"
+          variant="contained"
+          disabled={absentProcessing}
+          startIcon={<PersonOff />}
+          onClick={async () => {
+            if (!absentConfirm || !onMarkAbsent) return;
+            setAbsentProcessing(true);
+            setAbsentError(null);
+            try {
+              await onMarkAbsent(absentConfirm.playerMatchId, absentConfirm.side);
+              setAbsentConfirm(null);
+            } catch (err: any) {
+              setAbsentError(err.message ?? 'Failed to mark absent');
+            } finally {
+              setAbsentProcessing(false);
+            }
+          }}
+        >
+          {absentProcessing ? 'Saving…' : 'Mark Absent'}
+        </Button>
+      </DialogActions>
+    </Dialog>
+    </>
   );
 };
 
@@ -471,19 +560,27 @@ const MatchControls: React.FC<{ match: MatchDetails; onStartMatch: () => Promise
 const MatchDetailsPage: React.FC = () => {
   const { id: matchId = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { match, homePlayerMatches, awayPlayerMatches, loading, error, updateMatchStatus, refreshMatchDetails } = useMatchDetails(matchId);
-  const { player } = useAuth(); // Get the current logged-in player
+  const { match, homePlayerMatches, awayPlayerMatches, loading, error, updateMatchStatus, refreshMatchDetails, markPlayerAbsent, markOpponentAbsent } = useMatchDetails(matchId);
+  const { player, isAdmin, adminModeEnabled } = useAuth();
   const [isStarting, setIsStarting] = useState<boolean>(false);
   const [currentUserId, setCurrentUserId] = useState<string | undefined>();
   const logMatches = useDebugLogger('matches', 'MatchDetailsPage');
 
   const handleStartMatch = async () => {
-    setIsStarting(true); // Set loading state
+    setIsStarting(true);
     try {
       await updateMatchStatus(MatchStatus.InProgress);
     } finally {
       setIsStarting(false);
     }
+  };
+
+  const handleMarkAbsent = async (playerMatchId: string, side: 'player' | 'opponent'): Promise<void> => {
+    const result = side === 'player'
+      ? await markPlayerAbsent(playerMatchId)
+      : await markOpponentAbsent(playerMatchId);
+    if (!result.success) throw new Error(result.error ?? 'Failed to mark absent');
+    await refreshMatchDetails();
   };
 
   useEffect(() => {
@@ -574,14 +671,17 @@ const MatchDetailsPage: React.FC = () => {
                 {tableTitle}
               </Typography>
             </Card>
-            <HeadToHeadTable 
-              playerMatches={homePlayerMatches} 
-              opponentMatches={awayPlayerMatches} 
-              isCompleted={isCompleted} 
-              highlightPlayerId={currentUserId} 
-              match={match} 
+            <HeadToHeadTable
+              playerMatches={homePlayerMatches}
+              opponentMatches={awayPlayerMatches}
+              isCompleted={isCompleted}
+              highlightPlayerId={currentUserId}
+              match={match}
               currentUserId={currentUserId}
+              isAdmin={isAdmin}
+              adminModeEnabled={adminModeEnabled}
               onStartMatch={handleStartMatch}
+              onMarkAbsent={handleMarkAbsent}
             />
           </Box>
         </Grid>

@@ -1306,12 +1306,32 @@ export class MatchesService {
     try {
       const { data, error } = await (this.supabase as any).rpc('mark_player_absent', {
         p_player_match_id: playerMatchId,
+        p_is_opponent: false,
       });
       if (error) return { success: false, error: error.message };
       if (data && !data.success) return { success: false, error: data.error };
       return { success: true };
     } catch (err: any) {
       console.error('[MarkAbsent] exception:', err);
+      return { success: false, error: err.message };
+    }
+  }
+
+  /**
+   * Mark the opponent side of a player_match row as absent (admin only).
+   * Uses the same mark_player_absent RPC with p_is_opponent=true.
+   */
+  public async markOpponentAbsent(playerMatchId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const { data, error } = await (this.supabase as any).rpc('mark_player_absent', {
+        p_player_match_id: playerMatchId,
+        p_is_opponent: true,
+      });
+      if (error) return { success: false, error: error.message };
+      if (data && !data.success) return { success: false, error: data.error };
+      return { success: true };
+    } catch (err: any) {
+      console.error('[MarkOpponentAbsent] exception:', err);
       return { success: false, error: err.message };
     }
   }

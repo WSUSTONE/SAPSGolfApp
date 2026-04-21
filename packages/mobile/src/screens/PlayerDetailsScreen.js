@@ -9,7 +9,10 @@ import {
   Linking,
   StyleSheet,
   Alert,
+  Platform,
+  Modal,
 } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import * as Calendar from 'expo-calendar';
@@ -23,6 +26,156 @@ import { playerService, supabase } from '../config/supabase';
 import { formatDateLocal, parseDateLocal } from '../utils/dateUtils';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
+
+function ContactEditForm({ initialValues, onSave, onCancel }) {
+  const { colors } = useTheme();
+  const [form, setForm] = useState(initialValues);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const [showDatePicker, setShowDatePicker] = useState(false);
+
+  const pickerDate = useMemo(() => {
+    if (form.date_of_birth) return new Date(form.date_of_birth + 'T12:00:00');
+    return new Date(1980, 0, 1);
+  }, [form.date_of_birth]);
+
+  const handleDateChange = (event, date) => {
+    if (Platform.OS === 'android') {
+      setShowDatePicker(false);
+      if (event.type === 'set' && date) {
+        setForm((f) => ({ ...f, date_of_birth: date.toISOString().split('T')[0] }));
+      }
+    } else if (date) {
+      setForm((f) => ({ ...f, date_of_birth: date.toISOString().split('T')[0] }));
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(form);
+    } catch (err) {
+      setError(err.message || 'Failed to save.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inputStyle = {
+    borderWidth: 1, borderColor: colors.border,
+    borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
+    fontSize: Typography.sm, color: colors.textPrimary,
+    marginBottom: Spacing.sm,
+  };
+  const labelStyle = { fontSize: Typography.xs, color: colors.textSecondary, marginBottom: 6 };
+
+  return (
+    <View style={{ marginTop: Spacing.sm }}>
+      <Text style={labelStyle}>Phone</Text>
+      <TextInput
+        style={inputStyle}
+        value={form.phone}
+        onChangeText={(text) => setForm((f) => ({ ...f, phone: text }))}
+        placeholder="Enter phone number"
+        placeholderTextColor={colors.textSecondary}
+        keyboardType="phone-pad"
+      />
+
+      <Text style={labelStyle}>Email</Text>
+      <TextInput
+        style={inputStyle}
+        value={form.email}
+        onChangeText={(text) => setForm((f) => ({ ...f, email: text }))}
+        placeholder="Enter email"
+        placeholderTextColor={colors.textSecondary}
+        keyboardType="email-address"
+        autoCapitalize="none"
+      />
+
+      <Text style={labelStyle}>Date of Birth</Text>
+      <TouchableOpacity
+        style={[inputStyle, { justifyContent: 'center' }]}
+        onPress={() => setShowDatePicker(true)}
+        activeOpacity={0.7}
+      >
+        <Text style={{ fontSize: Typography.sm, color: form.date_of_birth ? colors.textPrimary : colors.textSecondary }}>
+          {form.date_of_birth || 'Select date of birth'}
+        </Text>
+      </TouchableOpacity>
+
+      {Platform.OS === 'android' && showDatePicker && (
+        <DateTimePicker
+          value={pickerDate}
+          mode="date"
+          display="default"
+          maximumDate={new Date()}
+          minimumDate={new Date(1920, 0, 1)}
+          onChange={handleDateChange}
+        />
+      )}
+
+      {Platform.OS === 'ios' && (
+        <Modal visible={showDatePicker} transparent animationType="slide">
+          <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' }}>
+            <View style={{ backgroundColor: colors.background, paddingBottom: 32 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+                <TouchableOpacity onPress={() => { setForm((f) => ({ ...f, date_of_birth: '' })); setShowDatePicker(false); }}>
+                  <Text style={{ color: colors.textSecondary, fontSize: Typography.sm }}>Clear</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setShowDatePicker(false)}>
+                  <Text style={{ color: colors.primary, fontWeight: '600', fontSize: Typography.sm }}>Done</Text>
+                </TouchableOpacity>
+              </View>
+              <DateTimePicker
+                value={pickerDate}
+                mode="date"
+                display="spinner"
+                maximumDate={new Date()}
+                minimumDate={new Date(1920, 0, 1)}
+                onChange={handleDateChange}
+                style={{ height: 200 }}
+              />
+            </View>
+          </View>
+        </Modal>
+      )}
+
+      <Text style={labelStyle}>Discord Handle</Text>
+      <TextInput
+        style={inputStyle}
+        value={form.discord_handle}
+        onChangeText={(text) => setForm((f) => ({ ...f, discord_handle: text }))}
+        placeholder="e.g., johnsmith"
+        placeholderTextColor={colors.textSecondary}
+        autoCapitalize="none"
+      />
+
+      {error && (
+        <Text style={{ color: colors.error, fontSize: Typography.xs, marginBottom: Spacing.sm }}>
+          {error}
+        </Text>
+      )}
+
+      <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
+        <EnhancedButton
+          title={saving ? 'Saving...' : 'Save'}
+          variant="primary"
+          onPress={handleSave}
+          disabled={saving}
+          style={{ flex: 1 }}
+        />
+        <EnhancedButton
+          title="Cancel"
+          variant="outline"
+          onPress={onCancel}
+          disabled={saving}
+          style={{ flex: 1 }}
+        />
+      </View>
+    </View>
+  );
+}
 
 // PlayerDetails Screen Component
 const TEE_TIME_OPTIONS = [
@@ -67,9 +220,6 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const [sideGamesSaveError, setSideGamesSaveError] = useState(null);
   const [sideGamesLoading, setSideGamesLoading] = useState(false);
   const [contactEditing, setContactEditing] = useState(false);
-  const [contactForm, setContactForm] = useState({ phone: '', email: '', date_of_birth: '', discord_handle: '' });
-  const [savingContact, setSavingContact] = useState(false);
-  const [contactSaveError, setContactSaveError] = useState(null);
   // Calendar sync state
   const [calendarSyncExpanded, setCalendarSyncExpanded] = useState(false);
   const [calendarSyncEnabled, setCalendarSyncEnabled] = useState(false);
@@ -164,12 +314,6 @@ export default function PlayerDetailsScreen({ route, navigation }) {
 
       setTeeTimePref(playerResult.data?.tee_time_preference ?? null);
       setTeeTimePrefNote(playerResult.data?.tee_time_preference_note ?? '');
-      setContactForm({
-        phone: playerResult.data?.phone ?? '',
-        email: playerResult.data?.email ?? '',
-        date_of_birth: playerResult.data?.date_of_birth ? playerResult.data.date_of_birth.split('T')[0] : '',
-        discord_handle: playerResult.data?.discord_handle ?? '',
-      });
 
       const eligibility = teeEligibilityResult.data?.[0] ?? null;
       setTeeEligibility(eligibility);
@@ -303,34 +447,26 @@ export default function PlayerDetailsScreen({ route, navigation }) {
     setTeeSelectionSaving(false);
   };
 
-  const handleContactSave = async () => {
-    setSavingContact(true);
-    setContactSaveError(null);
-    try {
-      const { error: rpcError } = await supabase.rpc('update_own_profile', {
-        p_name: null,
-        p_phone: contactForm.phone.trim() || null,
-        p_date_of_birth: contactForm.date_of_birth || null,
-        p_year_joined: null,
-        p_discord_handle: contactForm.discord_handle.trim() || null,
-        p_email: contactForm.email.trim() || null,
-        p_tee_time_preference: null,
-        p_tee_time_preference_note: null,
-      });
-      if (rpcError) throw rpcError;
-      setPlayerData((prev) => prev ? {
-        ...prev,
-        phone: contactForm.phone.trim() || null,
-        email: contactForm.email.trim() || null,
-        date_of_birth: contactForm.date_of_birth || null,
-        discord_handle: contactForm.discord_handle.trim() || null,
-      } : prev);
-      setContactEditing(false);
-    } catch (err) {
-      setContactSaveError(err.message || 'Failed to save.');
-    } finally {
-      setSavingContact(false);
-    }
+  const handleContactSave = async (values) => {
+    const { error: rpcError } = await supabase.rpc('update_own_profile', {
+      p_name: null,
+      p_phone: values.phone.trim() || null,
+      p_date_of_birth: values.date_of_birth || null,
+      p_year_joined: null,
+      p_discord_handle: values.discord_handle.trim() || null,
+      p_email: values.email.trim() || null,
+      p_tee_time_preference: null,
+      p_tee_time_preference_note: null,
+    });
+    if (rpcError) throw rpcError;
+    setPlayerData((prev) => prev ? {
+      ...prev,
+      phone: values.phone.trim() || null,
+      email: values.email.trim() || null,
+      date_of_birth: values.date_of_birth || null,
+      discord_handle: values.discord_handle.trim() || null,
+    } : prev);
+    setContactEditing(false);
   };
 
   const handleSaveSideGames = async (game) => {
@@ -435,6 +571,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       <ScrollView
         style={CommonStyles.scrollContent}
         contentContainerStyle={{ paddingBottom: Spacing.xl }}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -590,13 +727,6 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                   {!contactEditing && (
                     <TouchableOpacity
                       onPress={() => {
-                        setContactForm({
-                          phone: playerData?.phone ?? '',
-                          email: playerData?.email ?? '',
-                          date_of_birth: playerData?.date_of_birth ? playerData.date_of_birth.split('T')[0] : '',
-                          discord_handle: playerData?.discord_handle ?? '',
-                        });
-                        setContactSaveError(null);
                         setContactEditing(true);
                       }}
                       activeOpacity={0.7}
@@ -611,90 +741,16 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                 </View>
 
                 {contactEditing ? (
-                  <View style={{ marginTop: Spacing.sm }}>
-                    <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: 6 }}>Phone</Text>
-                    <TextInput
-                      style={{
-                        borderWidth: 1, borderColor: colors.border,
-                        borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
-                        fontSize: Typography.sm, color: colors.textPrimary,
-                        marginBottom: Spacing.sm,
-                      }}
-                      value={contactForm.phone}
-                      onChangeText={(text) => setContactForm((f) => ({ ...f, phone: text }))}
-                      placeholder="Enter phone number"
-                      placeholderTextColor={colors.textSecondary}
-                      keyboardType="phone-pad"
-                    />
-
-                    <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: 6 }}>Email</Text>
-                    <TextInput
-                      style={{
-                        borderWidth: 1, borderColor: colors.border,
-                        borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
-                        fontSize: Typography.sm, color: colors.textPrimary,
-                        marginBottom: Spacing.sm,
-                      }}
-                      value={contactForm.email}
-                      onChangeText={(text) => setContactForm((f) => ({ ...f, email: text }))}
-                      placeholder="Enter email"
-                      placeholderTextColor={colors.textSecondary}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                    />
-
-                    <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: 6 }}>Date of Birth</Text>
-                    <TextInput
-                      style={{
-                        borderWidth: 1, borderColor: colors.border,
-                        borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
-                        fontSize: Typography.sm, color: colors.textPrimary,
-                        marginBottom: Spacing.sm,
-                      }}
-                      value={contactForm.date_of_birth}
-                      onChangeText={(text) => setContactForm((f) => ({ ...f, date_of_birth: text }))}
-                      placeholder="YYYY-MM-DD"
-                      placeholderTextColor={colors.textSecondary}
-                    />
-
-                    <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: 6 }}>Discord Handle</Text>
-                    <TextInput
-                      style={{
-                        borderWidth: 1, borderColor: colors.border,
-                        borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
-                        fontSize: Typography.sm, color: colors.textPrimary,
-                        marginBottom: Spacing.sm,
-                      }}
-                      value={contactForm.discord_handle}
-                      onChangeText={(text) => setContactForm((f) => ({ ...f, discord_handle: text }))}
-                      placeholder="e.g., johnsmith"
-                      placeholderTextColor={colors.textSecondary}
-                      autoCapitalize="none"
-                    />
-
-                    {contactSaveError && (
-                      <Text style={{ color: colors.error, fontSize: Typography.xs, marginBottom: Spacing.sm }}>
-                        {contactSaveError}
-                      </Text>
-                    )}
-
-                    <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
-                      <EnhancedButton
-                        title={savingContact ? 'Saving...' : 'Save'}
-                        variant="primary"
-                        onPress={handleContactSave}
-                        disabled={savingContact}
-                        style={{ flex: 1 }}
-                      />
-                      <EnhancedButton
-                        title="Cancel"
-                        variant="outline"
-                        onPress={() => { setContactEditing(false); setContactSaveError(null); }}
-                        disabled={savingContact}
-                        style={{ flex: 1 }}
-                      />
-                    </View>
-                  </View>
+                  <ContactEditForm
+                    initialValues={{
+                      phone: playerData?.phone ?? '',
+                      email: playerData?.email ?? '',
+                      date_of_birth: playerData?.date_of_birth ? playerData.date_of_birth.split('T')[0] : '',
+                      discord_handle: playerData?.discord_handle ?? '',
+                    }}
+                    onSave={handleContactSave}
+                    onCancel={() => setContactEditing(false)}
+                  />
                 ) : (
                   <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginTop: 4 }}>
                     Tap Edit to update your phone, email, or other info

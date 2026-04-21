@@ -14,11 +14,18 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Typography,
+  IconButton,
+  Tooltip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
 } from '@mui/material';
 import { Theme } from '@mui/material/styles';
 import {
   Edit as EditIcon,
   ScoreboardOutlined as ScoreIcon,
+  PersonOff as PersonOffIcon,
 } from '@mui/icons-material';
 import {
   adminPageShellSx,
@@ -31,7 +38,7 @@ import SearchableTable from '../../common/SearchableTable';
 import AdminHero from '../../common/AdminHero';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { RookieChip } from '../../../../components/RookieChip';
 
 interface PlayerMatch {
@@ -56,12 +63,19 @@ const AdminScoreEntry: React.FC = () => {
   );
   const serviceFactory = useServiceFactory();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [selectedSeason, setSelectedSeason] = useState<string>('');
-  const [selectedWeek, setSelectedWeek] = useState<number>(1);
+  const [selectedWeek, setSelectedWeek] = useState<number>(
+    (location.state as any)?.weekNumber ?? 1
+  );
   const [playerMatches, setPlayerMatches] = useState<PlayerMatch[]>([]);
   const [sortBy, setSortBy] = useState<'player' | 'status' | 'nine'>('player');
   const [loading, setLoading] = useState(false);
+
+  interface AbsentConfirm { id: string; side: 'player' | 'opponent'; name: string; }
+  const [absentConfirm, setAbsentConfirm] = useState<AbsentConfirm | null>(null);
+  const [absentProcessing, setAbsentProcessing] = useState(false);
 
   useEffect(() => {
     if (seasons.length > 0 && !selectedSeason) {
@@ -99,8 +113,30 @@ const AdminScoreEntry: React.FC = () => {
 
   const handleOpenScorecard = (playerMatchId: string) => {
     navigate(`/matchDetails/${playerMatchId}/scorecard`, {
-      state: { adminReturn: true },
+      state: { adminReturn: true, weekNumber: selectedWeek },
     });
+  };
+
+  const handleMarkAbsent = async () => {
+    if (!absentConfirm) return;
+    setAbsentProcessing(true);
+    try {
+      const matchesService = serviceFactory.getMatchesService();
+      const result = absentConfirm.side === 'player'
+        ? await matchesService.markPlayerAbsent(absentConfirm.id)
+        : await matchesService.markOpponentAbsent(absentConfirm.id);
+      if (result.success) {
+        showNotification(`${absentConfirm.name} marked as absent`, 'success');
+        setAbsentConfirm(null);
+        await loadPlayerMatches();
+      } else {
+        showNotification(result.error || 'Failed to mark absent', 'error');
+      }
+    } catch {
+      showNotification('Error marking player absent', 'error');
+    } finally {
+      setAbsentProcessing(false);
+    }
   };
 
   const getStatusColor = (status: string) => {
@@ -132,6 +168,7 @@ const AdminScoreEntry: React.FC = () => {
   }, [playerMatches, sortBy]);
 
   return (
+    <>
     <Box sx={(theme) => adminPageShellSx(theme)}>
       <AdminHero
         title="Score Entry"
@@ -262,17 +299,41 @@ const AdminScoreEntry: React.FC = () => {
             {
               id: 'actions',
               label: 'Actions',
-              minWidth: 120,
+              minWidth: 180,
               align: 'right',
               format: (_value: any, row: any) => (
-                <Button
-                  size="small"
-                  variant={row.status === 'completed' ? 'outlined' : 'contained'}
-                  startIcon={row.status === 'completed' ? <EditIcon /> : <ScoreIcon />}
-                  onClick={() => handleOpenScorecard(row.id)}
-                >
-                  {row.status === 'completed' ? 'Edit Scores' : 'Enter Scores'}
-                </Button>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, justifyContent: 'flex-end' }}>
+                  {row.status !== 'completed' && (
+                    <>
+                      <Tooltip title={`${row.player_name?.split(' ')[0]} absent`} placement="top" arrow>
+                        <IconButton
+                          size="small"
+                          color="warning"
+                          onClick={(e) => { e.stopPropagation(); setAbsentConfirm({ id: row.id, side: 'player', name: row.player_name }); }}
+                        >
+                          <PersonOffIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      <Tooltip title={`${row.opponent_name?.split(' ')[0]} absent`} placement="top" arrow>
+                        <IconButton
+                          size="small"
+                          color="warning"
+                          onClick={(e) => { e.stopPropagation(); setAbsentConfirm({ id: row.id, side: 'opponent', name: row.opponent_name }); }}
+                        >
+                          <PersonOffIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </>
+                  )}
+                  <Button
+                    size="small"
+                    variant={row.status === 'completed' ? 'outlined' : 'contained'}
+                    startIcon={row.status === 'completed' ? <EditIcon /> : <ScoreIcon />}
+                    onClick={() => handleOpenScorecard(row.id)}
+                  >
+                    {row.status === 'completed' ? 'Edit' : 'Enter'}
+                  </Button>
+                </Box>
               ),
             },
           ]}
@@ -281,6 +342,23 @@ const AdminScoreEntry: React.FC = () => {
         />
       )}
     </Box>
+
+    <Dialog open={!!absentConfirm} onClose={() => !absentProcessing && setAbsentConfirm(null)}>
+      <DialogTitle>Mark Player Absent</DialogTitle>
+      <DialogContent>
+        <Typography>
+          Mark <strong>{absentConfirm?.name}</strong> as absent?
+          Their opponent will receive 8 points and this match will be completed.
+        </Typography>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={() => setAbsentConfirm(null)} disabled={absentProcessing}>Cancel</Button>
+        <Button onClick={handleMarkAbsent} color="warning" variant="contained" disabled={absentProcessing}>
+          {absentProcessing ? 'Marking...' : 'Mark Absent'}
+        </Button>
+      </DialogActions>
+    </Dialog>
+    </>
   );
 };
 

@@ -58,11 +58,11 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
   const [absentDialogOpen, setAbsentDialogOpen] = useState(false);
 
   const {
-    saving, confirming, canEditScores, editingScore, playerConfirmed, opponentConfirmed,
+    saving, confirming, canEditScores, playerConfirmed, opponentConfirmed,
     showSaveSuccess, showSaveError, saveError,
     handleScoreSave, handleConfirmScorecard, handleAdminConfirmBoth, handleReopenMatch,
     handleMarkSelfAbsent, handleMarkBothAbsent,
-    setEditingScore, clearSaveError
+    clearSaveError
   } = useScoreManagement({
     playerMatchId, playerMatch, playerScores, opponentScores, holes,
     onDataRefresh: refetch,
@@ -129,9 +129,9 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
 
   // Navigate back — return to admin score entry if navigated from there
   const goBack = useCallback((): void => {
-    const adminReturn = (location.state as any)?.adminReturn;
-    if (adminReturn) {
-      navigate('/admin/score-entry');
+    const state = location.state as any;
+    if (state?.adminReturn) {
+      navigate('/admin/score-entry', { state: { weekNumber: state.weekNumber } });
     } else if (playerMatch?.match_id) {
       navigate(`/matchDetails/${playerMatch.match_id}`);
     } else {
@@ -326,26 +326,13 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                     ninePlayed={playerMatch.nine_played}
                     scores={playerScores}
                     isEditable={canEditScores && !saving}
-                    isEditing={editingScore?.playerId === playerMatch.player_id}
-                    editingScore={editingScore}
+                    tabIndexBase={1}
                     strokeHoles={playerStrokeHoles}
                     holes={normalizedHoles}
                     total={playerTotal}
-                    onScoreClick={(holeNumber, score, playerId) => {
-                      setEditingScore({ 
-                        holeNumber: holeNumber as HoleNumber,
-                        score: score,
-                        playerId
-                      });
-                    }}
-                    onScoreChange={(value) => {
-                      if (!editingScore) return;
-                      setEditingScore({ ...editingScore, score: value });
-                    }}
                     onScoreSave={(holeNumber: number, score: string, playerId: string) => {
                       handleScoreSave(holeNumber as HoleNumber, score, playerId);
                     }}
-                    onEditCancel={() => setEditingScore(null)}
                   />
 
                   {/* Player Points Row */}
@@ -372,26 +359,13 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                         ninePlayed={playerMatch.nine_played}
                         scores={opponentScores}
                         isEditable={canEditScores && !saving}
-                        isEditing={editingScore?.playerId === playerMatch.opponent_id}
-                        editingScore={editingScore}
+                        tabIndexBase={10}
                         strokeHoles={opponentStrokeHoles}
                         holes={normalizedHoles}
                         total={opponentTotal}
-                        onScoreClick={(holeNumber, score, playerId) => {
-                          setEditingScore({ 
-                            holeNumber: holeNumber as HoleNumber,
-                            score: score,
-                            playerId
-                          });
-                        }}
-                        onScoreChange={(value) => {
-                          if (!editingScore) return;
-                          setEditingScore({ ...editingScore, score: value });
-                        }}
                         onScoreSave={(holeNumber: number, score: string, playerId: string) => {
                           handleScoreSave(holeNumber as HoleNumber, score, playerId);
                         }}
-                        onEditCancel={() => setEditingScore(null)}
                       />
 
                       {/* Opponent Points Row */}

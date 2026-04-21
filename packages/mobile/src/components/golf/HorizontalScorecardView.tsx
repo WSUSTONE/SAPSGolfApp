@@ -105,8 +105,21 @@ const getStrokeCountsPerHole = (
 
 const calculateNetScore = (grossScore: number, strokeCount: number): number => {
   if (grossScore === 0) return 0; // Not played yet
-  // Subtract the number of strokes from the gross score
   return grossScore - strokeCount;
+};
+
+// WHS net double bogey cap for a player's individual 9-hole handicap
+const getMaxScore = (hole: { strokeIndex: number; par: number }, playerHcp: number, ninePlayed?: 'front' | 'back'): number => {
+  const isOddSI = hole.strokeIndex % 2 === 1;
+  const useThisHole =
+    !ninePlayed ||
+    (ninePlayed === 'front' && isOddSI) ||
+    (ninePlayed === 'back' && !isOddSI);
+  const effectiveSI = Math.ceil(hole.strokeIndex / 2);
+  const hcpStrokes = !useThisHole ? 0 :
+    playerHcp >= 9 + effectiveSI ? 2 :
+    playerHcp >= effectiveSI ? 1 : 0;
+  return hole.par + 2 + hcpStrokes;
 };
 
 const calculateHolePoints = (player1NetScore: number, player2NetScore: number): { player1Points: number, player2Points: number } => {
@@ -463,6 +476,8 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                     const strokeCount = higherId && player.id === higherId ? (strokeCounts.get(hole.number) || 0) : 0;
                     const getsStroke = strokeCount > 0;
                     const net = score ? calculateNetScore(score, strokeCount) : null;
+                    const maxScore = getMaxScore(hole, player.handicap, match?.nine_played);
+                    const isCapped = score != null && score > 0 && score > maxScore;
                     const key = `${hole.number}-${player.id}`;
                     const isQueued = queuedKeys.includes(key);
                     const isSaved = savedKeys.includes(key);
@@ -470,7 +485,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                       <TouchableOpacity
                         key={hole.number}
                         style={[
-                          styles.scoreCell, 
+                          styles.scoreCell,
                           { width: holeColumnWidth },
                           isReadOnly && styles.readOnlyCell
                         ]}
@@ -479,7 +494,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                       >
                         {score ? (
                           <>
-                            <Text style={[styles.scoreText, { color: getScoreColor(score, hole.par) }]}>{score}</Text>
+                            <Text style={[styles.scoreText, { color: isCapped ? Colors.warning : getScoreColor(score, hole.par) }]}>{score}</Text>
                             {net !== null && net < score && (
                               <Text style={styles.netScoreText}>{net}</Text>
                             )}

@@ -203,6 +203,20 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
     return Math.max(1, grossScore - strokeCount);
   };
 
+  // WHS net double bogey cap per hole for a player's individual 9-hole handicap
+  const getMaxScore = (hole: Hole, playerHcp: number, ninePlayed?: 'front' | 'back'): number => {
+    const isOddSI = hole.strokeIndex % 2 === 1;
+    const useThisHole =
+      !ninePlayed ||
+      (ninePlayed === 'front' && isOddSI) ||
+      (ninePlayed === 'back' && !isOddSI);
+    const effectiveSI = Math.ceil(hole.strokeIndex / 2);
+    const hcpStrokes = !useThisHole ? 0 :
+      playerHcp >= 9 + effectiveSI ? 2 :
+      playerHcp >= effectiveSI ? 1 : 0;
+    return hole.par + 2 + hcpStrokes;
+  };
+
   const getScoreColor = (strokes: number, par: number) => {
     const diff = strokes - par;
     if (diff < 0) return Colors.error;     // Under par = red
@@ -413,6 +427,8 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
             : 0;
           const net = score ? calculateNetScore(score, strokeCount) : null;
           const getsStroke = strokeCount > 0;
+          const maxScore = getMaxScore(currentHole, player.handicap, match?.nine_played);
+          const isCapped = score != null && score > 0 && score > maxScore;
           
           const holePoints = formatPoints(currentHolePoints[player.id === player1?.id ? 'p1' : 'p2']);
 
@@ -454,11 +470,14 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
                 >
                   {score != null && score > 0 ? (
                     <>
-                      <Text style={[styles.scoreDisplay, { color: getScoreColor(score, currentHole.par) }]}>
+                      <Text style={[styles.scoreDisplay, { color: isCapped ? Colors.warning : getScoreColor(score, currentHole.par) }]}>
                         {score}
                       </Text>
                       {net !== null && net < score && (
                         <Text style={styles.netScore}>Net {net}</Text>
+                      )}
+                      {isCapped && (
+                        <Text style={[styles.netScore, { color: Colors.warning }]}>Cap {maxScore}</Text>
                       )}
                       <Text style={styles.pointsText}>{holePoints} pt</Text>
                     </>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { TableRow, TableCell, TextField, Typography, Tooltip } from '@mui/material';
 import { HoleNumber, PlayerScores } from '@saps-golf/core/types/scoreTypes';
 import { formatHandicapForDisplay } from '@saps-golf/core/utils/handicapUtils';
@@ -10,23 +10,22 @@ interface ScoreRowProps {
     name: string;
     handicap?: number;
   };
-  fullHandicap?: number; // Full 9-hole handicap for max score calculation (not match differential)
-  ninePlayed?: 'front' | 'back'; // Which nine is being played (affects stroke allocation)
+  fullHandicap?: number;
+  ninePlayed?: 'front' | 'back';
   scores: PlayerScores;
   isEditable: boolean;
-  isEditing: boolean;
-  editingScore: {
-    holeNumber: HoleNumber;
-    score: string;
-    playerId?: string;
-  } | null;
+  /** Tab order base. Player row = 1 (inputs 1–9), opponent row = 10 (inputs 10–18). */
+  tabIndexBase?: number;
   strokeHoles: number[] | Set<number>;
   holes: Array<{ hole_number: number; par: number; stroke_index: number }>;
   total: number | string;
-  onScoreClick: (holeNumber: number, score: string, playerId: string) => void;
-  onScoreChange: (value: string) => void;
   onScoreSave: (holeNumber: number, score: string, playerId: string) => void;
-  onEditCancel: () => void;
+  // Legacy single-cell props — kept for interface compatibility, not used in edit mode
+  isEditing?: boolean;
+  editingScore?: { holeNumber: HoleNumber; score: string; playerId?: string } | null;
+  onScoreClick?: (holeNumber: number, score: string, playerId: string) => void;
+  onScoreChange?: (value: string) => void;
+  onEditCancel?: () => void;
 }
 
 export const ScoreRow: React.FC<ScoreRowProps> = ({
@@ -35,180 +34,179 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
   ninePlayed = 'front',
   scores,
   isEditable,
-  isEditing,
-  editingScore,
+  tabIndexBase = 1,
   strokeHoles,
   holes,
   total,
-  onScoreClick,
-  onScoreChange,
   onScoreSave,
-  onEditCancel,
 }) => {
-  const getHoleScore = (holeNumber: HoleNumber): number | null => {
-    return scores[holeNumber] ?? null;
+  // Local draft values for all 9 inputs — avoids requiring a round-trip to save before
+  // the user can type in the next cell.
+  const [localScores, setLocalScores] = useState<Record<number, string>>(() =>
+    Object.fromEntries(Array.from({ length: 9 }, (_, i) => {
+      const h = i + 1;
+      const v = scores[h as HoleNumber];
+      return [h, v != null && v > 0 ? String(v) : ''];
+    }))
+  );
+
+  // Fill in cells that are still empty when the prop loads (e.g. existing scores on page load).
+  // Never overwrites a cell the user has already typed into.
+  useEffect(() => {
+    setLocalScores(prev => {
+      let changed = false;
+      const next = { ...prev };
+      for (let h = 1; h <= 9; h++) {
+        const v = scores[h as HoleNumber];
+        const incoming = v != null && v > 0 ? String(v) : '';
+        if (prev[h] === '' && incoming !== '') {
+          next[h] = incoming;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [scores]);
+
+  const isStrokeHole = (holeNumber: number): boolean => {
+    if (Array.isArray(strokeHoles)) return strokeHoles.includes(holeNumber);
+    return (strokeHoles as Set<number>).has(holeNumber);
   };
 
-  const isStrokeHole = (holeNumber: number, strokeHoles: number[] | Set<number>): boolean => {
-    if (Array.isArray(strokeHoles)) {
-      return strokeHoles.includes(holeNumber);
-    }
-    return strokeHoles.has(holeNumber);
+  const getStrokeCount = (holeNumber: number): number => {
+    if (strokeHoles instanceof Set) return strokeHoles.has(holeNumber) ? 1 : 0;
+    return (strokeHoles as number[]).filter(h => h === holeNumber).length;
   };
 
-  // Get the color for a score based on its relation to par
-  // Calculate max score for a hole (Net Double Bogey: par + 2 + handicap strokes)
-  // Uses player's full 9-hole handicap, not match differential
-  // For 9-hole play: front nine uses odd stroke indexes (1,3,5,7,9,11,13,15,17)
-  //                  back nine uses even stroke indexes (2,4,6,8,10,12,14,16,18)
   const getMaxScore = (holeNumber: number): number => {
     const hole = holes.find(h => h.hole_number === holeNumber);
     if (!hole) return 99;
-    
-    // Use fullHandicap if provided, otherwise fall back to player.handicap
     const playerHcp = fullHandicap ?? player.handicap ?? 0;
-    
-    // Determine which stroke indexes to use based on nine played
     const isOddStrokeIndex = hole.stroke_index % 2 === 1;
-    const useThisHole = (ninePlayed === 'front' && isOddStrokeIndex) || 
-                        (ninePlayed === 'back' && !isOddStrokeIndex);
-    
-    // If this hole's stroke index doesn't match the nine being played, no strokes
-    if (!useThisHole) {
-      const maxScore = hole.par + 2;
-      return maxScore;
-    }
-    
-    // Calculate the effective stroke index for this nine (1-9)
-    // For front: stroke indexes 1,3,5,7,9,11,13,15,17 become 1,2,3,4,5,6,7,8,9
-    // For back: stroke indexes 2,4,6,8,10,12,14,16,18 become 1,2,3,4,5,6,7,8,9
+    const useThisHole =
+      (ninePlayed === 'front' && isOddStrokeIndex) ||
+      (ninePlayed === 'back' && !isOddStrokeIndex);
+    if (!useThisHole) return hole.par + 2;
     const effectiveStrokeIndex = Math.ceil(hole.stroke_index / 2);
-    
-    // Player gets 1 stroke if their 9-hole handicap >= effective stroke index
-    // Player gets 2 strokes if their 9-hole handicap >= (9 + effective stroke index)
     let handicapStrokes = 0;
     if (playerHcp >= effectiveStrokeIndex) {
       handicapStrokes = 1;
-      if (playerHcp >= (9 + effectiveStrokeIndex)) {
-        handicapStrokes = 2;
-      }
+      if (playerHcp >= 9 + effectiveStrokeIndex) handicapStrokes = 2;
     }
-    
-    const maxScore = hole.par + 2 + handicapStrokes;
-    
-    return maxScore;
+    return hole.par + 2 + handicapStrokes;
   };
 
   const getScoreColor = (score: number | null, holeNumber: number): string => {
     if (score === null) return 'inherit';
-    
     const hole = holes.find(h => h.hole_number === holeNumber);
-    
-    if (!hole) {
-      return 'inherit';
-    }
-    
-    const par = hole.par;
-    const maxScore = getMaxScore(holeNumber);
-    
-    // Warn if score exceeds max for handicap calculation
-    if (score > maxScore) {
-      return 'orange'; // Exceeds max (will be adjusted down)
-    } else if (score < par) {
-      return 'red'; // Under par (birdie, eagle, etc.)
-    } else if (score === par) {
-      return 'blue'; // Par
-    } else {
-      return 'black'; // Over par (bogey, double bogey, etc.)
-    }
+    if (!hole) return 'inherit';
+    if (score > getMaxScore(holeNumber)) return 'orange';
+    if (score < hole.par) return 'red';
+    if (score === hole.par) return 'blue';
+    return 'black';
   };
 
-  const getStrokeCount = (holeNumber: number, strokeHoles: number[] | Set<number>): number => {
-    if (strokeHoles instanceof Set) {
-      return strokeHoles.has(holeNumber as number) ? 1 : 0;
-    }
-    // Count occurrences of holeNumber in the array (for multiple strokes)
-    return strokeHoles.filter(hole => hole === holeNumber).length;
+  const focusNext = (currentHolePosition: number) => {
+    // holePosition is 0-based (0–8). Current tabIndex = tabIndexBase + holePosition.
+    const nextIdx = tabIndexBase + currentHolePosition + 1;
+    const next = document.querySelector<HTMLInputElement>(`[data-score-idx="${nextIdx}"]`);
+    next?.focus();
   };
+
+  const totalNode = (() => {
+    const grossTotal = typeof total === 'number' ? total : parseInt(total as string, 10);
+    if (!grossTotal || grossTotal <= 0) return total;
+    const hcp = Number(fullHandicap ?? 0);
+    return hcp > 0 ? `${grossTotal}/${grossTotal - hcp}` : total;
+  })();
 
   return (
     <TableRow>
+      {/* Player name + handicap */}
       <TableCell>
         <Typography variant="body2" noWrap>
           {player.name}
           {player.handicap != null && (
-            <Typography 
-              component="span" 
-              variant="caption" 
-              sx={{ 
-                ml: 1, 
-                color: 'text.secondary',
-                fontWeight: 'bold'
-              }}
-            >
+            <Typography component="span" variant="caption" sx={{ ml: 1, color: 'text.secondary', fontWeight: 'bold' }}>
               (HCP: {formatHandicapForDisplay(player.handicap)})
             </Typography>
           )}
         </Typography>
       </TableCell>
-      {Array.from({ length: 9 }, (_, i) => i + 1).map((holeNumber) => {
-        const score = getHoleScore(holeNumber as unknown as HoleNumber);
-        const getsStroke = isStrokeHole(holeNumber, strokeHoles);
-        const strokeCount = getStrokeCount(holeNumber, strokeHoles);
-        const isEditingCurrentCell = isEditing && editingScore?.holeNumber === holeNumber && editingScore?.playerId === player.id;
 
-        // Convert hole number to HoleNumber type for type safety
-        const currentHole = holeNumber as unknown as HoleNumber;
+      {Array.from({ length: 9 }, (_, i) => {
+        const holeNumber = i + 1;
+        const getsStroke = isStrokeHole(holeNumber);
+        const strokeCount = getStrokeCount(holeNumber);
+        const score = scores[holeNumber as HoleNumber] ?? null;
+        const tabIdx = tabIndexBase + i;
 
         return (
           <TableCell
             key={`${player.id}-${holeNumber}`}
             align="center"
-            onClick={() => {
-              if (isEditable && !isEditing) {
-                onScoreClick(holeNumber, getHoleScore(currentHole)?.toString() || '', player.id);
-              }
-            }}
             sx={{
-              cursor: isEditable && !isEditing ? 'pointer' : 'default',
-              '&:hover': isEditable && !isEditing ? { backgroundColor: 'action.hover' } : {},
+              p: isEditable ? '4px 2px' : undefined,
               ...(getsStroke && { backgroundColor: 'rgba(0, 255, 0, 0.1)' }),
             }}
           >
-            {isEditingCurrentCell ? (
-              <TextField
-                type="number"
-                value={editingScore?.score || ''}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => onScoreChange(e.target.value)}
-                onBlur={() => {
-                  if (editingScore) {
-                    onScoreSave(editingScore.holeNumber, editingScore.score, editingScore.playerId || '');
-                  }
-                }}
-                onKeyDown={(e: React.KeyboardEvent) => {
-                  if (e.key === 'Enter' && editingScore) {
-                    onScoreSave(editingScore.holeNumber, editingScore.score, player.id);
-                  } else if (e.key === 'Escape') {
-                    onEditCancel();
-                  }
-                }}
-                autoFocus
-                inputProps={{
-                  min: 1,
-                  max: 20,
-                  step: 1,
-                  style: { textAlign: 'center' },
-                  onFocus: (e: React.FocusEvent<HTMLInputElement>) => e.target.select(),
-                }}
-                sx={{ 
-                  width: '60px',
-                  '& input[type=number]': { MozAppearance: 'textfield' },
-                  '& input[type=number]::-webkit-outer-spin-button, & input[type=number]::-webkit-inner-spin-button': {
-                    WebkitAppearance: 'none',
-                    margin: 0,
-                  },
-                }}
-              />
+            {isEditable ? (
+              <Tooltip title={`Max: ${getMaxScore(holeNumber)}`} placement="top" arrow>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+                  {strokeCount > 0 && (
+                    <Typography variant="caption" sx={{ color: 'success.main', fontSize: '0.65rem', lineHeight: 1, letterSpacing: '1px' }}>
+                      {'●'.repeat(strokeCount)}
+                    </Typography>
+                  )}
+                  <TextField
+                    type="number"
+                    size="small"
+                    value={localScores[holeNumber] ?? ''}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setLocalScores(prev => ({ ...prev, [holeNumber]: v }));
+                    }}
+                    onFocus={(e) => e.target.select()}
+                    onBlur={() => {
+                      onScoreSave(holeNumber, localScores[holeNumber] ?? '', player.id);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        (e.target as HTMLInputElement).blur();
+                        focusNext(i);
+                      }
+                    }}
+                    inputProps={{
+                      min: 1,
+                      max: 20,
+                      step: 1,
+                      tabIndex: tabIdx,
+                      'data-score-idx': tabIdx,
+                      style: { textAlign: 'center', padding: '4px 2px' },
+                    }}
+                    sx={{
+                      width: 48,
+                      '& input[type=number]': { MozAppearance: 'textfield' },
+                      '& input[type=number]::-webkit-outer-spin-button, & input[type=number]::-webkit-inner-spin-button': {
+                        WebkitAppearance: 'none',
+                        margin: 0,
+                      },
+                      '& .MuiOutlinedInput-root': {
+                        borderRadius: 1,
+                        ...(score !== null && score > 0 && {
+                          '& fieldset': { borderColor: getScoreColor(Number(localScores[holeNumber]) || null, holeNumber) },
+                        }),
+                      },
+                    }}
+                  />
+                  {strokeCount > 0 && Number(localScores[holeNumber]) > 0 && (
+                    <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.65rem', lineHeight: 1 }}>
+                      net {calculateNetScore(Number(localScores[holeNumber]), strokeCount)}
+                    </Typography>
+                  )}
+                </div>
+              </Tooltip>
             ) : (
               <Tooltip title={`Max: ${getMaxScore(holeNumber)}`} placement="top" arrow>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '36px' }}>
@@ -226,9 +224,9 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
                       lineHeight: 1.2,
                     }}
                   >
-                    {score !== null ? (
-                      strokeCount > 0 ? `${score}/${calculateNetScore(score, strokeCount)}` : score
-                    ) : '–'}
+                    {score !== null
+                      ? strokeCount > 0 ? `${score}/${calculateNetScore(score, strokeCount)}` : score
+                      : '–'}
                   </Typography>
                 </div>
               </Tooltip>
@@ -236,20 +234,10 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
           </TableCell>
         );
       })}
-      <TableCell align="center">
-        <Typography variant="body2" fontWeight="bold">
-          {(() => {
-            const grossTotal = typeof total === 'number' ? total : parseInt(total as string, 10);
-            if (!grossTotal || grossTotal <= 0) return total;
 
-            // Show gross / net where net = gross − full 9-hole match handicap
-            const hcp = Number(fullHandicap ?? 0);
-            if (hcp > 0) {
-              return `${grossTotal}/${grossTotal - hcp}`;
-            }
-            return total;
-          })()}
-        </Typography>
+      {/* Total */}
+      <TableCell align="center">
+        <Typography variant="body2" fontWeight="bold">{totalNode}</Typography>
       </TableCell>
     </TableRow>
   );

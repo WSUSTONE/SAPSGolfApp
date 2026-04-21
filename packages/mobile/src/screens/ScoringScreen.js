@@ -787,6 +787,11 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
                 else { playerPoints += 1.5; opponentPoints += 1.5; }
               }
               
+              // Guard: if either gross total is 0, scores weren't loaded — abort
+              if (playerGross === 0 || opponentGross === 0) {
+                throw new Error('Scores appear incomplete — one or both players have no total. Please re-enter any missing holes and try again.');
+              }
+
               // Save totals and mark completed
               const { data: completeData, error: completeError } = await supabase.rpc('update_player_match_totals', {
                 p_player_match_id: match.id,

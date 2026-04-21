@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useServiceFactory } from '../../../contexts/ServiceContext';
 import { PlayerMatchExtended, NinePlayed, MatchStatus } from '@saps-golf/core';
@@ -29,7 +29,7 @@ interface ScoreManagementState {
 
 interface ScoreManagementActions {
   canEditScores: boolean;
-  handleScoreSave: (holeNumber: HoleNumber, score: number | string | null, playerId: string) => Promise<void>;
+  handleScoreSave: (holeNumber: HoleNumber, score: number | string | null, playerId: string) => void;
   handleConfirmScorecard: (playerType: 'player' | 'opponent') => Promise<void>;
   handleAdminConfirmBoth: () => Promise<void>;
   handleReopenMatch: () => Promise<void>;
@@ -173,154 +173,75 @@ export const useScoreManagement = ({
     return !!(isPlayerInMatch) && !isMatchCompleted && !bothConfirmed;
   }, [playerMatch, user, userIsAdmin, adminModeEnabled, isLinked, player?.id, state.playerConfirmed, state.opponentConfirmed]);
 
-  // Save scores using ScoreService
-  const handleScoreSave = useCallback(async (
-    holeNumber: HoleNumber, 
-    score: number | string | null, 
-    playerId: string
+  // Pending score queue: keyed by "holeNumber-playerId" so rapid edits to the same
+  // hole overwrite rather than duplicate. Flushed after SAVE_DEBOUNCE_MS of inactivity.
+  const pendingScoresRef = useRef<Map<string, { holeNumber: HoleNumber; score: number | null; isPlayer: boolean }>>(new Map());
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const SAVE_DEBOUNCE_MS = 2500;
+
+  const flushPendingScores = useCallback(async (
+    matchId: string,
+    match: typeof playerMatch,
+    userId: string | undefined,
   ): Promise<void> => {
-    const scoreValue = typeof score === 'string' ? parseInt(score, 10) : score;
-    logScores('Saving score', { holeNumber, score, scoreValue, playerId });
-    
-    if (!playerMatch || !playerMatchId) return;
-    
-    const saveKey = `hole-${holeNumber}-${playerId}`;
-    
-    updateState({
-      pendingSaves: { ...state.pendingSaves, [saveKey]: true },
-      saveError: null,
-      showSaveError: false
-    });
-    
+    const toSave = Array.from(pendingScoresRef.current.values());
+    pendingScoresRef.current.clear();
+    if (!toSave.length || !match) return;
+
+    updateState({ saving: true, saveError: null, showSaveError: false });
     try {
-      logScores('Calling updateScore', {
-        matchId: playerMatchId,
-        holeNumber,
-        score: scoreValue,
-        isPlayer: playerId === playerMatch.player_id,
-        userId: user?.id
-      });
-      
-      const updateResult = await serviceFactory.getScoreService().updateScore({
-        matchId: playerMatchId,
-        holeNumber,
-        score: scoreValue,
-        isPlayer: playerId === playerMatch.player_id,
-        userId: user?.id
-      });
-      
-      logScores('updateScore result', updateResult);
-      
-      if (!updateResult.success) {
-        throw new Error(updateResult.error || 'Failed to save score');
-      }
-      
-      // Calculate and update match points
-      await calculateAndUpdateMatchPoints();
-      
-      // Refresh data to show updated scores
-      if (onDataRefresh) {
-        logScores('Refreshing data after score save');
-        await onDataRefresh();
-      }
-      
-      updateState({
-        pendingSaves: { ...state.pendingSaves, [saveKey]: false },
-        showSaveSuccess: true,
-        editingScore: null
-      });
-      
-      // Hide success message after 3 seconds
-      setTimeout(() => updateState({ showSaveSuccess: false }), 3000);
-      
-    } catch (error) {
-      logScores('Error saving score', error);
-      updateState({
-        pendingSaves: { ...state.pendingSaves, [saveKey]: false },
-        saveError: error instanceof Error ? error.message : 'Failed to save score',
-        showSaveError: true
-      });
-    }
-  }, [playerMatch, playerMatchId, serviceFactory, user?.id, state.pendingSaves, logScores, updateState]);
-
-  // Calculate and update match points using shared helper
-  const calculateAndUpdateMatchPoints = useCallback(async () => {
-    if (!playerMatch || !playerMatchId) return;
-
-    try {
-      const { playerGrossTotal, opponentGrossTotal, playerNetTotal, opponentNetTotal, totalPoints } =
-        computeMatchTotals(playerMatch, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts);
-
-      const statusString = playerMatch.status?.toLowerCase();
-      const isMatchCompleted = statusString === 'completed';
-
-      if (isMatchCompleted) {
-        const completeResult = await serviceFactory.getScoreService().completeMatch({
-          playerMatchId,
-          playerGrossTotal, playerNetTotal, opponentGrossTotal, opponentNetTotal,
-          playerPoints: totalPoints.player1Points,
-          opponentPoints: totalPoints.player2Points
+      for (const entry of toSave) {
+        const result = await serviceFactory.getScoreService().updateScore({
+          matchId,
+          holeNumber: entry.holeNumber,
+          score: entry.score,
+          isPlayer: entry.isPlayer,
+          userId,
         });
-        if (!completeResult.success) {
-          logScores('Failed to update match totals', completeResult.error);
-        }
-      } else {
-        const pointsResult = await serviceFactory.getScoreService().updateMatchPoints(
-          playerMatchId, totalPoints.player1Points, totalPoints.player2Points
-        );
-        if (!pointsResult.success) {
-          logScores('Failed to update match points', pointsResult.error);
-        }
+        if (!result.success) throw new Error(result.error || 'Failed to save score');
       }
-    } catch (error) {
-      logScores('Error calculating/updating match points', error);
-    }
-  }, [playerMatch, playerMatchId, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts, serviceFactory, logScores]);
 
-  // Handle scorecard confirmation (unified logic)
-  const handleConfirmScorecard = useCallback(async (playerType: 'player' | 'opponent'): Promise<void> => {
-    if (!playerMatch || !user || !playerMatchId) return;
-    
-    updateState({ confirming: true });
-    
-    try {
-      const newPlayerConfirmed = playerType === 'player' ? true : state.playerConfirmed;
-      const newOpponentConfirmed = playerType === 'opponent' ? true : state.opponentConfirmed;
-      
+      // Refresh once after all saves so totals and confirm logic use fresh data
+      if (onDataRefresh) await onDataRefresh();
+
+      updateState({ saving: false, showSaveSuccess: true, editingScore: null });
+      setTimeout(() => updateState({ showSaveSuccess: false }), 3000);
+    } catch (error) {
+      logScores('Error saving scores (batch)', error);
       updateState({
-        [playerType === 'player' ? 'playerConfirmed' : 'opponentConfirmed']: true
+        saving: false,
+        saveError: error instanceof Error ? error.message : 'Failed to save score',
+        showSaveError: true,
       });
-      
-      // If both players have confirmed, complete the match
-      if (newPlayerConfirmed && newOpponentConfirmed) {
-        await completeMatch();
-      }
-      
-      updateState({ confirming: false });
-    } catch (error) {
-      logScores('Error confirming scorecard', error);
-      updateState({ confirming: false });
     }
-  }, [playerMatch, user, playerMatchId, state.playerConfirmed, state.opponentConfirmed, logScores, updateState]);
+  }, [serviceFactory, onDataRefresh, logScores, updateState]);
 
-  // Handle admin confirmation of both scorecards
-  const handleAdminConfirmBoth = useCallback(async (): Promise<void> => {
-    if (!playerMatch || !user || !userIsAdmin || !adminModeEnabled) return;
-    
-    updateState({ confirming: true });
-    
-    try {
-      updateState({ playerConfirmed: true, opponentConfirmed: true });
-      await completeMatch();
-      updateState({ confirming: false });
-    } catch (error) {
-      logScores('Error with admin confirmation', error);
-      const msg = error instanceof Error ? error.message : String(error);
-      updateState({ confirming: false, showSaveError: true, saveError: `Failed to complete match: ${msg}` });
-    }
-  }, [playerMatch, user, userIsAdmin, adminModeEnabled, logScores, updateState]);
+  // Save scores using ScoreService — debounced so rapid Tab-through batches into one flush
+  const handleScoreSave = useCallback((
+    holeNumber: HoleNumber,
+    score: number | string | null,
+    playerId: string,
+  ): void => {
+    if (!playerMatch || !playerMatchId) return;
+    const scoreValue = typeof score === 'string' ? parseInt(score, 10) : score;
+    if (scoreValue != null && isNaN(scoreValue)) return; // ignore non-numeric
+
+    const key = `${holeNumber}-${playerId}`;
+    pendingScoresRef.current.set(key, {
+      holeNumber,
+      score: scoreValue ?? null,
+      isPlayer: playerId === playerMatch.player_id,
+    });
+
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = setTimeout(() => {
+      flushPendingScores(playerMatchId, playerMatch, user?.id);
+    }, SAVE_DEBOUNCE_MS);
+  }, [playerMatch, playerMatchId, user?.id, flushPendingScores]);
 
   // Complete match (unified logic for all confirmation scenarios)
+  // Defined before handleConfirmScorecard/handleAdminConfirmBoth so they can
+  // list it as a dependency and always call the latest version (fresh playerScores).
   const completeMatch = useCallback(async () => {
     if (!playerMatch || !playerMatchId) return;
 
@@ -334,6 +255,14 @@ export const useScoreManagement = ({
       playerHcp: playerMatch.player_handicap, opponentHcp: playerMatch.opponent_handicap,
       strokeMapSize: playerStrokeCounts.size,
     });
+
+    // Guard: zero gross means scores didn't load — abort before corrupting the DB.
+    // Absent players legitimately have no scores, so skip their side.
+    const playerAbsent = playerMatch.player_absent ?? false;
+    const opponentAbsent = playerMatch.opponent_absent ?? false;
+    if ((!playerAbsent && playerGrossTotal === 0) || (!opponentAbsent && opponentGrossTotal === 0)) {
+      throw new Error('Scores appear incomplete — one or both players have no total. Refresh the page to reload scores before confirming.');
+    }
 
     const completeResult = await serviceFactory.getScoreService().completeMatch({
       playerMatchId,
@@ -378,6 +307,48 @@ export const useScoreManagement = ({
       await onDataRefresh();
     }
   }, [playerMatch, playerMatchId, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts, serviceFactory, onDataRefresh]);
+
+  // Handle scorecard confirmation (unified logic)
+  const handleConfirmScorecard = useCallback(async (playerType: 'player' | 'opponent'): Promise<void> => {
+    if (!playerMatch || !user || !playerMatchId) return;
+
+    updateState({ confirming: true });
+
+    try {
+      const newPlayerConfirmed = playerType === 'player' ? true : state.playerConfirmed;
+      const newOpponentConfirmed = playerType === 'opponent' ? true : state.opponentConfirmed;
+
+      updateState({
+        [playerType === 'player' ? 'playerConfirmed' : 'opponentConfirmed']: true
+      });
+
+      if (newPlayerConfirmed && newOpponentConfirmed) {
+        await completeMatch();
+      }
+
+      updateState({ confirming: false });
+    } catch (error) {
+      logScores('Error confirming scorecard', error);
+      updateState({ confirming: false });
+    }
+  }, [playerMatch, user, playerMatchId, state.playerConfirmed, state.opponentConfirmed, completeMatch, logScores, updateState]);
+
+  // Handle admin confirmation of both scorecards
+  const handleAdminConfirmBoth = useCallback(async (): Promise<void> => {
+    if (!playerMatch || !user || !userIsAdmin || !adminModeEnabled) return;
+
+    updateState({ confirming: true });
+
+    try {
+      updateState({ playerConfirmed: true, opponentConfirmed: true });
+      await completeMatch();
+      updateState({ confirming: false });
+    } catch (error) {
+      logScores('Error with admin confirmation', error);
+      const msg = error instanceof Error ? error.message : String(error);
+      updateState({ confirming: false, showSaveError: true, saveError: `Failed to complete match: ${msg}` });
+    }
+  }, [playerMatch, user, userIsAdmin, adminModeEnabled, completeMatch, logScores, updateState]);
 
   // Allow the player to self-report as absent for their match.
   // Backend enforces that only the player or an admin may call the RPC.
