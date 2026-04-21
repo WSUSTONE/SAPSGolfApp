@@ -354,23 +354,24 @@ export const useScoreManagement = ({
       opponentData: { name: playerMatch.opponent_name, points: totalPoints.player2Points }
     });
 
+    // Discord notifications disabled - too noisy
     // Notify Discord about scores finalized (non-blocking)
-    try {
-      const discord = serviceFactory.getDiscordService();
-      // Fetch match details for accurate team names and week number
-      const matchDetails = await serviceFactory.getMatchesService().getMatchDetails(playerMatch.match_id);
-      await discord.notifyScoresFinalized({
-        homeTeam: matchDetails?.home_team_name || playerMatch.team_name || 'Home Team',
-        awayTeam: matchDetails?.away_team_name || playerMatch.opponent_team_name || 'Away Team',
-        homeScore: totalPoints.player1Points,
-        awayScore: totalPoints.player2Points,
-        week: playerMatch.week_number || matchDetails?.week_number || 0,
-        playerName: playerMatch.player_name,
-        opponentName: playerMatch.opponent_name,
-      });
-    } catch (discordErr) {
-      console.warn('[ScoreManagement] Discord notification failed (non-blocking):', discordErr);
-    }
+    // try {
+    //   const discord = serviceFactory.getDiscordService();
+    //   // Fetch match details for accurate team names and week number
+    //   const matchDetails = await serviceFactory.getMatchesService().getMatchDetails(playerMatch.match_id);
+    //   await discord.notifyScoresFinalized({
+    //     homeTeam: matchDetails?.home_team_name || playerMatch.team_name || 'Home Team',
+    //     awayTeam: matchDetails?.away_team_name || playerMatch.opponent_team_name || 'Away Team',
+    //     homeScore: totalPoints.player1Points,
+    //     awayScore: totalPoints.player2Points,
+    //     week: playerMatch.week_number || matchDetails?.week_number || 0,
+    //     playerName: playerMatch.player_name,
+    //     opponentName: playerMatch.opponent_name,
+    //   });
+    // } catch (discordErr) {
+    //   console.warn('[ScoreManagement] Discord notification failed (non-blocking):', discordErr);
+    // }
     
     // Refresh data to get updated status
     if (onDataRefresh) {
