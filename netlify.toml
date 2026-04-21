@@ -1,6 +1,6 @@
 [build]
   base = "."
-  command = "cd packages/core && npm install && npm run build && cd ../web && npm install && npm run build"
+  command = "cd packages/core && rm -rf dist && npm install && npm run build && cd ../web && rm -rf dist && npm install && npm run build"
   publish = "packages/web/dist"
   # Skip Netlify builds unless the web app changed. This reduces redundant deploys
   # when promoting identical code across dev/stage/master.
