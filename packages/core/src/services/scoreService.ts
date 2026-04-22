@@ -467,6 +467,8 @@ export class ScoreService {
     opponentNetTotal,
     playerPoints,
     opponentPoints,
+    playerAbsent = false,
+    opponentAbsent = false,
   }: {
     playerMatchId: string;
     playerGrossTotal: number;
@@ -475,6 +477,8 @@ export class ScoreService {
     opponentNetTotal: number;
     playerPoints: number;
     opponentPoints: number;
+    playerAbsent?: boolean;
+    opponentAbsent?: boolean;
   }): Promise<{ success: boolean; error?: string; data?: any }> {
     try {
       const { data, error } = await (this.supabase as any).rpc('update_player_match_totals', {
@@ -485,8 +489,8 @@ export class ScoreService {
         p_opponent_net_score: opponentNetTotal,
         p_points: playerPoints,
         p_opponent_points: opponentPoints,
-        p_player_absent: false,
-        p_opponent_absent: false,
+        p_player_absent: playerAbsent,
+        p_opponent_absent: opponentAbsent,
       });
 
       if (error) {

@@ -268,7 +268,9 @@ export const useScoreManagement = ({
       playerMatchId,
       playerGrossTotal, playerNetTotal, opponentGrossTotal, opponentNetTotal,
       playerPoints: totalPoints.player1Points,
-      opponentPoints: totalPoints.player2Points
+      opponentPoints: totalPoints.player2Points,
+      playerAbsent,
+      opponentAbsent,
     });
 
     console.log('[completeMatch] RPC result:', completeResult);
