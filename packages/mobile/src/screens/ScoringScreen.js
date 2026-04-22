@@ -818,7 +818,8 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
 
             } catch (error) {
               console.error('Error finishing round:', error);
-              Alert.alert('Error', 'Failed to complete the round. Your scores are saved but the match may not be marked as completed.');
+              const msg = error?.message || error?.error || 'Failed to complete the round. Your scores are saved but the match may not be marked as completed.';
+              Alert.alert('Error', msg);
             } finally {
               setIsSaving(false);
             }
