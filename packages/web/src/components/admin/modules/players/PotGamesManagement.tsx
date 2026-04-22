@@ -282,6 +282,13 @@ const PotGamesManagement: React.FC = () => {
     const netSorted = potScores
       .filter(s => s.net_score != null)
       .sort((a, b) => (a.net_score ?? 999) - (b.net_score ?? 999));
+    // Tie-aware rank: players with the same score share the same rank
+    const tieRank = (sorted: typeof grossSorted, idx: number, scoreKey: 'gross_score' | 'net_score') => {
+      const score = sorted[idx][scoreKey];
+      // Rank = index of first player with this score + 1
+      const firstIdx = sorted.findIndex(s => s[scoreKey] === score);
+      return firstIdx + 1;
+    };
     return grossSorted.map((s, i) => {
       const netIdx = netSorted.findIndex(n => n.player_id === s.player_id);
       return {
@@ -289,8 +296,8 @@ const PotGamesManagement: React.FC = () => {
         player_name: s.player_name,
         gross_score: s.gross_score,
         net_score: s.net_score,
-        gross_position: i + 1,
-        net_position: netIdx >= 0 ? netIdx + 1 : (null as number | null),
+        gross_position: tieRank(grossSorted, i, 'gross_score'),
+        net_position: netIdx >= 0 ? tieRank(netSorted, netIdx, 'net_score') : (null as number | null),
         team_position: teamPositionMap.get(s.player_id) ?? null,
       };
     });
@@ -841,8 +848,8 @@ const PotGamesManagement: React.FC = () => {
                     <Divider sx={{ mb: 1 }} />
 
                     {/* Column headers */}
-                    <Box sx={{ display: 'grid', gridTemplateColumns: '56px 36px 1fr 70px 70px', gap: 1, px: 1, mb: 0.5 }}>
-                      <Typography variant="caption" color="text.secondary">Rank</Typography>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: '44px 36px 1fr 70px 70px', gap: 1, px: 1, mb: 0.5 }}>
+                      <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Rank</Typography>
                       <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Pos</Typography>
                       <Typography variant="caption" color="text.secondary">Player</Typography>
                       <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'right' }}>Gross</Typography>
@@ -858,7 +865,7 @@ const PotGamesManagement: React.FC = () => {
                           key={entry.player_id}
                           sx={{
                             display: 'grid',
-                            gridTemplateColumns: '56px 36px 1fr 70px 70px',
+                            gridTemplateColumns: '44px 36px 1fr 70px 70px',
                             gap: 1,
                             alignItems: 'center',
                             py: 0.75,
@@ -867,12 +874,9 @@ const PotGamesManagement: React.FC = () => {
                             bgcolor: isSelected ? 'action.selected' : 'transparent',
                           }}
                         >
-                          <Chip
-                            label={position != null ? ordinal(position) : '—'}
-                            size="small"
-                            color={position === 1 ? 'warning' : position != null && position <= 3 ? 'success' : 'default'}
-                            sx={{ minWidth: 44 }}
-                          />
+                          <Typography variant="body2" sx={{ textAlign: 'center', color: 'text.secondary' }}>
+                            {position != null ? ordinal(position) : '—'}
+                          </Typography>
                           <Typography variant="body2" sx={{ textAlign: 'center', color: 'text.secondary' }}>
                             {entry.team_position ?? '—'}
                           </Typography>

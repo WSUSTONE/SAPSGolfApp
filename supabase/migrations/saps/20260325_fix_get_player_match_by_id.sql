@@ -42,6 +42,8 @@ BEGIN
     'opponent_points',          pm.opponent_points,
     'player_handicap',          pm.player_handicap,
     'opponent_handicap',        pm.opponent_handicap,
+    'player_absent',            pm.player_absent,
+    'opponent_absent',          pm.opponent_absent,
     'status',                   pm.status,
     'created_at',               pm.created_at,
     'updated_at',               pm.updated_at,

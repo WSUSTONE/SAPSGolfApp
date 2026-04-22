@@ -36,7 +36,6 @@ import {
 import PersonIcon from '@mui/icons-material/Person';
 import GroupIcon from '@mui/icons-material/Group';
 import RefreshIcon from '@mui/icons-material/Refresh';
-import HistoryIcon from '@mui/icons-material/History';
 import PaidIcon from '@mui/icons-material/Paid';
 import MainHero from '../components/common/MainHero';
 import { SelectChangeEvent } from '@mui/material/Select';
@@ -109,7 +108,6 @@ const Leaderboard: React.FC = () => {
   const [playerSortDirection, setPlayerSortDirection] = useState<SortDirection>('asc');
   const [teamSortField, setTeamSortField] = useState<TeamSortField>('rank');
   const [teamSortDirection, setTeamSortDirection] = useState<SortDirection>('asc');
-  const [potGameSubTab, setPotGameSubTab] = useState(0);
   const [cachedPotGameEntries, setCachedPotGameEntries] = useState<PlayerPotGameEntry[]>([]);
   const [weekSortBy, setWeekSortBy] = useState<'gross' | 'net'>('gross');
   const [weekSelectedPositions, setWeekSelectedPositions] = useState<Set<number> | null>(null);
@@ -208,8 +206,8 @@ const Leaderboard: React.FC = () => {
 
   useEffect(() => {
     const loadWeekEntries = async () => {
-      // Only load if we're on the Weekly Scores sub-tab
-      if (tabValue !== 1 || potGameSubTab !== 1) {
+      // Only load if we're on the Pot Games tab
+      if (tabValue !== 1) {
         return;
       }
       
@@ -298,7 +296,7 @@ const Leaderboard: React.FC = () => {
     };
 
     loadWeekEntries();
-  }, [leaderboardService, selectedSeasonId, selectedWeekNumber, tabValue, potGameSubTab, cachedPotGameEntries]);
+  }, [leaderboardService, selectedSeasonId, selectedWeekNumber, tabValue, cachedPotGameEntries]);
 
   const handleRefreshLeaderboard = async () => {
     setRefreshing(true);
@@ -364,10 +362,6 @@ const Leaderboard: React.FC = () => {
     });
   }, [teamLeaderboard, teamSortField, teamSortDirection]);
 
-  const sortedPotGameEntries = useMemo(() => {
-    return [...potGameEntries].sort((a, b) => a.player_name.localeCompare(b.player_name));
-  }, [potGameEntries]);
-
   const potGameTeamPositionMap = useMemo(
     () => new Map(cachedPotGameEntries.map(e => [e.player_id, e.team_position ?? null])),
     [cachedPotGameEntries]
@@ -386,9 +380,14 @@ const Leaderboard: React.FC = () => {
     const grossSorted = [...withScores].sort((a, b) => (a.gross_score ?? 999) - (b.gross_score ?? 999));
     const netSorted = [...withScores].filter(e => e.net_score != null).sort((a, b) => (a.net_score ?? 999) - (b.net_score ?? 999));
 
+    const tieRank = (sorted: typeof grossSorted, idx: number, scoreKey: 'gross_score' | 'net_score') => {
+      const score = sorted[idx][scoreKey];
+      const firstIdx = sorted.findIndex(s => s[scoreKey] === score);
+      return firstIdx + 1;
+    };
     const ranked = grossSorted.map((e, i) => {
       const netIdx = netSorted.findIndex(n => n.player_id === e.player_id);
-      return { ...e, gross_position: i + 1, net_position: netIdx >= 0 ? netIdx + 1 : (null as number | null) };
+      return { ...e, gross_position: tieRank(grossSorted, i, 'gross_score'), net_position: netIdx >= 0 ? tieRank(netSorted, netIdx, 'net_score') : (null as number | null) };
     });
     const unranked = noScores.map(e => ({ ...e, gross_position: null as number | null, net_position: null as number | null }));
     return [...ranked, ...unranked];
@@ -583,58 +582,7 @@ const Leaderboard: React.FC = () => {
       </TabPanel>
 
       <TabPanel value={tabValue} index={1}>
-        {/* Pot Games Sub-Tabs */}
-        <Paper sx={{ borderRadius: 2, overflow: 'hidden', mb: 2 }}>
-          <Tabs value={potGameSubTab} onChange={(_, v) => setPotGameSubTab(v)} variant="fullWidth">
-            <Tab label="Overview" />
-            <Tab label="Weekly Scores" />
-          </Tabs>
-        </Paper>
-
-        {/* Overview Sub-Tab: Pot Game Participants */}
-        <TabPanel value={potGameSubTab} index={0}>
-          <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Player</TableCell>
-                  <TableCell align="center">Pot Game</TableCell>
-                  <TableCell align="center">KP Game</TableCell>
-                  <TableCell align="center">Paid</TableCell>
-                  <TableCell align="right">Amount Paid ($)</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {sortedPotGameEntries.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={5} align="center">No players are currently in the pot game.</TableCell>
-                  </TableRow>
-                ) : (
-                  sortedPotGameEntries.map(entry => (
-                    <TableRow key={entry.player_id} hover>
-                      <TableCell>
-                        <PlayerLink
-                          playerId={entry.player_id}
-                          playerName={entry.player_name}
-                          variant="body2"
-                          color="primary"
-                          isRookie={rookiePlayerIds.has(entry.player_id)}
-                        />
-                      </TableCell>
-                      <TableCell align="center">{entry.in_pot_game ? 'Yes' : 'No'}</TableCell>
-                      <TableCell align="center">{entry.in_kp_game ? 'Yes' : 'No'}</TableCell>
-                      <TableCell align="center">{entry.has_paid ? 'Yes' : 'No'}</TableCell>
-                      <TableCell align="right">{entry.amount_paid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </TabPanel>
-
-        {/* Weekly Scores Sub-Tab */}
-        <TabPanel value={potGameSubTab} index={1}>
+        {/* Weekly Scores */}
           {/* Week selector */}
           <Box sx={{ display: 'flex', gap: { xs: 1, sm: 2 }, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
             <FormControl variant="outlined" size="small" sx={{ minWidth: { xs: '100%', sm: 180 } }} disabled={seasonWeeks.length === 0}>
@@ -726,15 +674,8 @@ const Leaderboard: React.FC = () => {
                         hover
                         sx={{ bgcolor: isSelected ? 'action.selected' : undefined }}
                       >
-                        <TableCell>
-                          {position != null ? (
-                            <Chip
-                              label={ordinal(position)}
-                              size="small"
-                              color={position === 1 ? 'warning' : position <= 3 ? 'success' : 'default'}
-                              sx={{ minWidth: 44 }}
-                            />
-                          ) : '—'}
+                        <TableCell sx={{ color: 'text.secondary' }}>
+                          {position != null ? ordinal(position) : '—'}
                         </TableCell>
                         <TableCell align="center">
                           <Typography variant="body2" color="text.secondary">{teamPos ?? '—'}</Typography>
@@ -764,7 +705,6 @@ const Leaderboard: React.FC = () => {
             </Table>
           </TableContainer>
         </TabPanel>
-      </TabPanel>
 
       {currentSeason?.season_type !== 'individual' && (
         <TabPanel value={tabValue} index={2}>
