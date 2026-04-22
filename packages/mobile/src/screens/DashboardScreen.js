@@ -32,6 +32,32 @@ import * as Calendar from 'expo-calendar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import packageJson from '../../package.json';
 
+// ---------------------------------------------------------------------------
+// getMatchPerspective
+//
+// The player_matches table uses a single row per pairing. The logged-in
+// player may be stored as EITHER player_id (the "home" side) OR opponent_id
+// (the "away" side) depending on who was seeded as home for that week.
+//
+// Always call this helper before rendering match data so that "my" stats and
+// "their" stats are correct regardless of which column we happen to occupy.
+// ---------------------------------------------------------------------------
+const getMatchPerspective = (match, currentPlayerId) => {
+  const iAmOpponent = !!(currentPlayerId && match.opponent_id === currentPlayerId);
+  return {
+    iAmOpponent,
+    myHandicap:    iAmOpponent ? match.opponent_handicap : match.player_handicap,
+    myPoints:      iAmOpponent ? (parseFloat(match.opponent_points) || 0) : (parseFloat(match.points) || 0),
+    myTeamId:      iAmOpponent ? match.opponent_team_id   : match.player_team_id,
+    myTeamName:    iAmOpponent ? match.opponent_team_name : match.player_team_name,
+    theirId:       iAmOpponent ? match.player_id          : match.opponent_id,
+    theirName:     iAmOpponent ? match.player_name        : match.opponent_name,
+    theirHandicap: iAmOpponent ? match.player_handicap    : match.opponent_handicap,
+    theirPoints:   iAmOpponent ? (parseFloat(match.points) || 0) : (parseFloat(match.opponent_points) || 0),
+    theirTeamName: iAmOpponent ? match.player_team_name   : match.opponent_team_name,
+  };
+};
+
 // Dashboard Screen Component
 export default function DashboardScreen({ navigation }) {
   const { colors } = useTheme();
@@ -41,6 +67,7 @@ export default function DashboardScreen({ navigation }) {
   const { openChat } = useChatContext();
   const insets = useSafeAreaInsets();
   const [isStartingMatch, setIsStartingMatch] = useState(false);
+  const [lastMatchExpanded, setLastMatchExpanded] = useState(false);
   const [registeredTournaments, setRegisteredTournaments] = useState([]);
   const [tournamentMatches, setTournamentMatches] = useState([]);
   const [loadingTournamentMatches, setLoadingTournamentMatches] = useState(false);
@@ -644,123 +671,53 @@ export default function DashboardScreen({ navigation }) {
           </EnhancedCard>
         )}
 
-        {/* Next Match - Priority #1 - Filter out completed matches */}
-        {playerData?.upcomingMatches && playerData.upcomingMatches.length > 0
-          ? (() => {
-          // Filter to only non-completed matches
+        {/* ── NEXT MATCH ─────────────────────────────────────────── */}
+        {playerData?.upcomingMatches && playerData.upcomingMatches.length > 0 ? (() => {
           const activeMatches = playerData.upcomingMatches.filter(
             m => m.status !== 'completed' && m.status !== 'Completed'
           );
           if (activeMatches.length === 0) return null;
           const match = activeMatches[0];
           const { label: statusLabel, variant: statusVariant } = getStatusBadgeProps(match.status);
-          // Determine which player is the "opponent" from current player's perspective
-          const currentPlayerId = player?.id;
-          const isCurrentPlayerOpponent = currentPlayerId && match.opponent_id === currentPlayerId;
-          const displayOpponentName = isCurrentPlayerOpponent ? match.player_name : match.opponent_name;
-          const displayOpponentHandicap = isCurrentPlayerOpponent ? match.player_handicap : match.opponent_handicap;
-          const displayOpponentTeam = isCurrentPlayerOpponent ? match.player_team_name : match.opponent_team_name;
-          const displayPlayerHandicap = isCurrentPlayerOpponent ? match.opponent_handicap : match.player_handicap;
+          const { iAmOpponent, myHandicap: displayPlayerHandicap, myTeamId, myTeamName: myMatchTeamName,
+                  theirName: displayOpponentName, theirHandicap: displayOpponentHandicap,
+                  theirTeamName: displayOpponentTeam,
+                } = getMatchPerspective(match, player?.id);
+          const strokesResult = calculateStrokesGiven(displayPlayerHandicap, displayOpponentHandicap);
           return (
-          <EnhancedCard
-            title="Next Match"
-            priority={true}
-            size="sm"
-            dense={true}
-            headerRight={
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
-                <StatusBadge
-                  status={match.status}
-                  text={statusLabel}
-                  variant={statusVariant}
-                  size="sm"
-                />
-                {match.status === 'in_progress' && (
-                  <View style={[styles.liveIndicator, { flexDirection: 'row', alignItems: 'center' }]}>
-                    <View style={styles.pulseDot} />
-                    <Text style={{ color: colors.success, fontWeight: '600', fontSize: 12 }}>Live</Text>
-                  </View>
+            <>
+              {/* Card 1: Next Opponent — contact info */}
+              <EnhancedCard title="Next Opponent" size="sm" dense={true}>
+                {displayOpponentTeam && displayOpponentTeam !== displayOpponentName && (
+                  <Text style={[styles.opponentTeamLabel, { color: colors.textSecondary, marginBottom: 2 }]}>
+                    {displayOpponentTeam}
+                  </Text>
                 )}
-              </View>
-            }
-            style={{
-              borderLeftWidth: 0,
-              borderWidth: 0,
-              backgroundColor: colors.cardBackground,
-              ...CommonStyles.Shadows?.lg || {
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 6 },
-                shadowOpacity: 0.12,
-                shadowRadius: 12,
-                elevation: 6,
-              },
-            }}
-          >
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => handleNextMatchPress(match)}
-              style={{ width: '100%' }}
-              accessibilityRole="button"
-              accessibilityLabel="Open match scorecard"
-            >
-                  <View>
-                    {/* Match Info: Location - Date (responsive row) */}
-                    <View style={[styles.matchInfoRow, { marginBottom: Spacing.sm }]}>
-                      <Text style={[styles.matchInfoItem, { color: colors.textPrimary }]}>
-                        {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {match.course_name || 'TBD'}
-                      </Text>
-                      <Text style={[styles.matchInfoItem, styles.matchInfoDivider, { color: colors.textSecondary }]}>
-                        {match.date ? formatDateLocal(match.date) : 'Date TBD'}
-                        {match.tee_time && ` at ${formatTeeTime(match.tee_time)}`}
-                      </Text>
-                    </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Text style={[styles.opponentNameMain, { color: colors.textPrimary, flex: 1, marginRight: 8 }]} numberOfLines={1}>
+                    {displayOpponentName || 'TBD'}
+                    {displayOpponentHandicap != null && ` (HCP: ${displayOpponentHandicap})`}
+                  </Text>
+                  {strokesResult && strokesResult.value !== 0 && (
+                    <Text style={{ fontSize: 22, fontWeight: '800', color: strokesResult.isAdvantage ? colors.success : colors.error }}>
+                      {strokesResult.isAdvantage ? '+' : ''}{strokesResult.value}
+                    </Text>
+                  )}
+                </View>
+                <OpponentContactInline match={match} isOpponentPerspective={iAmOpponent} />
+              </EnhancedCard>
 
-                    {/* Opponent: Team - Name (HCP) + Strokes */}
-                    <View style={styles.opponentRow}>
-                      {displayOpponentTeam && (
-                        <Text style={[styles.opponentTeamLabel, { color: colors.textSecondary }]}>{displayOpponentTeam}</Text>
-                      )}
-                      <Text style={[styles.opponentNameMain, { color: colors.textPrimary }]}>
-                        {displayOpponentName || 'TBD'} {displayOpponentHandicap != null && `(HCP: ${displayOpponentHandicap})`}
-                      </Text>
-                      {displayPlayerHandicap != null && displayOpponentHandicap != null && (() => {
-                        const result = calculateStrokesGiven(displayPlayerHandicap, displayOpponentHandicap);
-                        if (!result) return null;
-                        if (result.value === 0) {
-                          return (
-                            <Text style={[styles.strokesLine, { color: colors.textSecondary }]}>
-                              Even match
-                            </Text>
-                          );
-                        }
-                        return (
-                          <Text style={[styles.strokesLine, { 
-                            color: result.isAdvantage ? colors.success : colors.error
-                          }]}>
-                            {result.label}
-                          </Text>
-                        );
-                      })()}
-                    </View>
-
-                    {/* Contact: Email - Phone */}
-                    <OpponentContactInline match={match} isOpponentPerspective={isCurrentPlayerOpponent} />
-                    
-                    {/* Add to Calendar Button - Compact */}
+              {/* Card 2: Next Match — schedule info + actions */}
+              <EnhancedCard
+                title="Next Match"
+                priority={true}
+                size="sm"
+                dense={true}
+                headerRight={
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
                     <TouchableOpacity
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        paddingVertical: 6,
-                        paddingHorizontal: 12,
-                        marginTop: Spacing.sm,
-                        borderRadius: 6,
-                        backgroundColor: colors.primary + '15',
-                        borderWidth: 1,
-                        borderColor: colors.primary + '40',
-                        alignSelf: 'flex-start',
-                      }}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityLabel="Add to Calendar"
                       onPress={async () => {
                         try {
                           const { calendarService } = await import('../services/calendarService');
@@ -769,9 +726,7 @@ export default function DashboardScreen({ navigation }) {
                             Alert.alert('Permission Required', 'Calendar access is needed to add tee times.');
                             return;
                           }
-                          
-                          // Convert match to calendar format
-                          const calendarMatch = {
+                          await calendarService.addMatchToCalendar(player.id, {
                             id: match.match_id || match.id,
                             date: match.date,
                             tee_time: match.tee_time,
@@ -779,9 +734,7 @@ export default function DashboardScreen({ navigation }) {
                             away_team_name: match.opponent_team_name || 'Opponent',
                             course_name: match.course_name || 'SAPS Course',
                             match_number: 1,
-                          };
-                          
-                          const eventId = await calendarService.addMatchToCalendar(player.id, calendarMatch);
+                          });
                           Alert.alert('✓ Added to Calendar', 'Your tee time has been added to your device calendar.');
                         } catch (error) {
                           console.error('Calendar add error:', error);
@@ -789,151 +742,154 @@ export default function DashboardScreen({ navigation }) {
                         }
                       }}
                     >
-                      <Text style={{ fontSize: 13, marginRight: 4 }}>📅</Text>
-                      <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}>
-                        Add to Calendar
-                      </Text>
+                      <Text style={{ fontSize: 18 }}>📅</Text>
                     </TouchableOpacity>
-                    
-                    {/* Action Buttons */}
-                    <View style={{ marginTop: Spacing.md, gap: Spacing.sm }}>
-                      {match.status === MATCH_STATUS.IN_PROGRESS && (
-                        <EnhancedButton
-                          title="Continue Match"
-                          onPress={() => openScoringScreen(match)}
-                          variant="primary"
-                          fullWidth={true}
-                        />
-                      )}
-                      {match.status === MATCH_STATUS.SCHEDULED && (
-                        <EnhancedButton
-                          title="Start Match"
-                          onPress={() => startMatch(match)}
-                          loading={isStartingMatch}
-                          disabled={isStartingMatch}
-                          variant="primary"
-                          fullWidth={true}
-                        />
-                      )}
-                      <EnhancedButton
-                        title="Team Results"
-                        onPress={() => {
-                          navigation.navigate('TeamResults', {
-                            teamId: isCurrentPlayerOpponent ? match.opponent_team_id : match.player_team_id,
-                            teamName: isCurrentPlayerOpponent ? match.opponent_team_name : match.player_team_name,
-                            initialMatchId: match.match_id,
-                            weekNumber: match.week_number
-                          });
-                        }}
-                        variant="secondary"
-                        fullWidth={true}
-                      />
-                    </View>
+                    <StatusBadge status={match.status} text={statusLabel} variant={statusVariant} size="sm" />
+                    {match.status === 'in_progress' && (
+                      <View style={[styles.liveIndicator, { flexDirection: 'row', alignItems: 'center' }]}>
+                        <View style={styles.pulseDot} />
+                        <Text style={{ color: colors.success, fontWeight: '600', fontSize: 12 }}>Live</Text>
+                      </View>
+                    )}
                   </View>
+                }
+                style={{ borderLeftWidth: 4, borderLeftColor: colors.primary }}
+              >
+                {/* Tappable info row — opens scorecard */}
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => handleNextMatchPress(match)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open match scorecard"
+                >
+                  <Text style={[styles.matchInfoItem, { color: colors.textSecondary, marginBottom: Spacing.sm }]} numberOfLines={1}>
+                    {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {match.course_name || 'TBD'}
+                    {' · '}{match.date ? formatDateLocal(match.date) : 'Date TBD'}
+                    {match.tee_time ? ` at ${formatTeeTime(match.tee_time)}` : ''}
+                  </Text>
                 </TouchableOpacity>
-          </EnhancedCard>
-          );
-        })()
-          : null}
 
-        {/* Last Completed Match */}
+                {/* Side-by-side action buttons */}
+                <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
+                  {match.status === MATCH_STATUS.IN_PROGRESS ? (
+                    <EnhancedButton
+                      title="Continue Match"
+                      onPress={() => openScoringScreen(match)}
+                      variant="primary"
+                      style={{ flex: 1 }}
+                    />
+                  ) : (
+                    <EnhancedButton
+                      title="Start Match"
+                      onPress={() => startMatch(match)}
+                      loading={isStartingMatch}
+                      disabled={isStartingMatch}
+                      variant="primary"
+                      style={{ flex: 1 }}
+                    />
+                  )}
+                  <EnhancedButton
+                    title="My Team"
+                    onPress={() => navigation.navigate('TeamResults', {
+                      teamId: myTeamId,
+                      teamName: myMatchTeamName,
+                      initialMatchId: match.match_id,
+                      weekNumber: match.week_number,
+                    })}
+                    variant="secondary"
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </EnhancedCard>
+            </>
+          );
+        })() : null}
+
+        {/* ── LAST COMPLETED MATCH ───────────────────────────────── */}
         {playerData?.lastCompletedMatch ? (() => {
           const lcm = playerData.lastCompletedMatch;
-          const playerPoints = parseFloat(lcm.points) || 0;
-          const opponentPoints = parseFloat(lcm.opponent_points) || 0;
-            
+          const { iAmOpponent: lcmIAmOpponent, myPoints: playerPoints, theirPoints: opponentPoints,
+                  theirId, theirName, theirHandicap,
+                  myTeamId: lcmMyTeamId, myTeamName: lcmMyTeamName } = getMatchPerspective(lcm, player?.id);
+          const isWin  = playerPoints > opponentPoints;
+          const isLoss = playerPoints < opponentPoints;
+          const resultLabel = isWin ? 'WIN' : isLoss ? 'LOSS' : 'TIE';
+          const resultColor = isWin ? colors.success : isLoss ? colors.error : colors.textSecondary;
+          const openScorecard = () => navigation.navigate('ScoringScreen', {
+            match: { ...lcm, player_match_id: lcm.id, status: lcm.status || 'completed', tee_id: lcm.player_tee_id || lcm.tee_id },
+            readOnly: true,
+          });
           return (
-          <EnhancedCard 
-            title="🏆 Last Match"
-            priority={true}
-            size="sm"
-            dense={true}
-            
-          >
-            {/* Opponent & Points Row - Compact */}
-            <View style={styles.compactMatchRow}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-                <Text style={styles.compactOpponent} numberOfLines={1}>
-                  vs {lcm.opponent_name || 'Opponent'}
-                  {lcm.opponent_handicap != null && ` (HCP: ${lcm.opponent_handicap})`}
+            <View style={{ marginBottom: Spacing.sm }}>
+              {/* Collapsible header — bottom radius removed when expanded so body connects */}
+              <TouchableOpacity
+                onPress={() => setLastMatchExpanded(v => !v)}
+                activeOpacity={0.7}
+                style={[
+                  styles.lastMatchHeader,
+                  { borderLeftColor: resultColor },
+                  lastMatchExpanded && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottomWidth: 0 },
+                ]}
+              >
+                <Text style={[styles.lastMatchHeaderTitle, { color: colors.textPrimary }]}>Last Match</Text>
+                <Text style={[styles.lastMatchHeaderOpponent, { color: colors.textSecondary }]} numberOfLines={1}>
+                  vs {theirName || 'Opponent'}
                 </Text>
-                {lcm.opponent_id && rookiePlayerIds.has(lcm.opponent_id) && (
-                  <View style={{ backgroundColor: 'transparent', borderWidth: 1, borderColor: '#f59e0b', borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1 }}>
-                    <Text style={{ fontSize: 10, color: '#f59e0b', fontWeight: '600' }}>1st Year</Text>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: colors.textSecondary, marginLeft: Spacing.sm }}>
+                  {playerPoints}–{opponentPoints}
+                </Text>
+                <View style={{ backgroundColor: resultColor, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, marginLeft: Spacing.sm }}>
+                  <Text style={{ color: '#fff', fontWeight: '700', fontSize: 11 }}>{resultLabel}</Text>
+                </View>
+                <Text style={{ color: colors.textSecondary, fontSize: 12, marginLeft: Spacing.sm }}>
+                  {lastMatchExpanded ? '▲' : '▼'}
+                </Text>
+              </TouchableOpacity>
+
+              {/* Expanded body — flows directly from header, match details only */}
+              {lastMatchExpanded && (
+                <View style={{
+                  backgroundColor: colors.cardBackground,
+                  borderLeftWidth: 4,
+                  borderLeftColor: resultColor,
+                  borderRightWidth: 1,
+                  borderBottomWidth: 1,
+                  borderColor: colors.border,
+                  borderBottomLeftRadius: 10,
+                  borderBottomRightRadius: 10,
+                  paddingHorizontal: Spacing.md,
+                  paddingTop: Spacing.sm,
+                  paddingBottom: Spacing.md,
+                }}>
+                  {/* Match info — tappable to open scorecard */}
+                  <TouchableOpacity activeOpacity={0.7} onPress={openScorecard} accessibilityRole="button" accessibilityLabel="View match scorecard">
+                    <Text style={[styles.compactDetails, { marginBottom: Spacing.sm }]} numberOfLines={1}>
+                      {lcm.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {lcm.course_name || 'Course'}
+                      {' · '}{lcm.date ? formatDateLocal(lcm.date) : '-'}
+                      {' · '}{playerPoints}–{opponentPoints} pts
+                    </Text>
+                  </TouchableOpacity>
+
+                  {/* Action buttons */}
+                  <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
+                    <EnhancedButton title="Scorecard" onPress={openScorecard} variant="primary" style={{ flex: 1 }} />
+                    <EnhancedButton
+                      title="My Team"
+                      onPress={() => navigation.navigate('TeamResults', {
+                        teamId: lcmMyTeamId ?? lcm.team_id,
+                        teamName: lcmMyTeamName ?? lcm.team_name,
+                        initialMatchId: lcm.match_id,
+                        weekNumber: lcm.week_number,
+                      })}
+                      variant="secondary"
+                      style={{ flex: 1 }}
+                    />
                   </View>
-                )}
-              </View>
-              <View style={styles.compactPoints}>
-                <Text style={[styles.compactPointsYou, { color: colors.primary }]}>{playerPoints}</Text>
-                <Text style={styles.compactPointsDivider}>-</Text>
-                <Text style={[styles.compactPointsOpp, { color: colors.textSecondary }]}>{opponentPoints}</Text>
-              </View>
+                </View>
+              )}
             </View>
-            
-            {/* Match Details - Inline */}
-            <Text style={styles.compactDetails} numberOfLines={1}>
-              {lcm.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {lcm.course_name || 'Course'} • {lcm.match_date ? formatDateLocal(lcm.match_date) : '-' }
-            </Text>
-            
-            <View style={{ marginTop: Spacing.sm, gap: Spacing.sm }}>
-              <EnhancedButton
-                title="View Match"
-                onPress={() => {
-                  // Navigate to read-only ScoringScreen for completed match
-                  const lcm = playerData.lastCompletedMatch;
-                  const matchForScoring = {
-                    ...lcm,
-                    id: lcm.id,
-                    match_id: lcm.match_id,
-                    player_match_id: lcm.id,
-                    status: lcm.status || 'completed', // Default to completed for last completed match
-                    tee_id: lcm.player_tee_id || lcm.tee_id,
-                    course_id: lcm.course_id,
-                    course_name: lcm.course_name,
-                    nine_played: lcm.nine_played,
-                    player_id: lcm.player_id,
-                    player_name: lcm.player_name,
-                    player_handicap: lcm.player_handicap,
-                    opponent_id: lcm.opponent_id,
-                    opponent_name: lcm.opponent_name,
-                    opponent_handicap: lcm.opponent_handicap,
-                  };
-                  
-                  navigation.navigate('ScoringScreen', {
-                    match: matchForScoring,
-                    readOnly: true
-                  });
-                }}
-                variant="primary"
-                fullWidth={true}
-              />
-              <EnhancedButton
-                title="Team Results"
-                onPress={() => {
-                  const lcm = playerData.lastCompletedMatch;
-                  navigation.navigate('TeamResults', {
-                    teamId: lcm.team_id,
-                    teamName: lcm.team_name,
-                    initialMatchId: lcm.match_id,
-                    weekNumber: lcm.week_number
-                  });
-                }}
-                variant="secondary"
-                fullWidth={true}
-              />
-            </View>
-          </EnhancedCard>
           );
-        })()
-          : (
-          <EnhancedCard 
-            title="🏆 Last Match Result"
-            priority={true}
-            dense={true}
-          >
-            <Text style={CommonStyles.cardDetail}>No completed matches yet</Text>
-          </EnhancedCard>
-        )}
+        })() : null}
 
         {/* Side Game Status - Hidden for now */}
         {/* {sideGameStatus && (sideGameStatus.in_pot_game || sideGameStatus.in_kp_game) && (
@@ -1098,6 +1054,28 @@ const makeStyles = (colors) => StyleSheet.create({
   resultBadgeText: {
     fontSize: 11,
     fontWeight: '700',
+  },
+  // Last Match collapsible header
+  lastMatchHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.cardBackground,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderLeftWidth: 4,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    marginBottom: 2,
+  },
+  lastMatchHeaderTitle: {
+    fontWeight: '700',
+    fontSize: 15,
+    marginRight: Spacing.sm,
+  },
+  lastMatchHeaderOpponent: {
+    flex: 1,
+    fontSize: 13,
   },
   // Compact Last Match Styles
   compactMatchRow: {

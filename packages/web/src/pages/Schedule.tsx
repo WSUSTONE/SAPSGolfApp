@@ -194,13 +194,14 @@ const Schedule = () => {
         setCourses(coursesMap);
       }
       
-      // Get all matches for the season with team names
+      // Get all matches for the season with team names and course joined directly
       const { data: matchesData, error: matchesError } = await supabase
         .from('matches')
         .select(`
           *,
           home_team:home_team_id(id, name),
-          away_team:away_team_id(id, name)
+          away_team:away_team_id(id, name),
+          course_data:courses(id, name)
         `)
         .eq('season_id', seasonId)
         .order('week_number', { ascending: true })
@@ -209,19 +210,13 @@ const Schedule = () => {
       if (matchesError) throw matchesError;
       
       // Transform the data to match the expected format
-      const transformedData = matchesData?.map(match => {
+      const transformedData = matchesData?.map((match: any) => {
         // Use the team data from the nested query results
         const team1 = match.home_team || { id: match.home_team_id, name: `Team ${match.home_team_id?.substring(0, 8)}` };
         const team2 = match.away_team || { id: match.away_team_id, name: `Team ${match.away_team_id?.substring(0, 8)}` };
-        
-        // Get course object from the courses map if course_id exists
-        let courseObj;
-        if (match.course_id && courses[match.course_id]) {
-          courseObj = courses[match.course_id];
-        } else {
-          // If no course_id or not found in map, use the course name from match data
-          courseObj = { name: match.course || 'TBD' };
-        }
+
+        // Use the joined course directly (same as getMatchesBySeason); fall back to legacy text field
+        const courseObj = { name: match.course_data?.name || match.course || 'TBD' };
         
         return {
           id: match.id,

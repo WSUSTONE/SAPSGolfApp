@@ -249,6 +249,13 @@ const MatchScheduleManagement: React.FC = () => {
   const [playerTeeSelections, setPlayerTeeSelections] = useState<Record<string, PlayerTeeSelection>>({});
   const [courseTeesLoading, setCourseTeesLoading] = useState(false);
 
+  // Keep seasonTeams in sync whenever the teams list or selected season changes
+  useEffect(() => {
+    if (selectedSeason && teams.length > 0) {
+      setSeasonTeams(teams.filter(t => t.season_id === selectedSeason));
+    }
+  }, [teams, selectedSeason]);
+
   // Load data on component mount and season change
   useEffect(() => {
     if (selectedSeason) {
