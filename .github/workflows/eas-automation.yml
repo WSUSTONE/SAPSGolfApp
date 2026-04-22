@@ -113,10 +113,10 @@ jobs:
         working-directory: packages/mobile
         run: npm run lint:ci
 
-  # Build job for main/master and staging branches
+  # Build job — manual only (workflow_dispatch). Automatic push builds removed to reduce noise.
   build:
     needs: changes
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging') && needs.changes.outputs.mobile == 'true')
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && 'production' || 'staging' }}
     steps:
