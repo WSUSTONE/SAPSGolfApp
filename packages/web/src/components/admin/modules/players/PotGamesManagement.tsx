@@ -296,7 +296,7 @@ const PotGamesManagement: React.FC = () => {
         player_name: s.player_name,
         gross_score: s.gross_score,
         net_score: s.net_score,
-        gross_position: tieRank(grossSorted, i, 'gross_score'),
+        gross_position: tieRank(grossSorted, i, 'gross_score') as number | null,
         net_position: netIdx >= 0 ? tieRank(netSorted, netIdx, 'net_score') : (null as number | null),
         team_position: teamPositionMap.get(s.player_id) ?? null,
       };
@@ -305,14 +305,43 @@ const PotGamesManagement: React.FC = () => {
 
   const displayedLeaderboard = useMemo(() => {
     let sorted = [...leaderboard];
+
+    // Apply position filter first
+    if (selectedPositions && selectedPositions.size > 0) {
+      sorted = sorted.filter(r => r.team_position != null && selectedPositions.has(r.team_position));
+    }
+
+    // Re-rank within the filtered set using tie-aware logic
+    const rerank = (entries: typeof sorted, scoreKey: 'gross_score' | 'net_score') => {
+      const withScore = [...entries]
+        .filter(e => e[scoreKey] != null)
+        .sort((a, b) => (a[scoreKey] ?? 999) - (b[scoreKey] ?? 999));
+      const rankMap = new Map<string, number>();
+      withScore.forEach((e) => {
+        if (!rankMap.has(e.player_id)) {
+          const firstIdx = withScore.findIndex(s => s[scoreKey] === e[scoreKey]);
+          rankMap.set(e.player_id, firstIdx + 1);
+        }
+      });
+      return rankMap;
+    };
+
+    const grossRankMap = rerank(sorted, 'gross_score');
+    const netRankMap = rerank(sorted, 'net_score');
+
+    sorted = sorted.map(e => ({
+      ...e,
+      gross_position: grossRankMap.get(e.player_id) ?? (e.gross_score != null ? e.gross_position : null),
+      net_position: netRankMap.get(e.player_id) ?? (e.net_score != null ? e.net_position : null),
+    }));
+
+    // Sort by selected metric
     if (sortBy === 'net') {
       const withNet = sorted.filter(r => r.net_position != null).sort((a, b) => (a.net_position ?? 999) - (b.net_position ?? 999));
       const noNet = sorted.filter(r => r.net_position == null);
       sorted = [...withNet, ...noNet];
     }
-    if (selectedPositions && selectedPositions.size > 0) {
-      sorted = sorted.filter(r => r.team_position != null && selectedPositions.has(r.team_position));
-    }
+
     return sorted;
   }, [leaderboard, sortBy, selectedPositions]);
 
@@ -848,10 +877,10 @@ const PotGamesManagement: React.FC = () => {
                     <Divider sx={{ mb: 1 }} />
 
                     {/* Column headers */}
-                    <Box sx={{ display: 'grid', gridTemplateColumns: '44px 36px 1fr 70px 70px', gap: 1, px: 1, mb: 0.5 }}>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: '44px 1fr 60px 70px 70px', gap: 1, px: 1, mb: 0.5 }}>
                       <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Rank</Typography>
-                      <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Pos</Typography>
                       <Typography variant="caption" color="text.secondary">Player</Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Position</Typography>
                       <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'right' }}>Gross</Typography>
                       <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'right' }}>Net</Typography>
                     </Box>
@@ -865,7 +894,7 @@ const PotGamesManagement: React.FC = () => {
                           key={entry.player_id}
                           sx={{
                             display: 'grid',
-                            gridTemplateColumns: '44px 36px 1fr 70px 70px',
+                            gridTemplateColumns: '44px 1fr 60px 70px 70px',
                             gap: 1,
                             alignItems: 'center',
                             py: 0.75,
@@ -877,13 +906,13 @@ const PotGamesManagement: React.FC = () => {
                           <Typography variant="body2" sx={{ textAlign: 'center', color: 'text.secondary' }}>
                             {position != null ? ordinal(position) : '—'}
                           </Typography>
-                          <Typography variant="body2" sx={{ textAlign: 'center', color: 'text.secondary' }}>
-                            {entry.team_position ?? '—'}
-                          </Typography>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                             <Typography variant="body2">{entry.player_name}</Typography>
                             {rookiePlayerIds.has(entry.player_id) && <RookieChip />}
                           </Box>
+                          <Typography variant="body2" sx={{ textAlign: 'center', color: 'text.secondary' }}>
+                            {entry.team_position ?? '—'}
+                          </Typography>
                           <Typography
                             variant="body2"
                             fontWeight={sortBy === 'gross' ? 700 : 400}

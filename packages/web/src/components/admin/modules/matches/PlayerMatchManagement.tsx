@@ -43,6 +43,8 @@ import {
   ViewList as TeamViewIcon,
   ViewModule as TeeTimeViewIcon,
   Warning as WarningIcon,
+  CheckCircle as CheckCircleIcon,
+  ThumbsUpDown as DontCareIcon,
 } from '@mui/icons-material';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
@@ -134,11 +136,11 @@ const PlayerMatchManagement: React.FC = () => {
   useEffect(() => {
     if (playerMatches.length === 0) { setPrefMap({}); return; }
     const ids = [...new Set(playerMatches.flatMap(pm => [pm.player_id, pm.opponent_id].filter(Boolean) as string[]))];
-    supabase
+    (supabase as any)
       .from('players')
       .select('id, tee_time_preference')
       .in('id', ids)
-      .then(({ data }) => {
+      .then(({ data }: { data: { id: string; tee_time_preference: string | null }[] | null }) => {
         if (!data) return;
         const map: Record<string, string | null> = {};
         data.forEach(p => { map[p.id] = p.tee_time_preference ?? null; });
@@ -409,6 +411,23 @@ const PlayerMatchManagement: React.FC = () => {
     return null;
   };
 
+  const isDontCare = (playerId: string | null | undefined): boolean => {
+    if (!playerId) return true;
+    const pref = prefMap[playerId];
+    return !pref || pref === 'dont_care' || pref === 'other';
+  };
+
+  // Returns a label if both players share the same non-null preference
+  const getBothAgreeLabel = (playerId: string | null | undefined, opponentId: string | null | undefined): string | null => {
+    if (!playerId || !opponentId) return null;
+    const p1 = prefMap[playerId];
+    const p2 = prefMap[opponentId];
+    if (!p1 || p1 === 'dont_care' || p1 === 'other') return null;
+    if (!p2 || p2 === 'dont_care' || p2 === 'other') return null;
+    if (p1 === p2) return p1 === 'before_4pm' ? 'Both prefer before 4 PM' : 'Both prefer after 4 PM';
+    return null;
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed': return 'success';
@@ -665,6 +684,16 @@ const PlayerMatchManagement: React.FC = () => {
                                     <WarningIcon sx={{ fontSize: 16, color: 'warning.main' }} />
                                   </Tooltip>
                                 )}
+                                {getBothAgreeLabel(match.player_id, match.opponent_id) && (
+                                  <Tooltip title={getBothAgreeLabel(match.player_id, match.opponent_id)!}>
+                                    <CheckCircleIcon sx={{ fontSize: 16, color: 'success.main' }} />
+                                  </Tooltip>
+                                )}
+                                {isDontCare(match.player_id) && isDontCare(match.opponent_id) && (
+                                  <Tooltip title="Both players have no tee time preference">
+                                    <DontCareIcon sx={{ fontSize: 16, color: 'text.disabled' }} />
+                                  </Tooltip>
+                                )}
                                 {match.player_name}
                                 {rookiePlayerIds.has(match.player_id) && <RookieChip />}
                               </Box>
@@ -779,6 +808,16 @@ const PlayerMatchManagement: React.FC = () => {
                                   {getTeeTimeConflict(pm.player_id, pm.tee_time) && (
                                     <Tooltip title={getTeeTimeConflict(pm.player_id, pm.tee_time)!}>
                                       <WarningIcon sx={{ fontSize: 14, color: 'warning.main' }} />
+                                    </Tooltip>
+                                  )}
+                                  {getBothAgreeLabel(pm.player_id, pm.opponent_id) && (
+                                    <Tooltip title={getBothAgreeLabel(pm.player_id, pm.opponent_id)!}>
+                                      <CheckCircleIcon sx={{ fontSize: 14, color: 'success.main' }} />
+                                    </Tooltip>
+                                  )}
+                                  {isDontCare(pm.player_id) && isDontCare(pm.opponent_id) && (
+                                    <Tooltip title="Both players have no tee time preference">
+                                      <DontCareIcon sx={{ fontSize: 14, color: 'text.disabled' }} />
                                     </Tooltip>
                                   )}
                                   <Typography variant="body2">{pm.player_name}</Typography>

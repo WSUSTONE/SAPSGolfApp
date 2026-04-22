@@ -92,7 +92,6 @@ const Leaderboard: React.FC = () => {
   const [playerLeaderboard, setPlayerLeaderboard] = useState<PlayerLeaderboardEntry[]>([]);
   const [teamLeaderboard, setTeamLeaderboard] = useState<TeamLeaderboardEntry[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
-  const [potGameEntries, setPotGameEntries] = useState<PlayerPotGameEntry[]>([]);
   const [seasonWeeks, setSeasonWeeks] = useState<SeasonWeekOption[]>([]);
   const [selectedWeekNumber, setSelectedWeekNumber] = useState<number | ''>('');
   const [potGameWeekEntries, setPotGameWeekEntries] = useState<PlayerPotGameWeekEntry[]>([]);
@@ -181,7 +180,6 @@ const Leaderboard: React.FC = () => {
       ).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
       setTeams(uniqueTeams);
       
-      setPotGameEntries(potEntries);
       setCachedPotGameEntries(potEntries);
       setSeasonWeeks(weeks);
       const nextWeekNumber: number | '' = weeks.length === 0
@@ -395,17 +393,46 @@ const Leaderboard: React.FC = () => {
 
   const displayedWeekEntries = useMemo(() => {
     let sorted = [...rankedWeekEntries];
-    if (weekSortBy === 'net') {
-      const withNet = sorted.filter(r => r.net_position != null).sort((a, b) => (a.net_position ?? 999) - (b.net_position ?? 999));
-      const rest = sorted.filter(r => r.net_position == null);
-      sorted = [...withNet, ...rest];
-    }
+
+    // Apply position filter first
     if (weekSelectedPositions && weekSelectedPositions.size > 0) {
       sorted = sorted.filter(r => {
         const teamPos = potGameTeamPositionMap.get(r.player_id);
         return teamPos != null && weekSelectedPositions.has(teamPos);
       });
     }
+
+    // Re-rank within the filtered set using tie-aware logic
+    const rerank = (entries: typeof sorted, scoreKey: 'gross_score' | 'net_score') => {
+      const withScore = [...entries]
+        .filter(e => e[scoreKey] != null)
+        .sort((a, b) => (a[scoreKey] ?? 999) - (b[scoreKey] ?? 999));
+      const rankMap = new Map<string, number>();
+      withScore.forEach((e) => {
+        if (!rankMap.has(e.player_id)) {
+          const firstIdx = withScore.findIndex(s => s[scoreKey] === e[scoreKey]);
+          rankMap.set(e.player_id, firstIdx + 1);
+        }
+      });
+      return rankMap;
+    };
+
+    const grossRankMap = rerank(sorted, 'gross_score');
+    const netRankMap = rerank(sorted, 'net_score');
+
+    sorted = sorted.map(e => ({
+      ...e,
+      gross_position: grossRankMap.get(e.player_id) ?? (e.gross_score != null ? e.gross_position : null),
+      net_position: netRankMap.get(e.player_id) ?? (e.net_score != null ? e.net_position : null),
+    }));
+
+    // Sort by selected metric
+    if (weekSortBy === 'net') {
+      const withNet = sorted.filter(r => r.net_position != null).sort((a, b) => (a.net_position ?? 999) - (b.net_position ?? 999));
+      const rest = sorted.filter(r => r.net_position == null);
+      sorted = [...withNet, ...rest];
+    }
+
     return sorted;
   }, [rankedWeekEntries, weekSortBy, weekSelectedPositions, potGameTeamPositionMap]);
 
@@ -642,14 +669,13 @@ const Leaderboard: React.FC = () => {
               </Box>
             </Box>
           )}
-
           <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
             <Table size="small">
               <TableHead>
                 <TableRow>
                   <TableCell sx={{ width: 56 }}>Rank</TableCell>
-                  <TableCell sx={{ width: 48 }} align="center">Pos</TableCell>
                   <TableCell>Player</TableCell>
+                  <TableCell align="center">Position</TableCell>
                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Date</TableCell>
                   <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Course</TableCell>
                   <TableCell align="right">Gross</TableCell>
@@ -677,9 +703,6 @@ const Leaderboard: React.FC = () => {
                         <TableCell sx={{ color: 'text.secondary' }}>
                           {position != null ? ordinal(position) : '—'}
                         </TableCell>
-                        <TableCell align="center">
-                          <Typography variant="body2" color="text.secondary">{teamPos ?? '—'}</Typography>
-                        </TableCell>
                         <TableCell>
                           <PlayerLink
                             playerId={entry.player_id}
@@ -688,6 +711,9 @@ const Leaderboard: React.FC = () => {
                             color="primary"
                             isRookie={rookiePlayerIds.has(entry.player_id)}
                           />
+                        </TableCell>
+                        <TableCell align="center">
+                          <Typography variant="body2" color="text.secondary">{teamPos ?? '—'}</Typography>
                         </TableCell>
                         <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{formatDate(entry.match_date)}</TableCell>
                         <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{entry.course_name ?? 'TBD'}</TableCell>
