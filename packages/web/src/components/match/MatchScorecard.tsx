@@ -344,6 +344,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                     opponentStrokeHoles={opponentStrokeHoles}
                     holes={normalizedHoles}
                     isPlayerRow={true}
+                    storedTotal={isMatchCompleted ? (playerMatch.points ?? null) : null}
                   />
 
                   {/* Opponent Score Row */}
@@ -377,6 +378,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                         opponentStrokeHoles={opponentStrokeHoles}
                         holes={normalizedHoles}
                         isPlayerRow={false}
+                        storedTotal={isMatchCompleted ? (playerMatch.opponent_points ?? null) : null}
                       />
                     </>
                   )}

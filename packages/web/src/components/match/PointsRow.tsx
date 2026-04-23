@@ -11,6 +11,8 @@ interface PointsRowProps {
   opponentStrokeHoles: number[] | Set<number>;
   holes: Array<{ hole_number: number; par: number; stroke_index: number }>; // Currently unused but kept for future extensibility
   isPlayerRow: boolean; // true for player, false for opponent
+  /** For completed matches, show the authoritative stored total instead of recalculating. */
+  storedTotal?: number | null;
 }
 
 export const PointsRow: React.FC<PointsRowProps> = ({
@@ -21,6 +23,7 @@ export const PointsRow: React.FC<PointsRowProps> = ({
   opponentStrokeHoles,
   holes: _holes,
   isPlayerRow,
+  storedTotal,
 }) => {
   const getStrokeCount = (holeNumber: number, strokeHoles: number[] | Set<number>): number => {
     if (strokeHoles instanceof Set) {
@@ -116,15 +119,15 @@ export const PointsRow: React.FC<PointsRowProps> = ({
         );
       })}
       <TableCell align="center">
-        <Typography 
-          variant="caption" 
-          fontWeight="bold" 
-          sx={{ 
+        <Typography
+          variant="caption"
+          fontWeight="bold"
+          sx={{
             color: 'primary.main',
             fontSize: '0.8rem'
           }}
         >
-          {calculateMatchPoints()}
+          {storedTotal != null ? storedTotal : calculateMatchPoints()}
         </Typography>
       </TableCell>
     </TableRow>
