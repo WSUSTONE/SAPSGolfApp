@@ -18,7 +18,7 @@ import { RookieBadge } from '../components/ui/RookieBadge';
 export default function WeeklyTeeSheetScreen({ route }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { playerData } = useAuth();
+  const { playerData, isAdmin, adminModeEnabled } = useAuth();
 
   const initialWeek = route?.params?.initialWeek ?? null;
   const initialSeasonId = route?.params?.seasonId ?? null;
@@ -217,11 +217,19 @@ export default function WeeklyTeeSheetScreen({ route }) {
             {weeks.map((week) => {
               const selected = selectedWeek === week.week_number;
               const done = week.is_done && !selected;
+              const adminActive = isAdmin && adminModeEnabled;
+              const canPress = !done || adminActive;
               return (
                 <TouchableOpacity
                   key={week.week_number}
-                  style={[styles.weekChip, selected && styles.weekChipSelected, done && styles.weekChipDone]}
-                  onPress={() => setSelectedWeek(week.week_number)}
+                  style={[
+                    styles.weekChip,
+                    selected && styles.weekChipSelected,
+                    done && styles.weekChipDone,
+                    !canPress && styles.weekChipDisabled
+                  ]}
+                  onPress={canPress ? () => setSelectedWeek(week.week_number) : undefined}
+                  activeOpacity={canPress ? 0.7 : 1}
                 >
                   <Text style={[styles.weekChipText, selected && styles.weekChipTextSelected, done && styles.weekChipTextDone]}>
                     {week.label}
@@ -358,6 +366,9 @@ const makeStyles = (colors) => StyleSheet.create({
   weekChipDone: {
     borderColor: Colors.success,
     backgroundColor: Colors.success,
+  },
+  weekChipDisabled: {
+    opacity: 0.5,
   },
   weekChipText: {
     fontSize: Typography.sm,

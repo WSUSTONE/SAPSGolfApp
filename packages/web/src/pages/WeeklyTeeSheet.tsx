@@ -142,12 +142,49 @@ export default function WeeklyTeeSheet() {
 
       setWeeks(options);
 
-      const nextWeek =
-        (initialWeek != null && options.some((w) => w.week_number === initialWeek) && initialWeek) ||
-        options[0]?.week_number ||
-        null;
+      // Determine default week: URL param > current/upcoming week > first week
+      let defaultWeek: number | null = null;
+      if (initialWeek != null && options.some((w) => w.week_number === initialWeek)) {
+        defaultWeek = initialWeek;
+      } else {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
 
-      setSelectedWeek(nextWeek);
+        // Find week with match_date matching today, or closest upcoming week
+        let currentWeek: typeof options[0] | null = null;
+        let upcomingWeek: typeof options[0] | null = null;
+        let smallestDiff = Infinity;
+
+        for (const opt of options) {
+          if (opt.match_date) {
+            const matchDate = new Date(opt.match_date);
+            matchDate.setHours(0, 0, 0, 0);
+
+            // Check if this is today's week
+            if (matchDate.getTime() === today.getTime()) {
+              currentWeek = opt;
+              break;
+            }
+
+            // Find closest upcoming week (match date >= today)
+            const diff = matchDate.getTime() - today.getTime();
+            if (diff >= 0 && diff < smallestDiff) {
+              smallestDiff = diff;
+              upcomingWeek = opt;
+            }
+          }
+        }
+
+        // Prefer today's week, then upcoming, then last week if all past, then first week
+        defaultWeek =
+          currentWeek?.week_number ??
+          upcomingWeek?.week_number ??
+          options[options.length - 1]?.week_number ??
+          options[0]?.week_number ??
+          null;
+      }
+
+      setSelectedWeek(defaultWeek);
     } catch (e) {
       console.error('Failed to load tee sheet metadata:', e);
       setError('Failed to load weeks.');
@@ -594,20 +631,61 @@ export default function WeeklyTeeSheet() {
 
       <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: 2 }}>
         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 2 }}>
-          {weeks.map((w) => (
-            <Chip
-              key={w.week_number}
-              label={
-                formatMatchDate(w.match_date)
-                  ? `Week ${w.week_number} • ${formatMatchDate(w.match_date)}`
-                  : `Week ${w.week_number}`
-              }
-              color={selectedWeek === w.week_number ? 'primary' : w.is_done ? 'success' : 'default'}
-              icon={w.is_done ? <CheckCircleIcon sx={{ fontSize: '1rem' }} /> : undefined}
-              onClick={() => setSelectedWeek(w.week_number)}
-              variant={selectedWeek === w.week_number ? 'filled' : w.is_done ? 'filled' : 'outlined'}
-            />
-          ))}
+          {weeks.map((w) => {
+            const isCompleted = w.is_done;
+            const isSelected = selectedWeek === w.week_number;
+            const adminActive = isAdmin && adminModeEnabled;
+            const canClick = !isCompleted || adminActive;
+            const dateLabel = formatMatchDate(w.match_date);
+
+            // Check if this is today's week
+            const isToday = (() => {
+              if (!w.match_date) return false;
+              const today = new Date();
+              today.setHours(0, 0, 0, 0);
+              const matchDate = new Date(w.match_date);
+              matchDate.setHours(0, 0, 0, 0);
+              return matchDate.getTime() === today.getTime();
+            })();
+
+            const baseLabel = dateLabel ? `Week ${w.week_number} • ${dateLabel}` : `Week ${w.week_number}`;
+            let label = baseLabel;
+            if (isToday) label = `${baseLabel} (Today)`;
+            else if (isCompleted) label = `${baseLabel}`;
+
+            // Determine chip styling
+            let chipColor: 'primary' | 'success' | 'default' = 'default';
+            let chipVariant: 'filled' | 'outlined' = 'outlined';
+            let chipBg: string | undefined;
+
+            if (isSelected) {
+              chipColor = 'primary';
+              chipVariant = 'filled';
+            } else if (isCompleted) {
+              chipColor = 'success';
+              chipVariant = 'filled';
+            } else if (isToday) {
+              // Neutral deactive color that works in dark/light mode
+              chipColor = 'default';
+              chipVariant = 'filled';
+              chipBg = 'action.disabledBackground';
+            }
+
+            return (
+              <Chip
+                key={w.week_number}
+                label={label}
+                color={chipColor}
+                icon={isCompleted ? <CheckCircleIcon sx={{ fontSize: '1rem' }} /> : undefined}
+                onClick={canClick ? () => setSelectedWeek(w.week_number) : undefined}
+                variant={chipVariant}
+                sx={{
+                  ...(!canClick ? { opacity: 0.8, cursor: 'default' } : {}),
+                  ...(chipBg ? { bgcolor: chipBg } : {}),
+                }}
+              />
+            );
+          })}
         </Stack>
 
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
