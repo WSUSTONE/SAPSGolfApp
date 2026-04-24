@@ -3,8 +3,8 @@ import {
   Box,
   Typography,
   Button,
-  Paper,
   Dialog,
+  type Theme,
   DialogTitle,
   DialogContent,
   DialogActions,
@@ -286,7 +286,7 @@ const BoardMemberManagement: React.FC = () => {
             label: 'Order',
             minWidth: 80,
             align: 'center',
-            format: (value: any, row: any) => {
+            format: (_value: any, row: any) => {
               const index = boardMembers.findIndex(m => m.id === row.id);
               return (
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -417,7 +417,7 @@ const BoardMemberManagement: React.FC = () => {
           },
         ]}
         emptyMessage="No board positions defined yet. Click 'Add Position' to create your first board position."
-        sx={(theme) => adminTableSurfaceSx(theme)}
+        sx={(theme: Theme) => adminTableSurfaceSx(theme)}
       />
 
       {/* Add/Edit Dialog */}

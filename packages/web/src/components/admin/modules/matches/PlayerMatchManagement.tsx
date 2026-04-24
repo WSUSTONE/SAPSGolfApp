@@ -29,11 +29,9 @@ import {
   ToggleButton,
   Tooltip,
   alpha,
-  Paper,
 } from '@mui/material';
 import {
   Edit as EditIcon,
-  People as PeopleIcon,
   Schedule as ScheduleIcon,
   Refresh as RefreshIcon,
   AccessTime as TimeIcon,
@@ -52,11 +50,7 @@ import { useSupabase } from '../../../../contexts/SupabaseContext';
 import { formatDateLocal } from '@saps-golf/core';
 import PlayerMatchEditor from './PlayerMatchEditor';
 import AdminHero from '../../common/AdminHero';
-import SearchableTable from '../../common/SearchableTable';
 import { RookieChip } from '../../../../components/RookieChip';
-import {
-  adminTableSurfaceSx,
-} from '../../common/adminModernStyles';
 import { getAdminButtonStyles } from '../../common/adminThemeColors';
 
 interface PlayerMatch {

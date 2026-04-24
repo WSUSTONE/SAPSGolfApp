@@ -17,6 +17,7 @@ import {
   Stack,
   TextField,
   Typography,
+  type Theme,
 } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import SearchIcon from '@mui/icons-material/Search';
@@ -73,7 +74,7 @@ const getCategoryChipColor = (category?: string | null) => {
 
 const FeedbackManagement: React.FC = () => {
   const { adminService, showNotification, showConfirmDialog } = useAdmin();
-  const { supabase } = useSupabase();
+  const supabase = useSupabase();
   
   // Get centralized button styles
   const buttonStyles = getAdminButtonStyles('green');
@@ -216,7 +217,7 @@ const FeedbackManagement: React.FC = () => {
     try {
       const { error } = await supabase
         .from('website_feedback')
-        .update({ is_resolved: true, resolved_at: new Date().toISOString() })
+        .update({ is_resolved: true, resolved_at: new Date().toISOString() } as any)
         .eq('id', entry.id);
       
       if (error) throw error;
@@ -411,7 +412,7 @@ const FeedbackManagement: React.FC = () => {
           },
         ]}
         emptyMessage="No feedback matches your filters yet."
-        sx={(theme) => adminTableSurfaceSx(theme)}
+        sx={(theme: Theme) => adminTableSurfaceSx(theme)}
         onRowClick={(row: any) => setSelectedEntry(row)}
       />
 

@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
+const { main: generateReleaseNotes } = require('./generate-release-notes');
 
 const packageJsonPath = path.join(__dirname, '..', 'package.json');
 const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
@@ -14,7 +15,7 @@ function getCurrentVersion() {
 function bumpVersion(type = 'patch') {
   const currentVersion = getCurrentVersion();
   const [major, minor, patch] = currentVersion.split('.').map(Number);
-  
+
   let newVersion;
   switch (type) {
     case 'major':
@@ -28,23 +29,26 @@ function bumpVersion(type = 'patch') {
       newVersion = `${major}.${minor}.${patch + 1}`;
       break;
   }
-  
+
+  // Generate release notes first (staged into the same commit below)
+  console.log('\n📝 Generating release notes...');
+  generateReleaseNotes();
+
   // Update package.json
   packageJson.version = newVersion;
   fs.writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2) + '\n');
-  
-  console.log(`✅ Version bumped from ${currentVersion} to ${newVersion}`);
-  
-  // Create git tag
+  console.log(`\n✅ Version bumped from ${currentVersion} to ${newVersion}`);
+
+  // Commit CHANGELOG.md + package.json together, then tag
   try {
-    execSync(`git add package.json`, { stdio: 'inherit' });
+    execSync('git add package.json', { stdio: 'inherit' });
     execSync(`git commit -m "chore: bump version to ${newVersion}"`, { stdio: 'inherit' });
     execSync(`git tag v${newVersion}`, { stdio: 'inherit' });
     console.log(`✅ Created git tag v${newVersion}`);
-  } catch (error) {
-    console.log('⚠️ Git operations failed, but version was updated in package.json');
+  } catch {
+    console.log('⚠️  Git operations failed, but version was updated in package.json');
   }
-  
+
   return newVersion;
 }
 

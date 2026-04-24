@@ -20,6 +20,7 @@ import {
   AccordionSummary,
   AccordionDetails,
   alpha,
+  type Theme,
 } from '@mui/material';
 import { SwapHoriz as SwapIcon, Refresh as RefreshIcon, Warning as WarningIcon } from '@mui/icons-material';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
@@ -347,7 +348,7 @@ const NineSideManagement: React.FC = () => {
         },
       ]}
       emptyMessage={`No ${slotList === frontSlots ? 'front' : 'back'} nine slots found`}
-      sx={(theme) => adminTableSurfaceSx(theme)}
+      sx={(theme: Theme) => adminTableSurfaceSx(theme)}
     />
   );
 

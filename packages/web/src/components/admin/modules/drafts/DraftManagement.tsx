@@ -1,14 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   Box,
-  Paper,
   Chip,
   Button,
   CircularProgress,
   Alert,
   alpha,
   IconButton,
+  type Theme,
 } from '@mui/material';
 import {
   OpenInNew as OpenIcon,
@@ -34,17 +33,8 @@ interface DraftRow {
   season_name?: string;
 }
 
-const statusColors: Record<string, 'default' | 'info' | 'warning' | 'success' | 'error'> = {
-  setup: 'default',
-  scheduled: 'info',
-  in_progress: 'warning',
-  completed: 'success',
-  cancelled: 'error',
-};
-
 const DraftManagement: React.FC = () => {
   const supabase = useSupabase();
-  const navigate = useNavigate();
   const buttonStyles = getAdminButtonStyles('green');
   const [drafts, setDrafts] = useState<DraftRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -90,17 +80,6 @@ const DraftManagement: React.FC = () => {
   useEffect(() => {
     fetchDrafts();
   }, [supabase]);
-
-  const formatDate = (dateStr: string | null) => {
-    if (!dateStr) return '—';
-    return new Date(dateStr).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    });
-  };
 
   if (loading) {
     return (
@@ -155,7 +134,7 @@ const DraftManagement: React.FC = () => {
               id: 'status',
               label: 'Status',
               minWidth: 120,
-              format: (value: any) => {
+              format: (value: string) => {
                 const statusColor = {
                   'scheduled': 'default',
                   'in_progress': 'primary',
@@ -227,7 +206,7 @@ const DraftManagement: React.FC = () => {
             },
           ]}
           emptyMessage="No drafts found. Drafts are created from the Seasons tab when setting up a new team-based season."
-          sx={(theme) => adminTableSurfaceSx(theme)}
+          sx={(theme: Theme) => adminTableSurfaceSx(theme)}
         />
       )}
     </>

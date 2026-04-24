@@ -1,0 +1,80 @@
+# SAPS Golf App — Agent Context
+
+SAPS Golf is a private golf league management platform. It handles match play scoring,
+handicap index tracking, team standings, tee sheets, tournaments, and push notifications.
+
+## Monorepo Structure
+
+```
+packages/
+  mobile/   React Native (Expo) iOS + Android app
+  web/      Vite + React web app (Netlify)
+  core/     Shared TypeScript types, services, and utilities
+supabase/
+  migrations/   All DB schema changes (apply via Supabase dashboard or CLI)
+  functions/    Edge functions
+scripts/        Repo-level utility scripts
+```
+
+## Technology Stack
+
+- **Database**: Supabase (PostgreSQL) with Row-Level Security
+- **Auth**: Supabase Auth
+- **Mobile**: Expo SDK 54, React Native 0.81, EAS Build/Submit
+- **Web**: Vite, React, Netlify
+- **Core**: TypeScript shared between web and mobile
+
+## Key Conventions
+
+### Commits
+Use conventional commits: `feat(mobile): ...`, `fix(core): ...`, `chore: ...`
+Scopes: `mobile`, `web`, `core`, or combinations like `mobile,web`
+
+### Database Migrations
+- All schema changes go in `supabase/migrations/` as `YYYYMMDD_description.sql`
+- Use `CREATE OR REPLACE FUNCTION` with `SECURITY DEFINER` for RPCs that bypass RLS
+- Always `GRANT EXECUTE ON FUNCTION ... TO authenticated`
+- Apply via Supabase dashboard SQL editor or `supabase db push`
+
+### Scores Table
+The `public.scores` table stores per-hole scores using **positional columns** (always 1–9):
+- `p_hole1`–`p_hole9` = player scores
+- `o_hole1`–`o_hole9` = opponent scores
+- `id` = `player_matches.id` (one-to-one FK)
+
+For back nine matches, course hole 10 → `p_hole1`, hole 11 → `p_hole2`, etc.
+**Always convert course hole numbers to positional (1–9) before writing to this table.**
+
+### RPC Pattern
+Mobile and web both write scores via `update_player_score` RPC and read via
+`get_player_match_scores` RPC. Both must be `SECURITY DEFINER` to bypass RLS on
+the `scores` table. See `supabase/migrations/20260424_create_update_player_score_rpc.sql`.
+
+## Mobile Release Process
+
+See `packages/mobile/CLAUDE.md` for the full release workflow.
+
+Quick reference:
+```bash
+cd packages/mobile
+npm run release:notes:preview   # preview release notes without writing anything
+npm run release                 # bump patch + generate notes + EAS production build (both platforms)
+npm run release:android         # production Android only
+npm run release:ios             # production iOS only
+npm run release:test            # testing build
+```
+
+## Running Tests
+
+```bash
+# Mobile unit tests (pure functions — no device needed)
+cd packages/mobile && npm test
+
+# Core TypeScript tests
+cd packages/core && npm test
+```
+
+## Supabase Types
+
+Generated types live at `packages/core/src/types/supabase.ts`.
+Regenerate after schema changes: `supabase gen types typescript --project-id <id> > packages/core/src/types/supabase.ts`

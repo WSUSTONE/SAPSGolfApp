@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import {
   Box,
-  Typography,
   Button,
   Grid,
-  Paper,
   IconButton,
+  type Theme,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -54,13 +53,6 @@ const CourseManagement: React.FC = () => {
       // For new course, open the API search dialog instead of manual form
       setOpenSearchDialog(true);
     }
-  };
-
-  // Open manual course creation dialog
-  const handleOpenManualDialog = () => {
-    setCurrentCourse({ name: '', city: '', state: '', country: '' });
-    setEditMode(false);
-    setOpenDialog(true);
   };
 
   // Close the manual edit dialog
@@ -257,7 +249,7 @@ const CourseManagement: React.FC = () => {
           },
         ]}
         emptyMessage="No courses found"
-        sx={(theme) => adminTableSurfaceSx(theme)}
+        sx={(theme: Theme) => adminTableSurfaceSx(theme)}
       />
 
       {/* Course Dialog */}
