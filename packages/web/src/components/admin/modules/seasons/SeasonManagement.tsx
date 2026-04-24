@@ -5,7 +5,6 @@ import {
   Button, 
   TextField, 
   Grid, 
-  Paper, 
   IconButton,
   FormControlLabel,
   Switch,
@@ -18,14 +17,13 @@ import {
   Autocomplete,
   alpha,
   Chip,
-  Link,
+  type Theme,
 } from '@mui/material';
 import { 
   Add as AddIcon, 
   Edit as EditIcon, 
   Delete as DeleteIcon,
   Gavel as DraftIcon,
-  CheckCircle as CompleteIcon,
   RestartAlt as ResetIcon,
   Warning as WarningIcon,
   PlayArrow as PlayArrowIcon,
@@ -870,7 +868,7 @@ const SeasonManagement: React.FC = () => {
           },
         ]}
         emptyMessage="No seasons found"
-        sx={(theme) => adminTableSurfaceSx(theme)}
+        sx={(theme: Theme) => adminTableSurfaceSx(theme)}
       />
 
       {/* Season Tee Mappings */}

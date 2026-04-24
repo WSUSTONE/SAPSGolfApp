@@ -8,7 +8,7 @@ import { Typography, Box, Paper, Grid, Button, Skeleton, Chip } from '@mui/mater
 import { Link as RouterLink } from 'react-router-dom';
 import PhoneIphoneIcon from '@mui/icons-material/PhoneIphone';
 import RefreshIcon from '@mui/icons-material/Refresh';
-import type { PlayerInfo, TeamInfo, LeaderboardStats } from '@saps-golf/core/services/dashboardService';
+import type { PlayerInfo, LeaderboardStats } from '@saps-golf/core/services/dashboardService';
 import { DraftService } from '@saps-golf/core';
 import { PlayerNextMatchComponent } from '../components/PlayerNextMatch';
 import { PlayerTournamentMatches } from '../components/PlayerTournamentMatches';
@@ -22,7 +22,6 @@ const Dashboard = () => {
   const serviceFactory = useServiceFactory();
   const dashboardService = useMemo(() => serviceFactory.getDashboardService(), [serviceFactory]);
   const [playerInfo, setPlayerInfo] = useState<PlayerInfo | null>(null);
-  const [playerTeamInfo, setPlayerTeamInfo] = useState<TeamInfo | null>(null);
   const { user, player, isLinked } = useAuth();
   const supabase = useSupabase();
   const [loading, setLoading] = useState(true);
@@ -86,10 +85,7 @@ const Dashboard = () => {
         logDashboard('Loading player info and team info...');
         
         // Load basic player and team info (fast)
-        const [playerData, teamInfo] = await Promise.all([
-          dashboardService.getPlayerInfo({ id: player.id }),
-          dashboardService.getPlayerTeamInfo(player.id)
-        ]);
+        const playerData = await dashboardService.getPlayerInfo({ id: player.id });
 
         logDashboard('Player and team info loaded.');
         const fallbackPlayerInfo: PlayerInfo = {
@@ -117,7 +113,6 @@ const Dashboard = () => {
         }
 
         setPlayerInfo(mergedPlayerInfo);
-        setPlayerTeamInfo(teamInfo);
 
         // Load matches and draft info in parallel for maximum speed
         logDashboard('Loading matches and draft info in parallel...');

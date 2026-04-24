@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Box,
   Typography,
-  Paper,
   TextField,
   Button,
   CircularProgress,
@@ -20,6 +19,7 @@ import {
   Tabs,
   Tab,
   alpha,
+  type Theme,
 } from '@mui/material';
 import {
   Send as SendIcon,
@@ -442,7 +442,7 @@ const NotificationManagement: React.FC = () => {
             id: 'read_at',
             label: 'Read',
             minWidth: 100,
-            format: (value: any, row: any) => (
+            format: (value: any) => (
               value ? (
                 <Chip label="Read" size="small" color="success" variant="outlined" />
               ) : (
@@ -473,7 +473,7 @@ const NotificationManagement: React.FC = () => {
           },
         ]}
         emptyMessage="No notifications found."
-        sx={(theme) => adminTableSurfaceSx(theme)}
+        sx={(theme: Theme) => adminTableSurfaceSx(theme)}
       />
 
       {/* Compose Dialog */}

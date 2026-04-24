@@ -8,10 +8,7 @@ import {
   Divider,
   Grid,
   Button,
-  Paper,
-  Box,
 } from '@mui/material';
-import SettingsIcon from '@mui/icons-material/Settings';
 import BugReportIcon from '@mui/icons-material/BugReport';
 import { DEBUG_DOMAIN_METADATA, useDebugLogging } from '../../../../contexts/DebugLoggingContext';
 import AdminHero from '../../common/AdminHero';

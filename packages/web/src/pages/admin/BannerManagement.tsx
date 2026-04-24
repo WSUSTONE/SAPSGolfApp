@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box,
-  Paper,
-  Typography,
   Button,
   Dialog,
   DialogTitle,
@@ -80,7 +78,7 @@ const BannerManagement: React.FC = () => {
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      setBanners(data || []);
+      setBanners((data || []) as BannerMessage[]);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -139,10 +137,10 @@ const BannerManagement: React.FC = () => {
           p_message: payload.message,
           p_severity: payload.severity,
           p_is_active: payload.is_active,
-          p_start_date: payload.start_date,
-          p_end_date: payload.end_date,
-          p_storage_key: payload.storage_key,
-          p_auto_hide_duration: payload.auto_hide_duration,
+          p_start_date: (payload.start_date || null) as any,
+          p_end_date: (payload.end_date || null) as any,
+          p_storage_key: (payload.storage_key || null) as any,
+          p_auto_hide_duration: (payload.auto_hide_duration ?? null) as any,
         });
 
         if (error) throw error;
@@ -152,10 +150,10 @@ const BannerManagement: React.FC = () => {
           p_message: payload.message,
           p_severity: payload.severity,
           p_is_active: payload.is_active,
-          p_start_date: payload.start_date,
-          p_end_date: payload.end_date,
-          p_storage_key: payload.storage_key,
-          p_auto_hide_duration: payload.auto_hide_duration,
+          p_start_date: (payload.start_date || null) as any,
+          p_end_date: (payload.end_date || null) as any,
+          p_storage_key: (payload.storage_key || null) as any,
+          p_auto_hide_duration: (payload.auto_hide_duration ?? null) as any,
         });
 
         if (error) throw error;

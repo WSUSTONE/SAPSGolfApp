@@ -57,7 +57,7 @@ export const usePlayerMatchData = (playerMatchId: string | undefined): PlayerMat
       // 2. Fetch course holes for the match
       const courseHoles = await serviceFactory.getMatchesService().getCourseHoles(
         playerMatchData.course_id,
-        playerMatchData.tee_id,
+        playerMatchData.tee_id!,
         playerMatchData.nine_played
       );
 
@@ -96,6 +96,7 @@ export const usePlayerMatchData = (playerMatchId: string | undefined): PlayerMat
         loading: false,
         error: null,
         refetch: fetchData,
+        patchPlayerMatch,
       });
 
     } catch (error) {

@@ -60,7 +60,7 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
   // User is not currently used but kept for future use
   const { user: _user } = useAuth();
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false);
   const [tournaments, setTournaments] = useState<Tournament[]>(propTournaments || []);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [tournamentToDelete, setTournamentToDelete] = useState<Tournament | null>(null);
@@ -193,7 +193,7 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
   const handleToggleVisibility = async (tournament: Tournament) => {
     try {
       const newHiddenState = !tournament.is_hidden;
-      const { error } = await supabase.rpc('toggle_tournament_visibility', {
+      const { error } = await supabase.rpc('toggle_tournament_visibility' as any, {
         p_tournament_id: tournament.id,
         p_is_hidden: newHiddenState
       });

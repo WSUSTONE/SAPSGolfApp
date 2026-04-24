@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
-import { MatchStatus, Season, ServiceFactory, parseDateLocal } from '@saps-golf/core';
+import { MatchStatus, Season, ServiceFactory } from '@saps-golf/core';
 import { usePlayerMatches } from '../hooks/usePlayerMatches';
 import { useAuth } from '../contexts/AuthContext';
 import { useSupabase } from '../contexts/SupabaseContext';

@@ -28,16 +28,11 @@ import {
   MoneyOff as UnpaidIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
-import ResponsiveTable, { TableColumn } from '../../common/ResponsiveTable';
+import type { TableColumn } from '../../common/ResponsiveTable';
 import TableActions, { createEditAction, createDeleteAction } from '../../common/TableActions';
 import ResponsiveDialog from '../../common/ResponsiveDialog';
 import { ResponsiveTextField, ResponsiveFormGrid, FormActions } from '../../common/ResponsiveForm';
 import {
-  adminPageShellSx,
-  adminHeroPaperSx,
-  adminHeroEyebrowSx,
-  adminHeroTitleSx,
-  adminHeroSubtitleSx,
   adminPanelPaperSx,
   adminTableSurfaceSx,
 } from '../../common/adminModernStyles';
@@ -708,7 +703,7 @@ const PlayerManagement: React.FC = () => {
           index: currentPlayer.index || 0,
           date_of_birth: currentPlayer.date_of_birth || undefined,
           year_joined: currentPlayer.year_joined ?? null,
-          skipped_years: currentPlayer.skipped_years ?? null,
+          skipped_years: currentPlayer.skipped_years ?? undefined,
           discord_handle: currentPlayer.discord_handle || null,
           updated_at: new Date().toISOString()
         };

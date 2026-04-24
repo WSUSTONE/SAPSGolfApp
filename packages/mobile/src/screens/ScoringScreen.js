@@ -199,6 +199,9 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     return !!playerId && !!rowPlayerId && playerId === rowPlayerId;
   };
 
+  // scores table always uses positional columns 1-9; back nine course holes 10-18 must be offset.
+  const toPositionalHole = (holeNum) => match?.nine_played === 'back' ? holeNum - 9 : holeNum;
+
   // Orientation detection using Dimensions with proper change detection
   useEffect(() => {
     const updateOrientation = ({ window }) => {
@@ -316,7 +319,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       for (const item of pending) {
         try {
           const { p_hole_number, p_score, p_is_player } = {
-            p_hole_number: item.holeNumber,
+            p_hole_number: toPositionalHole(item.holeNumber),
             p_score: item.strokes,
             p_is_player: item.isPlayer,
           };
@@ -588,9 +591,10 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             if (Platform.OS === 'android') { ToastAndroid.show('Queued (offline)', ToastAndroid.SHORT); }
             return;
           }
-          const { data, error } = await supabase.rpc('update_player_score', { p_player_match_id: match.id, p_hole_number: holeNumber, p_score: strokes, p_is_player: isPlayer });
+          const { data, error } = await supabase.rpc('update_player_score', { p_player_match_id: match.id, p_hole_number: toPositionalHole(holeNumber), p_score: strokes, p_is_player: isPlayer });
 
           if (error) {
+            console.error('[ScoringScreen] update_player_score error:', JSON.stringify(error), { p_player_match_id: match.id, holeNumber, isPlayer });
             // Enqueue on failure
             await enqueueSave({ holeNumber, playerId, strokes, isPlayer });
             if (Platform.OS === 'android') { ToastAndroid.show('Queued (will retry)', ToastAndroid.SHORT); }
@@ -649,7 +653,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           try {
             await supabase.rpc('update_player_score', {
               p_player_match_id: match.id,
-              p_hole_number: holeNumber,
+              p_hole_number: toPositionalHole(holeNumber),
               p_score: strokes,
               p_is_player: isPlayer,
             });
@@ -657,7 +661,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         }
         lastSaveArgsRef.current = null;
       }
-      
+
       // Flush offline queue
       await flushQueue();
       
@@ -699,7 +703,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
                   try {
                     await supabase.rpc('update_player_score', {
                       p_player_match_id: match.id,
-                      p_hole_number: holeNumber,
+                      p_hole_number: toPositionalHole(holeNumber),
                       p_score: strokes,
                       p_is_player: isPlayer,
                     });

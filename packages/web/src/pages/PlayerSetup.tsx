@@ -209,7 +209,7 @@ const PlayerSetup: React.FC = () => {
         if (isAlreadyLinked) {
           // Verify it's actually linked to THIS user before treating as success
           const { data: mapping } = await supabase
-            .from('player_auth_mapping')
+            .from('player_auth_mapping' as any)
             .select('player_id')
             .eq('auth_user_id', user.id)
             .eq('player_id', existingPlayer.id)

@@ -3,7 +3,6 @@ import { alpha, Theme } from '@mui/material/styles';
 // Theme-aware color helpers
 const getBaseInk = (theme: Theme) => theme.palette.mode === 'dark' ? '#0f172a' : '#0f172a';
 const getBaseBorder = (theme: Theme) => theme.palette.mode === 'dark' ? '#334155' : '#1f2937';
-const getBaseBg = (theme: Theme) => theme.palette.mode === 'dark' ? '#0f172a' : '#ffffff';
 const getCardBg = (theme: Theme) => theme.palette.mode === 'dark' ? '#1e293b' : '#ffffff';
 const getSurfaceBg = (theme: Theme) => theme.palette.mode === 'dark' ? '#1e293b' : '#f8fafc';
 const accentBlue = '#1d4ed8';
@@ -31,24 +30,24 @@ export const adminHeroPaperSx = (theme: Theme) => ({
   boxShadow: `0 12px 32px ${alpha(getBaseInk(theme), 0.22)}`,
 });
 
-export const adminHeroEyebrowSx = (theme: Theme) => ({
+export const adminHeroEyebrowSx = (_theme: Theme) => ({
   color: alpha('#ffffff', 0.8),
   letterSpacing: 1.5,
   fontWeight: 700,
 });
 
-export const adminHeroTitleSx = (theme: Theme) => ({
+export const adminHeroTitleSx = (_theme: Theme) => ({
   color: '#ffffff',
   fontWeight: 700,
   lineHeight: 1.2,
 });
 
-export const adminHeroSubtitleSx = (theme: Theme) => ({
+export const adminHeroSubtitleSx = (_theme: Theme) => ({
   color: alpha('#ffffff', 0.86),
   mt: 0.5,
 });
 
-export const adminHeroBadgeSx = (theme: Theme) => ({
+export const adminHeroBadgeSx = (_theme: Theme) => ({
   color: '#ffffff',
   borderColor: alpha('#ffffff', 0.45),
   backgroundColor: alpha('#ffffff', 0.12),

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { PlayerLink } from '../components/PlayerLink';
 import { HistoricalDataService } from '@saps-golf/core';
@@ -27,13 +27,10 @@ import {
   Grid,
   Chip,
   Avatar,
-  Button,
 } from '@mui/material';
 import PersonIcon from '@mui/icons-material/Person';
 import GroupIcon from '@mui/icons-material/Group';
 import TrophyIcon from '@mui/icons-material/EmojiEvents';
-import HistoryIcon from '@mui/icons-material/History';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import MainHero from '../components/common/MainHero';
 
 interface TabPanelProps {
@@ -52,7 +49,6 @@ function TabPanel(props: TabPanelProps) {
 }
 
 const HistoricalStats: React.FC = () => {
-  const navigate = useNavigate();
   const { seasonId } = useParams<{ seasonId?: string }>();
   const supabase = useSupabase();
   const historicalDataService = useMemo(() => new HistoricalDataService(supabase), [supabase]);

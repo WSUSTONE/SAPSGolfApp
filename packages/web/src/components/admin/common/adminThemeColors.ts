@@ -1,7 +1,6 @@
 // Centralized admin theme colors
 // Update these colors to change the entire admin theme
 
-import { alpha } from '@mui/material/styles';
 
 export const ADMIN_THEME_COLORS = {
   // Green theme (default)
@@ -116,9 +115,7 @@ export const getAdminButtonStyles = (theme: keyof typeof ADMIN_THEME_COLORS = 'g
 };
 
 // Common form control styling functions
-export const getAdminFormStyles = (theme: keyof typeof ADMIN_THEME_COLORS = 'green') => {
-  const colors = getAdminThemeColors(theme);
-  
+export const getAdminFormStyles = (_theme: keyof typeof ADMIN_THEME_COLORS = 'green') => {
   return {
     // FormControl styles for dropdowns
     formControl: {

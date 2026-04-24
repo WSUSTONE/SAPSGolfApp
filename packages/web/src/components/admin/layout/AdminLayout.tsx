@@ -4,7 +4,6 @@ import {
   Divider,
   Drawer,
   IconButton,
-  Button,
   List,
   ListItem,
   ListItemButton,
@@ -13,7 +12,6 @@ import {
   Tooltip,
   Toolbar,
   Typography,
-  AppBar,
   CssBaseline,
   useMediaQuery,
   useTheme
@@ -22,7 +20,6 @@ import { alpha } from '@mui/material/styles';
 import {
   Menu as MenuIcon,
   Close as CloseIcon,
-  Home as HomeIcon,
   ChevronLeft as ChevronLeftIcon,
   ChevronRight as ChevronRightIcon,
 } from '@mui/icons-material';
@@ -86,7 +83,7 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ tabs, activeSlug, onTabChange
   const [desktopHoverOpen, setDesktopHoverOpen] = useState(false);
   const hoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const collapseTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const { loading } = useAdmin();
+  useAdmin();
 
   const activeTabIndex = Math.max(
     tabs.findIndex((tab) => tab.slug === activeSlug),
