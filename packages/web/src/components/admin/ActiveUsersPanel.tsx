@@ -3,7 +3,6 @@ import {
   Box,
   Typography,
   CircularProgress,
-  IconButton,
   Tooltip,
   FormControl,
   InputLabel,
@@ -12,8 +11,8 @@ import {
   Card,
   CardContent,
   Grid,
-  alpha,
   Button,
+  type Theme,
 } from '@mui/material';
 import {
   Refresh as RefreshIcon,
@@ -262,7 +261,7 @@ export const ActiveUsersPanel: React.FC = () => {
           },
         ]}
         emptyMessage="No active users in the selected time range"
-        sx={(theme) => adminTableSurfaceSx(theme)}
+        sx={(theme: Theme) => adminTableSurfaceSx(theme)}
       />
     </>
   );
