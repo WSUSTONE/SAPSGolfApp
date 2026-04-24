@@ -76,6 +76,53 @@ describe('scoreCalculations', () => {
       // Calculation: Math.round((10.4 * 130) / 113 + (36.5 - 36)) = 12.46 => 12
       expect(handicap).toBe(12);
     });
+
+    // Sub-par 9-hole ratings produce a negative (rating - par) correction term.
+    // This is correct USGA behavior: a low-index player at an easier-than-par nine
+    // gets a reduced course handicap. Greenback (2026) Burgundy tees are a real
+    // example — index 1.5 correctly yields HCP 1 (front) and 0 (back).
+    it('sub-par rating (front nine): Greenback Burgundy slope=128, rating=35.4, par=36, index=1.5 → 1', () => {
+      // ROUND((1.5 × 128 / 113) + (35.4 - 36)) = ROUND(1.699 - 0.6) = ROUND(1.099) = 1
+      expect(calculateNineHoleHandicapSlopeAndRating(1.5, 35.4, 128, 36)).toBe(1);
+    });
+
+    it('sub-par rating (back nine): Greenback Burgundy slope=125, rating=34.7, par=36, index=1.5 → 0', () => {
+      // ROUND((1.5 × 125 / 113) + (34.7 - 36)) = ROUND(1.659 - 1.3) = ROUND(0.359) = 0
+      expect(calculateNineHoleHandicapSlopeAndRating(1.5, 34.7, 125, 36)).toBe(0);
+    });
+
+    it('rating equal to par: correction term is zero, result is slope-only', () => {
+      // ROUND((8.0 × 120 / 113) + (36.0 - 36)) = ROUND(8.496) = 8
+      expect(calculateNineHoleHandicapSlopeAndRating(8.0, 36.0, 120, 36)).toBe(8);
+    });
+
+    it('index 0 with rating equal to par returns 0 (no slope or rating correction)', () => {
+      // ROUND((0 × 130 / 113) + (36.0 - 36)) = ROUND(0) = 0
+      expect(calculateNineHoleHandicapSlopeAndRating(0, 36.0, 130, 36)).toBe(0);
+    });
+
+    it('index 0 with super-par rating still gets a positive correction', () => {
+      // ROUND((0 × 130 / 113) + (36.5 - 36)) = ROUND(0.5) = 1
+      // A scratch golfer at a tough course is expected to get 1 stroke
+      expect(calculateNineHoleHandicapSlopeAndRating(0, 36.5, 130, 36)).toBe(1);
+    });
+
+    it('returns 0 for invalid inputs (slope = 0)', () => {
+      expect(calculateNineHoleHandicapSlopeAndRating(10, 36.0, 0, 36)).toBe(0);
+    });
+
+    it('returns 0 for invalid inputs (negative slope)', () => {
+      expect(calculateNineHoleHandicapSlopeAndRating(10, 36.0, -5, 36)).toBe(0);
+    });
+
+    it('handles rounding at the 0.5 boundary (rounds up)', () => {
+      // Find inputs that produce exactly x.5 before rounding
+      // ROUND((index × slope / 113) + (rating - par)) where result = n.5 → rounds up
+      // e.g. ROUND(2.5) = 3 in JS Math.round (rounds half up for positive)
+      const handicap = calculateNineHoleHandicapSlopeAndRating(2.0, 36.5, 113, 36);
+      // (2.0 × 113 / 113) + (36.5 - 36) = 2.0 + 0.5 = 2.5 → Math.round(2.5) = 3
+      expect(handicap).toBe(3);
+    });
   });
 
   describe('calculateCourseHandicapFromIndex', () => {
