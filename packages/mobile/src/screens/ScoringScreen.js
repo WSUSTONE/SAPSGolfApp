@@ -22,6 +22,7 @@ import LoadingSpinner from '../components/ui/LoadingSpinner';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import { useAuth } from '../contexts/AuthContext';
 import ScorecardPhoto from '../components/golf/ScorecardPhoto';
+const { computeMatchResult } = require('../utils/scoringUtils');
 
 const makeStyles = (colors) => StyleSheet.create({
   container: {
@@ -677,37 +678,6 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
 
   // Returns a Map<positionalHole (1-9), strokeCount> for the player with the higher handicap.
   // Mirrors the web getStrokeCountsPerHole utility from @saps-golf/core.
-  const calcStrokeCounts = (playerHcp, opponentHcp, holeStrokeIndexes, ninePlayed) => {
-    const diff = playerHcp - opponentHcp;
-    const effectiveStrokes = diff > 0 ? Math.round(diff) : 0;
-    const counts = new Map();
-    for (let i = 1; i <= holeStrokeIndexes.length; i++) counts.set(i, 0);
-    if (effectiveStrokes === 0) return counts;
-
-    const isFront = ninePlayed !== 'back';
-    const siToHole = new Map();
-    holeStrokeIndexes.forEach((si, idx) => siToHole.set(si, idx + 1));
-
-    const oddSIs  = holeStrokeIndexes.filter(si => si % 2 === 1).sort((a, b) => a - b);
-    const evenSIs = holeStrokeIndexes.filter(si => si % 2 === 0).sort((a, b) => a - b);
-    const order   = isFront ? [...oddSIs, ...evenSIs] : [...evenSIs, ...oddSIs];
-
-    if (effectiveStrokes <= 9) {
-      order.slice(0, effectiveStrokes).forEach(si => {
-        const h = siToHole.get(si);
-        if (h) counts.set(h, 1);
-      });
-    } else {
-      for (let h = 1; h <= holeStrokeIndexes.length; h++) counts.set(h, 1);
-      const sorted = [...holeStrokeIndexes].sort((a, b) => a - b);
-      for (let i = 0; i < effectiveStrokes - 9 && i < sorted.length; i++) {
-        const h = siToHole.get(sorted[i]);
-        if (h) counts.set(h, (counts.get(h) || 0) + 1);
-      }
-    }
-    return counts;
-  };
-
   // skipDialog = true when triggered automatically after both players confirm —
   // no need to ask "are you sure?" again.
   const handleFinishRound = (skipDialog = false) => {
@@ -733,64 +703,36 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
                       p_score: strokes,
                       p_is_player: isPlayer,
                     });
-                  } catch {}
+                  } catch (saveErr) {
+                    // Bug fix: log instead of silently swallowing — a lost flush
+                    // means totals would be computed from stale in-memory state.
+                    console.warn('[ScoringScreen] Failed to flush last score before completion:', saveErr);
+                  }
                 }
                 lastSaveArgsRef.current = null;
               }
               await flushQueue();
 
-              // Build stroke-count maps for each player (uses net score comparison,
-              // same logic as the web app and the calculate_stroke_allocation SQL fn).
-              const strokeIndexes = holes.filter(h => h).map(h => h.strokeIndex);
               const ninePlayed = match.nine_played || 'front';
               const pHcp = players[0]?.handicap || 0;
               const oHcp = players[1]?.handicap || 0;
-              const pStrokeCounts = calcStrokeCounts(pHcp, oHcp, strokeIndexes, ninePlayed);
-              const oStrokeCounts = calcStrokeCounts(oHcp, pHcp, strokeIndexes, ninePlayed);
 
-              // Calculate final points using net scores (handicap-adjusted per hole)
-              let playerPoints = 0;
-              let opponentPoints = 0;
-              let playerGross = 0;
-              let opponentGross = 0;
-              let playerMatchNet = 0;
-              let opponentMatchNet = 0;
-
-              holes.forEach((hole, idx) => {
-                if (!hole) return; // Guard against undefined holes
-                const positional = idx + 1; // positional 1-9 index
-                const pScore = scores.find(s => s.holeNumber === hole.number && s.playerId === players[0]?.id);
-                const oScore = scores.find(s => s.holeNumber === hole.number && s.playerId === players[1]?.id);
-                const ps = pScore?.strokes || 0;
-                const os = oScore?.strokes || 0;
-                if (ps > 0) playerGross += ps;
-                if (os > 0) opponentGross += os;
-
-                if (ps > 0 && os > 0) {
-                  const pStrokes = pStrokeCounts.get(positional) || 0;
-                  const oStrokes = oStrokeCounts.get(positional) || 0;
-                  const pNet = ps - pStrokes;
-                  const oNet = os - oStrokes;
-                  playerMatchNet += pNet;
-                  opponentMatchNet += oNet;
-                  // Hole point: lower net wins
-                  if (pNet < oNet) playerPoints += 1;
-                  else if (oNet < pNet) opponentPoints += 1;
-                  else { playerPoints += 0.5; opponentPoints += 0.5; }
-                }
+              // Delegates all scoring logic to the tested pure function.
+              // Throws if player IDs are missing or either gross total is 0.
+              const {
+                playerPoints,
+                opponentPoints,
+                playerGross,
+                opponentGross,
+              } = computeMatchResult({
+                holes,
+                scores,
+                playerId: players[0]?.id,
+                opponentId: players[1]?.id,
+                playerHcp: pHcp,
+                opponentHcp: oHcp,
+                ninePlayed,
               });
-
-              // Bonus 3 pts for lowest NET total (matches web scoring)
-              if (playerMatchNet > 0 && opponentMatchNet > 0) {
-                if (playerMatchNet < opponentMatchNet) playerPoints += 3;
-                else if (opponentMatchNet < playerMatchNet) opponentPoints += 3;
-                else { playerPoints += 1.5; opponentPoints += 1.5; }
-              }
-              
-              // Guard: if either gross total is 0, scores weren't loaded — abort
-              if (playerGross === 0 || opponentGross === 0) {
-                throw new Error('Scores appear incomplete — one or both players have no total. Please re-enter any missing holes and try again.');
-              }
 
               // Save totals and mark completed
               const { data: completeData, error: completeError } = await supabase.rpc('update_player_match_totals', {
