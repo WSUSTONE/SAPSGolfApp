@@ -392,7 +392,8 @@ const HandicapManagement: React.FC = () => {
 
   const getTeeColor = (teeName: string) => {
     switch (teeName) {
-      case 'Blue': return 'primary';
+      case 'Blue':
+      case 'Light Blue': return 'primary';
       case 'White': return 'default';
       case 'Yellow': return 'warning';
       default: return 'default';

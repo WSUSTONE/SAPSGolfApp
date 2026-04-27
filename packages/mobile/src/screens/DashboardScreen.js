@@ -24,7 +24,7 @@ import StatusBadge, { MATCH_STATUS, getStatusBadgeProps } from '../components/ui
 import DraftCard from '../components/DraftCard';
 import TournamentMatchCard from '../components/golf/TournamentMatchCard';
 import OpponentContactInline from '../components/golf/OpponentContactInline';
-import { formatDateLocal, formatTeeTime } from '../utils/dateUtils';
+import { formatDateLocal, formatDateWithWeekday, formatTeeTime } from '../utils/dateUtils';
 import { notificationService } from '../services/notificationService';
 import { useChatContext } from '../contexts/ChatContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -755,17 +755,27 @@ export default function DashboardScreen({ navigation }) {
                 }
                 style={{ borderLeftWidth: 4, borderLeftColor: colors.primary }}
               >
-                {/* Tappable info row — opens scorecard */}
+                {/* Tappable info rows — opens scorecard */}
                 <TouchableOpacity
                   activeOpacity={0.7}
                   onPress={() => handleNextMatchPress(match)}
                   accessibilityRole="button"
                   accessibilityLabel="Open match scorecard"
                 >
+                  {/* Day + time — prominent */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
+                    <Text style={{ fontSize: 15, fontWeight: '600', color: colors.textPrimary }}>
+                      📅 {match.date ? formatDateWithWeekday(match.date) : 'Date TBD'}
+                    </Text>
+                    {match.tee_time ? (
+                      <Text style={{ fontSize: 15, fontWeight: '600', color: colors.primary, marginLeft: 8 }}>
+                        {formatTeeTime(match.tee_time)}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {/* Nine + course — secondary */}
                   <Text style={[styles.matchInfoItem, { color: colors.textSecondary, marginBottom: Spacing.sm }]} numberOfLines={1}>
-                    {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} at {match.course_name || 'TBD'}
-                    {' · '}{match.date ? formatDateLocal(match.date) : 'Date TBD'}
-                    {match.tee_time ? ` at ${formatTeeTime(match.tee_time)}` : ''}
+                    {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} · {match.course_name || 'TBD'}
                   </Text>
                 </TouchableOpacity>
 
