@@ -6,7 +6,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Dimensions,
+  useWindowDimensions,
   Animated,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -263,14 +263,14 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
     setPadVisible(false);
     setPadCell(null);
   };
-  const screenWidth = Dimensions.get('window').width;
-  // Calculate optimal column widths to utilize FULL screen width
-  // Minimize margins and maximize content area
-  const marginsAndBorders = 8;   // Minimal margins for maximum space utilization
-  const playerColumnWidth = Math.max(100, screenWidth * 0.12); // 12% of screen or minimum 100px
-  const totalColumnWidth = Math.max(65, screenWidth * 0.08);   // 8% of screen or minimum 65px
-  const availableWidth = screenWidth - playerColumnWidth - totalColumnWidth - marginsAndBorders;
-  const holeColumnWidth = Math.max(50, availableWidth / holes.length); // Remove max cap, let it grow!
+  const { width: windowWidth } = useWindowDimensions();
+  // Subtract safe area insets so columns don't extend under the camera notch in landscape
+  const safeScreenWidth = windowWidth - insets.left - insets.right;
+  const marginsAndBorders = 8;
+  const playerColumnWidth = Math.max(100, safeScreenWidth * 0.12);
+  const totalColumnWidth = Math.max(65, safeScreenWidth * 0.08);
+  const availableWidth = safeScreenWidth - playerColumnWidth - totalColumnWidth - marginsAndBorders;
+  const holeColumnWidth = Math.max(50, availableWidth / holes.length);
 
   const getScore = (holeNumber: number, playerId: string): number | null => {
     const score = scores.find(s => s.holeNumber === holeNumber && s.playerId === playerId);
@@ -398,7 +398,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   };
 
   return (
-    <View style={[styles.container, { paddingBottom: insets.bottom }]}>
+    <View style={[styles.container, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
       {/* Compact header: course/date left, match title right */}
       {match && (
         <View style={styles.compactHeader}>

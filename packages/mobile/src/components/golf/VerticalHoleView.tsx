@@ -7,7 +7,7 @@ import {
   Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors, Spacing } from '../../styles/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import ScorePad from './ScorePad';
@@ -319,7 +319,9 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
     <View style={styles.container}>
       {/* Exit/Close Header with Safe Area */}
       <View style={[styles.exitHeader, { paddingTop: insets.top + 12 }]}>
-        <View style={styles.exitButtonPlaceholder} />
+        <View style={styles.exitButtonPlaceholder}>
+          <MaterialCommunityIcons name="phone-rotate-landscape" size={22} color="rgba(255,255,255,0.6)" />
+        </View>
         <Text style={styles.exitTitle}>
           {isReadOnly ? 'Match Completed' : 'Hole-by-Hole Scoring'}
         </Text>
@@ -878,7 +880,6 @@ const makeStyles = (colors: any) => StyleSheet.create({
     minWidth: 70,
     alignItems: 'center',
     justifyContent: 'center',
-    opacity: 0,
   },
   // Read-only styles for completed matches (no opacity reduction — just neutral bg)
   readOnlyCard: {
