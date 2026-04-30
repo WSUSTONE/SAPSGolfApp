@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -280,6 +280,7 @@ function NotificationsHeaderButton() {
   const { user } = useAuth();
   const { colors } = useTheme();
   const [unreadCount, setUnreadCount] = useState(0);
+  const channelInstanceId = useRef(`header-${Math.random().toString(36).slice(2, 10)}`);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -292,12 +293,14 @@ function NotificationsHeaderButton() {
     fetchUnread();
     
     // Subscribe to notification changes
+    const channelName = `header-notifications-${user.id}-${channelInstanceId.current}`;
     const subscription = supabase
-      .channel(`header-notifications-${user.id}`)
+      .channel(channelName)
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
         table: 'notifications',
+        filter: `player_id=eq.${user.id}`,
       }, () => {
         fetchUnread();
       })

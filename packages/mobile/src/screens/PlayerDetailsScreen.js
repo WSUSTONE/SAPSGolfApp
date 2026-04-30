@@ -869,39 +869,54 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                                 const isEmpty = row.__empty;
                                 const used = !isEmpty && matchPlayUsedSet.has(idx) && row?.differential != null;
                                 const wasAdjusted = !isEmpty && row?.gross_total != null && row?.adjusted_gross_total != null && row.gross_total !== row.adjusted_gross_total;
+                                const tileContent = (
+                                  <View style={[
+                                    mpStyles.tile,
+                                    { backgroundColor: colors.cardBackground },
+                                    used ? mpStyles.tileUsed : null,
+                                    isEmpty ? mpStyles.tileEmpty : null,
+                                    wasAdjusted ? mpStyles.tileAdjusted : null,
+                                  ]}>
+                                    {isEmpty ? (
+                                      <Text style={mpStyles.emptyText}>—</Text>
+                                    ) : (
+                                      <>
+                                        <Text style={[mpStyles.grossValue, wasAdjusted ? mpStyles.adjustedText : null, row?.gross_total && !row?.is_historical ? { textDecorationLine: 'underline' } : null]} numberOfLines={1}>
+                                          {row?.gross_total ? (wasAdjusted ? `${row.gross_total}/A${row.adjusted_gross_total}` : `${row.gross_total}`) : ''}
+                                        </Text>
+                                        <Text style={[mpStyles.diffValueSmall, used ? mpStyles.diffUsed : null]}>
+                                          Diff: {row?.differential != null ? row.differential.toFixed(1) : '—'}
+                                        </Text>
+                                        <Text style={mpStyles.dateText} numberOfLines={1}>
+                                          {row?.round_date ? formatDateLocal(row.round_date) : ''}
+                                        </Text>
+                                      </>
+                                    )}
+                                  </View>
+                                );
+
                                 return (
                                   <View key={idx} style={mpStyles.tileWrapper}>
-                                    <View style={[
-                                      mpStyles.tile,
-                                      { backgroundColor: colors.cardBackground },
-                                      used ? mpStyles.tileUsed : null,
-                                      isEmpty ? mpStyles.tileEmpty : null,
-                                      wasAdjusted ? mpStyles.tileAdjusted : null,
-                                    ]}>
-                                      {isEmpty ? (
-                                        <Text style={mpStyles.emptyText}>—</Text>
-                                      ) : (
-                                        <>
-                                          <Text style={[mpStyles.diffValue, used ? mpStyles.diffUsed : null]}>
-                                            {row?.differential != null ? row.differential.toFixed(1) : '—'}
-                                          </Text>
-                                          <Text style={mpStyles.metaText} numberOfLines={1}>
-                                            {row?.gross_total ? `Gross ${row.gross_total}` : ''}
-                                          </Text>
-                                          {wasAdjusted && (
-                                            <Text style={[mpStyles.metaText, mpStyles.adjustedText]} numberOfLines={1}>
-                                              Adj {row.adjusted_gross_total}
-                                            </Text>
-                                          )}
-                                          <Text style={mpStyles.metaText} numberOfLines={1}>
-                                            {row?.tee_name || ''}
-                                          </Text>
-                                          <Text style={mpStyles.dateText} numberOfLines={1}>
-                                            {row?.round_date ? formatDateLocal(row.round_date) : ''}
-                                          </Text>
-                                        </>
-                                      )}
-                                    </View>
+                                    {!isEmpty && row?.match_id ? (
+                                      <TouchableOpacity
+                                        onPress={() => navigation.navigate('ScoringScreen', {
+                                          match: {
+                                            id: row.match_id,
+                                            course_id: row.course_id,
+                                            tee_id: row.tee_id,
+                                            player_id: playerId,
+                                            readOnly: true,
+                                            status: 'completed',
+                                            nine_played: row.nine_played
+                                          },
+                                        })}
+                                        activeOpacity={0.7}
+                                      >
+                                        {tileContent}
+                                      </TouchableOpacity>
+                                    ) : (
+                                      tileContent
+                                    )}
                                   </View>
                                 );
                               })}
@@ -1558,10 +1573,20 @@ const makeMpStyles = (colors) => StyleSheet.create({
   tileEmpty: {
     opacity: 0.5,
   },
+  grossValue: {
+    fontSize: Typography.md || 14,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
   diffValue: {
     fontSize: Typography.lg || 16,
     fontWeight: '700',
     color: colors.textPrimary,
+  },
+  diffValueSmall: {
+    fontSize: Typography.sm || 12,
+    fontWeight: '600',
+    color: colors.textSecondary,
   },
   diffUsed: {
     color: colors.success,

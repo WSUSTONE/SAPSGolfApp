@@ -321,18 +321,20 @@ export const AuthProvider = ({ children }) => {
       // Step 4: Calculate leaderboard stats + team info
       const { entry: calcEntry, teamInfo: lbTeamInfo } =
         calcLeaderboardStats(linkedPlayer, completedMatches, playerMatches);
-      const teamRank = calcEntry?.team_id
-        ? await serviceFactory.getLeaderboardService().getTeamRank(calcEntry.team_id).catch(() => null)
-        : null;
-      const playerLeaderboardEntry = calcEntry ? {
-        ...calcEntry,
-        team_rank: teamRank,
-      } : null;
-
       let teamInfo = lbTeamInfo;
       if (!teamInfo) {
         teamInfo = await loadTeamInfoForSeason(supabase, linkedPlayer.id);
       }
+      const teamIdForRank = calcEntry?.team_id || teamInfo?.team_id || null;
+      const teamRank = teamIdForRank
+        ? await serviceFactory.getLeaderboardService().getTeamRank(teamIdForRank).catch(() => null)
+        : null;
+      const playerLeaderboardEntry = calcEntry ? {
+        ...calcEntry,
+        team_id: calcEntry.team_id || teamInfo?.team_id || null,
+        team_name: calcEntry.team_name || teamInfo?.team_name || null,
+        team_rank: teamRank,
+      } : null;
       
       // Set player state before starting background tasks
       setPlayer(dashboardData.player);
@@ -495,18 +497,20 @@ export const AuthProvider = ({ children }) => {
       const { upcomingMatches, completedMatches, lastCompletedMatch } = processMatches(orientedMatches);
       const { entry: calcEntry2, teamInfo: lbTeamInfo } =
         calcLeaderboardStats(targetPlayer, completedMatches, orientedMatches);
-      const teamRank2 = calcEntry2?.team_id
-        ? await serviceFactory.getLeaderboardService().getTeamRank(calcEntry2.team_id).catch(() => null)
-        : null;
-      const playerLeaderboardEntry = calcEntry2 ? {
-        ...calcEntry2,
-        team_rank: teamRank2,
-      } : null;
-
       let teamInfo = lbTeamInfo;
       if (!teamInfo) {
         teamInfo = await loadTeamInfoForSeason(supabase, targetPlayer.id);
       }
+      const teamIdForRank2 = calcEntry2?.team_id || teamInfo?.team_id || null;
+      const teamRank2 = teamIdForRank2
+        ? await serviceFactory.getLeaderboardService().getTeamRank(teamIdForRank2).catch(() => null)
+        : null;
+      const playerLeaderboardEntry = calcEntry2 ? {
+        ...calcEntry2,
+        team_id: calcEntry2.team_id || teamInfo?.team_id || null,
+        team_name: calcEntry2.team_name || teamInfo?.team_name || null,
+        team_rank: teamRank2,
+      } : null;
 
       const impersonatedPlayerRecord = dashboardData?.player || targetPlayer;
       setPlayer(impersonatedPlayerRecord);

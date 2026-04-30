@@ -145,6 +145,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   const [scores, setScores] = useState([]);
   const [holes, setHoles] = useState([]);
   const [players, setPlayers] = useState([]);
+  const [matchInfo, setMatchInfo] = useState(match);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   // Confirm scorecard state — mirrors web playerConfirmed / opponentConfirmed
@@ -361,15 +362,33 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         isMatchCompleted: match?.status === 'completed' || match?.status === 'Completed' || effectiveReadOnly
       });
 
+      // Ensure we have full match data with course_id
+      let effectiveMatch = match;
+      if (!match.course_id && match.id) {
+        console.log('[ScoringScreen] Fetching full match data for:', match.id);
+        const { data: fullMatch, error: matchError } = await supabase
+          .from('matches')
+          .select('id, course_id, course, nine_played, status, week_number, season_id')
+          .eq('id', match.id)
+          .single();
+        if (!matchError && fullMatch) {
+          effectiveMatch = { ...match, ...fullMatch };
+          setMatchInfo(effectiveMatch);
+          console.log('[ScoringScreen] Loaded full match data:', { course_id: fullMatch.course_id, course: fullMatch.course });
+        } else {
+          console.error('[ScoringScreen] Failed to fetch match data:', matchError);
+        }
+      }
+
       // Get course holes data using the RPC function
-      if (!match.course_id) {
+      if (!effectiveMatch.course_id) {
         throw new Error('Match is missing course data. Cannot load scorecard.');
       }
 
       const { data: courseHoles, error: holesError } = await supabase
         .rpc('get_course_holes', {
-          p_course_id: match.course_id,
-          p_tee_id: match.tee_id || null
+          p_course_id: effectiveMatch.course_id,
+          p_tee_id: effectiveMatch.tee_id || null
         });
       
       if (holesError) {
@@ -383,9 +402,9 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       // Filter to only the 9 holes for this match based on nine_played field
       // Match the web app logic: front 9 (holes 1-9) or back 9 (holes 10-18)
       let filteredHoles = courseHoles;
-      if (match.nine_played === 'front') {
+      if (effectiveMatch.nine_played === 'front') {
         filteredHoles = filteredHoles.filter(h => h.hole_number <= 9);
-      } else if (match.nine_played === 'back') {
+      } else if (effectiveMatch.nine_played === 'back') {
         filteredHoles = filteredHoles.filter(h => h.hole_number > 9);
       }
       
@@ -415,49 +434,55 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       // Resolve raw DB row orientation for this player_match row.
       // UI data may be perspective-normalized (player/opponent flipped),
       // but score RPC columns p_hole/o_hole are anchored to DB row orientation.
-      // Also fetch latest status to ensure we have current confirmation state.
+      // Also fetch latest status and player data to ensure we have complete info
+      let playerMatchData = null;
       try {
         const { data: rowData, error: rowError } = await supabase
           .from('player_matches')
-          .select('player_id, opponent_id, status, player_confirmed, opponent_confirmed')
+          .select(`
+            player_id, opponent_id, status,
+            player_handicap, opponent_handicap,
+            player:players!player_matches_player_id_fkey(name),
+            opponent:players!player_matches_opponent_id_fkey(name)
+          `)
           .eq('id', match.id)
           .single();
         if (!rowError && rowData) {
+          playerMatchData = rowData;
           rowPlayerIdRef.current = rowData.player_id || match.player_id;
           rowOpponentIdRef.current = rowData.opponent_id || match.opponent_id;
-          // Update match status and confirmation from database
+          // Update match status from database
           if (rowData.status) {
             match.status = rowData.status;
           }
-          // Set confirmation state if available in database
-          if (rowData.player_confirmed !== undefined) {
-            setPlayerConfirmed(rowData.player_confirmed);
-          }
-          if (rowData.opponent_confirmed !== undefined) {
-            setOpponentConfirmed(rowData.opponent_confirmed);
-          }
-          console.log('[ScoringScreen] Loaded match status from DB:', {
+          console.log('[ScoringScreen] Loaded match data from DB:', {
             status: rowData.status,
-            player_confirmed: rowData.player_confirmed,
-            opponent_confirmed: rowData.opponent_confirmed
+            player_name: rowData.player?.name,
+            opponent_name: rowData.opponent?.name,
+            player_handicap: rowData.player_handicap,
+            opponent_handicap: rowData.opponent_handicap
           });
+        } else if (rowError) {
+          console.error('[ScoringScreen] Failed to load player_match data:', rowError);
         }
-      } catch {}
+      } catch (e) {
+        console.error('[ScoringScreen] Error loading player_match data:', e);
+      }
 
       const rowPlayerId = rowPlayerIdRef.current || match.player_id;
       const rowOpponentId = rowOpponentIdRef.current || match.opponent_id;
       
-      // Set up players from match data
+      // Set up players from match data (use DB data if available)
       const players = [
         { 
-          id: match.player_id, 
-          name: match.player_name || 'You', 
-          handicap: match.player_handicap || 0 
+          id: rowPlayerId, 
+          name: playerMatchData?.player?.name || match.player_name || 'You', 
+          handicap: playerMatchData?.player_handicap ?? match.player_handicap ?? 0 
         },
         { 
-          id: match.opponent_id, 
-          name: match.opponent_name || 'Opponent', 
-          handicap: match.opponent_handicap || 0 
+          id: rowOpponentId, 
+          name: playerMatchData?.opponent?.name || match.opponent_name || 'Opponent', 
+          handicap: playerMatchData?.opponent_handicap ?? match.opponent_handicap ?? 0 
         }
       ];
       
@@ -548,11 +573,11 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       console.error('[ScoringScreen] Error details:', {
         message: error?.message,
         stack: error?.stack,
-        match: match,
-        matchId: match?.id,
-        courseId: match?.course_id,
-        playerId: match?.player_id,
-        opponentId: match?.opponent_id
+        match: effectiveMatchInfo,
+        matchId: effectiveMatchInfo?.id,
+        courseId: effectiveMatchInfo?.course_id,
+        playerId: effectiveMatchInfo?.player_id,
+        opponentId: effectiveMatchInfo?.opponent_id
       });
       Alert.alert('Error', `Failed to load match data: ${error?.message || 'Unknown error'}`);
     } finally {
@@ -817,8 +842,11 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
 
   const currentHole = holes[currentHoleIndex];
 
+  // Use enriched matchInfo if available, fall back to match prop
+  const effectiveMatchInfo = matchInfo || match;
+  
   // Check if match is completed (read-only) - consider both status and explicit readOnly prop
-  const isMatchCompleted = match?.status === 'completed' || match?.status === 'Completed' || readOnly;
+  const isMatchCompleted = effectiveMatchInfo?.status === 'completed' || effectiveMatchInfo?.status === 'Completed' || readOnly;
 
   // Use permission-based read-only instead of just match completion
   const isReadOnlyMode = !canEditScores || isMatchCompleted;
@@ -832,7 +860,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           players={players}
           scores={scores}
           onScorePress={canEditScores ? handleScoreChange : null}
-          match={match}
+          match={effectiveMatchInfo}
           isReadOnly={isReadOnlyMode}
           onClose={onClose}
           onSave={canEditScores ? handleSaveAndExit : null}
@@ -852,7 +880,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           onNextHole={handleNextHole}
           onPreviousHole={handlePreviousHole}
           onClose={onClose}
-          match={match}
+          match={effectiveMatchInfo}
           isReadOnly={isReadOnlyMode}
           onCameraPress={() => setPhotoModalVisible(true)}
           scorecardImageUrl={scorecardImageUrl}
@@ -862,7 +890,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       {/* ScorecardPhoto — zero-height mount; camera button in header triggers it */}
       <View style={{ height: 0, overflow: 'hidden' }}>
         <ScorecardPhoto
-          playerMatchId={match?.id}
+          playerMatchId={effectiveMatchInfo?.id}
           existingImageUrl={scorecardImageUrl}
           canEdit={canEditScores}
           onImageChanged={(url) => setScorecardImageUrl(url)}

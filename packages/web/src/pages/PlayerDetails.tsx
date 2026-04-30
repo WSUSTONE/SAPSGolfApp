@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useServiceFactory } from '../hooks/useServiceFactory';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
@@ -108,11 +108,13 @@ const PlayerDetails: React.FC = () => {
   };
 
   type MatchPlayCardRow = {
+    match_id: string | null;
     differential: number | null;
     gross_total: number | null;
     adjusted_gross_total: number | null;
     tee_name: string | null;
     round_date: string | null;
+    is_historical: boolean | null;
   };
   
   // State
@@ -946,7 +948,7 @@ const PlayerDetails: React.FC = () => {
                       gap: 1,
                     }}
                   >
-                    {matchPlayCard.slice(0, 20).concat(Array.from({ length: Math.max(0, 20 - matchPlayCard.length) }, () => ({ differential: null, gross_total: null, adjusted_gross_total: null, tee_name: null, round_date: null }))).map((row, idx) => {
+                    {matchPlayCard.slice(0, 20).concat(Array.from({ length: Math.max(0, 20 - matchPlayCard.length) }, () => ({ match_id: null, differential: null, gross_total: null, adjusted_gross_total: null, tee_name: null, round_date: null, is_historical: null }))).map((row, idx) => {
                       const isEmpty = row.differential == null;
                       const diffs = matchPlayCard
                         .map((r, i) => ({ i, d: r?.differential ?? Number.POSITIVE_INFINITY }))
@@ -976,19 +978,17 @@ const PlayerDetails: React.FC = () => {
                             <Typography variant="caption" color="text.disabled">—</Typography>
                           ) : (
                             <>
-                              <Typography variant="body2" fontWeight="bold" color={isUsed ? 'success.dark' : 'text.primary'}>
-                                {row.differential?.toFixed(1)}
-                              </Typography>
-                              <Typography variant="caption" color="text.secondary" noWrap>
-                                {row.gross_total ? `G${row.gross_total}` : ''}
-                              </Typography>
-                              {wasAdjusted && (
-                                <Typography variant="caption" color="warning.main" noWrap>
-                                  A{row.adjusted_gross_total}
+                              {row.gross_total && !row.is_historical ? (
+                                <Typography variant="body2" fontWeight="bold" color={wasAdjusted ? 'warning.main' : 'text.primary'} noWrap component={Link as any} to={`/matchDetails/${row.match_id}/scorecard`} sx={{ textDecoration: 'underline', cursor: 'pointer' }}>
+                                  {wasAdjusted ? `${row.gross_total}/A${row.adjusted_gross_total}` : `${row.gross_total}`}
+                                </Typography>
+                              ) : (
+                                <Typography variant="body2" fontWeight="bold" color={wasAdjusted ? 'warning.main' : 'text.primary'} noWrap>
+                                  {row.gross_total ? (wasAdjusted ? `${row.gross_total}/A${row.adjusted_gross_total}` : `${row.gross_total}`) : ''}
                                 </Typography>
                               )}
-                              <Typography variant="caption" color="text.secondary" noWrap>
-                                {row.tee_name || ''}
+                              <Typography variant="caption" color={isUsed ? 'success.dark' : 'text.secondary'} noWrap>
+                                Diff: {row.differential?.toFixed(1)}
                               </Typography>
                               <Typography variant="caption" color="text.secondary" noWrap sx={{ fontSize: '0.65rem' }}>
                                 {row.round_date ? format(parseDateLocal(row.round_date)!, 'M/d/yy') : ''}

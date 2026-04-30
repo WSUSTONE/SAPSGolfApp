@@ -1,4 +1,11 @@
 import 'dotenv/config';
+import { readFileSync } from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { execSync } from 'child_process';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const IS_TESTING = process.env.APP_VARIANT === 'testing';
 const IS_PRODUCTION = process.env.APP_VARIANT === 'production';
@@ -19,7 +26,8 @@ const getAppName = () => {
 const getVersion = () => {
   // 1. Always use version from package.json first (set by bump scripts)
   try {
-    const packageJson = require('./package.json');
+    const packageJsonPath = path.join(__dirname, 'package.json');
+    const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
     if (packageJson.version) {
       console.log('Using version from package.json:', packageJson.version);
       return packageJson.version;
@@ -36,7 +44,6 @@ const getVersion = () => {
   
   // 3. Try to get version from git tags as fallback
   try {
-    const { execSync } = require('child_process');
     const gitTag = execSync('git describe --tags --abbrev=0', { encoding: 'utf8' }).trim();
     if (gitTag && gitTag.match(/^v?(\d+\.\d+\.\d+)$/)) {
       const version = gitTag.replace(/^v/, ''); // Remove 'v' prefix if present

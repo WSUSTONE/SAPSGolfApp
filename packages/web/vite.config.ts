@@ -29,8 +29,6 @@ export default defineConfig(({ command, mode }) => ({
       // React Native polyfills for web
       'react-native': 'react-native-web',
       '@react-native-async-storage/async-storage': path.resolve(__dirname, 'src/mocks/async-storage.ts'),
-      // Fix uuid module resolution for browser
-      'uuid': path.resolve(__dirname, 'node_modules/uuid/dist/esm-browser/index.js'),
     },
     // Ensure a single instance and that it is bundled by Rollup
     dedupe: ['react', 'react-dom', '@supabase/supabase-js'],
@@ -56,8 +54,7 @@ export default defineConfig(({ command, mode }) => ({
       '@mui/material',
       '@mui/icons-material',
       'react-router-dom',
-      '@supabase/supabase-js',
-      'uuid'
+      '@supabase/supabase-js'
     ],
     exclude: [
       'react-native',

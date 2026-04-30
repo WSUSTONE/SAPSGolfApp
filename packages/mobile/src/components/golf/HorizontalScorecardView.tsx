@@ -242,6 +242,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   const tooltipOpacity = useRef(new Animated.Value(0)).current;
   const tooltipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showCameraTooltip = useCallback(() => {
+    console.log('[HorizontalScorecardView] Camera button pressed');
     if (tooltipTimer.current) clearTimeout(tooltipTimer.current);
     Animated.timing(tooltipOpacity, { toValue: 1, duration: 150, useNativeDriver: true }).start();
     tooltipTimer.current = setTimeout(() => {
@@ -399,39 +400,36 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
 
   return (
     <View style={[styles.container, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
-      {/* Compact header: course/date left, match title right */}
-      {match && (
-        <View style={styles.compactHeader}>
-          <Text style={styles.compactHeaderLeft} numberOfLines={1} ellipsizeMode="tail">
-            {match.nine_played === 'back' ? 'Back 9' : 'Front 9'} · {match.course_name || match.course || 'Course'}
-          </Text>
-          <Text style={styles.compactHeaderRight} numberOfLines={1} ellipsizeMode="tail">
-            {formatDateLocal(match.date || match.match_date)}
-            {match.tee_time ? ` · ${formatTeeTime(match.tee_time)}` : ''}
-          </Text>
-        </View>
-      )}
-      {/* Match title row */}
-      <View style={styles.controlRow}>
-        <Text style={styles.matchTitle} numberOfLines={1}>
-          {match?.match_name || `${match?.player_name || 'Player'} vs ${match?.opponent_name || 'Opponent'}`}
-        </Text>
-        <View style={styles.cameraWrapper}>
+      {/* Single merged header row for landscape to avoid vertical clipping */}
+      <View style={styles.mergedHeader}>
+        <View style={styles.mergedHeaderCenter}>
+          {/* Camera icon hidden in landscape - users prefer vertical view for photos */}
+          {/*
           <TouchableOpacity
             onPress={showCameraTooltip}
             style={styles.cameraButton}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            activeOpacity={0.6}
             accessibilityLabel="Scorecard photo"
           >
             <Ionicons
               name={scorecardImageUrl ? 'camera' : 'camera-outline'}
               size={22}
-              color={scorecardImageUrl ? '#22c55e' : 'rgba(255,255,255,0.75)'}
+              color={scorecardImageUrl ? '#22c55e' : colors.textSecondary}
             />
           </TouchableOpacity>
+          */}
+          <Text style={styles.mergedHeaderLocation} numberOfLines={1} ellipsizeMode="tail">
+            {match
+              ? `${match.nine_played === 'back' ? 'Back 9' : 'Front 9'} · ${match.course_name || match.course || 'Course'}${match.tee_time ? ` · ${formatTeeTime(match.tee_time)}` : ''}`
+              : 'Scorecard'}
+          </Text>
+          {/* Tooltip hidden with camera icon */}
+          {/*
           <Animated.View style={[styles.cameraTooltip, { opacity: tooltipOpacity }]} pointerEvents="none">
             <Text style={styles.cameraTooltipText}>{scorecardImageUrl ? 'View / change photo' : 'Add scorecard photo'}</Text>
           </Animated.View>
+          */}
         </View>
       </View>
 
@@ -629,28 +627,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'stretch',
   },
-  compactHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 3,
-    backgroundColor: colors.cardBackground,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
-  },
-  compactHeaderLeft: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    flex: 1,
-  },
-  compactHeaderRight: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    textAlign: 'right',
-    marginLeft: 8,
-  },
-  controlRow: {
+  mergedHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -660,12 +637,19 @@ const makeStyles = (colors: any) => StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  matchTitle: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.textPrimary,
+  mergedHeaderCenter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    maxWidth: '100%',
+  },
+  mergedHeaderLocation: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    fontWeight: '600',
     textAlign: 'center',
+    flexShrink: 1,
+    maxWidth: '90%',
   },
   header: {
     paddingVertical: 5, // 5px top and bottom padding as requested
@@ -692,12 +676,14 @@ const makeStyles = (colors: any) => StyleSheet.create({
     flex: 1, // Allow scorecard to expand to full width
   },
   cameraWrapper: {
-    alignItems: 'flex-end',
+    alignItems: 'center',
+    flexDirection: 'row',
+    position: 'relative',
   },
   cameraButton: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 4,
     paddingVertical: 4,
-    position: 'relative',
+    marginRight: 6,
   },
   cameraUploadedDot: {
     position: 'absolute',
