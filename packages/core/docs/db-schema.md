@@ -2355,6 +2355,24 @@ CREATE INDEX IF NOT EXISTS idx_team_players_player_id ON public.team_players (pl
 - Players within a team must be ordered by handicap index (`players.index`) ascending, with null indexes sorted last. Ties are broken by player name (ascending) then player ID.
 - Positions are contiguous starting at 1. The client/service assigns positions before saving so downstream pairing logic is deterministic.
 
+#### Reorder Positions RPC
+
+`reorder_team_positions_by_index(p_team_id uuid, p_season_id uuid DEFAULT NULL) → json`
+
+Resorts all players on a team by handicap index (`players.index` ASC, nulls last), updating `team_players.position` to contiguous integers starting at 1. Used at the end of a scoring period (e.g., after week 4) to re-rank the lineup before the next half of the season.
+
+**Algorithm:**
+1. Validates the team exists (and belongs to `p_season_id` if provided)
+2. Moves all players to temporary positions (`position + 1000`) to avoid unique constraint violations
+3. Iterates players ordered by `COALESCE(p.index, 999) ASC`, then `p.name ASC`, then `p.id ASC`
+4. Assigns final positions 1, 2, 3… in that order
+
+**Returns JSON:** `{ success, updated_count, message, team_id }` or `{ success: false, error, sqlstate }`
+
+**Invoked by:** Admin UI → "Reorder Team Positions" / "Reorder All Teams" buttons in `TestDataTools.tsx` via `TeamPositionService.reorderTeamPositionsByIndex()`.
+
+> ⚠️ This function exists in the database but has no migration file. If Supabase is reset, it must be recreated manually from the last known definition.
+
 #### Season-wide Uniqueness Constraint
 
 To enforce that a player can belong to at most one team per season, a constraint trigger validates the season of the target team against any existing assignment for the same player.
