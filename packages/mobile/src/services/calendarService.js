@@ -73,15 +73,25 @@ class CalendarService {
         : matchDate;
       const endDate = new Date(startDate.getTime() + 4 * 60 * 60 * 1000); // 4 hours
 
+      const courseName = match.course_name || match.course?.name || 'TBD';
+      const weekLabel = match.week_number ? ` (Wk ${match.week_number})` : '';
+
+      // Resolve title names from the player's perspective.
+      // Raw match rows from get_player_matches_by_id always store the home player
+      // as player_id; the current user may be on either side.
+      const iAmPlayer = !match.player_id || String(match.player_id) === String(playerId);
+      const myName = iAmPlayer ? match.player_name : match.opponent_name;
+      const theirName = iAmPlayer ? match.opponent_name : match.player_name;
+
       const homeTeam = match.home_team_name || match.home_team?.name
         || match.player_team_name || 'Home';
       const awayTeam = match.away_team_name || match.away_team?.name
         || match.opponent_team_name || 'Away';
-      const courseName = match.course_name || match.course?.name || 'TBD';
-      const weekLabel = match.week_number ? ` (Wk ${match.week_number})` : '';
+      const titleLeft = myName || homeTeam;
+      const titleRight = theirName || awayTeam;
 
       const eventDetails = {
-        title: `⛳ ${homeTeam} vs ${awayTeam}${weekLabel}`,
+        title: `⛳ ${titleLeft} vs ${titleRight}${weekLabel}`,
         startDate,
         endDate,
         location: courseName,
