@@ -140,7 +140,7 @@ export default function GlobalMenu() {
           <Text style={styles.itemText}>🏆 Leaderboard</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.item} onPress={() => go('PotGames')}>
+        <TouchableOpacity style={styles.item} onPress={() => go('Leaderboard')}>
           <Text style={styles.itemText}>💰 Pot Games</Text>
         </TouchableOpacity>
 

@@ -4,30 +4,27 @@ import {
   Text,
   ScrollView,
   RefreshControl,
-  Alert,
   Platform,
   StyleSheet,
-  Dimensions,
   TouchableOpacity,
   Modal,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
-import EnhancedCard from '../components/ui/EnhancedCard';
-import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import HamburgerButton from '../components/ui/HamburgerButton';
 import GlobalMenu from '../components/ui/GlobalMenu';
-import { PlayerLink } from '../components/PlayerLink';
-import { supabase } from '../config/supabase';
+import { supabase, serviceFactory } from '../config/supabase';
 import { useTheme } from '../contexts/ThemeContext';
-import { formatDateLocal } from '../utils/dateUtils';
+import LeaderboardPlayersTab from './leaderboard/LeaderboardPlayersTab';
+import LeaderboardTeamsTab from './leaderboard/LeaderboardTeamsTab';
+import LeaderboardGamesTab from './leaderboard/LeaderboardGamesTab';
 
 // Leaderboard Screen Component
 export default function LeaderboardScreen({ navigation }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const [activeTab, setActiveTab] = useState('players'); // 'players' | 'teams'
+  const [activeTab, setActiveTab] = useState('players'); // 'players' | 'teams' | 'games'
   const [leaderboardData, setLeaderboardData] = useState([]);
   const [teamLeaderboardData, setTeamLeaderboardData] = useState([]);
   const [teamWeeklyData, setTeamWeeklyData] = useState([]); // week-over-week match results
@@ -42,6 +39,12 @@ export default function LeaderboardScreen({ navigation }) {
   const [error, setError] = useState(null);
   const [rookiePlayerIds, setRookiePlayerIds] = useState(new Set());
   const [expandedWeeks, setExpandedWeeks] = useState(new Set());
+  const [isLoadingGames, setIsLoadingGames] = useState(false);
+  const [gamesWeeks, setGamesWeeks] = useState([]);
+  const [gamesSelectedWeek, setGamesSelectedWeek] = useState('');
+  const [gamesPotPlayers, setGamesPotPlayers] = useState([]);
+  const [gamesWeeklyScores, setGamesWeeklyScores] = useState([]);
+  const [gamesKpWinners, setGamesKpWinners] = useState([]);
 
   const toggleWeek = (matchId) => {
     setExpandedWeeks(prev => {
@@ -315,6 +318,229 @@ export default function LeaderboardScreen({ navigation }) {
     }
   }, [activeTab]);
 
+  useEffect(() => {
+    if (activeTab === 'games' && selectedSeasonId) {
+      loadGamesData(selectedSeasonId);
+    }
+  }, [activeTab, selectedSeasonId]);
+
+  useEffect(() => {
+    if (activeTab !== 'games' || !selectedSeasonId || !gamesSelectedWeek || gamesPotPlayers.length === 0) {
+      setGamesWeeklyScores([]);
+      return;
+    }
+    loadGamesWeeklyScores();
+  }, [activeTab, selectedSeasonId, gamesSelectedWeek, gamesPotPlayers]);
+
+  useEffect(() => {
+    if (activeTab !== 'games' || !selectedSeasonId || !gamesSelectedWeek) {
+      setGamesKpWinners([]);
+      return;
+    }
+    supabase.rpc('get_kp_winners', {
+      p_season_id: selectedSeasonId,
+      p_week_number: gamesSelectedWeek,
+    }).then(({ data }) => {
+      setGamesKpWinners((data ?? []).filter(w => w.player_name));
+    });
+  }, [activeTab, selectedSeasonId, gamesSelectedWeek]);
+
+  const loadGamesData = async (seasonId = null) => {
+    try {
+      setIsLoadingGames(true);
+      const targetSeasonId = seasonId || selectedSeasonId || currentSeason?.id;
+      if (!targetSeasonId) return;
+
+      const { data: sideGames, error: sideGamesError } = await supabase.rpc('get_player_side_games', {});
+
+      if (sideGamesError) {
+        console.error('Error fetching player side games:', sideGamesError);
+        setGamesPotPlayers([]);
+      } else {
+        const potGameRecords = sideGames?.filter(sg => sg.in_pot_game) || [];
+
+        const { data: teamPlayers } = await supabase
+          .from('team_players')
+          .select('player_id, position, teams!inner(id, name, season_id)')
+          .eq('teams.season_id', targetSeasonId);
+
+        const playerIds = potGameRecords.map(sg => sg.player_id);
+        const { data: players } = await supabase
+          .from('players')
+          .select('id, name')
+          .in('id', playerIds);
+
+        const entries = potGameRecords.map(record => {
+          const player = players?.find(p => p.id === record.player_id);
+          const teamInfo = teamPlayers?.find(tp => tp.player_id === record.player_id);
+
+          return {
+            player_id: record.player_id,
+            player_name: player?.name || 'Unknown',
+            team_position: teamInfo?.position || null,
+          };
+        });
+
+        setGamesPotPlayers(entries);
+      }
+
+      const { data: matches } = await supabase
+        .from('matches')
+        .select('week_number, date')
+        .eq('season_id', targetSeasonId)
+        .order('week_number', { ascending: true });
+
+      const seenWeeks = new Map();
+      (matches || []).forEach(match => {
+        if (match.week_number != null && !seenWeeks.has(match.week_number)) {
+          seenWeeks.set(match.week_number, match.date || null);
+        }
+      });
+
+      const seasonWeeks = Array.from(seenWeeks.entries()).map(([weekNumber, date]) => ({
+        week_number: weekNumber,
+        label: `Week ${weekNumber}`,
+        match_date: date,
+      }));
+
+      setGamesWeeks(seasonWeeks);
+      if (seasonWeeks.length > 0) {
+        const sortedWeeks = [...seasonWeeks].sort((a, b) => a.week_number - b.week_number);
+        const latestWeek = sortedWeeks[sortedWeeks.length - 1];
+        setGamesSelectedWeek(prev => prev || latestWeek.week_number);
+      } else {
+        setGamesSelectedWeek('');
+      }
+    } catch (err) {
+      console.error('Error loading games tab data:', err);
+    } finally {
+      setIsLoadingGames(false);
+    }
+  };
+
+  const loadGamesWeeklyScores = async () => {
+    try {
+      const matchesService = serviceFactory.getMatchesService();
+      const matchesByWeek = await matchesService.getPlayerMatchesByWeek(selectedSeasonId, gamesSelectedWeek);
+      const matchData = matchesByWeek.success ? matchesByWeek.data || [] : [];
+
+      const playerMatchMap = new Map();
+      const setPlayerScore = (playerId, grossScore, netScore, isAbsent = false) => {
+        if (!playerId) return;
+        const existing = playerMatchMap.get(playerId) || {};
+        playerMatchMap.set(playerId, {
+          ...existing,
+          gross_score: grossScore ?? existing.gross_score ?? null,
+          net_score: netScore ?? existing.net_score ?? null,
+          is_absent: (existing.is_absent ?? false) || !!isAbsent,
+        });
+      };
+
+      matchData.forEach((match) => {
+        const playerGross = match.gross_score ?? match.player_gross_score ?? null;
+        const playerNet = match.net_score ?? match.player_net_score ?? null;
+        const oppGross = match.opponent_gross_score ?? null;
+        const oppNet = match.opponent_net_score ?? null;
+        const playerAbsent = match.player_absent ?? false;
+        const opponentAbsent = match.opponent_absent ?? false;
+
+        setPlayerScore(match.player_id, playerGross, playerNet, playerAbsent);
+        setPlayerScore(match.opponent_id, oppGross, oppNet, opponentAbsent);
+      });
+
+      const hasAnyScores = Array.from(playerMatchMap.values()).some(
+        (entry) => entry?.gross_score != null || entry?.net_score != null
+      );
+
+      if (!hasAnyScores) {
+        const { data: fallbackRows, error: fallbackError } = await supabase
+          .from('player_matches')
+          .select(`
+            player_id,
+            opponent_id,
+            gross_score,
+            net_score,
+            opponent_gross_score,
+            opponent_net_score,
+            player_absent,
+            opponent_absent,
+            matches!inner(season_id, week_number)
+          `)
+          .eq('matches.season_id', selectedSeasonId)
+          .eq('matches.week_number', gamesSelectedWeek);
+
+        if (fallbackError) {
+          console.error('Error loading fallback weekly game scores:', fallbackError);
+        } else {
+          (fallbackRows || []).forEach((row) => {
+            setPlayerScore(row.player_id, row.gross_score, row.net_score, row.player_absent);
+            setPlayerScore(row.opponent_id, row.opponent_gross_score, row.opponent_net_score, row.opponent_absent);
+          });
+        }
+      }
+
+      const entries = gamesPotPlayers.map(player => {
+        const match = playerMatchMap.get(player.player_id);
+        return {
+          player_id: player.player_id,
+          player_name: player.player_name,
+          team_position: player.team_position,
+          gross_score: match?.gross_score ?? null,
+          net_score: match?.net_score ?? null,
+          is_absent: match?.is_absent ?? false,
+        };
+      });
+
+      setGamesWeeklyScores(entries);
+    } catch (err) {
+      console.error('Error loading weekly game scores:', err);
+      setGamesWeeklyScores([]);
+    }
+  };
+
+  const rankedGameEntries = useMemo(() => {
+    const eligibleEntries = gamesWeeklyScores.filter(e => !e.is_absent);
+    const withScores = eligibleEntries.filter(e => e.gross_score != null && Number(e.gross_score) > 0);
+    const noScores = eligibleEntries.filter(e => e.gross_score == null || Number(e.gross_score) <= 0);
+
+    const grossSorted = [...withScores].sort((a, b) => (a.gross_score ?? 999) - (b.gross_score ?? 999));
+    const netSorted = [...withScores]
+      .filter(e => e.net_score != null && Number(e.net_score) > 0)
+      .sort((a, b) => (a.net_score ?? 999) - (b.net_score ?? 999));
+
+    const tieRank = (sorted, idx, scoreKey) => {
+      const score = sorted[idx][scoreKey];
+      const firstIdx = sorted.findIndex(s => s[scoreKey] === score);
+      return firstIdx + 1;
+    };
+
+    const ranked = grossSorted.map((e, i) => {
+      const netIdx = netSorted.findIndex(n => n.player_id === e.player_id);
+      return {
+        ...e,
+        gross_position: tieRank(grossSorted, i, 'gross_score'),
+        net_position: netIdx >= 0 ? tieRank(netSorted, netIdx, 'net_score') : null,
+      };
+    });
+
+    const unranked = noScores.map(e => ({ ...e, gross_position: null, net_position: null }));
+    return [...ranked, ...unranked];
+  }, [gamesWeeklyScores]);
+
+  const grossGamesLeaderboard = useMemo(() =>
+    [...rankedGameEntries]
+      .filter(e => e.gross_score != null && Number(e.gross_score) > 0)
+      .sort((a, b) => (a.gross_position ?? 999) - (b.gross_position ?? 999)),
+    [rankedGameEntries]
+  );
+
+  const netGamesLeaderboard = useMemo(() =>
+    [...rankedGameEntries]
+      .filter(e => e.net_score != null && Number(e.net_score) > 0)
+      .sort((a, b) => (a.net_position ?? 999) - (b.net_position ?? 999)),
+    [rankedGameEntries]
+  );
+
   // Handle season change
   const handleSeasonChange = (seasonId) => {
     setSelectedSeasonId(seasonId);
@@ -330,189 +556,6 @@ export default function LeaderboardScreen({ navigation }) {
   const filteredLeaderboard = currentSeason?.season_type !== 'individual' && selectedPosition && selectedPosition !== 'All'
     ? leaderboardData.filter(player => parseInt(player.team_position) === parseInt(selectedPosition))
     : leaderboardData;
-
-  const renderPlayersTab = () => {
-    return (
-    <>
-      {/* Position Filter - always visible for team-based seasons when data exists */}
-      {currentSeason?.season_type !== 'individual' && leaderboardData.length > 0 && (
-        <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}>
-          <Text style={CommonStyles.filterLabel}>Position:</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 50 }}>
-            {['All', '1', '2', '3', '4', '5', '6'].map((pos) => (
-              <EnhancedButton
-                key={pos}
-                title={pos === 'All' ? 'All' : `Pos ${pos}`}
-                variant={selectedPosition === pos ? 'primary' : 'outline'}
-                size="small"
-                onPress={() => setSelectedPosition(pos)}
-                style={{ marginRight: Spacing.sm, minWidth: 60 }}
-              />
-            ))}
-          </ScrollView>
-        </View>
-      )}
-
-      {error ? (
-        <View style={CommonStyles.emptyContainer}>
-          <Text style={CommonStyles.emptyTitle}>Something went wrong</Text>
-          <Text style={CommonStyles.emptyText}>{error}</Text>
-        </View>
-      ) : filteredLeaderboard.length === 0 && leaderboardData.length === 0 ? (
-        <View style={CommonStyles.emptyContainer}>
-          <Text style={CommonStyles.emptyTitle}>🏌️ No Data Yet</Text>
-          <Text style={CommonStyles.emptyText}>
-            The leaderboard will populate as players complete matches and earn points.
-          </Text>
-        </View>
-      ) : filteredLeaderboard.length === 0 ? (
-        <View style={CommonStyles.emptyContainer}>
-          <Text style={CommonStyles.emptyTitle}>No Players at Position {selectedPosition}</Text>
-          <Text style={CommonStyles.emptyText}>No players found for this position. Try a different filter.</Text>
-        </View>
-      ) : (
-        filteredLeaderboard.map((player, index) => (
-          <EnhancedCard
-            key={`${player.player_id}-${index}`}
-            style={[
-              { marginBottom: Spacing.sm },
-              Platform.OS === 'ios' ? { backgroundColor: 'rgba(255,255,255,0.62)' } : null,
-            ]}
-          >
-            <View style={[CommonStyles.row, CommonStyles.spaceBetween]}>
-              <View style={[CommonStyles.row, { flex: 1 }]}>
-                <View style={styles.rankBadge}>
-                  <Text style={styles.rankBadgeText}>#{player.rank != null && player.rank > 0 ? player.rank : index + 1}</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <PlayerLink
-                    playerId={player.player_id}
-                    playerName={player.player_name || 'Unknown Player'}
-                    navigation={navigation}
-                    isRookie={rookiePlayerIds.has(player.player_id)}
-                  />
-                  <Text style={CommonStyles.listItemDetails}>
-                    {player.team_name ? `${player.team_name}` : ''}
-                    {player.team_position ? ` · Pos ${player.team_position}` : ''}
-                  </Text>
-                  <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
-                    {player.matches_played || 0} played · {player.matches_won || 0} wins
-                  </Text>
-                </View>
-              </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={[CommonStyles.listItemPointsText, { fontSize: Typography.lg, fontWeight: '700' }]}>
-                  {player.total_points || 0}
-                </Text>
-                <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>pts</Text>
-              </View>
-            </View>
-          </EnhancedCard>
-        ))
-      )}
-    </>
-  );
-  };
-
-  const renderTeamsTab = () => {
-    if (isLoadingTeams) {
-      return <LoadingSpinner text="Loading team standings..." color={Colors.primary} />;
-    }
-    return (
-      <>
-        {/* Team Standings */}
-        {teamLeaderboardData.length > 0 && (
-          <>
-            <Text style={styles.sectionHeader}>Season Standings</Text>
-            {teamLeaderboardData.map((team, index) => (
-              <EnhancedCard
-                key={team.team_id}
-                style={[
-                  { marginBottom: Spacing.sm },
-                  Platform.OS === 'ios' ? { backgroundColor: 'rgba(255,255,255,0.62)' } : null,
-                ]}
-              >
-                <View style={[CommonStyles.row, CommonStyles.spaceBetween]}>
-                  <View style={[CommonStyles.row, { flex: 1 }]}>
-                    <View style={[styles.rankBadge, { backgroundColor: index === 0 ? '#f59e0b' : Colors.primary }]}>
-                      <Text style={styles.rankBadgeText}>#{team.rank || index + 1}</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[CommonStyles.listItemTitle, { fontWeight: '700' }]}>{team.team_name}</Text>
-                    </View>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={[CommonStyles.listItemPointsText, { fontSize: Typography.lg, fontWeight: '700' }]}>
-                      {parseFloat(team.total_points || 0).toFixed(1)}
-                    </Text>
-                    <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>pts</Text>
-                  </View>
-                </View>
-              </EnhancedCard>
-            ))}
-          </>
-        )}
-
-        {/* Week-over-week results — collapsible rows */}
-        {teamWeeklyData.length > 0 && (
-          <>
-            <Text style={styles.sectionHeader}>Match Results</Text>
-            {teamWeeklyData.map((match) => {
-              const isExpanded = expandedWeeks.has(match.match_id);
-              return (
-                <View key={match.match_id} style={{ marginBottom: Spacing.sm }}>
-                  {/* Collapsible week header */}
-                  <TouchableOpacity
-                    onPress={() => toggleWeek(match.match_id)}
-                    style={[styles.weekHeader, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.matchWeekLabel, { flex: 0 }]}>Week {match.week_number}</Text>
-                    <Text style={[CommonStyles.cardDetail, { flex: 1, marginHorizontal: Spacing.sm }]} numberOfLines={1}>
-                      {match.home_team_name} vs {match.away_team_name}
-                    </Text>
-                    <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{isExpanded ? '▲' : '▼'}</Text>
-                  </TouchableOpacity>
-
-                  {/* Expanded score details */}
-                  {isExpanded && (
-                    <EnhancedCard size="sm" dense={true} style={{ marginTop: 2, marginBottom: 0 }}>
-                      <View style={styles.matchScoreRow}>
-                        <View style={[styles.matchTeamBlock, match.winner === 'home' && styles.winnerBlock]}>
-                          <Text style={styles.matchTeamName} numberOfLines={1}>{match.home_team_name}</Text>
-                          <Text style={styles.matchScore}>{match.home_score.toFixed(1)}</Text>
-                          {match.winner === 'home' && <Text style={styles.winBadge}>WIN</Text>}
-                        </View>
-                        <Text style={styles.vsText}>vs</Text>
-                        <View style={[styles.matchTeamBlock, styles.matchTeamBlockRight, match.winner === 'away' && styles.winnerBlock]}>
-                          <Text style={styles.matchTeamName} numberOfLines={1}>{match.away_team_name}</Text>
-                          <Text style={styles.matchScore}>{match.away_score.toFixed(1)}</Text>
-                          {match.winner === 'away' && <Text style={styles.winBadge}>WIN</Text>}
-                        </View>
-                      </View>
-                      {match.winner === 'tie' && <Text style={styles.tieText}>TIE</Text>}
-                      {match.date && (
-                        <Text style={[CommonStyles.cardDetail, { textAlign: 'center', marginTop: Spacing.xs, fontSize: Typography.xs }]}>
-                          {formatDateLocal(match.date)}
-                        </Text>
-                      )}
-                    </EnhancedCard>
-                  )}
-                </View>
-              );
-            })}
-          </>
-        )}
-
-        {teamLeaderboardData.length === 0 && teamWeeklyData.length === 0 && (
-          <View style={CommonStyles.emptyContainer}>
-            <Text style={CommonStyles.emptyTitle}>No Team Data Yet</Text>
-            <Text style={CommonStyles.emptyText}>Team standings will appear after matches are completed.</Text>
-          </View>
-        )}
-      </>
-    );
-  };
 
   return (
     <View style={[CommonStyles.container, { backgroundColor: colors.backgroundSecondary }]}>
@@ -532,6 +575,12 @@ export default function LeaderboardScreen({ navigation }) {
         >
           <Text style={[styles.tabText, activeTab === 'teams' && styles.activeTabText]}>Teams</Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'games' && styles.activeTab]}
+          onPress={() => setActiveTab('games')}
+        >
+          <Text style={[styles.tabText, activeTab === 'games' && styles.activeTabText]}>Games</Text>
+        </TouchableOpacity>
       </View>
 
       {/* Loading or Content */}
@@ -548,6 +597,7 @@ export default function LeaderboardScreen({ navigation }) {
                 await Promise.all([
                   loadLeaderboard(selectedSeasonId || null),
                   loadTeamLeaderboard(selectedSeasonId || null),
+                  loadGamesData(selectedSeasonId || null),
                 ]);
                 setRefreshing(false);
               }}
@@ -573,7 +623,40 @@ export default function LeaderboardScreen({ navigation }) {
             </View>
           )}
 
-          {activeTab === 'players' ? renderPlayersTab() : renderTeamsTab()}
+          {activeTab === 'players' ? (
+            <LeaderboardPlayersTab
+              currentSeason={currentSeason}
+              leaderboardData={leaderboardData}
+              selectedPosition={selectedPosition}
+              onSelectPosition={setSelectedPosition}
+              error={error}
+              filteredLeaderboard={filteredLeaderboard}
+              styles={styles}
+              navigation={navigation}
+              rookiePlayerIds={rookiePlayerIds}
+            />
+          ) : activeTab === 'teams' ? (
+            <LeaderboardTeamsTab
+              isLoadingTeams={isLoadingTeams}
+              teamLeaderboardData={teamLeaderboardData}
+              teamWeeklyData={teamWeeklyData}
+              expandedWeeks={expandedWeeks}
+              onToggleWeek={toggleWeek}
+              colors={colors}
+              styles={styles}
+            />
+          ) : (
+            <LeaderboardGamesTab
+              isLoadingGames={isLoadingGames}
+              gamesWeeks={gamesWeeks}
+              gamesSelectedWeek={gamesSelectedWeek}
+              onSelectWeek={setGamesSelectedWeek}
+              gamesKpWinners={gamesKpWinners}
+              grossGamesLeaderboard={grossGamesLeaderboard}
+              netGamesLeaderboard={netGamesLeaderboard}
+              styles={styles}
+            />
+          )}
         </ScrollView>
       )}
 
@@ -653,6 +736,106 @@ const makeStyles = (colors) => StyleSheet.create({
   activeTabText: {
     color: Colors.primary,
     fontWeight: '700',
+  },
+  // Games tab
+  weekSelector: {
+    marginBottom: Spacing.sm,
+  },
+  weekButton: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    marginRight: Spacing.sm,
+    borderRadius: 8,
+    backgroundColor: colors.backgroundSecondary,
+  },
+  weekButtonActive: {
+    backgroundColor: colors.primary,
+  },
+  weekButtonText: {
+    fontSize: Typography.body,
+    color: colors.textSecondary,
+  },
+  weekButtonTextActive: {
+    color: colors.textOnPrimary,
+    fontWeight: '600',
+  },
+  kpCard: {
+    marginBottom: Spacing.md,
+  },
+  kpTitle: {
+    fontSize: Typography.h4,
+    fontWeight: '700',
+    marginBottom: Spacing.sm,
+    color: colors.textPrimary,
+  },
+  kpChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  kpChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border ?? colors.textSecondary + '44',
+  },
+  kpChipText: {
+    fontSize: Typography.caption,
+    color: colors.textPrimary,
+  },
+  leaderboardCard: {
+    paddingHorizontal: 0,
+    overflow: 'hidden',
+  },
+  dualRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 7,
+    paddingHorizontal: Spacing.sm,
+  },
+  headerDivider: {
+    height: 1,
+    backgroundColor: colors.border ?? colors.textSecondary + '33',
+    marginHorizontal: Spacing.sm,
+    marginBottom: 2,
+  },
+  rankCol: {
+    width: 32,
+    alignItems: 'center',
+  },
+  nameCol: {
+    flex: 1,
+  },
+  scoreCol: {
+    width: 40,
+    alignItems: 'flex-end',
+  },
+  centerDivider: {
+    width: 1,
+    height: 18,
+    backgroundColor: colors.border ?? colors.textSecondary + '44',
+    marginHorizontal: 6,
+  },
+  colHeader: {
+    fontSize: Typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '600',
+  },
+  rankText: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
+  entryName: {
+    fontSize: 13,
+    color: colors.primary,
+  },
+  scoreValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    textAlign: 'right',
+    color: colors.textPrimary,
   },
   // Rank badge
   rankBadge: {

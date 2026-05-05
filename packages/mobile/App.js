@@ -28,7 +28,6 @@ import DashboardScreen from './src/screens/DashboardScreen';
 import RulesAndBylawsScreen from './src/screens/RulesAndBylawsScreen';
 import DocumentDetailScreen from './src/screens/DocumentDetailScreen';
 import LeaderboardScreen from './src/screens/LeaderboardScreen';
-import PotGamesScreen from './src/screens/PotGamesScreen';
 import TeamScreen from './src/screens/TeamScreen';
 import TeamsBrowserScreen from './src/screens/TeamsBrowserScreen';
 import TeamResultsScreen from './src/screens/TeamResultsScreen';
@@ -356,7 +355,6 @@ const SCREEN_TITLES = {
   DraftStatus: 'Draft Status',
   DraftPicker: 'Pick Player',
   DraftResults: 'Draft Results',
-  PotGames: 'Pot Games',
   TeamScorecard: 'Team Scorecard',
   PlayerDirectory: 'Players',
   PlayerDetails: 'Player',
@@ -434,7 +432,6 @@ function StandingsStack() {
   return (
     <Stack.Navigator screenOptions={makeTabStackScreenOptions(colors)}>
       <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
-      <Stack.Screen name="PotGames" component={PotGamesScreen} />
       <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
     </Stack.Navigator>
   );

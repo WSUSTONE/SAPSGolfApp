@@ -30,7 +30,7 @@ const mobileGolferActions: ChatbotAction[] = [
   { label: 'My Team', path: 'Team' },
   { label: 'My Profile', path: 'PlayerDetails' },
   { label: 'Player Directory', path: 'PlayerDirectory' },
-  { label: 'Pot Games', path: 'PotGames' },
+  { label: 'Pot Games', path: 'Leaderboard' },
   { label: 'Rules & Bylaws', path: 'RulesAndBylaws' },
 ];
 

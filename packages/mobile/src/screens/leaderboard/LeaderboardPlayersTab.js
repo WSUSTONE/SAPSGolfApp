@@ -1,0 +1,98 @@
+import React from 'react';
+import { View, Text, ScrollView, Platform } from 'react-native';
+import { CommonStyles, Spacing, Typography } from '../../styles/CommonStyles';
+import EnhancedCard from '../../components/ui/EnhancedCard';
+import EnhancedButton from '../../components/ui/EnhancedButton';
+import { PlayerLink } from '../../components/PlayerLink';
+
+export default function LeaderboardPlayersTab({
+  currentSeason,
+  leaderboardData,
+  selectedPosition,
+  onSelectPosition,
+  error,
+  filteredLeaderboard,
+  styles,
+  navigation,
+  rookiePlayerIds,
+}) {
+  return (
+    <>
+      {currentSeason?.season_type !== 'individual' && leaderboardData.length > 0 && (
+        <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}> 
+          <Text style={CommonStyles.filterLabel}>Position:</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 50 }}>
+            {['All', '1', '2', '3', '4', '5', '6'].map((pos) => (
+              <EnhancedButton
+                key={pos}
+                title={pos === 'All' ? 'All' : `Pos ${pos}`}
+                variant={selectedPosition === pos ? 'primary' : 'outline'}
+                size="small"
+                onPress={() => onSelectPosition(pos)}
+                style={{ marginRight: Spacing.sm, minWidth: 60 }}
+              />
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {error ? (
+        <View style={CommonStyles.emptyContainer}>
+          <Text style={CommonStyles.emptyTitle}>Something went wrong</Text>
+          <Text style={CommonStyles.emptyText}>{error}</Text>
+        </View>
+      ) : filteredLeaderboard.length === 0 && leaderboardData.length === 0 ? (
+        <View style={CommonStyles.emptyContainer}>
+          <Text style={CommonStyles.emptyTitle}>🏌️ No Data Yet</Text>
+          <Text style={CommonStyles.emptyText}>
+            The leaderboard will populate as players complete matches and earn points.
+          </Text>
+        </View>
+      ) : filteredLeaderboard.length === 0 ? (
+        <View style={CommonStyles.emptyContainer}>
+          <Text style={CommonStyles.emptyTitle}>No Players at Position {selectedPosition}</Text>
+          <Text style={CommonStyles.emptyText}>No players found for this position. Try a different filter.</Text>
+        </View>
+      ) : (
+        filteredLeaderboard.map((player, index) => (
+          <EnhancedCard
+            key={`${player.player_id}-${index}`}
+            style={[
+              { marginBottom: Spacing.sm },
+              Platform.OS === 'ios' ? { backgroundColor: 'rgba(255,255,255,0.62)' } : null,
+            ]}
+          >
+            <View style={[CommonStyles.row, CommonStyles.spaceBetween]}>
+              <View style={[CommonStyles.row, { flex: 1 }]}>
+                <View style={styles.rankBadge}>
+                  <Text style={styles.rankBadgeText}>#{player.rank != null && player.rank > 0 ? player.rank : index + 1}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <PlayerLink
+                    playerId={player.player_id}
+                    playerName={player.player_name || 'Unknown Player'}
+                    navigation={navigation}
+                    isRookie={rookiePlayerIds.has(player.player_id)}
+                  />
+                  <Text style={CommonStyles.listItemDetails}>
+                    {player.team_name ? `${player.team_name}` : ''}
+                    {player.team_position ? ` · Pos ${player.team_position}` : ''}
+                  </Text>
+                  <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
+                    {player.matches_played || 0} played · {player.matches_won || 0} wins
+                  </Text>
+                </View>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={[CommonStyles.listItemPointsText, { fontSize: Typography.lg, fontWeight: '700' }]}>
+                  {player.total_points || 0}
+                </Text>
+                <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>pts</Text>
+              </View>
+            </View>
+          </EnhancedCard>
+        ))
+      )}
+    </>
+  );
+}
