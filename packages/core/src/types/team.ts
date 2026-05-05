@@ -12,19 +12,7 @@ export interface Team {
   
   /** ID of the season this team belongs to */
   season_id: string;
-  
-  /** Total points accumulated by the team in the current season */
-  total_points?: number;
-  
-  /** Current rank of the team in the standings */
-  rank?: number;
-  
-  /** URL or path to the team's logo/image */
-  logo_url?: string;
-  
-  /** Optional team description */
-  description?: string;
-  
+
   /** Timestamp when the record was created */
   created_at: string;
   
@@ -51,16 +39,9 @@ export interface TeamMember {
   
   /** Timestamp when the record was created */
   created_at?: string;
-  
+
   /** Timestamp when the record was last updated */
   updated_at?: string;
-  /** Player details (joined from players table) */
-  player?: Player;
-  /** Whether the team member is active - backward compatibility field */
-  is_active?: boolean;
-
-  /** Date when player joined the team - backward compatibility field */
-  joined_date?: string;
 }
 
 /**

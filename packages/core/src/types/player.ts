@@ -40,7 +40,7 @@ export interface Player {
   discord_handle?: string | null;
 
   /** Tee time scheduling preference */
-  tee_time_preference?: 'dont_care' | 'before_4pm' | 'after_4pm' | 'other' | null;
+  tee_time_preference?: string | null;
 
   /** Free-text note when tee_time_preference is 'other' */
   tee_time_preference_note?: string | null;

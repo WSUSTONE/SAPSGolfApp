@@ -30,13 +30,12 @@ import {
   Button,
   Chip,
   Divider,
-  ToggleButtonGroup,
-  ToggleButton,
 } from '@mui/material';
 import PersonIcon from '@mui/icons-material/Person';
 import GroupIcon from '@mui/icons-material/Group';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import PaidIcon from '@mui/icons-material/Paid';
+import GolfCourseIcon from '@mui/icons-material/GolfCourse';
 import MainHero from '../components/common/MainHero';
 import { SelectChangeEvent } from '@mui/material/Select';
 
@@ -59,8 +58,8 @@ function TabPanel(props: TabPanelProps) {
 // --- Constants ---
 const POSITION_PRESETS = [
   { label: 'All', positions: null as Set<number> | null },
-  { label: '1 · 3 · 6', positions: new Set([1, 3, 6]) },
-  { label: '2 · 4 · 5', positions: new Set([2, 4, 5]) },
+  { label: '1 · 2 · 3', positions: new Set([1, 2, 3]) },
+  { label: '4 · 5 · 6', positions: new Set([4, 5, 6]) },
 ];
 
 const ordinal = (n: number) => {
@@ -108,8 +107,8 @@ const Leaderboard: React.FC = () => {
   const [teamSortField, setTeamSortField] = useState<TeamSortField>('rank');
   const [teamSortDirection, setTeamSortDirection] = useState<SortDirection>('asc');
   const [cachedPotGameEntries, setCachedPotGameEntries] = useState<PlayerPotGameEntry[]>([]);
-  const [weekSortBy, setWeekSortBy] = useState<'gross' | 'net'>('gross');
   const [weekSelectedPositions, setWeekSelectedPositions] = useState<Set<number> | null>(null);
+  const [kpWinners, setKpWinners] = useState<{ player_id: string; player_name: string; hole_number: number }[]>([]);
 
   // --- Data Fetching ---
   // Accept explicit seasonId OR fall back to the freshly-loaded active season.
@@ -296,6 +295,19 @@ const Leaderboard: React.FC = () => {
     loadWeekEntries();
   }, [leaderboardService, selectedSeasonId, selectedWeekNumber, tabValue, cachedPotGameEntries]);
 
+  useEffect(() => {
+    if (tabValue !== 1 || !selectedSeasonId || selectedWeekNumber === '') {
+      setKpWinners([]);
+      return;
+    }
+    (supabase as any).rpc('get_kp_winners', {
+      p_season_id: selectedSeasonId,
+      p_week_number: selectedWeekNumber,
+    }).then(({ data }: { data: { player_id: string; player_name: string; hole_number: number }[] | null }) => {
+      setKpWinners(data ?? []);
+    });
+  }, [tabValue, selectedSeasonId, selectedWeekNumber, supabase]);
+
   const handleRefreshLeaderboard = async () => {
     setRefreshing(true);
     await leaderboardService.refreshLeaderboardStats();
@@ -316,11 +328,7 @@ const Leaderboard: React.FC = () => {
     }
   };
 
-  const formatDate = (date: string | null) => {
-    if (!date) return '-';
-    const parsed = new Date(date);
-    return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleDateString();
-  };
+
 
   // --- Memoized Sorting and Filtering ---
   const filteredAndSortedPlayers = useMemo(() => {
@@ -426,15 +434,22 @@ const Leaderboard: React.FC = () => {
       net_position: netRankMap.get(e.player_id) ?? (e.net_score != null ? e.net_position : null),
     }));
 
-    // Sort by selected metric
-    if (weekSortBy === 'net') {
-      const withNet = sorted.filter(r => r.net_position != null).sort((a, b) => (a.net_position ?? 999) - (b.net_position ?? 999));
-      const rest = sorted.filter(r => r.net_position == null);
-      sorted = [...withNet, ...rest];
-    }
-
     return sorted;
-  }, [rankedWeekEntries, weekSortBy, weekSelectedPositions, potGameTeamPositionMap]);
+  }, [rankedWeekEntries, weekSelectedPositions, potGameTeamPositionMap]);
+
+  const grossWeekLeaderboard = useMemo(() =>
+    [...displayedWeekEntries]
+      .filter(e => e.gross_score != null)
+      .sort((a, b) => (a.gross_position ?? 999) - (b.gross_position ?? 999)),
+    [displayedWeekEntries]
+  );
+
+  const netWeekLeaderboard = useMemo(() =>
+    [...displayedWeekEntries]
+      .filter(e => e.net_score != null)
+      .sort((a, b) => (a.net_position ?? 999) - (b.net_position ?? 999)),
+    [displayedWeekEntries]
+  );
 
   const isWeekPresetActive = (preset: typeof POSITION_PRESETS[0]) => {
     if (!preset.positions && !weekSelectedPositions) return true;
@@ -629,19 +644,9 @@ const Leaderboard: React.FC = () => {
             </FormControl>
           </Box>
 
-          {/* Sort + position filter controls */}
+          {/* Position filter controls */}
           {rankedWeekEntries.some(e => e.gross_position != null) && (
             <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
-              <ToggleButtonGroup
-                value={weekSortBy}
-                exclusive
-                onChange={(_, v) => { if (v) { setWeekSortBy(v); setWeekSelectedPositions(null); } }}
-                size="small"
-              >
-                <ToggleButton value="gross">Sort by Gross</ToggleButton>
-                <ToggleButton value="net">Sort by Net</ToggleButton>
-              </ToggleButtonGroup>
-
               <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center' }}>
                 <Typography variant="caption" color="text.secondary" sx={{ mr: 0.25 }}>Team Pos:</Typography>
                 {POSITION_PRESETS.map(preset => (
@@ -669,67 +674,105 @@ const Leaderboard: React.FC = () => {
               </Box>
             </Box>
           )}
-          <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell sx={{ width: 56 }}>Rank</TableCell>
-                  <TableCell>Player</TableCell>
-                  <TableCell align="center">Position</TableCell>
-                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Date</TableCell>
-                  <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Course</TableCell>
-                  <TableCell align="right">Gross</TableCell>
-                  <TableCell align="right">Net</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {displayedWeekEntries.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={7} align="center">
-                      {selectedWeekNumber === '' ? 'Select a week to view scores.' : 'No scores recorded for this week yet.'}
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  displayedWeekEntries.map(entry => {
-                    const position = weekSortBy === 'gross' ? entry.gross_position : entry.net_position;
-                    const teamPos = potGameTeamPositionMap.get(entry.player_id);
-                    const isSelected = weekSelectedPositions ? (teamPos != null && weekSelectedPositions.has(teamPos)) : false;
-                    return (
-                      <TableRow
-                        key={`${entry.match_id}-${entry.player_id}`}
-                        hover
-                        sx={{ bgcolor: isSelected ? 'action.selected' : undefined }}
-                      >
-                        <TableCell sx={{ color: 'text.secondary' }}>
-                          {position != null ? ordinal(position) : '—'}
-                        </TableCell>
-                        <TableCell>
-                          <PlayerLink
-                            playerId={entry.player_id}
-                            playerName={entry.player_name}
-                            variant="body2"
-                            color="primary"
-                            isRookie={rookiePlayerIds.has(entry.player_id)}
-                          />
-                        </TableCell>
-                        <TableCell align="center">
-                          <Typography variant="body2" color="text.secondary">{teamPos ?? '—'}</Typography>
-                        </TableCell>
-                        <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{formatDate(entry.match_date)}</TableCell>
-                        <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{entry.course_name ?? 'TBD'}</TableCell>
-                        <TableCell align="right" sx={{ fontWeight: weekSortBy === 'gross' ? 700 : 400 }}>
-                          {entry.gross_score ?? '-'}
-                        </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: weekSortBy === 'net' ? 700 : 400 }}>
-                          {entry.net_score ?? '-'}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
+
+          {/* KP Winners */}
+          {kpWinners.length > 0 && (
+            <Paper sx={{ p: 2, mb: 2 }}>
+              <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <GolfCourseIcon color="secondary" />
+                KP Winners
+              </Typography>
+              <Divider sx={{ mb: 1.5 }} />
+              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                {kpWinners.map(w => (
+                  <Chip
+                    key={w.hole_number}
+                    label={`Hole ${w.hole_number} — ${w.player_name}`}
+                    variant="outlined"
+                  />
+                ))}
+              </Box>
+            </Paper>
+          )}
+
+          {displayedWeekEntries.length === 0 ? (
+            <Typography color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>
+              {selectedWeekNumber === '' ? 'Select a week to view scores.' : 'No scores recorded for this week yet.'}
+            </Typography>
+          ) : (
+            <Paper sx={{ p: 2 }}>
+              {/* Column headers */}
+              <Box sx={{ display: 'grid', gridTemplateColumns: '36px 1fr 52px 16px 36px 1fr 52px', gap: 0.5, px: 1, mb: 0.5, alignItems: 'center' }}>
+                <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>#</Typography>
+                <Typography variant="caption" color="text.secondary" fontWeight={600}>Low Gross</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'right' }}>Gross</Typography>
+                <Box />
+                <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>#</Typography>
+                <Typography variant="caption" color="text.secondary" fontWeight={600}>Low Net</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'right' }}>Net</Typography>
+              </Box>
+              <Divider sx={{ mb: 0.5 }} />
+
+              {Array.from({ length: Math.max(grossWeekLeaderboard.length, netWeekLeaderboard.length) }).map((_, i) => {
+                const g = grossWeekLeaderboard[i];
+                const n = netWeekLeaderboard[i];
+                return (
+                  <Box
+                    key={i}
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: '36px 1fr 52px 16px 36px 1fr 52px',
+                      gap: 0.5,
+                      alignItems: 'center',
+                      py: 0.75,
+                      px: 1,
+                      borderRadius: 1,
+                    }}
+                  >
+                    {/* Gross side */}
+                    <Typography variant="body2" sx={{ textAlign: 'center', color: 'text.secondary' }}>
+                      {g?.gross_position != null ? ordinal(g.gross_position) : ''}
+                    </Typography>
+                    <Box>
+                      {g && (
+                        <PlayerLink
+                          playerId={g.player_id}
+                          playerName={g.player_name}
+                          variant="body2"
+                          color="primary"
+                          isRookie={rookiePlayerIds.has(g.player_id)}
+                        />
+                      )}
+                    </Box>
+                    <Typography variant="body2" fontWeight={700} sx={{ textAlign: 'right' }}>
+                      {g?.gross_score ?? ''}
+                    </Typography>
+                    {/* Center divider */}
+                    <Divider orientation="vertical" flexItem sx={{ mx: 'auto' }} />
+                    {/* Net side */}
+                    <Typography variant="body2" sx={{ textAlign: 'center', color: 'text.secondary' }}>
+                      {n?.net_position != null ? ordinal(n.net_position) : ''}
+                    </Typography>
+                    <Box>
+                      {n && (
+                        <PlayerLink
+                          playerId={n.player_id}
+                          playerName={n.player_name}
+                          variant="body2"
+                          color="primary"
+                          isRookie={rookiePlayerIds.has(n.player_id)}
+                        />
+                      )}
+                    </Box>
+                    <Typography variant="body2" fontWeight={700} sx={{ textAlign: 'right' }}>
+                      {n?.net_score ?? ''}
+                    </Typography>
+                  </Box>
+                );
+              })}
+            </Paper>
+          )}
+
         </TabPanel>
 
       {currentSeason?.season_type !== 'individual' && (

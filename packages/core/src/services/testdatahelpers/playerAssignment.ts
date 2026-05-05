@@ -90,8 +90,6 @@ export class PlayerAssignmentService {
              position: currentPosition,
              created_at: new Date().toISOString(),
              updated_at: new Date().toISOString(),
-             is_active: true,
-             joined_date: new Date().toISOString(),
            });
          }
        }

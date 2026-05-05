@@ -22,14 +22,14 @@ export class PlayerService {
         try {
             const { data, error } = await this.supabase
             .from('players')
-            .insert([player])
+            .insert([player as any])
             .select()
             .single();
             
             if (error) throw error;
             
             return {
-            data,
+            data: data as unknown as Player,
             error: null,
             success: true
             };
@@ -80,7 +80,7 @@ export class PlayerService {
 
                 const { data, error } = await this.supabase
                 .from('players')
-                .update(updateData)
+                .update(updateData as any)
                 .eq('id', playerId)
                 .select();
 
@@ -95,7 +95,7 @@ export class PlayerService {
                 }
 
                 return {
-                data: data[0],
+                data: data[0] as unknown as Player,
                 error: null,
                 success: true
                 };
@@ -189,7 +189,7 @@ export class PlayerService {
             if (error) throw error;
             
             return {
-            data: data || [],
+            data: (data || []) as unknown as Player[],
             error: null,
             success: true
             };

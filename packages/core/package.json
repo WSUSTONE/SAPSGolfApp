@@ -15,7 +15,8 @@
     "clean": "if exist dist rmdir /s /q dist",
     "lint": "eslint 'src/**/*.{js,jsx,ts,tsx}'",
     "type-check": "tsc --noEmit",
-    "test": "jest"
+    "test": "jest",
+    "db:types": "supabase gen types typescript --project-id %SUPABASE_PROJECT_ID% --schema public > src/types/supabase.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.39.0",

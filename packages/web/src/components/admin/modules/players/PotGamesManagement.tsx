@@ -18,6 +18,7 @@ import {
   InputAdornment,
   CircularProgress,
   Alert,
+  Autocomplete,
 } from '@mui/material';
 import {
   Casino as CasinoIcon,
@@ -47,6 +48,12 @@ type PotGameRow = {
   expectedFee: number;
   outstanding: number;
 };
+
+type KpSlot = { player_id: string; player_name: string; hole_number: number | '' };
+const emptyKpSlot = (): KpSlot => ({ player_id: '', player_name: '', hole_number: '' });
+
+type KpPlayerOption = { id: string; name: string };
+const KP_NONE_OPTION: KpPlayerOption = { id: '__none__', name: 'None — no winner' };
 
 type WeekOption = { week_number: number; date: string | null };
 type MatchScore = {
@@ -134,9 +141,12 @@ const PotGamesManagement: React.FC = () => {
   const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
   const [weekScores, setWeekScores] = useState<MatchScore[]>([]);
   const [loadingScores, setLoadingScores] = useState(false);
-  const [sortBy, setSortBy] = useState<'gross' | 'net'>('gross');
   const [selectedPositions, setSelectedPositions] = useState<Set<number> | null>(null);
   const [teamPositionMap, setTeamPositionMap] = useState<Map<string, number>>(new Map());
+
+  // KP winners state — 4 slots (2 front nine, 2 back nine)
+  const [kpSlots, setKpSlots] = useState<KpSlot[]>([emptyKpSlot(), emptyKpSlot(), emptyKpSlot(), emptyKpSlot()]);
+  const [kpSaving, setKpSaving] = useState(false);
 
   const currentYear = new Date().getFullYear();
   const rookiePlayerIds = useMemo(
@@ -266,10 +276,61 @@ const PotGamesManagement: React.FC = () => {
     setLoadingScores(false);
   }, [supabase, activeSeason?.id, selectedWeek, players]);
 
+  const loadKpWinners = useCallback(async () => {
+    if (!supabase || !activeSeason?.id || selectedWeek == null) {
+      setKpSlots([emptyKpSlot(), emptyKpSlot(), emptyKpSlot(), emptyKpSlot()]);
+      return;
+    }
+    const { data } = await (supabase as any).rpc('get_kp_winners', {
+      p_season_id: activeSeason.id,
+      p_week_number: selectedWeek,
+    });
+    const loaded: KpSlot[] = (data ?? []).map((r: any) => ({
+      player_id: r.player_id ?? KP_NONE_OPTION.id,
+      player_name: r.player_name ?? KP_NONE_OPTION.name,
+      hole_number: r.hole_number,
+    }));
+    setKpSlots([
+      loaded[0] ?? emptyKpSlot(),
+      loaded[1] ?? emptyKpSlot(),
+      loaded[2] ?? emptyKpSlot(),
+      loaded[3] ?? emptyKpSlot(),
+    ]);
+  }, [supabase, activeSeason?.id, selectedWeek]);
+
+  const updateKpSlot = (index: number, patch: Partial<KpSlot>) => {
+    setKpSlots(prev => prev.map((s, i) => i === index ? { ...s, ...patch } : s));
+  };
+
+  const saveKpWinners = async () => {
+    if (!supabase || !activeSeason?.id || selectedWeek == null) return;
+    setKpSaving(true);
+    try {
+      const winners = kpSlots
+        .filter(s => s.hole_number !== '')
+        .map(s => ({
+          player_id: s.player_id && s.player_id !== KP_NONE_OPTION.id ? s.player_id : null,
+          hole_number: s.hole_number,
+        }));
+      const { error } = await (supabase as any).rpc('set_kp_winners', {
+        p_season_id: activeSeason.id,
+        p_week_number: selectedWeek,
+        p_winners: winners,
+      });
+      if (error) throw error;
+      showNotification('KP winners saved', 'success');
+    } catch (e) {
+      showNotification(e instanceof Error ? e.message : 'Failed to save', 'error');
+    }
+    setKpSaving(false);
+  };
+
+  const kpPlayers = useMemo(() => rows.filter(r => r.inKpGame), [rows]);
+
   useEffect(() => { loadWeeks(); }, [loadWeeks]);
   useEffect(() => {
-    if (activeTab === 'payout') loadWeekScores();
-  }, [activeTab, loadWeekScores]);
+    if (activeTab === 'payout') { loadWeekScores(); loadKpWinners(); }
+  }, [activeTab, loadWeekScores, loadKpWinners]);
 
   // Compute payout leaderboards
   const potPlayerIds = useMemo(() => new Set(rows.filter(r => r.inPotGame).map(r => r.id)), [rows]);
@@ -335,20 +396,27 @@ const PotGamesManagement: React.FC = () => {
       net_position: netRankMap.get(e.player_id) ?? (e.net_score != null ? e.net_position : null),
     }));
 
-    // Sort by selected metric
-    if (sortBy === 'net') {
-      const withNet = sorted.filter(r => r.net_position != null).sort((a, b) => (a.net_position ?? 999) - (b.net_position ?? 999));
-      const noNet = sorted.filter(r => r.net_position == null);
-      sorted = [...withNet, ...noNet];
-    }
-
     return sorted;
-  }, [leaderboard, sortBy, selectedPositions]);
+  }, [leaderboard, selectedPositions]);
+
+  const grossLeaderboard = useMemo(() =>
+    [...displayedLeaderboard]
+      .filter(e => e.gross_score != null)
+      .sort((a, b) => (a.gross_position ?? 999) - (b.gross_position ?? 999)),
+    [displayedLeaderboard]
+  );
+
+  const netLeaderboard = useMemo(() =>
+    [...displayedLeaderboard]
+      .filter(e => e.net_score != null)
+      .sort((a, b) => (a.net_position ?? 999) - (b.net_position ?? 999)),
+    [displayedLeaderboard]
+  );
 
   const POSITION_PRESETS = [
     { label: 'All', positions: null as Set<number> | null },
-    { label: '1 · 3 · 6', positions: new Set([1, 3, 6]) },
-    { label: '2 · 4 · 5', positions: new Set([2, 4, 5]) },
+    { label: '1 · 2 · 3', positions: new Set([1, 2, 3]) },
+    { label: '4 · 5 · 6', positions: new Set([4, 5, 6]) },
   ];
 
   const isPresetActive = (preset: { positions: Set<number> | null }) => {
@@ -824,18 +892,8 @@ const PotGamesManagement: React.FC = () => {
                 <Alert severity="info">No scores recorded for pot game players in Week {selectedWeek}.</Alert>
               ) : (
                 <Box>
-                  {/* Sort + position filter controls */}
+                  {/* Position filter controls */}
                   <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <ToggleButtonGroup
-                      value={sortBy}
-                      exclusive
-                      onChange={(_, v) => { if (v) { setSortBy(v); setSelectedPositions(null); } }}
-                      size="small"
-                    >
-                      <ToggleButton value="gross">Sort by Gross</ToggleButton>
-                      <ToggleButton value="net">Sort by Net</ToggleButton>
-                    </ToggleButtonGroup>
-
                     <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center' }}>
                       <Typography variant="caption" color="text.secondary" sx={{ mr: 0.25 }}>Team Pos:</Typography>
                       {POSITION_PRESETS.map(preset => (
@@ -863,11 +921,74 @@ const PotGamesManagement: React.FC = () => {
                     </Box>
                   </Box>
 
-                  {/* Unified leaderboard */}
+                  {/* KP Winners */}
                   <Paper sx={{ p: 2 }}>
                     <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <GolfCourseIcon color="secondary" />
+                      KP Winners
+                    </Typography>
+                    <Divider sx={{ mb: 1.5 }} />
+                    {kpPlayers.length === 0 ? (
+                      <Typography variant="body2" color="text.secondary">No players enrolled in the KP game.</Typography>
+                    ) : (
+                      <>
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+                          2 Front · 2 Back — enter hole number (1–18) and search for the winning player.
+                        </Typography>
+                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mb: 2 }}>
+                          {kpSlots.map((slot, i) => (
+                            <Box key={i} sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                              <TextField
+                                label="Hole"
+                                size="small"
+                                type="number"
+                                value={slot.hole_number}
+                                onChange={e => {
+                                  const raw = parseInt(e.target.value, 10);
+                                  updateKpSlot(i, { hole_number: e.target.value === '' ? '' : Math.min(18, Math.max(1, raw)) });
+                                }}
+                                inputProps={{ min: 1, max: 18 }}
+                                sx={{ width: 80 }}
+                              />
+                              <Autocomplete<KpPlayerOption>
+                                options={[KP_NONE_OPTION, ...kpPlayers.map(p => ({ id: p.id, name: p.name }))]}
+                                getOptionLabel={p => p.name}
+                                value={
+                                  slot.player_id === KP_NONE_OPTION.id ? KP_NONE_OPTION :
+                                  slot.player_id ? (kpPlayers.find(p => p.id === slot.player_id) ? { id: slot.player_id, name: slot.player_name } : null) :
+                                  null
+                                }
+                                onChange={(_, player) => updateKpSlot(i, {
+                                  player_id: player?.id ?? '',
+                                  player_name: player?.id && player.id !== KP_NONE_OPTION.id ? player.name : '',
+                                })}
+                                isOptionEqualToValue={(opt, val) => opt.id === val.id}
+                                renderInput={params => (
+                                  <TextField {...params} label={`Winner ${i + 1}`} size="small" />
+                                )}
+                                sx={{ flex: 1 }}
+                              />
+                            </Box>
+                          ))}
+                        </Box>
+                        <Button
+                          size="small"
+                          variant="contained"
+                          startIcon={<SaveIcon />}
+                          onClick={saveKpWinners}
+                          disabled={kpSaving}
+                        >
+                          {kpSaving ? 'Saving…' : 'Save KP Winners'}
+                        </Button>
+                      </>
+                    )}
+                  </Paper>
+
+                  {/* Leaderboard */}
+                  <Paper sx={{ p: 2, mt: 2 }}>
+                    <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                       <TrophyIcon color="warning" />
-                      {sortBy === 'gross' ? 'Low Gross' : 'Low Net'} Rankings
+                      Rankings
                       {selectedPositions && selectedPositions.size > 0 && (
                         <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 0.5 }}>
                           — positions {Array.from(selectedPositions).sort((a, b) => a - b).join(', ')}
@@ -877,66 +998,66 @@ const PotGamesManagement: React.FC = () => {
                     <Divider sx={{ mb: 1 }} />
 
                     {/* Column headers */}
-                    <Box sx={{ display: 'grid', gridTemplateColumns: '44px 1fr 60px 70px 70px', gap: 1, px: 1, mb: 0.5 }}>
-                      <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Rank</Typography>
-                      <Typography variant="caption" color="text.secondary">Player</Typography>
-                      <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Position</Typography>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: '36px 1fr 52px 16px 36px 1fr 52px', gap: 0.5, px: 1, mb: 0.5, alignItems: 'center' }}>
+                      <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>#</Typography>
+                      <Typography variant="caption" color="text.secondary" fontWeight={600}>Low Gross</Typography>
                       <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'right' }}>Gross</Typography>
+                      <Box />
+                      <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>#</Typography>
+                      <Typography variant="caption" color="text.secondary" fontWeight={600}>Low Net</Typography>
                       <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'right' }}>Net</Typography>
                     </Box>
                     <Divider sx={{ mb: 0.5 }} />
 
-                    {displayedLeaderboard.map(entry => {
-                      const position = sortBy === 'gross' ? entry.gross_position : entry.net_position;
-                      const isSelected = selectedPositions ? (entry.team_position != null && selectedPositions.has(entry.team_position)) : false;
+                    {Array.from({ length: Math.max(grossLeaderboard.length, netLeaderboard.length) }).map((_, i) => {
+                      const g = grossLeaderboard[i];
+                      const n = netLeaderboard[i];
                       return (
                         <Box
-                          key={entry.player_id}
+                          key={i}
                           sx={{
                             display: 'grid',
-                            gridTemplateColumns: '44px 1fr 60px 70px 70px',
-                            gap: 1,
+                            gridTemplateColumns: '36px 1fr 52px 16px 36px 1fr 52px',
+                            gap: 0.5,
                             alignItems: 'center',
                             py: 0.75,
                             px: 1,
                             borderRadius: 1,
-                            bgcolor: isSelected ? 'action.selected' : 'transparent',
                           }}
                         >
+                          {/* Gross side */}
                           <Typography variant="body2" sx={{ textAlign: 'center', color: 'text.secondary' }}>
-                            {position != null ? ordinal(position) : '—'}
+                            {g?.gross_position != null ? ordinal(g.gross_position) : ''}
                           </Typography>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                            <Typography variant="body2">{entry.player_name}</Typography>
-                            {rookiePlayerIds.has(entry.player_id) && <RookieChip />}
+                            {g && <><Typography variant="body2">{g.player_name}</Typography>{rookiePlayerIds.has(g.player_id) && <RookieChip />}</>}
                           </Box>
+                          <Typography variant="body2" fontWeight={700} sx={{ textAlign: 'right' }}>
+                            {g?.gross_score ?? ''}
+                          </Typography>
+                          {/* Center divider */}
+                          <Divider orientation="vertical" flexItem sx={{ mx: 'auto' }} />
+                          {/* Net side */}
                           <Typography variant="body2" sx={{ textAlign: 'center', color: 'text.secondary' }}>
-                            {entry.team_position ?? '—'}
+                            {n?.net_position != null ? ordinal(n.net_position) : ''}
                           </Typography>
-                          <Typography
-                            variant="body2"
-                            fontWeight={sortBy === 'gross' ? 700 : 400}
-                            sx={{ textAlign: 'right' }}
-                          >
-                            {entry.gross_score ?? '—'}
-                          </Typography>
-                          <Typography
-                            variant="body2"
-                            fontWeight={sortBy === 'net' ? 700 : 400}
-                            sx={{ textAlign: 'right' }}
-                          >
-                            {entry.net_score ?? '—'}
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                            {n && <><Typography variant="body2">{n.player_name}</Typography>{rookiePlayerIds.has(n.player_id) && <RookieChip />}</>}
+                          </Box>
+                          <Typography variant="body2" fontWeight={700} sx={{ textAlign: 'right' }}>
+                            {n?.net_score ?? ''}
                           </Typography>
                         </Box>
                       );
                     })}
 
-                    {displayedLeaderboard.length === 0 && (
+                    {grossLeaderboard.length === 0 && netLeaderboard.length === 0 && (
                       <Typography variant="body2" color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>
                         No players at selected positions.
                       </Typography>
                     )}
                   </Paper>
+
                 </Box>
               )}
             </>
