@@ -1,3 +1,23 @@
+## v1.4.5 — May 5, 2026
+
+_Changes since v1.4.5_
+
+### Features
+- Add best 3 of 4 net scoring type and tee sheet builder for tournament rounds (f83431c)
+- Use player names instead of team names in calendar event titles (89355b4)
+- Consolidate Pot Games into Leaderboard screen with new Games tab (6ae7fe2)
+- Fix landscape layout by using safe area insets and add rotation hint icon (e6b995f)
+
+### Maintenance
+- Standardize Windows release script output to use bracketed log prefixes (2f28bb5)
+- Revert package-lock.json removal to maintain workspace lockfile (87fd16d)
+- Remove package-lock.json to rely on root workspace lockfile updated index match card to link back to the actual match in both web and mobile (f926e7b)
+
+### Other Changes
+- Add Best 3 of 4 Best Ball implementation plan and Windows release script (a8d7841)
+
+---
+
 ## v1.4.4 — April 27, 2026
 
 _Changes since v1.1.17_
