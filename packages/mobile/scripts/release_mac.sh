@@ -75,7 +75,7 @@ echo "📱 Starting EAS build — profile: $PROFILE, platform: $PLATFORM"
 echo ""
 
 if [[ "$PLATFORM" == "all" ]]; then
-  eas build --profile "$PROFILE" --non-interactive
+  eas build --profile "$PROFILE" --platform all --non-interactive
 elif [[ "$PLATFORM" == "android" ]]; then
   eas build --profile "$PROFILE" --platform android --non-interactive
 elif [[ "$PLATFORM" == "ios" ]]; then

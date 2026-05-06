@@ -78,11 +78,16 @@ Write-Host "[INFO] Starting EAS build - profile: $PROFILE_ARG, platform: $PLATFO
 Write-Host ""
 
 if ($PLATFORM_ARG -eq "all") {
-    eas build --profile $PROFILE_ARG --non-interactive
+    eas build --profile $PROFILE_ARG --platform all --non-interactive
 } elseif ($PLATFORM_ARG -eq "android") {
     eas build --profile $PROFILE_ARG --platform android --non-interactive
 } elseif ($PLATFORM_ARG -eq "ios") {
     eas build --profile $PROFILE_ARG --platform ios --non-interactive
+}
+
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] EAS build failed with exit code $LASTEXITCODE"
+    exit $LASTEXITCODE
 }
 
 Write-Host ""
