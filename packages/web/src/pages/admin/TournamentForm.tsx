@@ -346,12 +346,16 @@ const TournamentForm = () => {
           setTeamConfig((config) => ({ ...config, team_size: teamSizeValue }));
         }
         const excludeFromIndex = scoringType === 'scramble_6' ? true : prev.exclude_from_index;
+        const autoSubtype =
+          scoringType === 'scramble_6' ? 'scramble' :
+          scoringType === 'best_3_of_4_net' ? 'best_3_of_4' :
+          prev.format_subtype;
         return {
           ...prev,
           scoring_type: scoringType,
           team_size: teamSizeValue ?? prev.team_size,
           exclude_from_index: excludeFromIndex,
-          format_subtype: scoringType === 'scramble_6' ? 'scramble' : prev.format_subtype,
+          format_subtype: autoSubtype,
         };
       }
 

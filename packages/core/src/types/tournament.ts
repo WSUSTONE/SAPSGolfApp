@@ -3,17 +3,18 @@ import { Team } from './team';
 
 export type TournamentStatus = 'scheduled' | 'in_progress' | 'completed';
 
-export type TournamentScoringType = 
-  | 'net' 
-  | 'gross' 
-  | 'best_ball_2' 
-  | 'best_ball_4' 
-  | 'scramble_2' 
-  | 'scramble_4' 
-  | 'scramble_6' 
-  | 'step_away_scramble' 
-  | 'stableford_2' 
-  | 'stableford_4';
+export type TournamentScoringType =
+  | 'net'
+  | 'gross'
+  | 'best_ball_2'
+  | 'best_ball_4'
+  | 'scramble_2'
+  | 'scramble_4'
+  | 'scramble_6'
+  | 'step_away_scramble'
+  | 'stableford_2'
+  | 'stableford_4'
+  | 'best_3_of_4_net';
 
 export type TournamentFormatCategory = 'individual' | 'team';
 
@@ -24,7 +25,8 @@ export type TournamentFormatSubtype =
   | 'best_ball'
   | 'stableford'
   | 'skins'
-  | 'team_cup_play';
+  | 'team_cup_play'
+  | 'best_3_of_4';
 
 export interface TournamentTeamConfig {
   tournament_id: string;
@@ -613,7 +615,8 @@ export const ScoringTypeLabels: Record<Tournament['scoring_type'], string> = {
   'scramble_6': '6-Man Scramble',
   'step_away_scramble': 'Step Away Scramble',
   'stableford_2': '2-Person Stableford',
-  'stableford_4': '4-Person Stableford'
+  'stableford_4': '4-Person Stableford',
+  'best_3_of_4_net': 'Best 3 of 4 Best Ball',
 };
 
 /**
@@ -627,7 +630,8 @@ export const TEAM_SCORING_TYPES: TournamentScoringType[] = [
   'scramble_6',
   'step_away_scramble',
   'stableford_2',
-  'stableford_4'
+  'stableford_4',
+  'best_3_of_4_net',
 ];
 
 /**
@@ -682,7 +686,8 @@ export const ScoringTypeTeamSize: Record<TournamentScoringType, number> = {
   'scramble_6': 6,
   'step_away_scramble': 2,
   'stableford_2': 2,
-  'stableford_4': 4
+  'stableford_4': 4,
+  'best_3_of_4_net': 4,
 };
 
 /**

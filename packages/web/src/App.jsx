@@ -43,6 +43,7 @@ const TournamentScorecardViewer = React.lazy(() => import('./pages/TournamentSco
 const TeamScorecard = React.lazy(() => import('./pages/TeamScorecard'));
 const WeeklyTeeSheet = React.lazy(() => import('./pages/WeeklyTeeSheet'));
 const SessionMatchScorecard = React.lazy(() => import('./pages/admin/SessionMatchScorecard'));
+const TeeSheetBuilder = React.lazy(() => import('./pages/admin/TeeSheetBuilder'));
 const DraftView = React.lazy(() => import('./pages/admin/DraftView'));
 const PlayerMerge = React.lazy(() => import('./pages/admin/PlayerMerge'));
 const Season = React.lazy(() => import('./pages/Season'));
@@ -196,6 +197,7 @@ function App() {
           <Route path="/admin/tournaments/:id/teams" element={<TournamentTeams />} />
           <Route path="/admin/tournaments/:id/rounds" element={<TournamentRounds />} />
           <Route path="/admin/tournaments/:tournamentId/rounds/:roundId/scores" element={<TournamentScores />} />
+          <Route path="/admin/tournaments/:id/rounds/:roundId/tee-sheet" element={<TeeSheetBuilder />} />
           {features.headToHeadMatchPlay && <Route path="/admin/tournaments/:tournamentId/session-match/:sessionMatchId/scorecard" element={<SessionMatchScorecard />} />}
           <Route path="/admin/course/:id" element={<CourseForm />} />
           <Route path="/admin/players/merge" element={<PlayerMerge />} />

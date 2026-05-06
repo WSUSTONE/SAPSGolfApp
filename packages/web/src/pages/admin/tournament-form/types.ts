@@ -72,6 +72,7 @@ export const FORMAT_SUBTYPE_OPTIONS: Record<
   team: [
     { value: 'scramble', label: 'Scramble' },
     { value: 'best_ball', label: 'Best Ball' },
+    { value: 'best_3_of_4', label: 'Best 3 of 4 Best Ball' },
     { value: 'stableford', label: 'Stableford' },
     { value: 'team_cup_play', label: 'Team Cup Play' },
   ],

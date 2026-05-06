@@ -42,6 +42,7 @@ import {
   Visibility as VisibilityIcon,
 } from '@mui/icons-material';
 import { Tournament, TournamentRound, TournamentTeam, TournamentStatus, TEAM_SCORING_TYPES, formatDateForDB, parseDateLocal } from '@saps-golf/core';
+import { TableChart as TeeSheetIcon } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 
 type CourseOption = {
@@ -520,6 +521,17 @@ const TournamentRounds = () => {
                           <VisibilityIcon />
                         </IconButton>
                       </Tooltip>
+                      {tournament.scoring_type === 'best_3_of_4_net' && (
+                        <Tooltip title="Build Tee Sheet">
+                          <IconButton
+                            color="primary"
+                            component={Link}
+                            to={`/admin/tournaments/${id}/rounds/${round.id}/tee-sheet`}
+                          >
+                            <TeeSheetIcon />
+                          </IconButton>
+                        </Tooltip>
+                      )}
                       <Tooltip title="Manage Scores">
                         <IconButton
                           color="primary"
