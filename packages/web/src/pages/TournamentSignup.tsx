@@ -472,6 +472,8 @@ const TournamentSignup = () => {
             justifyContent: 'space-between',
             alignItems: 'center',
             mb: 2,
+            flexWrap: 'wrap',
+            gap: 1,
           }}
         >
           <Typography variant="h6">
@@ -483,6 +485,14 @@ const TournamentSignup = () => {
               sx={{ ml: 1 }}
             />
           </Typography>
+          {selectedTournament?.registration_deadline && (
+            <Chip
+              label={`Signup deadline: ${formatDate(selectedTournament.registration_deadline)}`}
+              size="small"
+              color="info"
+              variant="outlined"
+            />
+          )}
         </Box>
 
         <TextField

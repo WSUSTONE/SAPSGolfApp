@@ -253,6 +253,15 @@ const Tournaments = () => {
                         </Typography>
                       </Box>
 
+                      {(tournament as any).is_registration_open && (tournament as any).registration_deadline && (
+                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                          <SignupIcon sx={{ mr: 0.5, fontSize: { xs: '0.875rem', sm: '1rem' }, color: 'success.main' }} />
+                          <Typography variant="body2" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' }, color: 'success.main' }}>
+                            Signup by {formatDate((tournament as any).registration_deadline)}
+                          </Typography>
+                        </Box>
+                      )}
+
                       {(tournament as any).format_subtype !== 'team_cup_play' && (
                         <Box sx={{ display: 'flex', alignItems: 'center' }}>
                           <TrophyIcon sx={{ mr: 0.5, fontSize: { xs: '0.875rem', sm: '1rem' }, color: 'text.secondary' }} />
