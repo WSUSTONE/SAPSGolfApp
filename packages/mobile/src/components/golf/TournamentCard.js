@@ -87,6 +87,16 @@ export default function TournamentCard({ tournament, onPress }) {
           </Text>
         </View>
 
+        {/* Signup Deadline */}
+        {tournament.is_registration_open && tournament.registration_deadline && (
+          <View style={styles.detailRow}>
+            <Text style={[styles.detailIcon, { color: Colors.success }]}>✓</Text>
+            <Text style={[styles.detailText, { color: Colors.success }]}>
+              Signup by {formatDateLocal(tournament.registration_deadline)}
+            </Text>
+          </View>
+        )}
+
         {/* Scoring Type - hide for Team Cup tournaments (scoring is per match, not tournament-level) */}
         {tournament.format_subtype !== 'team_cup_play' && (
           <View style={styles.detailRow}>

@@ -980,6 +980,18 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
         </View>
       </View>
 
+      {/* Registration Info */}
+      {tournament.is_registration_open && tournament.registration_deadline && (
+        <View style={[styles.card, { backgroundColor: Colors.successLight }]}>
+          <View style={styles.statusMessage}>
+            <Text style={[styles.statusMessageIcon, { color: Colors.success }]}>✓</Text>
+            <Text style={[styles.statusMessageText, { color: Colors.success, fontWeight: '600' }]}>
+              Registration open until {formatDateLocal(tournament.registration_deadline)}
+            </Text>
+          </View>
+        </View>
+      )}
+
       {/* Status Message */}
       <View style={[styles.card, { backgroundColor: colors.cardBackground }]}>
         {computedStatus === 'scheduled' && (
