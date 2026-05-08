@@ -1,0 +1,477 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Box,
+  Typography,
+  Paper,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Chip,
+  IconButton,
+  Button,
+  TextField,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  Checkbox,
+  FormControlLabel,
+  Alert,
+  CircularProgress,
+  Tooltip,
+} from '@mui/material';
+import {
+  Delete as DeleteIcon,
+  Edit as EditIcon,
+  Payment as PaymentIcon,
+  CheckCircle as CheckCircleIcon,
+} from '@mui/icons-material';
+import { useSupabase } from '../../contexts/SupabaseContext';
+import { useDebugLogger } from '../../contexts/DebugLoggingContext';
+
+interface TournamentSignupsTabProps {
+  tournamentId: string;
+  entryFee: number | null;
+  isRegistrationOpen: boolean;
+  maxParticipants: number | null;
+}
+
+interface TournamentSignup {
+  signup_id: string;
+  player_id: string;
+  player_name: string;
+  signed_up_at: string;
+  paid_in_full: boolean;
+  amount_paid: number;
+}
+
+interface SignupDetails {
+  id: string;
+  player_id: string;
+  tournament_id: string;
+  signed_up_at: string;
+  paid_in_full: boolean;
+  amount_paid: number;
+  payment_method: string | null;
+  notes: string | null;
+}
+
+interface RegistrationStatus {
+  is_registration_open: boolean;
+  max_participants: number | null;
+  current_signups: number;
+  spots_remaining: number | null;
+  registration_deadline: string | null;
+  is_deadline_passed: boolean;
+  entry_fee: number | null;
+}
+
+const PAYMENT_METHODS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'check', label: 'Check' },
+  { value: 'venmo', label: 'Venmo' },
+  { value: 'paypal', label: 'PayPal' },
+  { value: 'stripe', label: 'Stripe' },
+  { value: 'other', label: 'Other' },
+];
+
+export default function TournamentSignupsTab({
+  tournamentId,
+  entryFee,
+  isRegistrationOpen,
+  maxParticipants,
+}: TournamentSignupsTabProps) {
+  const supabase = useSupabase();
+  const log = useDebugLogger('tournaments', 'TournamentSignupsTab');
+  const rpc = useCallback(
+    <T,>(fn: string, params?: Record<string, unknown>) =>
+      (supabase as unknown as { rpc: (fn: string, params?: Record<string, unknown>) => Promise<{ data: T | null; error: unknown }> }).rpc(
+        fn,
+        params ?? {}
+      ),
+    [supabase]
+  );
+
+  const [signups, setSignups] = useState<TournamentSignup[]>([]);
+  const [registrationStatus, setRegistrationStatus] = useState<RegistrationStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Edit dialog state
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [selectedSignup, setSelectedSignup] = useState<SignupDetails | null>(null);
+  const [editAmount, setEditAmount] = useState('');
+  const [editPaidInFull, setEditPaidInFull] = useState(false);
+  const [editPaymentMethod, setEditPaymentMethod] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Delete dialog state
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [signupToDelete, setSignupToDelete] = useState<TournamentSignup | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const fetchSignups = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const [{ data: signupsData }, { data: statusData }] = await Promise.all([
+        rpc<TournamentSignup[]>('get_tournament_signups', { p_tournament_id: tournamentId }),
+        rpc<RegistrationStatus>('get_tournament_registration_status', { p_tournament_id: tournamentId }),
+      ]);
+
+      setSignups(Array.isArray(signupsData) ? signupsData : []);
+      if (statusData) {
+        setRegistrationStatus(statusData);
+      }
+    } catch (err: any) {
+      log('Error fetching signups:', err);
+      setError(err.message || 'Failed to load signups');
+    } finally {
+      setLoading(false);
+    }
+  }, [tournamentId, rpc]);
+
+  useEffect(() => {
+    fetchSignups();
+  }, [fetchSignups]);
+
+  const filteredSignups = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return signups;
+    return signups.filter((s) => s.player_name.toLowerCase().includes(q));
+  }, [signups, searchQuery]);
+
+  const handleEditClick = async (signup: TournamentSignup) => {
+    try {
+      const { data } = await rpc<SignupDetails>('get_player_tournament_signup', {
+        p_tournament_id: tournamentId,
+      });
+      // Find the matching signup in the detailed data
+      const signupDetail = data && 'id' in data ? data : null;
+      if (signupDetail && signupDetail.id === signup.signup_id) {
+        setSelectedSignup(signupDetail);
+        setEditAmount(signupDetail.amount_paid.toString());
+        setEditPaidInFull(signupDetail.paid_in_full);
+        setEditPaymentMethod(signupDetail.payment_method || '');
+        setEditNotes(signupDetail.notes || '');
+        setEditDialogOpen(true);
+      }
+    } catch (err) {
+      log('Error fetching signup details:', err);
+    }
+  };
+
+  const handleSaveEdit = async () => {
+    if (!selectedSignup) return;
+
+    try {
+      setSaving(true);
+      const amount = parseFloat(editAmount) || 0;
+
+      const { error: updateError } = await rpc('admin_update_tournament_signup_payment', {
+        p_signup_id: selectedSignup.id,
+        p_amount_paid: amount,
+        p_paid_in_full: editPaidInFull,
+        p_payment_method: editPaymentMethod || null,
+      });
+
+      if (updateError) throw updateError;
+
+      setEditDialogOpen(false);
+      setSelectedSignup(null);
+      await fetchSignups();
+    } catch (err: any) {
+      log('Error updating signup:', err);
+      setError(err.message || 'Failed to update signup');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteClick = (signup: TournamentSignup) => {
+    setSignupToDelete(signup);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!signupToDelete) return;
+
+    try {
+      setDeleting(true);
+      const { error: deleteError } = await rpc('admin_remove_tournament_signup', {
+        p_signup_id: signupToDelete.signup_id,
+      });
+
+      if (deleteError) throw deleteError;
+
+      setDeleteDialogOpen(false);
+      setSignupToDelete(null);
+      await fetchSignups();
+    } catch (err: any) {
+      log('Error deleting signup:', err);
+      setError(err.message || 'Failed to remove signup');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+  };
+
+  const formatDate = (dateStr: string) => {
+    return new Date(dateStr).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  };
+
+  const isPaid = (signup: TournamentSignup) => {
+    if (entryFee === null || entryFee === 0) return true;
+    return signup.paid_in_full || signup.amount_paid >= entryFee;
+  };
+
+  if (loading) {
+    return (
+      <Box display="flex" justifyContent="center" p={4}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  return (
+    <Box>
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      {/* Stats Summary */}
+      <Paper sx={{ p: 2, mb: 2 }}>
+        <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Chip
+            label={`${signups.length} ${signups.length === 1 ? 'Player' : 'Players'} Signed Up`}
+            color="primary"
+            size="small"
+          />
+          {maxParticipants && (
+            <Chip
+              label={`${registrationStatus?.spots_remaining ?? maxParticipants - signups.length} Spots Remaining`}
+              color={(registrationStatus?.spots_remaining ?? maxParticipants - signups.length) === 0 ? 'error' : 'success'}
+              size="small"
+            />
+          )}
+          {entryFee !== null && entryFee > 0 && (
+            <>
+              <Chip
+                label={`${signups.filter(s => s.paid_in_full).length} Paid in Full`}
+                color="success"
+                size="small"
+              />
+              <Chip
+                label={`${signups.filter(s => !isPaid(s)).length} Payment Pending`}
+                color="warning"
+                size="small"
+              />
+            </>
+          )}
+          <Box sx={{ flexGrow: 1 }} />
+          <TextField
+            size="small"
+            placeholder="Search players..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            sx={{ minWidth: 200 }}
+          />
+        </Box>
+      </Paper>
+
+      {/* Signups Table */}
+      <TableContainer component={Paper}>
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>Player</TableCell>
+              <TableCell>Signed Up</TableCell>
+              {entryFee !== null && entryFee > 0 && (
+                <>
+                  <TableCell>Amount Paid</TableCell>
+                  <TableCell>Status</TableCell>
+                </>
+              )}
+              <TableCell align="right">Actions</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {filteredSignups.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={entryFee ? 5 : 3} align="center">
+                  <Typography variant="body2" color="text.secondary" sx={{ py: 3 }}>
+                    {searchQuery ? 'No players match your search.' : 'No players have signed up yet.'}
+                  </Typography>
+                </TableCell>
+              </TableRow>
+            ) : (
+              filteredSignups.map((signup) => (
+                <TableRow key={signup.signup_id} hover>
+                  <TableCell>{signup.player_name}</TableCell>
+                  <TableCell>{formatDate(signup.signed_up_at)}</TableCell>
+                  {entryFee !== null && entryFee > 0 && (
+                    <>
+                      <TableCell>{formatCurrency(signup.amount_paid)}</TableCell>
+                      <TableCell>
+                        {signup.paid_in_full ? (
+                          <Chip
+                            size="small"
+                            icon={<CheckCircleIcon />}
+                            label="Paid"
+                            color="success"
+                          />
+                        ) : signup.amount_paid > 0 ? (
+                          <Chip
+                            size="small"
+                            icon={<PaymentIcon />}
+                            label={`${formatCurrency(signup.amount_paid)} of ${formatCurrency(entryFee)}`}
+                            color="warning"
+                            variant="outlined"
+                          />
+                        ) : (
+                          <Chip
+                            size="small"
+                            label="Unpaid"
+                            color="error"
+                            variant="outlined"
+                          />
+                        )}
+                      </TableCell>
+                    </>
+                  )}
+                  <TableCell align="right">
+                    <Tooltip title="Edit Payment">
+                      <IconButton
+                        size="small"
+                        onClick={() => handleEditClick(signup)}
+                        disabled={entryFee === null || entryFee === 0}
+                      >
+                        <EditIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                    <Tooltip title="Remove Signup">
+                      <IconButton
+                        size="small"
+                        onClick={() => handleDeleteClick(signup)}
+                        color="error"
+                      >
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
+
+      {/* Edit Dialog */}
+      <Dialog open={editDialogOpen} onClose={() => setEditDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Edit Payment for {selectedSignup?.player_id}</DialogTitle>
+        <DialogContent>
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <TextField
+              label="Amount Paid"
+              type="number"
+              value={editAmount}
+              onChange={(e) => setEditAmount(e.target.value)}
+              fullWidth
+              InputProps={{
+                startAdornment: <Typography sx={{ mr: 1 }}>$</Typography>,
+              }}
+            />
+            <FormControl fullWidth>
+              <InputLabel>Payment Method</InputLabel>
+              <Select
+                value={editPaymentMethod}
+                label="Payment Method"
+                onChange={(e) => setEditPaymentMethod(e.target.value)}
+              >
+                {PAYMENT_METHODS.map((method) => (
+                  <MenuItem key={method.value} value={method.value}>
+                    {method.label}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={editPaidInFull}
+                  onChange={(e) => setEditPaidInFull(e.target.checked)}
+                />
+              }
+              label="Paid in Full"
+            />
+            <TextField
+              label="Notes"
+              multiline
+              rows={2}
+              value={editNotes}
+              onChange={(e) => setEditNotes(e.target.value)}
+              fullWidth
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditDialogOpen(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleSaveEdit}
+            variant="contained"
+            disabled={saving}
+            startIcon={saving ? <CircularProgress size={16} /> : null}
+          >
+            Save
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)}>
+        <DialogTitle>Remove Signup</DialogTitle>
+        <DialogContent>
+          <Typography>
+            Are you sure you want to remove <strong>{signupToDelete?.player_name}</strong> from the tournament?
+            This action cannot be undone.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleteDialogOpen(false)} disabled={deleting}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleConfirmDelete}
+            color="error"
+            variant="contained"
+            disabled={deleting}
+            startIcon={deleting ? <CircularProgress size={16} /> : null}
+          >
+            Remove
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  );
+}

@@ -7,6 +7,8 @@ import {
   Select,
   MenuItem,
   FormHelperText,
+  FormControlLabel,
+  Switch,
   Divider,
   Typography,
 } from '@mui/material';
@@ -55,6 +57,13 @@ const BasicsStep: React.FC<BasicsStepProps> = ({
   onDateChange,
   onTeamSizeInput,
 }) => {
+  // eslint-disable-next-line no-console
+  console.log('[BasicsStep] Registration props:', {
+    is_registration_open: tournament.is_registration_open,
+    registration_deadline: tournament.registration_deadline,
+    max_participants: tournament.max_participants,
+    entry_fee: tournament.entry_fee,
+  });
   return (
     <Grid container spacing={3}>
       <Grid item xs={12}>
@@ -308,6 +317,66 @@ const BasicsStep: React.FC<BasicsStepProps> = ({
             <MenuItem value="completed">Completed</MenuItem>
           </Select>
         </FormControl>
+      </Grid>
+      <Grid item xs={12}>
+        <Divider sx={{ my: 1 }} />
+        <Typography variant="subtitle1" sx={{ mb: 2 }}>
+          Registration Settings
+        </Typography>
+      </Grid>
+      <Grid item xs={12} sm={3}>
+        <FormControlLabel
+          control={
+            <Switch
+              name="is_registration_open"
+              checked={tournament.is_registration_open || false}
+              onChange={(e) => {
+                console.log('[BasicsStep] Switch onChange:', e.target.name, e.target.checked, e.target.type);
+                onInputChange(e);
+              }}
+            />
+          }
+          label="Open for Registration"
+        />
+      </Grid>
+      <Grid item xs={12} sm={3}>
+        <LocalizationProvider dateAdapter={AdapterDateFns}>
+          <DatePicker
+            label="Registration Deadline"
+            value={parseDateLocal(tournament.registration_deadline)}
+            onChange={(date) => onDateChange('registration_deadline', date)}
+            slotProps={{
+              textField: {
+                fullWidth: true,
+                helperText: 'Optional - closes signup after this date',
+              },
+            }}
+          />
+        </LocalizationProvider>
+      </Grid>
+      <Grid item xs={12} sm={3}>
+        <TextField
+          name="max_participants"
+          label="Max Participants"
+          type="number"
+          inputProps={{ min: 1 }}
+          value={tournament.max_participants?.toString() ?? ''}
+          onChange={onInputChange}
+          fullWidth
+          helperText="Optional - capacity limit"
+        />
+      </Grid>
+      <Grid item xs={12} sm={3}>
+        <TextField
+          name="entry_fee"
+          label="Entry Fee ($)"
+          type="number"
+          inputProps={{ min: 0, step: 0.01 }}
+          value={tournament.entry_fee?.toString() ?? ''}
+          onChange={onInputChange}
+          fullWidth
+          helperText="Optional - payment tracking"
+        />
       </Grid>
     </Grid>
   );

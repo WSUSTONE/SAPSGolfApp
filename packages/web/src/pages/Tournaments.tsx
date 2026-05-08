@@ -16,14 +16,16 @@ import {
   Select,
   MenuItem,
   TextField,
-  InputAdornment
+  InputAdornment,
+  Button
 } from '@mui/material';
 import {
   Event as EventIcon,
   Search as SearchIcon,
   DateRange as DateIcon,
   Place as PlaceIcon,
-  EmojiEvents as TrophyIcon
+  EmojiEvents as TrophyIcon,
+  AppRegistration as SignupIcon
 } from '@mui/icons-material';
 import { AdminService } from '@saps-golf/core/services/adminService';
 import { Tournament, ScoringTypeLabels, computeTournamentStatus, parseDateLocal } from '@saps-golf/core';
@@ -139,6 +141,17 @@ const Tournaments = () => {
       <MainHero
         title="Tournaments"
         subtitle={`${filteredTournaments.length} ${filteredTournaments.length === 1 ? 'tournament' : 'tournaments'} available`}
+        customActions={
+          <Button
+            variant="contained"
+            color="secondary"
+            startIcon={<SignupIcon />}
+            onClick={() => navigate('/tournament-signup')}
+            sx={{ textTransform: 'none' }}
+          >
+            Tournament Signup
+          </Button>
+        }
       />
 
       <Paper elevation={2} sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>

@@ -596,3 +596,51 @@ Stores configuration specific to team-based (Team Cup) tournaments.
 | tournament_round_results | player_id | players | id |
 | tournament_round_results | tee_id | tees | id |
 | tournament_team_configs | tournament_id | tournaments | id |
+| tournament_signups | player_id | players | id |
+| tournament_signups | tournament_id | tournaments | id |
+
+---
+
+## tournament_signups
+
+Tracks player signups for upcoming tournaments, including payment status. Modeled after `season_signups`.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| id | uuid | NO | gen_random_uuid() | Primary key |
+| player_id | uuid | NO | | Foreign key to players.id |
+| tournament_id | uuid | NO | | Foreign key to tournaments.id |
+| signed_up_at | timestamptz | NO | now() | When the player signed up |
+| paid_in_full | boolean | NO | false | Whether entry fee is fully paid |
+| amount_paid | numeric(8,2) | NO | 0 | Amount paid so far |
+| payment_method | text | YES | | Payment method: 'cash', 'check', 'venmo', 'paypal', 'stripe' |
+| notes | text | YES | | Admin notes |
+| created_at | timestamptz | NO | now() | Record creation timestamp |
+| updated_at | timestamptz | NO | now() | Record update timestamp |
+
+**Relationships:**
+- `player_id` references `players(id)` ON DELETE CASCADE
+- `tournament_id` references `tournaments(id)` ON DELETE CASCADE
+
+**Constraints:**
+- `UNIQUE(player_id, tournament_id)`: One signup per player per tournament
+
+**Indexes:**
+- Primary key on `id`
+- Index on `tournament_id` for listing all signups
+- Index on `player_id` for player lookups
+
+**Row Level Security:**
+- Enabled
+- SELECT: `anon`, `authenticated` (public roster)
+- INSERT: `authenticated` users can insert their own signup (via player_auth_mappings)
+- UPDATE/DELETE: `service_role` only (admin RPCs)
+
+**RPCs:**
+- `sign_up_for_tournament(p_tournament_id)`: Player self-service signup (idempotent, checks capacity/deadline)
+- `get_tournament_signups(p_tournament_id)`: Returns all signups with player names (public)
+- `get_player_tournament_signup(p_tournament_id)`: Check if current user is signed up
+- `admin_update_tournament_signup_payment(p_signup_id, p_amount_paid, p_paid_in_full, p_payment_method)`: Admin payment tracking
+- `admin_remove_tournament_signup(p_signup_id)`: Admin remove player from tournament
+- `get_tournament_registration_status(p_tournament_id)`: Returns registration info (capacity, spots remaining, deadline)
+- `admin_update_tournament(...)`: Admin-only tournament update (SECURITY DEFINER) with registration fields

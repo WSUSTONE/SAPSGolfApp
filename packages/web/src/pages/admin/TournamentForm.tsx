@@ -136,10 +136,12 @@ const TournamentForm = () => {
   // Load existing tournament in edit mode
   useEffect(() => {
     if (!isEditMode || !id) return;
+    console.log('[TournamentForm] Loading tournament for edit:', id);
     const fetchTournament = async () => {
       setFetchingData(true);
       try {
         const { data, error } = await supabase.from('tournaments').select('*').eq('id', id).single();
+        console.log('[TournamentForm] Raw DB data:', data);
         if (error) throw error;
 
         const normalized: Partial<Tournament> = {
@@ -157,7 +159,18 @@ const TournamentForm = () => {
           end_date: data.end_date ?? undefined,
           exclude_from_index: (data as any).exclude_from_index ?? false,
           is_hidden: (data as any).is_hidden ?? false,
+          is_registration_open: (data as any).is_registration_open ?? false,
+          registration_deadline: (data as any).registration_deadline ?? undefined,
+          max_participants: (data as any).max_participants ?? undefined,
+          entry_fee: (data as any).entry_fee ?? undefined,
         };
+        logger('[fetchTournament] Loaded normalized data:', normalized);
+        logger('[fetchTournament] Registration fields:', {
+          is_registration_open: normalized.is_registration_open,
+          registration_deadline: normalized.registration_deadline,
+          max_participants: normalized.max_participants,
+          entry_fee: normalized.entry_fee,
+        });
         setTournament(normalized);
 
         if (!adminService) return;
@@ -332,9 +345,20 @@ const TournamentForm = () => {
   const handleInputChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement> | SelectChangeEvent<unknown>
   ) => {
-    const { name, value } = e.target as HTMLInputElement | { name?: string; value: unknown };
+    const target = e.target as HTMLInputElement | { name?: string; value?: unknown; checked?: boolean; type?: string };
+    const { name } = target;
     if (!name) return;
     clearFieldError(name);
+
+    // Handle Switch/checkbox (use checked) vs other inputs (use value)
+    const isCheckbox = target.type === 'checkbox';
+    const rawValue = isCheckbox ? target.checked : target.value;
+
+    // Convert number fields
+    let value: unknown = rawValue;
+    if (name === 'max_participants' || name === 'entry_fee' || name === 'team_size') {
+      value = rawValue === '' ? undefined : Number(rawValue);
+    }
 
     setTournament((prev) => {
       if (name === 'scoring_type') {
@@ -381,9 +405,9 @@ const TournamentForm = () => {
   };
 
   const handleDateChange = (name: string, date: Date | null) => {
-    if (!date) return;
     clearFieldError(name);
-    setTournament((prev) => ({ ...prev, [name]: formatDateForDB(date) || '' }));
+    logger('[handleDateChange]', name, date);
+    setTournament((prev) => ({ ...prev, [name]: date ? formatDateForDB(date) || '' : undefined }));
   };
 
   const handleTeamSizeInput = (value: string) => {
@@ -634,11 +658,16 @@ const TournamentForm = () => {
   };
 
   const handleSubmit = async () => {
+    console.log('[TournamentForm] handleSubmit called');
     setSubmitError(null);
-    if (!validateAll()) return;
+    if (!validateAll()) {
+      console.log('[TournamentForm] Validation failed');
+      return;
+    }
     setLoading(true);
     try {
       if (!adminService) throw new Error('Admin service not initialized yet.');
+      console.log('[TournamentForm] isEditMode:', isEditMode, 'id:', id);
       if (isEditMode && id) {
         const updatePayload: Record<string, unknown> = {
           name: tournament.name?.trim(),
@@ -663,10 +692,46 @@ const TournamentForm = () => {
         if (tournament.course_id) {
           updatePayload.course_id = tournament.course_id;
         }
+        updatePayload.is_registration_open = tournament.is_registration_open ?? false;
+        updatePayload.registration_deadline = tournament.registration_deadline || null;
+        updatePayload.max_participants = tournament.max_participants || null;
+        updatePayload.entry_fee = tournament.entry_fee ?? null;
 
-        logger('[TournamentForm] Updating tournament with payload', updatePayload);
-        const { error } = await supabase.from('tournaments').update(updatePayload as any).eq('id', id);
-        if (error) throw error;
+        console.log('[TournamentForm] Saving - tournament state:', tournament);
+        console.log('[TournamentForm] updatePayload:', updatePayload);
+        console.log('[TournamentForm] Registration values being saved:', {
+          is_registration_open: updatePayload.is_registration_open,
+          registration_deadline: updatePayload.registration_deadline,
+          max_participants: updatePayload.max_participants,
+          entry_fee: updatePayload.entry_fee,
+        });
+        console.log('[TournamentForm] Calling admin_update_tournament RPC');
+        const { data: updateData, error } = await (supabase as any).rpc('admin_update_tournament', {
+          p_tournament_id: id,
+          p_name: tournament.name?.trim(),
+          p_season_id: tournament.season_id,
+          p_start_date: tournament.start_date,
+          p_end_date: tournament.end_date,
+          p_status: tournament.status,
+          p_scoring_type: tournament.scoring_type,
+          p_format_category: formatCategory,
+          p_format_subtype: tournament.format_subtype,
+          p_is_registration_open: tournament.is_registration_open ?? false,
+          p_registration_deadline: tournament.registration_deadline || null,
+          p_max_participants: tournament.max_participants || null,
+          p_entry_fee: tournament.entry_fee ?? null,
+          p_description: tournament.description?.trim() || null,
+          p_team_size: tournament.team_size || null,
+          p_course_id: tournament.course_id || null,
+          p_is_hidden: tournament.is_hidden ?? false,
+          p_exclude_from_index: tournament.exclude_from_index ?? false,
+        });
+        console.log('[TournamentForm] RPC response:', updateData);
+        if (error) {
+          console.log('[TournamentForm] RPC error:', error);
+          throw error;
+        }
+        console.log('[TournamentForm] Update successful');
 
         await persistExtendedData(id);
         showNotification('Tournament updated successfully', 'success');
@@ -684,6 +749,10 @@ const TournamentForm = () => {
           exclude_from_index: tournament.exclude_from_index ?? undefined,
           format_category: formatCategory,
           format_subtype: tournament.format_subtype,
+          is_registration_open: tournament.is_registration_open ?? false,
+          registration_deadline: tournament.registration_deadline || undefined,
+          max_participants: tournament.max_participants || undefined,
+          entry_fee: tournament.entry_fee ?? undefined,
           team_config: sanitizeTeamConfig(),
           individual_config: sanitizeIndividualConfig(),
           schedule: formatCategory === 'team' ? sanitizeSchedule() : undefined,
