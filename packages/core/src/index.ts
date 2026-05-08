@@ -39,6 +39,7 @@ export * from './services/admin/courseImport';
 export * from './services/logging';
 
 // Export utilities
+export * from './utils/b3o4';
 export * from './utils/scoreCalculations';
 export * from './utils/dateUtils';
 export * from './utils/teamNameUtils';

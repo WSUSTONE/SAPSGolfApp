@@ -12,12 +12,14 @@ import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonSt
 import { useTheme } from '../../contexts/ThemeContext';
 
 const ScoringTypeRequiresTeams = (scoringType) =>
-  ['combined_net', 'combined_gross', 'best_ball', 'scramble', 'scramble_6', 'team_cup'].includes(scoringType);
+  ['combined_net', 'combined_gross', 'best_ball', 'scramble', 'scramble_6', 'team_cup', 'best_3_of_4', 'best_3_of_4_net'].includes(scoringType);
 
-const getOrdinalSuffix = (n) => {
+const getOrdinalSuffix = (n, isTied = false) => {
+  if (n === undefined || n === null) return '—';
   const s = ['th', 'st', 'nd', 'rd'];
   const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+  const suffix = s[(v - 20) % 10] || s[v] || s[0];
+  return (isTied ? 'T' : '') + n + suffix;
 };
 
 function TeamRow({ team, position, score, players, styles }) {
@@ -63,13 +65,19 @@ export default function TournamentLeaderboard({
     ScoringTypeRequiresTeams(tournament?.scoring_type) ? 'team' : 'individual'
   );
 
+  // Use stable primitive keys to avoid re-fetching on every parent re-render
+  const tournamentId = tournament?.id;
+  const playerIds = players.map((p) => p.player_id).join(',');
+  const teamIds = teams.map((t) => t.id).join(',');
+  const roundIds = rounds.map((r) => r.id).join(',');
+
   useEffect(() => {
     if (tournament && rounds.length > 0) {
       fetchScores();
     } else {
       setLoading(false);
     }
-  }, [tournament, players, teams, rounds]);
+  }, [tournamentId, playerIds, teamIds, roundIds]);
 
   const fetchScores = async () => {
     setLoading(true);
@@ -138,12 +146,32 @@ export default function TournamentLeaderboard({
       });
 
       let sortedPlayerScores = Object.values(playerScoresMap);
+      const playerHasScores = (p) =>
+        Object.values(p.round_scores).some((rs) => rs.gross !== null || rs.net !== null);
       if (tournament.scoring_type === 'gross') {
-        sortedPlayerScores.sort((a, b) => a.total_gross - b.total_gross);
+        sortedPlayerScores.sort((a, b) => {
+          const aHas = playerHasScores(a), bHas = playerHasScores(b);
+          if (!aHas && !bHas) return 0;
+          if (!aHas) return 1;
+          if (!bHas) return -1;
+          return a.total_gross - b.total_gross;
+        });
       } else {
-        sortedPlayerScores.sort((a, b) => a.total_net - b.total_net);
+        sortedPlayerScores.sort((a, b) => {
+          const aHas = playerHasScores(a), bHas = playerHasScores(b);
+          if (!aHas && !bHas) return 0;
+          if (!aHas) return 1;
+          if (!bHas) return -1;
+          return a.total_net - b.total_net;
+        });
       }
-      sortedPlayerScores = sortedPlayerScores.map((p, i) => ({ ...p, position: i + 1 }));
+      sortedPlayerScores = sortedPlayerScores.map((p, i, arr) => {
+        if (!playerHasScores(p)) return { ...p, position: null };
+        const scoreKey = tournament.scoring_type === 'gross' ? 'total_gross' : 'total_net';
+        if (i > 0 && playerHasScores(arr[i - 1]) && arr[i - 1][scoreKey] === p[scoreKey])
+          return { ...p, position: arr[i - 1].position };
+        return { ...p, position: i + 1 };
+      });
       setPlayerScores(sortedPlayerScores);
 
       // --- Team scores ---
@@ -212,6 +240,36 @@ export default function TournamentLeaderboard({
               });
             });
           });
+        } else if (scoringType === 'best_3_of_4' || scoringType === 'best_3_of_4_net') {
+          // Best 3 of 4: per round, sum the 3 lowest net scores among the team's players
+          const playersByTeam = {};
+          sortedPlayerScores.forEach((p) => {
+            if (!p.team_id) return;
+            if (!playersByTeam[p.team_id]) playersByTeam[p.team_id] = [];
+            playersByTeam[p.team_id].push(p);
+          });
+          Object.entries(playersByTeam).forEach(([teamId, teamPlayers]) => {
+            teamScoresMap[teamId].players = teamPlayers.map((p) => p.player_id);
+            rounds.forEach((round) => {
+              const netScores = teamPlayers
+                .map((p) => {
+                  const rs = p.round_scores[round.id];
+                  if (!rs || rs.dnf || rs.net == null) return null;
+                  return rs.net;
+                })
+                .filter((s) => s !== null)
+                .sort((a, b) => a - b)
+                .slice(0, 3);
+              if (netScores.length > 0) {
+                teamScoresMap[teamId].round_scores[round.id] = netScores.reduce((sum, s) => sum + s, 0);
+              }
+            });
+          });
+          Object.values(teamScoresMap).forEach((t) => {
+            t.total_score = Object.values(t.round_scores)
+              .filter((s) => s !== null)
+              .reduce((sum, s) => sum + s, 0);
+          });
         } else if (scoringType === 'best_ball' || scoringType === 'scramble') {
           const playersByTeam = {};
           sortedPlayerScores.forEach((p) => {
@@ -247,10 +305,21 @@ export default function TournamentLeaderboard({
           });
         }
 
-        let sortedTeamScores = Object.values(teamScoresMap).sort(
-          (a, b) => a.total_score - b.total_score
-        );
-        sortedTeamScores = sortedTeamScores.map((t, i) => ({ ...t, position: i + 1 }));
+        const teamHasScores = (t) => Object.values(t.round_scores).some((s) => s !== null);
+        let sortedTeamScores = Object.values(teamScoresMap).sort((a, b) => {
+          const aHas = teamHasScores(a), bHas = teamHasScores(b);
+          if (!aHas && !bHas) return 0;
+          if (!aHas) return 1;
+          if (!bHas) return -1;
+          return a.total_score - b.total_score;
+        });
+        let tPos = 1;
+        sortedTeamScores = sortedTeamScores.map((t, i, arr) => {
+          if (!teamHasScores(t)) return { ...t, position: null };
+          if (i > 0 && teamHasScores(arr[i - 1]) && arr[i - 1].total_score === t.total_score)
+            return { ...t, position: arr[i - 1].position };
+          return { ...t, position: tPos++ };
+        });
         setTeamScores(sortedTeamScores);
       }
     } catch (err) {
@@ -386,20 +455,72 @@ export default function TournamentLeaderboard({
                 );
               })
             ) : (
-              // Single round — only show teams that played in it, sorted by score
-              teamScores
-                .filter((t) => isAssignedToRound(t.id, roundFilter) && t.round_scores[roundFilter] != null)
-                .sort((a, b) => a.round_scores[roundFilter] - b.round_scores[roundFilter])
-                .map((team, i) => (
-                  <TeamRow
-                    key={team.id}
-                    team={team}
-                    position={i + 1}
-                    score={team.round_scores[roundFilter]}
-                    players={players}
-                    styles={styles}
-                  />
-                ))
+              // Single round — for combined scoring, recalculate top-4 from player scores
+              (() => {
+                const isCombined = tournament?.scoring_type === 'combined_net' || tournament?.scoring_type === 'combined_gross';
+                const isNet = tournament?.scoring_type === 'combined_net';
+
+                if (isCombined) {
+                  // Group players by team and recalculate top-4 for this round
+                  const playersByTeam = {};
+                  playerScores.forEach((p) => {
+                    if (!p.team_id) return;
+                    if (!playersByTeam[p.team_id]) playersByTeam[p.team_id] = [];
+                    playersByTeam[p.team_id].push(p);
+                  });
+
+                  const recalculated = teamScores
+                    .filter((t) => isAssignedToRound(t.id, roundFilter))
+                    .map((team) => {
+                      const teamPlayers = playersByTeam[team.id] || [];
+                      const roundScores = teamPlayers
+                        .map((p) => {
+                          const rs = p.round_scores[roundFilter];
+                          if (!rs || rs.dnf) return null;
+                          const val = isNet ? rs.net : rs.gross;
+                          return val != null ? { player_id: p.player_id, score: val } : null;
+                        })
+                        .filter((x) => x !== null)
+                        .sort((a, b) => a.score - b.score)
+                        .slice(0, 4);
+
+                      const roundTotal = roundScores.length > 0
+                        ? roundScores.reduce((sum, s) => sum + s.score, 0)
+                        : null;
+
+                      return { ...team, roundTotal };
+                    })
+                    .filter((t) => t.roundTotal != null)
+                    .sort((a, b) => a.roundTotal - b.roundTotal)
+                    .map((t, i) => ({ ...t, roundPosition: i + 1 }));
+
+                  return recalculated.map((team) => (
+                    <TeamRow
+                      key={team.id}
+                      team={team}
+                      position={team.roundPosition}
+                      score={team.roundTotal}
+                      players={players}
+                      styles={styles}
+                    />
+                  ));
+                }
+
+                // For other scoring types, use pre-computed round_scores
+                return teamScores
+                  .filter((t) => isAssignedToRound(t.id, roundFilter) && t.round_scores[roundFilter] != null)
+                  .sort((a, b) => a.round_scores[roundFilter] - b.round_scores[roundFilter])
+                  .map((team, i) => (
+                    <TeamRow
+                      key={team.id}
+                      team={team}
+                      position={i + 1}
+                      score={team.round_scores[roundFilter]}
+                      players={players}
+                      styles={styles}
+                    />
+                  ));
+              })()
             )}
 
             {/* If no teams have scores yet for selected round */}
@@ -439,15 +560,19 @@ export default function TournamentLeaderboard({
               <Text style={[styles.hCell, styles.scoreCol]}>Total</Text>
             </View>
             {/* Rows */}
-            {playerScores.map((player) => {
+            {(() => {
+              const allPlayerPositions = playerScores.map((p) => p.position);
+              return playerScores.map((player) => {
               const isMe = player.player_id === currentPlayerId;
+              const isTied = player.position != null &&
+                allPlayerPositions.filter((p) => p === player.position).length > 1;
               return (
                 <View
                   key={player.player_id}
-                  style={[styles.row, player.position <= 3 && styles.topRow, isMe && styles.meRow]}
+                  style={[styles.row, player.position != null && player.position <= 3 && styles.topRow, isMe && styles.meRow]}
                 >
                   <Text style={[styles.cell, styles.posCol, styles.posText]}>
-                    {getOrdinalSuffix(player.position)}
+                    {getOrdinalSuffix(player.position, isTied)}
                   </Text>
                   <Text
                     style={[styles.cell, styles.nameCol, styles.nameText, isMe && styles.meName]}
@@ -495,7 +620,8 @@ export default function TournamentLeaderboard({
                   </Text>
                 </View>
               );
-            })}
+              });
+            })()}
           </View>
         </ScrollView>
       )}

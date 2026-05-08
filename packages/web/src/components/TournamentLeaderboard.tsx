@@ -52,7 +52,7 @@ interface ExtendedTournamentRound extends TournamentRound {
 }
 
 // Extended scoring types for additional team formats
-type ExtendedScoringType = Tournament['scoring_type'] | 'combined_net' | 'combined_gross' | 'best_ball' | 'scramble';
+type ExtendedScoringType = Tournament['scoring_type'] | 'combined_net' | 'combined_gross' | 'best_ball' | 'scramble' | 'best_3_of_4' | 'best_3_of_4_net';
 
 interface TeamScore {
   id: string;
@@ -60,6 +60,7 @@ interface TeamScore {
   total_score: number;
   position?: number;
   round_scores: { [key: string]: number | null };
+  round_status?: { [key: string]: 'complete' | 'in_progress' | 'not_started' };
   players: string[];
 }
 
@@ -89,6 +90,12 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
     ScoringTypeRequiresTeams(tournament.scoring_type) ? 'team' : 'individual'
   );
   const [extendedRounds, setExtendedRounds] = useState<ExtendedTournamentRound[]>([]);
+
+  // Stable primitive keys — prevent re-fetching when parent re-renders with same data
+  const tournamentId = tournament?.id;
+  const playerIds = players.map(p => p.player_id).join(',');
+  const teamIds = teams.map(t => t.id).join(',');
+  const roundIds = rounds.map(r => r.id).join(',');
 
   // Create extended rounds with names
   useEffect(() => {
@@ -164,18 +171,41 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
         // Convert to array and sort
         let sortedPlayerScores = Object.values(playerScoresMap);
 
-        // Sort based on tournament scoring type
+        // Determine which players have at least one score entry
+        const playerHasScores = (p: PlayerScore) =>
+          Object.values(p.round_scores).some(rs => rs.gross !== null || rs.net !== null);
+
+        // Sort based on tournament scoring type; push scoreless players to bottom
         if (tournament.scoring_type === 'gross') {
-          sortedPlayerScores.sort((a, b) => a.total_gross - b.total_gross);
+          sortedPlayerScores.sort((a, b) => {
+            const aHas = playerHasScores(a);
+            const bHas = playerHasScores(b);
+            if (!aHas && !bHas) return 0;
+            if (!aHas) return 1;
+            if (!bHas) return -1;
+            return a.total_gross - b.total_gross;
+          });
         } else {
-          sortedPlayerScores.sort((a, b) => a.total_net - b.total_net);
+          sortedPlayerScores.sort((a, b) => {
+            const aHas = playerHasScores(a);
+            const bHas = playerHasScores(b);
+            if (!aHas && !bHas) return 0;
+            if (!aHas) return 1;
+            if (!bHas) return -1;
+            return a.total_net - b.total_net;
+          });
         }
 
-        // Add position
-        sortedPlayerScores = sortedPlayerScores.map((player, index) => ({
-          ...player,
-          position: index + 1
-        }));
+        // Add position with tie support (only for players with scores)
+        sortedPlayerScores = sortedPlayerScores.map((player, idx, arr) => {
+          if (!playerHasScores(player)) return { ...player, position: undefined };
+          const scoreKey = tournament.scoring_type === 'gross' ? player.total_gross : player.total_net;
+          if (idx > 0 && playerHasScores(arr[idx - 1])) {
+            const prevKey = tournament.scoring_type === 'gross' ? arr[idx - 1].total_gross : arr[idx - 1].total_net;
+            if (prevKey === scoreKey) return { ...player, position: arr[idx - 1].position };
+          }
+          return { ...player, position: idx + 1 };
+        });
 
         setPlayerScores(sortedPlayerScores);
 
@@ -270,6 +300,42 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
                 });
               });
             });
+          } else if (scoringType === 'best_3_of_4' || scoringType === 'best_3_of_4_net') {
+            // Per-hole B3O4: use the DB RPC which correctly throws out the highest
+            // net on each hole, rather than approximating from player totals.
+            const roundResults = await Promise.all(
+              rounds.map(round =>
+                (supabase as any).rpc('get_b3o4_leaderboard', {
+                  p_tournament_id: tournament.id,
+                  p_round_id: round.id,
+                })
+              )
+            );
+
+            // Populate team players upfront from the tournament enrollment
+            teams.forEach(team => {
+              teamScoresMap[team.id].players = players
+                .filter(p => p.team_id === team.id)
+                .map(p => p.player_id);
+            });
+
+            rounds.forEach((round, idx) => {
+              const entries: any[] = roundResults[idx].data ?? [];
+              entries.forEach((entry: any) => {
+                if (!teamScoresMap[entry.team_id]) return;
+                teamScoresMap[entry.team_id].round_scores[round.id] = entry.team_score ?? null;
+                if (!teamScoresMap[entry.team_id].round_status) {
+                  teamScoresMap[entry.team_id].round_status = {};
+                }
+                teamScoresMap[entry.team_id].round_status![round.id] = entry.status;
+              });
+            });
+
+            Object.values(teamScoresMap).forEach(team => {
+              team.total_score = Object.values(team.round_scores)
+                .filter((s): s is number => s !== null)
+                .reduce((sum, s) => sum + s, 0);
+            });
           } else if (scoringType === 'best_ball' || scoringType === 'scramble') {
             // Group players by team
             const playersByTeam: { [teamId: string]: PlayerScore[] } = {};
@@ -325,14 +391,34 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
             });
           }
 
-          // Convert to array and sort (lower is better in golf)
-          let sortedTeamScores = Object.values(teamScoresMap).sort((a, b) => a.total_score - b.total_score);
-          
-          // Add position
-          sortedTeamScores = sortedTeamScores.map((team, index) => ({
-            ...team,
-            position: index + 1
-          }));
+          // Determine which teams have at least one round score
+          const teamHasScores = (t: TeamScore) =>
+            Object.values(t.round_scores).some(s => s !== null);
+
+          // Convert to array and sort; push scoreless teams to bottom
+          let sortedTeamScores = Object.values(teamScoresMap).sort((a, b) => {
+            const aHas = teamHasScores(a);
+            const bHas = teamHasScores(b);
+            if (!aHas && !bHas) return 0;
+            if (!aHas) return 1;
+            if (!bHas) return -1;
+            return a.total_score - b.total_score;
+          });
+
+          // Assign positions with tie support
+          let teamPos = 1;
+          sortedTeamScores = sortedTeamScores.map((team, idx, arr) => {
+            if (!teamHasScores(team)) return { ...team, position: undefined };
+            if (idx > 0 && teamHasScores(arr[idx - 1]) && arr[idx - 1].total_score === team.total_score) {
+              return { ...team, position: arr[idx - 1].position };
+            }
+            const p = teamPos++;
+            return { ...team, position: p };
+          });
+          // Advance teamPos past tied groups
+          sortedTeamScores.forEach((t, idx, arr) => {
+            if (idx > 0 && t.position !== undefined && arr[idx - 1].position === t.position) teamPos = idx + 1;
+          });
 
           setTeamScores(sortedTeamScores);
         }
@@ -349,11 +435,102 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
     } else {
       setLoading(false);
     }
-  }, [tournament, players, teams, rounds]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tournamentId, playerIds, teamIds, roundIds]);
 
   const handleViewModeChange = (_event: React.SyntheticEvent, newValue: 'individual' | 'team') => {
     setViewMode(newValue);
   };
+
+  // Derive filtered player scores based on the round filter selection
+  const filteredPlayerScores = React.useMemo(() => {
+    if (roundFilter === 'all') return playerScores;
+    const isNet = (tournament.scoring_type as ExtendedScoringType) === 'net' ||
+      (tournament.scoring_type as ExtendedScoringType) === 'combined_net';
+    const withFiltered = playerScores.map(player => {
+      const rs = player.round_scores[roundFilter];
+      const filtered_score = rs && !rs.dnf ? (isNet ? rs.net : rs.gross) : null;
+      return { ...player, filtered_score };
+    });
+    const sorted = [...withFiltered].sort((a, b) => {
+      if (a.filtered_score === null && b.filtered_score === null) return 0;
+      if (a.filtered_score === null) return 1;
+      if (b.filtered_score === null) return -1;
+      return a.filtered_score - b.filtered_score;
+    });
+    return sorted.map((player, index) => ({
+      ...player,
+      position: player.filtered_score !== null ? index + 1 : undefined,
+    }));
+  }, [playerScores, roundFilter, tournament.scoring_type]);
+
+  // Derive filtered team scores based on the round filter selection
+  const filteredTeamScores = React.useMemo(() => {
+    if (roundFilter === 'all') return teamScores;
+
+    const scoringType = tournament.scoring_type as ExtendedScoringType;
+
+    // For combined scoring, re-calculate top-4 contributors per round
+    if (scoringType === 'combined_net' || scoringType === 'combined_gross') {
+      const isNet = scoringType === 'combined_net';
+      const playersByTeam: { [teamId: string]: typeof playerScores } = {};
+      playerScores.forEach(p => {
+        if (!p.team_id) return;
+        if (!playersByTeam[p.team_id]) playersByTeam[p.team_id] = [];
+        playersByTeam[p.team_id].push(p);
+      });
+
+      const recalculated = teamScores.map(team => {
+        const teamPlayers = playersByTeam[team.id] || [];
+        // Get each player's score for this specific round
+        const roundScores = teamPlayers
+          .map(p => {
+            const rs = p.round_scores[roundFilter];
+            if (!rs || rs.dnf) return null;
+            const val = isNet ? rs.net : rs.gross;
+            return val != null ? { player_id: p.player_id, score: val } : null;
+          })
+          .filter((x): x is { player_id: string; score: number } => x !== null)
+          .sort((a, b) => a.score - b.score)
+          .slice(0, 4);
+
+        const filtered_total = roundScores.length > 0
+          ? roundScores.reduce((sum, s) => sum + s.score, 0)
+          : null;
+
+        return { ...team, filtered_total, filtered_players: roundScores.map(s => s.player_id) };
+      });
+
+      const sorted = [...recalculated].sort((a, b) => {
+        if (a.filtered_total === null && b.filtered_total === null) return 0;
+        if (a.filtered_total === null) return 1;
+        if (b.filtered_total === null) return -1;
+        return a.filtered_total - b.filtered_total;
+      });
+
+      // Assign positions
+      return sorted.map((team, index) => ({
+        ...team,
+        position: team.filtered_total !== null ? index + 1 : undefined,
+      }));
+    }
+
+    // For other scoring types, use pre-computed round_scores
+    const withFilteredTotal = teamScores.map(team => ({
+      ...team,
+      filtered_total: team.round_scores[roundFilter] ?? null,
+    }));
+    const sorted = [...withFilteredTotal].sort((a, b) => {
+      if (a.filtered_total === null && b.filtered_total === null) return 0;
+      if (a.filtered_total === null) return 1;
+      if (b.filtered_total === null) return -1;
+      return a.filtered_total - b.filtered_total;
+    });
+    return sorted.map((team, index) => ({
+      ...team,
+      position: team.filtered_total !== null ? index + 1 : undefined,
+    }));
+  }, [teamScores, playerScores, roundFilter, tournament.scoring_type]);
 
   const getPlayerRoundScore = (playerId: string, roundId: string) => {
     const player = playerScores.find(p => p.player_id === playerId);
@@ -369,20 +546,18 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
     return team.round_scores[roundId] || null;
   };
 
-  const getPositionDisplay = (position: number | undefined) => {
-    if (!position) return '-';
-    
-    // Add suffix
+  const getPositionDisplay = (
+    position: number | undefined,
+    allPositions: (number | undefined)[]
+  ) => {
+    if (position === undefined || position === null) return '-';
+    const isTied = allPositions.filter(p => p === position).length > 1;
+    const prefix = isTied ? 'T' : '';
     let suffix = 'th';
-    if (position % 10 === 1 && position % 100 !== 11) {
-      suffix = 'st';
-    } else if (position % 10 === 2 && position % 100 !== 12) {
-      suffix = 'nd';
-    } else if (position % 10 === 3 && position % 100 !== 13) {
-      suffix = 'rd';
-    }
-    
-    return `${position}${suffix}`;
+    if (position % 10 === 1 && position % 100 !== 11) suffix = 'st';
+    else if (position % 10 === 2 && position % 100 !== 12) suffix = 'nd';
+    else if (position % 10 === 3 && position % 100 !== 13) suffix = 'rd';
+    return `${prefix}${position}${suffix}`;
   };
 
   const getScoreColor = (score: number | null, par: number = 0) => {
@@ -499,67 +674,95 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
                     </TableCell>
                   ))
                 ) : null}
-                <TableCell align="center">Total</TableCell>
+                <TableCell align="center">{roundFilter === 'all' ? 'Total' : extendedRounds.find(r => r.id === roundFilter)?.name ?? 'Score'}</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {teamScores.map(team => (
-                <TableRow key={team.id} hover>
-                  <TableCell>
-                    {getPositionDisplay(team.position)}
-                  </TableCell>
-                  <TableCell>{team.name}</TableCell>
-                  <TableCell>
-                    {team.players.length === 0 ? (
-                      <Typography variant="caption" color="text.secondary">
-                        No players
-                      </Typography>
-                    ) : (
-                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                        {team.players.map(playerId => {
-                          const player = players.find(p => p.player_id === playerId);
-                          return (
-                            <Chip 
-                              key={playerId} 
-                              label={player?.player?.name || 'Unknown'} 
-                              size="small" 
-                              variant="outlined"
-                              sx={{ mr: 0.5, mb: 0.5 }}
-                            />
-                          );
-                        })}
+              {(() => {
+                const teamPositions = filteredTeamScores.map(t => t.position);
+                return filteredTeamScores.map(team => {
+                const displayTotal = roundFilter === 'all'
+                  ? (team.total_score || null)
+                  : ((team as any).filtered_total as number | null);
+                return (
+                  <TableRow key={team.id} hover>
+                    <TableCell>
+                      {getPositionDisplay(team.position, teamPositions)}
+                    </TableCell>
+                    <TableCell>{team.name}</TableCell>
+                    <TableCell>
+                      {team.players.length === 0 ? (
+                        <Typography variant="caption" color="text.secondary">
+                          No players
+                        </Typography>
+                      ) : (
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                          {team.players.map(playerId => {
+                            const player = players.find(p => p.player_id === playerId);
+                            return (
+                              <Chip 
+                                key={playerId} 
+                                label={player?.player?.name || 'Unknown'} 
+                                size="small" 
+                                variant="outlined"
+                                sx={{ mr: 0.5, mb: 0.5 }}
+                              />
+                            );
+                          })}
+                        </Box>
+                      )}
+                    </TableCell>
+                    {roundFilter === 'all' ? (
+                      extendedRounds.map(round => {
+                        const score = getTeamRoundScore(team.id, round.id);
+                        const status = (team as any).round_status?.[round.id] as string | undefined;
+                        return (
+                          <TableCell key={round.id} align="center">
+                            {score !== null ? (
+                              <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.25 }}>
+                                <Typography variant="body2" component="span" sx={{ color: getScoreColor(score) }}>
+                                  {score}
+                                </Typography>
+                                {status === 'in_progress' && (
+                                  <Chip label="live" size="small" color="warning" sx={{ height: 14, fontSize: '0.6rem', px: 0.25 }} />
+                                )}
+                              </Box>
+                            ) : status === 'in_progress' ? (
+                              <Chip label="live" size="small" color="warning" sx={{ height: 14, fontSize: '0.6rem', px: 0.25 }} />
+                            ) : (
+                              <Typography variant="caption" color="text.secondary">-</Typography>
+                            )}
+                          </TableCell>
+                        );
+                      })
+                    ) : null}
+                    <TableCell align="center">
+                      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.25 }}>
+                        <Typography
+                          variant="body2"
+                          fontWeight="bold"
+                          component="span"
+                          sx={{ color: getScoreColor(displayTotal) }}
+                        >
+                          {displayTotal !== null ? displayTotal : '-'}
+                        </Typography>
+                        {(() => {
+                          const scoringType = tournament.scoring_type as ExtendedScoringType;
+                          if (scoringType !== 'best_3_of_4_net' && scoringType !== 'best_3_of_4') return null;
+                          const checkRound = roundFilter !== 'all' ? roundFilter : null;
+                          const anyLive = checkRound
+                            ? (team as any).round_status?.[checkRound] === 'in_progress'
+                            : Object.values((team as any).round_status ?? {}).some(s => s === 'in_progress');
+                          return anyLive ? (
+                            <Chip label="live" size="small" color="warning" sx={{ height: 14, fontSize: '0.6rem', px: 0.25 }} />
+                          ) : null;
+                        })()}
                       </Box>
-                    )}
-                  </TableCell>
-                  {roundFilter === 'all' ? (
-                    extendedRounds.map(round => (
-                      <TableCell key={round.id} align="center">
-                        {getTeamRoundScore(team.id, round.id) !== null ? (
-                          <Typography 
-                            variant="body2" 
-                            component="span" 
-                            sx={{ color: getScoreColor(getTeamRoundScore(team.id, round.id)) }}
-                          >
-                            {getTeamRoundScore(team.id, round.id)}
-                          </Typography>
-                        ) : (
-                          <Typography variant="caption" color="text.secondary">-</Typography>
-                        )}
-                      </TableCell>
-                    ))
-                  ) : null}
-                  <TableCell align="center">
-                    <Typography 
-                      variant="body2" 
-                      fontWeight="bold" 
-                      component="span"
-                      sx={{ color: getScoreColor(team.total_score) }}
-                    >
-                      {team.total_score || '-'}
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              ))}
+                    </TableCell>
+                  </TableRow>
+                );
+              });
+              })()}
             </TableBody>
           </Table>
         </TableContainer>
@@ -592,112 +795,93 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
               </TableRow>
             </TableHead>
             <TableBody>
-              {playerScores.map(player => (
-                <TableRow key={player.player_id} hover>
-                  <TableCell>
-                    {getPositionDisplay(player.position)}
-                  </TableCell>
-                  <TableCell>{player.name}</TableCell>
-                  {ScoringTypeRequiresTeams(tournament.scoring_type) && (
-                    <TableCell>{player.team_name || 'No Team'}</TableCell>
-                  )}
-                  {roundFilter === 'all' ? (
-                    extendedRounds.map(round => {
-                      const score = getPlayerRoundScore(player.player_id, round.id);
-                      const scoringType = tournament.scoring_type as ExtendedScoringType;
-                      const displayScore = scoringType === 'net' || scoringType === 'combined_net' 
-                        ? score.net 
-                        : score.gross;
-                      
-                      return (
-                        <TableCell key={round.id} align="center">
-                          {score.dnf ? (
-                            <Tooltip title="Did Not Finish">
-                              <Typography variant="caption" color="text.secondary">DNF</Typography>
-                            </Tooltip>
-                          ) : displayScore !== null ? (
-                            <Typography 
-                              variant="body2" 
-                              component="span" 
-                              sx={{ color: getScoreColor(displayScore) }}
-                            >
-                              {displayScore}
-                            </Typography>
-                          ) : (
-                            <Typography variant="caption" color="text.secondary">-</Typography>
-                          )}
-                        </TableCell>
-                      );
-                    })
-                  ) : (
-                    <>
-                      <TableCell align="center">
-                        {roundFilter !== 'all' ? (
-                          (() => {
+              {(() => {
+                const playerPositions = filteredPlayerScores.map(p => p.position);
+                const isNet = (tournament.scoring_type as ExtendedScoringType) === 'net' ||
+                  (tournament.scoring_type as ExtendedScoringType) === 'combined_net';
+                return filteredPlayerScores.map(player => {
+                const allRoundTotal = isNet ? player.total_net : player.total_gross;
+                const filteredTotal = roundFilter !== 'all' ? (player as any).filtered_score as number | null : null;
+                const displayTotal = roundFilter === 'all' ? allRoundTotal : filteredTotal;
+                return (
+                  <TableRow key={player.player_id} hover>
+                    <TableCell>
+                      {getPositionDisplay(player.position, playerPositions)}
+                    </TableCell>
+                    <TableCell>{player.name}</TableCell>
+                    {ScoringTypeRequiresTeams(tournament.scoring_type) && (
+                      <TableCell>{player.team_name || 'No Team'}</TableCell>
+                    )}
+                    {roundFilter === 'all' ? (
+                      extendedRounds.map(round => {
+                        const score = getPlayerRoundScore(player.player_id, round.id);
+                        const displayScore = isNet ? score.net : score.gross;
+                        return (
+                          <TableCell key={round.id} align="center">
+                            {score.dnf ? (
+                              <Tooltip title="Did Not Finish">
+                                <Typography variant="caption" color="text.secondary">DNF</Typography>
+                              </Tooltip>
+                            ) : displayScore !== null ? (
+                              <Typography variant="body2" component="span" sx={{ color: getScoreColor(displayScore) }}>
+                                {displayScore}
+                              </Typography>
+                            ) : (
+                              <Typography variant="caption" color="text.secondary">-</Typography>
+                            )}
+                          </TableCell>
+                        );
+                      })
+                    ) : (
+                      <>
+                        <TableCell align="center">
+                          {(() => {
                             const score = getPlayerRoundScore(player.player_id, roundFilter);
                             return score.dnf ? (
                               <Tooltip title="Did Not Finish">
                                 <Typography variant="caption" color="text.secondary">DNF</Typography>
                               </Tooltip>
                             ) : score.gross !== null ? (
-                              <Typography 
-                                variant="body2" 
-                                component="span" 
-                                sx={{ color: getScoreColor(score.gross) }}
-                              >
+                              <Typography variant="body2" component="span" sx={{ color: getScoreColor(score.gross) }}>
                                 {score.gross}
                               </Typography>
                             ) : (
                               <Typography variant="caption" color="text.secondary">-</Typography>
                             );
-                          })()
-                        ) : null}
-                      </TableCell>
-                      <TableCell align="center">
-                        {roundFilter !== 'all' ? (
-                          (() => {
+                          })()}
+                        </TableCell>
+                        <TableCell align="center">
+                          {(() => {
                             const score = getPlayerRoundScore(player.player_id, roundFilter);
                             return score.dnf ? (
                               <Tooltip title="Did Not Finish">
                                 <Typography variant="caption" color="text.secondary">DNF</Typography>
                               </Tooltip>
                             ) : score.net !== null ? (
-                              <Typography 
-                                variant="body2" 
-                                component="span" 
-                                sx={{ color: getScoreColor(score.net) }}
-                              >
+                              <Typography variant="body2" component="span" sx={{ color: getScoreColor(score.net) }}>
                                 {score.net}
                               </Typography>
                             ) : (
                               <Typography variant="caption" color="text.secondary">-</Typography>
                             );
-                          })()
-                        ) : null}
-                      </TableCell>
-                    </>
-                  )}
-                  <TableCell align="center">
-                    <Typography 
-                      variant="body2" 
-                      fontWeight="bold" 
-                      component="span"
-                      sx={{ 
-                        color: getScoreColor(
-                          (tournament.scoring_type as ExtendedScoringType) === 'net' ||
-                          (tournament.scoring_type as ExtendedScoringType) === 'combined_net'
-                            ? player.total_net
-                            : player.total_gross
-                        )
-                      }}
-                    >
-                      {(tournament.scoring_type as ExtendedScoringType) === 'net' || (tournament.scoring_type as ExtendedScoringType) === 'combined_net' 
-                        ? (player.total_net || '-')
-                        : (player.total_gross || '-')}
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              ))}
+                          })()}
+                        </TableCell>
+                      </>
+                    )}
+                    <TableCell align="center">
+                      <Typography
+                        variant="body2"
+                        fontWeight="bold"
+                        component="span"
+                        sx={{ color: getScoreColor(displayTotal ?? null) }}
+                      >
+                        {displayTotal !== null && displayTotal !== undefined ? displayTotal : '-'}
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                );
+              });
+              })()}
             </TableBody>
           </Table>
         </TableContainer>
