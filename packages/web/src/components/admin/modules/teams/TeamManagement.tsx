@@ -395,7 +395,7 @@ const TeamManagement: React.FC = () => {
                       .map((player: any) => (
                         <ListItem key={player.id}>
                           <ListItemText
-                            primary={`${player.first_name} ${player.last_name}`}
+                            primary={player.name}
                             secondary={`Position: ${player.position}`}
                           />
                           <ListItemSecondaryAction>

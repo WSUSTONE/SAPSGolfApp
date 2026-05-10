@@ -182,33 +182,17 @@ export class TeamService {
      * Otherwise, it creates a new team.
      */
     async saveTeam(
-      teamData: Omit<Team, 'created_at' | 'updated_at' | 'id'> & { id?: string }, // id is optional for creation
+      teamData: Omit<Team, 'created_at' | 'updated_at' | 'id'> & { id?: string },
       players: TeamPlayerInput[]
     ): Promise<AdminOperationResult<Team>> {
       try {
-        // Sort by handicap index and assign positions 1..n
         const sortedPlayers = await this.sortAndAssignPositions(players);
 
-        // Debug: Inspect outbound roster positions prior to RPC
-        try {
-          const summary = sortedPlayers.map(p => `${p.player_id}:${p.position}`).join(', ');
-          // Note: use console.log to ensure visibility in browser consoles (debug may be filtered)
-          console.log('[TeamService.saveTeam] Outbound roster positions:', summary);
-          console.log('[TeamService.saveTeam] Team payload:', {
-            id: teamData.id ?? null,
-            season_id: teamData.season_id,
-            name: teamData.name
-          });
-        } catch (_) {
-          // no-op
-        }
-
-        // Call secure RPC to atomically save team and roster and propagate to upcoming matches
         const { data, error } = await this.supabase.rpc('save_team' as any, {
-          p_team_id: teamData.id ?? null,
+          p_team_id:   teamData.id ?? null,
           p_season_id: teamData.season_id,
-          p_name: teamData.name,
-          p_players: sortedPlayers as any
+          p_name:      teamData.name,
+          p_players:   sortedPlayers as any,
         });
 
         if (error) throw error;
@@ -229,8 +213,9 @@ export class TeamService {
     }
 
     /**
-     * Permanently replace a player on a team. New player starts at 0 points naturally; past/in-progress matches unaffected
-     * by underlying RPC behavior. Validates season-wide uniqueness.
+     * Permanently replace a player on a team. Delegates to the replace_team_player
+     * RPC which avoids the position unique-constraint conflict in save_team, reorders
+     * positions via reorder_team_positions_by_index, and propagates to upcoming matches.
      */
     async replaceTeamPlayer(
       teamId: string,
@@ -239,47 +224,16 @@ export class TeamService {
       newPlayerId: string
     ): Promise<AdminOperationResult<Team>> {
       try {
-        // Log input parameters for debugging
-        console.log('[TeamService.replaceTeamPlayer] Params:', { teamId, seasonId, oldPlayerId, newPlayerId });
-        // Validate new player uniqueness in season
-        const unique = await this.assertPlayerUniqueInSeason(newPlayerId, seasonId, teamId);
-        if (!unique.ok) {
-          return {
-            success: false,
-            data: null,
-            error: new Error('Player is already assigned to another team in this season')
-          };
-        }
+        const { data, error } = await this.supabase.rpc('replace_team_player' as any, {
+          p_team_id:       teamId,
+          p_season_id:     seasonId,
+          p_old_player_id: oldPlayerId,
+          p_new_player_id: newPlayerId,
+        });
 
-        // Fetch current team to get name
-        const teamRes = await this.getTeamById(teamId);
-        if (!teamRes.success || !teamRes.data) {
-          return { success: false, data: null, error: teamRes.error || new Error('Team not found') };
-        }
+        if (error) throw error;
 
-        // Fetch current roster
-        const rosterRes = await this.getTeamPlayers(teamId);
-        if (!rosterRes.success || !Array.isArray(rosterRes.data)) {
-          return { success: false, data: null, error: rosterRes.error || new Error('Failed to load team roster') };
-        }
-
-        const currentIds: string[] = rosterRes.data.map((r: any) => r.player_id).filter(Boolean);
-        console.log('[TeamService.replaceTeamPlayer] Current roster ids:', currentIds.join(', '));
-        if (!currentIds.includes(oldPlayerId)) {
-          return { success: false, data: null, error: new Error('Player to replace is not on this team') };
-        }
-        if (currentIds.includes(newPlayerId)) {
-          return { success: false, data: null, error: new Error('New player is already on this team') };
-        }
-
-        const nextIds = currentIds.filter(id => id !== oldPlayerId).concat([newPlayerId]);
-        console.log('[TeamService.replaceTeamPlayer] Next roster ids:', nextIds.join(', '));
-        const nextPlayers: TeamPlayerInput[] = nextIds.map((id) => ({ player_id: id, position: 0 }));
-
-        return await this.saveTeam(
-          { id: teamId, name: teamRes.data.name, season_id: seasonId } as any,
-          nextPlayers
-        );
+        return { success: true, data: data as any, error: null };
       } catch (error) {
         console.error('Error replacing team player:', error);
         return { success: false, data: null, error: error as PostgrestError | Error };
