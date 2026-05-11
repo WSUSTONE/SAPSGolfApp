@@ -16,6 +16,7 @@ import ScorePad from './ScorePad';
 import ScorecardPhoto from './ScorecardPhoto';
 import { CommonStyles } from '../../styles/CommonStyles';
 import { formatDateLocal, formatTeeTime } from '../../utils/dateUtils';
+import TeeBadge from './TeeBadge';
 
 // SAPS Scoring Utility Functions - USGA-compliant implementation
 // Based on shared/src/utils/scoreCalculations.ts
@@ -188,7 +189,9 @@ const calculateTotalPoints = (
 interface Player {
   id: string;
   name: string;
+  firstName?: string;
   handicap: number;
+  teeName?: string | null;
 }
 
 interface Hole {
@@ -464,7 +467,10 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
             {/* Scores row */}
             <View style={styles.stickyRow}>
               <View style={styles.playerColumn}>
-                <Text style={styles.playerName}>{player.name}</Text>
+                <View style={styles.playerNameRow}>
+                  <Text style={styles.playerName}>{player.name}</Text>
+                  <TeeBadge teeName={player.teeName} size="small" />
+                </View>
                 <Text style={styles.playerHandicap}>HCP: {player.handicap}</Text>
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.holesScroll}>
@@ -823,6 +829,17 @@ const makeStyles = (colors: any) => StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.borderLight,
     minHeight: 40,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRightWidth: 1,
+    borderRightColor: colors.borderLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playerNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   playerName: {
     fontSize: 13,
@@ -830,19 +847,16 @@ const makeStyles = (colors: any) => StyleSheet.create({
     color: colors.textPrimary,
   },
   playerHandicap: {
-    fontSize: 10,
-    fontWeight: '400',
+    fontSize: 11,
     color: colors.textSecondary,
-    marginTop: 1,
+    marginTop: 2,
   },
   scoreCell: {
-    paddingVertical: 8,
-    paddingHorizontal: 6,
-    borderRightWidth: 1,
-    borderRightColor: colors.borderLight,
+    paddingVertical: 4,
+    paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 40,
+    minHeight: 44,
   },
   scoreText: {
     fontSize: 15,

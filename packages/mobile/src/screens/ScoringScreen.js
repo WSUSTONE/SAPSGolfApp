@@ -474,15 +474,17 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       
       // Set up players from match data (use DB data if available)
       const players = [
-        { 
-          id: rowPlayerId, 
-          name: playerMatchData?.player?.name || match.player_name || 'You', 
-          handicap: playerMatchData?.player_handicap ?? match.player_handicap ?? 0 
+        {
+          id: rowPlayerId,
+          name: playerMatchData?.player?.name || match.player_name || 'You',
+          handicap: playerMatchData?.player_handicap ?? match.player_handicap ?? 0,
+          teeName: playerMatchData?.tee_name ?? match.tee_name ?? null
         },
-        { 
-          id: rowOpponentId, 
-          name: playerMatchData?.opponent?.name || match.opponent_name || 'Opponent', 
-          handicap: playerMatchData?.opponent_handicap ?? match.opponent_handicap ?? 0 
+        {
+          id: rowOpponentId,
+          name: playerMatchData?.opponent?.name || match.opponent_name || 'Opponent',
+          handicap: playerMatchData?.opponent_handicap ?? match.opponent_handicap ?? 0,
+          teeName: playerMatchData?.opponent_tee_name ?? match.opponent_tee_name ?? null
         }
       ];
       

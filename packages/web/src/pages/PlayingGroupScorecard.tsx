@@ -21,7 +21,74 @@ interface ScorecardPlayer {
   gross_score: number | null;
   net_score: number | null;
   hole_scores: Record<string, number> | null;
+  tee_name?: string | null;
+  tee_color?: string | null;
 }
+
+interface TeeBadgeProps {
+  teeName: string | null | undefined;
+  teeColor: string | null | undefined;
+}
+
+// Tee badge component - shows abbreviated tee name with color
+const TeeBadge: React.FC<TeeBadgeProps> = ({ teeName, teeColor }) => {
+  if (!teeName) return null;
+
+  // Get abbreviated code
+  const getCode = (name: string): string => {
+    const lower = name.toLowerCase();
+    if (lower.includes('light blue')) return 'LB';
+    if (lower.includes('blue')) return 'B';
+    if (lower.includes('grey') || lower.includes('gray')) return 'G';
+    if (lower.includes('white')) return 'W';
+    if (lower.includes('red')) return 'R';
+    if (lower.includes('gold')) return 'Gd';
+    if (lower.includes('black')) return 'Bk';
+    return name.substring(0, 2).toUpperCase();
+  };
+
+  // Get color from tee color or derive from name
+  const getColor = (name: string, color: string | null | undefined): string => {
+    if (color) return color;
+    const lower = name.toLowerCase();
+    if (lower.includes('light blue')) return '#60a5fa'; // Light blue
+    if (lower.includes('blue')) return '#1e40af'; // Dark blue
+    if (lower.includes('grey') || lower.includes('gray')) return '#6b7280'; // Grey
+    if (lower.includes('white')) return '#f3f4f6'; // White-ish
+    if (lower.includes('red')) return '#dc2626'; // Red
+    if (lower.includes('gold')) return '#d97706'; // Gold
+    if (lower.includes('black')) return '#111827'; // Black
+    return '#4b5563'; // Default gray
+  };
+
+  const code = getCode(teeName);
+  const color = getColor(teeName, teeColor);
+  const isLightBg = color.toLowerCase().includes('f3f4f6') || color.toLowerCase().includes('white');
+
+  return (
+    <Box
+      component="span"
+      sx={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 24,
+        height: 24,
+        borderRadius: '4px',
+        backgroundColor: color,
+        color: isLightBg ? '#374151' : '#ffffff',
+        fontSize: '0.7rem',
+        fontWeight: 700,
+        border: `2px solid ${color}`,
+        boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
+        ml: 0.5,
+      }}
+      title={`Tee: ${teeName}`}
+    >
+      {code}
+    </Box>
+  );
+};
 
 interface CourseHole {
   hole_number: number;
@@ -109,10 +176,29 @@ const PlayingGroupScorecard: React.FC = () => {
         const sorted = [...sc.players].sort((a: ScorecardPlayer, b: ScorecardPlayer) =>
           a.player_name.localeCompare(b.player_name)
         );
-        setPlayers(sorted);
+
+        // Fetch tee assignments for these players
+        const playerIds = sorted.map((p: ScorecardPlayer) => p.player_id);
+        const { data: teeData } = await (supabase as any)
+          .from('tournament_players')
+          .select('player_id, tee_assignment, tees(name, color)')
+          .eq('tournament_id', tournamentId)
+          .in('player_id', playerIds);
+
+        // Merge tee data with players
+        const playersWithTees = sorted.map((p: ScorecardPlayer) => {
+          const teeRow = teeData?.find((t: any) => t.player_id === p.player_id);
+          return {
+            ...p,
+            tee_name: teeRow?.tee_assignment ?? teeRow?.tees?.name ?? null,
+            tee_color: teeRow?.tees?.color ?? null,
+          };
+        });
+
+        setPlayers(playersWithTees);
         // Sync local inputs with DB state
         const newInputs: Record<string, string> = {};
-        sorted.forEach((p: ScorecardPlayer) => {
+        playersWithTees.forEach((p: ScorecardPlayer) => {
           if (p.hole_scores) {
             Object.entries(p.hole_scores).forEach(([hole, gross]) => {
               newInputs[`${p.player_id}-${hole}`] = String(gross);
@@ -349,7 +435,10 @@ const PlayingGroupScorecard: React.FC = () => {
                 return (
                   <TableRow key={p.player_id} sx={{ bgcolor: pIdx % 2 === 0 ? 'transparent' : 'grey.50' }}>
                     <TableCell sx={{ position: 'sticky', left: 0, bgcolor: pIdx % 2 === 0 ? 'background.paper' : 'grey.50', zIndex: 1 }}>
-                      <Typography variant="body2" fontWeight="medium" noWrap>{p.player_name}</Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        <Typography variant="body2" fontWeight="medium" noWrap>{p.player_name}</Typography>
+                        <TeeBadge teeName={p.tee_name} teeColor={p.tee_color} />
+                      </Box>
                       <Typography variant="caption" color="text.secondary" noWrap>
                         {p.team_name ?? 'No team'} · +{ch}
                       </Typography>

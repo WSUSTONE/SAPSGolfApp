@@ -32,6 +32,7 @@ import { PointsRow } from './PointsRow';
 import { ScorecardUpload } from './ScorecardUpload';
 import { usePlayerMatchData } from './hooks/usePlayerMatchData';
 import { useScoreManagement } from './hooks/useScoreManagement';
+import { TeeBadge } from './TeeBadge';
 
 const MatchScorecard: React.FC = (): React.ReactElement | null => {
   const { id: playerMatchId } = useParams<{ id: string }>();
@@ -207,16 +208,22 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         {/* Player vs Opponent */}
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, mb: 1 }}>
           <Box sx={{ textAlign: 'center', flex: 1 }}>
-            <Typography variant="h6" fontWeight="700" color="primary">
-              {playerMatch.player_name || 'Player'}
-            </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
+              <Typography variant="h6" fontWeight="700" color="primary">
+                {playerMatch.player_name || 'Player'}
+              </Typography>
+              <TeeBadge teeName={playerMatch.tee_name} size="medium" />
+            </Box>
             <Typography variant="caption" color="text.secondary">HCP {playerMatch.player_handicap ?? '—'}</Typography>
           </Box>
           <Typography variant="h5" fontWeight="800" color="text.secondary" sx={{ px: 1 }}>vs</Typography>
           <Box sx={{ textAlign: 'center', flex: 1 }}>
-            <Typography variant="h6" fontWeight="700" color="primary">
-              {playerMatch.opponent_name?.trim() || 'Opponent'}
-            </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
+              <Typography variant="h6" fontWeight="700" color="primary">
+                {playerMatch.opponent_name?.trim() || 'Opponent'}
+              </Typography>
+              <TeeBadge teeName={playerMatch.opponent_tee_name} size="medium" />
+            </Box>
             <Typography variant="caption" color="text.secondary">HCP {playerMatch.opponent_handicap ?? '—'}</Typography>
           </Box>
         </Box>

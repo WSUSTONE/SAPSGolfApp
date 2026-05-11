@@ -13,12 +13,14 @@ import { useTheme } from '../../contexts/ThemeContext';
 import ScorePad from './ScorePad';
 import { CommonStyles } from '../../styles/CommonStyles';
 import { formatDateLocal, formatTeeTime } from '../../utils/dateUtils';
+import TeeBadge from './TeeBadge';
 
 interface Player {
   id: string;
   name: string;
   firstName?: string;
   handicap: number;
+  teeName?: string | null;
 }
 
 interface Hole {
@@ -442,6 +444,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
               <View style={styles.playerInfo}>
                 <View style={styles.playerNameRow}>
                   <Text style={styles.playerName}>{player.name}</Text>
+                  <TeeBadge teeName={player.teeName} size="small" />
                   {getsStroke && (
                     <View style={styles.strokeBadge}>
                       <Text style={styles.strokeText}>+1</Text>
