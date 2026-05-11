@@ -1,3 +1,21 @@
+## v1.4.6 — May 11, 2026
+
+_Changes since v1.4.6_
+
+### Features
+- Add Best 3 of 4 scoring utilities and comprehensive test coverage
+
+### Other Changes
+- ``` chore(mobile): remove commit hash from release notes markdown output
+- ``` feat(mobile,core): add 60+ forward tee selection and tournament signup UI
+- ``` fix(core,web): delegate team player replacement to RPC and fix save_team match propagation
+- ``` feat(mobile): display registration deadline on tournament cards and details screen
+- ``` feat(web): display registration deadline on tournament cards and signup page
+- ``` feat(web): add tournament signup management with player registration and payment tracking
+- ``` fix(mobile): add explicit --platform all flag and error handling to release scripts
+
+---
+
 ## v1.4.5 — May 5, 2026
 
 _Changes since v1.4.5_
