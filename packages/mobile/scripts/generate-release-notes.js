@@ -138,9 +138,9 @@ function buildMarkdown(version, date, grouped, from) {
     const items = grouped[type];
     if (!items || items.length === 0) continue;
     lines.push(`### ${label}`);
-    for (const { description, hash, breaking } of items) {
+    for (const { description, breaking } of items) {
       const breakingTag = breaking ? ' **[BREAKING]**' : '';
-      lines.push(`- ${description}${breakingTag} (${hash})`);
+      lines.push(`- ${description}${breakingTag}`);
     }
     lines.push('');
   }
