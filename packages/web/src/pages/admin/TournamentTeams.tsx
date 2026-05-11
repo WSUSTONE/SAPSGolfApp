@@ -42,6 +42,7 @@ import {
   PersonAdd as PersonAddIcon
 } from '@mui/icons-material';
 import { useAdmin } from '../../contexts/AdminContext';
+import { useSupabase } from '../../contexts/SupabaseContext';
 import { normalizeTeamName } from '@saps-golf/core';
 import type {
   Tournament,
@@ -66,6 +67,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { adminService, showNotification } = useAdmin();
+  const supabase = useSupabase();
   
   // State
   const [loading, setLoading] = useState<boolean>(true);
@@ -119,6 +121,22 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
     indexOverride: number | null;
     isActive: boolean;
   }>({ playerId: '', teamId: null, indexOverride: null, isActive: true });
+
+  // Signups state
+  const [signups, setSignups] = useState<Array<{
+    signup_id: string;
+    player_id: string;
+    player_name: string;
+    player_handicap: number | null;
+    signed_up_at: string;
+    paid_in_full: boolean;
+    amount_paid: number;
+    payment_method: string | null;
+    notes: string | null;
+  }>>([]);
+  const [selectedSignupIds, setSelectedSignupIds] = useState<string[]>([]);
+  const [signupsLoading, setSignupsLoading] = useState(false);
+  const [importingSignups, setImportingSignups] = useState(false);
 
   const refreshTeams = useCallback(async () => {
     if (!adminService || !id) {
@@ -274,20 +292,68 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
   const selectedAssignableCount = selectedPlayerIds.filter((id) =>
     unassignedPlayers.some((player) => player.id === id)
   ).length;
-  const selectedRemovableCount = selectedPlayerIds.filter((id) =>
-    dialogTeamPlayers.some((player) => player.id === id)
-  ).length;
+
+  const selectedRemovableCount = playerDialogTeam
+    ? selectedPlayerIds.filter((id) => {
+        const player = tournamentPlayers.find((tp) => tp.id === id);
+        return player && player.team_id === playerDialogTeam.id;
+      }).length
+    : 0;
+
+  const loadSignups = useCallback(async () => {
+    if (!adminService || !id) return;
+    setSignupsLoading(true);
+    try {
+      const { data, error } = await (supabase as any).rpc('admin_get_tournament_signups_for_teams', {
+        p_tournament_id: id
+      });
+      if (error) throw error;
+      setSignups(data || []);
+    } catch (error) {
+      console.error('Failed to load signups:', error);
+    } finally {
+      setSignupsLoading(false);
+    }
+  }, [adminService, id, supabase]);
+
+  const handleToggleSignupSelection = (signupId: string) => {
+    setSelectedSignupIds((prev) =>
+      prev.includes(signupId) ? prev.filter((id) => id !== signupId) : [...prev, signupId]
+    );
+  };
+
+  const handleImportSignups = async () => {
+    if (!adminService || !id || selectedSignupIds.length === 0) return;
+    setImportingSignups(true);
+    try {
+      const { data, error } = await (supabase as any).rpc('admin_import_signups_to_tournament', {
+        p_tournament_id: id,
+        p_signup_ids: selectedSignupIds
+      });
+      if (error) throw error;
+      
+      showNotification?.(`Imported ${data.imported_count} players from signups`, 'success');
+      setSelectedSignupIds([]);
+      await Promise.all([refreshTournamentPlayers(), loadSignups()]);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to import signups';
+      showToast(message, 'error');
+    } finally {
+      setImportingSignups(false);
+    }
+  };
 
   const refreshTournamentPlayers = useCallback(async () => {
-    if (!adminService || !id) {
-      return;
-    }
-
-    const playersResult = await adminService.getTournamentPlayers(id);
-    if (playersResult.success && playersResult.data) {
-      setTournamentPlayers(playersResult.data as TournamentPlayer[]);
-    } else if (playersResult.error) {
-      throw playersResult.error;
+    if (!adminService || !id) return;
+    try {
+      const playersResult = await adminService.getTournamentPlayers(id);
+      if (playersResult.success && playersResult.data) {
+        setTournamentPlayers(playersResult.data as TournamentPlayer[]);
+      } else if (playersResult.error) {
+        throw playersResult.error;
+      }
+    } catch (error) {
+      console.error('Failed to load tournament players:', error);
     }
   }, [adminService, id]);
 
@@ -336,7 +402,8 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
 
     loadTournament();
     loadAllPlayers();
-  }, [adminService, id, showNotification, loadAllPlayers]);
+    loadSignups();
+  }, [adminService, id, showNotification, loadAllPlayers, loadSignups]);
 
   const handleOpenRosterDialog = (mode: 'add' | 'edit', player?: TournamentPlayer) => {
     setRosterDialogMode(mode);
@@ -541,10 +608,10 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         </Typography>
         <Button
           startIcon={<ArrowBackIcon />}
-          onClick={() => navigate(-1)}
+          onClick={() => navigate(`/admin/tournaments/${id}`)}
           sx={{ mt: 2 }}
         >
-          Back to Tournaments
+          Back to Tournament
         </Button>
       </Box>
     );
@@ -553,7 +620,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
   return (
     <Box p={3}>
       <Box display="flex" alignItems="center" mb={3}>
-        <IconButton onClick={() => navigate(-1)} sx={{ mr: 2 }}>
+        <IconButton onClick={() => navigate(`/admin/tournaments/${id}`)} sx={{ mr: 2 }}>
           <ArrowBackIcon />
         </IconButton>
         <Typography variant="h4">{tournament.name} - Teams</Typography>
@@ -650,6 +717,91 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
                     No tournament players yet.
                   </TableCell>
                 </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </Paper>
+
+      {/* Signups List - Players who signed up but not yet imported */}
+      <Paper sx={{ mb: 3 }}>
+        <Box p={2} display="flex" alignItems="center" flexWrap="wrap" gap={2}>
+          <Box display="flex" alignItems="baseline" gap={1}>
+            <Typography variant="h6">Tournament Signups</Typography>
+            <Typography variant="body2" color="text.secondary">
+              {signups.length} signed up
+            </Typography>
+          </Box>
+          <Box flexGrow={1} />
+          {selectedSignupIds.length > 0 && (
+            <Button
+              variant="contained"
+              color="success"
+              startIcon={<AddIcon />}
+              onClick={handleImportSignups}
+              disabled={importingSignups}
+            >
+              {importingSignups ? (
+                <CircularProgress size={20} color="inherit" />
+              ) : (
+                `Import ${selectedSignupIds.length} to Tournament`
+              )}
+            </Button>
+          )}
+        </Box>
+        <TableContainer>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell padding="checkbox">Select</TableCell>
+                <TableCell>Player</TableCell>
+                <TableCell>Handicap</TableCell>
+                <TableCell>Signed Up</TableCell>
+                <TableCell>Payment</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {signupsLoading ? (
+                <TableRow>
+                  <TableCell colSpan={5} align="center">
+                    <CircularProgress size={24} />
+                  </TableCell>
+                </TableRow>
+              ) : signups.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} align="center">
+                    <Typography variant="body2" color="text.secondary" py={2}>
+                      No signups yet. Players can sign up from the tournament page.
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                signups.map((signup) => (
+                  <TableRow key={signup.signup_id} hover>
+                    <TableCell padding="checkbox">
+                      <Checkbox
+                        checked={selectedSignupIds.includes(signup.signup_id)}
+                        onChange={() => handleToggleSignupSelection(signup.signup_id)}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Typography fontWeight={500}>{signup.player_name}</Typography>
+                    </TableCell>
+                    <TableCell>{signup.player_handicap?.toFixed(1) ?? '—'}</TableCell>
+                    <TableCell>{new Date(signup.signed_up_at).toLocaleDateString()}</TableCell>
+                    <TableCell>
+                      {signup.paid_in_full ? (
+                        <Chip label="Paid" size="small" color="success" />
+                      ) : (
+                        <Chip 
+                          label={`$${signup.amount_paid || 0}`} 
+                          size="small" 
+                          color={signup.amount_paid > 0 ? "warning" : "default"} 
+                        />
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))
               )}
             </TableBody>
           </Table>

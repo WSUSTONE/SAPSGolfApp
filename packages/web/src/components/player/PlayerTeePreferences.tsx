@@ -189,10 +189,13 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
                 variant="outlined"
               />
               {currentAge != null && currentAge >= 60 && currentAge < 70 && (
-                <Chip label="Eligible: Light Blue (60+)" color="primary" size="small" />
+                <Chip label="Eligible: Light Blue (60+ - Selectable)" color="primary" size="small" />
               )}
               {currentAge != null && currentAge >= 70 && (
-                <Chip label="Eligible: Grey (70+)" color="secondary" size="small" />
+                <>
+                  <Chip label="Eligible: Light Blue (60+)" color="primary" size="small" />
+                  <Chip label="Eligible: Grey (70+)" color="secondary" size="small" />
+                </>
               )}
             </Box>
           )}
@@ -233,24 +236,56 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
                   disabled={disableAgeAdjustedToggle}
                 />
               }
-              label="Use forward tees"
+              label="Use age-adjusted tees"
             />
             <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>
               {currentAge != null && currentAge >= 70
-                ? 'Move forward from your position default. Grey tees are the most forward option.'
-                : 'Move one step forward from your position default to the Light Blue tees.'}
+                ? 'Choose to play from Light Blue (forward) or Grey (most forward) tees.'
+                : currentAge != null && currentAge >= 60
+                  ? 'Choose to play from Light Blue tees (one step forward from your position).'
+                  : 'Enable age-adjusted tee selection when you turn 60.'}
             </Typography>
           </Box>
         )}
 
-        {/* 60-69: automatic Light Blue — no explicit selection needed */}
-        {useAgeAdjusted && currentAge != null && currentAge >= 60 && currentAge < 70 && (
-          <Alert severity="success" sx={{ mb: 2 }} icon={false}>
-            ✓ You will automatically play from <strong>Light Blue tees</strong> (one step forward from your position default).
-          </Alert>
+        {/* 60-69: explicit tee selection (Light Blue only) */}
+        {useAgeAdjusted && currentAge != null && currentAge >= 60 && currentAge < 70 && ageAdjustedTees.length > 0 && (
+          <FormControl component="fieldset" sx={{ mb: 2 }}>
+            <FormLabel component="legend">Select your tee</FormLabel>
+            <RadioGroup
+              value={selectedTeeId || ''}
+              onChange={(e) => setSelectedTeeId(e.target.value)}
+            >
+              {ageAdjustedTees
+                .filter(option => option.label.toLowerCase().includes('light blue'))
+                .map((option) => (
+                  <FormControlLabel
+                    key={option.tee_id}
+                    value={option.tee_id}
+                    control={<Radio />}
+                    label={
+                      <Box>
+                        <Typography variant="body1">{option.label}</Typography>
+                        {(option.slope || option.rating) ? (
+                          <Typography variant="body2" color="text.secondary">
+                            Slope: {option.slope} | Rating: {option.rating}
+                          </Typography>
+                        ) : null}
+                      </Box>
+                    }
+                    disabled={eligibilityInfo.preference_locked && !isAdminView}
+                  />
+                ))}
+            </RadioGroup>
+            {!selectedTeeId && (
+              <Alert severity="warning" sx={{ mt: 1 }}>
+                Please select a tee to complete your preference.
+              </Alert>
+            )}
+          </FormControl>
         )}
 
-        {/* 70+: explicit tee selection (Grey is the most-forward option) */}
+        {/* 70+: explicit tee selection (Light Blue OR Grey) */}
         {useAgeAdjusted && currentAge != null && currentAge >= 70 && ageAdjustedTees.length > 0 && (
           <FormControl component="fieldset" sx={{ mb: 2 }}>
             <FormLabel component="legend">Select your forward tee</FormLabel>
@@ -277,6 +312,11 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
                 />
               ))}
             </RadioGroup>
+            {!selectedTeeId && (
+              <Alert severity="warning" sx={{ mt: 1 }}>
+                Please select a tee to complete your preference.
+              </Alert>
+            )}
           </FormControl>
         )}
 

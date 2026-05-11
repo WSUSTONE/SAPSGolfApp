@@ -29,7 +29,6 @@ import TournamentOverviewTab from './tournament-details/TournamentOverviewTab';
 import TournamentPlayersTab from './tournament-details/TournamentPlayersTab';
 import TournamentTeamsTab from './tournament-details/TournamentTeamsTab';
 import TournamentRoundsTab from './tournament-details/TournamentRoundsTab';
-import TournamentSignupsTab from '../components/tournament/TournamentSignupsTab';
 import { SessionProjection, formatDate, getStatusLabel, getStatusChipColor } from './tournament-details/utils';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -506,10 +505,10 @@ const TournamentDetails = () => {
           <Button
             variant="outlined"
             component={Link}
-            to={`/admin/tournaments/edit/${tournament.id}`}
+            to={`/admin/tournaments/${tournament.id}`}
             size={isMobile ? 'small' : 'medium'}
           >
-            Edit Tournament
+            Admin Hub
           </Button>
         )}
       </Box>
@@ -580,9 +579,6 @@ const TournamentDetails = () => {
             ) : (
               <Tab label="Rounds" id="tournament-tab-3" />
             )}
-            {isAdmin && tournament?.is_registration_open && (
-              <Tab label="Signups" id="tournament-tab-signups" />
-            )}
           </Tabs>
         </Box>
 
@@ -649,16 +645,6 @@ const TournamentDetails = () => {
           />
         </TabPanel>
 
-        {isAdmin && tournament?.is_registration_open && (
-          <TabPanel value={tabValue} index={teams.length > 0 ? 4 : 3}>
-            <TournamentSignupsTab
-              tournamentId={tournament.id}
-              entryFee={tournament.entry_fee ?? null}
-              isRegistrationOpen={tournament.is_registration_open}
-              maxParticipants={tournament.max_participants ?? null}
-            />
-          </TabPanel>
-        )}
       </Paper>
     </Box>
   );

@@ -648,8 +648,42 @@ export default function TournamentDetailsScreen({ route, navigation }) {
   const [myTeamId, setMyTeamId] = useState(null); // for scramble_6
   const [roundTeamIds, setRoundTeamIds] = useState({}); // roundId -> teamId[] for scramble_6
 
+  // Signup states
+  const [mySignup, setMySignup] = useState(null); // null if not signed up
+  const [signupLoading, setSignupLoading] = useState(false);
+  const [signupError, setSignupError] = useState(null);
+
   // Check if this is a Team Cup tournament
   const isTeamCupTournament = tournament?.format_subtype === 'team_cup_play';
+
+  // Check if registration is open and deadline hasn't passed
+  const isRegistrationOpen = tournament?.is_registration_open && 
+    (!tournament?.registration_deadline || new Date(tournament.registration_deadline) > new Date());
+
+  // Check player's signup status for this tournament
+  const checkSignupStatus = useCallback(async (tId) => {
+    if (!tId) return;
+    try {
+      const { data, error } = await supabase
+        .from('tournament_signups')
+        .select('*')
+        .eq('tournament_id', tId)
+        .eq('player_id', player?.id)
+        .is('withdrawn_at', null)
+        .order('signed_up_at', { ascending: false })
+        .limit(1)
+        .single();
+      
+      if (error && error.code !== 'PGRST116') { // PGRST116 = no rows found
+        console.error('Error checking signup status:', error);
+        return;
+      }
+      
+      setMySignup(data || null);
+    } catch (err) {
+      console.error('Error in checkSignupStatus:', err);
+    }
+  }, [player?.id]);
 
   // Fetch all tournament data
   const fetchTournamentData = useCallback(async () => {
@@ -721,6 +755,11 @@ export default function TournamentDetailsScreen({ route, navigation }) {
             setMyTeamId(myEntry?.team_id ?? null);
           }
         }
+
+        // Check player's signup status
+        if (player?.id && tournamentData.is_registration_open) {
+          await checkSignupStatus(tournamentData.id);
+        }
       }
 
     } catch (err) {
@@ -730,7 +769,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [tournamentId]);
+  }, [tournamentId, checkSignupStatus, player?.id]);
 
   // Initial load
   useEffect(() => {
@@ -749,6 +788,55 @@ export default function TournamentDetailsScreen({ route, navigation }) {
     setRefreshing(true);
     fetchTournamentData();
   }, [fetchTournamentData]);
+
+  // Sign up for tournament
+  const handleSignup = async () => {
+    if (!player?.id || !tournament?.id) return;
+    
+    setSignupLoading(true);
+    setSignupError(null);
+    
+    try {
+      const { data, error } = await supabase.rpc('sign_up_for_tournament', {
+        p_tournament_id: tournament.id
+      });
+      
+      if (error) {
+        setSignupError(error.message);
+      } else {
+        // Refresh signup status
+        await checkSignupStatus(tournament.id);
+      }
+    } catch (err) {
+      setSignupError(err.message || 'Failed to sign up');
+    } finally {
+      setSignupLoading(false);
+    }
+  };
+
+  // Withdraw from tournament
+  const handleWithdraw = async () => {
+    if (!player?.id || !tournament?.id || !mySignup) return;
+    
+    setSignupLoading(true);
+    setSignupError(null);
+    
+    try {
+      const { data, error } = await supabase.rpc('withdraw_from_tournament', {
+        p_tournament_id: tournament.id
+      });
+      
+      if (error) {
+        setSignupError(error.message);
+      } else {
+        setMySignup(null);
+      }
+    } catch (err) {
+      setSignupError(err.message || 'Failed to withdraw');
+    } finally {
+      setSignupLoading(false);
+    }
+  };
 
   // Get available tabs based on tournament data
   const getAvailableTabs = () => {
@@ -836,7 +924,18 @@ export default function TournamentDetailsScreen({ route, navigation }) {
         }
       >
         {activeTab === 'overview' && (
-          <OverviewTab tournament={tournament} players={players} teams={teams} teamPoints={teamPoints} />
+          <OverviewTab 
+            tournament={tournament} 
+            players={players} 
+            teams={teams} 
+            teamPoints={teamPoints}
+            isRegistrationOpen={isRegistrationOpen}
+            mySignup={mySignup}
+            signupLoading={signupLoading}
+            signupError={signupError}
+            onSignup={handleSignup}
+            onWithdraw={handleWithdraw}
+          />
         )}
         {activeTab === 'leaderboard' && (
           <LeaderboardTab 
@@ -889,7 +988,18 @@ function LeaderboardTab({ tournament, players, teams, rounds, currentPlayerId })
 }
 
 // Overview Tab Component
-function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
+function OverviewTab({ 
+  tournament, 
+  players, 
+  teams, 
+  teamPoints = {},
+  isRegistrationOpen,
+  mySignup,
+  signupLoading,
+  signupError,
+  onSignup,
+  onWithdraw
+}) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
@@ -980,15 +1090,106 @@ function OverviewTab({ tournament, players, teams, teamPoints = {} }) {
         </View>
       </View>
 
-      {/* Registration Info */}
-      {tournament.is_registration_open && tournament.registration_deadline && (
-        <View style={[styles.card, { backgroundColor: Colors.successLight }]}>
-          <View style={styles.statusMessage}>
-            <Text style={[styles.statusMessageIcon, { color: Colors.success }]}>✓</Text>
-            <Text style={[styles.statusMessageText, { color: Colors.success, fontWeight: '600' }]}>
-              Registration open until {formatDateLocal(tournament.registration_deadline)}
+      {/* Registration Info & Signup UI */}
+      {tournament.is_registration_open && (
+        <View style={[styles.card, { backgroundColor: mySignup ? Colors.successLight : colors.cardBackground }]}>
+          {mySignup ? (
+            // Already signed up view
+            <View>
+              <View style={styles.statusMessage}>
+                <Text style={[styles.statusMessageIcon, { color: Colors.success }]}>✓</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.statusMessageText, { color: Colors.success, fontWeight: '600' }]}>
+                    You're signed up!
+                  </Text>
+                  <Text style={{ fontSize: Typography.xs, color: Colors.success, marginTop: 2 }}>
+                    Signed up on {formatDateLocal(mySignup.signed_up_at)}
+                  </Text>
+                  {mySignup.payment_status && (
+                    <Text style={{ fontSize: Typography.xs, color: Colors.success }}>
+                      Payment: {mySignup.payment_status}
+                    </Text>
+                  )}
+                </View>
+              </View>
+              
+              {/* Withdraw button */}
+              <TouchableOpacity
+                onPress={onWithdraw}
+                disabled={signupLoading}
+                style={{
+                  marginTop: Spacing.md,
+                  padding: Spacing.md,
+                  borderRadius: BorderRadius.md,
+                  borderWidth: 1,
+                  borderColor: Colors.error,
+                  backgroundColor: 'transparent',
+                  alignItems: 'center',
+                }}
+              >
+                {signupLoading ? (
+                  <ActivityIndicator size="small" color={Colors.error} />
+                ) : (
+                  <Text style={{ color: Colors.error, fontWeight: '600' }}>
+                    Withdraw Signup
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          ) : isRegistrationOpen ? (
+            // Not signed up - show signup button
+            <View>
+              <View style={styles.statusMessage}>
+                <Text style={[styles.statusMessageIcon, { color: Colors.primary }]}>📝</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.statusMessageText, { color: colors.textPrimary, fontWeight: '600' }]}>
+                    Registration Open
+                  </Text>
+                  {tournament.registration_deadline && (
+                    <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginTop: 2 }}>
+                      Sign up by {formatDateLocal(tournament.registration_deadline)}
+                    </Text>
+                  )}
+                </View>
+              </View>
+              
+              {/* Signup button */}
+              <TouchableOpacity
+                onPress={onSignup}
+                disabled={signupLoading}
+                style={{
+                  marginTop: Spacing.md,
+                  padding: Spacing.md,
+                  borderRadius: BorderRadius.md,
+                  backgroundColor: Colors.success,
+                  alignItems: 'center',
+                }}
+              >
+                {signupLoading ? (
+                  <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+                ) : (
+                  <Text style={{ color: Colors.textOnPrimary, fontWeight: '700', fontSize: Typography.md }}>
+                    Sign Up for Tournament
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          ) : (
+            // Registration closed
+            <View style={styles.statusMessage}>
+              <Text style={[styles.statusMessageIcon, { color: Colors.gray }]}>🔒</Text>
+              <Text style={[styles.statusMessageText, { color: Colors.gray }]}>
+                Registration closed
+              </Text>
+            </View>
+          )}
+          
+          {/* Error message */}
+          {signupError && (
+            <Text style={{ color: Colors.error, fontSize: Typography.sm, marginTop: Spacing.sm, textAlign: 'center' }}>
+              {signupError}
             </Text>
-          </View>
+          )}
         </View>
       )}
 

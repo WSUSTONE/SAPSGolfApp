@@ -431,8 +431,8 @@ const TournamentRounds = () => {
         <Typography variant="h6" color="error">
           Tournament not found
         </Typography>
-        <Button component={Link} to="/admin/tournaments" sx={{ mt: 2 }}>
-          Back to Tournaments
+        <Button component={Link} to={`/admin/tournaments/${id}`} sx={{ mt: 2 }}>
+          Back to Tournament
         </Button>
       </Box>
     );
@@ -444,7 +444,7 @@ const TournamentRounds = () => {
         <Button
           startIcon={<ArrowBackIcon />}
           component={Link}
-          to={`/admin/tournaments/edit/${id}`}
+          to={`/admin/tournaments/${id}`}
           sx={{ mr: 2 }}
         >
           Back

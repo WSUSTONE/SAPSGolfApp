@@ -19,7 +19,11 @@ import {
   MenuItem,
   TextField,
 } from '@mui/material';
-import { CheckCircle as CheckCircleIcon, EmojiEvents as TournamentIcon } from '@mui/icons-material';
+import {
+  CheckCircle as CheckCircleIcon,
+  EmojiEvents as TournamentIcon,
+  ExitToApp as WithdrawIcon,
+} from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { useLeague } from '../contexts/LeagueContext';
 import { useSupabase } from '../contexts/SupabaseContext';
@@ -91,6 +95,8 @@ const TournamentSignup = () => {
   const [loading, setLoading] = useState(true);
   const [signupsLoading, setSignupsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawConfirm, setWithdrawConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rulesAccepted, setRulesAccepted] = useState(false);
   const [rosterSearch, setRosterSearch] = useState('');
@@ -254,6 +260,42 @@ const TournamentSignup = () => {
     }
   }, [selectedTournamentId, rulesAccepted, supabase, player?.id]);
 
+  const handleWithdraw = useCallback(async () => {
+    if (!selectedTournamentId) return;
+
+    try {
+      setWithdrawing(true);
+      setError(null);
+
+      const { error: withdrawError } = await rpc('withdraw_from_tournament', {
+        p_tournament_id: selectedTournamentId,
+      });
+
+      if (withdrawError) throw withdrawError;
+
+      setPlayerSignup(null);
+      setWithdrawConfirm(false);
+
+      // Refresh the public signups list and registration status
+      const [{ data: refreshedSignups }, { data: refreshedStatus }] = await Promise.all([
+        rpc<TournamentSignup[]>('get_tournament_signups', {
+          p_tournament_id: selectedTournamentId,
+        }),
+        rpc<RegistrationStatus>('get_tournament_registration_status', {
+          p_tournament_id: selectedTournamentId,
+        }),
+      ]);
+
+      if (refreshedSignups) setSignups(Array.isArray(refreshedSignups) ? refreshedSignups : []);
+      if (refreshedStatus) setRegistrationStatus(refreshedStatus);
+    } catch (err: any) {
+      log('Error withdrawing:', err);
+      setError(err.message || 'Failed to withdraw from tournament');
+    } finally {
+      setWithdrawing(false);
+    }
+  }, [selectedTournamentId, rpc]);
+
   const formatCurrency = (amount: number | null) => {
     if (amount === null) return null;
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
@@ -391,6 +433,43 @@ const TournamentSignup = () => {
               <> We'll keep you posted with any next steps.</>
             )}
           </Alert>
+
+          <Box sx={{ mt: 2 }}>
+            {withdrawConfirm ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                <Typography variant="body2" color="text.secondary">
+                  Are you sure you want to withdraw your registration?
+                </Typography>
+                <Button
+                  variant="contained"
+                  color="error"
+                  size="small"
+                  onClick={handleWithdraw}
+                  disabled={withdrawing}
+                >
+                  {withdrawing ? <CircularProgress size={18} color="inherit" /> : 'Yes, withdraw'}
+                </Button>
+                <Button
+                  variant="text"
+                  size="small"
+                  onClick={() => setWithdrawConfirm(false)}
+                  disabled={withdrawing}
+                >
+                  Cancel
+                </Button>
+              </Box>
+            ) : (
+              <Button
+                variant="text"
+                color="error"
+                size="small"
+                startIcon={<WithdrawIcon />}
+                onClick={() => setWithdrawConfirm(true)}
+              >
+                Withdraw registration
+              </Button>
+            )}
+          </Box>
         </Paper>
       ) : (
         <Paper sx={{ p: { xs: 2, sm: 3 }, mb: { xs: 2, sm: 3 } }}>

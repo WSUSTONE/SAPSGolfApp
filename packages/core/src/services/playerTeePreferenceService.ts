@@ -270,7 +270,13 @@ export class PlayerTeePreferenceService {
         .eq('season_id', seasonId)
         .eq('position_group', positionGroup);
 
-      // Get senior/forward tee mapping options for age-adjusted selections
+      // Get forward (group 2) and senior (group 3) tee mappings for age-adjusted selections
+      const { data: forwardMappings } = await this.supabase
+        .from('season_tee_mappings')
+        .select('tee_id')
+        .eq('season_id', seasonId)
+        .eq('position_group', 2);
+
       const { data: seniorMappings } = await this.supabase
         .from('season_tee_mappings')
         .select('tee_id')
@@ -279,6 +285,7 @@ export class PlayerTeePreferenceService {
         
       // Get tee details for mapped tees
       const mappingIds = mappings?.map(m => m.tee_id) || [];
+      const forwardMappingIds = forwardMappings?.map(m => m.tee_id) || [];
       const seniorMappingIds = seniorMappings?.map(m => m.tee_id) || [];
       
       if (mappingIds.length > 0) {
@@ -303,6 +310,34 @@ export class PlayerTeePreferenceService {
         }
       }
 
+      // Age 60+ can select forward tees (group 2 / Light Blue)
+      const canUseForwardTees = adminOverride || (currentAge != null && currentAge >= 60);
+      if (canUseForwardTees && forwardMappingIds.length > 0) {
+        const { data: forwardTees } = await this.supabase
+          .from('tees')
+          .select('id, name, slope, rating')
+          .in('id', forwardMappingIds);
+
+        for (const tee of forwardTees || []) {
+          if (!addedTeeNames.has(tee.name)) {
+            addedTeeNames.add(tee.name);
+            const ageLabel = currentAge && currentAge >= 70 ? 'Light Blue (60+ option)' : 'Light Blue (60+)';
+            options.push({
+              tee_id: tee.id,
+              tee_name: tee.name,
+              slope: tee.slope,
+              rating: tee.rating,
+              label: `${tee.name} (${ageLabel})`,
+              description: currentAge && currentAge >= 70 
+                ? 'Forward tee option available at age 60+' 
+                : 'Forward tee available at age 60+',
+              is_default_for_position: false
+            });
+          }
+        }
+      }
+
+      // Age 70+ can also select senior tees (group 3 / Grey)
       if (canUseSeniorTees && seniorMappingIds.length > 0) {
         const { data: seniorTees } = await this.supabase
           .from('tees')
@@ -317,8 +352,8 @@ export class PlayerTeePreferenceService {
               tee_name: tee.name,
               slope: tee.slope,
               rating: tee.rating,
-              label: `${tee.name} (70+ senior tee)`,
-              description: 'Configured for players age 70+',
+              label: `${tee.name} (Grey - 70+ senior option)`,
+              description: 'Most forward tee option for age 70+',
               is_default_for_position: false
             });
           }
@@ -327,11 +362,16 @@ export class PlayerTeePreferenceService {
 
       // Get age-eligible tees from eligibility info
       if (eligibilityInfo) {
-        // Only 'senior' (group-3 / 70+) overrides are explicitly selectable.
-        // 'forward' (group-2 / 60+) tees are applied automatically and must not
-        // appear here — they would block the correct 70+ Grey entry via dedup.
+        // Include both forward (60+) and senior (70+) tees as selectable options.
+        // Players 60-69 can select forward tees (group 2).
+        // Players 70+ can select both forward (group 2) and senior (group 3) tees.
         const eligibleOverrides = (eligibilityInfo.eligible_age_overrides || []).filter(
-          (o: any) => (o.tier === 'senior' || o.min_age >= 70) && (adminOverride || o.eligible)
+          (o: any) => {
+            // Must be eligible based on age
+            if (!adminOverride && !o.eligible) return false;
+            // Include forward (60+) and senior (70+) options
+            return o.tier === 'forward' || o.tier === 'senior' || o.min_age >= 60;
+          }
         );
         
         for (const override of eligibleOverrides) {

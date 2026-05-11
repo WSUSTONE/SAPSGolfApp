@@ -1,0 +1,357 @@
+import { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import {
+  Box,
+  Typography,
+  Paper,
+  Tabs,
+  Tab,
+  Button,
+  CircularProgress,
+  Chip,
+  Divider,
+  Card,
+  CardContent,
+  CardActions,
+  Grid,
+  Alert,
+} from '@mui/material';
+import {
+  ArrowBack as ArrowBackIcon,
+  Edit as EditIcon,
+  Visibility as VisibilityIcon,
+  Group as GroupIcon,
+  DateRange as RoundsIcon,
+  Place as CourseIcon,
+  EmojiEvents as TrophyIcon,
+  DateRange as DateIcon,
+} from '@mui/icons-material';
+import { useSupabase } from '../../contexts/SupabaseContext';
+import TournamentSignupsTab from '../../components/tournament/TournamentSignupsTab';
+import { ScoringTypeLabels, computeTournamentStatus } from '@saps-golf/core';
+import { formatDate, getStatusLabel, getStatusChipColor } from '../tournament-details/utils';
+
+interface TabPanelProps {
+  children?: React.ReactNode;
+  index: number;
+  value: number;
+}
+
+function TabPanel({ children, value, index }: TabPanelProps) {
+  return (
+    <div hidden={value !== index}>
+      {value === index && <Box sx={{ p: { xs: 1.5, sm: 2, md: 3 } }}>{children}</Box>}
+    </div>
+  );
+}
+
+const AdminTournamentHub = () => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const supabase = useSupabase();
+
+  const [tournament, setTournament] = useState<any>(null);
+  const [playerCount, setPlayerCount] = useState<number>(0);
+  const [teamCount, setTeamCount] = useState<number>(0);
+  const [roundCount, setRoundCount] = useState<number>(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState(0);
+
+  const fetchData = useCallback(async () => {
+    if (!id) return;
+    try {
+      setLoading(true);
+      setError(null);
+
+      const [
+        { data: tournamentData, error: tErr },
+        { count: players },
+        { count: teams },
+        { count: rounds },
+      ] = await Promise.all([
+        supabase
+          .from('tournaments')
+          .select(`
+            id, name, start_date, end_date, status, scoring_type, format_subtype,
+            is_registration_open, max_participants, entry_fee, registration_deadline,
+            description,
+            course:courses(id, name),
+            season:seasons(id, name)
+          `)
+          .eq('id', id)
+          .single(),
+        supabase
+          .from('tournament_players')
+          .select('id', { count: 'exact', head: true })
+          .eq('tournament_id', id),
+        supabase
+          .from('tournament_teams')
+          .select('id', { count: 'exact', head: true })
+          .eq('tournament_id', id),
+        supabase
+          .from('tournament_rounds')
+          .select('id', { count: 'exact', head: true })
+          .eq('tournament_id', id),
+      ]);
+
+      if (tErr) throw tErr;
+      setTournament(tournamentData);
+      setPlayerCount(players ?? 0);
+      setTeamCount(teams ?? 0);
+      setRoundCount(rounds ?? 0);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load tournament');
+    } finally {
+      setLoading(false);
+    }
+  }, [id, supabase]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  if (loading) {
+    return (
+      <Box display="flex" justifyContent="center" alignItems="center" minHeight="60vh">
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (error || !tournament) {
+    return (
+      <Box sx={{ p: 3 }}>
+        <Alert severity="error">{error || 'Tournament not found'}</Alert>
+        <Button component={Link} to="/admin/tournaments" sx={{ mt: 2 }} startIcon={<ArrowBackIcon />}>
+          Back to Tournaments
+        </Button>
+      </Box>
+    );
+  }
+
+  const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
+
+  return (
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      {/* Breadcrumb / back nav */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2, flexWrap: 'wrap' }}>
+        <Button
+          startIcon={<ArrowBackIcon />}
+          component={Link}
+          to="/admin/tournaments"
+          size="small"
+          variant="text"
+        >
+          Tournaments
+        </Button>
+        <Typography variant="body2" color="text.secondary">/</Typography>
+        <Typography variant="body2" color="text.secondary" noWrap>
+          {tournament.name}
+        </Typography>
+      </Box>
+
+      {/* Header */}
+      <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', mb: 3, flexWrap: 'wrap', gap: 2 }}>
+        <Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+            <Typography variant="h5" component="h1">
+              {tournament.name}
+            </Typography>
+            <Chip
+              label={getStatusLabel(computedStatus)}
+              color={getStatusChipColor(computedStatus)}
+              size="small"
+            />
+          </Box>
+          {tournament.season?.name && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              {tournament.season.name}
+            </Typography>
+          )}
+        </Box>
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<VisibilityIcon />}
+            component={Link}
+            to={`/tournaments/${id}`}
+          >
+            Player View
+          </Button>
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={<EditIcon />}
+            component={Link}
+            to={`/admin/tournaments/edit/${id}`}
+          >
+            Edit Settings
+          </Button>
+        </Box>
+      </Box>
+
+      {/* Tabs */}
+      <Paper elevation={2}>
+        <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+          <Tabs
+            value={tab}
+            onChange={(_e, v) => setTab(v)}
+            variant="scrollable"
+            scrollButtons="auto"
+            allowScrollButtonsMobile
+          >
+            <Tab label="Overview" />
+            <Tab label="Signups" />
+            <Tab label="Roster & Teams" />
+            <Tab label="Rounds" />
+          </Tabs>
+        </Box>
+
+        {/* Overview */}
+        <TabPanel value={tab} index={0}>
+          <Grid container spacing={2}>
+            <Grid item xs={12} sm={6} md={3}>
+              <Paper variant="outlined" sx={{ p: 2 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                  <DateIcon fontSize="small" color="primary" />
+                  <Typography variant="caption" color="text.secondary">Dates</Typography>
+                </Box>
+                <Typography variant="body2">
+                  {formatDate(tournament.start_date)} – {formatDate(tournament.end_date)}
+                </Typography>
+              </Paper>
+            </Grid>
+
+            {tournament.course && (
+              <Grid item xs={12} sm={6} md={3}>
+                <Paper variant="outlined" sx={{ p: 2 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                    <CourseIcon fontSize="small" color="primary" />
+                    <Typography variant="caption" color="text.secondary">Course</Typography>
+                  </Box>
+                  <Typography variant="body2">{tournament.course.name}</Typography>
+                </Paper>
+              </Grid>
+            )}
+
+            <Grid item xs={12} sm={6} md={3}>
+              <Paper variant="outlined" sx={{ p: 2 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                  <TrophyIcon fontSize="small" color="primary" />
+                  <Typography variant="caption" color="text.secondary">Scoring</Typography>
+                </Box>
+                <Typography variant="body2">
+                  {(ScoringTypeLabels as Record<string, string>)[tournament.scoring_type] ?? tournament.scoring_type}
+                </Typography>
+              </Paper>
+            </Grid>
+
+            {tournament.is_registration_open && (
+              <Grid item xs={12} sm={6} md={3}>
+                <Paper variant="outlined" sx={{ p: 2 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                    <GroupIcon fontSize="small" color="primary" />
+                    <Typography variant="caption" color="text.secondary">Registration</Typography>
+                  </Box>
+                  <Typography variant="body2">
+                    Open
+                    {tournament.entry_fee ? ` · $${tournament.entry_fee}` : ''}
+                    {tournament.registration_deadline
+                      ? ` · Deadline ${formatDate(tournament.registration_deadline)}`
+                      : ''}
+                  </Typography>
+                </Paper>
+              </Grid>
+            )}
+          </Grid>
+
+          {tournament.description && (
+            <>
+              <Divider sx={{ my: 2 }} />
+              <Typography variant="body2" color="text.secondary">
+                {tournament.description}
+              </Typography>
+            </>
+          )}
+        </TabPanel>
+
+        {/* Signups */}
+        <TabPanel value={tab} index={1}>
+          <TournamentSignupsTab
+            tournamentId={id!}
+            entryFee={tournament.entry_fee ?? null}
+            isRegistrationOpen={tournament.is_registration_open ?? false}
+            maxParticipants={tournament.max_participants ?? null}
+          />
+        </TabPanel>
+
+        {/* Roster & Teams */}
+        <TabPanel value={tab} index={2}>
+          <Grid container spacing={2}>
+            <Grid item xs={12} sm={6}>
+              <Card variant="outlined">
+                <CardContent>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                    <GroupIcon color="primary" />
+                    <Typography variant="h6">Roster</Typography>
+                  </Box>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                    Add and remove tournament players, set handicap index overrides,
+                    and assign players to teams.
+                  </Typography>
+                  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                    <Chip label={`${playerCount} players`} size="small" color="primary" />
+                    <Chip label={`${teamCount} teams`} size="small" />
+                  </Box>
+                </CardContent>
+                <CardActions>
+                  <Button
+                    variant="contained"
+                    size="small"
+                    onClick={() => navigate(`/admin/tournaments/${id}/teams`)}
+                  >
+                    Manage Roster & Teams
+                  </Button>
+                </CardActions>
+              </Card>
+            </Grid>
+          </Grid>
+        </TabPanel>
+
+        {/* Rounds */}
+        <TabPanel value={tab} index={3}>
+          <Grid container spacing={2}>
+            <Grid item xs={12} sm={6}>
+              <Card variant="outlined">
+                <CardContent>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                    <RoundsIcon color="primary" />
+                    <Typography variant="h6">Rounds</Typography>
+                  </Box>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                    Create and configure rounds, assign teams, set tee times,
+                    and manage tee sheets and score entry.
+                  </Typography>
+                  <Chip label={`${roundCount} round${roundCount !== 1 ? 's' : ''}`} size="small" color="primary" />
+                </CardContent>
+                <CardActions>
+                  <Button
+                    variant="contained"
+                    size="small"
+                    onClick={() => navigate(`/admin/tournaments/${id}/rounds`)}
+                  >
+                    Manage Rounds
+                  </Button>
+                </CardActions>
+              </Card>
+            </Grid>
+          </Grid>
+        </TabPanel>
+      </Paper>
+    </Box>
+  );
+};
+
+export default AdminTournamentHub;

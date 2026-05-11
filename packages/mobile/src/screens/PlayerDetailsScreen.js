@@ -430,7 +430,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
     const { error: rpcError } = await supabase.rpc('update_player_tee_preference', {
       p_player_id: playerId,
       p_season_id: seasonId,
-      p_preferred_tee_id: (useAgeAdjusted && (age >= 70 || isAdminView)) ? selectedTeeId : null,
+      p_preferred_tee_id: (useAgeAdjusted && (age >= 60 || isAdminView)) ? selectedTeeId : null,
       p_use_age_adjusted_tee: useAgeAdjusted,
       p_admin_override: isAdminView,
     });
@@ -550,11 +550,15 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const teeAge = teeEligibility ? (teeEligibility.current_age ?? 0) : 0;
   const teeLocked = teeEligibility ? teeEligibility.preference_locked : false;
   const teeOverrides = teeEligibility ? (teeEligibility.eligible_age_overrides ?? []) : [];
+  // Deduplicate by tee name (not tee_id) since same tee color exists across multiple courses
+  const forward60Tees = Array.from(
+    new Map(teeOverrides.filter(function(o) { return Number(o.min_age) === 60 && o.tier === 'forward' && (isAdminView || o.eligible); }).map(function(o) { return [o.tee_name, o]; })).values()
+  );
   const senior70Tees = Array.from(
-    new Map(teeOverrides.filter(function(o) { return o.min_age === 70 && (isAdminView || o.eligible); }).map(function(o) { return [o.tee_id, o]; })).values()
+    new Map(teeOverrides.filter(function(o) { return Number(o.min_age) === 70 && o.tier === 'senior' && (isAdminView || o.eligible); }).map(function(o) { return [o.tee_name, o]; })).values()
   );
   const years60Until = teeOverrides.length > 0
-    ? (teeOverrides.find(function(o) { return o.min_age === 60; }) || {}).years_until
+    ? (teeOverrides.find(function(o) { return Number(o.min_age) === 60; }) || {}).years_until
     : null;
   const teeCollapsedLabel = teeLocked
     ? ('Locked \u00B7 ' + (teeEligibility && teeEligibility.current_preference ? teeEligibility.current_preference : 'Standard tees'))
@@ -1178,12 +1182,84 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                           </View>
                         </TouchableOpacity>
 
-                        {/* 70+ senior tee picker */}
-                        {useAgeAdjusted && (teeAge >= 70 || isAdminView) && senior70Tees.length > 0 && (
+                        {/* 60-69: Light Blue tee picker only */}
+                        {useAgeAdjusted && teeAge >= 60 && teeAge < 70 && forward60Tees.length > 0 && (
                           <View style={{ marginTop: 4 }}>
                             <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: Spacing.sm }}>
-                              Select your preferred senior tee:
+                              Select your tee:
                             </Text>
+                            {forward60Tees.map(function(tee) {
+                              return (
+                                <TouchableOpacity
+                                  key={tee.tee_id}
+                                  activeOpacity={0.7}
+                                  onPress={function() { setSelectedTeeId(tee.tee_id); }}
+                                  style={{
+                                    flexDirection: 'row', alignItems: 'center', padding: Spacing.sm,
+                                    borderWidth: 1, borderColor: selectedTeeId === tee.tee_id ? colors.primary : colors.border,
+                                    borderRadius: 8, marginBottom: Spacing.sm, backgroundColor: selectedTeeId === tee.tee_id ? colors.primary + '10' : colors.card,
+                                  }}
+                                >
+                                  <View style={{
+                                    width: 20, height: 20, borderRadius: 10,
+                                    borderWidth: 2, borderColor: selectedTeeId === tee.tee_id ? colors.primary : colors.border,
+                                    justifyContent: 'center', alignItems: 'center', marginRight: Spacing.sm,
+                                  }}>
+                                    {selectedTeeId === tee.tee_id && (
+                                      <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: colors.primary }} />
+                                    )}
+                                  </View>
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: Typography.sm, color: colors.textPrimary }}>{tee.tee_name} (Light Blue)</Text>
+                                    <Text style={{ fontSize: Typography.xs, color: colors.textSecondary }}>Forward tee option</Text>
+                                  </View>
+                                </TouchableOpacity>
+                              );
+                            })}
+                            {!selectedTeeId && (
+                              <Text style={{ fontSize: Typography.xs, color: colors.warning, marginTop: Spacing.sm }}>
+                                Please select a tee to complete your preference.
+                              </Text>
+                            )}
+                          </View>
+                        )}
+
+                        {/* 70+: Both Light Blue and Grey tee options */}
+                        {useAgeAdjusted && teeAge >= 70 && (forward60Tees.length > 0 || senior70Tees.length > 0) && (
+                          <View style={{ marginTop: 4 }}>
+                            <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: Spacing.sm }}>
+                              Select your preferred forward tee:
+                            </Text>
+                            {/* Light Blue options (60+ tier) */}
+                            {forward60Tees.map(function(tee) {
+                              return (
+                                <TouchableOpacity
+                                  key={tee.tee_id}
+                                  activeOpacity={0.7}
+                                  onPress={function() { setSelectedTeeId(tee.tee_id); }}
+                                  style={{
+                                    flexDirection: 'row', alignItems: 'center', padding: Spacing.sm,
+                                    borderWidth: 1, borderColor: selectedTeeId === tee.tee_id ? colors.primary : colors.border,
+                                    borderRadius: 8, marginBottom: Spacing.sm, backgroundColor: selectedTeeId === tee.tee_id ? colors.primary + '10' : colors.card,
+                                  }}
+                                >
+                                  <View style={{
+                                    width: 20, height: 20, borderRadius: 10,
+                                    borderWidth: 2, borderColor: selectedTeeId === tee.tee_id ? colors.primary : colors.border,
+                                    justifyContent: 'center', alignItems: 'center', marginRight: Spacing.sm,
+                                  }}>
+                                    {selectedTeeId === tee.tee_id && (
+                                      <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: colors.primary }} />
+                                    )}
+                                  </View>
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: Typography.sm, color: colors.textPrimary }}>{tee.tee_name}</Text>
+                                    <Text style={{ fontSize: Typography.xs, color: colors.textSecondary }}>Light Blue - Available at 60+</Text>
+                                  </View>
+                                </TouchableOpacity>
+                              );
+                            })}
+                            {/* Grey options (70+ tier) */}
                             {senior70Tees.map(function(tee) {
                               return (
                                 <TouchableOpacity
@@ -1213,6 +1289,11 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                                 </TouchableOpacity>
                               );
                             })}
+                            {teeAge >= 70 && !selectedTeeId && (
+                              <Text style={{ fontSize: Typography.xs, color: colors.warning, marginTop: Spacing.sm }}>
+                                Please select a tee to complete your preference.
+                              </Text>
+                            )}
                           </View>
                         )}
 
