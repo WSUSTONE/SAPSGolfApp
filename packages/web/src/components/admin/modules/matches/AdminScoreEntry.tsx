@@ -26,6 +26,7 @@ import {
   Edit as EditIcon,
   ScoreboardOutlined as ScoreIcon,
   PersonOff as PersonOffIcon,
+  CheckCircle as CheckCircleIcon,
 } from '@mui/icons-material';
 import {
   adminPageShellSx,
@@ -66,8 +67,13 @@ const AdminScoreEntry: React.FC = () => {
   const location = useLocation();
 
   const [selectedSeason, setSelectedSeason] = useState<string>('');
+  // Initialised to 1 then updated to the current week of the active season
+  // once seasons load (unless we're returning from a scorecard with location state).
   const [selectedWeek, setSelectedWeek] = useState<number>(
     (location.state as any)?.weekNumber ?? 1
+  );
+  const [weekAutoSet, setWeekAutoSet] = useState<boolean>(
+    Boolean((location.state as any)?.weekNumber)
   );
   const [playerMatches, setPlayerMatches] = useState<PlayerMatch[]>([]);
   const [sortBy, setSortBy] = useState<'player' | 'status' | 'nine'>('player');
@@ -81,8 +87,20 @@ const AdminScoreEntry: React.FC = () => {
     if (seasons.length > 0 && !selectedSeason) {
       const activeSeason = seasons.find(s => s.is_active) || seasons[0];
       setSelectedSeason(activeSeason.id);
+
+      // Auto-pick the current week from season start_date (one-time, only if the
+      // caller didn't already supply a weekNumber in location state).
+      if (!weekAutoSet && activeSeason.start_date) {
+        const start = new Date(activeSeason.start_date + 'T00:00:00');
+        const today = new Date();
+        const msPerWeek = 7 * 24 * 60 * 60 * 1000;
+        const diffWeeks = Math.floor((today.getTime() - start.getTime()) / msPerWeek) + 1;
+        const week = Math.min(18, Math.max(1, diffWeeks));
+        setSelectedWeek(week);
+        setWeekAutoSet(true);
+      }
     }
-  }, [seasons, selectedSeason]);
+  }, [seasons, selectedSeason, weekAutoSet]);
 
   useEffect(() => {
     if (selectedSeason) {
@@ -148,6 +166,11 @@ const AdminScoreEntry: React.FC = () => {
       default: return 'default';
     }
   };
+
+  const allMatchesCompleted = useMemo(
+    () => playerMatches.length > 0 && playerMatches.every(pm => pm.status === 'completed'),
+    [playerMatches]
+  );
 
   // Sort matches for consistent ordering
   const sortedMatches = useMemo(() => {
@@ -239,7 +262,25 @@ const AdminScoreEntry: React.FC = () => {
           No player matches found for this week.
         </Alert>
       ) : (
-        <SearchableTable
+        <>
+          {allMatchesCompleted && (
+            <Alert
+              severity="success"
+              icon={<CheckCircleIcon fontSize="large" />}
+              sx={{
+                borderRadius: 2,
+                mb: 2,
+                py: 2,
+                fontSize: '1rem',
+                fontWeight: 600,
+                alignItems: 'center',
+                '& .MuiAlert-icon': { fontSize: 32 },
+              }}
+            >
+              All matches for Week {selectedWeek} have been entered.
+            </Alert>
+          )}
+          <SearchableTable
           data={sortedMatches}
           keyField="id"
           searchFields={['player_name', 'opponent_name', 'course_name']}
@@ -340,6 +381,7 @@ const AdminScoreEntry: React.FC = () => {
           maxHeight={560}
           sx={(theme: Theme) => adminTableSurfaceSx(theme)}
         />
+        </>
       )}
     </Box>
 
