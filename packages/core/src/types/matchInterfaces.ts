@@ -186,7 +186,20 @@ export interface PlayerMatchExtended {
   player_absent?: boolean;
   /** Opponent absent flag */
   opponent_absent?: boolean;
-  
+
+  /** Whether the player side has confirmed the scorecard */
+  player_confirmed?: boolean;
+  /** Whether the opponent side has confirmed the scorecard */
+  opponent_confirmed?: boolean;
+  /** Auth user ID who confirmed for the player side */
+  player_confirmed_by?: string;
+  /** Auth user ID who confirmed for the opponent side */
+  opponent_confirmed_by?: string;
+  /** Timestamp when player side confirmed */
+  player_confirmed_at?: string;
+  /** Timestamp when opponent side confirmed */
+  opponent_confirmed_at?: string;
+
   /** When the record was created */
   created_at?: string;
   /** When the record was last updated */

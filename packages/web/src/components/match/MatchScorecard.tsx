@@ -126,6 +126,11 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
   // True when the currently logged-in player is the 'player' side of this row
   // (each player views their own player_match row, so this is the common case)
   const isSelfPlayer = !!(player?.id && playerMatch?.player_id === player.id);
+  const isSelfOpponent = !!(player?.id && playerMatch?.opponent_id === player.id);
+  const isAdminActive = !!(userIsAdmin && adminModeEnabled);
+  // A non-admin can only confirm their own side
+  const canConfirmPlayer = isAdminActive || isSelfPlayer;
+  const canConfirmOpponent = isAdminActive || isSelfOpponent;
   const alreadyMarkedAbsent = !!(playerMatch as any)?.player_absent;
 
   // Navigate back — return to admin score entry if navigated from there
@@ -435,10 +440,12 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
               <Typography variant="body2" color="text.secondary">{playerMatch.player_name}:</Typography>
               {playerConfirmed ? (
                 <Typography variant="body2" color="success.main" fontWeight="700">✓ Confirmed</Typography>
-              ) : (
+              ) : canConfirmPlayer ? (
                 <Button size="small" variant="outlined" color="primary" disabled={confirming} onClick={() => handleConfirmScorecard('player')}>
                   Confirm
                 </Button>
+              ) : (
+                <Typography variant="body2" color="text.disabled" sx={{ fontStyle: 'italic' }}>Pending</Typography>
               )}
             </Box>
             {/* Opponent */}
@@ -449,10 +456,12 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                 </Typography>
                 {opponentConfirmed ? (
                   <Typography variant="body2" color="success.main" fontWeight="700">✓ Confirmed</Typography>
-                ) : (
+                ) : canConfirmOpponent ? (
                   <Button size="small" variant="outlined" color="primary" disabled={confirming} onClick={() => handleConfirmScorecard('opponent')}>
                     Confirm
                   </Button>
+                ) : (
+                  <Typography variant="body2" color="text.disabled" sx={{ fontStyle: 'italic' }}>Pending</Typography>
                 )}
               </Box>
             )}

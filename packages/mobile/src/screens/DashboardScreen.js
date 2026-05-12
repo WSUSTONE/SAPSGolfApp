@@ -434,7 +434,6 @@ export default function DashboardScreen({ navigation }) {
       <StatusBar style="auto" />
       <ScrollView
         contentContainerStyle={CommonStyles.scrollContent}
-        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
         }

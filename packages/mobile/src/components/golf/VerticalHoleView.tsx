@@ -5,6 +5,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   Animated,
+  ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -267,7 +268,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
     { p1: 0, p2: 0 }
   );
   
-  // Add winner bonus for completed matches (same logic as HorizontalScorecardView)
+  // Add winner bonus for completed matches — mirrors HorizontalScorecardView.calculateTotalPoints
   const finalTotal = { ...runningTotal };
   if (isReadOnly) {
     // Check if all holes have scores to determine if match is truly complete
@@ -276,13 +277,22 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
       const p2Score = scores.find(s => s.holeNumber === hole?.number && s.playerId === (player2?.id || ''));
       return p1Score && p1Score.strokes > 0 && p2Score && p2Score.strokes > 0;
     });
-    
-    if (allHolesHaveScores && runningTotal.p1 !== runningTotal.p2) {
-      // Add 3 bonus points to the overall winner
-      if (runningTotal.p1 > runningTotal.p2) {
-        finalTotal.p1 += 3;
-      } else {
-        finalTotal.p2 += 3;
+
+    if (allHolesHaveScores) {
+      // Compute net totals to determine low-net bonus (same as horizontal view)
+      const p1NetTotal = holes.filter(h => h).reduce((sum, h) => sum + getNetFor(h?.number ?? 0, player1?.id || ''), 0);
+      const p2NetTotal = holes.filter(h => h).reduce((sum, h) => sum + getNetFor(h?.number ?? 0, player2?.id || ''), 0);
+
+      if (p1NetTotal > 0 && p2NetTotal > 0) {
+        if (p1NetTotal === p2NetTotal) {
+          // Net tie — split the bonus 1.5 each
+          finalTotal.p1 += 1.5;
+          finalTotal.p2 += 1.5;
+        } else if (p1NetTotal < p2NetTotal) {
+          finalTotal.p1 += 3;
+        } else {
+          finalTotal.p2 += 3;
+        }
       }
     }
   }
@@ -332,6 +342,10 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         </TouchableOpacity>
       </View>
 
+      <ScrollView
+        style={styles.scrollArea}
+        contentContainerStyle={styles.scrollContent}
+      >
       {/* Hole Header — compact green bar */}
       <View style={[styles.holeHeader, { backgroundColor: getParColor(currentHole.par) }]}>
         <View>
@@ -560,6 +574,8 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         </View>
       )}
 
+      </ScrollView>
+
       {/* ScorePad Modal */}
       <ScorePad
         visible={scorePadVisible}
@@ -575,6 +591,12 @@ const makeStyles = (colors: any) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  scrollArea: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: Spacing.xl,
   },
   holeHeader: {
     paddingHorizontal: Spacing.lg,

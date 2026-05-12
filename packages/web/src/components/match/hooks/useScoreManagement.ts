@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useServiceFactory } from '../../../contexts/ServiceContext';
 import { PlayerMatchExtended, NinePlayed, MatchStatus } from '@saps-golf/core';
@@ -124,6 +124,19 @@ export const useScoreManagement = ({
     opponentConfirmed: false,
   });
 
+  // Seed confirmed state from DB whenever playerMatch loads/changes
+  const seededMatchId = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (playerMatch && playerMatch.id !== seededMatchId.current) {
+      seededMatchId.current = playerMatch.id;
+      setState(prev => ({
+        ...prev,
+        playerConfirmed: playerMatch.player_confirmed ?? false,
+        opponentConfirmed: playerMatch.opponent_confirmed ?? false,
+      }));
+    }
+  }, [playerMatch?.id, playerMatch?.player_confirmed, playerMatch?.opponent_confirmed]);
+
   const updateState = useCallback((newState: Partial<ScoreManagementState>) => {
     setState(prev => ({ ...prev, ...newState }));
   }, []);
@@ -239,118 +252,94 @@ export const useScoreManagement = ({
     }, SAVE_DEBOUNCE_MS);
   }, [playerMatch, playerMatchId, user?.id, flushPendingScores]);
 
-  // Complete match (unified logic for all confirmation scenarios)
-  // Defined before handleConfirmScorecard/handleAdminConfirmBoth so they can
-  // list it as a dependency and always call the latest version (fresh playerScores).
-  const completeMatch = useCallback(async () => {
-    if (!playerMatch || !playerMatchId) return;
-
-    const { playerGrossTotal, opponentGrossTotal, playerNetTotal, opponentNetTotal, totalPoints } =
-      computeMatchTotals(playerMatch, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts);
-
-    console.log('[completeMatch] Computed totals:', {
-      playerGrossTotal, playerNetTotal, opponentGrossTotal, opponentNetTotal,
-      playerPoints: totalPoints.player1Points, opponentPoints: totalPoints.player2Points,
-      nine_played: playerMatch.nine_played,
-      playerHcp: playerMatch.player_handicap, opponentHcp: playerMatch.opponent_handicap,
-      strokeMapSize: playerStrokeCounts.size,
-    });
-
-    // Guard: zero gross means scores didn't load — abort before corrupting the DB.
-    // Absent players legitimately have no scores, so skip their side.
-    const playerAbsent = playerMatch.player_absent ?? false;
-    const opponentAbsent = playerMatch.opponent_absent ?? false;
-    if ((!playerAbsent && playerGrossTotal === 0) || (!opponentAbsent && opponentGrossTotal === 0)) {
-      throw new Error('Scores appear incomplete — one or both players have no total. Refresh the page to reload scores before confirming.');
-    }
-
-    const completeResult = await serviceFactory.getScoreService().completeMatch({
-      playerMatchId,
-      playerGrossTotal, playerNetTotal, opponentGrossTotal, opponentNetTotal,
-      playerPoints: totalPoints.player1Points,
-      opponentPoints: totalPoints.player2Points,
-      playerAbsent,
-      opponentAbsent,
-    });
-
-    console.log('[completeMatch] RPC result:', completeResult);
-
-    if (!completeResult.success) {
-      throw new Error(completeResult.error || 'Failed to complete match');
-    }
-
-    logScores('Match completed', {
-      playerMatchId,
-      playerData: { name: playerMatch.player_name, points: totalPoints.player1Points },
-      opponentData: { name: playerMatch.opponent_name, points: totalPoints.player2Points }
-    });
-
-    // Discord notifications disabled - too noisy
-    // Notify Discord about scores finalized (non-blocking)
-    // try {
-    //   const discord = serviceFactory.getDiscordService();
-    //   // Fetch match details for accurate team names and week number
-    //   const matchDetails = await serviceFactory.getMatchesService().getMatchDetails(playerMatch.match_id);
-    //   await discord.notifyScoresFinalized({
-    //     homeTeam: matchDetails?.home_team_name || playerMatch.team_name || 'Home Team',
-    //     awayTeam: matchDetails?.away_team_name || playerMatch.opponent_team_name || 'Away Team',
-    //     homeScore: totalPoints.player1Points,
-    //     awayScore: totalPoints.player2Points,
-    //     week: playerMatch.week_number || matchDetails?.week_number || 0,
-    //     playerName: playerMatch.player_name,
-    //     opponentName: playerMatch.opponent_name,
-    //   });
-    // } catch (discordErr) {
-    //   console.warn('[ScoreManagement] Discord notification failed (non-blocking):', discordErr);
-    // }
-    
-    // Refresh data to get updated status
-    if (onDataRefresh) {
-      await onDataRefresh();
-    }
-  }, [playerMatch, playerMatchId, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts, serviceFactory, onDataRefresh]);
-
-  // Handle scorecard confirmation (unified logic)
+  // Handle scorecard confirmation — persists to DB via confirm_scorecard RPC
   const handleConfirmScorecard = useCallback(async (playerType: 'player' | 'opponent'): Promise<void> => {
     if (!playerMatch || !user || !playerMatchId) return;
 
     updateState({ confirming: true });
 
     try {
-      const newPlayerConfirmed = playerType === 'player' ? true : state.playerConfirmed;
-      const newOpponentConfirmed = playerType === 'opponent' ? true : state.opponentConfirmed;
+      const { playerGrossTotal, opponentGrossTotal, playerNetTotal, opponentNetTotal, totalPoints } =
+        computeMatchTotals(playerMatch, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts);
 
-      updateState({
-        [playerType === 'player' ? 'playerConfirmed' : 'opponentConfirmed']: true
+      const result = await serviceFactory.getScoreService().confirmScorecard({
+        playerMatchId,
+        side: playerType,
+        grossScore: playerGrossTotal,
+        netScore: playerNetTotal,
+        opponentGrossScore: opponentGrossTotal,
+        opponentNetScore: opponentNetTotal,
+        points: totalPoints.player1Points,
+        opponentPoints: totalPoints.player2Points,
+        playerAbsent: playerMatch.player_absent ?? false,
+        opponentAbsent: playerMatch.opponent_absent ?? false,
       });
 
-      if (newPlayerConfirmed && newOpponentConfirmed) {
-        await completeMatch();
-      }
+      if (!result.success) throw new Error(result.error || 'Failed to confirm scorecard');
 
-      updateState({ confirming: false });
+      updateState({
+        [playerType === 'player' ? 'playerConfirmed' : 'opponentConfirmed']: true,
+        confirming: false,
+      });
+
+      if (result.match_completed && onDataRefresh) {
+        await onDataRefresh();
+      }
     } catch (error) {
       logScores('Error confirming scorecard', error);
-      updateState({ confirming: false });
+      const msg = error instanceof Error ? error.message : String(error);
+      updateState({ confirming: false, showSaveError: true, saveError: msg });
     }
-  }, [playerMatch, user, playerMatchId, state.playerConfirmed, state.opponentConfirmed, completeMatch, logScores, updateState]);
+  }, [playerMatch, user, playerMatchId, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts, serviceFactory, onDataRefresh, logScores, updateState]);
 
   // Handle admin confirmation of both scorecards
   const handleAdminConfirmBoth = useCallback(async (): Promise<void> => {
-    if (!playerMatch || !user || !userIsAdmin || !adminModeEnabled) return;
+    if (!playerMatch || !user || !userIsAdmin || !adminModeEnabled || !playerMatchId) return;
 
     updateState({ confirming: true });
 
     try {
-      updateState({ playerConfirmed: true, opponentConfirmed: true });
-      await completeMatch();
-      updateState({ confirming: false });
+      const { playerGrossTotal, opponentGrossTotal, playerNetTotal, opponentNetTotal, totalPoints } =
+        computeMatchTotals(playerMatch, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts);
+
+      // Confirm player side first, then opponent side (which triggers completion)
+      const r1 = await serviceFactory.getScoreService().confirmScorecard({
+        playerMatchId,
+        side: 'player',
+        grossScore: playerGrossTotal,
+        netScore: playerNetTotal,
+        opponentGrossScore: opponentGrossTotal,
+        opponentNetScore: opponentNetTotal,
+        points: totalPoints.player1Points,
+        opponentPoints: totalPoints.player2Points,
+        playerAbsent: playerMatch.player_absent ?? false,
+        opponentAbsent: playerMatch.opponent_absent ?? false,
+      });
+      if (!r1.success) throw new Error(r1.error || 'Failed to confirm player side');
+
+      const r2 = await serviceFactory.getScoreService().confirmScorecard({
+        playerMatchId,
+        side: 'opponent',
+        grossScore: playerGrossTotal,
+        netScore: playerNetTotal,
+        opponentGrossScore: opponentGrossTotal,
+        opponentNetScore: opponentNetTotal,
+        points: totalPoints.player1Points,
+        opponentPoints: totalPoints.player2Points,
+        playerAbsent: playerMatch.player_absent ?? false,
+        opponentAbsent: playerMatch.opponent_absent ?? false,
+      });
+      if (!r2.success) throw new Error(r2.error || 'Failed to confirm opponent side');
+
+      updateState({ playerConfirmed: true, opponentConfirmed: true, confirming: false });
+
+      if (onDataRefresh) await onDataRefresh();
     } catch (error) {
       logScores('Error with admin confirmation', error);
       const msg = error instanceof Error ? error.message : String(error);
       updateState({ confirming: false, showSaveError: true, saveError: `Failed to complete match: ${msg}` });
     }
-  }, [playerMatch, user, userIsAdmin, adminModeEnabled, completeMatch, logScores, updateState]);
+  }, [playerMatch, user, userIsAdmin, adminModeEnabled, playerMatchId, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts, serviceFactory, onDataRefresh, logScores, updateState]);
 
   // Allow the player to self-report as absent for their match.
   // Backend enforces that only the player or an admin may call the RPC.

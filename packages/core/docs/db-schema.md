@@ -111,6 +111,12 @@ Stores player-specific match data including scores, handicaps, and scorecard ima
 | opponent_points | numeric | YES | | Opponent's points earned |
 | player_absent | boolean | NO | false | Whether the player was absent for this match (opponent awarded 8 pts, player's scores not counted for handicap) |
 | opponent_absent | boolean | NO | false | Whether the opponent was absent for this match (player awarded 8 pts, opponent's scores not counted for handicap) |
+| player_confirmed | boolean | NO | false | Whether the player side has confirmed the scorecard |
+| opponent_confirmed | boolean | NO | false | Whether the opponent side has confirmed the scorecard |
+| player_confirmed_by | uuid | YES | | auth.users.id of the user who confirmed the player side (player or admin) |
+| opponent_confirmed_by | uuid | YES | | auth.users.id of the user who confirmed the opponent side (opponent or admin) |
+| player_confirmed_at | timestamptz | YES | | When the player side confirmed |
+| opponent_confirmed_at | timestamptz | YES | | When the opponent side confirmed |
 | status | text | YES | | Match status (inherits from parent match) |
 | scorecard_image_url | text | YES | | URL to uploaded scorecard photo in Supabase Storage |
 | created_at | timestamptz | YES | NOW() | When the record was created |

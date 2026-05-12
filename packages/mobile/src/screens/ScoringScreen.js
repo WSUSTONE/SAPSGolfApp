@@ -442,6 +442,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           .select(`
             player_id, opponent_id, status,
             player_handicap, opponent_handicap,
+            player_confirmed, opponent_confirmed,
             player:players!player_matches_player_id_fkey(name),
             opponent:players!player_matches_opponent_id_fkey(name)
           `)
@@ -455,12 +456,17 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           if (rowData.status) {
             match.status = rowData.status;
           }
+          // Seed confirmation state from DB so each player sees the other's confirmation
+          if (rowData.player_confirmed) setPlayerConfirmed(true);
+          if (rowData.opponent_confirmed) setOpponentConfirmed(true);
           console.log('[ScoringScreen] Loaded match data from DB:', {
             status: rowData.status,
             player_name: rowData.player?.name,
             opponent_name: rowData.opponent?.name,
             player_handicap: rowData.player_handicap,
-            opponent_handicap: rowData.opponent_handicap
+            opponent_handicap: rowData.opponent_handicap,
+            player_confirmed: rowData.player_confirmed,
+            opponent_confirmed: rowData.opponent_confirmed,
           });
         } else if (rowError) {
           console.error('[ScoringScreen] Failed to load player_match data:', rowError);
@@ -816,18 +822,70 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
     }
   };
 
-  // Per-player confirmation — mirrors web handleConfirmScorecard.
-  // Both players confirm on the same device (or the scorer confirms both).
-  // When both are confirmed, completeMatch is triggered automatically (no extra dialog).
+  // Per-player confirmation — persists to DB via confirm_scorecard RPC so each
+  // player sees the other's confirmation on their own device.
+  // When both sides are confirmed the RPC auto-calls update_player_match_totals.
   const handleConfirmScorecard = async (side) => {
-    const newPlayerConfirmed = side === 'player' ? true : playerConfirmed;
-    const newOpponentConfirmed = side === 'opponent' ? true : opponentConfirmed;
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const ninePlayed = match.nine_played || 'front';
+      const pHcp = players[0]?.handicap || 0;
+      const oHcp = players[1]?.handicap || 0;
 
-    if (side === 'player') setPlayerConfirmed(true);
-    if (side === 'opponent') setOpponentConfirmed(true);
+      // Compute totals to pass to the RPC (needed if this confirmation triggers completion)
+      let playerGross = 0, opponentGross = 0;
+      try {
+        const result = computeMatchResult({
+          holes,
+          scores,
+          playerId: players[0]?.id,
+          opponentId: players[1]?.id,
+          playerHcp: pHcp,
+          opponentHcp: oHcp,
+          ninePlayed,
+        });
+        playerGross = result.playerGross;
+        opponentGross = result.opponentGross;
+      } catch (e) {
+        // Scores may be incomplete — totals will be 0; RPC will still save the flag
+        console.warn('[ScoringScreen] Could not compute totals for confirmation:', e?.message);
+      }
 
-    if (newPlayerConfirmed && newOpponentConfirmed) {
-      handleFinishRound(true); // skipDialog — both already confirmed
+      const { data, error } = await supabase.rpc('confirm_scorecard', {
+        p_player_match_id: match.id,
+        p_side: side,
+        p_gross_score: playerGross,
+        p_net_score: playerGross - pHcp,
+        p_opponent_gross_score: opponentGross,
+        p_opponent_net_score: opponentGross - oHcp,
+        p_points: 0,
+        p_opponent_points: 0,
+        p_player_absent: false,
+        p_opponent_absent: false,
+      });
+
+      if (error) throw error;
+      if (data && !data.success) throw new Error(data.error || 'Failed to confirm scorecard');
+
+      if (side === 'player') setPlayerConfirmed(true);
+      if (side === 'opponent') setOpponentConfirmed(true);
+
+      if (data?.match_completed) {
+        // Both sides confirmed — match is now complete via the RPC
+        Alert.alert(
+          'Round Complete! 🏁',
+          'Match has been completed and scores saved.',
+          [{ text: 'OK', onPress: onClose }]
+        );
+        try { Vibration.vibrate(20); } catch {}
+        if (Platform.OS === 'android') { ToastAndroid.show('Round completed!', ToastAndroid.SHORT); }
+      }
+    } catch (error) {
+      console.error('[ScoringScreen] Error confirming scorecard:', error);
+      Alert.alert('Error', error?.message || 'Failed to confirm scorecard. Please try again.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -914,27 +972,55 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         <View style={styles.bottomActions}>
           <Text style={styles.confirmTitle}>Confirm Scorecard</Text>
           <View style={styles.confirmRow}>
-            {/* Player confirm button */}
-            <TouchableOpacity
-              style={[styles.confirmButton, playerConfirmed && styles.confirmButtonDone]}
-              onPress={() => !playerConfirmed && handleConfirmScorecard('player')}
-              disabled={playerConfirmed || isSaving}
-            >
-              <Text style={[styles.confirmButtonText, playerConfirmed && styles.confirmButtonTextDone]}>
-                {playerConfirmed ? `✓ ${players[0]?.name || 'Player'}` : `${players[0]?.name || 'Player'}`}
-              </Text>
-            </TouchableOpacity>
+            {/* Player confirm button — only the player on that DB side (or admin) can tap */}
+            {(() => {
+              const isMyPlayerSide = (isAdmin && adminModeEnabled) ||
+                (player?.id && players[0]?.id === player.id);
+              return (
+                <TouchableOpacity
+                  style={[
+                    styles.confirmButton,
+                    playerConfirmed && styles.confirmButtonDone,
+                    !isMyPlayerSide && !playerConfirmed && { opacity: 0.45 },
+                  ]}
+                  onPress={() => isMyPlayerSide && !playerConfirmed && handleConfirmScorecard('player')}
+                  disabled={playerConfirmed || isSaving || !isMyPlayerSide}
+                >
+                  <Text style={[styles.confirmButtonText, playerConfirmed && styles.confirmButtonTextDone]}>
+                    {playerConfirmed
+                      ? `✓ ${players[0]?.name || 'Player'}`
+                      : isMyPlayerSide
+                        ? `${players[0]?.name || 'Player'}`
+                        : `${players[0]?.name || 'Player'} • Pending`}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })()}
 
-            {/* Opponent confirm button */}
-            <TouchableOpacity
-              style={[styles.confirmButton, opponentConfirmed && styles.confirmButtonDone]}
-              onPress={() => !opponentConfirmed && handleConfirmScorecard('opponent')}
-              disabled={opponentConfirmed || isSaving}
-            >
-              <Text style={[styles.confirmButtonText, opponentConfirmed && styles.confirmButtonTextDone]}>
-                {opponentConfirmed ? `✓ ${players[1]?.name || 'Opponent'}` : `${players[1]?.name || 'Opponent'}`}
-              </Text>
-            </TouchableOpacity>
+            {/* Opponent confirm button — only the opponent on that DB side (or admin) can tap */}
+            {(() => {
+              const isMyOpponentSide = (isAdmin && adminModeEnabled) ||
+                (player?.id && players[1]?.id === player.id);
+              return (
+                <TouchableOpacity
+                  style={[
+                    styles.confirmButton,
+                    opponentConfirmed && styles.confirmButtonDone,
+                    !isMyOpponentSide && !opponentConfirmed && { opacity: 0.45 },
+                  ]}
+                  onPress={() => isMyOpponentSide && !opponentConfirmed && handleConfirmScorecard('opponent')}
+                  disabled={opponentConfirmed || isSaving || !isMyOpponentSide}
+                >
+                  <Text style={[styles.confirmButtonText, opponentConfirmed && styles.confirmButtonTextDone]}>
+                    {opponentConfirmed
+                      ? `✓ ${players[1]?.name || 'Opponent'}`
+                      : isMyOpponentSide
+                        ? `${players[1]?.name || 'Opponent'}`
+                        : `${players[1]?.name || 'Opponent'} • Pending`}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })()}
           </View>
 
           {/* Fallback: direct finish for when both just want to complete immediately */}

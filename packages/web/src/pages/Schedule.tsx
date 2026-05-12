@@ -15,8 +15,13 @@ import {
   TableHead,
   TableRow,
   Chip,
-  CircularProgress
+  CircularProgress,
+  Accordion,
+  AccordionSummary,
+  AccordionDetails
 } from '@mui/material';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 
 import { format } from 'date-fns';
 import { parseDateLocal } from '@saps-golf/core';
@@ -38,6 +43,7 @@ const Schedule = () => {
   const [playerTeam, setPlayerTeam] = useState<any>(null);
   const [teams, setTeams] = useState<{[key: string]: any}>({});
   const [courses, setCourses] = useState<{[key: string]: any}>({});
+  const [expandedWeeks, setExpandedWeeks] = useState<Set<number>>(new Set());
   const logger = useDebugLogger('schedules', 'SchedulePage');
 
   useEffect(() => {
@@ -246,6 +252,7 @@ const Schedule = () => {
   const organizeByWeek = (matches: any[]) => {
     if (!matches || matches.length === 0) {
       setWeeklySchedule([]);
+      setExpandedWeeks(new Set());
       return;
     }
 
@@ -267,13 +274,21 @@ const Schedule = () => {
     
     const weeklyData = Array.from(weekMap.entries())
       .sort(([weekA], [weekB]) => weekA - weekB)
-      .map(([week, matches]) => ({
-        week,
-        weekDisplay: `Week ${week}${totalWeeks > 0 ? `-${totalWeeks}` : ''}`,
-        matches: matches.sort((a, b) => a.date.localeCompare(b.date))
-      }));
+      .map(([week, weekMatches]) => {
+        const sortedWeekMatches = weekMatches.sort((a: any, b: any) => (a.date || '').localeCompare(b.date || ''));
+        const firstDate = sortedWeekMatches[0]?.date ? parseDateLocal(sortedWeekMatches[0].date) : null;
+        return {
+          week,
+          weekDisplay: `Week ${week}`,
+          weekDate: firstDate ? format(firstDate, 'MMM d, yyyy') : null,
+          matches: sortedWeekMatches,
+          isComplete: weekMatches.length > 0 && weekMatches.every((m: any) => m.status === 'completed'),
+        };
+      });
     
     setWeeklySchedule(weeklyData);
+    // Expand all incomplete weeks; collapse completed ones by default
+    setExpandedWeeks(new Set(weeklyData.filter(w => !w.isComplete).map(w => w.week)));
   };
 
   const handleSeasonChange = (event: React.ChangeEvent<{ value: unknown }>) => {
@@ -333,71 +348,110 @@ const Schedule = () => {
       </Box>
       
       {weeklySchedule.length > 0 ? (
-        weeklySchedule.map(week => (
-          <Paper key={week.week} sx={{ mb: { xs: 2, sm: 3 }, overflow: 'hidden' }}>
-            <Box sx={{ p: { xs: 1.5, sm: 2 }, bgcolor: 'primary.main', color: 'white' }}>
-              <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
-                {week.weekDisplay}
-              </Typography>
-            </Box>
-            <TableContainer sx={{ overflowX: 'auto' }}>
-              <Table size="small">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Date</TableCell>
-                    <TableCell>Teams</TableCell>
-                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Course</TableCell>
-                    <TableCell align="center">Status</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {week.matches.map((match: any) => (
-                    <TableRow 
-                      key={match.id}
-                      onClick={() => navigate(`/matchDetails/${match.id}`)}
-                      sx={{ 
-                        bgcolor: isPlayerTeamMatch(match) ? 'rgba(25, 118, 210, 0.08)' : 'inherit',
-                        '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.04)' },
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                        {format(parseDateLocal(match.date)!, 'MMM d')}
-                      </TableCell>
-                      <TableCell>
-                        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'flex-start', sm: 'center' } }}>
-                          <Typography 
-                            variant="body2" 
-                            sx={{ 
-                              fontWeight: match.home_team_id === playerTeam?.id ? 'bold' : 'normal',
-                              color: match.home_team_id === playerTeam?.id ? 'primary.main' : 'inherit',
-                              fontSize: { xs: '0.75rem', sm: '0.875rem' }
-                            }}
-                          >
-                            {match.home_team?.name || `Team ${match.home_team_id?.substring(0, 8)}`}
-                          </Typography>
-                          <Typography variant="body2" sx={{ mx: { xs: 0, sm: 1 }, display: { xs: 'none', sm: 'block' } }}>vs</Typography>
-                          <Typography 
-                            variant="body2"
-                            sx={{ 
-                              fontWeight: match.away_team_id === playerTeam?.id ? 'bold' : 'normal',
-                              color: match.away_team_id === playerTeam?.id ? 'primary.main' : 'inherit',
-                              fontSize: { xs: '0.75rem', sm: '0.875rem' }
-                            }}
-                          >
-                            {match.away_team?.name || `Team ${match.away_team_id?.substring(0, 8)}`}
-                          </Typography>
-                        </Box>
-                      </TableCell>
-                      <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{match.course?.name || 'TBD'}</TableCell>
-                      <TableCell align="center">{getStatusChip(match.status)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          </Paper>
-        ))
+        weeklySchedule.map(week => {
+          const isExpanded = expandedWeeks.has(week.week);
+          const toggleExpanded = () => {
+            setExpandedWeeks(prev => {
+              const next = new Set(prev);
+              if (next.has(week.week)) next.delete(week.week);
+              else next.add(week.week);
+              return next;
+            });
+          };
+          return (
+            <Accordion
+              key={week.week}
+              expanded={isExpanded}
+              onChange={toggleExpanded}
+              disableGutters
+              sx={{ mb: { xs: 1.5, sm: 2 }, overflow: 'hidden', '&:before': { display: 'none' }, borderRadius: '8px !important', boxShadow: 2 }}
+            >
+              <AccordionSummary
+                expandIcon={<ExpandMoreIcon sx={{ color: 'white' }} />}
+                sx={{
+                  bgcolor: week.isComplete ? 'success.main' : 'primary.main',
+                  color: 'white',
+                  borderRadius: isExpanded ? '8px 8px 0 0' : '8px',
+                  minHeight: { xs: 48, sm: 56 },
+                  '& .MuiAccordionSummary-content': { alignItems: 'center', gap: 1 },
+                }}
+              >
+                {week.isComplete && <CheckCircleIcon sx={{ fontSize: 18, opacity: 0.9 }} />}
+                <Typography variant="h6" sx={{ fontSize: { xs: '0.95rem', sm: '1.1rem' }, fontWeight: 700 }}>
+                  {week.weekDisplay}
+                </Typography>
+                {week.weekDate && (
+                  <Typography variant="caption" sx={{ opacity: 0.8, ml: 0.5 }}>
+                    {week.weekDate}
+                  </Typography>
+                )}
+                {week.isComplete && (
+                  <Typography variant="caption" sx={{ opacity: 0.85, ml: 0.5, fontStyle: 'italic' }}>
+                    · Complete
+                  </Typography>
+                )}
+              </AccordionSummary>
+              <AccordionDetails sx={{ p: 0 }}>
+                <TableContainer component={Paper} elevation={0} sx={{ overflowX: 'auto' }}>
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Date</TableCell>
+                        <TableCell>Teams</TableCell>
+                        <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Course</TableCell>
+                        <TableCell align="center">Status</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {week.matches.map((match: any) => (
+                        <TableRow 
+                          key={match.id}
+                          onClick={() => navigate(`/matchDetails/${match.id}`)}
+                          sx={{ 
+                            bgcolor: isPlayerTeamMatch(match) ? 'rgba(25, 118, 210, 0.08)' : 'inherit',
+                            '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.04)' },
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                            {format(parseDateLocal(match.date)!, 'MMM d')}
+                          </TableCell>
+                          <TableCell>
+                            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'flex-start', sm: 'center' } }}>
+                              <Typography 
+                                variant="body2" 
+                                sx={{ 
+                                  fontWeight: match.home_team_id === playerTeam?.id ? 'bold' : 'normal',
+                                  color: match.home_team_id === playerTeam?.id ? 'primary.main' : 'inherit',
+                                  fontSize: { xs: '0.75rem', sm: '0.875rem' }
+                                }}
+                              >
+                                {match.home_team?.name || `Team ${match.home_team_id?.substring(0, 8)}`}
+                              </Typography>
+                              <Typography variant="body2" sx={{ mx: { xs: 0, sm: 1 }, display: { xs: 'none', sm: 'block' } }}>vs</Typography>
+                              <Typography 
+                                variant="body2"
+                                sx={{ 
+                                  fontWeight: match.away_team_id === playerTeam?.id ? 'bold' : 'normal',
+                                  color: match.away_team_id === playerTeam?.id ? 'primary.main' : 'inherit',
+                                  fontSize: { xs: '0.75rem', sm: '0.875rem' }
+                                }}
+                              >
+                                {match.away_team?.name || `Team ${match.away_team_id?.substring(0, 8)}`}
+                              </Typography>
+                            </Box>
+                          </TableCell>
+                          <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{match.course?.name || 'TBD'}</TableCell>
+                          <TableCell align="center">{getStatusChip(match.status)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              </AccordionDetails>
+            </Accordion>
+          );
+        })
       ) : (
         <Paper sx={{ p: { xs: 2, sm: 3 }, textAlign: 'center' }}>
           <Typography variant="body1">

@@ -195,7 +195,6 @@ export const PlayerImpersonationModal = ({ visible, onClose }) => {
             keyExtractor={(item) => item.id}
             renderItem={renderPlayerItem}
             contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
           />
         )}
 

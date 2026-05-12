@@ -513,6 +513,72 @@ export class ScoreService {
   }
 
   /**
+   * Confirm a scorecard for one side (player or opponent).
+   * Persists the confirmation to the DB via confirm_scorecard RPC, which
+   * records who confirmed and auto-completes the match when both sides confirm.
+   */
+  async confirmScorecard({
+    playerMatchId,
+    side,
+    grossScore,
+    netScore,
+    opponentGrossScore,
+    opponentNetScore,
+    points,
+    opponentPoints,
+    playerAbsent = false,
+    opponentAbsent = false,
+  }: {
+    playerMatchId: string;
+    side: 'player' | 'opponent';
+    grossScore: number;
+    netScore: number;
+    opponentGrossScore: number;
+    opponentNetScore: number;
+    points: number;
+    opponentPoints: number;
+    playerAbsent?: boolean;
+    opponentAbsent?: boolean;
+  }): Promise<{ success: boolean; error?: string; player_confirmed?: boolean; opponent_confirmed?: boolean; match_completed?: boolean }> {
+    try {
+      const { data, error } = await (this.supabase as any).rpc('confirm_scorecard', {
+        p_player_match_id: playerMatchId,
+        p_side: side,
+        p_gross_score: grossScore,
+        p_net_score: netScore,
+        p_opponent_gross_score: opponentGrossScore,
+        p_opponent_net_score: opponentNetScore,
+        p_points: points,
+        p_opponent_points: opponentPoints,
+        p_player_absent: playerAbsent,
+        p_opponent_absent: opponentAbsent,
+      });
+
+      if (error) {
+        console.error('Error confirming scorecard:', error);
+        return { success: false, error: error.message };
+      }
+
+      if (data && !data.success) {
+        return { success: false, error: data.error };
+      }
+
+      return {
+        success: true,
+        player_confirmed: data?.player_confirmed ?? false,
+        opponent_confirmed: data?.opponent_confirmed ?? false,
+        match_completed: data?.match_completed ?? false,
+      };
+    } catch (error) {
+      console.error('Error confirming scorecard:', error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error occurred',
+      };
+    }
+  }
+
+  /**
    * Reopen a completed match for editing (admin only).
    * Uses reopen_player_match RPC (SECURITY DEFINER) so the update is not
    * blocked by RLS. Also resets the parent match status to in_progress.
