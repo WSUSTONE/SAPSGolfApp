@@ -24,6 +24,7 @@ import {
   EmojiEvents as TournamentIcon,
   ExitToApp as WithdrawIcon,
 } from '@mui/icons-material';
+import { parseDateLocal } from '@saps-golf/core';
 import { useAuth } from '../contexts/AuthContext';
 import { useLeague } from '../contexts/LeagueContext';
 import { useSupabase } from '../contexts/SupabaseContext';
@@ -303,7 +304,9 @@ const TournamentSignup = () => {
 
   const formatDate = (dateStr: string | null) => {
     if (!dateStr) return null;
-    return new Date(dateStr).toLocaleDateString('en-US', {
+    const d = parseDateLocal(dateStr);
+    if (!d) return null;
+    return d.toLocaleDateString('en-US', {
       weekday: 'short',
       month: 'short',
       day: 'numeric',
