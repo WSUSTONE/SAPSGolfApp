@@ -26,7 +26,8 @@ import {
   Tooltip,
   IconButton,
 } from '@mui/material';
-import { ArrowBack, PlayArrow, TrendingUp, CameraAlt, PersonOff } from '@mui/icons-material';
+import { ArrowBack, NavigateBefore, NavigateNext, PlayArrow, TrendingUp, CameraAlt, PersonOff } from '@mui/icons-material';
+import { useSupabase } from '../contexts/SupabaseContext';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
@@ -578,11 +579,44 @@ const MatchControls: React.FC<{ match: MatchDetails; onStartMatch: () => Promise
 const MatchDetailsPage: React.FC = () => {
   const { id: matchId = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const supabase = useSupabase();
   const { match, homePlayerMatches, awayPlayerMatches, loading, error, updateMatchStatus, refreshMatchDetails, markPlayerAbsent, markOpponentAbsent } = useMatchDetails(matchId);
   const { player, isAdmin, adminModeEnabled } = useAuth();
   const [isStarting, setIsStarting] = useState<boolean>(false);
   const [currentUserId, setCurrentUserId] = useState<string | undefined>();
+  const [siblingMatchIds, setSiblingMatchIds] = useState<string[]>([]);
   const logMatches = useDebugLogger('matches', 'MatchDetailsPage');
+
+  // Fetch sibling matches in the same week so we can navigate prev/next
+  useEffect(() => {
+    if (!match?.id || !match?.season_id) return;
+    let cancelled = false;
+    (async () => {
+      // Look up week_number directly since RPC doesn't return it
+      const { data: cur, error: curErr } = await supabase
+        .from('matches')
+        .select('week_number')
+        .eq('id', match.id)
+        .single();
+      if (cancelled || curErr || cur?.week_number == null) return;
+
+      const { data, error: sErr } = await supabase
+        .from('matches')
+        .select('id, date')
+        .eq('season_id', match.season_id)
+        .eq('week_number', cur.week_number)
+        .order('date', { ascending: true })
+        .order('id', { ascending: true });
+      if (!cancelled && !sErr && data) {
+        setSiblingMatchIds(data.map((r: any) => r.id));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [supabase, match?.id, match?.season_id]);
+
+  const currentIndex = match ? siblingMatchIds.indexOf(match.id) : -1;
+  const prevMatchId = currentIndex > 0 ? siblingMatchIds[currentIndex - 1] : null;
+  const nextMatchId = currentIndex >= 0 && currentIndex < siblingMatchIds.length - 1 ? siblingMatchIds[currentIndex + 1] : null;
 
   const handleStartMatch = async () => {
     setIsStarting(true);
@@ -660,7 +694,7 @@ const MatchDetailsPage: React.FC = () => {
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-      <Box display="flex" alignItems="center" mb={{ xs: 1, sm: 2 }}>
+      <Box display="flex" alignItems="center" justifyContent="space-between" mb={{ xs: 1, sm: 2 }} gap={1}>
         <Button
           startIcon={<ArrowBack />}
           onClick={() => navigate(`/schedule?season=${match.season_id}`)}
@@ -669,6 +703,26 @@ const MatchDetailsPage: React.FC = () => {
         >
           Back
         </Button>
+        <Box display="flex" gap={1}>
+          <Button
+            startIcon={<NavigateBefore />}
+            onClick={() => prevMatchId && navigate(`/matchDetails/${prevMatchId}`)}
+            variant="outlined"
+            size="small"
+            disabled={!prevMatchId}
+          >
+            Previous Match
+          </Button>
+          <Button
+            endIcon={<NavigateNext />}
+            onClick={() => nextMatchId && navigate(`/matchDetails/${nextMatchId}`)}
+            variant="outlined"
+            size="small"
+            disabled={!nextMatchId}
+          >
+            Next Match
+          </Button>
+        </Box>
       </Box>
 
       <Grid container spacing={2}>
