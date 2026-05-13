@@ -86,7 +86,12 @@ const defaultSideGamesState: SideGamesState = {
 
 type SignupRecord = { id: string; player_id: string; paid_in_full: boolean; amount_paid: number };
 type TeePrefRecord = { player_id: string; preferred_tee_name: string; use_age_adjusted_tee: boolean };
-type PlayerWithYearJoined = Player & { year_joined?: number | null; skipped_years?: number[] | null };
+type PlayerWithYearJoined = Player & {
+  year_joined?: number | null;
+  skipped_years?: number[] | null;
+  first_name?: string | null;
+  last_name?: string | null;
+};
 
 const TEE_COLORS: Record<string, string> = {
   Blue: '#1565c0',
@@ -662,7 +667,7 @@ const PlayerManagement: React.FC = () => {
         amountPaid: signup?.amount_paid ?? 0,
       });
     } else {
-      setCurrentPlayer({ name: '', email: '', index: 0, year_joined: null });
+      setCurrentPlayer({ name: '', first_name: '', last_name: '', email: '', index: 0, year_joined: null });
       setEditMode(false);
       setCurrentSideGames(defaultSideGamesState);
       setCurrentDues({ paidInFull: false, amountPaid: 0 });
@@ -685,8 +690,8 @@ const PlayerManagement: React.FC = () => {
     }
 
     // Validate required fields
-    if (!currentPlayer.name || !currentPlayer.email) {
-      showNotification('Name and email are required', 'error');
+    if ((!currentPlayer.first_name && !currentPlayer.name) || !currentPlayer.email) {
+      showNotification('First name and email are required', 'error');
       return;
     }
 
@@ -696,8 +701,11 @@ const PlayerManagement: React.FC = () => {
       let savedPlayerId: string | undefined = undefined;
       if (editMode && currentPlayer.id) {
         // Prepare update data
+        const derivedName = currentPlayer.first_name && currentPlayer.last_name
+          ? `${currentPlayer.first_name} ${currentPlayer.last_name}`.trim()
+          : currentPlayer.first_name || currentPlayer.name || '';
         const updateData = {
-          name: currentPlayer.name,
+          name: derivedName,
           email: currentPlayer.email,
           phone: currentPlayer.phone || undefined,
           index: currentPlayer.index || 0,
@@ -714,6 +722,8 @@ const PlayerManagement: React.FC = () => {
             .rpc('admin_update_player' as any, {
               p_player_id: currentPlayer.id,
               p_name: updateData.name,
+              p_first_name: currentPlayer.first_name || undefined,
+              p_last_name: currentPlayer.last_name || undefined,
               p_email: updateData.email,
               p_phone: updateData.phone,
               p_index: updateData.index,
@@ -752,15 +762,20 @@ const PlayerManagement: React.FC = () => {
           }
         } else {
           // Fallback to admin service
-          result = await adminService.updatePlayer(currentPlayer.id, updateData);
+          result = await adminService.updatePlayer(currentPlayer.id, updateData as any);
           if (result.success) {
             savedPlayerId = currentPlayer.id;
           }
         }
       } else {
         // Create new player
+        const newName = currentPlayer.first_name && currentPlayer.last_name
+          ? `${currentPlayer.first_name} ${currentPlayer.last_name}`.trim()
+          : currentPlayer.first_name || currentPlayer.name || '';
         result = await adminService.createPlayer({
-          name: currentPlayer.name,
+          name: newName,
+          first_name: currentPlayer.first_name || undefined,
+          last_name: currentPlayer.last_name || undefined,
           email: currentPlayer.email,
           index: currentPlayer.index || 0,
           phone: currentPlayer.phone || null,
@@ -1030,10 +1045,17 @@ const PlayerManagement: React.FC = () => {
         <ResponsiveFormGrid spacing={2}>
           <Grid item xs={12} sm={6}>
             <ResponsiveTextField
-              label="Name"
-              value={currentPlayer.name || ''}
-              onChange={(value) => setCurrentPlayer({ ...currentPlayer, name: value })}
+              label="First Name"
+              value={currentPlayer.first_name || ''}
+              onChange={(value) => setCurrentPlayer({ ...currentPlayer, first_name: value })}
               required
+            />
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <ResponsiveTextField
+              label="Last Name"
+              value={currentPlayer.last_name || ''}
+              onChange={(value) => setCurrentPlayer({ ...currentPlayer, last_name: value })}
             />
           </Grid>
           <Grid item xs={12} sm={6}>

@@ -45,6 +45,7 @@ export * from './utils/dateUtils';
 export * from './utils/teamNameUtils';
 export * from './utils/authValidation';
 export * from './utils/handicapDisplay';
+export * from './utils/playerNameUtils';
 export * from './api/golfCourse';
 
 // Chatbot configuration

@@ -6,8 +6,14 @@ export interface Player {
   /** Unique identifier for the player */
   id: string;
   
-  /** Player's full name */
+  /** Player's full name (legacy single field — kept for display fallback) */
   name: string;
+
+  /** Player's first name */
+  first_name?: string | null;
+
+  /** Player's last name */
+  last_name?: string | null;
   
   /** Player's email address (used for auth) */
   email: string;
