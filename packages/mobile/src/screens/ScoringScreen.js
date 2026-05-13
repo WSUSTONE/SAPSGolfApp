@@ -443,12 +443,25 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             player_id, opponent_id, status,
             player_handicap, opponent_handicap,
             player_confirmed, opponent_confirmed,
+            player_tee_id, opponent_tee_id,
             player:players!player_matches_player_id_fkey(name),
             opponent:players!player_matches_opponent_id_fkey(name)
           `)
           .eq('id', match.id)
           .single();
         if (!rowError && rowData) {
+          // Fetch tee names separately to avoid RLS issues with FK joins
+          const teeIds = [...new Set([rowData.player_tee_id, rowData.opponent_tee_id].filter(Boolean))];
+          let teeNameMap = {};
+          if (teeIds.length > 0) {
+            const { data: teeRows } = await supabase
+              .from('tees')
+              .select('id, name')
+              .in('id', teeIds);
+            for (const t of teeRows || []) teeNameMap[t.id] = t.name;
+          }
+          rowData.player_tee = rowData.player_tee_id ? { name: teeNameMap[rowData.player_tee_id] ?? null } : null;
+          rowData.opponent_tee = rowData.opponent_tee_id ? { name: teeNameMap[rowData.opponent_tee_id] ?? null } : null;
           playerMatchData = rowData;
           rowPlayerIdRef.current = rowData.player_id || match.player_id;
           rowOpponentIdRef.current = rowData.opponent_id || match.opponent_id;
@@ -484,13 +497,13 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           id: rowPlayerId,
           name: playerMatchData?.player?.name || match.player_name || 'You',
           handicap: playerMatchData?.player_handicap ?? match.player_handicap ?? 0,
-          teeName: playerMatchData?.tee_name ?? match.tee_name ?? null
+          teeName: playerMatchData?.player_tee?.name ?? playerMatchData?.tee_name ?? match.tee_name ?? null
         },
         {
           id: rowOpponentId,
           name: playerMatchData?.opponent?.name || match.opponent_name || 'Opponent',
           handicap: playerMatchData?.opponent_handicap ?? match.opponent_handicap ?? 0,
-          teeName: playerMatchData?.opponent_tee_name ?? match.opponent_tee_name ?? null
+          teeName: playerMatchData?.opponent_tee?.name ?? playerMatchData?.opponent_tee_name ?? match.opponent_tee_name ?? null
         }
       ];
       

@@ -457,8 +457,8 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
             >
               <View style={styles.playerInfo}>
                 <View style={styles.playerNameRow}>
-                  <Text style={styles.playerName}>{player.name}</Text>
                   <TeeBadge teeName={player.teeName} size="small" />
+                  <Text style={styles.playerName}>{player.name}</Text>
                   {getsStroke && (
                     <View style={styles.strokeBadge}>
                       <Text style={styles.strokeText}>+1</Text>

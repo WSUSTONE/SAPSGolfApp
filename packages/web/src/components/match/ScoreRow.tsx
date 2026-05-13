@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { TableRow, TableCell, TextField, Typography, Tooltip } from '@mui/material';
+import { TableRow, TableCell, TextField, Typography, Tooltip, Box } from '@mui/material';
 import { HoleNumber, PlayerScores } from '@saps-golf/core/types/scoreTypes';
 import { formatHandicapForDisplay } from '@saps-golf/core/utils/handicapUtils';
 import { calculateNetScore } from '@saps-golf/core/utils/scoreCalculations';
+import TeeBadge from './TeeBadge';
 
 interface ScoreRowProps {
   player: {
     id: string;
     name: string;
     handicap?: number;
+    teeName?: string | null;
   };
   fullHandicap?: number;
   ninePlayed?: 'front' | 'back';
@@ -122,16 +124,19 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
 
   return (
     <TableRow>
-      {/* Player name + handicap */}
+      {/* Player name + tee + handicap */}
       <TableCell>
-        <Typography variant="body2" noWrap>
-          {player.name}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+          {player.teeName && <TeeBadge teeName={player.teeName} size="small" />}
+          <Typography variant="body2" component="span" noWrap>
+            {player.name}
+          </Typography>
           {player.handicap != null && (
-            <Typography component="span" variant="caption" sx={{ ml: 1, color: 'text.secondary', fontWeight: 'bold' }}>
+            <Typography component="span" variant="caption" sx={{ color: 'text.secondary', fontWeight: 'bold' }}>
               (HCP: {formatHandicapForDisplay(player.handicap)})
             </Typography>
           )}
-        </Typography>
+        </Box>
       </TableCell>
 
       {Array.from({ length: 9 }, (_, i) => {

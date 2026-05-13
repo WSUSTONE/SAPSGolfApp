@@ -32,7 +32,6 @@ import { PointsRow } from './PointsRow';
 import { ScorecardUpload } from './ScorecardUpload';
 import { usePlayerMatchData } from './hooks/usePlayerMatchData';
 import { useScoreManagement } from './hooks/useScoreManagement';
-import { TeeBadge } from './TeeBadge';
 
 const MatchScorecard: React.FC = (): React.ReactElement | null => {
   const { id: playerMatchId } = useParams<{ id: string }>();
@@ -213,22 +212,16 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         {/* Player vs Opponent */}
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, mb: 1 }}>
           <Box sx={{ textAlign: 'center', flex: 1 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
-              <Typography variant="h6" fontWeight="700" color="primary">
-                {playerMatch.player_name || 'Player'}
-              </Typography>
-              <TeeBadge teeName={playerMatch.tee_name} size="medium" />
-            </Box>
+            <Typography variant="h6" fontWeight="700" color="primary">
+              {playerMatch.player_name || 'Player'}
+            </Typography>
             <Typography variant="caption" color="text.secondary">HCP {playerMatch.player_handicap ?? '—'}</Typography>
           </Box>
           <Typography variant="h5" fontWeight="800" color="text.secondary" sx={{ px: 1 }}>vs</Typography>
           <Box sx={{ textAlign: 'center', flex: 1 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
-              <Typography variant="h6" fontWeight="700" color="primary">
-                {playerMatch.opponent_name?.trim() || 'Opponent'}
-              </Typography>
-              <TeeBadge teeName={playerMatch.opponent_tee_name} size="medium" />
-            </Box>
+            <Typography variant="h6" fontWeight="700" color="primary">
+              {playerMatch.opponent_name?.trim() || 'Opponent'}
+            </Typography>
             <Typography variant="caption" color="text.secondary">HCP {playerMatch.opponent_handicap ?? '—'}</Typography>
           </Box>
         </Box>
@@ -332,7 +325,8 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                     player={{
                       id: playerMatch.player_id,
                       name: playerMatch.player_name || 'Player',
-                      handicap: playerMatch.player_handicap ?? 0
+                      handicap: playerMatch.player_handicap ?? 0,
+                      teeName: playerMatch.tee_name
                     }}
                     fullHandicap={playerMatch.player_handicap ?? 0}
                     ninePlayed={playerMatch.nine_played}
@@ -366,7 +360,8 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                         player={{
                           id: playerMatch.opponent_id,
                           name: playerMatch.opponent_name?.trim() || 'Opponent',
-                          handicap: playerMatch.opponent_handicap ?? 0
+                          handicap: playerMatch.opponent_handicap ?? 0,
+                          teeName: playerMatch.opponent_tee_name
                         }}
                         fullHandicap={playerMatch.opponent_handicap ?? 0}
                         ninePlayed={playerMatch.nine_played}

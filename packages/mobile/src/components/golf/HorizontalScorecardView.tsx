@@ -468,8 +468,8 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
             <View style={styles.stickyRow}>
               <View style={styles.playerColumn}>
                 <View style={styles.playerNameRow}>
-                  <Text style={styles.playerName}>{player.name}</Text>
                   <TeeBadge teeName={player.teeName} size="small" />
+                  <Text style={styles.playerName}>{player.name}</Text>
                 </View>
                 <Text style={styles.playerHandicap}>HCP: {player.handicap}</Text>
               </View>

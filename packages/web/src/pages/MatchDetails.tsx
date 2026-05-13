@@ -37,6 +37,7 @@ import { format } from 'date-fns';
 import { parseDateLocal } from '@saps-golf/core';
 import { useMatchDetails } from '../hooks/MatchDetailsHook';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
+import TeeBadge from '../components/match/TeeBadge';
 
 
 interface PlayerData {
@@ -49,6 +50,7 @@ interface PlayerData {
   position: number;
   points: number;
   status: string;
+  teeName?: string | null;
 }
 
 interface AbsentConfirm {
@@ -136,6 +138,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
       position: playerMatch.position || 0,
       points: playerIsHome ? (playerMatch.points ?? 0) : (playerMatch.opponent_points ?? 0),
       status: playerMatch.status || MatchStatus.InProgress,
+      teeName: playerIsHome ? playerMatch.tee_name : playerMatch.opponent_tee_name,
     };
 
     const awayRaw: PlayerData = {
@@ -148,6 +151,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
       position: playerMatch.position || 0,
       points: playerIsHome ? (playerMatch.opponent_points ?? 0) : (playerMatch.points ?? 0),
       status: playerMatch.status || MatchStatus.InProgress,
+      teeName: playerIsHome ? playerMatch.opponent_tee_name : playerMatch.tee_name,
     };
 
     logMatches('Created player/opponent row data', { homeRaw, awayRaw, playerIsHome });
@@ -204,6 +208,9 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
       <Table size="small">
         <TableHead>
           <TableRow sx={{ backgroundColor: 'rgba(0, 0, 0, 0.04)' }}>
+            <TableCell align="center" sx={{ width: 48 }}>
+              <Typography variant="body2" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>Tee</Typography>
+            </TableCell>
             <TableCell>
               <Typography fontWeight="medium" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>Home</Typography>
             </TableCell>
@@ -237,6 +244,9 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
             <TableCell>
               <Typography fontWeight="medium" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>Away</Typography>
             </TableCell>
+            <TableCell align="center" sx={{ width: 48 }}>
+              <Typography variant="body2" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>Tee</Typography>
+            </TableCell>
             <TableCell align="center" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
               <Typography variant="body2">Actions</Typography>
             </TableCell>
@@ -268,10 +278,13 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                   }
                 }}
               >
+              <TableCell align="center" sx={{ width: 48 }}>
+                {pair.player.teeName && <TeeBadge teeName={pair.player.teeName} size="small" />}
+              </TableCell>
               <TableCell>
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                  {pair.player.id === highlightPlayerId ? 
-                    <Typography fontWeight="bold" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.player.name}</Typography> : 
+                  {pair.player.id === highlightPlayerId ?
+                    <Typography fontWeight="bold" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.player.name}</Typography> :
                     <Typography sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.player.name}</Typography>
                   }
                   {renderLeadingIndicator(isPlayerLeading)}
@@ -325,6 +338,9 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                   }
                   {renderLeadingIndicator(isOpponentLeading)}
                 </Box>
+              </TableCell>
+              <TableCell align="center" sx={{ width: 48 }}>
+                {pair.opponent.teeName && <TeeBadge teeName={pair.opponent.teeName} size="small" />}
               </TableCell>
               <TableCell align="center" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
                 <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5 }}>
@@ -395,6 +411,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
           );
           })}
           <TableRow sx={{ '&:last-child td, &:last-child th': { border: 0 }, backgroundColor: 'rgba(0, 0, 0, 0.04)' }}>
+            <TableCell />
             <TableCell>
               <Typography fontWeight="bold" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>Total</Typography>
             </TableCell>
@@ -420,6 +437,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
             </TableCell>
             <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }} />
             <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }} />
+            <TableCell />
             <TableCell />
             <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }} />
           </TableRow>
