@@ -18,6 +18,17 @@ import { CommonStyles } from '../../styles/CommonStyles';
 import { formatDateLocal, formatTeeTime } from '../../utils/dateUtils';
 import TeeBadge from './TeeBadge';
 
+// "Steven Bartholomaus" → "S. Bartholomaus" — keeps the scorecard player column compact.
+// Mirrors formatPlayerNameShort in @saps-golf/core; mobile doesn't import core directly.
+const formatPlayerNameShort = (name: string): string => {
+  if (!name) return '';
+  const parts = name.trim().split(/\s+/);
+  if (parts.length < 2) return name;
+  const first = parts[0];
+  const last  = parts.slice(1).join(' ');
+  return `${first[0].toUpperCase()}. ${last}`;
+};
+
 // SAPS Scoring Utility Functions - USGA-compliant implementation
 // Based on shared/src/utils/scoreCalculations.ts
 const getStrokeCountsPerHole = (
@@ -271,10 +282,10 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   // Subtract safe area insets so columns don't extend under the camera notch in landscape
   const safeScreenWidth = windowWidth - insets.left - insets.right;
   const marginsAndBorders = 8;
-  const playerColumnWidth = Math.max(100, safeScreenWidth * 0.12);
-  const totalColumnWidth = Math.max(65, safeScreenWidth * 0.08);
+  const playerColumnWidth = Math.max(140, safeScreenWidth * 0.16);
+  const totalColumnWidth = Math.max(60, safeScreenWidth * 0.07);
   const availableWidth = safeScreenWidth - playerColumnWidth - totalColumnWidth - marginsAndBorders;
-  const holeColumnWidth = Math.max(50, availableWidth / holes.length);
+  const holeColumnWidth = Math.max(44, availableWidth / holes.length);
 
   const getScore = (holeNumber: number, playerId: string): number | null => {
     const score = scores.find(s => s.holeNumber === holeNumber && s.playerId === playerId);
@@ -439,7 +450,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
       <View style={styles.scorecard}>
         {/* Header with sticky Player/Total and scrollable holes */}
         <View style={styles.stickyRow}>
-          <View style={[styles.playerColumn, styles.headerCell]}><Text style={styles.headerText}>Player</Text></View>
+          <View style={[styles.playerColumn, styles.headerCell, { width: playerColumnWidth }]}><Text style={styles.headerText}>Player</Text></View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.holesScroll}>
             <View style={styles.holesRow}>
               {holes.map(hole => {
@@ -458,7 +469,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
               })}
             </View>
           </ScrollView>
-          <View style={[styles.totalColumn, styles.headerCell]}><Text style={styles.headerText}>Total</Text></View>
+          <View style={[styles.totalColumn, styles.headerCell, { width: totalColumnWidth }]}><Text style={styles.headerText}>Total</Text></View>
         </View>
 
         {/* Player rows */}
@@ -466,10 +477,12 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
           <React.Fragment key={player.id}>
             {/* Scores row */}
             <View style={styles.stickyRow}>
-              <View style={styles.playerColumn}>
+              <View style={[styles.playerColumn, { width: playerColumnWidth }]}>
                 <View style={styles.playerNameRow}>
                   <TeeBadge teeName={player.teeName} size="small" />
-                  <Text style={styles.playerName}>{player.name}</Text>
+                  <Text style={styles.playerName} numberOfLines={1} ellipsizeMode="tail">
+                    {formatPlayerNameShort(player.name)}
+                  </Text>
                 </View>
                 <Text style={styles.playerHandicap}>HCP: {player.handicap}</Text>
               </View>
@@ -517,7 +530,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                   })}
                 </View>
               </ScrollView>
-              <View style={styles.totalColumn}>
+              <View style={[styles.totalColumn, { width: totalColumnWidth }]}>
                 {(() => {
                   const gross = calculateTotal(player.id, 'gross');
                   return (
@@ -531,7 +544,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
 
             {/* Points row */}
             <View style={[styles.stickyRow, styles.pointsRow]}>
-              <View style={styles.playerColumn}><Text style={styles.pointsLabel}>Points</Text></View>
+              <View style={[styles.playerColumn, { width: playerColumnWidth }]}><Text style={styles.pointsLabel}>Points</Text></View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.holesScroll}>
                 <View style={styles.holesRow}>
                   {holes.map(hole => {
@@ -554,7 +567,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                   })}
                 </View>
               </ScrollView>
-              <View style={styles.totalColumn}>
+              <View style={[styles.totalColumn, { width: totalColumnWidth }]}>
                 <Text style={styles.pointsTotalText}>{calculatePoints(player.id)}</Text>
               </View>
             </View>
@@ -563,7 +576,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
 
         {/* Result Row */}
         <View style={[styles.stickyRow, styles.resultRow]}>
-          <View style={styles.playerColumn}>
+          <View style={[styles.playerColumn, { width: playerColumnWidth }]}>
             <Text style={styles.resultLabel}>Result</Text>
           </View>
           <ScrollView horizontal style={[styles.holesScroll, { backgroundColor: '#f0f9ff' }]} showsHorizontalScrollIndicator={false}>
@@ -598,7 +611,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
               </View>
             </View>
           </ScrollView>
-          <View style={styles.totalColumn} />
+          <View style={[styles.totalColumn, { width: totalColumnWidth }]} />
         </View>
       </View>
 
@@ -764,7 +777,6 @@ const makeStyles = (colors: any) => StyleSheet.create({
     textAlign: 'center',
   },
   playerColumn: {
-    width: 110,
     paddingVertical: 6,
     paddingHorizontal: 8,
     borderRightWidth: 1,
@@ -773,7 +785,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
   },
   holeColumn: {
     paddingVertical: 4,
-    paddingHorizontal: 6,
+    paddingHorizontal: 2,
     borderRightWidth: 1,
     borderRightColor: colors.border,
     alignItems: 'center',
@@ -784,9 +796,8 @@ const makeStyles = (colors: any) => StyleSheet.create({
     backgroundColor: Colors.primaryLight,
   },
   totalColumn: {
-    width: 65,
     paddingVertical: 6,
-    paddingHorizontal: 8,
+    paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -845,6 +856,7 @@ const makeStyles = (colors: any) => StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: colors.textPrimary,
+    flexShrink: 1,
   },
   playerHandicap: {
     fontSize: 11,

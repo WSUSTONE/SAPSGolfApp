@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { formatPlayerName } from '../utils/playerNameUtils';
 import { useTheme } from '../contexts/ThemeContext';
 import {
   View,
@@ -495,13 +496,13 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       const players = [
         {
           id: rowPlayerId,
-          name: playerMatchData?.player?.name || match.player_name || 'You',
+          name: formatPlayerName(playerMatchData?.player) || match.player_name || 'You',
           handicap: playerMatchData?.player_handicap ?? match.player_handicap ?? 0,
           teeName: playerMatchData?.player_tee?.name ?? playerMatchData?.tee_name ?? match.tee_name ?? null
         },
         {
           id: rowOpponentId,
-          name: playerMatchData?.opponent?.name || match.opponent_name || 'Opponent',
+          name: formatPlayerName(playerMatchData?.opponent) || match.opponent_name || 'Opponent',
           handicap: playerMatchData?.opponent_handicap ?? match.opponent_handicap ?? 0,
           teeName: playerMatchData?.opponent_tee?.name ?? playerMatchData?.opponent_tee_name ?? match.opponent_tee_name ?? null
         }

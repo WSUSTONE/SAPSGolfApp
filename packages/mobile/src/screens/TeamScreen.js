@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { formatPlayerName } from '../utils/playerNameUtils';
 import {
   View,
   Text,
@@ -219,13 +220,13 @@ export default function TeamScreen({ navigation, route }) {
             fontWeight: player.isCurrentPlayer ? '600' : '500',
             color: colors.textPrimary
           }}>
-            {player.name}
+            {formatPlayerName(player)}
           </Text>
         ) : (
           // For current players, use PlayerLink for navigation
           <PlayerLink
             playerId={player.id}
-            playerName={player.name}
+            playerName={formatPlayerName(player)}
             navigation={navigation}
             isRookie={player.year_joined === new Date().getFullYear()}
             textStyle={{
@@ -241,7 +242,6 @@ export default function TeamScreen({ navigation, route }) {
             color: colors.textPrimary,
             marginLeft: 4
           }}>
-            {' (You)'}
           </Text>
         )}
       </View>
@@ -288,11 +288,6 @@ export default function TeamScreen({ navigation, route }) {
           </Text>
         </View>
       }
-        rightContent={
-          player.isCurrentPlayer ? (
-            <StatusBadge status="active" text="You" size="small" />
-          ) : null
-        }
       />
     );
   };

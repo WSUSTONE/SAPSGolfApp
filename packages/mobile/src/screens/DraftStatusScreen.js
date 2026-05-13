@@ -958,7 +958,6 @@ export default function DraftStatusScreen({ route, navigation }) {
                           ]}
                         >
                           {team.name}
-                          {isMine && ' (You)'}
                         </Text>
                         {(isMine || isCurrent) && (
                           <View style={styles.teamBadge}>

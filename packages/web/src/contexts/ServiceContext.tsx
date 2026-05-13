@@ -1,6 +1,5 @@
 import React, { createContext, useContext, ReactNode } from 'react';
-import { SupabaseClient } from '@supabase/supabase-js';
-import { ServiceFactory } from '@saps-golf/core';
+import { SupabaseClient, ServiceFactory } from '@saps-golf/core';
 import { SupabaseProvider } from './SupabaseContext';
 import { Database } from '@saps-golf/core/types/supabase';
 

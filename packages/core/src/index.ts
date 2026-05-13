@@ -1,3 +1,6 @@
+// Re-export SupabaseClient type to avoid monorepo type mismatches
+export type { SupabaseClient } from '@supabase/supabase-js';
+
 // Core type exports
 export * from './types';
 export type { LeagueConfig } from './types/leagueConfig';

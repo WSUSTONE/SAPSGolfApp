@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { formatPlayerName, formatPlayerFirstName } from '../utils/playerNameUtils';
 import {
   View,
   Text,
@@ -542,8 +543,10 @@ export default function PlayerDetailsScreen({ route, navigation }) {
     );
   }
 
-  const initials = playerData?.name
-    ? playerData.name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()
+  const displayName = playerData ? formatPlayerName(playerData) : null;
+  const initials = playerData
+    ? (formatPlayerFirstName(playerData)[0] || '?').toUpperCase() +
+      ((playerData.last_name || (playerData.name || '').split(' ')[1] || '')[0] || '').toUpperCase()
     : '?';
   const yearsInLeague = resolveYearsInLeague(playerData);
 
@@ -616,7 +619,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                   <Text style={{ fontSize: Typography.xl, fontWeight: '700', color: colors.textPrimary }}>
-                    {playerData.name || 'Unknown Player'}
+                    {displayName || 'Unknown Player'}
                   </Text>
                   {playerData.year_joined === new Date().getFullYear() && <RookieBadge size={22} />}
                 </View>

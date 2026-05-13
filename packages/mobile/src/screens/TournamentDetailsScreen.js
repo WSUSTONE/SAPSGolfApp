@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { formatPlayerName } from '../utils/playerNameUtils';
 import {
   View,
   Text,
@@ -1534,7 +1535,7 @@ function PlayersTab({ players, teams, tournament, schedule }) {
             return (
               <View key={tp.id} style={[styles.playerRow, { backgroundColor: colors.cardBackground }]}>
                 <View style={styles.playerInfo}>
-                  <Text style={styles.playerName}>{tp.player?.name || 'Unknown Player'}</Text>
+                  <Text style={styles.playerName}>{formatPlayerName(tp.player) || 'Unknown Player'}</Text>
                   <Text style={styles.playerDetail}>
                     HCP: {tp.index_override?.toFixed(1) || tp.player?.index?.toFixed(1) || 'N/A'}
                     {playerTeam && ` • ${playerTeam.name}`}

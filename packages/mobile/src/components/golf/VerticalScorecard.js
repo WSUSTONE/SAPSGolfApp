@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { formatPlayerFirstName } from '../../utils/playerNameUtils';
 import { View, Text, TextInput, StyleSheet, TouchableOpacity } from 'react-native';
 import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonStyles';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -125,7 +126,7 @@ export default function VerticalScorecard({
         {players.map((player) => (
           <View key={player.playerId} style={styles.playerColumn}>
             <Text style={styles.playerName} numberOfLines={1}>
-              {player.name?.split(' ')[0] || 'Player'}
+              {formatPlayerFirstName(player) || 'Player'}
             </Text>
             <Text style={styles.playerHandicap}>
               HCP: {player.courseHandicap ?? '-'}

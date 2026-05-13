@@ -1,5 +1,5 @@
 import { FileObject } from '@supabase/storage-js';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@saps-golf/core';
 
 export type DocumentType = 'code_of_conduct' | 'rules' | 'bylaws';
 
