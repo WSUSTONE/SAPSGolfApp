@@ -42,7 +42,7 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
   const supabase = useSupabase();
   const [eligibilityInfo, setEligibilityInfo] = useState<PlayerTeeEligibilityInfo | null>(null);
   const [availableTees, setAvailableTees] = useState<AvailableTeeOption[]>([]);
-  const [selectedTeeId, setSelectedTeeId] = useState<string | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<number | null>(null);
   const [useAgeAdjusted, setUseAgeAdjusted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -78,7 +78,7 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
 
       if (info) {
         setEligibilityInfo(info);
-        setSelectedTeeId(info.current_preference_tee_id || null);
+        setSelectedGroup(info.current_preference_position_group ?? null);
         setUseAgeAdjusted(info.uses_age_adjusted);
       }
       setAvailableTees(teeOptions);
@@ -110,7 +110,7 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
         currentPlayerId,
         seasonId,
         {
-          preferred_tee_id: useAgeAdjusted ? selectedTeeId : null,
+          preferred_position_group: useAgeAdjusted ? selectedGroup : null,
           use_age_adjusted_tee: useAgeAdjusted
         },
         isAdminView
@@ -177,9 +177,6 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
 
         {/* Age and Eligibility Info */}
         <Box mb={2}>
-          <Typography variant="body2" color="text.secondary" gutterBottom>
-            {teePreferenceService.getTeeEligibilityDisplayText(eligibilityInfo)}
-          </Typography>
 
           {defaultTee && (
             <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
@@ -189,12 +186,12 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
                 variant="outlined"
               />
               {currentAge != null && currentAge >= 60 && currentAge < 70 && (
-                <Chip label="Eligible: Light Blue (60+ - Selectable)" color="primary" size="small" />
+                <Chip label="Eligible: Light Blue" color="primary" size="small" />
               )}
               {currentAge != null && currentAge >= 70 && (
                 <>
-                  <Chip label="Eligible: Light Blue (60+)" color="primary" size="small" />
-                  <Chip label="Eligible: Grey (70+)" color="secondary" size="small" />
+                  <Chip label="Eligible: Light Blue" color="primary" size="small" />
+                  <Chip label="Eligible: Grey" color="secondary" size="small" />
                 </>
               )}
             </Box>
@@ -231,7 +228,7 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
                   checked={useAgeAdjusted}
                   onChange={(e) => {
                     setUseAgeAdjusted(e.target.checked);
-                    if (!e.target.checked) setSelectedTeeId(null);
+                    if (!e.target.checked) setSelectedGroup(null);
                   }}
                   disabled={disableAgeAdjustedToggle}
                 />
@@ -240,28 +237,28 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
             />
             <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>
               {currentAge != null && currentAge >= 70
-                ? 'Choose to play from Light Blue (forward) or Grey (most forward) tees.'
+                ? 'Choose your forward tee option for this season.'
                 : currentAge != null && currentAge >= 60
-                  ? 'Choose to play from Light Blue tees (one step forward from your position).'
+                  ? 'Choose to play from the forward tees (one step up from your position).'
                   : 'Enable age-adjusted tee selection when you turn 60.'}
             </Typography>
           </Box>
         )}
 
-        {/* 60-69: explicit tee selection (Light Blue only) */}
+        {/* 60-69: explicit tee selection (Light Blue only = group 2) */}
         {useAgeAdjusted && currentAge != null && currentAge >= 60 && currentAge < 70 && ageAdjustedTees.length > 0 && (
           <FormControl component="fieldset" sx={{ mb: 2 }}>
             <FormLabel component="legend">Select your tee</FormLabel>
             <RadioGroup
-              value={selectedTeeId || ''}
-              onChange={(e) => setSelectedTeeId(e.target.value)}
+              value={selectedGroup?.toString() || ''}
+              onChange={(e) => setSelectedGroup(Number(e.target.value))}
             >
               {ageAdjustedTees
-                .filter(option => option.label.toLowerCase().includes('light blue'))
+                .filter(option => option.position_group === 2)
                 .map((option) => (
                   <FormControlLabel
                     key={option.tee_id}
-                    value={option.tee_id}
+                    value={String(option.position_group)}
                     control={<Radio />}
                     label={
                       <Box>
@@ -277,7 +274,7 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
                   />
                 ))}
             </RadioGroup>
-            {!selectedTeeId && (
+            {!selectedGroup && (
               <Alert severity="warning" sx={{ mt: 1 }}>
                 Please select a tee to complete your preference.
               </Alert>
@@ -285,18 +282,18 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
           </FormControl>
         )}
 
-        {/* 70+: explicit tee selection (Light Blue OR Grey) */}
+        {/* 70+: explicit tee selection (Light Blue = group 2, OR Grey = group 3) */}
         {useAgeAdjusted && currentAge != null && currentAge >= 70 && ageAdjustedTees.length > 0 && (
           <FormControl component="fieldset" sx={{ mb: 2 }}>
             <FormLabel component="legend">Select your forward tee</FormLabel>
             <RadioGroup
-              value={selectedTeeId || ''}
-              onChange={(e) => setSelectedTeeId(e.target.value)}
+              value={selectedGroup?.toString() || ''}
+              onChange={(e) => setSelectedGroup(Number(e.target.value))}
             >
               {ageAdjustedTees.map((option) => (
                 <FormControlLabel
                   key={option.tee_id}
-                  value={option.tee_id}
+                  value={String(option.position_group)}
                   control={<Radio />}
                   label={
                     <Box>
@@ -312,7 +309,7 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
                 />
               ))}
             </RadioGroup>
-            {!selectedTeeId && (
+            {!selectedGroup && (
               <Alert severity="warning" sx={{ mt: 1 }}>
                 Please select a tee to complete your preference.
               </Alert>
@@ -325,13 +322,13 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
           <FormControl component="fieldset" sx={{ mb: 2 }}>
             <FormLabel component="legend">Select forward tee (admin override)</FormLabel>
             <RadioGroup
-              value={selectedTeeId || ''}
-              onChange={(e) => setSelectedTeeId(e.target.value)}
+              value={selectedGroup?.toString() || ''}
+              onChange={(e) => setSelectedGroup(Number(e.target.value))}
             >
               {ageAdjustedTees.map((option) => (
                 <FormControlLabel
                   key={option.tee_id}
-                  value={option.tee_id}
+                  value={String(option.position_group)}
                   control={<Radio />}
                   label={<Typography variant="body1">{option.label}</Typography>}
                 />
@@ -344,12 +341,10 @@ export const PlayerTeePreferences: React.FC<PlayerTeePreferencesProps> = ({
         <Box mb={2}>
           <Typography variant="body2" color="text.secondary">
             <strong>Current Selection:</strong>{' '}
-            {useAgeAdjusted && selectedTeeId
-              ? `${availableTees.find(t => t.tee_id === selectedTeeId)?.tee_name || 'Selected'} tees (forward — age-adjusted)`
-              : useAgeAdjusted && currentAge != null && currentAge >= 60 && currentAge < 70
-                ? 'Light Blue tees (forward — age-adjusted)'
+            {useAgeAdjusted && selectedGroup
+              ? `${availableTees.find(t => t.position_group === selectedGroup)?.tee_name || 'Selected'} tees (forward — age-adjusted)`
               : useAgeAdjusted
-                ? 'Forward tees (age-adjusted)'
+                ? 'Forward tees (age-adjusted — please select above)'
               : defaultTee
                 ? `${defaultTee.tee_name} tees (position default)`
                 : 'Position-based tees'

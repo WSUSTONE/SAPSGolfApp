@@ -8,6 +8,7 @@ export interface AgeOverrideInfo {
   min_age: number;
   eligible: boolean;
   years_until: number | null;
+  position_group: number;
 }
 
 export interface PlayerTeeEligibilityInfo {
@@ -15,18 +16,20 @@ export interface PlayerTeeEligibilityInfo {
   eligible_age_overrides: AgeOverrideInfo[];
   current_preference: string | null;
   current_preference_tee_id: string | null;
+  current_preference_position_group: number | null;
   uses_age_adjusted: boolean;
   preference_locked: boolean;
 }
 
 export interface TeePreferenceUpdate {
-  preferred_tee_id: string | null;
+  preferred_position_group: number | null;
   use_age_adjusted_tee: boolean;
 }
 
 export interface AvailableTeeOption {
   tee_id: string;
   tee_name: string;
+  position_group: number | null;
   slope: number;
   rating: number;
   label: string;
@@ -78,9 +81,10 @@ export class PlayerTeePreferenceService {
       const { data, error } = await (this.supabase as any).rpc('update_player_tee_preference', {
         p_player_id: playerId,
         p_season_id: seasonId,
-        p_preferred_tee_id: preference.preferred_tee_id || null,
+        p_preferred_tee_id: null,
         p_use_age_adjusted_tee: preference.use_age_adjusted_tee,
-        p_admin_override: adminOverride
+        p_admin_override: adminOverride,
+        p_preferred_position_group: preference.preferred_position_group ?? null
       });
 
       if (error) {
@@ -191,6 +195,7 @@ export class PlayerTeePreferenceService {
             eligible_age_overrides: [],
             current_preference: null,
             current_preference_tee_id: null,
+            current_preference_position_group: null,
             uses_age_adjusted: false,
             preference_locked: false
           }
@@ -253,163 +258,92 @@ export class PlayerTeePreferenceService {
     adminOverride: boolean = false
   ): Promise<AvailableTeeOption[]> {
     const options: AvailableTeeOption[] = [];
-    const addedTeeNames = new Set<string>();
     const eligibilityInfo = await this.getPlayerTeeEligibilityInfo(playerId, seasonId);
     const currentAge = eligibilityInfo?.current_age ?? null;
-    const canUseSeniorTees = adminOverride || (currentAge != null && currentAge >= 70);
-    
+
     try {
-      // Determine position group
+      // Determine the player's default position group (1 or 2)
       const positionGroup = position <= 3 ? 1 : 2;
-      const preferredGroupLabel = positionGroup === 1 ? '1-3' : '4-6';
-      
-      // Get the default tee for this position group
-      const { data: mappings } = await this.supabase
-        .from('season_tee_mappings')
-        .select('tee_id, position_group')
-        .eq('season_id', seasonId)
-        .eq('position_group', positionGroup);
+      const positionGroupLabel = positionGroup === 1 ? '1-3' : '4-6';
 
-      // Get forward (group 2) and senior (group 3) tee mappings for age-adjusted selections
-      const { data: forwardMappings } = await this.supabase
+      // ── Fetch one representative tee per group from season_tee_mappings ──
+      // We join tees to get the name; DISTINCT ON group gives one row per group.
+      // Slope/rating intentionally omitted for age-adjusted options because they
+      // differ per course — the group is course-agnostic.
+      const { data: groupRows } = await this.supabase
         .from('season_tee_mappings')
-        .select('tee_id')
+        .select('position_group, tee_id, tees(id, name, slope, rating)')
         .eq('season_id', seasonId)
-        .eq('position_group', 2);
+        .in('position_group', [positionGroup, 2, 3])
+        .order('position_group');
 
-      const { data: seniorMappings } = await this.supabase
-        .from('season_tee_mappings')
-        .select('tee_id')
-        .eq('season_id', seasonId)
-        .eq('position_group', 3);
-        
-      // Get tee details for mapped tees
-      const mappingIds = mappings?.map(m => m.tee_id) || [];
-      const forwardMappingIds = forwardMappings?.map(m => m.tee_id) || [];
-      const seniorMappingIds = seniorMappings?.map(m => m.tee_id) || [];
-      
-      if (mappingIds.length > 0) {
-        const { data: tees } = await this.supabase
-          .from('tees')
-          .select('id, name, slope, rating')
-          .in('id', mappingIds);
+      // Deduplicate: one entry per position_group (first row wins)
+      const seenGroups = new Set<number>();
+      const groupMap = new Map<number, { tee_id: string; tee_name: string; slope: number; rating: number }>();
 
-        for (const tee of tees || []) {
-          if (!addedTeeNames.has(tee.name)) {
-            addedTeeNames.add(tee.name);
-            options.push({
-              tee_id: tee.id,
-              tee_name: tee.name,
-              slope: tee.slope,
-              rating: tee.rating,
-              label: `${tee.name} (Default for positions ${preferredGroupLabel})`,
-              description: `Position group ${positionGroup} tee`,
-              is_default_for_position: true
-            });
-          }
+      for (const row of groupRows || []) {
+        const grp = row.position_group as number;
+        if (!seenGroups.has(grp)) {
+          seenGroups.add(grp);
+          const tee = row.tees as any;
+          groupMap.set(grp, {
+            tee_id: tee?.id ?? row.tee_id,
+            tee_name: tee?.name ?? '',
+            slope: tee?.slope ?? 0,
+            rating: tee?.rating ?? 0,
+          });
         }
       }
 
-      // Age 60+ can select forward tees (group 2 / Light Blue)
+      // ── Default position tee ──
+      const defaultTee = groupMap.get(positionGroup);
+      if (defaultTee) {
+        options.push({
+          tee_id: defaultTee.tee_id,
+          tee_name: defaultTee.tee_name,
+          position_group: positionGroup,
+          slope: defaultTee.slope,
+          rating: defaultTee.rating,
+          label: `${defaultTee.tee_name} (Default for positions ${positionGroupLabel})`,
+          description: `Position group ${positionGroup} tee`,
+          is_default_for_position: true,
+        });
+      }
+
+      // ── Group 2: forward / Light Blue (age 60+) ──
+      // Always shown for eligible players regardless of their default position group,
+      // so players who bounce between positions can explicitly confirm their tee choice.
       const canUseForwardTees = adminOverride || (currentAge != null && currentAge >= 60);
-      if (canUseForwardTees && forwardMappingIds.length > 0) {
-        const { data: forwardTees } = await this.supabase
-          .from('tees')
-          .select('id, name, slope, rating')
-          .in('id', forwardMappingIds);
-
-        for (const tee of forwardTees || []) {
-          if (!addedTeeNames.has(tee.name)) {
-            addedTeeNames.add(tee.name);
-            const ageLabel = currentAge && currentAge >= 70 ? 'Light Blue (60+ option)' : 'Light Blue (60+)';
-            options.push({
-              tee_id: tee.id,
-              tee_name: tee.name,
-              slope: tee.slope,
-              rating: tee.rating,
-              label: `${tee.name} (${ageLabel})`,
-              description: currentAge && currentAge >= 70 
-                ? 'Forward tee option available at age 60+' 
-                : 'Forward tee available at age 60+',
-              is_default_for_position: false
-            });
-          }
-        }
+      const forwardTee = groupMap.get(2);
+      if (canUseForwardTees && forwardTee) {
+        const isDefault = positionGroup === 2;
+        const ageLabel = isDefault ? 'Default Tees' : 'Light Blue Tees';
+        options.push({
+          tee_id: forwardTee.tee_id,
+          tee_name: forwardTee.tee_name,
+          position_group: 2,
+          slope: 0,
+          rating: 0,
+          label: `${forwardTee.tee_name} ${ageLabel}`,
+          description: 'Applies at all courses this season',
+          is_default_for_position: false,
+        });
       }
 
-      // Age 70+ can also select senior tees (group 3 / Grey)
-      if (canUseSeniorTees && seniorMappingIds.length > 0) {
-        const { data: seniorTees } = await this.supabase
-          .from('tees')
-          .select('id, name, slope, rating')
-          .in('id', seniorMappingIds);
-
-        for (const tee of seniorTees || []) {
-          if (!addedTeeNames.has(tee.name)) {
-            addedTeeNames.add(tee.name);
-            options.push({
-              tee_id: tee.id,
-              tee_name: tee.name,
-              slope: tee.slope,
-              rating: tee.rating,
-              label: `${tee.name} (Grey - 70+ senior option)`,
-              description: 'Most forward tee option for age 70+',
-              is_default_for_position: false
-            });
-          }
-        }
-      }
-
-      // Get age-eligible tees from eligibility info
-      if (eligibilityInfo) {
-        // Include both forward (60+) and senior (70+) tees as selectable options.
-        // Players 60-69 can select forward tees (group 2).
-        // Players 70+ can select both forward (group 2) and senior (group 3) tees.
-        const eligibleOverrides = (eligibilityInfo.eligible_age_overrides || []).filter(
-          (o: any) => {
-            // Must be eligible based on age
-            if (!adminOverride && !o.eligible) return false;
-            // Include forward (60+) and senior (70+) options
-            return o.tier === 'forward' || o.tier === 'senior' || o.min_age >= 60;
-          }
-        );
-        
-        for (const override of eligibleOverrides) {
-          if (!addedTeeNames.has(override.tee_name)) {
-            addedTeeNames.add(override.tee_name);
-            options.push({
-              tee_id: override.tee_id,
-              tee_name: override.tee_name,
-              slope: 0,
-              rating: 0,
-              label: `${override.tee_name} (Age ${override.min_age}+)`,
-              description: `Available at ${override.course_name}`,
-              is_default_for_position: false
-            });
-          }
-        }
-
-        // Also include current preference tee if set and not already listed
-        if (eligibilityInfo.current_preference_tee_id) {
-          const { data: currentTee } = await this.supabase
-            .from('tees')
-            .select('id, name, slope, rating')
-            .eq('id', eligibilityInfo.current_preference_tee_id)
-            .single();
-            
-          if (currentTee && !addedTeeNames.has(currentTee.name)) {
-            addedTeeNames.add(currentTee.name);
-            options.push({
-              tee_id: currentTee.id,
-              tee_name: currentTee.name,
-              slope: currentTee.slope,
-              rating: currentTee.rating,
-              label: `${currentTee.name} (Current preference)`,
-              description: 'Currently selected tee',
-              is_default_for_position: false
-            });
-          }
-        }
+      // ── Group 3: Grey tees (age 70+) ──
+      const canUseGreyTees = adminOverride || (currentAge != null && currentAge >= 70);
+      const greyTee = groupMap.get(3);
+      if (canUseGreyTees && greyTee) {
+        options.push({
+          tee_id: greyTee.tee_id,
+          tee_name: greyTee.tee_name,
+          position_group: 3,
+          slope: 0,
+          rating: 0,
+          label: `${greyTee.tee_name} Grey Tees`,
+          description: 'Applies at all courses this season',
+          is_default_for_position: false,
+        });
       }
 
     } catch (error) {

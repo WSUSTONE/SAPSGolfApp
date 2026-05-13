@@ -210,7 +210,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const [teeEligibility, setTeeEligibility] = useState(null);
   const [teeSelectionExpanded, setTeeSelectionExpanded] = useState(false);
   const [useAgeAdjusted, setUseAgeAdjusted] = useState(false);
-  const [selectedTeeId, setSelectedTeeId] = useState(null);
+  const [selectedGroup, setSelectedGroup] = useState(null);
   const [teeSelectionSaving, setTeeSelectionSaving] = useState(false);
   const [teeSelectionSaveError, setTeeSelectionSaveError] = useState(null);
   const [sideGamesExpanded, setSideGamesExpanded] = useState(false);
@@ -318,7 +318,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
       const eligibility = teeEligibilityResult.data?.[0] ?? null;
       setTeeEligibility(eligibility);
       setUseAgeAdjusted(eligibility?.uses_age_adjusted ?? false);
-      setSelectedTeeId(eligibility?.current_preference_tee_id ?? null);
+      setSelectedGroup(eligibility?.current_preference_position_group ?? null);
 
       // Load side games for the active season
       if (activeSeasonId) {
@@ -430,9 +430,10 @@ export default function PlayerDetailsScreen({ route, navigation }) {
     const { error: rpcError } = await supabase.rpc('update_player_tee_preference', {
       p_player_id: playerId,
       p_season_id: seasonId,
-      p_preferred_tee_id: (useAgeAdjusted && (age >= 60 || isAdminView)) ? selectedTeeId : null,
+      p_preferred_tee_id: null,
       p_use_age_adjusted_tee: useAgeAdjusted,
       p_admin_override: isAdminView,
+      p_preferred_position_group: (useAgeAdjusted && (age >= 60 || isAdminView)) ? selectedGroup : null,
     });
     if (rpcError) {
       setTeeSelectionSaveError(rpcError.message);
@@ -554,7 +555,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
   const forward60Tees = Array.from(
     new Map(teeOverrides.filter(function(o) { return Number(o.min_age) === 60 && o.tier === 'forward' && (isAdminView || o.eligible); }).map(function(o) { return [o.tee_name, o]; })).values()
   );
-  const senior70Tees = Array.from(
+  const grey70Tees = Array.from(
     new Map(teeOverrides.filter(function(o) { return Number(o.min_age) === 70 && o.tier === 'senior' && (isAdminView || o.eligible); }).map(function(o) { return [o.tee_name, o]; })).values()
   );
   const years60Until = teeOverrides.length > 0
@@ -1154,7 +1155,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                         <TouchableOpacity
                           activeOpacity={0.7}
                           onPress={function() {
-                            if (useAgeAdjusted) { setSelectedTeeId(null); }
+                            if (useAgeAdjusted) { setSelectedGroup(null); }
                             setUseAgeAdjusted(function(prev) { return !prev; });
                           }}
                           style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.sm }}
@@ -1177,7 +1178,7 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                               Use age-adjusted tees
                             </Text>
                             <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginTop: 2 }}>
-                              {teeAge >= 70 ? 'Players 60+ use forward tees, 70+ may select senior tees' : 'Players 60+ may play forward tees'}
+                              {teeAge >= 70 ? '70+ may select Grey' : 'Players 60+ may select Light Blue'}
                             </Text>
                           </View>
                         </TouchableOpacity>
@@ -1189,34 +1190,34 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                               Select your tee:
                             </Text>
                             {forward60Tees.map(function(tee) {
+                              const group = tee.position_group ?? 2;
                               return (
                                 <TouchableOpacity
-                                  key={tee.tee_id}
+                                  key={group}
                                   activeOpacity={0.7}
-                                  onPress={function() { setSelectedTeeId(tee.tee_id); }}
+                                  onPress={function() { setSelectedGroup(group); }}
                                   style={{
                                     flexDirection: 'row', alignItems: 'center', padding: Spacing.sm,
-                                    borderWidth: 1, borderColor: selectedTeeId === tee.tee_id ? colors.primary : colors.border,
-                                    borderRadius: 8, marginBottom: Spacing.sm, backgroundColor: selectedTeeId === tee.tee_id ? colors.primary + '10' : colors.card,
+                                    borderWidth: 1, borderColor: selectedGroup === group ? colors.primary : colors.border,
+                                    borderRadius: 8, marginBottom: Spacing.sm, backgroundColor: selectedGroup === group ? colors.primary + '10' : colors.card,
                                   }}
                                 >
                                   <View style={{
                                     width: 20, height: 20, borderRadius: 10,
-                                    borderWidth: 2, borderColor: selectedTeeId === tee.tee_id ? colors.primary : colors.border,
+                                    borderWidth: 2, borderColor: selectedGroup === group ? colors.primary : colors.border,
                                     justifyContent: 'center', alignItems: 'center', marginRight: Spacing.sm,
                                   }}>
-                                    {selectedTeeId === tee.tee_id && (
+                                    {selectedGroup === group && (
                                       <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: colors.primary }} />
                                     )}
                                   </View>
                                   <View style={{ flex: 1 }}>
-                                    <Text style={{ fontSize: Typography.sm, color: colors.textPrimary }}>{tee.tee_name} (Light Blue)</Text>
-                                    <Text style={{ fontSize: Typography.xs, color: colors.textSecondary }}>Forward tee option</Text>
+                                    <Text style={{ fontSize: Typography.sm, color: colors.textPrimary }}>{tee.tee_name}</Text>
                                   </View>
                                 </TouchableOpacity>
                               );
                             })}
-                            {!selectedTeeId && (
+                            {!selectedGroup && (
                               <Text style={{ fontSize: Typography.xs, color: colors.warning, marginTop: Spacing.sm }}>
                                 Please select a tee to complete your preference.
                               </Text>
@@ -1225,46 +1226,47 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                         )}
 
                         {/* 70+: Both Light Blue and Grey tee options */}
-                        {useAgeAdjusted && teeAge >= 70 && (forward60Tees.length > 0 || senior70Tees.length > 0) && (
+                        {useAgeAdjusted && teeAge >= 70 && (forward60Tees.length > 0 || grey70Tees.length > 0) && (
                           <View style={{ marginTop: 4 }}>
                             <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: Spacing.sm }}>
                               Select your preferred forward tee:
                             </Text>
-                            {/* Light Blue options (60+ tier) */}
+                            {/* Light Blue options (60+ tier = group 2) */}
                             {forward60Tees.map(function(tee) {
+                              const group = tee.position_group ?? 2;
                               return (
                                 <TouchableOpacity
-                                  key={tee.tee_id}
+                                  key={group}
                                   activeOpacity={0.7}
-                                  onPress={function() { setSelectedTeeId(tee.tee_id); }}
+                                  onPress={function() { setSelectedGroup(group); }}
                                   style={{
                                     flexDirection: 'row', alignItems: 'center', padding: Spacing.sm,
-                                    borderWidth: 1, borderColor: selectedTeeId === tee.tee_id ? colors.primary : colors.border,
-                                    borderRadius: 8, marginBottom: Spacing.sm, backgroundColor: selectedTeeId === tee.tee_id ? colors.primary + '10' : colors.card,
+                                    borderWidth: 1, borderColor: selectedGroup === group ? colors.primary : colors.border,
+                                    borderRadius: 8, marginBottom: Spacing.sm, backgroundColor: selectedGroup === group ? colors.primary + '10' : colors.card,
                                   }}
                                 >
                                   <View style={{
                                     width: 20, height: 20, borderRadius: 10,
-                                    borderWidth: 2, borderColor: selectedTeeId === tee.tee_id ? colors.primary : colors.border,
+                                    borderWidth: 2, borderColor: selectedGroup === group ? colors.primary : colors.border,
                                     justifyContent: 'center', alignItems: 'center', marginRight: Spacing.sm,
                                   }}>
-                                    {selectedTeeId === tee.tee_id && (
+                                    {selectedGroup === group && (
                                       <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: colors.primary }} />
                                     )}
                                   </View>
                                   <View style={{ flex: 1 }}>
                                     <Text style={{ fontSize: Typography.sm, color: colors.textPrimary }}>{tee.tee_name}</Text>
-                                    <Text style={{ fontSize: Typography.xs, color: colors.textSecondary }}>Light Blue - Available at 60+</Text>
                                   </View>
                                 </TouchableOpacity>
                               );
                             })}
-                            {/* Grey options (70+ tier) */}
-                            {senior70Tees.map(function(tee) {
+                            {/* Grey options (70+ tier = group 3) */}
+                            {grey70Tees.map(function(tee) {
+                              const group = tee.position_group ?? 3;
                               return (
                                 <TouchableOpacity
-                                  key={tee.tee_id}
-                                  onPress={function() { setSelectedTeeId(tee.tee_id); }}
+                                  key={group}
+                                  onPress={function() { setSelectedGroup(group); }}
                                   activeOpacity={0.7}
                                   style={{
                                     flexDirection: 'row', alignItems: 'center',
@@ -1275,21 +1277,20 @@ export default function PlayerDetailsScreen({ route, navigation }) {
                                   <View style={{
                                     width: 22, height: 22, borderRadius: 11,
                                     borderWidth: 2, borderColor: colors.primary,
-                                    backgroundColor: selectedTeeId === tee.tee_id ? colors.primary : 'transparent',
+                                    backgroundColor: selectedGroup === group ? colors.primary : 'transparent',
                                     marginRight: Spacing.sm, alignItems: 'center', justifyContent: 'center',
                                   }}>
-                                    {selectedTeeId === tee.tee_id && (
+                                    {selectedGroup === group && (
                                       <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.white }} />
                                     )}
                                   </View>
                                   <View style={{ flex: 1 }}>
                                     <Text style={{ fontSize: Typography.sm, color: colors.textPrimary }}>{tee.tee_name}</Text>
-                                    <Text style={{ fontSize: Typography.xs, color: colors.textSecondary }}>{tee.course_name}</Text>
                                   </View>
                                 </TouchableOpacity>
                               );
                             })}
-                            {teeAge >= 70 && !selectedTeeId && (
+                            {teeAge >= 70 && !selectedGroup && (
                               <Text style={{ fontSize: Typography.xs, color: colors.warning, marginTop: Spacing.sm }}>
                                 Please select a tee to complete your preference.
                               </Text>
