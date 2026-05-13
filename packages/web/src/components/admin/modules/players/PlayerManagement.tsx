@@ -85,7 +85,7 @@ const defaultSideGamesState: SideGamesState = {
 };
 
 type SignupRecord = { id: string; player_id: string; paid_in_full: boolean; amount_paid: number };
-type TeePrefRecord = { player_id: string; preferred_tee_name: string; use_age_adjusted_tee: boolean };
+type TeePrefRecord = { player_id: string; preferred_tee_name: string; preferred_position_group?: number | null; use_age_adjusted_tee: boolean };
 type PlayerWithYearJoined = Player & {
   year_joined?: number | null;
   skipped_years?: number[] | null;
@@ -97,6 +97,9 @@ const TEE_COLORS: Record<string, string> = {
   Blue: '#1565c0',
   White: '#9e9e9e',
   Yellow: '#f9a825',
+  'Light Blue': '#4fc3f7',
+  'Grey': '#616161',
+  'Gray': '#616161',
 };
 
 const getInitials = (name: string): string => {
@@ -352,15 +355,32 @@ const PlayerManagement: React.FC = () => {
       for (const row of signupData as SignupRecord[]) map[row.player_id] = row;
       setSignups(map);
     }
-    // Load tee preferences
-    const { data: teeData, error: teeErr } = await supabase
-      .from('player_season_tee_preferences')
-      .select('player_id, preferred_tee_name, use_age_adjusted_tee')
-      .eq('season_id', activeSeasonId);
-    if (!teeErr && teeData) {
+    // Load tee preferences via admin RPC (bypasses RLS) — same source as
+    // HandicapManagement. Only show a tee when the player opted in to
+    // age-adjusted tees; otherwise show Default.
+    const { data: prefData, error: prefErr } = await (supabase as any)
+      .rpc('get_season_tee_prefs_admin', { p_season_id: activeSeasonId });
+    if (!prefErr && prefData) {
       const map: Record<string, TeePrefRecord> = {};
-      for (const row of teeData as TeePrefRecord[]) map[row.player_id] = row;
+      for (const row of prefData as any[]) {
+        if (!row.use_age_adjusted_tee) continue;
+        // Resolve display name: stored name or derive from position group
+        let teeName = row.preferred_tee_name;
+        if (!teeName && row.preferred_position_group) {
+          teeName = row.preferred_position_group === 3 ? 'Grey' : 'Light Blue';
+        }
+        if (teeName) {
+          map[row.player_id] = {
+            player_id: row.player_id,
+            preferred_tee_name: teeName,
+            preferred_position_group: row.preferred_position_group,
+            use_age_adjusted_tee: true
+          };
+        }
+      }
       setTeePrefs(map);
+    } else if (prefErr) {
+      console.error('[Tee Prefs] Error loading:', prefErr);
     }
   }, [supabase, activeSeasonId]);
 
@@ -435,7 +455,7 @@ const PlayerManagement: React.FC = () => {
       format: (_, player) => {
         const age = calculateAge(player.date_of_birth);
         const pref = teePrefs[player.id];
-        const teeName = pref?.use_age_adjusted_tee ? pref.preferred_tee_name : null;
+        const teeName = pref?.preferred_tee_name || null;
         return (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Box>
@@ -447,18 +467,21 @@ const PlayerManagement: React.FC = () => {
                 <Typography variant="body2" color="text.secondary" component="div">—</Typography>
               )}
             </Box>
-            <Chip
-              label={teeName || 'Default'}
-              size="small"
-              sx={{
-                fontWeight: 'bold',
-                color: teeName ? '#fff' : 'text.secondary',
-                bgcolor: teeName ? TEE_COLORS[teeName] || 'grey.500' : 'action.hover',
-                border: teeName ? 'none' : '1px dashed',
-                borderColor: 'divider',
-                minWidth: 64,
-              }}
-            />
+            <Tooltip title={pref?.preferred_position_group ? `Group ${pref.preferred_position_group}` : 'Position default'}>
+              <Chip
+                label={teeName || 'Default'}
+                size="small"
+                sx={{
+                  fontWeight: 'bold',
+                  color: teeName ? '#fff' : 'text.secondary',
+                  bgcolor: teeName ? TEE_COLORS[teeName] || 'grey.500' : 'action.hover',
+                  border: teeName ? 'none' : '1px dashed',
+                  borderColor: 'divider',
+                  minWidth: 64,
+                  cursor: 'help',
+                }}
+              />
+            </Tooltip>
           </Box>
         );
       },
