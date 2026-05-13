@@ -1,3 +1,19 @@
+## v1.4.7 — May 13, 2026
+
+_Changes since v1.4.7_
+
+### Other Changes
+- ``` feat(mobile,web,core): add player name formatting utilities and optimize horizontal scorecard layout
+- ``` feat(core,web): add first_name/last_name columns to players with backfill and admin UI
+- ``` feat(mobile,web): reposition tee badges before player names in scorecards and match displays
+- ``` refactor(core,mobile,web): migrate tee preferences from tee_id to position_group selection
+- ``` fix(web): use parseDateLocal for tournament date formatting to prevent timezone shifts
+- ``` feat(web): auto-select current week and show completion banner in admin score entry
+- ``` feat(mobile,web,core): add dual-side scorecard confirmation with RLS-backed persistence
+- ``` feat(mobile,web): add tee badge display to scorecards and match screens
+
+---
+
 ## v1.4.6 — May 11, 2026
 
 _Changes since v1.4.6_
