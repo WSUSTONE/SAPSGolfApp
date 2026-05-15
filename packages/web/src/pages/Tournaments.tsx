@@ -282,6 +282,26 @@ const Tournaments = () => {
                         </Box>
                       )}
                     </Box>
+
+                    {tournament.description && (
+                      <>
+                        <Divider />
+                        <Box sx={{ fontSize: { xs: '0.75rem', sm: '0.8rem' }, color: 'text.secondary' }}>
+                          {tournament.description.split('\n').map((line, i) => {
+                            const isBullet = /^[-*•]\s+/.test(line);
+                            const text = isBullet ? line.replace(/^[-*•]\s+/, '') : line;
+                            return isBullet ? (
+                              <Box key={i} sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5 }}>
+                                <Typography component="span" sx={{ fontSize: 'inherit', lineHeight: 1.5, flexShrink: 0 }}>•</Typography>
+                                <Typography component="span" sx={{ fontSize: 'inherit', lineHeight: 1.5 }}>{text}</Typography>
+                              </Box>
+                            ) : (
+                              <Typography key={i} component="p" sx={{ fontSize: 'inherit', lineHeight: 1.5, m: 0 }}>{text || '\u00A0'}</Typography>
+                            );
+                          })}
+                        </Box>
+                      </>
+                    )}
                   </CardContent>
                 </CardActionArea>
               </Card>
