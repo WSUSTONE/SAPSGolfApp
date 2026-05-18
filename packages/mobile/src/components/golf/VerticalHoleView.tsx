@@ -51,6 +51,8 @@ interface VerticalHoleViewProps {
   isReadOnly?: boolean;
   onCameraPress?: () => void;
   scorecardImageUrl?: string | null;
+  playerAbsent?: boolean;
+  opponentAbsent?: boolean;
 }
 
 export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
@@ -67,6 +69,8 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   isReadOnly = false,
   onCameraPress,
   scorecardImageUrl,
+  playerAbsent = false,
+  opponentAbsent = false,
 }) => {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -437,8 +441,23 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
       </View>
 
       {/* Player Scores */}
+      {/* Absent banner */}
+      {(playerAbsent || opponentAbsent) && (
+        <View style={styles.absentBanner}>
+          <MaterialCommunityIcons name="account-off" size={16} color="#fff" />
+          <Text style={styles.absentBannerText}>
+            {playerAbsent && opponentAbsent
+              ? 'Both players are absent — no scores recorded'
+              : playerAbsent
+                ? `${players[0]?.name || 'Player'} is absent — ${players[1]?.name || 'Opponent'} receives 8 pts`
+                : `${players[1]?.name || 'Opponent'} is absent — ${players[0]?.name || 'Player'} receives 8 pts`}
+          </Text>
+        </View>
+      )}
+
       <View style={styles.playersContainer}>
-        {players.map(player => {
+        {players.map((player, idx) => {
+          const isAbsent = idx === 0 ? playerAbsent : opponentAbsent;
           const score = getScore(player.id);
           const strokeCount = higherId && player.id === higherId
             ? (strokeCounts.get(currentHole.number) || 0)
@@ -453,13 +472,20 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
           return (
             <View
               key={player.id}
-              style={styles.playerCard}
+              style={[styles.playerCard, isAbsent && { opacity: 0.4 }]}
             >
               <View style={styles.playerInfo}>
                 <View style={styles.playerNameRow}>
                   <TeeBadge teeName={player.teeName} size="small" />
-                  <Text style={styles.playerName}>{player.name}</Text>
-                  {getsStroke && (
+                  <Text style={[styles.playerName, isAbsent && { textDecorationLine: 'line-through', color: colors.textSecondary }]}>
+                    {player.name}
+                  </Text>
+                  {isAbsent && (
+                    <View style={styles.absentBadge}>
+                      <Text style={styles.absentBadgeText}>Absent</Text>
+                    </View>
+                  )}
+                  {!isAbsent && getsStroke && (
                     <View style={styles.strokeBadge}>
                       <Text style={styles.strokeText}>+1</Text>
                     </View>
@@ -469,7 +495,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
               </View>
 
               <View style={styles.scoreRow}>
-                {!isReadOnly && (
+                {!isReadOnly && !isAbsent && (
                   <TouchableOpacity
                     style={[styles.stepperButton, (score == null || score <= 0) && styles.stepperButtonDisabled]}
                     onPress={() => handleDecrement(player.id)}
@@ -483,8 +509,8 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
 
                 <TouchableOpacity
                   style={styles.scoreDisplayArea}
-                  onPress={isReadOnly ? undefined : () => handleScoreDisplayPress(player.id)}
-                  disabled={isReadOnly}
+                  onPress={(isReadOnly || isAbsent) ? undefined : () => handleScoreDisplayPress(player.id)}
+                  disabled={isReadOnly || isAbsent}
                   accessibilityLabel={score ? `Score ${score}, tap to edit` : `No score, tap to enter`}
                 >
                   {score != null && score > 0 ? (
@@ -789,6 +815,34 @@ const makeStyles = (colors: any) => StyleSheet.create({
     fontWeight: '400',
     color: colors.textSecondary,
     marginTop: 2,
+  },
+  absentBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#c62828',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginHorizontal: 16,
+    marginBottom: 8,
+  },
+  absentBannerText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  absentBadge: {
+    backgroundColor: '#c62828',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  absentBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#fff',
   },
   strokeBadge: {
     backgroundColor: Colors.warning,

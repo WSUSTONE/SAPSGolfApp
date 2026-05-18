@@ -152,6 +152,8 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
   // Confirm scorecard state — mirrors web playerConfirmed / opponentConfirmed
   const [playerConfirmed, setPlayerConfirmed] = useState(false);
   const [opponentConfirmed, setOpponentConfirmed] = useState(false);
+  const [playerAbsent, setPlayerAbsent] = useState(false);
+  const [opponentAbsent, setOpponentAbsent] = useState(false);
   const [scorecardImageUrl, setScorecardImageUrl] = useState(match?.scorecard_image_url || null);
   const [isLandscape, setIsLandscape] = useState(false);
   const [currentOrientation, setCurrentOrientation] = useState('portrait');
@@ -444,6 +446,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             player_id, opponent_id, status,
             player_handicap, opponent_handicap,
             player_confirmed, opponent_confirmed,
+            player_absent, opponent_absent,
             player_tee_id, opponent_tee_id,
             player:players!player_matches_player_id_fkey(name),
             opponent:players!player_matches_opponent_id_fkey(name)
@@ -473,6 +476,8 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           // Seed confirmation state from DB so each player sees the other's confirmation
           if (rowData.player_confirmed) setPlayerConfirmed(true);
           if (rowData.opponent_confirmed) setOpponentConfirmed(true);
+          if (rowData.player_absent) setPlayerAbsent(true);
+          if (rowData.opponent_absent) setOpponentAbsent(true);
           console.log('[ScoringScreen] Loaded match data from DB:', {
             status: rowData.status,
             player_name: rowData.player?.name,
@@ -943,6 +948,8 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           savedKeys={savedKeys}
           onCameraPress={() => setPhotoModalVisible(true)}
           scorecardImageUrl={scorecardImageUrl}
+          playerAbsent={playerAbsent}
+          opponentAbsent={opponentAbsent}
         />
       ) : (
         <VerticalHoleView
@@ -958,6 +965,8 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           isReadOnly={isReadOnlyMode}
           onCameraPress={() => setPhotoModalVisible(true)}
           scorecardImageUrl={scorecardImageUrl}
+          playerAbsent={playerAbsent}
+          opponentAbsent={opponentAbsent}
         />
       )}
 

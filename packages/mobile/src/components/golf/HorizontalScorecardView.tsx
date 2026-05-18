@@ -232,6 +232,8 @@ interface HorizontalScorecardViewProps {
   savedKeys?: string[];  // transient ["hole-player"] keys recently saved
   onCameraPress?: () => void;
   scorecardImageUrl?: string | null;
+  playerAbsent?: boolean;
+  opponentAbsent?: boolean;
 }
 
 export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
@@ -248,6 +250,8 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   savedKeys = [],
   onCameraPress,
   scorecardImageUrl,
+  playerAbsent = false,
+  opponentAbsent = false,
 }) => {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -472,17 +476,35 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
           <View style={[styles.totalColumn, styles.headerCell, { width: totalColumnWidth }]}><Text style={styles.headerText}>Total</Text></View>
         </View>
 
+        {/* Absent banner */}
+        {(playerAbsent || opponentAbsent) && (
+          <View style={styles.absentBanner}>
+            <Text style={styles.absentBannerText}>
+              {playerAbsent && opponentAbsent
+                ? 'Both players absent — no scores'
+                : playerAbsent
+                  ? `${players[0]?.name || 'Player'} absent — ${players[1]?.name || 'Opponent'} gets 8 pts`
+                  : `${players[1]?.name || 'Opponent'} absent — ${players[0]?.name || 'Player'} gets 8 pts`}
+            </Text>
+          </View>
+        )}
+
         {/* Player rows */}
-        {players.map(player => (
+        {players.map((player, idx) => {
+          const isAbsent = idx === 0 ? playerAbsent : opponentAbsent;
+          return (
           <React.Fragment key={player.id}>
             {/* Scores row */}
-            <View style={styles.stickyRow}>
+            <View style={[styles.stickyRow, isAbsent && { opacity: 0.4 }]}>
               <View style={[styles.playerColumn, { width: playerColumnWidth }]}>
                 <View style={styles.playerNameRow}>
                   <TeeBadge teeName={player.teeName} size="small" />
-                  <Text style={styles.playerName} numberOfLines={1} ellipsizeMode="tail">
+                  <Text style={[styles.playerName, isAbsent && { textDecorationLine: 'line-through' }]} numberOfLines={1} ellipsizeMode="tail">
                     {formatPlayerNameShort(player.name)}
                   </Text>
+                  {isAbsent && (
+                    <View style={styles.absentBadge}><Text style={styles.absentBadgeText}>Absent</Text></View>
+                  )}
                 </View>
                 <Text style={styles.playerHandicap}>HCP: {player.handicap}</Text>
               </View>
@@ -504,9 +526,9 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                         style={[
                           styles.scoreCell,
                           { width: holeColumnWidth },
-                          isReadOnly && styles.readOnlyCell
+                          (isReadOnly || isAbsent) && styles.readOnlyCell
                         ]}
-                        onPress={isReadOnly ? undefined : () => openPad(hole.number, player.id)}
+                        onPress={(isReadOnly || isAbsent) ? undefined : () => openPad(hole.number, player.id)}
                         disabled={isReadOnly}
                       >
                         {score ? (
@@ -572,7 +594,8 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
               </View>
             </View>
           </React.Fragment>
-        ))}
+          );
+        })}
 
         {/* Result Row */}
         <View style={[styles.stickyRow, styles.resultRow]}>
@@ -828,6 +851,31 @@ const makeStyles = (colors: any) => StyleSheet.create({
     fontWeight: '400',
     color: '#FFFFFF',
     opacity: 0.9,
+  },
+  absentBanner: {
+    backgroundColor: '#c62828',
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 4,
+    alignItems: 'center',
+  },
+  absentBannerText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  absentBadge: {
+    backgroundColor: '#c62828',
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 8,
+    marginLeft: 4,
+  },
+  absentBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#fff',
   },
   strokeIndex: {
     fontSize: 8,
