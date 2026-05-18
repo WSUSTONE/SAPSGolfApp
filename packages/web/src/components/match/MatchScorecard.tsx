@@ -131,6 +131,8 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
   const canConfirmPlayer = isAdminActive || isSelfPlayer;
   const canConfirmOpponent = isAdminActive || isSelfOpponent;
   const alreadyMarkedAbsent = !!(playerMatch as any)?.player_absent;
+  const playerIsAbsent = !!(playerMatch as any)?.player_absent;
+  const opponentIsAbsent = !!(playerMatch as any)?.opponent_absent;
 
   // Navigate back — return to admin score entry if navigated from there
   const goBack = useCallback((): void => {
@@ -212,16 +214,28 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
         {/* Player vs Opponent */}
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, mb: 1 }}>
           <Box sx={{ textAlign: 'center', flex: 1 }}>
-            <Typography variant="h6" fontWeight="700" color="primary">
-              {playerMatch.player_name || 'Player'}
-            </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.75 }}>
+              <Typography variant="h6" fontWeight="700" color={playerIsAbsent ? 'text.disabled' : 'primary'}
+                sx={playerIsAbsent ? { textDecoration: 'line-through' } : {}}>
+                {playerMatch.player_name || 'Player'}
+              </Typography>
+              {playerIsAbsent && (
+                <Chip icon={<PersonOffIcon sx={{ fontSize: '0.85rem !important' }} />} label="Absent" size="small" color="error" variant="filled" sx={{ height: 20, fontSize: '0.7rem', fontWeight: 700 }} />
+              )}
+            </Box>
             <Typography variant="caption" color="text.secondary">HCP {playerMatch.player_handicap ?? '—'}</Typography>
           </Box>
           <Typography variant="h5" fontWeight="800" color="text.secondary" sx={{ px: 1 }}>vs</Typography>
           <Box sx={{ textAlign: 'center', flex: 1 }}>
-            <Typography variant="h6" fontWeight="700" color="primary">
-              {playerMatch.opponent_name?.trim() || 'Opponent'}
-            </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.75 }}>
+              <Typography variant="h6" fontWeight="700" color={opponentIsAbsent ? 'text.disabled' : 'primary'}
+                sx={opponentIsAbsent ? { textDecoration: 'line-through' } : {}}>
+                {playerMatch.opponent_name?.trim() || 'Opponent'}
+              </Typography>
+              {opponentIsAbsent && (
+                <Chip icon={<PersonOffIcon sx={{ fontSize: '0.85rem !important' }} />} label="Absent" size="small" color="error" variant="filled" sx={{ height: 20, fontSize: '0.7rem', fontWeight: 700 }} />
+              )}
+            </Box>
             <Typography variant="caption" color="text.secondary">HCP {playerMatch.opponent_handicap ?? '—'}</Typography>
           </Box>
         </Box>
@@ -324,14 +338,14 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                   <ScoreRow
                     player={{
                       id: playerMatch.player_id,
-                      name: playerMatch.player_name || 'Player',
+                      name: playerIsAbsent ? `${playerMatch.player_name} (Absent)` : (playerMatch.player_name || 'Player'),
                       handicap: playerMatch.player_handicap ?? 0,
                       teeName: playerMatch.tee_name
                     }}
                     fullHandicap={playerMatch.player_handicap ?? 0}
                     ninePlayed={playerMatch.nine_played}
                     scores={playerScores}
-                    isEditable={canEditScores && !saving}
+                    isEditable={canEditScores && !saving && !playerIsAbsent}
                     tabIndexBase={1}
                     strokeHoles={playerStrokeHoles}
                     holes={normalizedHoles}
@@ -339,6 +353,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                     onScoreSave={(holeNumber: number, score: string, playerId: string) => {
                       handleScoreSave(holeNumber as HoleNumber, score, playerId);
                     }}
+                    sx={playerIsAbsent ? { opacity: 0.4 } : undefined}
                   />
 
                   {/* Player Points Row */}
@@ -359,14 +374,14 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                       <ScoreRow
                         player={{
                           id: playerMatch.opponent_id,
-                          name: playerMatch.opponent_name?.trim() || 'Opponent',
+                          name: opponentIsAbsent ? `${playerMatch.opponent_name?.trim() || 'Opponent'} (Absent)` : (playerMatch.opponent_name?.trim() || 'Opponent'),
                           handicap: playerMatch.opponent_handicap ?? 0,
                           teeName: playerMatch.opponent_tee_name
                         }}
                         fullHandicap={playerMatch.opponent_handicap ?? 0}
                         ninePlayed={playerMatch.nine_played}
                         scores={opponentScores}
-                        isEditable={canEditScores && !saving}
+                        isEditable={canEditScores && !saving && !opponentIsAbsent}
                         tabIndexBase={10}
                         strokeHoles={opponentStrokeHoles}
                         holes={normalizedHoles}
@@ -374,6 +389,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
                         onScoreSave={(holeNumber: number, score: string, playerId: string) => {
                           handleScoreSave(holeNumber as HoleNumber, score, playerId);
                         }}
+                        sx={opponentIsAbsent ? { opacity: 0.4 } : undefined}
                       />
 
                       {/* Opponent Points Row */}

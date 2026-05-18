@@ -28,6 +28,7 @@ interface ScoreRowProps {
   onScoreClick?: (holeNumber: number, score: string, playerId: string) => void;
   onScoreChange?: (value: string) => void;
   onEditCancel?: () => void;
+  sx?: object;
 }
 
 export const ScoreRow: React.FC<ScoreRowProps> = ({
@@ -41,6 +42,7 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
   holes,
   total,
   onScoreSave,
+  sx,
 }) => {
   // Local draft values for all 9 inputs — avoids requiring a round-trip to save before
   // the user can type in the next cell.
@@ -123,7 +125,7 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
   })();
 
   return (
-    <TableRow>
+    <TableRow sx={sx}>
       {/* Player name + tee + handicap */}
       <TableCell>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>

@@ -19,7 +19,17 @@ import {
   Dialog,
   DialogTitle,
   DialogContent,
+  DialogContentText,
   DialogActions,
+  Accordion,
+  AccordionSummary,
+  AccordionDetails,
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableCell,
+  TableContainer,
 } from '@mui/material';
 import { Theme } from '@mui/material/styles';
 import {
@@ -27,6 +37,9 @@ import {
   ScoreboardOutlined as ScoreIcon,
   PersonOff as PersonOffIcon,
   CheckCircle as CheckCircleIcon,
+  ExpandMore as ExpandMoreIcon,
+  BugReport as AuditIcon,
+  Warning as IssueIcon,
 } from '@mui/icons-material';
 import {
   adminPageShellSx,
@@ -39,6 +52,7 @@ import SearchableTable from '../../common/SearchableTable';
 import AdminHero from '../../common/AdminHero';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
+import { useSupabase } from '../../../../contexts/SupabaseContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { RookieChip } from '../../../../components/RookieChip';
 
@@ -53,6 +67,191 @@ interface PlayerMatch {
   course_name: string;
   week_number: number;
   nine_played: string;
+  player_absent?: boolean;
+  opponent_absent?: boolean;
+}
+
+interface AuditIssue {
+  player_match_id: string;
+  player_name: string;
+  opponent_name: string;
+  issue: string;
+  severity: 'error' | 'warning';
+}
+
+const isValidPoints = (v: number) => v >= 0 && v <= 12 && (v * 2) % 1 === 0; // 0–12 in 0.5 increments
+
+function auditRows(rows: any[], nameMap: Map<string, string>): AuditIssue[] {
+  const issues: AuditIssue[] = [];
+
+  const name = (id: string) => nameMap.get(id) ?? id?.slice(0, 8) ?? '?';
+
+  for (const r of rows) {
+    const pName = name(r.player_id);
+    const oName = name(r.opponent_id);
+    const add = (issue: string, severity: 'error' | 'warning') =>
+      issues.push({ player_match_id: r.id, player_name: pName, opponent_name: oName, issue, severity });
+
+    const isCompleted = r.status === 'completed';
+    const pAbsent = r.player_absent;
+    const oAbsent = r.opponent_absent;
+
+    // ── Points sanity ──────────────────────────────────────────────────────
+    if (isCompleted) {
+      const pPts = Number(r.points ?? 0);
+      const oPts = Number(r.opponent_points ?? 0);
+
+      if (!isValidPoints(pPts))
+        add(`${pName} has invalid points value: ${pPts} (must be 0–12 in 0.5 increments)`, 'error');
+      if (!isValidPoints(oPts))
+        add(`${oName} has invalid points value: ${oPts} (must be 0–12 in 0.5 increments)`, 'error');
+
+      // ── Points-sum check (rule: both present=12, one absent=8, both absent=0) ──
+      const expectedSum = (pAbsent && oAbsent) ? 0 : (pAbsent || oAbsent) ? 8 : 12;
+      const actualSum = Math.round((pPts + oPts) * 2) / 2; // round to nearest 0.5
+      if (Math.abs(actualSum - expectedSum) > 0.01)
+        add(`Points don't sum to ${expectedSum} (${pPts} + ${oPts} = ${actualSum})`, 'error');
+
+      // ── Score vs absent consistency ─────────────────────────────────────
+      if (!pAbsent && !oAbsent) {
+        if (r.gross_score === null || r.gross_score === undefined)
+          add(`${pName} has points (${pPts}) but no gross score`, 'error');
+        if (r.opponent_gross_score === null || r.opponent_gross_score === undefined)
+          add(`${oName} has opponent points (${oPts}) but no gross score`, 'error');
+        if (r.net_score === null || r.net_score === undefined)
+          add(`${pName} has no net score`, 'warning');
+        if (r.opponent_net_score === null || r.opponent_net_score === undefined)
+          add(`${oName} has no opponent net score`, 'warning');
+      }
+
+      // ── Absent player should have 0 gross and 0 points ─────────────────
+      if (pAbsent && !oAbsent) {
+        if (Number(r.gross_score ?? 0) !== 0)
+          add(`${pName} is absent but has a non-zero gross score (${r.gross_score})`, 'error');
+        if (pPts !== 0)
+          add(`${pName} is absent but has ${pPts} points (expected 0)`, 'error');
+        if (oPts !== 8)
+          add(`${oName} should have 8 points for ${pName}'s absence, has ${oPts}`, 'error');
+      }
+      if (oAbsent && !pAbsent) {
+        if (Number(r.opponent_gross_score ?? 0) !== 0)
+          add(`${oName} is absent but has a non-zero gross score (${r.opponent_gross_score})`, 'error');
+        if (oPts !== 0)
+          add(`${oName} is absent but has ${oPts} points (expected 0)`, 'error');
+        if (pPts !== 8)
+          add(`${pName} should have 8 points for ${oName}'s absence, has ${pPts}`, 'error');
+      }
+      if (pAbsent && oAbsent) {
+        if (pPts !== 0 || oPts !== 0)
+          add(`Both absent but points are not 0 (${pPts} / ${oPts})`, 'error');
+        if (Number(r.gross_score ?? 0) !== 0)
+          add(`${pName} is absent but has a non-zero gross score (${r.gross_score})`, 'error');
+        if (Number(r.opponent_gross_score ?? 0) !== 0)
+          add(`${oName} is absent but has a non-zero gross score (${r.opponent_gross_score})`, 'error');
+      }
+
+      // ── Gross score implausibly low for 9 holes ─────────────────────────
+      if (!pAbsent && r.gross_score !== null && r.gross_score < 18)
+        add(`${pName} gross score looks too low for 9 holes: ${r.gross_score}`, 'warning');
+      if (!oAbsent && r.opponent_gross_score !== null && r.opponent_gross_score < 18)
+        add(`${oName} gross score looks too low for 9 holes: ${r.opponent_gross_score}`, 'warning');
+
+      // ── Adjusted gross score checks ─────────────────────────────────────
+      // adj_gross = sum of hole scores capped at par+2+strokes_received (WHS net dbl-bogey).
+      // It must be ≤ gross_score (capping never increases) and ≥ 0.
+      // For most players adj == gross (no holes capped). gross − adj > 5 is worth a look.
+      if (!pAbsent) {
+        const adj = r.adjusted_gross_score;
+        const gross = r.gross_score;
+        if (adj !== null && adj !== undefined) {
+          if (adj < 0)
+            add(`${pName} has negative adjusted gross score (${adj})`, 'error');
+          if (gross !== null && gross !== undefined && adj > Number(gross))
+            add(`${pName} adjusted gross (${adj}) is higher than gross (${gross}) — should never happen`, 'error');
+          if (gross !== null && gross !== undefined && (Number(gross) - adj) > 5)
+            add(`${pName} adjusted gross (${adj}) is more than 5 strokes below gross (${gross}) — verify score entry`, 'warning');
+        }
+      }
+      if (!oAbsent) {
+        const adj = r.opponent_adjusted_gross_score;
+        const gross = r.opponent_gross_score;
+        if (adj !== null && adj !== undefined) {
+          if (adj < 0)
+            add(`${oName} has negative adjusted gross score (${adj})`, 'error');
+          if (gross !== null && gross !== undefined && adj > Number(gross))
+            add(`${oName} adjusted gross (${adj}) is higher than gross (${gross}) — should never happen`, 'error');
+          if (gross !== null && gross !== undefined && (Number(gross) - adj) > 5)
+            add(`${oName} adjusted gross (${adj}) is more than 5 strokes below gross (${gross}) — verify score entry`, 'warning');
+        }
+      }
+
+      // ── Adj gross = 0 but gross is non-zero (missing recalc) ───────────
+      if (!pAbsent && r.gross_score > 0 && Number(r.adjusted_gross_score ?? 0) === 0)
+        add(`${pName} has adj gross of 0 but gross score is ${r.gross_score} — adj score may not have been calculated`, 'error');
+      if (!oAbsent && r.opponent_gross_score > 0 && Number(r.opponent_adjusted_gross_score ?? 0) === 0)
+        add(`${oName} has adj gross of 0 but gross score is ${r.opponent_gross_score} — adj score may not have been calculated`, 'error');
+
+      // ── Adj gross null on completed non-absent row ───────────────────────
+      if (!pAbsent && r.gross_score > 0 && (r.adjusted_gross_score === null || r.adjusted_gross_score === undefined))
+        add(`${pName} has no adjusted gross score on a completed match`, 'error');
+      if (!oAbsent && r.opponent_gross_score > 0 && (r.opponent_adjusted_gross_score === null || r.opponent_adjusted_gross_score === undefined))
+        add(`${oName} has no adjusted gross score on a completed match`, 'error');
+
+      // ── Gross score implausibly high for 9 holes (> 65) ─────────────────
+      if (!pAbsent && r.gross_score !== null && r.gross_score > 65)
+        add(`${pName} gross score looks too high for 9 holes: ${r.gross_score}`, 'warning');
+      if (!oAbsent && r.opponent_gross_score !== null && r.opponent_gross_score > 65)
+        add(`${oName} gross score looks too high for 9 holes: ${r.opponent_gross_score}`, 'warning');
+
+      // ── Net score should equal gross − handicap ──────────────────────────
+      if (!pAbsent && r.gross_score !== null && r.net_score !== null && r.player_handicap !== null) {
+        const expectedNet = Number(r.gross_score) - Number(r.player_handicap);
+        if (Math.abs(Number(r.net_score) - expectedNet) > 0.5)
+          add(`${pName} net score (${r.net_score}) doesn't match gross − handicap (${r.gross_score} − ${r.player_handicap} = ${expectedNet})`, 'warning');
+      }
+      if (!oAbsent && r.opponent_gross_score !== null && r.opponent_net_score !== null && r.opponent_handicap !== null) {
+        const expectedNet = Number(r.opponent_gross_score) - Number(r.opponent_handicap);
+        if (Math.abs(Number(r.opponent_net_score) - expectedNet) > 0.5)
+          add(`${oName} net score (${r.opponent_net_score}) doesn't match gross − handicap (${r.opponent_gross_score} − ${r.opponent_handicap} = ${expectedNet})`, 'warning');
+      }
+
+      // ── Net > gross (should never happen with positive handicap) ────────
+      if (!pAbsent && r.net_score !== null && r.gross_score !== null && Number(r.net_score) > r.gross_score)
+        add(`${pName} net score (${r.net_score}) exceeds gross (${r.gross_score})`, 'warning');
+      if (!oAbsent && r.opponent_net_score !== null && r.opponent_gross_score !== null && Number(r.opponent_net_score) > r.opponent_gross_score)
+        add(`${oName} net score (${r.opponent_net_score}) exceeds gross (${r.opponent_gross_score})`, 'warning');
+
+      // ── Handicap sanity ─────────────────────────────────────────────────
+      if (r.player_handicap !== null && (r.player_handicap < 0 || r.player_handicap > 36))
+        add(`${pName} has suspicious handicap: ${r.player_handicap}`, 'warning');
+      if (r.opponent_handicap !== null && (r.opponent_handicap < 0 || r.opponent_handicap > 36))
+        add(`${oName} has suspicious handicap: ${r.opponent_handicap}`, 'warning');
+    }
+
+    // ── player_match completed but parent match status is not ────────────────
+    if (r.status === 'completed' && r.match_status && r.match_status !== 'completed')
+      add(`Player match is completed but parent match status is '${r.match_status}'`, 'warning');
+
+    // ── Both absent ─────────────────────────────────────────────────────────
+    if (pAbsent && oAbsent)
+      add(`Both players are marked absent`, 'error');
+
+    // ── Missing tee assignment ───────────────────────────────────────────────
+    if (!r.player_tee_id)
+      add(`${pName} has no tee assigned`, 'warning');
+    if (!r.opponent_tee_id)
+      add(`${oName} has no tee assigned`, 'warning');
+
+    // ── Duplicate opponent reference: same player appears as both sides ──────
+    if (r.player_id && r.opponent_id && r.player_id === r.opponent_id)
+      add(`player_id and opponent_id are the same player`, 'error');
+
+    // ── Completed but neither side confirmed (admin-only entry) ──────────────
+    if (isCompleted && !pAbsent && !oAbsent && !r.player_confirmed && !r.opponent_confirmed)
+      add(`Completed with no player confirmation on either side`, 'warning');
+  }
+
+  return issues;
 }
 
 const AdminScoreEntry: React.FC = () => {
@@ -63,6 +262,7 @@ const AdminScoreEntry: React.FC = () => {
     [players, currentYear]
   );
   const serviceFactory = useServiceFactory();
+  const supabase = useSupabase();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -79,7 +279,11 @@ const AdminScoreEntry: React.FC = () => {
   const [sortBy, setSortBy] = useState<'player' | 'status' | 'nine'>('player');
   const [loading, setLoading] = useState(false);
 
-  interface AbsentConfirm { id: string; side: 'player' | 'opponent'; name: string; }
+  const [auditIssues, setAuditIssues] = useState<AuditIssue[] | null>(null);
+  const [auditing, setAuditing] = useState(false);
+  const [auditExpanded, setAuditExpanded] = useState(false);
+
+  interface AbsentConfirm { id: string; side: 'player' | 'opponent'; name: string; isCompleted?: boolean; }
   const [absentConfirm, setAbsentConfirm] = useState<AbsentConfirm | null>(null);
   const [absentProcessing, setAbsentProcessing] = useState(false);
 
@@ -140,6 +344,17 @@ const AdminScoreEntry: React.FC = () => {
     setAbsentProcessing(true);
     try {
       const matchesService = serviceFactory.getMatchesService();
+      const scoreService = serviceFactory.getScoreService();
+
+      // If the match is already completed, reopen it first before marking absent
+      if (absentConfirm.isCompleted) {
+        const reopenResult = await scoreService.reopenMatch(absentConfirm.id);
+        if (!reopenResult.success) {
+          showNotification(reopenResult.error || 'Failed to reopen match', 'error');
+          return;
+        }
+      }
+
       const result = absentConfirm.side === 'player'
         ? await matchesService.markPlayerAbsent(absentConfirm.id)
         : await matchesService.markOpponentAbsent(absentConfirm.id);
@@ -154,6 +369,76 @@ const AdminScoreEntry: React.FC = () => {
       showNotification('Error marking player absent', 'error');
     } finally {
       setAbsentProcessing(false);
+    }
+  };
+
+  const handleRunAudit = async () => {
+    if (playerMatches.length === 0) return;
+    setAuditing(true);
+    try {
+      const matchIds = [...new Set(playerMatches.map(pm => (pm as any).match_id).filter(Boolean))];
+
+      // Primary source: player_matches_extended has names + scores + points +
+      // absent + confirmed + handicap + tee all in one query.
+      const { data: extRows, error: extErr } = await (supabase as any)
+        .from('player_matches_extended')
+        .select(
+          'id, match_id, player_id, opponent_id, player_name, opponent_name, status, ' +
+          'points, opponent_points, gross_score, net_score, ' +
+          'opponent_gross_score, opponent_net_score, ' +
+          'player_handicap, opponent_handicap, ' +
+          'player_tee_id, opponent_tee_id, ' +
+          'player_absent, opponent_absent'
+        )
+        .in('match_id', matchIds);
+
+      if (extErr) throw new Error(extErr.message);
+
+      // Secondary: pull adjusted scores + confirmation flags (not yet in view).
+      const { data: adjRows, error: adjErr } = await (supabase as any)
+        .from('player_matches')
+        .select(
+          'id, adjusted_gross_score, opponent_adjusted_gross_score, ' +
+          'player_confirmed, opponent_confirmed'
+        )
+        .in('match_id', matchIds);
+
+      if (adjErr) throw new Error(adjErr.message);
+
+      // Tertiary: parent match status for orphaned-status check.
+      const { data: matchRows, error: matchErr } = await (supabase as any)
+        .from('matches')
+        .select('id, status')
+        .in('id', matchIds);
+
+      if (matchErr) throw new Error(matchErr.message);
+
+      const adjById = new Map<string, any>();
+      for (const r of (adjRows ?? [])) adjById.set(r.id, r);
+
+      const matchStatusById = new Map<string, string>();
+      for (const m of (matchRows ?? [])) matchStatusById.set(m.id, m.status);
+
+      const merged = (extRows ?? []).map((r: any) => ({
+        ...r,
+        ...(adjById.get(r.id) ?? {}),
+        match_status: matchStatusById.get(r.match_id) ?? null,
+      }));
+
+      // Build name map from the view rows themselves (no manual map needed)
+      const nameMap = new Map<string, string>();
+      for (const r of merged) {
+        if (r.player_id)   nameMap.set(r.player_id,   r.player_name);
+        if (r.opponent_id) nameMap.set(r.opponent_id, r.opponent_name);
+      }
+
+      const issues = auditRows(merged, nameMap);
+      setAuditIssues(issues);
+      setAuditExpanded(true); // auto-expand to show results
+    } catch (err: any) {
+      showNotification(err.message ?? 'Audit failed', 'error');
+    } finally {
+      setAuditing(false);
     }
   };
 
@@ -248,11 +533,44 @@ const AdminScoreEntry: React.FC = () => {
                 <ToggleButton value="status">Status</ToggleButton>
                 <ToggleButton value="nine">Front/Back</ToggleButton>
               </ToggleButtonGroup>
+              <Box sx={{ flexGrow: 1 }} />
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={auditing ? <CircularProgress size={14} /> : <AuditIcon />}
+                disabled={auditing || playerMatches.length === 0}
+                onClick={handleRunAudit}
+                color={auditIssues !== null && auditIssues.length > 0 ? (auditIssues.some(i => i.severity === 'error') ? 'error' : 'warning') : 'primary'}
+              >
+                {auditing ? 'Auditing…' : auditIssues !== null ? `Audit (${auditIssues.length})` : 'Run Audit'}
+              </Button>
             </Box>
           </Grid>
         </Grid>
       </Paper>
 
+      <Accordion
+        defaultExpanded
+        sx={{ mt: 2, borderRadius: 2, '&:before': { display: 'none' } }}
+        elevation={0}
+      >
+        <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <ScoreIcon color="action" />
+            <Typography variant="subtitle1" fontWeight={600}>
+              Score Entry — Week {selectedWeek}
+            </Typography>
+            {!loading && playerMatches.length > 0 && (
+              <Chip
+                size="small"
+                label={`${sortedMatches.filter(m => m.status === 'completed').length} / ${sortedMatches.length} complete`}
+                color={allMatchesCompleted ? 'success' : 'default'}
+                sx={{ ml: 1 }}
+              />
+            )}
+          </Box>
+        </AccordionSummary>
+        <AccordionDetails sx={{ pt: 0, px: 0 }}>
       {loading ? (
         <Paper elevation={0} sx={(theme) => adminLoadingPaperSx(theme)}>
           <CircularProgress />
@@ -344,27 +662,51 @@ const AdminScoreEntry: React.FC = () => {
               align: 'right',
               format: (_value: any, row: any) => (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, justifyContent: 'flex-end' }}>
-                  {row.status !== 'completed' && (
-                    <>
-                      <Tooltip title={`${row.player_name?.split(' ')[0]} absent`} placement="top" arrow>
-                        <IconButton
-                          size="small"
-                          color="warning"
-                          onClick={(e) => { e.stopPropagation(); setAbsentConfirm({ id: row.id, side: 'player', name: row.player_name }); }}
-                        >
-                          <PersonOffIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title={`${row.opponent_name?.split(' ')[0]} absent`} placement="top" arrow>
-                        <IconButton
-                          size="small"
-                          color="warning"
-                          onClick={(e) => { e.stopPropagation(); setAbsentConfirm({ id: row.id, side: 'opponent', name: row.opponent_name }); }}
-                        >
-                          <PersonOffIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </>
+                  {row.player_absent ? (
+                    <Tooltip title={`${row.player_name?.split(' ')[0]} is absent — click to change`} placement="top" arrow>
+                      <Chip
+                        icon={<PersonOffIcon sx={{ fontSize: '0.85rem !important' }} />}
+                        label={row.player_name?.split(' ')[0]}
+                        size="small"
+                        color="error"
+                        variant="filled"
+                        onClick={(e) => { e.stopPropagation(); setAbsentConfirm({ id: row.id, side: 'player', name: row.player_name, isCompleted: row.status === 'completed' }); }}
+                        sx={{ fontWeight: 700, cursor: 'pointer' }}
+                      />
+                    </Tooltip>
+                  ) : (
+                    <Tooltip title={`Mark ${row.player_name?.split(' ')[0]} absent`} placement="top" arrow>
+                      <IconButton
+                        size="small"
+                        color="warning"
+                        onClick={(e) => { e.stopPropagation(); setAbsentConfirm({ id: row.id, side: 'player', name: row.player_name, isCompleted: row.status === 'completed' }); }}
+                      >
+                        <PersonOffIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                  {row.opponent_absent ? (
+                    <Tooltip title={`${row.opponent_name?.split(' ')[0]} is absent — click to change`} placement="top" arrow>
+                      <Chip
+                        icon={<PersonOffIcon sx={{ fontSize: '0.85rem !important' }} />}
+                        label={row.opponent_name?.split(' ')[0]}
+                        size="small"
+                        color="error"
+                        variant="filled"
+                        onClick={(e) => { e.stopPropagation(); setAbsentConfirm({ id: row.id, side: 'opponent', name: row.opponent_name, isCompleted: row.status === 'completed' }); }}
+                        sx={{ fontWeight: 700, cursor: 'pointer' }}
+                      />
+                    </Tooltip>
+                  ) : (
+                    <Tooltip title={`Mark ${row.opponent_name?.split(' ')[0]} absent`} placement="top" arrow>
+                      <IconButton
+                        size="small"
+                        color="warning"
+                        onClick={(e) => { e.stopPropagation(); setAbsentConfirm({ id: row.id, side: 'opponent', name: row.opponent_name, isCompleted: row.status === 'completed' }); }}
+                      >
+                        <PersonOffIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
                   )}
                   <Button
                     size="small"
@@ -383,15 +725,22 @@ const AdminScoreEntry: React.FC = () => {
         />
         </>
       )}
+        </AccordionDetails>
+      </Accordion>
     </Box>
 
     <Dialog open={!!absentConfirm} onClose={() => !absentProcessing && setAbsentConfirm(null)}>
       <DialogTitle>Mark Player Absent</DialogTitle>
       <DialogContent>
-        <Typography>
+        <DialogContentText>
           Mark <strong>{absentConfirm?.name}</strong> as absent?
           Their opponent will receive 8 points and this match will be completed.
-        </Typography>
+        </DialogContentText>
+        {absentConfirm?.isCompleted && (
+          <DialogContentText sx={{ mt: 1, color: 'warning.main', fontSize: '0.875rem' }}>
+            This match is already completed — it will be reopened and then re-completed with the absence recorded.
+          </DialogContentText>
+        )}
       </DialogContent>
       <DialogActions>
         <Button onClick={() => setAbsentConfirm(null)} disabled={absentProcessing}>Cancel</Button>
@@ -400,6 +749,71 @@ const AdminScoreEntry: React.FC = () => {
         </Button>
       </DialogActions>
     </Dialog>
+
+    {/* ── Data Audit Panel ─────────────────────────────────────────────── */}
+    <Accordion
+      expanded={auditExpanded}
+      onChange={(_, v) => setAuditExpanded(v)}
+      sx={{ mt: 3, borderRadius: 2, '&:before': { display: 'none' } }}
+      elevation={0}
+    >
+      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <AuditIcon color="action" />
+          <Typography variant="subtitle1" fontWeight={600}>Data Audit</Typography>
+          {auditIssues !== null && (
+            <Chip
+              size="small"
+              label={auditIssues.length === 0 ? 'Clean' : `${auditIssues.length} issue${auditIssues.length !== 1 ? 's' : ''}`}
+              color={auditIssues.length === 0 ? 'success' : auditIssues.some(i => i.severity === 'error') ? 'error' : 'warning'}
+              sx={{ ml: 1 }}
+            />
+          )}
+        </Box>
+      </AccordionSummary>
+      <AccordionDetails sx={{ pt: 0 }}>
+        {auditIssues === null ? (
+          <Typography variant="body2" color="text.secondary">
+            Click <strong>Run Audit</strong> to scan the loaded week for data anomalies.
+          </Typography>
+        ) : auditIssues.length === 0 ? (
+          <Alert severity="success" icon={<CheckCircleIcon />}>
+            No issues found — all player_matches for Week {selectedWeek} look clean.
+          </Alert>
+        ) : (
+          <TableContainer component={Paper} elevation={0} variant="outlined" sx={{ borderRadius: 2 }}>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell width={28} />
+                  <TableCell><strong>Match</strong></TableCell>
+                  <TableCell><strong>Issue</strong></TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {auditIssues.map((issue, i) => (
+                  <TableRow
+                    key={i}
+                    sx={{ bgcolor: issue.severity === 'error' ? 'error.50' : 'warning.50' }}
+                  >
+                    <TableCell>
+                      <IssueIcon
+                        fontSize="small"
+                        color={issue.severity === 'error' ? 'error' : 'warning'}
+                      />
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      {issue.player_name} vs {issue.opponent_name}
+                    </TableCell>
+                    <TableCell>{issue.issue}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+      </AccordionDetails>
+    </Accordion>
     </>
   );
 };
