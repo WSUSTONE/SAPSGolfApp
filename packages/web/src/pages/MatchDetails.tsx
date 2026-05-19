@@ -25,6 +25,7 @@ import {
   Divider,
   Tooltip,
   IconButton,
+  Chip,
 } from '@mui/material';
 import { ArrowBack, NavigateBefore, NavigateNext, PlayArrow, TrendingUp, CameraAlt, PersonOff } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
@@ -58,6 +59,7 @@ interface AbsentConfirm {
   playerMatchId: string;
   side: 'player' | 'opponent';
   name: string;
+  isUnmark: boolean;
 }
 
 interface HeadToHeadTableProps {
@@ -70,7 +72,7 @@ interface HeadToHeadTableProps {
   isAdmin?: boolean;
   adminModeEnabled?: boolean;
   onStartMatch?: () => Promise<void>;
-  onMarkAbsent?: (playerMatchId: string, side: 'player' | 'opponent') => Promise<void>;
+  onMarkAbsent?: (playerMatchId: string, side: 'player' | 'opponent', isUnmark?: boolean) => Promise<void>;
 }
 
 const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
@@ -283,17 +285,20 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                 {pair.player.teeName && <TeeBadge teeName={pair.player.teeName} size="small" />}
               </TableCell>
               <TableCell>
-                <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                   {pair.player.id === highlightPlayerId ?
                     <Typography fontWeight="bold" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.player.name}</Typography> :
                     <Typography sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.player.name}</Typography>
                   }
+                  {pair.playerMatch.player_absent && (
+                    <Chip size="small" color="error" label="Absent" sx={{ fontSize: '0.65rem', height: 18 }} />
+                  )}
                   {renderLeadingIndicator(isPlayerLeading)}
                 </Box>
               </TableCell>
               <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' } }}>{pair.player.hcp}</TableCell>
               <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
-                <Typography variant="body2" color={pair.player.grossScore !== '-' ? "text.primary" : "text.secondary"}>
+                <Typography variant="body2" color={pair.player.grossScore !== '-' ? "text.primary" : "text.secondary"} sx={pair.playerMatch.player_absent ? { opacity: 0.5 } : {}}>
                   {formatScore(pair.player.grossScore, pair.player.netScore)}
                 </Typography>
               </TableCell>
@@ -326,17 +331,20 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                 </Typography>
               </TableCell>
               <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
-                <Typography variant="body2" color={pair.opponent.grossScore !== '-' ? "text.primary" : "text.secondary"}>
+                <Typography variant="body2" color={pair.opponent.grossScore !== '-' ? "text.primary" : "text.secondary"} sx={pair.playerMatch.opponent_absent ? { opacity: 0.5 } : {}}>
                   {formatScore(pair.opponent.grossScore, pair.opponent.netScore)}
                 </Typography>
               </TableCell>
               <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' } }}>{pair.opponent.hcp}</TableCell>
               <TableCell>
-                <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                   {pair.opponent.id === highlightPlayerId ?
                     <Typography fontWeight="bold" sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.opponent.name}</Typography> :
                     <Typography sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>{pair.opponent.name}</Typography>
                   }
+                  {pair.playerMatch.opponent_absent && (
+                    <Chip size="small" color="error" label="Absent" sx={{ fontSize: '0.65rem', height: 18 }} />
+                  )}
                   {renderLeadingIndicator(isOpponentLeading)}
                 </Box>
               </TableCell>
@@ -375,7 +383,20 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                   {/* Admin absent controls — only for in-progress, not-yet-completed rows */}
                   {isAdmin && adminModeEnabled && pair.player.status !== MatchStatus.Completed && (
                     <Box sx={{ display: 'flex', gap: 0.5 }} onClick={(e) => e.stopPropagation()}>
-                      {!pair.playerMatch.player_absent && (
+                      {pair.playerMatch.player_absent ? (
+                        <Tooltip title={`Undo ${pair.player.name} absent`} arrow>
+                          <Button
+                            size="small"
+                            variant="contained"
+                            color="error"
+                            startIcon={<PersonOff sx={{ fontSize: 12 }} />}
+                            sx={{ fontSize: '0.65rem', py: 0.25, px: 0.75, minWidth: 0 }}
+                            onClick={() => setAbsentConfirm({ playerMatchId: pair.playerMatch.id, side: 'player', name: pair.player.name, isUnmark: true })}
+                          >
+                            {pair.player.name.split(' ')[0]}
+                          </Button>
+                        </Tooltip>
+                      ) : (
                         <Tooltip title={`Mark ${pair.player.name} absent`} arrow>
                           <Button
                             size="small"
@@ -383,13 +404,26 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                             color="warning"
                             startIcon={<PersonOff sx={{ fontSize: 12 }} />}
                             sx={{ fontSize: '0.65rem', py: 0.25, px: 0.75, minWidth: 0 }}
-                            onClick={() => setAbsentConfirm({ playerMatchId: pair.playerMatch.id, side: 'player', name: pair.player.name })}
+                            onClick={() => setAbsentConfirm({ playerMatchId: pair.playerMatch.id, side: 'player', name: pair.player.name, isUnmark: false })}
                           >
                             {pair.player.name.split(' ')[0]}
                           </Button>
                         </Tooltip>
                       )}
-                      {!pair.playerMatch.opponent_absent && (
+                      {pair.playerMatch.opponent_absent ? (
+                        <Tooltip title={`Undo ${pair.opponent.name} absent`} arrow>
+                          <Button
+                            size="small"
+                            variant="contained"
+                            color="error"
+                            startIcon={<PersonOff sx={{ fontSize: 12 }} />}
+                            sx={{ fontSize: '0.65rem', py: 0.25, px: 0.75, minWidth: 0 }}
+                            onClick={() => setAbsentConfirm({ playerMatchId: pair.playerMatch.id, side: 'opponent', name: pair.opponent.name, isUnmark: true })}
+                          >
+                            {pair.opponent.name.split(' ')[0]}
+                          </Button>
+                        </Tooltip>
+                      ) : (
                         <Tooltip title={`Mark ${pair.opponent.name} absent`} arrow>
                           <Button
                             size="small"
@@ -397,7 +431,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                             color="warning"
                             startIcon={<PersonOff sx={{ fontSize: 12 }} />}
                             sx={{ fontSize: '0.65rem', py: 0.25, px: 0.75, minWidth: 0 }}
-                            onClick={() => setAbsentConfirm({ playerMatchId: pair.playerMatch.id, side: 'opponent', name: pair.opponent.name })}
+                            onClick={() => setAbsentConfirm({ playerMatchId: pair.playerMatch.id, side: 'opponent', name: pair.opponent.name, isUnmark: false })}
                           >
                             {pair.opponent.name.split(' ')[0]}
                           </Button>
@@ -452,17 +486,27 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
 
     {/* Admin absent confirmation dialog */}
     <Dialog open={!!absentConfirm} onClose={() => !absentProcessing && setAbsentConfirm(null)}>
-      <DialogTitle>Mark Player Absent?</DialogTitle>
+      <DialogTitle>{absentConfirm?.isUnmark ? 'Undo Player Absent?' : 'Mark Player Absent?'}</DialogTitle>
       <DialogContent>
         <DialogContentText>
-          Mark <strong>{absentConfirm?.name}</strong> as absent for this match?
-          Their opponent will receive <strong>8 points</strong> and the match will be completed.
+          {absentConfirm?.isUnmark ? (
+            <>
+              Undo <strong>{absentConfirm?.name}</strong> as absent for this match?
+              Points will be reset to 0 for both players.
+            </>
+          ) : (
+            <>
+              Mark <strong>{absentConfirm?.name}</strong> as absent for this match?
+              Their opponent will receive <strong>8 points</strong> immediately.
+              The match will remain open so the present player can enter their score.
+            </>
+          )}
         </DialogContentText>
       </DialogContent>
       <DialogActions>
         <Button onClick={() => setAbsentConfirm(null)} disabled={absentProcessing}>Cancel</Button>
         <Button
-          color="warning"
+          color={absentConfirm?.isUnmark ? 'error' : 'warning'}
           variant="contained"
           disabled={absentProcessing}
           startIcon={<PersonOff />}
@@ -471,16 +515,16 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
             setAbsentProcessing(true);
             setAbsentError(null);
             try {
-              await onMarkAbsent(absentConfirm.playerMatchId, absentConfirm.side);
+              await onMarkAbsent(absentConfirm.playerMatchId, absentConfirm.side, absentConfirm.isUnmark);
               setAbsentConfirm(null);
             } catch (err: any) {
-              setAbsentError(err.message ?? 'Failed to mark absent');
+              setAbsentError(err.message ?? 'Failed to update absent status');
             } finally {
               setAbsentProcessing(false);
             }
           }}
         >
-          {absentProcessing ? 'Saving…' : 'Mark Absent'}
+          {absentProcessing ? 'Saving…' : (absentConfirm?.isUnmark ? 'Undo Absent' : 'Mark Absent')}
         </Button>
       </DialogActions>
     </Dialog>
@@ -580,7 +624,7 @@ const MatchDetailsPage: React.FC = () => {
   const { id: matchId = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const supabase = useSupabase();
-  const { match, homePlayerMatches, awayPlayerMatches, loading, error, updateMatchStatus, refreshMatchDetails, markPlayerAbsent, markOpponentAbsent } = useMatchDetails(matchId);
+  const { match, homePlayerMatches, awayPlayerMatches, loading, error, updateMatchStatus, refreshMatchDetails, markPlayerAbsent, markOpponentAbsent, unmarkPlayerAbsent, unmarkOpponentAbsent } = useMatchDetails(matchId);
   const { player, isAdmin, adminModeEnabled } = useAuth();
   const [isStarting, setIsStarting] = useState<boolean>(false);
   const [currentUserId, setCurrentUserId] = useState<string | undefined>();
@@ -627,11 +671,18 @@ const MatchDetailsPage: React.FC = () => {
     }
   };
 
-  const handleMarkAbsent = async (playerMatchId: string, side: 'player' | 'opponent'): Promise<void> => {
-    const result = side === 'player'
-      ? await markPlayerAbsent(playerMatchId)
-      : await markOpponentAbsent(playerMatchId);
-    if (!result.success) throw new Error(result.error ?? 'Failed to mark absent');
+  const handleMarkAbsent = async (playerMatchId: string, side: 'player' | 'opponent', isUnmark?: boolean): Promise<void> => {
+    if (isUnmark) {
+      const result = side === 'player'
+        ? await unmarkPlayerAbsent(playerMatchId)
+        : await unmarkOpponentAbsent(playerMatchId);
+      if (!result.success) throw new Error(result.error ?? 'Failed to undo absent');
+    } else {
+      const result = side === 'player'
+        ? await markPlayerAbsent(playerMatchId)
+        : await markOpponentAbsent(playerMatchId);
+      if (!result.success) throw new Error(result.error ?? 'Failed to mark absent');
+    }
     await refreshMatchDetails();
   };
 

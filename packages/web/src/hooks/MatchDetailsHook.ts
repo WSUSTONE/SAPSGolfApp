@@ -107,6 +107,14 @@ export function useMatchDetails(matchId?: string) {
     return matchesService.markOpponentAbsent(playerMatchId);
   }, [matchesService]);
 
+  const unmarkPlayerAbsent = useCallback(async (playerMatchId: string): Promise<{ success: boolean; error?: string }> => {
+    return matchesService.unmarkPlayerAbsent(playerMatchId);
+  }, [matchesService]);
+
+  const unmarkOpponentAbsent = useCallback(async (playerMatchId: string): Promise<{ success: boolean; error?: string }> => {
+    return matchesService.unmarkOpponentAbsent(playerMatchId);
+  }, [matchesService]);
+
   return {
     match,
     homePlayerMatches,
@@ -117,5 +125,7 @@ export function useMatchDetails(matchId?: string) {
     refreshMatchDetails: fetchMatchDetails,
     markPlayerAbsent,
     markOpponentAbsent,
+    unmarkPlayerAbsent,
+    unmarkOpponentAbsent,
   };
 }

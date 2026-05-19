@@ -54,29 +54,30 @@ BEGIN
   END IF;
 
   IF p_is_opponent THEN
-    -- Opponent is absent: player gets 8 pts
+    -- Opponent is absent: player gets 8 pts, match stays open for score entry
     UPDATE public.player_matches
     SET
       opponent_absent = true,
       player_absent   = false,
       points          = 8,
       opponent_points = 0,
-      status          = 'completed',
       updated_at      = now()
     WHERE id = p_player_match_id;
   ELSE
-    -- Player is absent: opponent gets 8 pts
+    -- Player is absent: opponent gets 8 pts, match stays open for score entry
     UPDATE public.player_matches
     SET
       player_absent   = true,
       opponent_absent = false,
       points          = 0,
       opponent_points = 8,
-      status          = 'completed',
       updated_at      = now()
     WHERE id = p_player_match_id;
   END IF;
 
+  -- Only complete the parent match if both player_matches are now completed.
+  -- Since we no longer mark absent matches as completed here, the parent
+  -- match will stay in_progress until the present player enters scores.
   UPDATE public.matches
   SET status = 'completed', updated_at = now()
   WHERE id = v_match_id

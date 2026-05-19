@@ -1337,6 +1337,44 @@ export class MatchesService {
   }
 
   /**
+   * Unmark a player as absent (admin only).
+   * Resets points to 0 for both players and clears absent flags.
+   */
+  public async unmarkPlayerAbsent(playerMatchId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const { data, error } = await (this.supabase as any).rpc('unmark_player_absent', {
+        p_player_match_id: playerMatchId,
+        p_is_opponent: false,
+      });
+      if (error) return { success: false, error: error.message };
+      if (data && !data.success) return { success: false, error: data.error };
+      return { success: true };
+    } catch (err: any) {
+      console.error('[UnmarkPlayerAbsent] exception:', err);
+      return { success: false, error: err.message };
+    }
+  }
+
+  /**
+   * Unmark the opponent side as absent (admin only).
+   * Resets points to 0 for both players and clears absent flags.
+   */
+  public async unmarkOpponentAbsent(playerMatchId: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const { data, error } = await (this.supabase as any).rpc('unmark_player_absent', {
+        p_player_match_id: playerMatchId,
+        p_is_opponent: true,
+      });
+      if (error) return { success: false, error: error.message };
+      if (data && !data.success) return { success: false, error: data.error };
+      return { success: true };
+    } catch (err: any) {
+      console.error('[UnmarkOpponentAbsent] exception:', err);
+      return { success: false, error: err.message };
+    }
+  }
+
+  /**
    * Mark both players as absent for their match (admin only).
    * Awards 0 points to both players.
    */
