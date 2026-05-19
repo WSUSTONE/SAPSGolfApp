@@ -185,6 +185,18 @@ function auditRows(rows: any[], nameMap: Map<string, string>): AuditIssue[] {
         }
       }
 
+      // ── Hole scores exist but gross_score not recorded ───────────────────
+      if (!pAbsent && r.p_hole_sum > 0 && (r.gross_score === null || r.gross_score === undefined || r.gross_score === 0))
+        add(`${pName} has hole scores totalling ${r.p_hole_sum} but no gross score recorded`, 'error');
+      if (!oAbsent && r.o_hole_sum > 0 && (r.opponent_gross_score === null || r.opponent_gross_score === undefined || r.opponent_gross_score === 0))
+        add(`${oName} has hole scores totalling ${r.o_hole_sum} but no gross score recorded`, 'error');
+
+      // ── Gross score doesn't match hole sum ───────────────────────────────
+      if (!pAbsent && r.p_hole_sum > 0 && r.gross_score > 0 && Math.abs(r.p_hole_sum - r.gross_score) > 1)
+        add(`${pName} hole sum (${r.p_hole_sum}) doesn't match gross score (${r.gross_score})`, 'warning');
+      if (!oAbsent && r.o_hole_sum > 0 && r.opponent_gross_score > 0 && Math.abs(r.o_hole_sum - r.opponent_gross_score) > 1)
+        add(`${oName} hole sum (${r.o_hole_sum}) doesn't match gross score (${r.opponent_gross_score})`, 'warning');
+
       // ── Adj gross = 0 but gross is non-zero (missing recalc) ───────────
       if (!pAbsent && r.gross_score > 0 && Number(r.adjusted_gross_score ?? 0) === 0)
         add(`${pName} has adj gross of 0 but gross score is ${r.gross_score} — adj score may not have been calculated`, 'error');
@@ -413,6 +425,27 @@ const AdminScoreEntry: React.FC = () => {
 
       if (matchErr) throw new Error(matchErr.message);
 
+      // Quaternary: hole-by-hole scores to detect totals missing from player_matches.
+      const playerMatchIds = (extRows ?? []).map((r: any) => r.id);
+      const { data: scoreRows, error: scoreErr } = await (supabase as any)
+        .from('scores')
+        .select(
+          'id, ' +
+          'p_hole1, p_hole2, p_hole3, p_hole4, p_hole5, p_hole6, p_hole7, p_hole8, p_hole9, ' +
+          'o_hole1, o_hole2, o_hole3, o_hole4, o_hole5, o_hole6, o_hole7, o_hole8, o_hole9'
+        )
+        .in('id', playerMatchIds);
+
+      if (scoreErr) throw new Error(scoreErr.message);
+
+      const holeSum = (row: any, prefix: string) =>
+        [1,2,3,4,5,6,7,8,9].reduce((s, n) => s + (Number(row[`${prefix}_hole${n}`]) || 0), 0);
+
+      const scoresById = new Map<string, { p_hole_sum: number; o_hole_sum: number }>();
+      for (const s of (scoreRows ?? [])) {
+        scoresById.set(s.id, { p_hole_sum: holeSum(s, 'p'), o_hole_sum: holeSum(s, 'o') });
+      }
+
       const adjById = new Map<string, any>();
       for (const r of (adjRows ?? [])) adjById.set(r.id, r);
 
@@ -423,6 +456,7 @@ const AdminScoreEntry: React.FC = () => {
         ...r,
         ...(adjById.get(r.id) ?? {}),
         match_status: matchStatusById.get(r.match_id) ?? null,
+        ...(scoresById.get(r.id) ?? { p_hole_sum: 0, o_hole_sum: 0 }),
       }));
 
       // Build name map from the view rows themselves (no manual map needed)
