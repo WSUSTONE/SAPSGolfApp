@@ -527,7 +527,13 @@ export class LeaderboardService {
       // Query the view for teams with completed matches
       let viewQuery = this.supabase
         .from('team_leaderboard_view' as any)
-        .select('team_id, team_name, season_id, total_points, matches_won, matches_played, rank');
+        .select(`
+          team_id, team_name, season_id, 
+          total_points, matches_won, matches_played, rank,
+          has_split,
+          first_half_points, first_half_wins, first_half_matches, first_half_rank,
+          second_half_points, second_half_wins, second_half_matches, second_half_rank
+        `);
       if (seasonId) viewQuery = viewQuery.eq('season_id', seasonId);
       const { data: viewRows, error: viewError } = await viewQuery;
       if (viewError) throw viewError;
@@ -554,6 +560,16 @@ export class LeaderboardService {
           player_count: 0,
           win_percentage: matchesPlayed > 0 ? Math.round((matchesWon / matchesPlayed) * 10000) / 100 : 0,
           rank: rank,
+          // Split-season fields
+          has_split: v?.has_split ?? false,
+          first_half_points: v?.first_half_points ? parseFloat(v.first_half_points) : 0,
+          first_half_wins: v?.first_half_wins ? parseInt(v.first_half_wins) : 0,
+          first_half_matches: v?.first_half_matches ? parseInt(v.first_half_matches) : 0,
+          first_half_rank: v?.first_half_rank ? parseInt(v.first_half_rank) : 0,
+          second_half_points: v?.second_half_points ? parseFloat(v.second_half_points) : 0,
+          second_half_wins: v?.second_half_wins ? parseInt(v.second_half_wins) : 0,
+          second_half_matches: v?.second_half_matches ? parseInt(v.second_half_matches) : 0,
+          second_half_rank: v?.second_half_rank ? parseInt(v.second_half_rank) : 0,
         } as TeamLeaderboardEntry;
       });
 

@@ -137,7 +137,7 @@ export class SeasonService {
             p_end_date: seasonData.end_date,
             p_is_active: seasonData.is_active,
             p_season_type: seasonData.season_type,
-            p_split_week_number: seasonData.split_week_number ?? null,
+            p_split_week_number: seasonData.split_week_number ?? 0, // 0 clears the split week
           });
           
           if (error) {

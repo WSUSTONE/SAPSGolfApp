@@ -39,6 +39,8 @@ export default function LeaderboardScreen({ navigation }) {
   const [error, setError] = useState(null);
   const [rookiePlayerIds, setRookiePlayerIds] = useState(new Set());
   const [expandedWeeks, setExpandedWeeks] = useState(new Set());
+  const [halfSeasonView, setHalfSeasonView] = useState('combined'); // 'combined' | 'first' | 'second'
+  const [seasonWeeks, setSeasonWeeks] = useState([]);
   const [isLoadingGames, setIsLoadingGames] = useState(false);
   const [gamesWeeks, setGamesWeeks] = useState([]);
   const [gamesSelectedWeek, setGamesSelectedWeek] = useState('');
@@ -62,7 +64,7 @@ export default function LeaderboardScreen({ navigation }) {
       
       const { data: allSeasons, error: seasonsError } = await supabase
         .from('seasons')
-        .select('*')
+        .select('*, split_week_number')
         .order('created_at', { ascending: false });
 
       
@@ -191,12 +193,28 @@ export default function LeaderboardScreen({ navigation }) {
       const targetSeasonId = seasonId || selectedSeasonId || currentSeason?.id;
       if (!targetSeasonId) return;
 
-      // Get team standings from the view
+      // Get team standings from the view (with split-season support)
       const { data: teamRows, error: teamError } = await supabase
         .from('team_leaderboard_view')
-        .select('team_id, team_name, total_points, matches_won, matches_played, rank')
+        .select(`
+          team_id, team_name, 
+          total_points, matches_won, matches_played, rank,
+          has_split,
+          first_half_points, first_half_wins, first_half_matches, first_half_rank,
+          second_half_points, second_half_wins, second_half_matches, second_half_rank
+        `)
         .eq('season_id', targetSeasonId)
         .order('rank', { ascending: true });
+
+      // Also fetch season weeks for countdown calculation
+      const { data: weeksData } = await supabase
+        .from('matches')
+        .select('week_number')
+        .eq('season_id', targetSeasonId)
+        .order('week_number', { ascending: true });
+      
+      const uniqueWeeks = [...new Set((weeksData || []).map(w => w.week_number))];
+      setSeasonWeeks(uniqueWeeks);
 
       if (teamError) {
         console.error('Error loading team leaderboard:', teamError);
@@ -644,6 +662,10 @@ export default function LeaderboardScreen({ navigation }) {
               onToggleWeek={toggleWeek}
               colors={colors}
               styles={styles}
+              currentSeason={currentSeason}
+              seasonWeeks={seasonWeeks}
+              halfSeasonView={halfSeasonView}
+              onChangeHalfSeasonView={setHalfSeasonView}
             />
           ) : (
             <LeaderboardGamesTab

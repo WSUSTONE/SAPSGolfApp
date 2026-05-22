@@ -200,7 +200,7 @@ const Schedule = () => {
         setCourses(coursesMap);
       }
       
-      // Get all matches for the season with team names and course joined directly
+      // Get all active matches for the season
       const { data: matchesData, error: matchesError } = await supabase
         .from('matches')
         .select(`
@@ -211,9 +211,27 @@ const Schedule = () => {
         `)
         .eq('season_id', seasonId)
         .order('week_number', { ascending: true })
-        .order('date', { ascending: true });
+        .order('date', { ascending: true })
+        .neq('status', 'cancelled');
 
       if (matchesError) throw matchesError;
+
+      // Also fetch cancelled/skipped weeks to show their skip_reason
+      const { data: cancelledData } = await supabase
+        .from('matches')
+        .select('week_number, date, skip_reason, status')
+        .eq('season_id', seasonId)
+        .eq('status', 'cancelled')
+        .not('skip_reason', 'is', null)
+        .order('week_number', { ascending: true });
+
+      // Build a map of week -> skip_reason for cancelled weeks
+      const skippedWeekMap = new Map<number, { skipReason: string; date: string | null }>();
+      (cancelledData || []).forEach((m: any) => {
+        if (m.week_number && m.skip_reason && !skippedWeekMap.has(m.week_number)) {
+          skippedWeekMap.set(m.week_number, { skipReason: m.skip_reason, date: m.date });
+        }
+      });
       
       // Transform the data to match the expected format
       const transformedData = matchesData?.map((match: any) => {
@@ -234,7 +252,7 @@ const Schedule = () => {
           away_team: match.away_team,
           course: courseObj,
           status: match.status || 'scheduled',
-          // Keep these for backward compatibility
+          skip_reason: match.skip_reason || null,
           team1_id: match.home_team_id,
           team2_id: match.away_team_id,
           team1: team1,
@@ -243,52 +261,60 @@ const Schedule = () => {
       }) || [];
 
       setTeamMatches(transformedData);
-      organizeByWeek(transformedData);
+      organizeByWeek(transformedData, skippedWeekMap);
     } catch (error) {
       logger('Error fetching team matches', error);
     }
   };
 
-  const organizeByWeek = (matches: any[]) => {
+  const organizeByWeek = (matches: any[], skippedWeekMap?: Map<number, { skipReason: string; date: string | null }>) => {
+    const allSkipped = skippedWeekMap ?? new Map();
     if (!matches || matches.length === 0) {
-      setWeeklySchedule([]);
-      setExpandedWeeks(new Set());
-      return;
+      // Show only skipped weeks if there are any active matches
+      if (allSkipped.size === 0) {
+        setWeeklySchedule([]);
+        setExpandedWeeks(new Set());
+        return;
+      }
     }
 
-    // Sort matches by week_number
     const sortedMatches = [...matches].sort((a, b) => (a.week_number || 0) - (b.week_number || 0));
     
-    // Group by week_number
     const weekMap = new Map<number, any[]>();
     sortedMatches.forEach(match => {
       const week = match.week_number || 1;
-      if (!weekMap.has(week)) {
-        weekMap.set(week, []);
-      }
+      if (!weekMap.has(week)) weekMap.set(week, []);
       weekMap.get(week)?.push(match);
     });
     
-    // Get total number of weeks
-    const totalWeeks = Math.max(...Array.from(weekMap.keys()), 0);
-    
-    const weeklyData = Array.from(weekMap.entries())
-      .sort(([weekA], [weekB]) => weekA - weekB)
-      .map(([week, weekMatches]) => {
-        const sortedWeekMatches = weekMatches.sort((a: any, b: any) => (a.date || '').localeCompare(b.date || ''));
-        const firstDate = sortedWeekMatches[0]?.date ? parseDateLocal(sortedWeekMatches[0].date) : null;
-        return {
-          week,
-          weekDisplay: `Week ${week}`,
-          weekDate: firstDate ? format(firstDate, 'MMM d, yyyy') : null,
-          matches: sortedWeekMatches,
-          isComplete: weekMatches.length > 0 && weekMatches.every((m: any) => m.status === 'completed'),
-        };
+    const maxWeek = Math.max(
+      ...Array.from(weekMap.keys()),
+      ...Array.from(allSkipped.keys()),
+      0
+    );
+
+    const weeklyData: any[] = [];
+    for (let week = 1; week <= maxWeek; week++) {
+      const weekMatches = weekMap.get(week) || [];
+      const sortedWeekMatches = [...weekMatches].sort((a: any, b: any) => (a.date || '').localeCompare(b.date || ''));
+      const skippedInfo = allSkipped.get(week);
+      const isSkipped = weekMatches.length === 0 && !!skippedInfo;
+      const firstDate = sortedWeekMatches[0]?.date
+        ? parseDateLocal(sortedWeekMatches[0].date)
+        : skippedInfo?.date ? parseDateLocal(skippedInfo.date) : null;
+      weeklyData.push({
+        week,
+        weekDisplay: `Week ${week}`,
+        weekDate: firstDate ? format(firstDate, 'MMM d, yyyy') : null,
+        matches: sortedWeekMatches,
+        isComplete: weekMatches.length > 0 && weekMatches.every((m: any) => m.status === 'completed'),
+        isSkipped,
+        skipReason: skippedInfo?.skipReason ?? null,
       });
+    }
     
     setWeeklySchedule(weeklyData);
-    // Expand all incomplete weeks; collapse completed ones by default
-    setExpandedWeeks(new Set(weeklyData.filter(w => !w.isComplete).map(w => w.week)));
+    setExpandedWeeks(new Set(weeklyData.filter(w => !w.isComplete && !w.isSkipped).map(w => w.week)));
   };
 
   const handleSeasonChange = (event: React.ChangeEvent<{ value: unknown }>) => {
@@ -369,7 +395,7 @@ const Schedule = () => {
               <AccordionSummary
                 expandIcon={<ExpandMoreIcon sx={{ color: 'white' }} />}
                 sx={{
-                  bgcolor: week.isComplete ? 'success.main' : 'primary.main',
+                  bgcolor: week.isComplete ? 'success.main' : week.skipReason === 'Playoff' ? '#b8860b' : 'primary.main',
                   color: 'white',
                   borderRadius: isExpanded ? '8px 8px 0 0' : '8px',
                   minHeight: { xs: 48, sm: 56 },
@@ -378,7 +404,7 @@ const Schedule = () => {
               >
                 {week.isComplete && <CheckCircleIcon sx={{ fontSize: 18, opacity: 0.9 }} />}
                 <Typography variant="h6" sx={{ fontSize: { xs: '0.95rem', sm: '1.1rem' }, fontWeight: 700 }}>
-                  {week.weekDisplay}
+                  {week.weekDisplay}{week.skipReason === 'Playoff' ? ' 🏆' : ''}
                 </Typography>
                 {week.weekDate && (
                   <Typography variant="caption" sx={{ opacity: 0.8, ml: 0.5 }}>
@@ -390,8 +416,23 @@ const Schedule = () => {
                     · Complete
                   </Typography>
                 )}
+                {week.isSkipped && week.skipReason && week.skipReason !== 'Playoff' && (
+                  <Chip label={week.skipReason} size="small" sx={{ ml: 1, bgcolor: 'rgba(255,255,255,0.25)', color: 'white', fontWeight: 600 }} />
+                )}
               </AccordionSummary>
               <AccordionDetails sx={{ p: 0 }}>
+                {week.skipReason === 'Playoff' ? (
+                  <Box sx={{ p: 3, textAlign: 'center' }}>
+                    <Typography variant="body1" sx={{ fontWeight: 600, mb: 0.5 }}>🏆 Playoff Week</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      Tournament matches will be posted here when available. Check the Tournaments page for details.
+                    </Typography>
+                  </Box>
+                ) : week.isSkipped ? (
+                  <Box sx={{ p: 2, textAlign: 'center', color: 'text.secondary', fontStyle: 'italic' }}>
+                    This week was skipped{week.skipReason ? ` — ${week.skipReason}` : ''}.
+                  </Box>
+                ) : (
                 <TableContainer component={Paper} elevation={0} sx={{ overflowX: 'auto' }}>
                   <Table size="small">
                     <TableHead>
@@ -448,6 +489,7 @@ const Schedule = () => {
                     </TableBody>
                   </Table>
                 </TableContainer>
+                )}
               </AccordionDetails>
             </Accordion>
           );

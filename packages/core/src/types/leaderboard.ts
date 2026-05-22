@@ -100,6 +100,16 @@ export interface TeamLeaderboardEntry {
   player_count: number;
   rank: number;
   win_percentage: number;
+  // Split-season fields (when seasons.split_week_number is set)
+  has_split?: boolean;
+  first_half_points?: number;
+  first_half_wins?: number;
+  first_half_matches?: number;
+  first_half_rank?: number;
+  second_half_points?: number;
+  second_half_wins?: number;
+  second_half_matches?: number;
+  second_half_rank?: number;
 }
 
 // Types for the database views

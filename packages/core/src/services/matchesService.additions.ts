@@ -344,6 +344,44 @@ export function extendMatchesService() {
     }
   };
 
+  /**
+   * Delete a week and renumber subsequent weeks to maintain continuous numbering.
+   * Also adjusts split_week_number on the season if affected.
+   */
+  MatchesService.prototype.deleteAndRenumberWeek = async function(seasonId: string, weekNumber: number) {
+    try {
+      const supabase = this.getSupabaseClient();
+
+      const { data: rpcData, error: rpcError } = await supabase.rpc('admin_delete_and_renumber_week', {
+        p_season_id: seasonId,
+        p_week_number: weekNumber,
+      });
+
+      if (!rpcError) {
+        if (rpcData?.success) {
+          return { 
+            success: true, 
+            deletedMatches: rpcData.deleted_matches,
+            renumberedMatches: rpcData.renumbered_matches,
+            oldSplitWeek: rpcData.old_split_week,
+            newSplitWeek: rpcData.new_split_week,
+            message: rpcData.message
+          };
+        }
+        return { success: false, error: rpcData?.error || rpcData?.message || 'Failed to delete and renumber week' };
+      }
+
+      // Fallback to regular delete if new RPC not available
+      if (rpcError.code === '42883') {
+        return this.deleteMatchesForWeek(seasonId, weekNumber);
+      }
+
+      return { success: false, error: rpcError.message };
+    } catch (error) {
+      return { success: false, error: 'Failed to delete and renumber week' };
+    }
+  };
+
   MatchesService.prototype.updateCourseForWeek = async function(seasonId: string, weekNumber: number, courseId: string) {
     try {
       const supabase = this.getSupabaseClient();
@@ -380,6 +418,101 @@ export function extendMatchesService() {
       return { success: true, data: data || [] };
     } catch (error) {
       return { success: false, error: 'Failed to update week course' };
+    }
+  };
+
+  /**
+   * Set or clear skip reason for a week (Holiday, Weather, etc.)
+   * This marks the week as skipped but preserves week numbering
+   */
+  MatchesService.prototype.setWeekSkipReason = async function(seasonId: string, weekNumber: number, skipReason: string | null) {
+    try {
+      const supabase = this.getSupabaseClient();
+
+      const { data: rpcData, error: rpcError } = await supabase.rpc('admin_set_week_skip_reason', {
+        p_season_id: seasonId,
+        p_week_number: weekNumber,
+        p_skip_reason: skipReason,
+      });
+
+      if (!rpcError) {
+        if (rpcData?.success) {
+          return { 
+            success: true, 
+            updatedMatches: rpcData.updated_matches,
+            skipReason: rpcData.skip_reason,
+            message: rpcData.message
+          };
+        }
+        return { success: false, error: rpcData?.error || rpcData?.message || 'Failed to set skip reason' };
+      }
+
+      // Fallback if RPC not available
+      if (rpcError.code === '42883') {
+        const { data, error } = await supabase
+          .from('matches')
+          .update({ skip_reason: skipReason })
+          .eq('season_id', seasonId)
+          .eq('week_number', weekNumber)
+          .select('id');
+
+        if (error) {
+          return { success: false, error: error.message };
+        }
+
+        return { 
+          success: true, 
+          updatedMatches: data?.length || 0,
+          skipReason: skipReason,
+          message: skipReason ? `Set skip reason "${skipReason}" for week ${weekNumber}` : `Cleared skip reason for week ${weekNumber}`
+        };
+      }
+
+      return { success: false, error: rpcError.message };
+    } catch (error) {
+      return { success: false, error: 'Failed to set skip reason' };
+    }
+  };
+
+  /**
+   * Insert a week and renumber subsequent weeks up to make room.
+   * Use this to restore a deleted week before marking it as skipped.
+   */
+  MatchesService.prototype.insertAndRenumberWeek = async function(
+    seasonId: string, 
+    weekNumber: number, 
+    weekDate?: string,
+    courseId?: string
+  ) {
+    try {
+      const supabase = this.getSupabaseClient();
+
+      const { data: rpcData, error: rpcError } = await supabase.rpc('admin_insert_and_renumber_week', {
+        p_season_id: seasonId,
+        p_week_number: weekNumber,
+        p_week_date: weekDate || null,
+        p_course_id: courseId || null,
+      });
+
+      if (!rpcError) {
+        if (rpcData?.success) {
+          return { 
+            success: true, 
+            insertedWeek: rpcData.inserted_week,
+            renumberedMatches: rpcData.renumbered_matches,
+            createdMatches: rpcData.created_matches,
+            weekDate: rpcData.week_date,
+            oldSplitWeek: rpcData.old_split_week,
+            newSplitWeek: rpcData.new_split_week,
+            message: rpcData.message
+          };
+        }
+        return { success: false, error: rpcData?.error || rpcData?.message || 'Failed to insert week' };
+      }
+
+      return { success: false, error: rpcError.message };
+    } catch (error) {
+      return { success: false, error: 'Failed to insert and renumber week' };
     }
   };
 
@@ -560,6 +693,24 @@ declare module './matchesService' {
       seasonId: string,
       weekNumber: number
     ): Promise<{ success: boolean; error?: string }>;
+
+    deleteAndRenumberWeek(
+      seasonId: string,
+      weekNumber: number
+    ): Promise<{ success: boolean; deletedMatches?: number; renumberedMatches?: number; oldSplitWeek?: number | null; newSplitWeek?: number | null; message?: string; error?: string }>;
+
+    insertAndRenumberWeek(
+      seasonId: string,
+      weekNumber: number,
+      weekDate?: string,
+      courseId?: string
+    ): Promise<{ success: boolean; insertedWeek?: number; renumberedMatches?: number; createdMatches?: number; weekDate?: string; oldSplitWeek?: number | null; newSplitWeek?: number | null; message?: string; error?: string }>;
+
+    setWeekSkipReason(
+      seasonId: string,
+      weekNumber: number,
+      skipReason: string | null
+    ): Promise<{ success: boolean; updatedMatches?: number; skipReason?: string | null; message?: string; error?: string }>;
 
     updateCourseForWeek(
       seasonId: string,

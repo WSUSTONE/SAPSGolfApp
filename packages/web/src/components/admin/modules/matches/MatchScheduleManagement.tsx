@@ -109,6 +109,7 @@ type WeeklyScheduleRow = {
   statusLabel: string;
   matchupLabels: string[];
   matchCount: number;
+  skipReason: string | null;
 };
 
 const WEEKDAY_OPTIONS: Array<{ value: number; label: string }> = [
@@ -1422,6 +1423,7 @@ const MatchScheduleManagement: React.FC = () => {
       statuses: Set<string>;
       matchupLabels: Set<string>;
       matchCount: number;
+      skipReason: string | null;
     }>();
 
     for (const match of matches) {
@@ -1434,6 +1436,7 @@ const MatchScheduleManagement: React.FC = () => {
           statuses: new Set<string>(),
           matchupLabels: new Set<string>(),
           matchCount: 0,
+          skipReason: (match as any).skip_reason || null,
         });
       }
 
@@ -1444,33 +1447,64 @@ const MatchScheduleManagement: React.FC = () => {
 
       if (match.course_id) {
         group.courseIds.add(match.course_id);
+        group.courses.add(match.course_name || 'TBD');
+      } else if (match.home_team_id || match.away_team_id) {
+        group.courses.add(match.course_name || 'TBD');
       }
-      group.courses.add(match.course_name || 'TBD');
       group.statuses.add(match.status || 'scheduled');
       group.matchCount += 1;
 
-      const homeName = (match.home_team_id ? seasonTeamNames.get(match.home_team_id) : null) || match.home_team_name || 'TBD';
-      const awayName = (match.away_team_id ? seasonTeamNames.get(match.away_team_id) : null) || match.away_team_name || 'TBD';
-      group.matchupLabels.add(`${homeName} vs ${awayName}`);
+      // Skip matchup label for cancelled skip-marker rows (no teams assigned)
+      if (match.home_team_id || match.away_team_id) {
+        const homeName = (match.home_team_id ? seasonTeamNames.get(match.home_team_id) : null) || match.home_team_name || 'TBD';
+        const awayName = (match.away_team_id ? seasonTeamNames.get(match.away_team_id) : null) || match.away_team_name || 'TBD';
+        group.matchupLabels.add(`${homeName} vs ${awayName}`);
+      }
     }
 
-    return Array.from(groupedByWeek.entries())
-      .sort(([weekA], [weekB]) => weekA - weekB)
-      .map(([week, group]) => {
-        const courseLabel = group.courses.size === 1 ? Array.from(group.courses)[0] : `${group.courses.size} courses`;
-        const statusLabel = group.statuses.size === 1 ? Array.from(group.statuses)[0] : 'mixed';
+    // Determine the full range of weeks to display.
+    // Show all weeks from 1 to max(week_number) so gaps remain visible.
+    const weekNumbers = Array.from(groupedByWeek.keys()).filter((w) => w > 0);
+    const maxWeek = weekNumbers.length > 0 ? Math.max(...weekNumbers) : 0;
+    const allWeeks: number[] = [];
+    if (groupedByWeek.has(0)) {
+      allWeeks.push(0);
+    }
+    for (let w = 1; w <= maxWeek; w++) {
+      allWeeks.push(w);
+    }
 
+    return allWeeks.map((week) => {
+      const group = groupedByWeek.get(week);
+      if (!group) {
+        // Empty placeholder week (no matches exist for this week number)
         return {
           week,
-          date: group.date,
-          courseId: group.courseIds.size > 0 ? Array.from(group.courseIds)[0] : null,
-          availableCourseIds: Array.from(group.courseIds),
-          courseLabel,
-          statusLabel,
-          matchupLabels: Array.from(group.matchupLabels),
-          matchCount: group.matchCount,
+          date: null,
+          courseId: null,
+          availableCourseIds: [],
+          courseLabel: '—',
+          statusLabel: 'no matches',
+          matchupLabels: [],
+          matchCount: 0,
+          skipReason: null,
         };
-      });
+      }
+      const courseLabel = group.courses.size === 1 ? Array.from(group.courses)[0] : `${group.courses.size} courses`;
+      const statusLabel = group.statuses.size === 1 ? Array.from(group.statuses)[0] : 'mixed';
+
+      return {
+        week,
+        date: group.date,
+        courseId: group.courseIds.size > 0 ? Array.from(group.courseIds)[0] : null,
+        availableCourseIds: Array.from(group.courseIds),
+        courseLabel,
+        statusLabel,
+        matchupLabels: Array.from(group.matchupLabels),
+        matchCount: group.matchCount,
+        skipReason: group.skipReason,
+      };
+    });
   }, [matches, seasonTeams]);
 
   useEffect(() => {
@@ -1514,8 +1548,8 @@ const MatchScheduleManagement: React.FC = () => {
 
     const confirmed = await showConfirmDialog(
       `Remove Week ${weekNumber}`,
-      `Delete all matches for week ${weekNumber}? This cannot be undone.`,
-      'Remove Week',
+      `Delete all matches for week ${weekNumber} and renumber subsequent weeks? This cannot be undone.`,
+      'Remove & Renumber',
       'Cancel'
     );
 
@@ -1524,13 +1558,17 @@ const MatchScheduleManagement: React.FC = () => {
     setLoading(true);
     try {
       const matchesService = serviceFactory.getMatchesService() as any;
-      const result = await matchesService.deleteMatchesForWeek(selectedSeason, weekNumber);
+      // Use deleteAndRenumberWeek to maintain continuous week numbering
+      const result = await matchesService.deleteAndRenumberWeek(selectedSeason, weekNumber);
 
       if (!result.success) {
         throw new Error(result.error || 'Failed to remove week');
       }
 
-      showNotification(`Removed week ${weekNumber}`, 'success');
+      const splitMsg = result.newSplitWeek !== result.oldSplitWeek 
+        ? ` (Split week adjusted: ${result.oldSplitWeek || 'none'} → ${result.newSplitWeek || 'none'})`
+        : '';
+      showNotification(`Removed week ${weekNumber}, renumbered ${result.renumberedMatches} matches${splitMsg}`, 'success');
       await loadMatches();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to remove week';
@@ -1565,6 +1603,129 @@ const MatchScheduleManagement: React.FC = () => {
       await loadMatches();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to update week course';
+      showNotification(message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSetSkipReason = async (weekNumber: number, skipReason: string | null) => {
+    if (!selectedSeason) {
+      showNotification('Please select a season first', 'warning');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const matchesService = serviceFactory.getMatchesService() as any;
+      const result = await matchesService.setWeekSkipReason(selectedSeason, weekNumber, skipReason);
+
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to set skip reason');
+      }
+
+      const message = skipReason 
+        ? `Marked week ${weekNumber} as "${skipReason}"`
+        : `Cleared skip reason for week ${weekNumber}`;
+      showNotification(message, 'success');
+      await loadMatches();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to set skip reason';
+      showNotification(message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleInsertWeek = async (weekNumber: number) => {
+    if (!selectedSeason) {
+      showNotification('Please select a season first', 'warning');
+      return;
+    }
+
+    const confirmed = await showConfirmDialog(
+      `Insert Week Before Week ${weekNumber}`,
+      `Insert a new week before week ${weekNumber}? This will renumber subsequent weeks (${weekNumber}→${weekNumber + 1}, ${weekNumber + 1}→${weekNumber + 2}, etc.) and adjust split week if needed.`,
+      'Insert Week',
+      'Cancel'
+    );
+
+    if (!confirmed) return;
+
+    setLoading(true);
+    try {
+      const matchesService = serviceFactory.getMatchesService() as any;
+      
+      // Calculate a date for the new week (interpolate between prev and next week)
+      const prevWeekMatch = matches.find(m => m.week_number === weekNumber - 1);
+      const nextWeekMatch = matches.find(m => m.week_number === weekNumber); // will be renumbered to weekNumber+1
+      
+      let weekDate: string | undefined;
+      if (prevWeekMatch?.date && nextWeekMatch?.date) {
+        const prevDate = new Date(prevWeekMatch.date);
+        const nextDate = new Date(nextWeekMatch.date);
+        const midDate = new Date((prevDate.getTime() + nextDate.getTime()) / 2);
+        weekDate = midDate.toISOString().split('T')[0];
+      } else if (prevWeekMatch?.date) {
+        const prevDate = new Date(prevWeekMatch.date);
+        prevDate.setDate(prevDate.getDate() + 7);
+        weekDate = prevDate.toISOString().split('T')[0];
+      }
+
+      const result = await matchesService.insertAndRenumberWeek(selectedSeason, weekNumber, weekDate);
+
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to insert week');
+      }
+
+      const splitMsg = result.newSplitWeek !== result.oldSplitWeek 
+        ? ` (Split week: ${result.oldSplitWeek || 'none'} → ${result.newSplitWeek || 'none'})`
+        : '';
+      showNotification(`Inserted week ${weekNumber}, renumbered ${result.renumberedMatches} matches${splitMsg}. Created ${result.createdMatches} placeholder match(es).`, 'success');
+      await loadMatches();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to insert week';
+      showNotification(message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAppendWeek = async () => {
+    if (!selectedSeason) {
+      showNotification('Please select a season first', 'warning');
+      return;
+    }
+
+    const maxWeek = weeklyScheduleRows.length > 0
+      ? Math.max(...weeklyScheduleRows.map((r) => r.week))
+      : 0;
+    const newWeek = maxWeek + 1;
+
+    // Interpolate date: last week's date + 7 days
+    const lastRow = weeklyScheduleRows.find((r) => r.week === maxWeek);
+    let weekDate: string | undefined;
+    if (lastRow?.date) {
+      const d = new Date(lastRow.date);
+      d.setDate(d.getDate() + 7);
+      weekDate = d.toISOString().split('T')[0];
+    }
+
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.rpc('admin_append_week', {
+        p_season_id:   selectedSeason,
+        p_week_number: newWeek,
+        p_week_date:   weekDate ?? null,
+      } as any);
+
+      if (error) throw error;
+      if (data && !data.success) throw new Error(data.error || 'Failed to append week');
+
+      showNotification(`Added week ${newWeek} to the schedule.`, 'success');
+      await loadMatches();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to append week';
       showNotification(message, 'error');
     } finally {
       setLoading(false);
@@ -1742,6 +1903,7 @@ const MatchScheduleManagement: React.FC = () => {
                       )}
                       <TableCell>Course</TableCell>
                       <TableCell>Status</TableCell>
+                      <TableCell>Skip Reason</TableCell>
                       {scheduleViewMode === 'weekly' && <TableCell>Actions</TableCell>}
                     </TableRow>
                   </TableHead>
@@ -1753,18 +1915,24 @@ const MatchScheduleManagement: React.FC = () => {
                             <TableCell>{row.week || '-'}</TableCell>
                             <TableCell>{formatDateLocal(row.date)}</TableCell>
                             <TableCell>
-                              <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">
-                                {row.matchupLabels.slice(0, 4).map((label) => (
-                                  <Chip key={`${row.week}-${label}`} label={label} size="small" variant="outlined" />
-                                ))}
-                                {row.matchupLabels.length > 4 && (
-                                  <Chip
-                                    label={`+${row.matchupLabels.length - 4} more`}
-                                    size="small"
-                                    variant="outlined"
-                                  />
-                                )}
-                              </Stack>
+                              {row.skipReason ? (
+                                <span style={{ color: '#999', fontStyle: 'italic' }}>
+                                  No matches ({row.skipReason})
+                                </span>
+                              ) : (
+                                <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">
+                                  {row.matchupLabels.slice(0, 4).map((label) => (
+                                    <Chip key={`${row.week}-${label}`} label={label} size="small" variant="outlined" />
+                                  ))}
+                                  {row.matchupLabels.length > 4 && (
+                                    <Chip
+                                      label={`+${row.matchupLabels.length - 4} more`}
+                                      size="small"
+                                      variant="outlined"
+                                    />
+                                  )}
+                                </Stack>
+                              )}
                             </TableCell>
                             <TableCell>{row.matchCount}</TableCell>
                             <TableCell>{row.courseLabel}</TableCell>
@@ -1776,7 +1944,37 @@ const MatchScheduleManagement: React.FC = () => {
                               />
                             </TableCell>
                             <TableCell>
+                              {row.skipReason ? (
+                                <Chip
+                                  label={row.skipReason}
+                                  color="warning"
+                                  size="small"
+                                  onDelete={() => handleSetSkipReason(row.week, null)}
+                                />
+                              ) : (
+                                <span style={{ color: '#999' }}>—</span>
+                              )}
+                            </TableCell>
+                            <TableCell>
                               <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
+                                <FormControl size="small" sx={{ minWidth: 100 }}>
+                                  <InputLabel>Skip</InputLabel>
+                                  <Select
+                                    value=""
+                                    label="Skip"
+                                    onChange={(event) => {
+                                      const value = event.target.value;
+                                      if (value) handleSetSkipReason(row.week, value);
+                                    }}
+                                  >
+                                    <MenuItem value="">Mark...</MenuItem>
+                                    <MenuItem value="Playoff">Playoff Week</MenuItem>
+                                    <MenuItem value="Holiday">Holiday</MenuItem>
+                                    <MenuItem value="Weather">Weather</MenuItem>
+                                    <MenuItem value="Course Closed">Course Closed</MenuItem>
+                                    <MenuItem value="Other">Other</MenuItem>
+                                  </Select>
+                                </FormControl>
                                 <FormControl size="small" sx={{ minWidth: 170 }}>
                                   <InputLabel>Week Course</InputLabel>
                                   <Select
@@ -1802,6 +2000,15 @@ const MatchScheduleManagement: React.FC = () => {
                                 </Button>
                                 <Button
                                   size="small"
+                                  color="info"
+                                  variant="outlined"
+                                  onClick={() => handleInsertWeek(row.week - 1)}
+                                  title={`Insert week ${row.week - 1} before this week and renumber subsequent weeks`}
+                                >
+                                  Insert Week {row.week - 1}
+                                </Button>
+                                <Button
+                                  size="small"
                                   color="error"
                                   variant="outlined"
                                   onClick={() => handleDeleteWeek(row.week)}
@@ -1814,7 +2021,7 @@ const MatchScheduleManagement: React.FC = () => {
                         ))
                       ) : (
                         <TableRow>
-                          <TableCell colSpan={7} align="center">
+                          <TableCell colSpan={8} align="center">
                             No matches found for this season
                           </TableCell>
                         </TableRow>
@@ -1849,6 +2056,19 @@ const MatchScheduleManagement: React.FC = () => {
                   </TableBody>
                 </Table>
               </TableContainer>
+            )}
+            {scheduleViewMode === 'weekly' && selectedSeason && (
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1 }}>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="primary"
+                  onClick={handleAppendWeek}
+                  disabled={loading}
+                >
+                  + Add Week at End
+                </Button>
+              </Box>
             )}
           </Box>
         )}

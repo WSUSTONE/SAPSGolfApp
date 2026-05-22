@@ -55,10 +55,10 @@ Stores team vs team match information and scheduling. Each match represents a he
 | id | uuid | NO | uuid_generate_v4() | Primary key |
 | date | date | NO | | Date of the match |
 | season_id | uuid | NO | | Foreign key to seasons.id |
-| home_team_id | uuid | NO | | Foreign key to teams.id (home team) |
-| away_team_id | uuid | NO | | Foreign key to teams.id (away team) |
-| course | text | NO | | Legacy course name field |
-| course_id | uuid | NO | | Foreign key to courses.id |
+| home_team_id | uuid | YES | | Foreign key to teams.id (home team); NULL for skipped/cancelled weeks |
+| away_team_id | uuid | YES | | Foreign key to teams.id (away team); NULL for skipped/cancelled weeks |
+| course | text | YES | | Legacy course name field; NULL for skipped/cancelled weeks |
+| course_id | uuid | YES | | Foreign key to courses.id; NULL for skipped/cancelled weeks |
 | status | text | NO | 'scheduled' | Match status (scheduled, in_progress, completed, cancelled) |
 | week_number | integer | NO | | Week number in the season |
 | is_playoff | boolean | NO | false | Whether this is a playoff match |
@@ -75,7 +75,7 @@ Stores team vs team match information and scheduling. Each match represents a he
 - `course_id` references `courses(id)` ON DELETE CASCADE
 
 **Constraints:**
-- `different_teams` CHECK: home_team_id <> away_team_id (teams must be different)
+- `different_teams` CHECK: home_team_id <> away_team_id (only enforced when both are non-null; allows NULL for skipped week markers)
 
 **Indexes:**
 - Primary key on `id`
