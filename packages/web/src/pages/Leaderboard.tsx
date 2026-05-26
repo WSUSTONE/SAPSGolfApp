@@ -73,7 +73,7 @@ const ordinal = (n: number) => {
 type SortDirection = 'asc' | 'desc';
 type PlayerSortField = keyof Pick<PlayerLeaderboardEntry, 'overall_rank' | 'player_name' | 'total_points' | 'team_position'>;
 type TeamSortField = keyof Pick<TeamLeaderboardEntry, 'rank' | 'team_name' | 'total_points' | 'matches_won'>;
-type SeasonWeekOption = { week_number: number; label: string; match_date: string | null };
+type SeasonWeekOption = { week_number: number; label: string; match_date: string | null; status?: string | null };
 
 // --- Main Component ---
 const Leaderboard: React.FC = () => {
@@ -809,12 +809,25 @@ const Leaderboard: React.FC = () => {
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <CalendarTodayIcon />
                 <Typography variant="subtitle1" fontWeight="bold">
-                  Split Season: Week {currentSeason.split_week_number} marks the end of First Half
+                  Split Season: Week {currentSeason.split_week_number} starts the Second Half
                 </Typography>
               </Box>
               {(() => {
-                const currentWeek = seasonWeeks.length > 0 ? Math.max(...seasonWeeks.map(w => w.week_number)) : 0;
-                const weeksUntilSplit = currentSeason.split_week_number - currentWeek;
+                // Use the latest week that has actually started (in_progress or completed)
+                // Fall back to max week if none found yet
+                const activeWeek = teamLeaderboard.length > 0
+                  ? Math.max(...teamLeaderboard.map((t: any) => t.latest_week ?? 0).filter((w: number) => w > 0))
+                  : 0;
+                const currentWeek = activeWeek > 0
+                  ? activeWeek
+                  : (playerLeaderboard.length > 0
+                      ? Math.max(...playerLeaderboard.map((p: any) => p.latest_week ?? 0).filter((w: number) => w > 0))
+                      : 0);
+                // Derive from matches: max week_number among completed/in_progress matches
+                const playedWeeks = seasonWeeks.filter(w => w.status === 'completed' || w.status === 'in_progress');
+                const latestPlayedWeek = playedWeeks.length > 0 ? Math.max(...playedWeeks.map(w => w.week_number)) : 0;
+                const effectiveWeek = latestPlayedWeek > 0 ? latestPlayedWeek : currentWeek;
+                const weeksUntilSplit = (currentSeason.split_week_number - 1) - effectiveWeek;
                 if (weeksUntilSplit > 0) {
                   return (
                     <Chip 
@@ -826,13 +839,13 @@ const Leaderboard: React.FC = () => {
                 } else if (weeksUntilSplit === 0) {
                   return <Chip label="Last week of First Half!" color="error" sx={{ fontWeight: 'bold' }} />;
                 } else {
-                  const weeksIntoSecond = Math.abs(weeksUntilSplit);
+                  const weeksIntoSecond = effectiveWeek - currentSeason.split_week_number + 1;
                   return <Chip label={`Week ${weeksIntoSecond} of Second Half`} color="success" sx={{ fontWeight: 'bold' }} />;
                 }
               })()}
             </Box>
             <Typography variant="body2" sx={{ mt: 1, opacity: 0.9 }}>
-              Team standings reset after Week {currentSeason.split_week_number}. 
+              Team standings reset after Week {currentSeason.split_week_number - 1}. 
               First Half and Second Half points are tracked separately; individual player points accumulate across the full season.
             </Typography>
           </Paper>

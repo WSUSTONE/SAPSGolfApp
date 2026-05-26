@@ -395,7 +395,7 @@ const Schedule = () => {
               <AccordionSummary
                 expandIcon={<ExpandMoreIcon sx={{ color: 'white' }} />}
                 sx={{
-                  bgcolor: week.isComplete ? 'success.main' : week.skipReason === 'Playoff' ? '#b8860b' : 'primary.main',
+                  bgcolor: week.isComplete ? 'success.main' : week.skipReason === 'Playoff' ? '#b8860b' : week.skipReason === 'End of Year Scramble' ? '#6a0dad' : 'primary.main',
                   color: 'white',
                   borderRadius: isExpanded ? '8px 8px 0 0' : '8px',
                   minHeight: { xs: 48, sm: 56 },
@@ -404,7 +404,7 @@ const Schedule = () => {
               >
                 {week.isComplete && <CheckCircleIcon sx={{ fontSize: 18, opacity: 0.9 }} />}
                 <Typography variant="h6" sx={{ fontSize: { xs: '0.95rem', sm: '1.1rem' }, fontWeight: 700 }}>
-                  {week.weekDisplay}{week.skipReason === 'Playoff' ? ' 🏆' : ''}
+                  {week.weekDisplay}{week.skipReason === 'Playoff' ? ' 🏆' : week.skipReason === 'End of Year Scramble' ? ' 🏌️' : ''}
                 </Typography>
                 {week.weekDate && (
                   <Typography variant="caption" sx={{ opacity: 0.8, ml: 0.5 }}>
@@ -425,7 +425,14 @@ const Schedule = () => {
                   <Box sx={{ p: 3, textAlign: 'center' }}>
                     <Typography variant="body1" sx={{ fontWeight: 600, mb: 0.5 }}>🏆 Playoff Week</Typography>
                     <Typography variant="body2" color="text.secondary">
-                      Tournament matches will be posted here when available. Check the Tournaments page for details.
+                      Playoff matches will be posted here. Check the Tournaments page for bracket details.
+                    </Typography>
+                  </Box>
+                ) : week.skipReason === 'End of Year Scramble' ? (
+                  <Box sx={{ p: 3, textAlign: 'center' }}>
+                    <Typography variant="body1" sx={{ fontWeight: 600, mb: 0.5 }}>🏌️ End of Year Scramble</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      4-man scramble tournament — no regular matches this week. Check the Tournaments page for details.
                     </Typography>
                   </Box>
                 ) : week.isSkipped ? (

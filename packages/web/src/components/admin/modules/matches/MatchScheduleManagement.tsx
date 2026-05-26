@@ -1713,14 +1713,15 @@ const MatchScheduleManagement: React.FC = () => {
 
     setLoading(true);
     try {
-      const { data, error } = await supabase.rpc('admin_append_week', {
+      const { data, error } = await (supabase.rpc as any)('admin_append_week', {
         p_season_id:   selectedSeason,
         p_week_number: newWeek,
         p_week_date:   weekDate ?? null,
-      } as any);
+      });
 
       if (error) throw error;
-      if (data && !data.success) throw new Error(data.error || 'Failed to append week');
+      const result = data as any;
+      if (result && !result.success) throw new Error(result.error || 'Failed to append week');
 
       showNotification(`Added week ${newWeek} to the schedule.`, 'success');
       await loadMatches();
@@ -1969,6 +1970,7 @@ const MatchScheduleManagement: React.FC = () => {
                                   >
                                     <MenuItem value="">Mark...</MenuItem>
                                     <MenuItem value="Playoff">Playoff Week</MenuItem>
+                                    <MenuItem value="End of Year Scramble">End of Year Scramble</MenuItem>
                                     <MenuItem value="Holiday">Holiday</MenuItem>
                                     <MenuItem value="Weather">Weather</MenuItem>
                                     <MenuItem value="Course Closed">Course Closed</MenuItem>

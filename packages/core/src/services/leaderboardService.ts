@@ -698,11 +698,11 @@ export class LeaderboardService {
     }
   }
 
-  async getSeasonWeeks(seasonId: string): Promise<{ week_number: number; label: string; match_date: string | null }[]> {
+  async getSeasonWeeks(seasonId: string): Promise<{ week_number: number; label: string; match_date: string | null; status: string | null }[]> {
     try {
       const { data, error } = await this.supabase
         .from('matches')
-        .select('week_number, date')
+        .select('week_number, date, status')
         .eq('season_id', seasonId)
         .order('week_number', { ascending: true });
 
@@ -711,17 +711,18 @@ export class LeaderboardService {
         return [];
       }
 
-      const seenWeeks = new Map<number, string | null>();
-      (data || []).forEach(match => {
+      const seenWeeks = new Map<number, { date: string | null; status: string | null }>();
+      (data || []).forEach((match: any) => {
         if (match.week_number != null && !seenWeeks.has(match.week_number)) {
-          seenWeeks.set(match.week_number, match.date ?? null);
+          seenWeeks.set(match.week_number, { date: match.date ?? null, status: match.status ?? null });
         }
       });
 
-      return Array.from(seenWeeks.entries()).map(([weekNumber, date]) => ({
+      return Array.from(seenWeeks.entries()).map(([weekNumber, { date, status }]) => ({
         week_number: weekNumber,
         label: `Week ${weekNumber}`,
         match_date: date,
+        status,
       }));
     } catch (error) {
       console.error('Unexpected error fetching season weeks:', error);
