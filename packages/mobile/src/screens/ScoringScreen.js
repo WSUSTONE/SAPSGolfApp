@@ -23,7 +23,7 @@ import LoadingSpinner from '../components/ui/LoadingSpinner';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import { useAuth } from '../contexts/AuthContext';
 import ScorecardPhoto from '../components/golf/ScorecardPhoto';
-const { computeMatchResult } = require('../utils/scoringUtils');
+const { computeMatchResult, buildFinishTotals } = require('../utils/scoringUtils');
 
 const makeStyles = (colors) => StyleSheet.create({
   container: {
@@ -777,14 +777,10 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
               const pHcp = players[0]?.handicap || 0;
               const oHcp = players[1]?.handicap || 0;
 
-              // Delegates all scoring logic to the tested pure function.
-              // Throws if player IDs are missing or either gross total is 0.
-              const {
-                playerPoints,
-                opponentPoints,
-                playerGross,
-                opponentGross,
-              } = computeMatchResult({
+              // Build totals + points with absent handling. When both present,
+              // this throws on incomplete scores; when one is absent, it sums
+              // the present side's gross and locks the 8/0 SAPS split.
+              const { playerGross, opponentGross, playerPoints, opponentPoints } = buildFinishTotals({
                 holes,
                 scores,
                 playerId: players[0]?.id,
@@ -792,19 +788,21 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
                 playerHcp: pHcp,
                 opponentHcp: oHcp,
                 ninePlayed,
+                playerAbsent,
+                opponentAbsent,
               });
 
               // Save totals and mark completed
               const { data: completeData, error: completeError } = await supabase.rpc('update_player_match_totals', {
                 p_player_match_id: match.id,
                 p_gross_score: playerGross,
-                p_net_score: playerGross - pHcp,
+                p_net_score: Math.max(0, playerGross - pHcp),
                 p_opponent_gross_score: opponentGross,
-                p_opponent_net_score: opponentGross - oHcp,
+                p_opponent_net_score: Math.max(0, opponentGross - oHcp),
                 p_points: playerPoints,
                 p_opponent_points: opponentPoints,
-                p_player_absent: false,
-                p_opponent_absent: false,
+                p_player_absent: playerAbsent,
+                p_opponent_absent: opponentAbsent,
               });
 
               if (completeError) throw completeError;
@@ -856,8 +854,12 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
       const pHcp = players[0]?.handicap || 0;
       const oHcp = players[1]?.handicap || 0;
 
-      // Compute totals to pass to the RPC (needed if this confirmation triggers completion)
+      // Compute real totals + points to pass through. When this is the second
+      // confirmation, confirm_scorecard forwards these to update_player_match_totals
+      // and they're written verbatim (unless an absent flag overrides via the
+      // 20260526 enforcement migration). The first confirmation discards them.
       let playerGross = 0, opponentGross = 0;
+      let playerPoints = 0, opponentPoints = 0;
       try {
         const result = computeMatchResult({
           holes,
@@ -870,8 +872,11 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         });
         playerGross = result.playerGross;
         opponentGross = result.opponentGross;
+        playerPoints = result.playerPoints;
+        opponentPoints = result.opponentPoints;
       } catch (e) {
-        // Scores may be incomplete — totals will be 0; RPC will still save the flag
+        // Incomplete scores — only reachable on first confirmation (UI gate
+        // requires all 9 holes scored before allowing second confirmation).
         console.warn('[ScoringScreen] Could not compute totals for confirmation:', e?.message);
       }
 
@@ -879,13 +884,13 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         p_player_match_id: match.id,
         p_side: side,
         p_gross_score: playerGross,
-        p_net_score: playerGross - pHcp,
+        p_net_score: Math.max(0, playerGross - pHcp),
         p_opponent_gross_score: opponentGross,
-        p_opponent_net_score: opponentGross - oHcp,
-        p_points: 0,
-        p_opponent_points: 0,
-        p_player_absent: false,
-        p_opponent_absent: false,
+        p_opponent_net_score: Math.max(0, opponentGross - oHcp),
+        p_points: playerPoints,
+        p_opponent_points: opponentPoints,
+        p_player_absent: playerAbsent,
+        p_opponent_absent: opponentAbsent,
       });
 
       if (error) throw error;
@@ -986,18 +991,39 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         />
       </View>
 
-      {/* Confirm Scorecard — portrait only, shown once all 9 holes have scores for both players */}
+      {/* Finalize Round — portrait only.
+          Shows when either both players are fully scored, OR one side is
+          absent and the other has all 9 scores. Per-side confirm buttons
+          only make sense when both players are present (the both-confirmed
+          gate in confirm_scorecard can't be reached otherwise); when one
+          side is absent the present player completes via "Finish Round". */}
       {!isLandscape && !isMatchCompleted && canEditScores && (() => {
         const p1 = players[0];
         const p2 = players[1];
-        const allScored = holes.length > 0 && holes.every(h =>
-          h && (scores.find(s => s.holeNumber === h.number && s.playerId === p1?.id)?.strokes || 0) > 0 &&
+        const p1Scored = holes.length > 0 && holes.every(h =>
+          h && (scores.find(s => s.holeNumber === h.number && s.playerId === p1?.id)?.strokes || 0) > 0
+        );
+        const p2Scored = holes.length > 0 && holes.every(h =>
           h && (scores.find(s => s.holeNumber === h.number && s.playerId === p2?.id)?.strokes || 0) > 0
         );
-        return allScored;
+        const bothPresent = !playerAbsent && !opponentAbsent;
+        return (
+          (bothPresent && p1Scored && p2Scored) ||
+          (playerAbsent && p2Scored) ||
+          (opponentAbsent && p1Scored)
+        );
       })() && (
         <View style={styles.bottomActions}>
-          <Text style={styles.confirmTitle}>Confirm Scorecard</Text>
+          <Text style={styles.confirmTitle}>
+            {playerAbsent || opponentAbsent ? 'Finish Round' : 'Confirm Scorecard'}
+          </Text>
+          {(playerAbsent || opponentAbsent) && (
+            <Text style={[CommonStyles.caption, { textAlign: 'center', marginBottom: Spacing.sm }]}>
+              {playerAbsent ? (players[0]?.name || 'Player') : (players[1]?.name || 'Opponent')} is absent —
+              {' '}they receive 0 pts and the present player receives 8 pts.
+            </Text>
+          )}
+          {!playerAbsent && !opponentAbsent && (
           <View style={styles.confirmRow}>
             {/* Player confirm button — only the player on that DB side (or admin) can tap */}
             {(() => {
@@ -1049,14 +1075,18 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
               );
             })()}
           </View>
+          )}
 
-          {/* Fallback: direct finish for when both just want to complete immediately */}
+          {/* Direct finish — primary action when one side is absent (can't reach
+              both-confirmed gate), fallback otherwise. */}
           <TouchableOpacity
             style={styles.finishButtonSecondary}
             onPress={handleFinishRound}
             disabled={isSaving}
           >
-            <Text style={styles.finishButtonSecondaryText}>🏁 Finish Round Directly</Text>
+            <Text style={styles.finishButtonSecondaryText}>
+              {playerAbsent || opponentAbsent ? '🏁 Finish Round' : '🏁 Finish Round Directly'}
+            </Text>
           </TouchableOpacity>
         </View>
       )}

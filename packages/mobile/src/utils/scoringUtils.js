@@ -127,4 +127,86 @@ function computeMatchResult({ holes, scores, playerId, opponentId, playerHcp, op
   return { playerPoints, opponentPoints, playerGross, opponentGross, playerMatchNet, opponentMatchNet };
 }
 
-module.exports = { calcStrokeCounts, computeMatchResult };
+/**
+ * Build the totals + points used to finalize a player_match row, accounting
+ * for absent flags. Routes through computeMatchResult when both players are
+ * present (throws on incomplete scores per that contract); otherwise applies
+ * the SAPS absent rules:
+ *   • both absent  → 0 / 0
+ *   • player absent only   → 0 / 8, opponent gross summed from scores
+ *   • opponent absent only → 8 / 0, player gross summed from scores
+ *
+ * @param {object} opts
+ * @param {Array<{number:number, strokeIndex:number}>} opts.holes
+ * @param {Array<{holeNumber:number, playerId:string, strokes:number}>} opts.scores
+ * @param {string}  opts.playerId
+ * @param {string}  opts.opponentId
+ * @param {number}  opts.playerHcp
+ * @param {number}  opts.opponentHcp
+ * @param {'front'|'back'} opts.ninePlayed
+ * @param {boolean} [opts.playerAbsent=false]
+ * @param {boolean} [opts.opponentAbsent=false]
+ * @returns {{
+ *   playerGross: number,
+ *   opponentGross: number,
+ *   playerPoints: number,
+ *   opponentPoints: number,
+ * }}
+ */
+function buildFinishTotals({
+  holes,
+  scores,
+  playerId,
+  opponentId,
+  playerHcp,
+  opponentHcp,
+  ninePlayed,
+  playerAbsent = false,
+  opponentAbsent = false,
+}) {
+  if (playerAbsent && opponentAbsent) {
+    return { playerGross: 0, opponentGross: 0, playerPoints: 0, opponentPoints: 0 };
+  }
+
+  const sumGross = (pid) => (scores || [])
+    .filter(s => s.playerId === pid && (s.strokes || 0) > 0)
+    .reduce((sum, s) => sum + (s.strokes || 0), 0);
+
+  if (playerAbsent) {
+    return {
+      playerGross: 0,
+      opponentGross: sumGross(opponentId),
+      playerPoints: 0,
+      opponentPoints: 8,
+    };
+  }
+
+  if (opponentAbsent) {
+    return {
+      playerGross: sumGross(playerId),
+      opponentGross: 0,
+      playerPoints: 8,
+      opponentPoints: 0,
+    };
+  }
+
+  // Both present — delegate to the full stroke-allocated calc.
+  // computeMatchResult throws if either gross is 0 (incomplete scores).
+  const r = computeMatchResult({
+    holes,
+    scores,
+    playerId,
+    opponentId,
+    playerHcp,
+    opponentHcp,
+    ninePlayed,
+  });
+  return {
+    playerGross: r.playerGross,
+    opponentGross: r.opponentGross,
+    playerPoints: r.playerPoints,
+    opponentPoints: r.opponentPoints,
+  };
+}
+
+module.exports = { calcStrokeCounts, computeMatchResult, buildFinishTotals };

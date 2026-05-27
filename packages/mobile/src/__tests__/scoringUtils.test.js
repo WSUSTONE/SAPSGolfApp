@@ -1,6 +1,6 @@
 'use strict';
 
-const { calcStrokeCounts, computeMatchResult } = require('../utils/scoringUtils');
+const { calcStrokeCounts, computeMatchResult, buildFinishTotals } = require('../utils/scoringUtils');
 
 // ---------------------------------------------------------------------------
 // Shared fixtures
@@ -337,6 +337,126 @@ describe('computeMatchResult', () => {
         const result = computeMatchResult({ holes, scores, playerId: P_ID, opponentId: O_ID, playerHcp: pHcp, opponentHcp: oHcp, ninePlayed: 'front' });
         expect(result.playerPoints + result.opponentPoints).toBe(12);
       });
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// buildFinishTotals — totals + points used to finalize a player_match row,
+// including SAPS absent rules.
+// ---------------------------------------------------------------------------
+
+describe('buildFinishTotals', () => {
+  const baseOpts = {
+    playerId: P_ID,
+    opponentId: O_ID,
+    playerHcp: 0,
+    opponentHcp: 0,
+    ninePlayed: 'front',
+  };
+
+  describe('both present', () => {
+    test('delegates to computeMatchResult and forwards points + grosses', () => {
+      const holes = makeFrontHoles();
+      // Player wins every hole and overall low net → 9 hole pts + 3 bonus = 12 / 0
+      const scores = makeScores(holes, [3,3,3,3,3,3,3,3,3], [5,5,5,5,5,5,5,5,5]);
+      const result = buildFinishTotals({ ...baseOpts, holes, scores });
+      expect(result).toEqual({
+        playerGross: 27,
+        opponentGross: 45,
+        playerPoints: 12,
+        opponentPoints: 0,
+      });
+    });
+
+    test('throws when scores are incomplete (delegated)', () => {
+      const holes = makeFrontHoles();
+      // Only opponent has scores — player gross = 0
+      const scores = makeScores(holes, [0,0,0,0,0,0,0,0,0], [4,4,4,4,4,4,4,4,4]);
+      expect(() => buildFinishTotals({ ...baseOpts, holes, scores })).toThrow(
+        /Scores appear incomplete/
+      );
+    });
+  });
+
+  describe('player absent', () => {
+    test('returns 0 / 8 split and sums opponent gross from scores', () => {
+      const holes = makeFrontHoles();
+      // Player has no scores; opponent played a full round.
+      const scores = makeScores(holes, [0,0,0,0,0,0,0,0,0], [4,5,4,5,4,5,4,5,4]);
+      const result = buildFinishTotals({
+        ...baseOpts, holes, scores, playerAbsent: true, opponentAbsent: false,
+      });
+      expect(result).toEqual({
+        playerGross: 0,
+        opponentGross: 40,
+        playerPoints: 0,
+        opponentPoints: 8,
+      });
+    });
+
+    test('ignores zero-stroke entries when summing', () => {
+      const holes = makeFrontHoles();
+      // Opponent only played 5 holes — partial scorecard
+      const scores = makeScores(holes, [0,0,0,0,0,0,0,0,0], [4,4,4,4,4,0,0,0,0]);
+      const result = buildFinishTotals({
+        ...baseOpts, holes, scores, playerAbsent: true,
+      });
+      expect(result.opponentGross).toBe(20);
+      expect(result.opponentPoints).toBe(8);
+    });
+  });
+
+  describe('opponent absent', () => {
+    test('returns 8 / 0 split and sums player gross from scores', () => {
+      const holes = makeFrontHoles();
+      const scores = makeScores(holes, [4,5,4,5,4,5,4,5,4], [0,0,0,0,0,0,0,0,0]);
+      const result = buildFinishTotals({
+        ...baseOpts, holes, scores, playerAbsent: false, opponentAbsent: true,
+      });
+      expect(result).toEqual({
+        playerGross: 40,
+        opponentGross: 0,
+        playerPoints: 8,
+        opponentPoints: 0,
+      });
+    });
+  });
+
+  describe('both absent', () => {
+    test('returns 0 / 0 with no calls into computeMatchResult', () => {
+      // Pass empty inputs to prove computeMatchResult is NOT called
+      // (it would throw on missing player ids).
+      const result = buildFinishTotals({
+        holes: [],
+        scores: [],
+        playerId: null,
+        opponentId: null,
+        playerHcp: 0,
+        opponentHcp: 0,
+        ninePlayed: 'front',
+        playerAbsent: true,
+        opponentAbsent: true,
+      });
+      expect(result).toEqual({
+        playerGross: 0,
+        opponentGross: 0,
+        playerPoints: 0,
+        opponentPoints: 0,
+      });
+    });
+  });
+
+  describe('flag defaults', () => {
+    test('absent flags default to false (both-present path)', () => {
+      const holes = makeFrontHoles();
+      const scores = makeScores(holes, [4,4,4,4,4,4,4,4,4], [4,4,4,4,4,4,4,4,4]);
+      // No playerAbsent / opponentAbsent provided
+      const result = buildFinishTotals({ ...baseOpts, holes, scores });
+      // Tied every hole + tied overall → 4.5 + 1.5 bonus each = 6 / 6
+      expect(result.playerPoints + result.opponentPoints).toBe(12);
+      expect(result.playerGross).toBe(36);
+      expect(result.opponentGross).toBe(36);
     });
   });
 });
