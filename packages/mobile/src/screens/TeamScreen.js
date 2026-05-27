@@ -17,6 +17,7 @@ import EnhancedButton from '../components/ui/EnhancedButton';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import StatusBadge from '../components/ui/StatusBadge';
 import EnhancedListItem from '../components/ui/EnhancedListItem';
+import PositionBadge from '../components/golf/PositionBadge';
 import { SkeletonCard, SkeletonList } from '../components/ui/SkeletonLoader';
 import { PlayerLink } from '../components/PlayerLink';
 
@@ -270,24 +271,7 @@ export default function TeamScreen({ navigation, route }) {
         fontSize: Typography.sm, // Increased back to sm for better readability
         lineHeight: 18, // Increased line height for better readability
       }}
-      leftIcon={
-        <View style={{
-          width: 28, // Reduced from 32
-          height: 28, // Reduced from 32
-          borderRadius: 14, // Reduced from 16
-          backgroundColor: player.isCurrentPlayer ? Colors.primary : Colors.secondary,
-          alignItems: 'center',
-          justifyContent: 'center'
-        }}>
-          <Text style={{
-            color: Colors.white,
-            fontSize: Typography.xs, // Reduced from sm
-            fontWeight: 'bold'
-          }}>
-            {player.position}
-          </Text>
-        </View>
-      }
+      leftIcon={<PositionBadge position={player.position} size="medium" />}
       />
     );
   };

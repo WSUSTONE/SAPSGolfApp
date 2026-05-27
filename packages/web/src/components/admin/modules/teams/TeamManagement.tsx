@@ -38,6 +38,7 @@ import {
 import { Team, Player, TeamPlayerInput } from '@saps-golf/core';
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useTeams, DisplayTeam } from '../../../../hooks/useTeams';
+import PositionBadge from '../../../../components/match/PositionBadge';
 
 // Define a combined player with position type
 type PlayerWithPosition = Player & { position: number };
@@ -291,9 +292,11 @@ const TeamManagement: React.FC = () => {
                       <List dense>
                         {teamPlayerList.map((player: any) => (
                           <ListItem key={player.id}>
+                            <Box sx={{ mr: 1.5 }}>
+                              <PositionBadge position={player.position} size="small" />
+                            </Box>
                             <ListItemText
                               primary={player.name}
-                              secondary={`Position: ${player.position}`}
                             />
                             <ListItemSecondaryAction>
                               <IconButton edge="end" title="Replace Player" onClick={() => openReplaceDialog(team as unknown as Team, player as PlayerWithPosition)}>
@@ -394,9 +397,11 @@ const TeamManagement: React.FC = () => {
                       .sort((a: any, b: any) => a.position - b.position)
                       .map((player: any) => (
                         <ListItem key={player.id}>
+                          <Box sx={{ mr: 1.5 }}>
+                            <PositionBadge position={player.position} size="small" />
+                          </Box>
                           <ListItemText
                             primary={player.name}
-                            secondary={`Position: ${player.position}`}
                           />
                           <ListItemSecondaryAction>
                             <IconButton

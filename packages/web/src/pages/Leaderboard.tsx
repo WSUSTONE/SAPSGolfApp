@@ -72,7 +72,12 @@ const ordinal = (n: number) => {
 // --- Type Definitions ---
 type SortDirection = 'asc' | 'desc';
 type PlayerSortField = keyof Pick<PlayerLeaderboardEntry, 'overall_rank' | 'player_name' | 'total_points' | 'team_position'>;
-type TeamSortField = keyof Pick<TeamLeaderboardEntry, 'rank' | 'team_name' | 'total_points' | 'matches_won'>;
+type TeamSortField = keyof Pick<
+  TeamLeaderboardEntry,
+  | 'rank' | 'team_name' | 'total_points' | 'matches_won' | 'matches_played'
+  | 'first_half_rank' | 'first_half_points' | 'first_half_wins' | 'first_half_matches'
+  | 'second_half_rank' | 'second_half_points' | 'second_half_wins' | 'second_half_matches'
+>;
 type SeasonWeekOption = { week_number: number; label: string; match_date: string | null; status?: string | null };
 
 // --- Main Component ---
@@ -111,6 +116,20 @@ const Leaderboard: React.FC = () => {
   const [weekSelectedPositions, setWeekSelectedPositions] = useState<Set<number> | null>(null);
   const [kpWinners, setKpWinners] = useState<{ player_id: string; player_name: string; hole_number: number }[]>([]);
   const [halfSeasonView, setHalfSeasonView] = useState<'combined' | 'first' | 'second'>('combined');
+
+  // When the user switches between Combined / First / Second Half views,
+  // reset the team sort field to that view's rank column so the table is
+  // ordered correctly on first render.
+  useEffect(() => {
+    if (halfSeasonView === 'first') {
+      setTeamSortField('first_half_rank');
+    } else if (halfSeasonView === 'second') {
+      setTeamSortField('second_half_rank');
+    } else {
+      setTeamSortField('rank');
+    }
+    setTeamSortDirection('asc');
+  }, [halfSeasonView]);
 
   // --- Data Fetching ---
   // Accept explicit seasonId OR fall back to the freshly-loaded active season.
@@ -503,14 +522,13 @@ const Leaderboard: React.FC = () => {
     { id: 'total_points', label: 'Total Points' },
   ];
 
-  // Split season team table columns
+  // Split season team table columns.
+  // Teams don't really "win" matches in this league — show only rank, team name, and total points.
   const getTeamColumns = (view: 'combined' | 'first' | 'second', hasSplit: boolean) => {
     if (!hasSplit || view === 'combined') {
       return [
         { id: 'rank', label: 'Rank' },
         { id: 'team_name', label: 'Team' },
-        { id: 'matches_played', label: 'Matches' },
-        { id: 'matches_won', label: 'Won' },
         { id: 'total_points', label: 'Total Points' },
       ];
     }
@@ -518,16 +536,12 @@ const Leaderboard: React.FC = () => {
       return [
         { id: 'first_half_rank', label: '1st Half Rank' },
         { id: 'team_name', label: 'Team' },
-        { id: 'first_half_matches', label: '1st Half Matches' },
-        { id: 'first_half_wins', label: '1st Half Won' },
         { id: 'first_half_points', label: '1st Half Points' },
       ];
     }
     return [
       { id: 'second_half_rank', label: '2nd Half Rank' },
       { id: 'team_name', label: 'Team' },
-      { id: 'second_half_matches', label: '2nd Half Matches' },
-      { id: 'second_half_wins', label: '2nd Half Won' },
       { id: 'second_half_points', label: '2nd Half Points' },
     ];
   };
@@ -802,54 +816,33 @@ const Leaderboard: React.FC = () => {
 
       {currentSeason?.season_type !== 'individual' && (
         <TabPanel value={tabValue} index={2}>
-        {/* Split Season Banner */}
-        {currentSeason?.split_week_number && (
-          <Paper sx={{ mb: 2, p: 2, background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', color: 'white' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <CalendarTodayIcon />
-                <Typography variant="subtitle1" fontWeight="bold">
-                  Split Season: Week {currentSeason.split_week_number} starts the Second Half
-                </Typography>
-              </Box>
-              {(() => {
-                // Use the latest week that has actually started (in_progress or completed)
-                // Fall back to max week if none found yet
-                const activeWeek = teamLeaderboard.length > 0
-                  ? Math.max(...teamLeaderboard.map((t: any) => t.latest_week ?? 0).filter((w: number) => w > 0))
-                  : 0;
-                const currentWeek = activeWeek > 0
-                  ? activeWeek
-                  : (playerLeaderboard.length > 0
-                      ? Math.max(...playerLeaderboard.map((p: any) => p.latest_week ?? 0).filter((w: number) => w > 0))
-                      : 0);
-                // Derive from matches: max week_number among completed/in_progress matches
-                const playedWeeks = seasonWeeks.filter(w => w.status === 'completed' || w.status === 'in_progress');
-                const latestPlayedWeek = playedWeeks.length > 0 ? Math.max(...playedWeeks.map(w => w.week_number)) : 0;
-                const effectiveWeek = latestPlayedWeek > 0 ? latestPlayedWeek : currentWeek;
-                const weeksUntilSplit = (currentSeason.split_week_number - 1) - effectiveWeek;
-                if (weeksUntilSplit > 0) {
-                  return (
-                    <Chip 
-                      label={`${weeksUntilSplit} week${weeksUntilSplit === 1 ? '' : 's'} until Second Half begins`}
-                      color="warning"
-                      sx={{ fontWeight: 'bold' }}
-                    />
-                  );
-                } else if (weeksUntilSplit === 0) {
-                  return <Chip label="Last week of First Half!" color="error" sx={{ fontWeight: 'bold' }} />;
-                } else {
-                  const weeksIntoSecond = effectiveWeek - currentSeason.split_week_number + 1;
-                  return <Chip label={`Week ${weeksIntoSecond} of Second Half`} color="success" sx={{ fontWeight: 'bold' }} />;
-                }
-              })()}
-            </Box>
-            <Typography variant="body2" sx={{ mt: 1, opacity: 0.9 }}>
-              Team standings reset after Week {currentSeason.split_week_number - 1}. 
-              First Half and Second Half points are tracked separately; individual player points accumulate across the full season.
-            </Typography>
-          </Paper>
-        )}
+        {/* Split Season Banner — minimal one-liner */}
+        {currentSeason?.split_week_number && (() => {
+          const split = currentSeason.split_week_number;
+          const playedWeeks = seasonWeeks.filter(w => w.status === 'completed' || w.status === 'in_progress');
+          const latestPlayedWeek = playedWeeks.length > 0 ? Math.max(...playedWeeks.map(w => w.week_number)) : 0;
+          const maxWeek = seasonWeeks.length > 0 ? Math.max(...seasonWeeks.map(w => w.week_number)) : split;
+          const phase = latestPlayedWeek >= split ? '2nd Half' : '1st Half';
+          const range = latestPlayedWeek >= split
+            ? `(${split}-${maxWeek})`
+            : `(1-${split - 1})`;
+          const statusText = latestPlayedWeek > 0
+            ? `${phase} ${range} · Week ${latestPlayedWeek}`
+            : `${phase} ${range} · Week ${split === 1 ? split : 1}`;
+          return (
+            <Paper
+              variant="outlined"
+              sx={{ mb: 2, px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1, borderLeft: 4, borderLeftColor: 'primary.main' }}
+            >
+              <CalendarTodayIcon fontSize="small" color="primary" />
+              <Typography variant="body2">
+                <Box component="span" sx={{ fontWeight: 600 }}>Split Season</Box>
+                <Box component="span" sx={{ mx: 1, color: 'text.secondary' }}>·</Box>
+                {statusText}
+              </Typography>
+            </Paper>
+          );
+        })()}
 
         {/* View Toggle for Split Seasons */}
         {currentSeason?.split_week_number && (
@@ -901,21 +894,15 @@ const Leaderboard: React.FC = () => {
                 // Determine which values to show based on view
                 const isFirstHalf = halfSeasonView === 'first';
                 const isSecondHalf = halfSeasonView === 'second';
-                const displayRank = isFirstHalf ? (team.first_half_rank || '-') : 
+                const displayRank = isFirstHalf ? (team.first_half_rank || '-') :
                                    isSecondHalf ? (team.second_half_rank || '-') : team.rank;
-                const displayMatches = isFirstHalf ? (team.first_half_matches || 0) : 
-                                      isSecondHalf ? (team.second_half_matches || 0) : team.matches_played;
-                const displayWins = isFirstHalf ? (team.first_half_wins || 0) : 
-                                     isSecondHalf ? (team.second_half_wins || 0) : team.matches_won;
-                const displayPoints = isFirstHalf ? (team.first_half_points || 0) : 
+                const displayPoints = isFirstHalf ? (team.first_half_points || 0) :
                                      isSecondHalf ? (team.second_half_points || 0) : team.total_points;
-                
+
                 return (
                   <TableRow key={team.team_id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/teams/${team.team_id}`)}>
                     <TableCell>{displayRank}</TableCell>
                     <TableCell>{team.team_name}</TableCell>
-                    <TableCell>{displayMatches}</TableCell>
-                    <TableCell>{displayWins}</TableCell>
                     <TableCell sx={{ fontWeight: 'bold' }}>{displayPoints}</TableCell>
                   </TableRow>
                 );

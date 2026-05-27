@@ -943,7 +943,7 @@ const SeasonManagement: React.FC = () => {
                       split_week_number: val === '' ? null : parseInt(val, 10),
                     });
                   }}
-                  helperText="Last week of the first half. Leave blank for no split. Team scores reset after this week; individual points always accumulate."
+                  helperText="First week of the second half (e.g. enter 9 if weeks 1–8 are the first half and weeks 9+ are the second). Leave blank for no split. Team scores reset at this week; individual points always accumulate."
                 />
               </Grid>
             )}

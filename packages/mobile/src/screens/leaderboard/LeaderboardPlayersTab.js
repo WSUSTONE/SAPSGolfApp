@@ -1,8 +1,7 @@
 import React from 'react';
-import { View, Text, ScrollView, Platform } from 'react-native';
-import { CommonStyles, Spacing, Typography } from '../../styles/CommonStyles';
+import { View, Text, ScrollView, Platform, TouchableOpacity } from 'react-native';
+import { CommonStyles, Spacing, Typography, Colors } from '../../styles/CommonStyles';
 import EnhancedCard from '../../components/ui/EnhancedCard';
-import EnhancedButton from '../../components/ui/EnhancedButton';
 import { PlayerLink } from '../../components/PlayerLink';
 
 export default function LeaderboardPlayersTab({
@@ -19,18 +18,33 @@ export default function LeaderboardPlayersTab({
   return (
     <>
       {currentSeason?.season_type !== 'individual' && leaderboardData.length > 0 && (
-        <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}> 
+        <View style={[CommonStyles.filterContainer, { marginBottom: Spacing.md }]}>
           <Text style={CommonStyles.filterLabel}>Position:</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 50 }}>
             {['All', '1', '2', '3', '4', '5', '6'].map((pos) => (
-              <EnhancedButton
+              <TouchableOpacity
                 key={pos}
-                title={pos === 'All' ? 'All' : `Pos ${pos}`}
-                variant={selectedPosition === pos ? 'primary' : 'outline'}
-                size="small"
                 onPress={() => onSelectPosition(pos)}
-                style={{ marginRight: Spacing.sm, minWidth: 60 }}
-              />
+                style={{
+                  marginRight: 4,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  minWidth: 36,
+                  borderRadius: 6,
+                  backgroundColor: selectedPosition === pos ? Colors.primary : 'transparent',
+                  borderWidth: 1,
+                  borderColor: selectedPosition === pos ? Colors.primary : Colors.border,
+                }}
+              >
+                <Text style={{
+                  color: selectedPosition === pos ? 'white' : Colors.text,
+                  fontSize: Typography.xs,
+                  fontWeight: '600',
+                  textAlign: 'center',
+                }}>
+                  {pos}
+                </Text>
+              </TouchableOpacity>
             ))}
           </ScrollView>
         </View>

@@ -35,6 +35,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import { AdminTeamService } from '@saps-golf/core';
 import MainHero from '../components/common/MainHero';
 import { RookieChip } from '../components/RookieChip';
+import PositionBadge from '../components/match/PositionBadge';
 
 interface Season {
   id: string;
@@ -239,9 +240,9 @@ const Teams: React.FC = () => {
               <List disablePadding>
                 {myTeam?.team_players?.sort((a, b) => a.position - b.position)?.map((member) => (
                   <ListItem key={member.id} sx={{ px: { xs: 0, sm: 2 } }}>
-                    <Avatar sx={{ mr: { xs: 1, sm: 2 }, width: { xs: 32, sm: 40 }, height: { xs: 32, sm: 40 }, fontSize: { xs: '0.875rem', sm: '1rem' } }}>
-                      {member.position}
-                    </Avatar>
+                    <Box sx={{ mr: { xs: 1, sm: 2 } }}>
+                      <PositionBadge position={member.position} size="medium" />
+                    </Box>
                     <ListItemText
                       primary={
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -249,7 +250,7 @@ const Teams: React.FC = () => {
                           {member.year_joined === new Date().getFullYear() && <RookieChip />}
                         </Box>
                       }
-                      secondary={`Position: ${member.position} | Index: ${member.index}`}
+                      secondary={`Index: ${member.index}`}
                       primaryTypographyProps={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}
                       secondaryTypographyProps={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}
                     />
@@ -291,9 +292,9 @@ const Teams: React.FC = () => {
                   <List dense disablePadding>
                     {team?.team_players?.sort((a, b) => a.position - b.position)?.map((member) => (
                       <ListItem key={member.id} sx={{ px: 0 }}>
-                        <Avatar sx={{ mr: 1, width: 28, height: 28, fontSize: '0.75rem' }}>
-                          {member.position}
-                        </Avatar>
+                        <Box sx={{ mr: 1 }}>
+                          <PositionBadge position={member.position} size="small" />
+                        </Box>
                         <ListItemText
                           primary={
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>

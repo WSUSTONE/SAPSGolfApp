@@ -448,8 +448,8 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
             player_confirmed, opponent_confirmed,
             player_absent, opponent_absent,
             player_tee_id, opponent_tee_id,
-            player:players!player_matches_player_id_fkey(name),
-            opponent:players!player_matches_opponent_id_fkey(name)
+            player:players!player_matches_player_id_fkey(name, first_name, last_name),
+            opponent:players!player_matches_opponent_id_fkey(name, first_name, last_name)
           `)
           .eq('id', match.id)
           .single();
@@ -502,12 +502,16 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
         {
           id: rowPlayerId,
           name: formatPlayerName(playerMatchData?.player) || match.player_name || 'You',
+          firstName: playerMatchData?.player?.first_name ?? null,
+          lastName: playerMatchData?.player?.last_name ?? null,
           handicap: playerMatchData?.player_handicap ?? match.player_handicap ?? 0,
           teeName: playerMatchData?.player_tee?.name ?? playerMatchData?.tee_name ?? match.tee_name ?? null
         },
         {
           id: rowOpponentId,
           name: formatPlayerName(playerMatchData?.opponent) || match.opponent_name || 'Opponent',
+          firstName: playerMatchData?.opponent?.first_name ?? null,
+          lastName: playerMatchData?.opponent?.last_name ?? null,
           handicap: playerMatchData?.opponent_handicap ?? match.opponent_handicap ?? 0,
           teeName: playerMatchData?.opponent_tee?.name ?? playerMatchData?.opponent_tee_name ?? match.opponent_tee_name ?? null
         }

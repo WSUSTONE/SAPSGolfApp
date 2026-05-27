@@ -1,4 +1,18 @@
 -- =============================================================================
+-- !!! SUPERSEDED — DO NOT RE-RUN MANUALLY !!!
+--
+-- This migration's half-boundary uses `week_number <= split_week_number`
+-- (puts the split week itself in the FIRST half). That definition was
+-- replaced by `20260522_team_leaderboard_playoff_week.sql`, which:
+--   * uses `week_number < split_week_number` (split week is the FIRST week
+--     of the SECOND half), matching all UI banner text and admin helpers, and
+--   * additionally excludes playoff weeks from standings.
+--
+-- The newer migration runs alphabetically after this one, so the final view
+-- state is correct. Re-running this file by itself would silently flip the
+-- half boundary by one week. Edit `20260522_team_leaderboard_playoff_week.sql`
+-- instead.
+-- =============================================================================
 -- Enhanced team_leaderboard_view with split-week (half-season) support
 -- 
 -- When seasons.split_week_number is set:

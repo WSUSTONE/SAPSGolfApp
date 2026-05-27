@@ -40,6 +40,7 @@ import { parseDateLocal } from '@saps-golf/core';
 import { useMatchDetails } from '../hooks/MatchDetailsHook';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import TeeBadge from '../components/match/TeeBadge';
+import PositionBadge from '../components/match/PositionBadge';
 
 
 interface PlayerData {
@@ -317,9 +318,7 @@ const HeadToHeadTable: React.FC<HeadToHeadTableProps> = ({
                 </Typography>
               </TableCell>
               <TableCell align="center">
-                <Typography variant="body2" color="textSecondary" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>
-                  {pair.player.position}
-                </Typography>
+                <PositionBadge position={pair.player.position} />
               </TableCell>
               <TableCell align="right">
                 <Typography 

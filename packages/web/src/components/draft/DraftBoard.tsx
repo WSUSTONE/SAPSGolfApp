@@ -36,6 +36,7 @@ import {
 import { DraftService, DiscordService, type AvailableDraftPlayer } from '@saps-golf/core';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useAuth } from '../../contexts/AuthContext';
+import PositionBadge from '../match/PositionBadge';
 
 interface DraftBoardProps {
   draftId: string;
@@ -598,9 +599,12 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                           <Typography variant="h6" fontWeight="bold">
                             {player.player_name}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            Index: {(player.handicap_index ?? 0).toFixed(1)} • Position {player.position_bucket}
-                          </Typography>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                            <Typography variant="caption" color="text.secondary">
+                              Index: {(player.handicap_index ?? 0).toFixed(1)} •
+                            </Typography>
+                            <PositionBadge position={player.position_bucket} size="small" />
+                          </Box>
                         </Box>
                       </Box>
                       {isAdmin && !myTeam && current_team && (
@@ -785,9 +789,12 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                                 {isQueueSelected && ' ✓'}
                               </Typography>
                               {qPlayer && (
-                                <Typography variant="caption" color="text.secondary">
-                                  Idx: {(qPlayer.handicap_index ?? 0).toFixed(1)} • Pos {qPlayer.position_bucket}
-                                </Typography>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                  <Typography variant="caption" color="text.secondary">
+                                    Idx: {(qPlayer.handicap_index ?? 0).toFixed(1)} •
+                                  </Typography>
+                                  <PositionBadge position={qPlayer.position_bucket} size="small" />
+                                </Box>
                               )}
                             </Box>
                             <IconButton size="small" onClick={(e) => { e.stopPropagation(); moveInQueue(qItem.id, 'up'); }} disabled={idx === 0}>
@@ -843,9 +850,14 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                 >
                   <Tab label="All" value={null} />
                   {Object.keys(playersByBucket).sort().map(bucket => (
-                    <Tab 
-                      key={bucket} 
-                      label={`Pos ${bucket} (${playersByBucket[parseInt(bucket)].length})`} 
+                    <Tab
+                      key={bucket}
+                      label={
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                          <PositionBadge position={parseInt(bucket)} size="small" />
+                          <span>({playersByBucket[parseInt(bucket)].length})</span>
+                        </Box>
+                      }
                       value={parseInt(bucket)}
                     />
                   ))}
@@ -864,12 +876,12 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
 
                     return (
                       <Box key={bucket} sx={{ mb: 2 }}>
-                        <Chip 
-                          label={`Position ${bucket} (${players.length} players)`}
-                          size="small"
-                          color={isBucketSelectable ? 'primary' : 'default'}
-                          sx={{ mb: 1 }}
-                        />
+                        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, mb: 1, opacity: isBucketSelectable ? 1 : 0.6 }}>
+                          <PositionBadge position={bucketNum} size="small" />
+                          <Typography variant="body2" color="text.secondary">
+                            ({players.length} players)
+                          </Typography>
+                        </Box>
                         
                         {players.map(p => {
                           const isSelected = selectedPlayer === p.player_id;
@@ -1019,9 +1031,9 @@ export const DraftBoard: React.FC<DraftBoardProps> = ({ draftId, onDraftComplete
                               <Typography variant="body2" fontWeight="bold">
                                 {pick.player_name || `Player ${pick.player_id.substring(0, 8)}`}
                               </Typography>
-                              <Typography variant="caption" color="text.secondary">
-                                Position {pick.position_bucket}
-                              </Typography>
+                              <Box sx={{ mt: 0.5 }}>
+                                <PositionBadge position={pick.position_bucket} size="small" />
+                              </Box>
                             </React.Fragment>
                           ) : (
                             <Typography variant="caption" color="text.disabled" fontStyle="italic">

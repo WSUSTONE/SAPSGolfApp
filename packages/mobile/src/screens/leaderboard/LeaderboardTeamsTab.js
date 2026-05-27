@@ -22,11 +22,27 @@ export default function LeaderboardTeamsTab({
     return <LoadingSpinner text="Loading team standings..." color={Colors.primary} />;
   }
 
-  // Calculate split season info
+  // Calculate split season info.
+  // split_week_number is the FIRST week of the second half (matches DB view
+  // logic: week_number < split_week_number => first half).
   const hasSplitSeason = currentSeason?.split_week_number != null;
-  const currentWeek = seasonWeeks.length > 0 ? Math.max(...seasonWeeks) : 0;
-  const weeksUntilSplit = hasSplitSeason ? currentSeason.split_week_number - currentWeek : 0;
-  const isInSecondHalf = weeksUntilSplit < 0;
+  // seasonWeeks is an array of { week_number, isPlayed }. Find the latest week
+  // that has actually started (in_progress or completed). Fall back to the max
+  // scheduled week only if nothing has been played yet.
+  const playedWeekNumbers = (seasonWeeks || [])
+    .filter(w => w && w.isPlayed)
+    .map(w => w.week_number);
+  const scheduledWeekNumbers = (seasonWeeks || [])
+    .map(w => (w && typeof w === 'object' ? w.week_number : w))
+    .filter(n => typeof n === 'number');
+  const currentWeek = playedWeekNumbers.length > 0
+    ? Math.max(...playedWeekNumbers)
+    : (scheduledWeekNumbers.length > 0 ? Math.max(...scheduledWeekNumbers) : 0);
+  // Weeks remaining in the first half. If split=9 and current=8 → 0 (last week of 1st half).
+  const weeksUntilSplit = hasSplitSeason
+    ? (currentSeason.split_week_number - 1) - currentWeek
+    : 0;
+  const isInSecondHalf = hasSplitSeason && currentWeek >= currentSeason.split_week_number;
 
   // Get display values based on view mode
   const getDisplayValues = (team) => {
@@ -54,46 +70,37 @@ export default function LeaderboardTeamsTab({
     };
   };
 
-  // Render split season countdown banner
+  // Render minimal split-season banner: one line, e.g. "Split Season · 1st Half (1-8) · Week 8"
   const renderSplitSeasonBanner = () => {
     if (!hasSplitSeason) return null;
 
-    let statusText = '';
-    let statusColor = Colors.warning;
-    
-    if (weeksUntilSplit > 0) {
-      statusText = `${weeksUntilSplit} week${weeksUntilSplit === 1 ? '' : 's'} until 2nd Half`;
-      statusColor = '#f59e0b'; // warning orange
-    } else if (weeksUntilSplit === 0) {
-      statusText = 'Last week of 1st Half!';
-      statusColor = '#ef4444'; // error red
-    } else {
-      const weeksIntoSecond = Math.abs(weeksUntilSplit);
-      statusText = `Week ${weeksIntoSecond} of 2nd Half`;
-      statusColor = '#22c55e'; // success green
-    }
+    const split = currentSeason.split_week_number;
+    const phase = isInSecondHalf ? '2nd Half' : '1st Half';
+    const maxWeek = scheduledWeekNumbers.length > 0 ? Math.max(...scheduledWeekNumbers) : split;
+    const range = isInSecondHalf ? `(${split}-${maxWeek})` : `(1-${split - 1})`;
+    const displayWeek = currentWeek > 0 ? currentWeek : (split === 1 ? split : 1);
+    const statusText = `${phase} ${range} · Week ${displayWeek}`;
 
     return (
-      <EnhancedCard style={{ marginBottom: Spacing.md, backgroundColor: '#667eea' }}>
-        <View style={{ padding: Spacing.sm }}>
-          <Text style={{ color: 'white', fontWeight: '700', fontSize: Typography.md }}>
-            📅 Split Season: Week {currentSeason.split_week_number} marks 1st Half end
-          </Text>
-          <View style={[CommonStyles.row, { marginTop: Spacing.xs, justifyContent: 'space-between' }]}>
-            <Text style={{ color: 'rgba(255,255,255,0.9)', fontSize: Typography.sm }}>
-              Team standings reset after Week {currentSeason.split_week_number}
-            </Text>
-            <View style={{ backgroundColor: statusColor, paddingHorizontal: Spacing.sm, paddingVertical: 2, borderRadius: 4 }}>
-              <Text style={{ color: 'white', fontWeight: '700', fontSize: Typography.xs }}>
-                {statusText}
-              </Text>
-            </View>
-          </View>
-          <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: Typography.xs, marginTop: Spacing.xs }}>
-            Individual player points accumulate across full season
-          </Text>
-        </View>
-      </EnhancedCard>
+      <View
+        style={{
+          marginBottom: Spacing.md,
+          paddingHorizontal: Spacing.sm,
+          paddingVertical: Spacing.xs,
+          borderLeftWidth: 4,
+          borderLeftColor: Colors.primary,
+          borderRadius: 4,
+          backgroundColor: colors.cardBackground,
+          flexDirection: 'row',
+          alignItems: 'center',
+        }}
+      >
+        <Text style={{ color: colors.text, fontSize: Typography.sm }}>
+          <Text style={{ fontWeight: '600' }}>Split Season</Text>
+          <Text style={{ color: colors.textSecondary }}>{'  ·  '}</Text>
+          {statusText}
+        </Text>
+      </View>
     );
   };
 
@@ -224,7 +231,7 @@ export default function LeaderboardTeamsTab({
                       {parseFloat(display.points).toFixed(1)}
                     </Text>
                     <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
-                      {display.wins}-{display.matches - display.wins} ({display.matches} played)
+                      points
                     </Text>
                   </View>
                 </View>

@@ -47,6 +47,7 @@ import {
 import { useAdmin } from '../../../../contexts/AdminContext';
 import { useServiceFactory } from '../../../../contexts/ServiceContext';
 import { useSupabase } from '../../../../contexts/SupabaseContext';
+import PositionBadge from '../../../match/PositionBadge';
 import { formatDateLocal } from '@saps-golf/core';
 import PlayerMatchEditor from './PlayerMatchEditor';
 import AdminHero from '../../common/AdminHero';
@@ -670,7 +671,11 @@ const PlayerMatchManagement: React.FC = () => {
                       <TableBody>
                         {players.map((match) => (
                           <TableRow key={match.id}>
-                            <TableCell>{match.position ?? '-'}</TableCell>
+                            <TableCell>
+                              {match.position != null
+                                ? <PositionBadge position={match.position} size="small" />
+                                : '-'}
+                            </TableCell>
                             <TableCell>
                               <Box display="flex" alignItems="center" gap={0.5}>
                                 {getTeeTimeConflict(match.player_id, match.tee_time) && (
@@ -795,7 +800,11 @@ const PlayerMatchManagement: React.FC = () => {
                       <TableBody>
                         {pairs.map((pm) => (
                           <TableRow key={pm.id}>
-                            <TableCell>{pm.position ?? '-'}</TableCell>
+                            <TableCell>
+                              {pm.position != null
+                                ? <PositionBadge position={pm.position} size="small" />
+                                : '-'}
+                            </TableCell>
                             <TableCell>
                               <Box display="flex" alignItems="center" gap={0.5} flexWrap="wrap">
                                 <Box display="flex" alignItems="center" gap={0.25}>

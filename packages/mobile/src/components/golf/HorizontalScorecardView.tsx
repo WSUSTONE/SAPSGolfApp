@@ -16,18 +16,8 @@ import ScorePad from './ScorePad';
 import ScorecardPhoto from './ScorecardPhoto';
 import { CommonStyles } from '../../styles/CommonStyles';
 import { formatDateLocal, formatTeeTime } from '../../utils/dateUtils';
+import { formatPlayerNameShort } from '../../utils/playerNameUtils';
 import TeeBadge from './TeeBadge';
-
-// "Steven Bartholomaus" → "S. Bartholomaus" — keeps the scorecard player column compact.
-// Mirrors formatPlayerNameShort in @saps-golf/core; mobile doesn't import core directly.
-const formatPlayerNameShort = (name: string): string => {
-  if (!name) return '';
-  const parts = name.trim().split(/\s+/);
-  if (parts.length < 2) return name;
-  const first = parts[0];
-  const last  = parts.slice(1).join(' ');
-  return `${first[0].toUpperCase()}. ${last}`;
-};
 
 // SAPS Scoring Utility Functions - USGA-compliant implementation
 // Based on shared/src/utils/scoreCalculations.ts
@@ -200,7 +190,8 @@ const calculateTotalPoints = (
 interface Player {
   id: string;
   name: string;
-  firstName?: string;
+  firstName?: string | null;
+  lastName?: string | null;
   handicap: number;
   teeName?: string | null;
 }
@@ -500,7 +491,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                 <View style={styles.playerNameRow}>
                   <TeeBadge teeName={player.teeName} size="small" />
                   <Text style={[styles.playerName, isAbsent && { textDecorationLine: 'line-through' }]} numberOfLines={1} ellipsizeMode="tail">
-                    {formatPlayerNameShort(player.name)}
+                    {formatPlayerNameShort({ name: player.name, first_name: player.firstName, last_name: player.lastName })}
                   </Text>
                   {isAbsent && (
                     <View style={styles.absentBadge}><Text style={styles.absentBadgeText}>Absent</Text></View>

@@ -17,6 +17,7 @@ import { CommonStyles, Colors, Spacing, BorderRadius } from '../styles/CommonSty
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import StatusBadge from '../components/ui/StatusBadge';
+import PositionBadge from '../components/golf/PositionBadge';
 import { serviceFactory, supabase } from '../config/supabase';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 
@@ -632,10 +633,13 @@ export default function DraftStatusScreen({ route, navigation }) {
                                 {queuePlayerName}
                               </Text>
                               {qPlayer && (
-                                <Text style={CommonStyles.caption}>
-                                  Idx: {(qPlayer.handicap_index ?? 0).toFixed(1)} • Pos {qPlayer.position_bucket}
-                                  {isSelected ? ' • Selected' : ''}
-                                </Text>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                  <Text style={CommonStyles.caption}>
+                                    Idx: {(qPlayer.handicap_index ?? 0).toFixed(1)} •
+                                  </Text>
+                                  <PositionBadge position={qPlayer.position_bucket} size="small" />
+                                  {isSelected ? <Text style={CommonStyles.caption}> • Selected</Text> : null}
+                                </View>
                               )}
                             </View>
                             <TouchableOpacity
@@ -744,10 +748,13 @@ export default function DraftStatusScreen({ route, navigation }) {
                               <Text style={[CommonStyles.bodyText, { fontWeight: '600' }]}>
                                 {availPlayer.player_name}
                               </Text>
-                              <Text style={CommonStyles.caption}>
-                                Index: {(availPlayer.handicap_index ?? 0).toFixed(1)} • Pos {availPlayer.player_position || availPlayer.position_bucket}
-                                {queued ? ' • Queued' : ''}
-                              </Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                <Text style={CommonStyles.caption}>
+                                  Index: {(availPlayer.handicap_index ?? 0).toFixed(1)} •
+                                </Text>
+                                <PositionBadge position={availPlayer.player_position || availPlayer.position_bucket} size="small" />
+                                {queued ? <Text style={CommonStyles.caption}> • Queued</Text> : null}
+                              </View>
                             </View>
                             {!queued && (
                               <TouchableOpacity
@@ -854,7 +861,7 @@ export default function DraftStatusScreen({ route, navigation }) {
                           </Text>
                         </View>
                         {pick && (
-                          <StatusBadge label={`Pos ${pick.position_bucket}`} status="success" />
+                          <PositionBadge position={pick.position_bucket} size="medium" />
                         )}
                       </View>
                     );
@@ -1008,9 +1015,9 @@ export default function DraftStatusScreen({ route, navigation }) {
                               <Text style={[CommonStyles.bodyText, { fontWeight: 'bold' }]}>
                                 {pick.player_name || 'Unknown Player'}
                               </Text>
-                              <Text style={[CommonStyles.caption, { marginTop: Spacing.xs }]}>
-                                Position {pick.position_bucket}
-                              </Text>
+                              <View style={{ marginTop: Spacing.xs }}>
+                                <PositionBadge position={pick.position_bucket} size="small" />
+                              </View>
                             </View>
                           ) : (
                             <Text style={[CommonStyles.caption, { fontStyle: 'italic', color: Colors.textSecondary }]}>

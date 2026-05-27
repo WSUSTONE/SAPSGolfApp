@@ -15,6 +15,7 @@ import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyle
 import EnhancedCard from '../components/ui/EnhancedCard';
 import EnhancedButton from '../components/ui/EnhancedButton';
 import StatusBadge from '../components/ui/StatusBadge';
+import PositionBadge from '../components/golf/PositionBadge';
 import { serviceFactory } from '../config/supabase';
 
 export default function DraftPickerScreen({ navigation, route }) {
@@ -252,7 +253,7 @@ export default function DraftPickerScreen({ navigation, route }) {
             return (
               <View key={position} style={{ marginBottom: Spacing.lg }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm }}>
-                  <StatusBadge label={`Position ${position}`} status="info" />
+                  <PositionBadge position={position} size="medium" />
                   <Text style={[CommonStyles.caption, { marginLeft: Spacing.sm }]}>
                     {players.length} player{players.length !== 1 ? 's' : ''}
                   </Text>
@@ -277,9 +278,12 @@ export default function DraftPickerScreen({ navigation, route }) {
                           <Text style={[CommonStyles.subtitle, { marginBottom: Spacing.xs }]}>
                             {p.player_name}
                           </Text>
-                          <Text style={CommonStyles.caption}>
-                            Index: {(p.handicap_index ?? 0).toFixed(1)} • Position {p.player_position || p.position_bucket}
-                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                            <Text style={CommonStyles.caption}>
+                              Index: {(p.handicap_index ?? 0).toFixed(1)} •
+                            </Text>
+                            <PositionBadge position={p.player_position || p.position_bucket} size="small" />
+                          </View>
                         </View>
                         {selectedPlayer?.player_id === p.player_id && (
                           <View
@@ -324,9 +328,12 @@ export default function DraftPickerScreen({ navigation, route }) {
             <Text style={[CommonStyles.subtitle, { color: '#fff', marginTop: Spacing.xs }]}>
               {selectedPlayer.player_name}
             </Text>
-            <Text style={[CommonStyles.caption, { color: '#fff', marginTop: Spacing.xs }]}>
-              Index: {(selectedPlayer.handicap_index ?? 0).toFixed(1)} • Position {selectedPlayer.player_position || selectedPlayer.position_bucket}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: Spacing.xs }}>
+              <Text style={[CommonStyles.caption, { color: '#fff' }]}>
+                Index: {(selectedPlayer.handicap_index ?? 0).toFixed(1)} •
+              </Text>
+              <PositionBadge position={selectedPlayer.player_position || selectedPlayer.position_bucket} size="small" />
+            </View>
           </EnhancedCard>
 
           <EnhancedButton

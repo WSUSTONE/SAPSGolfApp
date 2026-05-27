@@ -206,15 +206,30 @@ export default function LeaderboardScreen({ navigation }) {
         .eq('season_id', targetSeasonId)
         .order('rank', { ascending: true });
 
-      // Also fetch season weeks for countdown calculation
+      // Also fetch season weeks for countdown calculation.
+      // Include status so the banner can find the latest played (not just scheduled) week.
+      // Match web's getSeasonWeeks logic: use the first match's status per week.
       const { data: weeksData } = await supabase
         .from('matches')
-        .select('week_number')
+        .select('week_number, status')
         .eq('season_id', targetSeasonId)
         .order('week_number', { ascending: true });
-      
-      const uniqueWeeks = [...new Set((weeksData || []).map(w => w.week_number))];
-      setSeasonWeeks(uniqueWeeks);
+
+      const weekStatusMap = new Map();
+      (weeksData || []).forEach((row) => {
+        if (row.week_number == null) return;
+        // Only set status for the first match encountered per week (matches web logic)
+        if (!weekStatusMap.has(row.week_number)) {
+          weekStatusMap.set(row.week_number, row.status ?? null);
+        }
+      });
+      const seasonWeeksWithStatus = Array.from(weekStatusMap.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([week_number, status]) => ({
+          week_number,
+          isPlayed: status === 'completed' || status === 'in_progress',
+        }));
+      setSeasonWeeks(seasonWeeksWithStatus);
 
       if (teamError) {
         console.error('Error loading team leaderboard:', teamError);
