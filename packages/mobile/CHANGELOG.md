@@ -1,3 +1,22 @@
+## v1.4.8 — May 26, 2026
+
+_Changes since v1.4.8_
+
+### Other Changes
+- ``` feat(mobile): add buildFinishTotals function with absent player handling and update ScoringScreen to use SAPS absent rules
+- ``` feat(mobile): add PositionBadge component and migrate position displays from StatusBadge to themed circular badges
+- ``` feat(web,core): add playoff week support with exclusion from half-season standings and End of Year Scramble status option
+- ``` feat(core,mobile,web): add split-season support with week management and half-season leaderboard views
+- ``` feat(web,core): add unmark absent functionality with UI toggle buttons and absent badges in match details
+- ``` feat(web): add hole score sum validation to admin score entry audit system
+- ``` feat(mobile): add absent player UI indicators to scoring screen with strikethrough names and disabled score entry
+- ``` feat(web): add comprehensive data audit system to admin score entry with validation rules and absent player UI improvements
+- ``` feat(web): add formatted description display to tournament cards
+- ``` feat(web): add previous/next match navigation buttons to MatchDetails page
+- ``` feat(web): migrate PlayerManagement tee preferences to position_group-based display
+
+---
+
 ## v1.4.7 — May 13, 2026
 
 _Changes since v1.4.7_
