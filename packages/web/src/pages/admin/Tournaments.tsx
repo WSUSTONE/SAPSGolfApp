@@ -116,8 +116,16 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
     navigate(`/admin/tournaments/${id}/teams`);
   };
 
+  const handleManageTournament = (id: string) => {
+    navigate(`/admin/tournaments/${id}`);
+  };
+
   const handleManageRounds = (id: string) => {
     navigate(`/admin/tournaments/${id}/rounds`);
+  };
+
+  const handleManageHorseRace = (id: string) => {
+    navigate(`/admin/tournaments/${id}/horse-race`);
   };
 
   const openDeleteDialog = (tournament: Tournament) => {
@@ -305,7 +313,14 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
             format: (_value: any, row: any) => (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <EventIcon sx={{ color: 'primary.main', fontSize: 20 }} />
-                <Typography variant="body1" fontWeight={500}>{row.name}</Typography>
+                <Typography
+                  variant="body1"
+                  fontWeight={500}
+                  sx={{ cursor: 'pointer', '&:hover': { textDecoration: 'underline', color: 'primary.main' } }}
+                  onClick={() => handleManageTournament(row.id)}
+                >
+                  {row.name}
+                </Typography>
                 {row.is_test && (
                   <Chip label="TEST" size="small" color="secondary" variant="outlined" />
                 )}
@@ -393,9 +408,9 @@ const AdminTournaments: React.FC<AdminTournamentsProps> = ({
                   <EditIcon fontSize="small" />
                 </IconButton>
                 <IconButton
-                  onClick={() => handleManageRounds(row.id)}
+                  onClick={() => (row as any).format_subtype === 'horse_race' ? handleManageHorseRace(row.id) : handleManageRounds(row.id)}
                   size="small"
-                  title="Manage Rounds & Scores"
+                  title={(row as any).format_subtype === 'horse_race' ? 'Manage Horse Race' : 'Manage Rounds & Scores'}
                   sx={{
                     color: '#64748b',
                     '&:hover': { color: '#3b82f6', backgroundColor: alpha('#3b82f6', 0.04) }

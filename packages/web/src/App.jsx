@@ -40,6 +40,7 @@ const AdminTournamentHub = React.lazy(() => import('./pages/admin/AdminTournamen
 const TournamentTeams = React.lazy(() => import('./pages/admin/TournamentTeams'));
 const TournamentRounds = React.lazy(() => import('./pages/admin/TournamentRounds'));
 const TournamentScores = React.lazy(() => import('./pages/admin/TournamentScores'));
+const HorseRaceManagement = React.lazy(() => import('./pages/admin/HorseRaceManagement'));
 const TournamentScorecardViewer = React.lazy(() => import('./pages/TournamentScorecardViewer'));
 const TeamScorecard = React.lazy(() => import('./pages/TeamScorecard'));
 const TeamScorecardB3O4 = React.lazy(() => import('./pages/TeamScorecardB3O4'));
@@ -204,6 +205,7 @@ function App() {
           <Route path="/admin/tournaments/:id" element={<AdminTournamentHub />} />
           <Route path="/admin/tournaments/:id/teams" element={<TournamentTeams />} />
           <Route path="/admin/tournaments/:id/rounds" element={<TournamentRounds />} />
+          <Route path="/admin/tournaments/:id/horse-race" element={<HorseRaceManagement />} />
           <Route path="/admin/tournaments/:tournamentId/rounds/:roundId/scores" element={<TournamentScores />} />
           <Route path="/admin/tournaments/:id/rounds/:roundId/tee-sheet" element={<TeeSheetBuilder />} />
           {features.headToHeadMatchPlay && <Route path="/admin/tournaments/:tournamentId/session-match/:sessionMatchId/scorecard" element={<SessionMatchScorecard />} />}

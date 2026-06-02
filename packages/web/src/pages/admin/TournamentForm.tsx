@@ -83,6 +83,7 @@ const TournamentForm = () => {
 
   const formatCategory = (tournament.format_category || 'individual') as TournamentFormatCategory;
   const isTeamCup = tournament.format_subtype === 'team_cup_play';
+  const isHorseRace = tournament.format_subtype === 'horse_race';
   const isNetScoring = tournament.scoring_type === 'net';
 
   const courseSelectValue = useMemo(() => {
@@ -91,10 +92,14 @@ const TournamentForm = () => {
     return courses.some((course) => course.id === selected) ? selected : '';
   }, [tournament.course_id, courses]);
 
-  const steps = useMemo(
-    () => (formatCategory === 'team' ? ['Basics & Format', 'Configuration', 'Schedule'] : ['Basics & Format', 'Configuration']),
-    [formatCategory]
-  );
+  const steps = useMemo(() => {
+    // Horse Race has its own dedicated setup page (sessions/rounds/teams/scoring)
+    // managed from TournamentDetails — skip the Team Cup Schedule step.
+    if (isHorseRace) return ['Basics & Format', 'Configuration'];
+    return formatCategory === 'team'
+      ? ['Basics & Format', 'Configuration', 'Schedule']
+      : ['Basics & Format', 'Configuration'];
+  }, [formatCategory, isHorseRace]);
 
   // Fetch seasons and courses for dropdowns
   useEffect(() => {
@@ -373,6 +378,7 @@ const TournamentForm = () => {
         const autoSubtype =
           scoringType === 'scramble_6' ? 'scramble' :
           scoringType === 'best_3_of_4_net' ? 'best_3_of_4' :
+          scoringType === 'horse_race' ? 'horse_race' :
           prev.format_subtype;
         return {
           ...prev,

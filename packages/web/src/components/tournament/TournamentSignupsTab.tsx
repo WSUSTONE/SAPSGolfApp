@@ -73,6 +73,14 @@ interface RegistrationStatus {
   entry_fee: number | null;
 }
 
+interface TournamentDecline {
+  decline_id: string;
+  player_id: string;
+  player_name: string;
+  declined_at: string;
+  reason: string | null;
+}
+
 const PAYMENT_METHODS = [
   { value: 'cash', label: 'Cash' },
   { value: 'check', label: 'Check' },
@@ -100,6 +108,7 @@ export default function TournamentSignupsTab({
   );
 
   const [signups, setSignups] = useState<TournamentSignup[]>([]);
+  const [declines, setDeclines] = useState<TournamentDecline[]>([]);
   const [registrationStatus, setRegistrationStatus] = useState<RegistrationStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -124,12 +133,18 @@ export default function TournamentSignupsTab({
       setLoading(true);
       setError(null);
 
-      const [{ data: signupsData }, { data: statusData }] = await Promise.all([
+      const [
+        { data: signupsData },
+        { data: statusData },
+        { data: declinesData },
+      ] = await Promise.all([
         rpc<TournamentSignup[]>('get_tournament_signups', { p_tournament_id: tournamentId }),
         rpc<RegistrationStatus>('get_tournament_registration_status', { p_tournament_id: tournamentId }),
+        rpc<TournamentDecline[]>('get_tournament_declines', { p_tournament_id: tournamentId }),
       ]);
 
       setSignups(Array.isArray(signupsData) ? signupsData : []);
+      setDeclines(Array.isArray(declinesData) ? declinesData : []);
       if (statusData) {
         setRegistrationStatus(statusData);
       }
@@ -287,6 +302,14 @@ export default function TournamentSignupsTab({
               />
             </>
           )}
+          {declines.length > 0 && (
+            <Chip
+              label={`${declines.length} Declined`}
+              color="default"
+              size="small"
+              variant="outlined"
+            />
+          )}
           <Box sx={{ flexGrow: 1 }} />
           <TextField
             size="small"
@@ -384,6 +407,46 @@ export default function TournamentSignupsTab({
           </TableBody>
         </Table>
       </TableContainer>
+
+      {/* Declined Section */}
+      {declines.length > 0 && (
+        <Paper sx={{ p: 2, mt: 2 }} variant="outlined">
+          <Typography variant="subtitle2" sx={{ mb: 1 }}>
+            Declined ({declines.length})
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+            These members have actively said they're not coming — skip them when sending signup reminders.
+          </Typography>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Player</TableCell>
+                <TableCell>Declined At</TableCell>
+                <TableCell>Reason</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {declines.map(d => (
+                <TableRow key={d.decline_id}>
+                  <TableCell>{d.player_name}</TableCell>
+                  <TableCell>{new Date(d.declined_at).toLocaleDateString()}</TableCell>
+                  <TableCell>
+                    {d.reason ? (
+                      <Typography variant="body2" sx={{ fontStyle: 'italic' }}>
+                        {d.reason}
+                      </Typography>
+                    ) : (
+                      <Typography variant="caption" color="text.secondary">
+                        —
+                      </Typography>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Paper>
+      )}
 
       {/* Edit Dialog */}
       <Dialog open={editDialogOpen} onClose={() => setEditDialogOpen(false)} maxWidth="sm" fullWidth>

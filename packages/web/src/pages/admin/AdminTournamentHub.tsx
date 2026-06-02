@@ -25,6 +25,7 @@ import {
   Place as CourseIcon,
   EmojiEvents as TrophyIcon,
   DateRange as DateIcon,
+  DirectionsRun as HorseRaceIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import TournamentSignupsTab from '../../components/tournament/TournamentSignupsTab';
@@ -131,6 +132,7 @@ const AdminTournamentHub = () => {
   }
 
   const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
+  const isHorseRace = tournament.format_subtype === 'horse_race';
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
@@ -191,6 +193,25 @@ const AdminTournamentHub = () => {
           </Button>
         </Box>
       </Box>
+
+      {isHorseRace && (
+        <Alert
+          severity="info"
+          icon={<HorseRaceIcon />}
+          sx={{ mb: 2, alignItems: 'center' }}
+          action={
+            <Button
+              variant="contained"
+              size="small"
+              onClick={() => navigate(`/admin/tournaments/${id}/horse-race`)}
+            >
+              Manage Horse Race
+            </Button>
+          }
+        >
+          Horse race tournaments use a dedicated bracket-style admin page for teams, sessions, rounds, and scoring.
+        </Alert>
+      )}
 
       {/* Tabs */}
       <Paper elevation={2}>

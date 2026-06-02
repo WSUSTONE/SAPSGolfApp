@@ -14,7 +14,8 @@ export type TournamentScoringType =
   | 'step_away_scramble'
   | 'stableford_2'
   | 'stableford_4'
-  | 'best_3_of_4_net';
+  | 'best_3_of_4_net'
+  | 'horse_race';
 
 export type TournamentFormatCategory = 'individual' | 'team';
 
@@ -26,7 +27,8 @@ export type TournamentFormatSubtype =
   | 'stableford'
   | 'skins'
   | 'team_cup_play'
-  | 'best_3_of_4';
+  | 'best_3_of_4'
+  | 'horse_race';
 
 export interface TournamentTeamConfig {
   tournament_id: string;
@@ -617,6 +619,7 @@ export const ScoringTypeLabels: Record<Tournament['scoring_type'], string> = {
   'stableford_2': '2-Person Stableford',
   'stableford_4': '4-Person Stableford',
   'best_3_of_4_net': 'Best 3 of 4 Best Ball',
+  'horse_race': 'Horse Race',
 };
 
 /**
@@ -632,6 +635,7 @@ export const TEAM_SCORING_TYPES: TournamentScoringType[] = [
   'stableford_2',
   'stableford_4',
   'best_3_of_4_net',
+  'horse_race',
 ];
 
 /**
@@ -688,6 +692,8 @@ export const ScoringTypeTeamSize: Record<TournamentScoringType, number> = {
   'stableford_2': 2,
   'stableford_4': 4,
   'best_3_of_4_net': 4,
+  // Horse Race team size is admin-configurable; default 2
+  'horse_race': 2,
 };
 
 /**

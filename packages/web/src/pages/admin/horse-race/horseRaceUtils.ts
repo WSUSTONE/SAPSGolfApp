@@ -1,0 +1,141 @@
+/**
+ * Pure helpers for horse race admin UI. Extracted from the tab components so
+ * they can be unit-tested without mounting React or mocking Supabase.
+ */
+
+export interface HRTeamLike {
+  id: string;
+  name: string;
+}
+
+export interface HRRoundLike {
+  id: string;
+  round_number: number;
+  session_number?: number | null;
+  hole_numbers?: number[] | null;
+  name?: string | null;
+}
+
+export interface HRRoundTeamLike {
+  round_id: string;
+  team_id: string;
+  advanced: boolean | null;
+}
+
+/**
+ * Pick the next "Team N" name, where N is one greater than the highest existing
+ * suffix on any "Team \d+" team. Falls back to `Team (count + 1)` when no team
+ * follows the pattern, so manual renames don't collide.
+ */
+export function nextTeamName(teams: HRTeamLike[]): string {
+  let max = 0;
+  for (const t of teams) {
+    const m = /^Team (\d+)$/.exec(t.name);
+    if (m) max = Math.max(max, parseInt(m[1], 10));
+  }
+  return `Team ${Math.max(max + 1, teams.length + 1)}`;
+}
+
+/**
+ * Group rounds by session_number. NULL session_numbers fold into an
+ * "unassigned" bucket at the end. Numeric sessions are returned ascending.
+ */
+export function groupRoundsBySession<T extends HRRoundLike>(
+  rounds: T[]
+): Array<[number | 'unassigned', T[]]> {
+  const buckets = new Map<number | 'unassigned', T[]>();
+  for (const r of rounds) {
+    const key = r.session_number ?? 'unassigned';
+    const list = buckets.get(key) ?? [];
+    list.push(r);
+    buckets.set(key, list);
+  }
+  return Array.from(buckets.entries()).sort(([a], [b]) => {
+    if (a === 'unassigned') return 1;
+    if (b === 'unassigned') return -1;
+    return (a as number) - (b as number);
+  });
+}
+
+/**
+ * Return the next session number to use when creating a round — one greater
+ * than the highest existing numeric session_number. Returns 1 if there are
+ * no numbered sessions yet.
+ */
+export function nextSessionNumber(rounds: HRRoundLike[]): number {
+  let max = 0;
+  for (const r of rounds) {
+    if (r.session_number != null) max = Math.max(max, r.session_number);
+  }
+  return max + 1;
+}
+
+/**
+ * Sum a jsonb-style hole_scores map: keys are hole numbers (as strings),
+ * values are stroke counts. Mirrors the SUM aggregate in
+ * `hr_upsert_team_score` so the UI total matches what the DB stores.
+ * Non-integer values fold to 0.
+ */
+export function sumHoleScores(holeScores: Record<string, number | string> | null | undefined): number {
+  if (!holeScores) return 0;
+  // Match the DB regex: only accept strict integer strings ("-?\d+"). This
+  // keeps the JS total in lockstep with the gross_total the RPC writes.
+  const INTEGER_RE = /^-?\d+$/;
+  let total = 0;
+  for (const v of Object.values(holeScores)) {
+    if (typeof v === 'number') {
+      if (Number.isInteger(v)) total += v;
+    } else if (typeof v === 'string' && INTEGER_RE.test(v)) {
+      total += parseInt(v, 10);
+    }
+  }
+  return total;
+}
+
+/**
+ * Sum a list of cell input values (strings as they come from <TextField>).
+ * Empty / non-numeric entries count as 0.
+ */
+export function sumCellValues(values: string[]): number {
+  let total = 0;
+  for (const v of values) {
+    if (!v) continue;
+    const n = parseInt(v, 10);
+    if (Number.isInteger(n)) total += n;
+  }
+  return total;
+}
+
+/**
+ * Given the cross-product of round_teams rows, return the set of team_ids that
+ * advanced from a given session. Useful for building the live bracket view.
+ */
+export function survivorsOfSession(
+  rounds: HRRoundLike[],
+  roundTeams: HRRoundTeamLike[],
+  sessionNumber: number
+): Set<string> {
+  const sessionRoundIds = new Set(
+    rounds.filter(r => r.session_number === sessionNumber).map(r => r.id)
+  );
+  const survivors = new Set<string>();
+  for (const rt of roundTeams) {
+    if (sessionRoundIds.has(rt.round_id) && rt.advanced === true) {
+      survivors.add(rt.team_id);
+    }
+  }
+  return survivors;
+}
+
+/**
+ * Given the round-teams rows, return team_ids that were eliminated at any
+ * point. A team is eliminated when any of its round_teams entries has
+ * advanced = false.
+ */
+export function eliminatedTeams(roundTeams: HRRoundTeamLike[]): Set<string> {
+  const out = new Set<string>();
+  for (const rt of roundTeams) {
+    if (rt.advanced === false) out.add(rt.team_id);
+  }
+  return out;
+}

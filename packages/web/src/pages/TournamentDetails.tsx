@@ -29,6 +29,7 @@ import TournamentOverviewTab from './tournament-details/TournamentOverviewTab';
 import TournamentPlayersTab from './tournament-details/TournamentPlayersTab';
 import TournamentTeamsTab from './tournament-details/TournamentTeamsTab';
 import TournamentRoundsTab from './tournament-details/TournamentRoundsTab';
+import TournamentHorseRaceBracket from './tournament-details/TournamentHorseRaceBracket';
 import { SessionProjection, formatDate, getStatusLabel, getStatusChipColor } from './tournament-details/utils';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -95,8 +96,16 @@ const TournamentDetails = () => {
   const [allCourseTees, setAllCourseTees] = useState<Record<string, Array<{ slope: number; rating: number; par_total: number; name: string; courseName: string }>>>({});
   const [teesById, setTeesById] = useState<Record<string, { slope: number; rating: number; par_total: number; name: string }>>({});
   const [tabValue, setTabValue] = useState(0);
+  // Auto-jump to the Bracket tab as soon as we know it's a horse race.
+  // Bracket is always index 0 when present (renders first).
+  useEffect(() => {
+    if (tournament?.format_subtype === 'horse_race') {
+      setTabValue(0);
+    }
+  }, [tournament?.format_subtype]);
 
   const isTeamCupTournament = tournament?.format_subtype === 'team_cup_play';
+  const isHorseRace = tournament?.format_subtype === 'horse_race';
   const isAdmin = hasAdminRole && adminModeEnabled;
 
   // ── data fetching ──────────────────────────────────────────────────────────
@@ -123,6 +132,7 @@ const TournamentDetails = () => {
 
         if (
           tournamentResult.data.format_subtype === 'team_cup_play' ||
+          tournamentResult.data.format_subtype === 'horse_race' ||
           (tournamentResult.data.scoring_type !== 'net' && tournamentResult.data.scoring_type !== 'gross')
         ) {
           const teamsResult = await adminService.getTournamentTeams(id);
@@ -560,7 +570,12 @@ const TournamentDetails = () => {
         </Box>
       </Paper>
 
-      {/* Tabs */}
+      {/* Horse race shows the live bracket as the single view — no tabs */}
+      {isHorseRace ? (
+        <Paper elevation={2} sx={{ p: { xs: 1.5, sm: 2, md: 3 } }}>
+          <TournamentHorseRaceBracket tournamentId={tournament.id} teams={teams} />
+        </Paper>
+      ) : (
       <Paper elevation={2}>
         <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
           <Tabs
@@ -646,6 +661,7 @@ const TournamentDetails = () => {
         </TabPanel>
 
       </Paper>
+      )}
     </Box>
   );
 };
