@@ -14,7 +14,8 @@ const ScoringTypeLabels = {
   'scramble_4': '4-Person Scramble',
   'step_away_scramble': 'Step Away Scramble',
   'stableford_2': '2-Person Stableford',
-  'stableford_4': '4-Person Stableford'
+  'stableford_4': '4-Person Stableford',
+  'horse_race': 'Horse Race',
 };
 
 // Status badge configuration

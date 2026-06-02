@@ -31,7 +31,8 @@ const ScoringTypeLabels = {
   'scramble_6': '6-Man Scramble',
   'step_away_scramble': 'Step Away Scramble',
   'stableford_2': '2-Person Stableford',
-  'stableford_4': '4-Person Stableford'
+  'stableford_4': '4-Person Stableford',
+  'horse_race': 'Horse Race',
 };
 
 // Match format labels for display
@@ -648,20 +649,24 @@ export default function TournamentDetailsScreen({ route, navigation }) {
   const [teamPoints, setTeamPoints] = useState({}); // { teamId: points }
   const [myTeamId, setMyTeamId] = useState(null); // for scramble_6
   const [roundTeamIds, setRoundTeamIds] = useState({}); // roundId -> teamId[] for scramble_6
+  const [hrRoundTeams, setHrRoundTeams] = useState([]); // horse race
+  const [hrScores, setHrScores] = useState([]); // horse race
 
   // Signup states
   const [mySignup, setMySignup] = useState(null); // null if not signed up
+  const [myDecline, setMyDecline] = useState(null); // null if not declined
   const [signupLoading, setSignupLoading] = useState(false);
   const [signupError, setSignupError] = useState(null);
 
   // Check if this is a Team Cup tournament
   const isTeamCupTournament = tournament?.format_subtype === 'team_cup_play';
+  const isHorseRace = tournament?.format_subtype === 'horse_race';
 
   // Check if registration is open and deadline hasn't passed
   const isRegistrationOpen = tournament?.is_registration_open && 
     (!tournament?.registration_deadline || new Date(tournament.registration_deadline) > new Date());
 
-  // Check player's signup status for this tournament
+  // Check player's signup + decline status for this tournament
   const checkSignupStatus = useCallback(async (tId) => {
     if (!tId) return;
     try {
@@ -675,12 +680,15 @@ export default function TournamentDetailsScreen({ route, navigation }) {
         .limit(1)
         .single();
       
-      if (error && error.code !== 'PGRST116') { // PGRST116 = no rows found
+      if (error && error.code !== 'PGRST116') {
         console.error('Error checking signup status:', error);
-        return;
+      } else {
+        setMySignup(data || null);
       }
-      
-      setMySignup(data || null);
+
+      const { data: declineData } = await supabase
+        .rpc('get_player_tournament_decline', { p_tournament_id: tId });
+      setMyDecline(declineData || null);
     } catch (err) {
       console.error('Error in checkSignupStatus:', err);
     }
@@ -757,8 +765,25 @@ export default function TournamentDetailsScreen({ route, navigation }) {
           }
         }
 
-        // Check player's signup status
-        if (player?.id && tournamentData.is_registration_open) {
+        // For horse race, fetch round teams and scores
+        if (tournamentData.format_subtype === 'horse_race' && roundsData && roundsData.length > 0) {
+          const roundIds = roundsData.map(r => r.id);
+          const [{ data: rtData }, { data: scData }] = await Promise.all([
+            supabase
+              .from('tournament_round_teams')
+              .select('id, round_id, team_id, advanced, advancement_notes')
+              .in('round_id', roundIds),
+            supabase
+              .from('horse_race_scores')
+              .select('id, round_id, team_id, hole_scores, gross_total')
+              .in('round_id', roundIds),
+          ]);
+          setHrRoundTeams(rtData || []);
+          setHrScores(scData || []);
+        }
+
+        // Check player's signup + decline status
+        if (player?.id) {
           await checkSignupStatus(tournamentData.id);
         }
       }
@@ -823,7 +848,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
     setSignupError(null);
     
     try {
-      const { data, error } = await supabase.rpc('withdraw_from_tournament', {
+      const { error } = await supabase.rpc('withdraw_from_tournament', {
         p_tournament_id: tournament.id
       });
       
@@ -839,10 +864,57 @@ export default function TournamentDetailsScreen({ route, navigation }) {
     }
   };
 
+  // Decline tournament
+  const handleDecline = async (reason = null) => {
+    if (!player?.id || !tournament?.id) return;
+    setSignupLoading(true);
+    setSignupError(null);
+    try {
+      const { data, error } = await supabase.rpc('decline_tournament', {
+        p_tournament_id: tournament.id,
+        p_reason: reason,
+      });
+      if (error) {
+        setSignupError(error.message);
+      } else {
+        setMyDecline(data);
+        setMySignup(null); // decline clears signup
+      }
+    } catch (err) {
+      setSignupError(err.message || 'Failed to decline');
+    } finally {
+      setSignupLoading(false);
+    }
+  };
+
+  // Un-decline (changed mind, back to neutral)
+  const handleUndecline = async () => {
+    if (!player?.id || !tournament?.id) return;
+    setSignupLoading(true);
+    setSignupError(null);
+    try {
+      const { error } = await supabase.rpc('undecline_tournament', {
+        p_tournament_id: tournament.id,
+      });
+      if (error) {
+        setSignupError(error.message);
+      } else {
+        setMyDecline(null);
+      }
+    } catch (err) {
+      setSignupError(err.message || 'Failed to un-decline');
+    } finally {
+      setSignupLoading(false);
+    }
+  };
+
   // Get available tabs based on tournament data
   const getAvailableTabs = () => {
     const tabs = [{ key: 'overview', label: 'Overview' }];
-    if (isTeamCupTournament) {
+    if (isHorseRace) {
+      tabs.push({ key: 'bracket', label: 'Bracket' });
+      tabs.push({ key: 'players', label: `Players (${players.length})` });
+    } else if (isTeamCupTournament) {
       tabs.push({ key: 'leaderboard', label: 'Leaderboard' });
       tabs.push({ key: 'players', label: `Players (${players.length})` });
       if (teams.length > 0) {
@@ -932,10 +1004,13 @@ export default function TournamentDetailsScreen({ route, navigation }) {
             teamPoints={teamPoints}
             isRegistrationOpen={isRegistrationOpen}
             mySignup={mySignup}
+            myDecline={myDecline}
             signupLoading={signupLoading}
             signupError={signupError}
             onSignup={handleSignup}
             onWithdraw={handleWithdraw}
+            onDecline={handleDecline}
+            onUndecline={handleUndecline}
           />
         )}
         {activeTab === 'leaderboard' && (
@@ -955,6 +1030,14 @@ export default function TournamentDetailsScreen({ route, navigation }) {
         )}
         {activeTab === 'schedule' && (
           <ScheduleTab schedule={schedule} teams={teams} players={players} navigation={navigation} tournament={tournament} />
+        )}
+        {activeTab === 'bracket' && (
+          <HorseRaceBracketTab
+            rounds={rounds}
+            teams={teams}
+            roundTeams={hrRoundTeams}
+            scores={hrScores}
+          />
         )}
         {activeTab === 'rounds' && (
           <RoundsTab
@@ -996,10 +1079,13 @@ function OverviewTab({
   teamPoints = {},
   isRegistrationOpen,
   mySignup,
+  myDecline,
   signupLoading,
   signupError,
   onSignup,
-  onWithdraw
+  onWithdraw,
+  onDecline,
+  onUndecline,
 }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -1091,11 +1177,17 @@ function OverviewTab({
         </View>
       </View>
 
-      {/* Registration Info & Signup UI */}
-      {tournament.is_registration_open && (
-        <View style={[styles.card, { backgroundColor: mySignup ? Colors.successLight : colors.cardBackground }]}>
+      {/* Registration / Decline UI — always show when registration open OR player already has a state */}
+      {(tournament.is_registration_open || mySignup || myDecline) && (
+        <View style={[styles.card, {
+          backgroundColor: mySignup
+            ? Colors.successLight
+            : myDecline
+            ? colors.backgroundSecondary
+            : colors.cardBackground,
+        }]}>
           {mySignup ? (
-            // Already signed up view
+            // ── Signed up ──
             <View>
               <View style={styles.statusMessage}>
                 <Text style={[styles.statusMessageIcon, { color: Colors.success }]}>✓</Text>
@@ -1113,32 +1205,63 @@ function OverviewTab({
                   )}
                 </View>
               </View>
-              
-              {/* Withdraw button */}
-              <TouchableOpacity
-                onPress={onWithdraw}
-                disabled={signupLoading}
-                style={{
-                  marginTop: Spacing.md,
-                  padding: Spacing.md,
-                  borderRadius: BorderRadius.md,
-                  borderWidth: 1,
-                  borderColor: Colors.error,
-                  backgroundColor: 'transparent',
-                  alignItems: 'center',
-                }}
-              >
-                {signupLoading ? (
-                  <ActivityIndicator size="small" color={Colors.error} />
-                ) : (
-                  <Text style={{ color: Colors.error, fontWeight: '600' }}>
-                    Withdraw Signup
+              <View style={{ flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md }}>
+                <TouchableOpacity
+                  onPress={onWithdraw}
+                  disabled={signupLoading}
+                  style={{ flex: 1, padding: Spacing.md, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.error, alignItems: 'center' }}
+                >
+                  {signupLoading ? (
+                    <ActivityIndicator size="small" color={Colors.error} />
+                  ) : (
+                    <Text style={{ color: Colors.error, fontWeight: '600' }}>Withdraw</Text>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => onDecline()}
+                  disabled={signupLoading}
+                  style={{ flex: 1, padding: Spacing.md, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: colors.textSecondary, alignItems: 'center' }}
+                >
+                  {signupLoading ? (
+                    <ActivityIndicator size="small" color={colors.textSecondary} />
+                  ) : (
+                    <Text style={{ color: colors.textSecondary, fontWeight: '600' }}>Can't Make It</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : myDecline ? (
+            // ── Declined ──
+            <View>
+              <View style={styles.statusMessage}>
+                <Text style={[styles.statusMessageIcon, { color: colors.textSecondary }]}>✕</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.statusMessageText, { color: colors.textSecondary, fontWeight: '600' }]}>
+                    You've declined this tournament
                   </Text>
-                )}
-              </TouchableOpacity>
+                  {myDecline.reason ? (
+                    <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginTop: 2 }}>
+                      Reason: {myDecline.reason}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+              {isRegistrationOpen && (
+                <TouchableOpacity
+                  onPress={onUndecline}
+                  disabled={signupLoading}
+                  style={{ marginTop: Spacing.md, padding: Spacing.md, borderRadius: BorderRadius.md, backgroundColor: Colors.primary, alignItems: 'center' }}
+                >
+                  {signupLoading ? (
+                    <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+                  ) : (
+                    <Text style={{ color: Colors.textOnPrimary, fontWeight: '700' }}>Changed My Mind — Sign Up</Text>
+                  )}
+                </TouchableOpacity>
+              )}
             </View>
           ) : isRegistrationOpen ? (
-            // Not signed up - show signup button
+            // ── Neutral, registration open ──
             <View>
               <View style={styles.statusMessage}>
                 <Text style={[styles.statusMessageIcon, { color: Colors.primary }]}>📝</Text>
@@ -1153,39 +1276,35 @@ function OverviewTab({
                   )}
                 </View>
               </View>
-              
-              {/* Signup button */}
-              <TouchableOpacity
-                onPress={onSignup}
-                disabled={signupLoading}
-                style={{
-                  marginTop: Spacing.md,
-                  padding: Spacing.md,
-                  borderRadius: BorderRadius.md,
-                  backgroundColor: Colors.success,
-                  alignItems: 'center',
-                }}
-              >
-                {signupLoading ? (
-                  <ActivityIndicator size="small" color={Colors.textOnPrimary} />
-                ) : (
-                  <Text style={{ color: Colors.textOnPrimary, fontWeight: '700', fontSize: Typography.md }}>
-                    Sign Up for Tournament
-                  </Text>
-                )}
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md }}>
+                <TouchableOpacity
+                  onPress={onSignup}
+                  disabled={signupLoading}
+                  style={{ flex: 2, padding: Spacing.md, borderRadius: BorderRadius.md, backgroundColor: Colors.success, alignItems: 'center' }}
+                >
+                  {signupLoading ? (
+                    <ActivityIndicator size="small" color={Colors.textOnPrimary} />
+                  ) : (
+                    <Text style={{ color: Colors.textOnPrimary, fontWeight: '700', fontSize: Typography.md }}>Sign Up</Text>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => onDecline()}
+                  disabled={signupLoading}
+                  style={{ flex: 1, padding: Spacing.md, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: colors.textSecondary, alignItems: 'center' }}
+                >
+                  <Text style={{ color: colors.textSecondary, fontWeight: '600' }}>Can't Make It</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           ) : (
-            // Registration closed
+            // ── Registration closed ──
             <View style={styles.statusMessage}>
               <Text style={[styles.statusMessageIcon, { color: Colors.gray }]}>🔒</Text>
-              <Text style={[styles.statusMessageText, { color: Colors.gray }]}>
-                Registration closed
-              </Text>
+              <Text style={[styles.statusMessageText, { color: Colors.gray }]}>Registration closed</Text>
             </View>
           )}
-          
-          {/* Error message */}
+
           {signupError && (
             <Text style={{ color: Colors.error, fontSize: Typography.sm, marginTop: Spacing.sm, textAlign: 'center' }}>
               {signupError}
@@ -1797,6 +1916,109 @@ function ScheduleTab({ schedule, teams, players, navigation, tournament }) {
         </View>
       ))}
     </View>
+  );
+}
+
+// Horse Race Bracket Tab — read-only live view of sessions and advancement
+function HorseRaceBracketTab({ rounds, teams, roundTeams, scores }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
+  const teamsById = useMemo(() => {
+    const map = {};
+    for (const t of teams) map[t.id] = t;
+    return map;
+  }, [teams]);
+
+  // Group rounds by session_number (null → 'unassigned')
+  const sessions = useMemo(() => {
+    const map = new Map();
+    for (const r of rounds) {
+      const key = r.session_number ?? 'unassigned';
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(r);
+    }
+    return Array.from(map.entries()).sort((a, b) => {
+      if (a[0] === 'unassigned') return 1;
+      if (b[0] === 'unassigned') return -1;
+      return a[0] - b[0];
+    });
+  }, [rounds]);
+
+  const roundTeamsByRound = useMemo(() => {
+    const map = {};
+    for (const rt of roundTeams) {
+      if (!map[rt.round_id]) map[rt.round_id] = [];
+      map[rt.round_id].push(rt);
+    }
+    return map;
+  }, [roundTeams]);
+
+  const scoreByRoundTeam = useMemo(() => {
+    const map = {};
+    for (const s of scores) map[`${s.round_id}.${s.team_id}`] = s;
+    return map;
+  }, [scores]);
+
+  if (rounds.length === 0) {
+    return (
+      <View style={styles.emptyTab}>
+        <Text style={styles.emptyIcon}>🏇</Text>
+        <Text style={styles.emptyText}>Bracket will appear once sessions are set up</Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ flexDirection: 'row', gap: Spacing.md, paddingBottom: Spacing.md }}>
+      {sessions.map(([sessionKey, sessionRounds]) => (
+        <View key={String(sessionKey)} style={{ width: 300 }}>
+          <Text style={{ fontSize: Typography.sm, fontWeight: '700', color: colors.textPrimary, marginBottom: Spacing.sm }}>
+            {sessionKey === 'unassigned' ? 'Unassigned' : `Session ${sessionKey}`}
+          </Text>
+          {sessionRounds.map(round => {
+            const rTeams = roundTeamsByRound[round.id] ?? [];
+            const holes = round.hole_numbers ?? [];
+            return (
+              <View key={round.id} style={[styles.card, { backgroundColor: colors.cardBackground, marginBottom: Spacing.sm }]}>
+                <Text style={{ fontSize: Typography.sm, fontWeight: '600', color: colors.textPrimary, marginBottom: 4 }}>
+                  {round.name || `Round ${round.round_number}`}
+                </Text>
+                {holes.length > 0 && (
+                  <Text style={{ fontSize: Typography.xs, color: colors.textSecondary, marginBottom: Spacing.sm }}>
+                    Holes: {holes.join(', ')}
+                  </Text>
+                )}
+                {rTeams.length === 0 ? (
+                  <Text style={{ fontSize: Typography.xs, color: colors.textLight, fontStyle: 'italic' }}>No teams assigned</Text>
+                ) : (
+                  rTeams.map(rt => {
+                    const team = teamsById[rt.team_id];
+                    const score = scoreByRoundTeam[`${rt.round_id}.${rt.team_id}`];
+                    const advColor = rt.advanced === true ? Colors.success : rt.advanced === false ? colors.textSecondary : colors.textPrimary;
+                    const advIcon = rt.advanced === true ? '✅' : rt.advanced === false ? '❌' : '⏳';
+                    return (
+                      <View key={rt.id} style={{
+                        flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+                        paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderLight,
+                        opacity: rt.advanced === false ? 0.5 : 1,
+                      }}>
+                        <Text style={{ fontSize: Typography.sm, fontWeight: '500', color: advColor, flex: 1 }} numberOfLines={1}>
+                          {advIcon} {team?.name ?? 'Unknown'}
+                        </Text>
+                        <Text style={{ fontSize: Typography.sm, fontWeight: '700', color: colors.textPrimary, marginLeft: Spacing.sm }}>
+                          {score?.gross_total != null ? score.gross_total : '—'}
+                        </Text>
+                      </View>
+                    );
+                  })
+                )}
+              </View>
+            );
+          })}
+        </View>
+      ))}
+    </ScrollView>
   );
 }
 
