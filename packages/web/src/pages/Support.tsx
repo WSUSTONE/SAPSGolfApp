@@ -21,9 +21,6 @@ const SUPPORT_EMAIL = import.meta.env.VITE_SUPPORT_EMAIL || 'wsustone@gmail.com'
 const ANDROID_PLAY_STORE_URL =
   import.meta.env.VITE_ANDROID_PLAY_STORE_URL ||
   'https://play.google.com/store/apps/details?id=com.wsustone.sapsgolfapp';
-const ANDROID_JOIN_TESTING_URL =
-  import.meta.env.VITE_ANDROID_JOIN_TESTING_URL ||
-  'https://play.google.com/apps/testing/com.wsustone.sapsgolfapp';
 
 const IOS_APP_STORE_URL =
   import.meta.env.VITE_IOS_APP_STORE_URL ||
@@ -146,41 +143,22 @@ const Support: React.FC = () => {
                     <Typography variant="subtitle1">Android</Typography>
                   </Stack>
 
-                  <Stack
-                    direction={{ xs: 'column', sm: 'row' }}
-                    spacing={1}
-                    sx={{ flexWrap: { sm: 'wrap' } }}
-                  >
-                    <Button
-                      variant="contained"
-                      color="success"
-                      href={ANDROID_JOIN_TESTING_URL}
-                      target="_blank"
-                      rel="noreferrer"
-                      endIcon={<OpenInNewIcon />}
-                      fullWidth
-                      sx={{ minWidth: 180, flexGrow: 1 }}
-                    >
-                      Join Testing
-                    </Button>
-                    <Button
-                      variant="outlined"
-                      color="success"
-                      href={ANDROID_PLAY_STORE_URL}
-                      target="_blank"
-                      rel="noreferrer"
-                      endIcon={<OpenInNewIcon />}
-                      fullWidth
-                      sx={{ minWidth: 180, flexGrow: 1 }}
-                    >
-                      View on Play Store
-                    </Button>
-                  </Stack>
-
                   <Typography variant="body2" color="text.secondary">
-                    If access is still blocked after joining testing, email {SUPPORT_EMAIL} with your Google Play email
-                    so you can be added as an Android tester.
+                    The Android app is now live on the Google Play Store.
                   </Typography>
+
+                  <Button
+                    variant="contained"
+                    color="success"
+                    href={ANDROID_PLAY_STORE_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    endIcon={<OpenInNewIcon />}
+                    fullWidth
+                    sx={{ minWidth: 180 }}
+                  >
+                    Download on Google Play
+                  </Button>
                 </Stack>
               </Paper>
 

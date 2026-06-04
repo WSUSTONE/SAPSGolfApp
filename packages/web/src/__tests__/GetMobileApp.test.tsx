@@ -19,7 +19,7 @@ describe('GetMobileApp page', () => {
     const recommendationAlert = screen.getByRole('alert');
     expect(within(recommendationAlert).getByText(/Recommended for your device/i)).toBeInTheDocument();
     expect(within(recommendationAlert).getByText('Android')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Join Android Testing/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Download SAPS Golf on Google Play/i })).toBeInTheDocument();
     expect(screen.getByText(/iOS \(App Store\)/i)).toBeInTheDocument();
   });
 
