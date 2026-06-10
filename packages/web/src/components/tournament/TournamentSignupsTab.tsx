@@ -32,6 +32,7 @@ import {
   Edit as EditIcon,
   Payment as PaymentIcon,
   CheckCircle as CheckCircleIcon,
+  PersonAdd as PersonAddIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useDebugLogger } from '../../contexts/DebugLoggingContext';
@@ -114,6 +115,16 @@ export default function TournamentSignupsTab({
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
+  // Add player dialog state
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [allPlayers, setAllPlayers] = useState<{ id: string; name: string }[]>([]);
+  const [addPlayerId, setAddPlayerId] = useState('');
+  const [addPaidInFull, setAddPaidInFull] = useState(false);
+  const [addAmount, setAddAmount] = useState('0');
+  const [addPaymentMethod, setAddPaymentMethod] = useState('');
+  const [addNotes, setAddNotes] = useState('');
+  const [adding, setAdding] = useState(false);
+
   // Edit dialog state
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [selectedSignup, setSelectedSignup] = useState<SignupDetails | null>(null);
@@ -127,6 +138,15 @@ export default function TournamentSignupsTab({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [signupToDelete, setSignupToDelete] = useState<TournamentSignup | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const fetchAllPlayers = useCallback(async () => {
+    const { data } = await (supabase as any)
+      .from('players')
+      .select('id, name')
+      .eq('is_active', true)
+      .order('name', { ascending: true });
+    setAllPlayers(Array.isArray(data) ? data : []);
+  }, [supabase]);
 
   const fetchSignups = useCallback(async () => {
     try {
@@ -158,7 +178,8 @@ export default function TournamentSignupsTab({
 
   useEffect(() => {
     fetchSignups();
-  }, [fetchSignups]);
+    fetchAllPlayers();
+  }, [fetchSignups, fetchAllPlayers]);
 
   const filteredSignups = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -210,6 +231,38 @@ export default function TournamentSignupsTab({
       setError(err.message || 'Failed to update signup');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleOpenAddDialog = () => {
+    setAddPlayerId('');
+    setAddPaidInFull(false);
+    setAddAmount('0');
+    setAddPaymentMethod('');
+    setAddNotes('');
+    setAddDialogOpen(true);
+  };
+
+  const handleConfirmAdd = async () => {
+    if (!addPlayerId) return;
+    try {
+      setAdding(true);
+      const { error: addError } = await rpc('admin_add_tournament_signup', {
+        p_tournament_id: tournamentId,
+        p_player_id: addPlayerId,
+        p_paid_in_full: addPaidInFull,
+        p_amount_paid: parseFloat(addAmount) || 0,
+        p_payment_method: addPaymentMethod || null,
+        p_notes: addNotes || null,
+      });
+      if (addError) throw addError;
+      setAddDialogOpen(false);
+      await fetchSignups();
+    } catch (err: any) {
+      log('Error adding signup:', err);
+      setError(err.message || 'Failed to add signup');
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -318,6 +371,14 @@ export default function TournamentSignupsTab({
             onChange={(e) => setSearchQuery(e.target.value)}
             sx={{ minWidth: 200 }}
           />
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={<PersonAddIcon />}
+            onClick={handleOpenAddDialog}
+          >
+            Add Player
+          </Button>
         </Box>
       </Paper>
 
@@ -447,6 +508,83 @@ export default function TournamentSignupsTab({
           </Table>
         </Paper>
       )}
+
+      {/* Add Player Dialog */}
+      <Dialog open={addDialogOpen} onClose={() => setAddDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Manually Add Player to Tournament</DialogTitle>
+        <DialogContent>
+          <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <FormControl fullWidth required>
+              <InputLabel>Player</InputLabel>
+              <Select
+                value={addPlayerId}
+                label="Player"
+                onChange={(e) => setAddPlayerId(e.target.value)}
+              >
+                {allPlayers
+                  .filter((p) => !signups.some((s) => s.player_id === p.id))
+                  .map((p) => (
+                    <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>
+                  ))}
+              </Select>
+            </FormControl>
+            {entryFee !== null && entryFee > 0 && (
+              <>
+                <TextField
+                  label="Amount Paid"
+                  type="number"
+                  value={addAmount}
+                  onChange={(e) => setAddAmount(e.target.value)}
+                  fullWidth
+                  InputProps={{
+                    startAdornment: <Typography sx={{ mr: 1 }}>$</Typography>,
+                  }}
+                />
+                <FormControl fullWidth>
+                  <InputLabel>Payment Method</InputLabel>
+                  <Select
+                    value={addPaymentMethod}
+                    label="Payment Method"
+                    onChange={(e) => setAddPaymentMethod(e.target.value)}
+                  >
+                    {PAYMENT_METHODS.map((method) => (
+                      <MenuItem key={method.value} value={method.value}>{method.label}</MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={addPaidInFull}
+                      onChange={(e) => setAddPaidInFull(e.target.checked)}
+                    />
+                  }
+                  label="Paid in Full"
+                />
+              </>
+            )}
+            <TextField
+              label="Notes (optional)"
+              multiline
+              rows={2}
+              value={addNotes}
+              onChange={(e) => setAddNotes(e.target.value)}
+              fullWidth
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAddDialogOpen(false)} disabled={adding}>Cancel</Button>
+          <Button
+            onClick={handleConfirmAdd}
+            variant="contained"
+            disabled={adding || !addPlayerId}
+            startIcon={adding ? <CircularProgress size={16} /> : <PersonAddIcon />}
+          >
+            Add Player
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Edit Dialog */}
       <Dialog open={editDialogOpen} onClose={() => setEditDialogOpen(false)} maxWidth="sm" fullWidth>
