@@ -522,7 +522,10 @@ export default function TournamentSignupsTab({
                 onChange={(e) => setAddPlayerId(e.target.value)}
               >
                 {allPlayers
-                  .filter((p) => !signups.some((s) => s.player_id === p.id))
+                  .filter((p) =>
+                    !signups.some((s) => s.player_id === p.id) &&
+                    !declines.some((d) => d.player_id === p.id)
+                  )
                   .map((p) => (
                     <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>
                   ))}
