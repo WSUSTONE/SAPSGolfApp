@@ -33,6 +33,7 @@ interface ScoreManagementActions {
   handleConfirmScorecard: (playerType: 'player' | 'opponent') => Promise<void>;
   handleAdminConfirmBoth: () => Promise<void>;
   handleReopenMatch: () => Promise<void>;
+  handleForceComplete: () => Promise<void>;
   handleMarkSelfAbsent: () => Promise<void>;
   handleMarkBothAbsent: () => Promise<void>;
   setEditingScore: (editingScore: ScoreManagementState['editingScore']) => void;
@@ -403,6 +404,41 @@ export const useScoreManagement = ({
     }
   }, [playerMatch, playerMatchId, userIsAdmin, adminModeEnabled, serviceFactory, onDataRefresh, logScores, updateState]);
 
+  // Force-complete a match stuck in_progress despite both sides confirmed
+  const handleForceComplete = useCallback(async (): Promise<void> => {
+    if (!playerMatch || !playerMatchId || !userIsAdmin || !adminModeEnabled) return;
+
+    updateState({ confirming: true });
+
+    try {
+      const { playerGrossTotal, opponentGrossTotal, playerNetTotal, opponentNetTotal, totalPoints } =
+        computeMatchTotals(playerMatch, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts);
+
+      const supabase = (serviceFactory.getScoreService() as any).supabase;
+      const { data, error } = await supabase.rpc('admin_force_complete_player_match', {
+        p_player_match_id:      playerMatchId,
+        p_gross_score:          playerGrossTotal,
+        p_net_score:            playerNetTotal,
+        p_opponent_gross_score: opponentGrossTotal,
+        p_opponent_net_score:   opponentNetTotal,
+        p_points:               totalPoints.player1Points,
+        p_opponent_points:      totalPoints.player2Points,
+        p_player_absent:        playerMatch.player_absent ?? false,
+        p_opponent_absent:      playerMatch.opponent_absent ?? false,
+      });
+
+      if (error) throw new Error(error.message);
+      if (data && !data.success) throw new Error(data.error || 'Force complete failed');
+
+      updateState({ playerConfirmed: true, opponentConfirmed: true, confirming: false });
+      if (onDataRefresh) await onDataRefresh();
+    } catch (error) {
+      logScores('Error force-completing match', error);
+      const msg = error instanceof Error ? error.message : String(error);
+      updateState({ confirming: false, showSaveError: true, saveError: `Force complete failed: ${msg}` });
+    }
+  }, [playerMatch, playerMatchId, userIsAdmin, adminModeEnabled, holes, playerScores, opponentScores, playerStrokeCounts, opponentStrokeCounts, serviceFactory, onDataRefresh, logScores, updateState]);
+
   // Handle admin reopening a completed match
   const handleReopenMatch = useCallback(async (): Promise<void> => {
     if (!playerMatch || !playerMatchId || !userIsAdmin || !adminModeEnabled) return;
@@ -441,6 +477,7 @@ export const useScoreManagement = ({
     handleConfirmScorecard,
     handleAdminConfirmBoth,
     handleReopenMatch,
+    handleForceComplete,
     handleMarkSelfAbsent,
     handleMarkBothAbsent,
     setEditingScore: (editingScore) => updateState({ editingScore }),

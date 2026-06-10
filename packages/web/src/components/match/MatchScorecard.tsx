@@ -61,7 +61,7 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
     saving, confirming, canEditScores, playerConfirmed, opponentConfirmed,
     showSaveSuccess, showSaveError, saveError,
     handleScoreSave, handleConfirmScorecard, handleAdminConfirmBoth, handleReopenMatch,
-    handleMarkSelfAbsent, handleMarkBothAbsent,
+    handleForceComplete, handleMarkSelfAbsent, handleMarkBothAbsent,
     clearSaveError
   } = useScoreManagement({
     playerMatchId, playerMatch, playerScores, opponentScores, holes,
@@ -480,6 +480,11 @@ const MatchScorecard: React.FC = (): React.ReactElement | null => {
             {userIsAdmin && adminModeEnabled && (!playerConfirmed || !opponentConfirmed) && (
               <Button size="small" variant="contained" color="warning" disabled={confirming} onClick={handleAdminConfirmBoth}>
                 Admin: Confirm Both
+              </Button>
+            )}
+            {userIsAdmin && adminModeEnabled && playerConfirmed && opponentConfirmed && !isMatchCompleted && (
+              <Button size="small" variant="contained" color="warning" disabled={confirming} onClick={handleForceComplete}>
+                Admin: Force Complete
               </Button>
             )}
             {userIsAdmin && adminModeEnabled && !isMatchCompleted && (
