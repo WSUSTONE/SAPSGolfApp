@@ -63,8 +63,7 @@ BEGIN
         'tee_slope',        t.slope,
         'tee_rating',       t.rating,
         'tee_par_total',    t.par_total,
-        'tee_name',         COALESCE(tp.tee_assignment, t.name),
-        'tee_color',        t.color,
+        'tee_name',         t.name,
         'gross_score',      ts.gross_score,
         'net_score',        ts.net_score,
         'hole_scores',      CASE WHEN v_show_holes THEN ts.hole_scores ELSE NULL END

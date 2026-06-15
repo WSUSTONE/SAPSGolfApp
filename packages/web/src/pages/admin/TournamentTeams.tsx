@@ -319,12 +319,16 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
     try {
       const { data: allCourseTees, error } = await (supabase as any)
         .rpc('get_course_tees', { p_course_id: courseId });
+      console.log('[TournamentTeams] loadCourseTees', { courseId, allCourseTees, error });
       if (error || !Array.isArray(allCourseTees)) return;
 
       // Try to filter to only tees assigned to rounds of this tournament
-      const { data: roundsData } = await (supabase as any)
-        .rpc('get_round_tees_for_tournament', { p_tournament_id: id })
-        .catch(() => ({ data: null }));
+      let roundsData: any[] | null = null;
+      try {
+        const { data: rtData } = await (supabase as any)
+          .rpc('get_round_tees_for_tournament', { p_tournament_id: id });
+        roundsData = rtData;
+      } catch (_) { /* RPC not deployed yet — use all course tees */ }
 
       if (Array.isArray(roundsData) && roundsData.length > 0) {
         const assignedIds = new Set(roundsData.map((r: any) => r.id as string));
@@ -417,10 +421,20 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         const loadedTournament = tournamentResult.data as LoadedTournament;
         setTournament(loadedTournament);
 
-        // Load course tees now that we have course_id
+        // Load course tees — use tournament.course_id or fall back to first round's course
         const courseId = (loadedTournament as any)?.course_id;
         if (courseId) {
           loadCourseTees(courseId);
+        } else {
+          // Tournament has no course_id — try to get it from rounds
+          const { data: roundsData } = await (supabase as any)
+            .from('tournament_rounds')
+            .select('course_id')
+            .eq('tournament_id', id)
+            .not('course_id', 'is', null)
+            .limit(1);
+          const roundCourseId = roundsData?.[0]?.course_id;
+          if (roundCourseId) loadCourseTees(roundCourseId);
         }
 
         if (teamsResult.success && teamsResult.data) {
