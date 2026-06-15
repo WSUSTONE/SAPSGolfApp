@@ -258,7 +258,7 @@ const TournamentPlayersTab: React.FC<Props> = ({
           <TableHead>
             <TableRow>
               <TableCell>Player</TableCell>
-              <TableCell>Handicap</TableCell>
+              <TableCell>H. Index</TableCell>
               {(tournament.scoring_type !== 'net' && tournament.scoring_type !== 'gross') && (
                 <TableCell>Team</TableCell>
               )}

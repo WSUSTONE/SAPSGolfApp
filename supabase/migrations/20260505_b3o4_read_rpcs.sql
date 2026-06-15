@@ -53,14 +53,21 @@ BEGIN
     'is_submitted',  v_is_submitted,
     'players', jsonb_agg(
       jsonb_build_object(
-        'player_id',      pgp.player_id,
-        'player_name',    p.name,
-        'team_id',        pgp.team_id,
-        'team_name',      tt.name,
-        'handicap_index', COALESCE(tp.index_override, p.handicap_index),
-        'gross_score',    ts.gross_score,
-        'net_score',      ts.net_score,
-        'hole_scores',    CASE WHEN v_show_holes THEN ts.hole_scores ELSE NULL END
+        'player_id',        pgp.player_id,
+        'player_name',      p.name,
+        'team_id',          pgp.team_id,
+        'team_name',        tt.name,
+        'handicap_index',   COALESCE(tp.index_override, p.handicap_index),
+        'best_ball_team_id',tp.best_ball_team_id,
+        'tee_id',           tp.tee_id,
+        'tee_slope',        t.slope,
+        'tee_rating',       t.rating,
+        'tee_par_total',    t.par_total,
+        'tee_name',         COALESCE(tp.tee_assignment, t.name),
+        'tee_color',        t.color,
+        'gross_score',      ts.gross_score,
+        'net_score',        ts.net_score,
+        'hole_scores',      CASE WHEN v_show_holes THEN ts.hole_scores ELSE NULL END
       )
       ORDER BY p.name
     )
@@ -71,6 +78,7 @@ BEGIN
   LEFT JOIN public.tournament_teams tt ON tt.id = pgp.team_id
   LEFT JOIN public.tournament_players tp
     ON tp.tournament_id = v_tournament_id AND tp.player_id = pgp.player_id
+  LEFT JOIN public.tees t ON t.id = tp.tee_id
   LEFT JOIN public.tournament_scores ts
     ON ts.round_id = v_round_id
    AND ts.player_id = pgp.player_id

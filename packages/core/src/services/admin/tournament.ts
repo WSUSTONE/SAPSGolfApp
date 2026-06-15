@@ -527,7 +527,7 @@ export class TournamentService {
       async updateTournamentPlayer(
         tournamentPlayerId: string,
         tournamentId: string,
-        input: { teamId?: string | null; indexOverride?: number | null; position?: number | null; isActive?: boolean }
+        input: { teamId?: string | null; indexOverride?: number | null; position?: number | null; isActive?: boolean; teeId?: string | null }
       ): Promise<AdminOperationResult<SharedTournamentPlayer>> {
         try {
           const { data, error } = await this.supabase.rpc('update_tournament_player_details' as any, {
@@ -537,6 +537,7 @@ export class TournamentService {
             p_index_override: typeof input.indexOverride === 'undefined' ? null : input.indexOverride,
             p_position: typeof input.position === 'undefined' ? null : input.position,
             p_is_active: typeof input.isActive === 'undefined' ? null : input.isActive,
+            p_tee_id: typeof input.teeId === 'undefined' ? null : input.teeId,
           });
 
           if (error) throw error;

@@ -9,6 +9,7 @@ import {
   DateRange as DateIcon,
   Place as PlaceIcon,
   EmojiEvents as TrophyIcon,
+  Leaderboard as LeaderboardIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
@@ -182,7 +183,8 @@ const TournamentDetails = () => {
         }
 
         if (
-          tournamentResult.data.scoring_type === 'best_3_of_4_net' &&
+          (tournamentResult.data.scoring_type === 'best_3_of_4_net' ||
+           tournamentResult.data.scoring_type === 'best_ball_2') &&
           authPlayer?.id &&
           roundsResult.data?.length
         ) {
@@ -511,16 +513,29 @@ const TournamentDetails = () => {
             {tournament.season?.name}
           </Typography>
         </Box>
-        {isAdmin && (
-          <Button
-            variant="outlined"
-            component={Link}
-            to={`/admin/tournaments/${tournament.id}`}
-            size={isMobile ? 'small' : 'medium'}
-          >
-            Admin Hub
-          </Button>
-        )}
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          {tournament.scoring_type === 'best_ball_2' && (
+            <Button
+              variant="outlined"
+              component={Link}
+              to={`/tournaments/${tournament.id}/best-ball-leaderboard`}
+              size={isMobile ? 'small' : 'medium'}
+              startIcon={<LeaderboardIcon />}
+            >
+              Leaderboard
+            </Button>
+          )}
+          {isAdmin && (
+            <Button
+              variant="outlined"
+              component={Link}
+              to={`/admin/tournaments/${tournament.id}`}
+              size={isMobile ? 'small' : 'medium'}
+            >
+              Admin Hub
+            </Button>
+          )}
+        </Box>
       </Box>
 
       {/* Info card */}
@@ -608,6 +623,7 @@ const TournamentDetails = () => {
             tournament={tournament}
             rounds={rounds}
             getTeamColor={getTeamColor}
+            playerGroupByRound={playerGroupByRound}
           />
         </TabPanel>
 

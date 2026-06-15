@@ -26,6 +26,7 @@ import {
   EmojiEvents as TrophyIcon,
   DateRange as DateIcon,
   DirectionsRun as HorseRaceIcon,
+  Leaderboard as LeaderboardIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import TournamentSignupsTab from '../../components/tournament/TournamentSignupsTab';
@@ -133,6 +134,7 @@ const AdminTournamentHub = () => {
 
   const computedStatus = computeTournamentStatus(tournament.start_date, tournament.end_date);
   const isHorseRace = tournament.format_subtype === 'horse_race';
+  const isBestBall2 = tournament.scoring_type === 'best_ball_2';
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
@@ -182,6 +184,17 @@ const AdminTournamentHub = () => {
           >
             Player View
           </Button>
+          {isBestBall2 && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<LeaderboardIcon />}
+              component={Link}
+              to={`/tournaments/${id}/best-ball-leaderboard`}
+            >
+              Leaderboard
+            </Button>
+          )}
           <Button
             variant="contained"
             size="small"

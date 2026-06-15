@@ -39,7 +39,9 @@ import {
   Add as AddIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
-  PersonAdd as PersonAddIcon
+  PersonAdd as PersonAddIcon,
+  AutoAwesome as AutoBuildIcon,
+  Warning as WarningIcon,
 } from '@mui/icons-material';
 import { useAdmin } from '../../contexts/AdminContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
@@ -53,6 +55,7 @@ import type {
 import type { Player } from '@saps-golf/core';
 
 type LoadedTournament = Tournament & { schedule?: TournamentDaySchedule[] };
+type TournamentPlayerWithTee = TournamentPlayer & { tee_id?: string | null };
 
 interface AdminTournamentTeamsProps {
   tournaments?: any[];
@@ -73,7 +76,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
   const [loading, setLoading] = useState<boolean>(true);
   const [tournament, setTournament] = useState<LoadedTournament | null>(null);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
-  const [tournamentPlayers, setTournamentPlayers] = useState<TournamentPlayer[]>([]);
+  const [tournamentPlayers, setTournamentPlayers] = useState<TournamentPlayerWithTee[]>([]);
   const [allPlayers, setAllPlayers] = useState<Player[]>([]);
   const [playerSortMode, setPlayerSortMode] = useState<'default' | 'team'>('default');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -114,13 +117,24 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
   const [rosterDialogOpen, setRosterDialogOpen] = useState(false);
   const [rosterDialogMode, setRosterDialogMode] = useState<'add' | 'edit'>('add');
   const [rosterSaving, setRosterSaving] = useState(false);
+
+  // Auto-build teams state
+  const [autoBuildDialogOpen, setAutoBuildDialogOpen] = useState(false);
+  const [autoBuildMethod, setAutoBuildMethod] = useState<'zipper'>('zipper');
+  const [autoBuildLoading, setAutoBuildLoading] = useState(false);
   const [rosterForm, setRosterForm] = useState<{
     tournamentPlayerId?: string;
     playerId: string;
     teamId: string | null;
     indexOverride: number | null;
     isActive: boolean;
-  }>({ playerId: '', teamId: null, indexOverride: null, isActive: true });
+    teeId: string | null;
+  }>({ playerId: '', teamId: null, indexOverride: null, isActive: true, teeId: null });
+
+  // Course tees for this tournament
+  const [courseTees, setCourseTees] = useState<Array<{
+    id: string; name: string; slope: number; rating: number; par_total: number;
+  }>>([]);
 
   // Signups state
   const [signups, setSignups] = useState<Array<{
@@ -250,7 +264,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
   };
 
   const renderPlayerList = (
-    players: TournamentPlayer[],
+    players: TournamentPlayerWithTee[],
     emptyLabel: string,
     checkboxColor: 'primary' | 'default' = 'primary'
   ) => (
@@ -300,6 +314,30 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
       }).length
     : 0;
 
+  const loadCourseTees = useCallback(async (courseId: string) => {
+    if (!id || !courseId) return;
+    try {
+      const { data: allCourseTees, error } = await (supabase as any)
+        .rpc('get_course_tees', { p_course_id: courseId });
+      if (error || !Array.isArray(allCourseTees)) return;
+
+      // Try to filter to only tees assigned to rounds of this tournament
+      const { data: roundsData } = await (supabase as any)
+        .rpc('get_round_tees_for_tournament', { p_tournament_id: id })
+        .catch(() => ({ data: null }));
+
+      if (Array.isArray(roundsData) && roundsData.length > 0) {
+        const assignedIds = new Set(roundsData.map((r: any) => r.id as string));
+        const filtered = allCourseTees.filter((t: any) => assignedIds.has(t.id));
+        setCourseTees(filtered.length > 0 ? filtered : allCourseTees);
+      } else {
+        setCourseTees(allCourseTees);
+      }
+    } catch (err) {
+      console.error('Failed to load course tees:', err);
+    }
+  }, [id, supabase]);
+
   const loadSignups = useCallback(async () => {
     if (!adminService || !id) return;
     setSignupsLoading(true);
@@ -348,7 +386,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
     try {
       const playersResult = await adminService.getTournamentPlayers(id);
       if (playersResult.success && playersResult.data) {
-        setTournamentPlayers(playersResult.data as TournamentPlayer[]);
+        setTournamentPlayers(playersResult.data as TournamentPlayerWithTee[]);
       } else if (playersResult.error) {
         throw playersResult.error;
       }
@@ -376,7 +414,14 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
           throw tournamentResult.error ?? new Error('Failed to load tournament');
         }
 
-        setTournament(tournamentResult.data as LoadedTournament);
+        const loadedTournament = tournamentResult.data as LoadedTournament;
+        setTournament(loadedTournament);
+
+        // Load course tees now that we have course_id
+        const courseId = (loadedTournament as any)?.course_id;
+        if (courseId) {
+          loadCourseTees(courseId);
+        }
 
         if (teamsResult.success && teamsResult.data) {
           setTeams(teamsResult.data as TournamentTeam[]);
@@ -385,7 +430,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         }
 
         if (playersResult.success && playersResult.data) {
-          setTournamentPlayers(playersResult.data as TournamentPlayer[]);
+          setTournamentPlayers(playersResult.data as TournamentPlayerWithTee[]);
         } else if (playersResult.error) {
           console.error('Failed to load tournament players:', playersResult.error);
         }
@@ -403,9 +448,18 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
     loadTournament();
     loadAllPlayers();
     loadSignups();
-  }, [adminService, id, showNotification, loadAllPlayers, loadSignups]);
+  }, [adminService, id, showNotification, loadAllPlayers, loadSignups, loadCourseTees]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleOpenRosterDialog = (mode: 'add' | 'edit', player?: TournamentPlayer) => {
+  const suggestTeeForPlayer = (playerId: string): string | null => {
+    if (courseTees.length === 0) return null;
+    const player = allPlayers.find(p => p.id === playerId);
+    if (!player?.date_of_birth) return null;
+    const age = new Date().getFullYear() - new Date(player.date_of_birth).getFullYear();
+    if (age >= 65) return courseTees[courseTees.length - 1]?.id ?? null; // shortest = forward
+    return null;
+  };
+
+  const handleOpenRosterDialog = (mode: 'add' | 'edit', player?: TournamentPlayerWithTee) => {
     setRosterDialogMode(mode);
     if (mode === 'edit' && player) {
       setRosterForm({
@@ -414,16 +468,40 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         teamId: player.team_id ?? null,
         indexOverride: player.index_override ?? null,
         isActive: player.is_active,
+        teeId: player.tee_id ?? null,
       });
     } else {
-      setRosterForm({ playerId: '', teamId: null, indexOverride: null, isActive: true });
+      setRosterForm({ playerId: '', teamId: null, indexOverride: null, isActive: true, teeId: null });
     }
     setRosterDialogOpen(true);
   };
 
+  const handleAutoBuild = async () => {
+    if (!id) return;
+    setAutoBuildLoading(true);
+    try {
+      const { data, error } = await (supabase as any).rpc('admin_auto_build_teams', {
+        p_tournament_id: id,
+        p_method: autoBuildMethod,
+      });
+      if (error) throw error;
+      const result = Array.isArray(data) ? data[0] : data;
+      showNotification?.(
+        `Built ${result?.teams_created ?? 0} teams, paired ${result?.players_paired ?? 0} players`,
+        'success'
+      );
+      setAutoBuildDialogOpen(false);
+      await Promise.all([refreshTeams(), refreshTournamentPlayers()]);
+    } catch (err: any) {
+      showToast(err.message || 'Failed to auto-build teams', 'error');
+    } finally {
+      setAutoBuildLoading(false);
+    }
+  };
+
   const handleRosterDialogClose = () => {
     setRosterDialogOpen(false);
-    setRosterForm({ playerId: '', teamId: null, indexOverride: null, isActive: true });
+    setRosterForm({ playerId: '', teamId: null, indexOverride: null, isActive: true, teeId: null });
   };
 
   const handleRosterSubmit = async () => {
@@ -455,7 +533,8 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
             teamId: rosterForm.teamId,
             indexOverride: rosterForm.indexOverride,
             isActive: rosterForm.isActive,
-          }
+            teeId: rosterForm.teeId,
+          } as any
         );
         if (!result.success) throw result.error ?? new Error('Failed to update player');
         showNotification?.('Tournament player updated', 'success');
@@ -626,6 +705,15 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         <Typography variant="h4">{tournament.name} - Teams</Typography>
         <Box flexGrow={1} />
         <Button
+          variant="outlined"
+          startIcon={<AutoBuildIcon />}
+          onClick={() => setAutoBuildDialogOpen(true)}
+          disabled={tournamentPlayers.length === 0}
+          sx={{ mr: 1 }}
+        >
+          Auto-Build Teams
+        </Button>
+        <Button
           variant="contained"
           color="primary"
           startIcon={<AddIcon />}
@@ -671,6 +759,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
               <TableRow>
                 <TableCell>Player</TableCell>
                 <TableCell>Team</TableCell>
+                <TableCell>Tee</TableCell>
                 <TableCell>Index Override</TableCell>
                 <TableCell>Status</TableCell>
                 <TableCell align="right">Actions</TableCell>
@@ -689,6 +778,14 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
                       </Box>
                     </TableCell>
                     <TableCell>{teamNameById(player.team_id)}</TableCell>
+                    <TableCell>
+                      {(() => {
+                        const tee = courseTees.find(t => t.id === player.tee_id);
+                        return tee
+                          ? <Chip size="small" label={tee.name} sx={{ fontWeight: 600, fontSize: '0.7rem' }} />
+                          : <Typography variant="caption" color="text.secondary">—</Typography>;
+                      })()}
+                    </TableCell>
                     <TableCell>{player.index_override ?? player.player?.index ?? '—'}</TableCell>
                     <TableCell>
                       <Chip
@@ -755,7 +852,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
               <TableRow>
                 <TableCell padding="checkbox">Select</TableCell>
                 <TableCell>Player</TableCell>
-                <TableCell>Handicap</TableCell>
+                <TableCell>H. Index</TableCell>
                 <TableCell>Signed Up</TableCell>
                 <TableCell>Payment</TableCell>
               </TableRow>
@@ -875,6 +972,52 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
           </Table>
         </TableContainer>
       </Paper>
+
+      {/* Auto-Build Teams Dialog */}
+      <Dialog open={autoBuildDialogOpen} onClose={() => setAutoBuildDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <AutoBuildIcon color="primary" />
+          Auto-Build Teams
+        </DialogTitle>
+        <DialogContent>
+          <Alert severity="warning" icon={<WarningIcon />} sx={{ mb: 2 }}>
+            This will <strong>delete all existing teams</strong> and reassign every rostered player. This cannot be undone.
+          </Alert>
+          <Typography variant="subtitle2" gutterBottom>Pairing Method</Typography>
+          <TextField
+            select
+            fullWidth
+            value={autoBuildMethod}
+            onChange={(e) => setAutoBuildMethod(e.target.value as 'zipper')}
+          >
+            <MenuItem value="zipper">
+              <Box>
+                <Typography variant="body2" fontWeight={600}>Zipper</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Sort by handicap index, split into low/high halves, pair lowest-low with lowest-high
+                </Typography>
+              </Box>
+            </MenuItem>
+          </TextField>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
+            {tournamentPlayers.length} rostered player{tournamentPlayers.length !== 1 ? 's' : ''} →
+            {' '}{Math.ceil(tournamentPlayers.length / 2)} team{Math.ceil(tournamentPlayers.length / 2) !== 1 ? 's' : ''}
+            {tournamentPlayers.length % 2 !== 0 ? ' (1 solo team — ghost player support coming soon)' : ''}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAutoBuildDialogOpen(false)} disabled={autoBuildLoading}>Cancel</Button>
+          <Button
+            variant="contained"
+            color="warning"
+            onClick={handleAutoBuild}
+            disabled={autoBuildLoading}
+            startIcon={autoBuildLoading ? <CircularProgress size={16} /> : <AutoBuildIcon />}
+          >
+            Build Teams
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Add/Edit Team Dialog */}
       <Dialog open={openTeamDialog} onClose={() => setOpenTeamDialog(false)} maxWidth="sm" fullWidth>
@@ -1070,6 +1213,37 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
               </MenuItem>
             ))}
           </TextField>
+
+          {courseTees.length > 0 && (
+            <TextField
+              select
+              fullWidth
+              margin="normal"
+              label="Tee Box"
+              value={rosterForm.teeId ?? ''}
+              onChange={(event) =>
+                setRosterForm((prev) => ({ ...prev, teeId: event.target.value || null }))
+              }
+              helperText={(() => {
+                const suggested = suggestTeeForPlayer(rosterForm.playerId);
+                if (!suggested || rosterForm.teeId === suggested) return 'Select which tee this player plays from';
+                const tee = courseTees.find(t => t.id === suggested);
+                return `Age suggestion: ${tee?.name ?? 'forward tee'} (65+)`;
+              })()}
+            >
+              <MenuItem value="">Not assigned</MenuItem>
+              {courseTees.map((tee) => (
+                <MenuItem key={tee.id} value={tee.id}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <span>{tee.name}</span>
+                    <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>
+                      {`Slope ${tee.slope} / Rating ${tee.rating}`}
+                    </Typography>
+                  </Box>
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
 
           <FormControlLabel
             control={

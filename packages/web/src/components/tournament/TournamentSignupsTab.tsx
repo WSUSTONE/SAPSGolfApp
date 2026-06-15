@@ -26,6 +26,7 @@ import {
   Alert,
   CircularProgress,
   Tooltip,
+  Autocomplete,
 } from '@mui/material';
 import {
   Delete as DeleteIcon,
@@ -33,6 +34,8 @@ import {
   Payment as PaymentIcon,
   CheckCircle as CheckCircleIcon,
   PersonAdd as PersonAddIcon,
+  AssignmentInd as RosterIcon,
+  HowToReg as RosteredIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useDebugLogger } from '../../contexts/DebugLoggingContext';
@@ -118,6 +121,7 @@ export default function TournamentSignupsTab({
   // Add player dialog state
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [allPlayers, setAllPlayers] = useState<{ id: string; name: string }[]>([]);
+  const [addPlayerOption, setAddPlayerOption] = useState<{ id: string; name: string } | null>(null);
   const [addPlayerId, setAddPlayerId] = useState('');
   const [addPaidInFull, setAddPaidInFull] = useState(false);
   const [addAmount, setAddAmount] = useState('0');
@@ -139,6 +143,10 @@ export default function TournamentSignupsTab({
   const [signupToDelete, setSignupToDelete] = useState<TournamentSignup | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  // Roster state
+  const [rosteredPlayerIds, setRosteredPlayerIds] = useState<Set<string>>(new Set());
+  const [importingIds, setImportingIds] = useState<Set<string>>(new Set());
+
   const fetchAllPlayers = useCallback(async () => {
     const { data } = await (supabase as any)
       .from('players')
@@ -147,6 +155,14 @@ export default function TournamentSignupsTab({
       .order('name', { ascending: true });
     setAllPlayers(Array.isArray(data) ? data : []);
   }, [supabase]);
+
+  const fetchRosteredPlayers = useCallback(async () => {
+    const { data } = await (supabase as any)
+      .from('tournament_players')
+      .select('player_id')
+      .eq('tournament_id', tournamentId);
+    setRosteredPlayerIds(new Set((data ?? []).map((r: any) => r.player_id)));
+  }, [supabase, tournamentId]);
 
   const fetchSignups = useCallback(async () => {
     try {
@@ -179,7 +195,25 @@ export default function TournamentSignupsTab({
   useEffect(() => {
     fetchSignups();
     fetchAllPlayers();
-  }, [fetchSignups, fetchAllPlayers]);
+    fetchRosteredPlayers();
+  }, [fetchSignups, fetchAllPlayers, fetchRosteredPlayers]);
+
+  const handleImportToRoster = useCallback(async (signupIds: string[], playerIds: string[]) => {
+    setImportingIds(prev => new Set([...prev, ...signupIds]));
+    try {
+      const { error: importError } = await (supabase as any).rpc('admin_import_signups_to_tournament', {
+        p_tournament_id: tournamentId,
+        p_signup_ids: signupIds,
+      });
+      if (importError) throw importError;
+      setRosteredPlayerIds(prev => new Set([...prev, ...playerIds]));
+    } catch (err: any) {
+      log('Error importing to roster:', err);
+      setError(err.message || 'Failed to import to roster');
+    } finally {
+      setImportingIds(prev => { const n = new Set(prev); signupIds.forEach(id => n.delete(id)); return n; });
+    }
+  }, [supabase, tournamentId, log]);
 
   const filteredSignups = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -236,6 +270,7 @@ export default function TournamentSignupsTab({
 
   const handleOpenAddDialog = () => {
     setAddPlayerId('');
+    setAddPlayerOption(null);
     setAddPaidInFull(false);
     setAddAmount('0');
     setAddPaymentMethod('');
@@ -371,6 +406,21 @@ export default function TournamentSignupsTab({
             onChange={(e) => setSearchQuery(e.target.value)}
             sx={{ minWidth: 200 }}
           />
+          {(() => {
+            const unrostered = signups.filter(s => !rosteredPlayerIds.has(s.player_id));
+            if (unrostered.length === 0) return null;
+            return (
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<RosterIcon />}
+                onClick={() => handleImportToRoster(unrostered.map(s => s.signup_id), unrostered.map(s => s.player_id))}
+                disabled={importingIds.size > 0}
+              >
+                Import All to Roster ({unrostered.length})
+              </Button>
+            );
+          })()}
           <Button
             variant="contained"
             size="small"
@@ -395,6 +445,7 @@ export default function TournamentSignupsTab({
                   <TableCell>Status</TableCell>
                 </>
               )}
+              <TableCell>Roster</TableCell>
               <TableCell align="right">Actions</TableCell>
             </TableRow>
           </TableHead>
@@ -442,6 +493,36 @@ export default function TournamentSignupsTab({
                       </TableCell>
                     </>
                   )}
+                  <TableCell>
+                    {rosteredPlayerIds.has(signup.player_id) ? (
+                      <Chip
+                        size="small"
+                        icon={<RosteredIcon />}
+                        label="Rostered"
+                        color="success"
+                        variant="outlined"
+                      />
+                    ) : (
+                      <Tooltip title="Add to tournament roster for scoring">
+                        <span>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={
+                              importingIds.has(signup.signup_id)
+                                ? <CircularProgress size={12} />
+                                : <RosterIcon fontSize="small" />
+                            }
+                            onClick={() => handleImportToRoster([signup.signup_id], [signup.player_id])}
+                            disabled={importingIds.has(signup.signup_id)}
+                            sx={{ whiteSpace: 'nowrap' }}
+                          >
+                            Add to Roster
+                          </Button>
+                        </span>
+                      </Tooltip>
+                    )}
+                  </TableCell>
                   <TableCell align="right">
                     <Tooltip title="Edit Payment">
                       <IconButton
@@ -514,23 +595,24 @@ export default function TournamentSignupsTab({
         <DialogTitle>Manually Add Player to Tournament</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <FormControl fullWidth required>
-              <InputLabel>Player</InputLabel>
-              <Select
-                value={addPlayerId}
-                label="Player"
-                onChange={(e) => setAddPlayerId(e.target.value)}
-              >
-                {allPlayers
-                  .filter((p) =>
-                    !signups.some((s) => s.player_id === p.id) &&
-                    !declines.some((d) => d.player_id === p.id)
-                  )
-                  .map((p) => (
-                    <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>
-                  ))}
-              </Select>
-            </FormControl>
+            <Autocomplete
+              options={allPlayers.filter(
+                (p) =>
+                  !signups.some((s) => s.player_id === p.id) &&
+                  !declines.some((d) => d.player_id === p.id)
+              )}
+              getOptionLabel={(o) => o.name}
+              value={addPlayerOption}
+              onChange={(_e, val) => {
+                setAddPlayerOption(val);
+                setAddPlayerId(val?.id ?? '');
+              }}
+              renderInput={(params) => (
+                <TextField {...params} label="Player" required />
+              )}
+              fullWidth
+              autoHighlight
+            />
             {entryFee !== null && entryFee > 0 && (
               <>
                 <TextField

@@ -220,7 +220,7 @@ const TournamentLeaderboard: React.FC<TournamentLeaderboardProps> = ({
               name: team.name,
               total_score: 0,
               round_scores: {},
-              players: []
+              players: players.filter(p => p.team_id === team.id).map(p => p.player_id)
             };
             
             // Initialize round scores

@@ -433,7 +433,10 @@ export interface TournamentPlayer {
   
   /** Optional per-tournament handicap override (index) */
   index_override?: number;
-  
+
+  /** Tee the player plays from in this tournament */
+  tee_id?: string | null;
+
   /** Total score in the tournament */
   total_score?: number;
   

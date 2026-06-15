@@ -29,6 +29,7 @@ import {
   PersonAdd as PersonAddIcon,
   PersonRemove as PersonRemoveIcon,
   Warning as WarningIcon,
+  AutoAwesome as AutoIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 
@@ -58,11 +59,12 @@ interface TournamentPlayer {
 
 const TeeSheetBuilder: React.FC = () => {
   const { id: tournamentId, roundId } = useParams<{ id: string; roundId: string }>();
-  const { supabase } = useSupabase();
+  const supabase = useSupabase();
 
   const [loading, setLoading] = useState(true);
   const [tournamentName, setTournamentName] = useState('');
   const [roundName, setRoundName] = useState('');
+  const [scoringType, setScoringType] = useState<string | null>(null);
   const [groups, setGroups] = useState<PlayingGroup[]>([]);
   const [allPlayers, setAllPlayers] = useState<TournamentPlayer[]>([]);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
@@ -75,6 +77,11 @@ const TeeSheetBuilder: React.FC = () => {
   const [newStartingHole, setNewStartingHole] = useState('1');
   const [creatingGroup, setCreatingGroup] = useState(false);
 
+  // Auto-generate dialog
+  const [autoGenOpen, setAutoGenOpen] = useState(false);
+  const [autoGenOverwrite, setAutoGenOverwrite] = useState(false);
+  const [autoGenerating, setAutoGenerating] = useState(false);
+
   const loadData = useCallback(async () => {
     if (!tournamentId || !roundId) return;
     setLoading(true);
@@ -82,10 +89,10 @@ const TeeSheetBuilder: React.FC = () => {
       // Load tournament name
       const { data: t } = await (supabase as any)
         .from('tournaments')
-        .select('name')
+        .select('name, scoring_type')
         .eq('id', tournamentId)
         .single();
-      if (t) setTournamentName(t.name);
+      if (t) { setTournamentName(t.name); setScoringType(t.scoring_type ?? null); }
 
       // Load round name
       const { data: r } = await (supabase as any)
@@ -131,6 +138,24 @@ const TeeSheetBuilder: React.FC = () => {
 
   useEffect(() => { loadData(); }, [loadData]);
 
+  // For best_ball_2: auto-generate groups on first load if none exist
+  useEffect(() => {
+    if (scoringType === 'best_ball_2' && !loading && groups.length === 0 && tournamentId && roundId) {
+      (async () => {
+        try {
+          const { data, error } = await (supabase as any).rpc('admin_generate_playing_groups_from_teams', {
+            p_tournament_id: tournamentId,
+            p_round_id: roundId,
+            p_overwrite: false,
+          });
+          if (!error && data?.success && data.groups_created > 0) {
+            await loadData();
+          }
+        } catch { /* silent — user can always click Auto-Generate manually */ }
+      })();
+    }
+  }, [scoringType, loading, groups.length, tournamentId, roundId, supabase, loadData]);
+
   const assignedPlayerIds = useMemo(() => {
     const ids = new Set<string>();
     groups.forEach(g => g.players.forEach(p => ids.add(p.player_id)));
@@ -146,6 +171,26 @@ const TeeSheetBuilder: React.FC = () => {
   const hasTeammate = (group: PlayingGroup, player: TournamentPlayer) => {
     if (!player.team_id) return false;
     return group.players.some(p => p.team_id === player.team_id);
+  };
+
+  const handleAutoGenerate = async () => {
+    if (!tournamentId || !roundId) return;
+    setAutoGenerating(true);
+    try {
+      const { data, error } = await (supabase as any).rpc('admin_generate_playing_groups_from_teams', {
+        p_tournament_id: tournamentId,
+        p_round_id: roundId,
+        p_overwrite: autoGenOverwrite,
+      });
+      if (error || !data?.success) throw new Error(data?.message ?? error?.message ?? 'Failed to generate groups');
+      setSnack({ msg: `Created ${data.groups_created} groups, assigned ${data.players_assigned} players`, sev: 'success' });
+      setAutoGenOpen(false);
+      await loadData();
+    } catch (err: any) {
+      setSnack({ msg: err.message ?? 'Error generating groups', sev: 'error' });
+    } finally {
+      setAutoGenerating(false);
+    }
   };
 
   const handleCreateGroup = async () => {
@@ -235,8 +280,8 @@ const TeeSheetBuilder: React.FC = () => {
       </Box>
 
       <Grid container spacing={3}>
-        {/* Left panel — unassigned players */}
-        <Grid item xs={12} md={4}>
+        {/* Left panel — unassigned players (hidden for best_ball_2, teams drive group creation) */}
+        {scoringType !== 'best_ball_2' && <Grid item xs={12} md={4}>
           <Paper elevation={2} sx={{ p: 2, height: '100%' }}>
             <Typography variant="subtitle1" fontWeight="bold" gutterBottom>
               Unassigned Players ({unassignedPlayers.length})
@@ -274,35 +319,47 @@ const TeeSheetBuilder: React.FC = () => {
                       {p.player_name}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      {p.team_name ?? 'No team'} · HCP {p.handicap_index?.toFixed(1) ?? '—'}
+                      {p.team_name ?? 'No team'} · Idx {p.handicap_index?.toFixed(1) ?? '—'}
                     </Typography>
                   </Box>
                 ))}
               </Box>
             )}
           </Paper>
-        </Grid>
+        </Grid>}
 
         {/* Right panel — playing groups */}
-        <Grid item xs={12} md={8}>
+        <Grid item xs={12} md={scoringType === 'best_ball_2' ? 12 : 8}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
             <Typography variant="subtitle1" fontWeight="bold">
               Playing Groups ({groups.length})
             </Typography>
-            <Button
-              variant="contained"
-              size="small"
-              startIcon={<AddIcon />}
-              onClick={() => setNewGroupOpen(true)}
-            >
-              New Group
-            </Button>
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <Button
+                variant={scoringType === 'best_ball_2' ? 'contained' : 'outlined'}
+                size="small"
+                startIcon={<AutoIcon />}
+                onClick={() => { setAutoGenOverwrite(false); setAutoGenOpen(true); }}
+              >
+                Auto-Generate
+              </Button>
+              <Button
+                variant={scoringType === 'best_ball_2' ? 'outlined' : 'contained'}
+                size="small"
+                startIcon={<AddIcon />}
+                onClick={() => setNewGroupOpen(true)}
+              >
+                New Group
+              </Button>
+            </Box>
           </Box>
 
           {groups.length === 0 ? (
             <Paper elevation={1} sx={{ p: 4, textAlign: 'center' }}>
               <Typography color="text.secondary">
-                No groups yet. Click "New Group" to create tee times.
+                {scoringType === 'best_ball_2'
+                  ? 'No groups yet. Set tee times per team in Edit Round, then click Auto-Generate.'
+                  : 'No groups yet. Click "New Group" to create tee times.'}
               </Typography>
             </Paper>
           ) : (
@@ -387,6 +444,19 @@ const TeeSheetBuilder: React.FC = () => {
                         Groups need at least 2 players
                       </Typography>
                     )}
+
+                    {group.players.length >= 2 && (
+                      <Box sx={{ mt: 1, display: 'flex', justifyContent: 'flex-end' }}>
+                        <Button
+                          size="small"
+                          variant="contained"
+                          component={Link}
+                          to={`/tournaments/${tournamentId}/rounds/${roundId}/group/${group.group_id}`}
+                        >
+                          {group.is_submitted ? 'View Scorecard' : 'Enter Scores'}
+                        </Button>
+                      </Box>
+                    )}
                   </Paper>
                 );
               })}
@@ -394,6 +464,50 @@ const TeeSheetBuilder: React.FC = () => {
           )}
         </Grid>
       </Grid>
+
+      {/* Auto-Generate dialog */}
+      <Dialog open={autoGenOpen} onClose={() => setAutoGenOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Auto-Generate Playing Groups</DialogTitle>
+        <DialogContent sx={{ pt: 2 }}>
+          <Typography variant="body2" sx={{ mb: 2 }}>
+            Creates one playing group per tournament team using their round tee times.
+            Teams must be set up and players assigned to teams first.
+          </Typography>
+          {groups.length > 0 && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              {groups.length} existing group{groups.length !== 1 ? 's' : ''} found.
+            </Alert>
+          )}
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <Button
+              variant={!autoGenOverwrite ? 'contained' : 'outlined'}
+              size="small"
+              onClick={() => setAutoGenOverwrite(false)}
+            >
+              Keep existing groups, add new
+            </Button>
+            <Button
+              variant={autoGenOverwrite ? 'contained' : 'outlined'}
+              color="warning"
+              size="small"
+              onClick={() => setAutoGenOverwrite(true)}
+            >
+              Clear all groups and regenerate
+            </Button>
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAutoGenOpen(false)} disabled={autoGenerating}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={handleAutoGenerate}
+            disabled={autoGenerating}
+            startIcon={autoGenerating ? <CircularProgress size={16} /> : <AutoIcon />}
+          >
+            Generate
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* New Group dialog */}
       <Dialog open={newGroupOpen} onClose={() => setNewGroupOpen(false)} maxWidth="xs" fullWidth>

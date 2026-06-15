@@ -99,11 +99,32 @@ const TournamentRounds = () => {
   const [nineHoleSelection, setNineHoleSelection] = useState<'front' | 'back'>('front');
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
   const [teamTeeTimes, setTeamTeeTimes] = useState<Record<string, string>>({});
+  const [roundTeeTime, setRoundTeeTime] = useState<string>('');
+  const [teeTimeMode, setTeeTimeMode] = useState<'shotgun' | 'sequential'>('shotgun');
+  const [teeTimeGapMinutes, setTeeTimeGapMinutes] = useState<number>(10);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [deleteRoundDialogOpen, setDeleteRoundDialogOpen] = useState(false);
   const [roundToDelete, setRoundToDelete] = useState<TournamentRound | null>(null);
 
+  // Tees for the selected course + which are chosen for this round
+  const [availableTees, setAvailableTees] = useState<Array<{ id: string; name: string; slope: number; rating: number }>>([]);
+  const [selectedTeeIds, setSelectedTeeIds] = useState<string[]>([]);
+  const [teesLoading, setTeesLoading] = useState(false);
+
   const supabase = useSupabase();
+
+  // Fetch tees whenever the selected course changes
+  useEffect(() => {
+    if (!courseId) { setAvailableTees([]); setTeesLoading(false); return; }
+    setTeesLoading(true);
+    setAvailableTees([]);
+    (supabase as any).rpc('get_course_tees', { p_course_id: courseId })
+      .then(({ data, error }: any) => {
+        console.log('[TournamentRounds] tees fetch', { courseId, count: data?.length, error });
+        setAvailableTees(Array.isArray(data) ? data : []);
+        setTeesLoading(false);
+      });
+  }, [courseId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchData = useCallback(async () => {
     if (!id) return;
@@ -247,7 +268,7 @@ const TournamentRounds = () => {
     setRoundName(round.name || '');
     setRoundDate(parseDateLocal(round.date) || new Date());
     setRoundNumber(round.round_number);
-    setCourseId(round.course_id || '');
+    setCourseId(round.course_id || tournament?.course_id || '');
     setNumHoles(round.num_holes ?? 18);
     const inferredSelection: 'front' | 'back' =
       (round.name || '').toLowerCase().includes('back') ? 'back' : 'front';
@@ -285,6 +306,30 @@ const TournamentRounds = () => {
     // If no rows exist yet, treat as "all teams assigned"
     setSelectedTeamIds(assignedIds.length > 0 ? assignedIds : teams.map((t) => t.id));
     setTeamTeeTimes(loadedTeeTimes);
+    // For best_ball_2: derive single round tee time from any team's tee time
+    const firstTeeTime = Object.values(loadedTeeTimes)[0] ?? '';
+    setRoundTeeTime(firstTeeTime);
+    setTeeTimeMode('shotgun');
+    setTeeTimeGapMinutes(10);
+
+    // Load existing round tees if editing
+    if (round?.id) {
+      let ids: string[] = [];
+      const { data: rtData, error: rtError } = await (supabase as any).rpc('get_round_tees', { p_round_id: round.id });
+      if (!rtError && Array.isArray(rtData)) {
+        ids = rtData.map((t: any) => t.id as string);
+      } else {
+        // Fallback: direct table query
+        const { data: directData } = await (supabase as any)
+          .from('tournament_round_tees')
+          .select('tee_id')
+          .eq('round_id', round.id);
+        ids = (directData ?? []).map((r: any) => r.tee_id as string);
+      }
+      setSelectedTeeIds(ids);
+    } else {
+      setSelectedTeeIds([]);
+    }
 
     setSaveError(null);
     setErrors({});
@@ -345,13 +390,39 @@ const TournamentRounds = () => {
       };
 
       if (teams.length > 0) {
-        payload.p_team_tee_times = selectedTeamIds.map((teamId) => ({
-          team_id: teamId,
-          tee_time: teamTeeTimes[teamId] || null,
-        }));
+        const isBestBall2 = tournament?.scoring_type === 'best_ball_2';
+        if (isBestBall2) {
+          // Sequential: store a placeholder — actual gap is applied by auto-generate RPC
+          // Shotgun: same time for all teams
+          payload.p_team_tee_times = selectedTeamIds.map((teamId, idx) => ({
+            team_id: teamId,
+            tee_time: (teeTimeMode === 'sequential' && roundTeeTime)
+              ? (() => {
+                  const [h, m] = roundTeeTime.split(':').map(Number);
+                  const total = h * 60 + m + idx * teeTimeGapMinutes;
+                  return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+                })()
+              : (roundTeeTime || null),
+          }));
+        } else {
+          payload.p_team_tee_times = selectedTeamIds.map((teamId) => ({
+            team_id: teamId,
+            tee_time: teamTeeTimes[teamId] || null,
+          }));
+        }
       }
 
-      let { data, error } = await supabase.rpc('admin_upsert_tournament_round' as any, payload);
+      let { data, error } = await (supabase as any).rpc('admin_upsert_tournament_round', payload);
+
+      // Save round tees via SECURITY DEFINER RPC (bypasses RLS)
+      const savedRoundId = (data as any)?.id ?? currentRound?.id;
+      if (savedRoundId) {
+        const { error: teeSetError } = await (supabase as any).rpc('admin_set_round_tees', {
+          p_round_id: savedRoundId,
+          p_tee_ids: selectedTeeIds,
+        });
+        if (teeSetError) console.error('Failed to save round tees:', teeSetError);
+      }
 
       // Backward-compatible fallback while DB function signature rolls out
       if (error && payload.p_team_tee_times) {
@@ -361,7 +432,7 @@ const TournamentRounds = () => {
           message.includes('admin_upsert_tournament_round')
         ) {
           delete payload.p_team_tee_times;
-          const fallbackResult = await supabase.rpc('admin_upsert_tournament_round' as any, payload);
+          const fallbackResult = await (supabase as any).rpc('admin_upsert_tournament_round', payload);
           data = fallbackResult.data;
           error = fallbackResult.error;
         }
@@ -407,7 +478,11 @@ const TournamentRounds = () => {
   };
 
   const handleManageScores = (roundId: string) => {
-    navigate(`/admin/tournaments/${id}/rounds/${roundId}/scores`);
+    if (tournament?.scoring_type === 'best_ball_2') {
+      navigate(`/admin/tournaments/${id}/rounds/${roundId}/tee-sheet`);
+    } else {
+      navigate(`/admin/tournaments/${id}/rounds/${roundId}/scores`);
+    }
   };
 
   const formatDate = (dateString: string | null) => {
@@ -521,7 +596,7 @@ const TournamentRounds = () => {
                           <VisibilityIcon />
                         </IconButton>
                       </Tooltip>
-                      {tournament.scoring_type === 'best_3_of_4_net' && (
+                      {tournament.scoring_type !== 'scramble_6' && (
                         <Tooltip title="Build Tee Sheet">
                           <IconButton
                             color="primary"
@@ -672,7 +747,7 @@ const TournamentRounds = () => {
                 <Select
                   labelId="course-select-label"
                   value={courseId}
-                  onChange={(e) => setCourseId(e.target.value as string)}
+                  onChange={(e) => { setCourseId(e.target.value as string); setSelectedTeeIds([]); }}
                   label="Course"
                 >
                   {courseOptions.map((course) => (
@@ -684,6 +759,48 @@ const TournamentRounds = () => {
                 {errors.courseId && <FormHelperText>{errors.courseId}</FormHelperText>}
               </FormControl>
             </Grid>
+
+            {courseId && !teesLoading && availableTees.length === 0 && (
+              <Grid item xs={12}>
+                <Typography variant="caption" color="warning.main">
+                  No tees found for this course — add tees in Course Management before assigning them here.
+                </Typography>
+              </Grid>
+            )}
+
+            {availableTees.length > 0 && (
+              <Grid item xs={12}>
+                <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Tees Available This Round</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                  Select which tee boxes players can be assigned to.
+                </Typography>
+                <FormGroup row sx={{ gap: 1 }}>
+                  {availableTees.map((tee) => (
+                    <FormControlLabel
+                      key={tee.id}
+                      control={
+                        <Checkbox
+                          size="small"
+                          checked={selectedTeeIds.includes(tee.id)}
+                          onChange={(e) =>
+                            setSelectedTeeIds((prev) =>
+                              e.target.checked ? [...prev, tee.id] : prev.filter((id) => id !== tee.id)
+                            )
+                          }
+                          sx={{}}
+                        />
+                      }
+                      label={
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                          <Typography variant="body2">{tee.name}</Typography>
+                          <Typography variant="caption" color="text.secondary">{`(${tee.slope}/${tee.rating})`}</Typography>
+                        </Box>
+                      }
+                    />
+                  ))}
+                </FormGroup>
+              </Grid>
+            )}
 
             {teams.length > 0 && (
               <Grid item xs={12}>
@@ -738,33 +855,73 @@ const TournamentRounds = () => {
 
                 {selectedTeamIds.length > 0 && (
                   <Box sx={{ mt: 1.5 }}>
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-                      Optional: Set tee time for each selected group/team in this round.
-                    </Typography>
-                    <Grid container spacing={1.5}>
-                      {selectedTeamIds
-                        .map((teamId) => teams.find((team) => team.id === teamId))
-                        .filter(Boolean)
-                        .map((team) => (
-                          <Grid item xs={12} sm={6} key={team!.id}>
-                            <TextField
-                              label={`${team!.name} Tee Time`}
-                              type="time"
-                              value={teamTeeTimes[team!.id] || ''}
-                              onChange={(e) =>
-                                setTeamTeeTimes((prev) => ({
-                                  ...prev,
-                                  [team!.id]: e.target.value,
-                                }))
-                              }
-                              fullWidth
-                              margin="dense"
-                              InputLabelProps={{ shrink: true }}
-                              inputProps={{ step: 60 }}
-                            />
-                          </Grid>
-                        ))}
-                    </Grid>
+                    {tournament?.scoring_type === 'best_ball_2' ? (
+                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                        <Box sx={{ display: 'flex', gap: 1, mt: 0.5 }}>
+                          <Button
+                            size="small"
+                            variant={teeTimeMode === 'shotgun' ? 'contained' : 'outlined'}
+                            onClick={() => setTeeTimeMode('shotgun')}
+                          >Shotgun</Button>
+                          <Button
+                            size="small"
+                            variant={teeTimeMode === 'sequential' ? 'contained' : 'outlined'}
+                            onClick={() => setTeeTimeMode('sequential')}
+                          >Sequential</Button>
+                        </Box>
+                        <TextField
+                          label={teeTimeMode === 'shotgun' ? 'Start Time (all groups)' : 'First Group Tee Time'}
+                          type="time"
+                          value={roundTeeTime}
+                          onChange={(e) => setRoundTeeTime(e.target.value)}
+                          fullWidth
+                          margin="dense"
+                          InputLabelProps={{ shrink: true }}
+                          inputProps={{ step: 60 }}
+                        />
+                        {teeTimeMode === 'sequential' && (
+                          <TextField
+                            label="Minutes between groups"
+                            type="number"
+                            value={teeTimeGapMinutes}
+                            onChange={(e) => setTeeTimeGapMinutes(Math.max(1, Number(e.target.value)))}
+                            fullWidth
+                            margin="dense"
+                            inputProps={{ min: 1, max: 30 }}
+                          />
+                        )}
+                      </Box>
+                    ) : (
+                      <>
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                          Optional: Set tee time for each selected group/team in this round.
+                        </Typography>
+                        <Grid container spacing={1.5}>
+                          {selectedTeamIds
+                            .map((teamId) => teams.find((team) => team.id === teamId))
+                            .filter(Boolean)
+                            .map((team) => (
+                              <Grid item xs={12} sm={6} key={team!.id}>
+                                <TextField
+                                  label={`${team!.name} Tee Time`}
+                                  type="time"
+                                  value={teamTeeTimes[team!.id] || ''}
+                                  onChange={(e) =>
+                                    setTeamTeeTimes((prev) => ({
+                                      ...prev,
+                                      [team!.id]: e.target.value,
+                                    }))
+                                  }
+                                  fullWidth
+                                  margin="dense"
+                                  InputLabelProps={{ shrink: true }}
+                                  inputProps={{ step: 60 }}
+                                />
+                              </Grid>
+                            ))}
+                        </Grid>
+                      </>
+                    )}
                   </Box>
                 )}
               </Grid>

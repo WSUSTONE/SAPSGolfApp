@@ -231,7 +231,7 @@ const TournamentRoundsTab: React.FC<Props> = ({
                         </Button>
                       ) : null;
                     })()}
-                    {tournament.scoring_type === 'best_3_of_4_net' && (() => {
+                    {(tournament.scoring_type === 'best_3_of_4_net' || tournament.scoring_type === 'best_ball_2') && (() => {
                       const groupId = playerGroupByRound[round.id];
                       return groupId ? (
                         <Button

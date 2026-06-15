@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Box, Typography, Paper, Table, TableBody, TableCell,
@@ -171,6 +171,9 @@ const TournamentScorecardViewer = () => {
   const totalPar = displayedHoles.reduce((s, h) => s + h.par, 0);
   const isBackNine = (round?.name || '').toLowerCase().includes('back');
   const nineLabel = isBackNine ? 'IN' : 'OUT';
+  const is18Hole = displayedHoles.length === 18;
+  const frontNinePar = is18Hole ? displayedHoles.slice(0, 9).reduce((s, h) => s + h.par, 0) : 0;
+  const backNinePar = is18Hole ? displayedHoles.slice(9, 18).reduce((s, h) => s + h.par, 0) : 0;
 
   if (loading) {
     return (
@@ -189,7 +192,7 @@ const TournamentScorecardViewer = () => {
     );
   }
 
-  const cellSx = { px: { xs: 0.5, sm: 1 }, py: 0.75, textAlign: 'center' as const };
+  const cellSx = { px: { xs: 0.5, sm: 1 }, py: 0.75, textAlign: 'center' as const, borderRight: '1px solid', borderColor: 'divider' };
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
@@ -238,12 +241,20 @@ const TournamentScorecardViewer = () => {
                   <TableCell sx={{ ...cellSx, textAlign: 'left', minWidth: 160, color: 'primary.contrastText', fontWeight: 'bold' }}>
                     HOLE
                   </TableCell>
-                  {displayedHoles.map(h => (
-                    <TableCell key={h.hole_number} sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 36 }}>
-                      {h.hole_number}
-                    </TableCell>
+                  {displayedHoles.map((h, idx) => (
+                    <React.Fragment key={h.hole_number}>
+                      {is18Hole && idx === 9 && (
+                        <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 48 }}>IN</TableCell>
+                      )}
+                      <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 36 }}>
+                        {h.hole_number}
+                      </TableCell>
+                    </React.Fragment>
                   ))}
-                  <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 48 }}>{nineLabel}</TableCell>
+                  <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 48 }}>{is18Hole ? 'OUT' : nineLabel}</TableCell>
+                  {is18Hole && (
+                    <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 48 }}>TOT</TableCell>
+                  )}
                   {!isScramble6 && (
                     <>
                       <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 44 }}>HCP</TableCell>
@@ -255,12 +266,20 @@ const TournamentScorecardViewer = () => {
                 {/* ── Par row ── */}
                 <TableRow sx={{ bgcolor: 'action.hover' }}>
                   <TableCell sx={{ ...cellSx, textAlign: 'left', fontWeight: 'bold', color: 'text.secondary' }}>PAR</TableCell>
-                  {displayedHoles.map(h => (
-                    <TableCell key={h.hole_number} sx={{ ...cellSx, fontWeight: 'bold', color: 'text.secondary' }}>
-                      {h.par}
-                    </TableCell>
+                  {displayedHoles.map((h, idx) => (
+                    <React.Fragment key={h.hole_number}>
+                      {is18Hole && idx === 9 && (
+                        <TableCell sx={{ ...cellSx, fontWeight: 'bold', color: 'text.secondary' }}>{frontNinePar}</TableCell>
+                      )}
+                      <TableCell sx={{ ...cellSx, fontWeight: 'bold', color: 'text.secondary' }}>
+                        {h.par}
+                      </TableCell>
+                    </React.Fragment>
                   ))}
-                  <TableCell sx={{ ...cellSx, fontWeight: 'bold', color: 'text.secondary' }}>{totalPar}</TableCell>
+                  <TableCell sx={{ ...cellSx, fontWeight: 'bold', color: 'text.secondary' }}>{is18Hole ? backNinePar : totalPar}</TableCell>
+                  {is18Hole && (
+                    <TableCell sx={{ ...cellSx, fontWeight: 'bold', color: 'text.secondary' }}>{totalPar}</TableCell>
+                  )}
                   {!isScramble6 && (
                     <>
                       <TableCell sx={cellSx} />
@@ -318,38 +337,70 @@ const TournamentScorecardViewer = () => {
                       </TableCell>
 
                       {/* Per-hole scores */}
-                      {displayedHoles.map(h => {
+                      {displayedHoles.map((h, idx) => {
                         const score = holeScores[h.hole_number] ?? null;
                         const diff = score != null ? score - h.par : null;
+                        const outGross = is18Hole && idx === 9
+                          ? displayedHoles.slice(0, 9).reduce((s, fh) => {
+                              const hs = holeScores[fh.hole_number];
+                              return hs != null ? s + hs : s;
+                            }, 0) || null
+                          : undefined;
                         return (
-                          <TableCell
-                            key={h.hole_number}
-                            sx={{
-                              ...cellSx,
-                              fontWeight: 'bold',
-                              color:
-                                diff == null ? 'text.disabled'
-                                : diff <= -2 ? '#c0392b'     // eagle+ red
-                                : diff === -1 ? '#e74c3c'    // birdie lighter red
-                                : diff === 0 ? 'text.primary'
-                                : diff === 1 ? 'text.secondary'
-                                : 'warning.dark',            // double bogey+
-                            }}
-                          >
-                            {score ?? (dnf ? '—' : '')}
-                          </TableCell>
+                          <React.Fragment key={h.hole_number}>
+                            {is18Hole && idx === 9 && (
+                              <TableCell sx={{ ...cellSx, fontWeight: 'bold' }}>
+                                {dnf ? '—' : (outGross ?? '')}
+                              </TableCell>
+                            )}
+                            <TableCell
+                              sx={{
+                                ...cellSx,
+                                fontWeight: 'bold',
+                                color:
+                                  diff == null ? 'text.disabled'
+                                  : diff <= -2 ? '#c0392b'
+                                  : diff === -1 ? '#e74c3c'
+                                  : diff === 0 ? 'text.primary'
+                                  : diff === 1 ? 'text.secondary'
+                                  : 'warning.dark',
+                              }}
+                            >
+                              {score ?? (dnf ? '—' : '')}
+                            </TableCell>
+                          </React.Fragment>
                         );
                       })}
 
-                      {/* OUT / IN gross */}
+                      {/* IN gross (back 9) or single 9-hole total */}
                       <TableCell sx={{ ...cellSx, fontWeight: 'bold' }}>
-                        {dnf ? 'DNF' : (gross ?? '')}
-                        {toPar != null && (
-                          <Typography variant="caption" color="text.secondary" display="block">
-                            {toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : `${toPar}`}
-                          </Typography>
+                        {is18Hole ? (
+                          dnf ? '—' : (
+                            displayedHoles.slice(9, 18).reduce((s, h) => {
+                              const hs = holeScores[h.hole_number];
+                              return hs != null ? s + hs : s;
+                            }, 0) || ''
+                          )
+                        ) : (
+                          <>{dnf ? 'DNF' : (gross ?? '')}
+                          {toPar != null && (
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              {toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : `${toPar}`}
+                            </Typography>
+                          )}</>
                         )}
                       </TableCell>
+                      {/* 18-hole total */}
+                      {is18Hole && (
+                        <TableCell sx={{ ...cellSx, fontWeight: 'bold' }}>
+                          {dnf ? 'DNF' : (gross ?? '')}
+                          {toPar != null && (
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              {toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : `${toPar}`}
+                            </Typography>
+                          )}
+                        </TableCell>
+                      )}
 
                       {!isScramble6 && (
                         <>
