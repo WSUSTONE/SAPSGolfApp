@@ -173,12 +173,17 @@ const PlayingGroupScorecard: React.FC = () => {
       // Resolve course_id: round overrides tournament
       const courseId = r?.course_id ?? tRes.data?.course_id;
       if (courseId) {
-        const [{ data: holes }, { data: tees }] = await Promise.all([
-          (supabase as any).from('course_data').select('hole_number, par, stroke_index').eq('course_id', courseId).order('hole_number'),
-          (supabase as any).from('tees').select('slope, rating, par_total').eq('course_id', courseId).order('slope').limit(1),
-        ]);
-        setCourseHoles(holes ?? []);
+        const { data: tees } = await (supabase as any)
+          .rpc('get_course_tees', { p_course_id: courseId });
         if (tees?.[0]) setDefaultTee(tees[0]);
+
+        // Use the first (highest-rated) tee for Par/SI row as default
+        const primaryTeeId = tees?.[0]?.id;
+        if (primaryTeeId) {
+          const { data: holes } = await (supabase as any)
+            .rpc('get_course_holes', { p_course_id: courseId, p_tee_id: primaryTeeId });
+          setCourseHoles(holes ?? []);
+        }
       }
 
       // For best_ball_2: find companion groups at the same tee time
@@ -551,14 +556,14 @@ const PlayingGroupScorecard: React.FC = () => {
                         <Typography variant="body2" fontWeight="medium" noWrap>{p.player_name}</Typography>
                         <TeeBadge teeName={p.tee_name} teeColor={p.tee_color} />
                       </Box>
-                      <Typography variant="caption" color="text.secondary" noWrap>
+                      <Typography variant="caption" color="text.secondary" noWrap display="block">
                         {p.team_name ?? 'No team'}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" noWrap>
+                      <Typography variant="caption" color="text.secondary" noWrap display="block">
                         {p.tee_slope != null
                           ? isBestBall2
-                            ? `${(p.handicap_index ?? 0).toFixed(1)} → ${fullCourseHandicap(p)} → ${ch}`
-                            : `${(p.handicap_index ?? 0).toFixed(1)} → ${ch}`
+                            ? `Idx ${(p.handicap_index ?? 0).toFixed(1)} → ${fullCourseHandicap(p)} → ${ch}`
+                            : `Idx ${(p.handicap_index ?? 0).toFixed(1)} → ${ch}`
                           : `Idx ${(p.handicap_index ?? 0).toFixed(1)}`
                         }
                       </Typography>
