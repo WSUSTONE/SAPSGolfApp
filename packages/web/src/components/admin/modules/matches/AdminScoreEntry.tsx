@@ -295,7 +295,7 @@ const AdminScoreEntry: React.FC = () => {
   const [auditing, setAuditing] = useState(false);
   const [auditExpanded, setAuditExpanded] = useState(false);
 
-  interface AbsentConfirm { id: string; side: 'player' | 'opponent'; name: string; isCompleted?: boolean; }
+  interface AbsentConfirm { id: string; side: 'player' | 'opponent'; name: string; isCompleted?: boolean; isUnmark?: boolean; }
   const [absentConfirm, setAbsentConfirm] = useState<AbsentConfirm | null>(null);
   const [absentProcessing, setAbsentProcessing] = useState(false);
 
@@ -358,8 +358,8 @@ const AdminScoreEntry: React.FC = () => {
       const matchesService = serviceFactory.getMatchesService();
       const scoreService = serviceFactory.getScoreService();
 
-      // If the match is already completed, reopen it first before marking absent
-      if (absentConfirm.isCompleted) {
+      // If the match is already completed and we're marking (not unmarking), reopen it first
+      if (!absentConfirm.isUnmark && absentConfirm.isCompleted) {
         const reopenResult = await scoreService.reopenMatch(absentConfirm.id);
         if (!reopenResult.success) {
           showNotification(reopenResult.error || 'Failed to reopen match', 'error');
@@ -367,11 +367,15 @@ const AdminScoreEntry: React.FC = () => {
         }
       }
 
-      const result = absentConfirm.side === 'player'
-        ? await matchesService.markPlayerAbsent(absentConfirm.id)
-        : await matchesService.markOpponentAbsent(absentConfirm.id);
+      const result = absentConfirm.isUnmark
+        ? absentConfirm.side === 'player'
+          ? await matchesService.unmarkPlayerAbsent(absentConfirm.id)
+          : await matchesService.unmarkOpponentAbsent(absentConfirm.id)
+        : absentConfirm.side === 'player'
+          ? await matchesService.markPlayerAbsent(absentConfirm.id)
+          : await matchesService.markOpponentAbsent(absentConfirm.id);
       if (result.success) {
-        showNotification(`${absentConfirm.name} marked as absent`, 'success');
+        showNotification(absentConfirm.isUnmark ? `${absentConfirm.name} absence cleared` : `${absentConfirm.name} marked as absent`, 'success');
         setAbsentConfirm(null);
         await loadPlayerMatches();
       } else {
@@ -704,7 +708,7 @@ const AdminScoreEntry: React.FC = () => {
                         size="small"
                         color="error"
                         variant="filled"
-                        onClick={(e) => { e.stopPropagation(); setAbsentConfirm({ id: row.id, side: 'player', name: row.player_name, isCompleted: row.status === 'completed' }); }}
+                        onClick={(e) => { e.stopPropagation(); setAbsentConfirm({ id: row.id, side: 'player', name: row.player_name, isCompleted: row.status === 'completed', isUnmark: true }); }}
                         sx={{ fontWeight: 700, cursor: 'pointer' }}
                       />
                     </Tooltip>
@@ -727,7 +731,7 @@ const AdminScoreEntry: React.FC = () => {
                         size="small"
                         color="error"
                         variant="filled"
-                        onClick={(e) => { e.stopPropagation(); setAbsentConfirm({ id: row.id, side: 'opponent', name: row.opponent_name, isCompleted: row.status === 'completed' }); }}
+                        onClick={(e) => { e.stopPropagation(); setAbsentConfirm({ id: row.id, side: 'opponent', name: row.opponent_name, isCompleted: row.status === 'completed', isUnmark: true }); }}
                         sx={{ fontWeight: 700, cursor: 'pointer' }}
                       />
                     </Tooltip>
@@ -764,13 +768,19 @@ const AdminScoreEntry: React.FC = () => {
     </Box>
 
     <Dialog open={!!absentConfirm} onClose={() => !absentProcessing && setAbsentConfirm(null)}>
-      <DialogTitle>Mark Player Absent</DialogTitle>
+      <DialogTitle>{absentConfirm?.isUnmark ? 'Clear Absence' : 'Mark Player Absent'}</DialogTitle>
       <DialogContent>
-        <DialogContentText>
-          Mark <strong>{absentConfirm?.name}</strong> as absent?
-          Their opponent will receive 8 points and this match will be completed.
-        </DialogContentText>
-        {absentConfirm?.isCompleted && (
+        {absentConfirm?.isUnmark ? (
+          <DialogContentText>
+            Clear the absence for <strong>{absentConfirm?.name}</strong>? The match will be reopened for score entry.
+          </DialogContentText>
+        ) : (
+          <DialogContentText>
+            Mark <strong>{absentConfirm?.name}</strong> as absent?
+            Their opponent will receive 8 points and this match will be completed.
+          </DialogContentText>
+        )}
+        {!absentConfirm?.isUnmark && absentConfirm?.isCompleted && (
           <DialogContentText sx={{ mt: 1, color: 'warning.main', fontSize: '0.875rem' }}>
             This match is already completed — it will be reopened and then re-completed with the absence recorded.
           </DialogContentText>
@@ -778,8 +788,8 @@ const AdminScoreEntry: React.FC = () => {
       </DialogContent>
       <DialogActions>
         <Button onClick={() => setAbsentConfirm(null)} disabled={absentProcessing}>Cancel</Button>
-        <Button onClick={handleMarkAbsent} color="warning" variant="contained" disabled={absentProcessing}>
-          {absentProcessing ? 'Marking...' : 'Mark Absent'}
+        <Button onClick={handleMarkAbsent} color={absentConfirm?.isUnmark ? 'primary' : 'warning'} variant="contained" disabled={absentProcessing}>
+          {absentProcessing ? (absentConfirm?.isUnmark ? 'Clearing...' : 'Marking...') : (absentConfirm?.isUnmark ? 'Clear Absence' : 'Mark Absent')}
         </Button>
       </DialogActions>
     </Dialog>
