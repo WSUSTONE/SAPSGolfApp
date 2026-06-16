@@ -1,3 +1,14 @@
+## v1.4.11 — June 16, 2026
+
+_Changes since v1.4.11_
+
+### Other Changes
+- ``` feat(mobile,web): apply 18-hole index doubling to all team formats (best ball, shamble, scramble)
+- ``` feat(mobile,web): double SAPS 9-hole handicap indexes to 18-hole before course handicap calculation
+- fixing web on mobile admin button showing
+
+---
+
 ## v1.4.9 — June 16, 2026
 
 _Changes since v1.4.9_
