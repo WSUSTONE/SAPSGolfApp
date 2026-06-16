@@ -85,9 +85,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           setPlayer(linkedPlayer);
           setIsLinked(!!linkedPlayer);
           
-          // Check admin status using ServiceFactory
+          // Check admin status using ServiceFactory (must pass PLAYER id, not auth user id)
           try {
-            const adminStatus = await (await adminService).isAdmin(currentUser.id);
+            const adminStatus = linkedPlayer
+              ? await (await adminService).isAdmin(linkedPlayer.id)
+              : false;
             setIsAdmin(adminStatus);
           } catch (error) {
             console.warn('Failed to check admin status in AuthContext:', error);
