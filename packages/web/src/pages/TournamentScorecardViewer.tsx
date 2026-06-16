@@ -130,8 +130,9 @@ const TournamentScorecardViewer = () => {
   }, [courseTees]);
 
   // USGA course handicap with the 85% four-ball (best-ball) allowance.
+  // SAPS indexes are 9-hole; double to 18-hole before calculating.
   const bestBallCourseHandicap = useCallback((tp: TournamentPlayer): number => {
-    const idx = tp.index_override ?? tp.player?.index ?? 0;
+    const idx = (tp.index_override ?? tp.player?.index ?? 0) * 2;
     const tee = (tp.tee_id ? teesById[tp.tee_id] : undefined) ?? (fallbackTee
       ? { slope: fallbackTee.slope, rating: fallbackTee.rating, par_total: fallbackTee.par_total }
       : undefined);

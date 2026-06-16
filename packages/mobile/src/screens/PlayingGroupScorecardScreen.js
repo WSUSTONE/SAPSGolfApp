@@ -28,8 +28,10 @@ const courseHandicap = (player) => {
   const { handicap_index, tee_slope, tee_rating, tee_par_total } = player;
   if (handicap_index == null || tee_slope == null || tee_rating == null) return null;
   const par = tee_par_total ?? 72;
+  // SAPS indexes are 9-hole; double to 18-hole before calculating course handicap
+  const hcpIndex18 = handicap_index * 2;
   // best_ball_2 uses 85% of full course handicap
-  const fullCH = Math.round((handicap_index * tee_slope) / 113 + (Number(tee_rating) - par));
+  const fullCH = Math.round((hcpIndex18 * tee_slope) / 113 + (Number(tee_rating) - par));
   return Math.round(fullCH * 0.85);
 };
 

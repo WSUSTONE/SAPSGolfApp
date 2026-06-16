@@ -292,9 +292,10 @@ const PlayingGroupScorecard: React.FC = () => {
   const isBestBall2 = tournamentScoringType === 'best_ball_2';
 
   // USGA course handicap: (index × slope / 113) + (rating - par)
-  // For best_ball_2: apply 85% allowance
+  // SAPS indexes are 9-hole; double to 18-hole before calculating.
+  // For best_ball_2: apply 85% allowance.
   const courseHandicap = (p: ScorecardPlayer): number => {
-    const idx = p.handicap_index ?? 0;
+    const idx = (p.handicap_index ?? 0) * 2;
     const slope = p.tee_slope ?? defaultTee?.slope ?? 113;
     const rating = p.tee_rating ?? defaultTee?.rating ?? 72;
     const par = p.tee_par_total ?? defaultTee?.par_total ?? 72;
@@ -303,7 +304,7 @@ const PlayingGroupScorecard: React.FC = () => {
   };
 
   const fullCourseHandicap = (p: ScorecardPlayer): number => {
-    const idx = p.handicap_index ?? 0;
+    const idx = (p.handicap_index ?? 0) * 2;
     const slope = p.tee_slope ?? defaultTee?.slope ?? 113;
     const rating = p.tee_rating ?? defaultTee?.rating ?? 72;
     const par = p.tee_par_total ?? defaultTee?.par_total ?? 72;
