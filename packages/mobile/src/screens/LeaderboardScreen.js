@@ -126,7 +126,8 @@ export default function LeaderboardScreen({ navigation }) {
               second_half_points: recap.second_half_points,
               win_percentage: recap.matches_played > 0 
                 ? Math.round((recap.wins / recap.matches_played) * 100 * 100) / 100 
-                : 0
+                : 0,
+              times_absent: recap.times_absent || 0,
             })) || [];
           }
         } else {
@@ -162,6 +163,9 @@ export default function LeaderboardScreen({ navigation }) {
               overall_rank: row.overall_rank || (index + 1),
               rank: row.overall_rank || (index + 1),
               win_percentage: row.win_percentage || 0,
+              times_absent: row.times_absent || 0,
+              first_half_absences: row.first_half_absences || 0,
+              second_half_absences: row.second_half_absences || 0,
             }));
           }
         }
@@ -667,6 +671,7 @@ export default function LeaderboardScreen({ navigation }) {
               styles={styles}
               navigation={navigation}
               rookiePlayerIds={rookiePlayerIds}
+              halfSeasonView={halfSeasonView}
             />
           ) : activeTab === 'teams' ? (
             <LeaderboardTeamsTab
@@ -681,6 +686,7 @@ export default function LeaderboardScreen({ navigation }) {
               seasonWeeks={seasonWeeks}
               halfSeasonView={halfSeasonView}
               onChangeHalfSeasonView={setHalfSeasonView}
+              playerLeaderboardData={leaderboardData}
             />
           ) : (
             <LeaderboardGamesTab

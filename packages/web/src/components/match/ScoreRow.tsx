@@ -3,6 +3,8 @@ import { TableRow, TableCell, TextField, Typography, Tooltip, Box } from '@mui/m
 import { HoleNumber, PlayerScores } from '@saps-golf/core/types/scoreTypes';
 import { formatHandicapForDisplay } from '@saps-golf/core/utils/handicapUtils';
 import { calculateNetScore } from '@saps-golf/core/utils/scoreCalculations';
+import { getScoreColor as getScoreVsParColor } from '@saps-golf/core/utils/scoreVsPar';
+import GrossScore from '../GrossScore';
 import TeeBadge from './TeeBadge';
 
 interface ScoreRowProps {
@@ -105,9 +107,7 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
     const hole = holes.find(h => h.hole_number === holeNumber);
     if (!hole) return 'inherit';
     if (score > getMaxScore(holeNumber)) return 'orange';
-    if (score < hole.par) return 'red';
-    if (score === hole.par) return 'blue';
-    return 'black';
+    return getScoreVsParColor(score, hole.par) ?? 'inherit';
   };
 
   const focusNext = (currentHolePosition: number) => {
@@ -216,25 +216,23 @@ export const ScoreRow: React.FC<ScoreRowProps> = ({
               </Tooltip>
             ) : (
               <Tooltip title={`Max: ${getMaxScore(holeNumber)}`} placement="top" arrow>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '36px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '36px', gap: 2 }}>
                   {strokeCount > 0 && (
                     <Typography variant="caption" sx={{ color: 'success.main', fontSize: '0.65rem', lineHeight: 1, letterSpacing: '1px' }}>
                       {'●'.repeat(strokeCount)}
                     </Typography>
                   )}
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      color: score !== null ? getScoreColor(score, holeNumber) : 'text.disabled',
-                      fontWeight: score !== null ? 700 : 400,
-                      fontSize: '0.875rem',
-                      lineHeight: 1.2,
-                    }}
-                  >
-                    {score !== null
-                      ? strokeCount > 0 ? `${score}/${calculateNetScore(score, strokeCount)}` : score
-                      : '–'}
-                  </Typography>
+                  {score !== null && score > getMaxScore(holeNumber) ? (
+                    <Typography variant="body2" sx={{ color: 'orange', fontWeight: 700, fontSize: '0.875rem', lineHeight: 1.2 }}>
+                      {strokeCount > 0 ? `${score}/${calculateNetScore(score, strokeCount)}` : score}
+                    </Typography>
+                  ) : (
+                    <GrossScore
+                      score={score}
+                      par={holes.find(h => h.hole_number === holeNumber)?.par}
+                      suffix={score !== null && strokeCount > 0 ? `/${calculateNetScore(score, strokeCount)}` : undefined}
+                    />
+                  )}
                 </div>
               </Tooltip>
             )}

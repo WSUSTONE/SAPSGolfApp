@@ -9,11 +9,9 @@ import { useTheme } from '../../contexts/ThemeContext';
 const getScoreColor = (score, par) => {
   if (!score || !par) return Colors.textPrimary;
   const diff = score - par;
-  if (diff <= -2) return Colors.info;
-  if (diff === -1) return Colors.success;
-  if (diff === 0) return Colors.textPrimary;
-  if (diff === 1) return Colors.warning;
-  return Colors.error;
+  if (diff < 0) return '#d32f2f';
+  if (diff === 0) return '#1976d2';
+  return '#000000';
 };
 
 /**

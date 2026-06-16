@@ -17,6 +17,7 @@ export default function LeaderboardTeamsTab({
   seasonWeeks,
   halfSeasonView,
   onChangeHalfSeasonView,
+  playerLeaderboardData,
 }) {
   if (isLoadingTeams) {
     return <LoadingSpinner text="Loading team standings..." color={Colors.primary} />;
@@ -44,14 +45,31 @@ export default function LeaderboardTeamsTab({
     : 0;
   const isInSecondHalf = hasSplitSeason && currentWeek >= currentSeason.split_week_number;
 
+  // Compute team absence totals from player data
+  const teamAbsenceMap = React.useMemo(() => {
+    const map = new Map();
+    (playerLeaderboardData || []).forEach(p => {
+      if (!p.team_id) return;
+      const cur = map.get(p.team_id) || { total: 0, first: 0, second: 0 };
+      map.set(p.team_id, {
+        total: cur.total + (p.times_absent || 0),
+        first: cur.first + (p.first_half_absences || 0),
+        second: cur.second + (p.second_half_absences || 0),
+      });
+    });
+    return map;
+  }, [playerLeaderboardData]);
+
   // Get display values based on view mode
   const getDisplayValues = (team) => {
+    const absences = teamAbsenceMap.get(team.team_id) || { total: 0, first: 0, second: 0 };
     if (halfSeasonView === 'first') {
       return {
         rank: team.first_half_rank || '-',
         points: team.first_half_points || 0,
         matches: team.first_half_matches || 0,
         wins: team.first_half_wins || 0,
+        absences: absences.first,
       };
     }
     if (halfSeasonView === 'second') {
@@ -60,6 +78,7 @@ export default function LeaderboardTeamsTab({
         points: team.second_half_points || 0,
         matches: team.second_half_matches || 0,
         wins: team.second_half_wins || 0,
+        absences: absences.second,
       };
     }
     return {
@@ -67,6 +86,7 @@ export default function LeaderboardTeamsTab({
       points: team.total_points || 0,
       matches: team.matches_played || 0,
       wins: team.matches_won || 0,
+      absences: absences.total,
     };
   };
 
@@ -202,7 +222,13 @@ export default function LeaderboardTeamsTab({
       {teamLeaderboardData.length > 0 && (
         <>
           <Text style={styles.sectionHeader}>{getHeaderText()}</Text>
-          {teamLeaderboardData.map((team, index) => {
+          {[...teamLeaderboardData]
+            .sort((a, b) => {
+              const ap = getDisplayValues(a).points;
+              const bp = getDisplayValues(b).points;
+              return (bp || 0) - (ap || 0);
+            })
+            .map((team, index) => {
             const display = getDisplayValues(team);
             return (
               <EnhancedCard
@@ -233,6 +259,11 @@ export default function LeaderboardTeamsTab({
                     <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
                       points
                     </Text>
+                    {display.absences > 0 && (
+                      <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs, color: Colors.error || '#ef4444' }]}>
+                        {display.absences} absent
+                      </Text>
+                    )}
                   </View>
                 </View>
               </EnhancedCard>

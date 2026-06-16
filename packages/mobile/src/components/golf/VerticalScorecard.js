@@ -10,11 +10,9 @@ import { useTheme } from '../../contexts/ThemeContext';
 const getScoreColor = (score, par) => {
   if (!score || !par) return Colors.textPrimary;
   const diff = score - par;
-  if (diff <= -2) return Colors.info; // Eagle or better
-  if (diff === -1) return Colors.success; // Birdie
-  if (diff === 0) return Colors.textPrimary; // Par
-  if (diff === 1) return Colors.warning; // Bogey
-  return Colors.error; // Double bogey or worse
+  if (diff < 0) return '#d32f2f'; // Under par = red
+  if (diff === 0) return '#1976d2'; // Par = blue
+  return '#000000'; // Over par = black
 };
 
 /**

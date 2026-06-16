@@ -9,6 +9,8 @@ import { ArrowBack as ArrowBackIcon, Lock as LockIcon, Groups as GroupsIcon } fr
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 import { computeStrokesOnHole } from '@saps-golf/core';
+import GrossScore from '../components/GrossScore';
+import PlayerLink from '../components/PlayerLink';
 
 // ── types ─────────────────────────────────────────────────────────────────────
 
@@ -330,32 +332,43 @@ const PlayingGroupScorecard: React.FC = () => {
     return gross - strokes;
   };
 
-  // Per-hole best net per best_ball_team — only computed for best_ball_2 tournaments
+  // Per-hole best net per team (keyed by team_id) — for best_ball_2 live team scoring.
+  // team_id is the Roster & Teams source of truth (best_ball_team_id is legacy/unused here).
   const bestBallNetByTeam = useMemo(() => {
-    if (!isBestBall2 || courseHoles.length === 0) return {};
-    const result: Record<number, Record<number, number | null>> = {}; // teamId -> hole -> bestNet
+    const result: Record<string, Record<number, number>> = {}; // teamId -> hole -> bestNet
+    if (!isBestBall2 || courseHoles.length === 0) return result;
     for (const p of players) {
-      if (p.best_ball_team_id == null) continue;
+      if (!p.team_id) continue;
       const ch = courseHandicap(p);
       for (const h of holes) {
         const raw = inputs[`${p.player_id}-${h}`];
         if (!raw || isNaN(Number(raw))) continue;
-        const gross = Number(raw);
         const hole = holeMap[h];
         if (!hole) continue;
-        const net = netOnHole(gross, ch, hole.stroke_index);
-        if (!result[p.best_ball_team_id]) result[p.best_ball_team_id] = {};
-        const prev = result[p.best_ball_team_id][h];
-        result[p.best_ball_team_id][h] = prev == null ? net : Math.min(prev, net);
+        const net = netOnHole(Number(raw), ch, hole.stroke_index);
+        if (!result[p.team_id]) result[p.team_id] = {};
+        const prev = result[p.team_id][h];
+        result[p.team_id][h] = prev == null ? net : Math.min(prev, net);
       }
     }
     return result;
   }, [isBestBall2, players, inputs, holes, holeMap, courseHoles.length]);
 
-  const bestBallTeamNums = useMemo(() => {
-    const nums = new Set<number>();
-    players.forEach(p => { if (p.best_ball_team_id != null) nums.add(p.best_ball_team_id); });
-    return [...nums].sort((a, b) => a - b);
+  // Ordered list of team_ids present (players are already sorted by team_name),
+  // plus a team_id -> team_name lookup for the summary rows.
+  const bestBallTeamIds = useMemo(() => {
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    players.forEach(p => {
+      if (p.team_id && !seen.has(p.team_id)) { seen.add(p.team_id); ids.push(p.team_id); }
+    });
+    return ids;
+  }, [players]);
+
+  const teamNameById = useMemo(() => {
+    const m: Record<string, string> = {};
+    players.forEach(p => { if (p.team_id) m[p.team_id] = p.team_name ?? 'Team'; });
+    return m;
   }, [players]);
 
   const allHolesFilled = useMemo(() => {
@@ -468,6 +481,22 @@ const PlayingGroupScorecard: React.FC = () => {
         </Alert>
       )}
 
+      {/* Best ball legend */}
+      {isBestBall2 && (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 1, flexWrap: 'wrap' }}>
+          <Box
+            sx={{
+              width: 16, height: 16, borderRadius: '3px',
+              bgcolor: 'rgba(46,125,50,0.12)',
+              boxShadow: 'inset 0 0 0 2px rgba(46,125,50,0.55)',
+            }}
+          />
+          <Typography variant="caption" color="text.secondary">
+            Green = the net score currently counting toward the team's best ball on that hole
+          </Typography>
+        </Box>
+      )}
+
       {/* Scorecard table */}
       <Paper elevation={2} sx={{ mb: 2 }}>
         <TableContainer sx={{ overflowX: 'auto' }}>
@@ -553,7 +582,7 @@ const PlayingGroupScorecard: React.FC = () => {
                   <TableRow key={p.player_id} sx={{ bgcolor: pIdx % 2 === 0 ? 'transparent' : 'grey.50' }}>
                     <TableCell sx={{ position: 'sticky', left: 0, bgcolor: pIdx % 2 === 0 ? 'background.paper' : 'grey.50', zIndex: 1 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <Typography variant="body2" fontWeight="medium" noWrap>{p.player_name}</Typography>
+                        <PlayerLink playerId={p.player_id} playerName={p.player_name} variant="body2" color="text.primary" />
                         <TeeBadge teeName={p.tee_name} teeColor={p.tee_color} />
                       </Box>
                       <Typography variant="caption" color="text.secondary" noWrap display="block">
@@ -576,6 +605,9 @@ const PlayingGroupScorecard: React.FC = () => {
                       const net = grossNum !== null && hole
                         ? netOnHole(grossNum, ch, hole.stroke_index)
                         : null;
+                      // Best-ball: does this player's net currently count for the team on this hole?
+                      const teamBestNet = isBestBall2 && p.team_id ? bestBallNetByTeam[p.team_id]?.[h] : undefined;
+                      const isCounting = isBestBall2 && net !== null && teamBestNet != null && net === teamBestNet;
                       const isSaving = savingCell === key;
                       const outTotal = holeCount === 18 && h === 10 ? (() => {
                         let s = 0;
@@ -593,7 +625,10 @@ const PlayingGroupScorecard: React.FC = () => {
                               <Typography variant="body2" fontWeight="bold">{outTotal ?? '—'}</Typography>
                             </TableCell>
                           )}
-                        <TableCell align="center" sx={{ px: 0.25, py: 0.5, position: 'relative' }}>
+                        <TableCell align="center" sx={{ px: 0.25, py: 0.5, position: 'relative',
+                          bgcolor: isCounting ? 'rgba(46,125,50,0.12)' : undefined,
+                          boxShadow: isCounting ? 'inset 0 0 0 2px rgba(46,125,50,0.55)' : undefined,
+                        }}>
                           {/* Stroke dots — one dot per stroke received on this hole */}
                           {hole && (() => {
                             const strokes = computeStrokesOnHole(ch, hole.stroke_index);
@@ -608,39 +643,77 @@ const PlayingGroupScorecard: React.FC = () => {
                           })()}
                           {readOnly ? (
                             <Box sx={{ textAlign: 'center' }}>
-                              <Typography variant="body2">{grossNum ?? '—'}</Typography>
+                              <GrossScore score={grossNum} par={hole?.par} emptyPlaceholder="—" />
                               {net !== null && (
-                                <Typography variant="caption" color="text.secondary">{net}</Typography>
+                                <Typography
+                                  variant="caption"
+                                  sx={{
+                                    fontWeight: isCounting ? 700 : 400,
+                                    color: isBestBall2
+                                      ? (isCounting ? 'success.main' : 'text.disabled')
+                                      : 'text.secondary',
+                                  }}
+                                >
+                                  {net}
+                                </Typography>
                               )}
                             </Box>
                           ) : (
-                            <Tooltip
-                              title={hole ? `SI ${hole.stroke_index}${computeStrokesOnHole(ch, hole.stroke_index) > 0 ? ` · +${computeStrokesOnHole(ch, hole.stroke_index)} stroke` : ''}${net !== null ? ` · Net: ${net}` : ''}` : ''}
-                              placement="top"
-                              arrow
-                            >
-                              <TextField
-                                value={gross ?? ''}
-                                onChange={e => handleCellChange(p.player_id, h, e.target.value)}
-                                onBlur={() => handleCellBlur(p.player_id, h)}
-                                onKeyDown={e => {
-                                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                                }}
-                                inputProps={{
-                                  style: { textAlign: 'center', padding: '4px 2px', fontSize: '0.85rem' },
-                                  min: 1, max: 20,
-                                }}
-                                sx={{
-                                  width: 38,
-                                  '& .MuiOutlinedInput-root': {
-                                    bgcolor: isSaving ? 'action.selected' : undefined,
-                                  },
-                                }}
-                                size="small"
-                                type="number"
-                                disabled={isSaving}
-                              />
-                            </Tooltip>
+                            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                              <Tooltip
+                                title={hole ? `SI ${hole.stroke_index}${computeStrokesOnHole(ch, hole.stroke_index) > 0 ? ` · +${computeStrokesOnHole(ch, hole.stroke_index)} stroke` : ''}${net !== null ? ` · Net: ${net}` : ''}${isCounting ? ' · Counts for team' : ''}` : ''}
+                                placement="top"
+                                arrow
+                              >
+                                <TextField
+                                  value={gross ?? ''}
+                                  onChange={e => handleCellChange(p.player_id, h, e.target.value)}
+                                  onBlur={() => handleCellBlur(p.player_id, h)}
+                                  onKeyDown={e => {
+                                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                                  }}
+                                  inputProps={{
+                                    style: {
+                                      textAlign: 'center',
+                                      padding: '4px 2px',
+                                      fontSize: '0.85rem',
+                                      fontWeight: 700,
+                                      color: (() => {
+                                        if (grossNum == null || !hole) return undefined;
+                                        const diff = grossNum - hole.par;
+                                        if (diff < 0) return '#d32f2f';
+                                        if (diff === 0) return '#1976d2';
+                                        return '#000000';
+                                      })(),
+                                    },
+                                    min: 1, max: 20,
+                                  }}
+                                  sx={{
+                                    width: 38,
+                                    '& .MuiOutlinedInput-root': {
+                                      bgcolor: isSaving ? 'action.selected' : undefined,
+                                    },
+                                  }}
+                                  size="small"
+                                  type="number"
+                                  disabled={isSaving}
+                                />
+                              </Tooltip>
+                              {/* Live net under the entry — green/bold when it's the team's counting score */}
+                              {isBestBall2 && net !== null && (
+                                <Typography
+                                  variant="caption"
+                                  sx={{
+                                    lineHeight: 1,
+                                    mt: '1px',
+                                    fontWeight: isCounting ? 700 : 400,
+                                    color: isCounting ? 'success.main' : 'text.disabled',
+                                  }}
+                                >
+                                  {net}
+                                </Typography>
+                              )}
+                            </Box>
                           )}
                         </TableCell>
                         </React.Fragment>
@@ -678,24 +751,32 @@ const PlayingGroupScorecard: React.FC = () => {
                 );
               })}
               {/* Best Ball team rows — only for best_ball_2 tournaments */}
-              {isBestBall2 && bestBallTeamNums.map(teamNum => {
-                const teamHoles = bestBallNetByTeam[teamNum] ?? {};
-                const teamPlayers = players.filter(p => p.best_ball_team_id === teamNum);
+              {isBestBall2 && bestBallTeamIds.map(teamId => {
+                const teamHoles = bestBallNetByTeam[teamId] ?? {};
+                const teamPlayers = players.filter(p => p.team_id === teamId);
                 const teamNetTotal = holes.every(h => teamHoles[h] != null)
                   ? holes.reduce((sum, h) => sum + (teamHoles[h] ?? 0), 0)
                   : null;
                 const totalPar = courseHoles.slice(0, holeCount).reduce((s, h) => s + h.par, 0);
                 const scoreToPar = teamNetTotal != null ? teamNetTotal - totalPar : null;
                 return (
-                  <TableRow key={`bb-team-${teamNum}`} sx={{ bgcolor: 'primary.50', borderTop: '2px solid', borderColor: 'primary.main' }}>
+                  <TableRow key={`bb-team-${teamId}`} sx={{ bgcolor: 'primary.50', borderTop: '2px solid', borderColor: 'primary.main' }}>
                     <TableCell sx={{ position: 'sticky', left: 0, bgcolor: '#e3f2fd', zIndex: 1 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <GroupsIcon fontSize="small" color="primary" />
-                        <Typography variant="body2" fontWeight={700} color="primary">Team {teamNum}</Typography>
+                        <Typography variant="body2" fontWeight={700} color="primary">{teamNameById[teamId] ?? 'Team'}</Typography>
                       </Box>
-                      <Typography variant="caption" color="text.secondary" noWrap>
-                        {teamPlayers.map(p => p.player_name).join(' & ')} · Best Net
-                      </Typography>
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.25 }}>
+                        {teamPlayers.map((p, i) => (
+                          <React.Fragment key={p.player_id}>
+                            {i > 0 && (
+                              <Typography variant="caption" color="text.secondary">{' & '}</Typography>
+                            )}
+                            <PlayerLink playerId={p.player_id} playerName={p.player_name} variant="caption" color="text.secondary" />
+                          </React.Fragment>
+                        ))}
+                        <Typography variant="caption" color="text.secondary">{' · Best Net'}</Typography>
+                      </Box>
                     </TableCell>
                     {holes.map(h => {
                       const bestNet = teamHoles[h];

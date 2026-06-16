@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Box, Typography, Paper, Table, TableBody, TableCell,
@@ -11,6 +11,7 @@ import {
   calculateSessionHandicaps,
   getScramblePercentages,
   parseDateLocal,
+  computeStrokesOnHole,
   TEAM_SCORING_TYPES,
 } from '@saps-golf/core';
 import type {
@@ -22,6 +23,8 @@ import type {
   CourseHole,
   PlayerIndexInput,
 } from '@saps-golf/core';
+import GrossScore from '../components/GrossScore';
+import PlayerLink from '../components/PlayerLink';
 
 const TournamentScorecardViewer = () => {
   const { tournamentId, roundId } = useParams<{ tournamentId: string; roundId: string }>();
@@ -33,6 +36,7 @@ const TournamentScorecardViewer = () => {
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
   const [teamTeeTimes, setTeamTeeTimes] = useState<Record<string, string>>({});
   const [courseHoles, setCourseHoles] = useState<CourseHole[]>([]);
+  const [courseTees, setCourseTees] = useState<any[]>([]);
   const [scores, setScores] = useState<PlayerScore[]>([]);
 
   const supabase = useSupabase();
@@ -107,6 +111,85 @@ const TournamentScorecardViewer = () => {
     });
   }, [teamGroups, scores, isScramble6]);
 
+  // ── 2-person best ball (best_ball_2) ──────────────────────────────────────────
+  const isBestBall2 = tournament?.scoring_type === 'best_ball_2';
+
+  // Per-player tee lookup (slope/rating/par_total) for course-handicap math.
+  const teesById = useMemo(() => {
+    const m: Record<string, { slope: number; rating: number; par_total: number }> = {};
+    courseTees.forEach((t: any) => {
+      m[t.id] = { slope: t.slope, rating: t.rating, par_total: t.par_total };
+    });
+    return m;
+  }, [courseTees]);
+
+  // Fallback tee (lowest slope) for any player without an assigned tee.
+  const fallbackTee = useMemo(() => {
+    if (!courseTees.length) return null;
+    return [...courseTees].sort((a: any, b: any) => (a.slope ?? 113) - (b.slope ?? 113))[0];
+  }, [courseTees]);
+
+  // USGA course handicap with the 85% four-ball (best-ball) allowance.
+  const bestBallCourseHandicap = useCallback((tp: TournamentPlayer): number => {
+    const idx = tp.index_override ?? tp.player?.index ?? 0;
+    const tee = (tp.tee_id ? teesById[tp.tee_id] : undefined) ?? (fallbackTee
+      ? { slope: fallbackTee.slope, rating: fallbackTee.rating, par_total: fallbackTee.par_total }
+      : undefined);
+    const slope = tee?.slope ?? 113;
+    const rating = tee?.rating ?? 72;
+    const par = tee?.par_total ?? 72;
+    const full = Math.round((idx * slope) / 113 + (rating - par));
+    return Math.round(full * 0.85);
+  }, [teesById, fallbackTee]);
+
+  // Per-team rows: the best NET of the two partners on each hole.
+  const bestBallGroups = useMemo(() => {
+    if (!isBestBall2 || !teams.length || !tournamentPlayers.length) return [];
+    const scoreByPlayer = new Map(scores.map(s => [s.player_id, s]));
+    return teams.map(team => {
+      const members = tournamentPlayers
+        .filter(p => p.team_id === team.id)
+        .sort((a, b) => (a.index_override ?? a.player?.index ?? 99) - (b.index_override ?? b.player?.index ?? 99));
+      const memberHandicaps = members.map(m => bestBallCourseHandicap(m));
+      const holeNet: Record<number, number | null> = {};
+      let thru = 0;
+      let playedNet = 0;
+      let playedPar = 0;
+      for (const h of displayedHoles) {
+        let best: number | null = null;
+        members.forEach((m, mi) => {
+          const sc = scoreByPlayer.get(m.player_id);
+          const gross = sc?.hole_scores?.[h.hole_number];
+          if (gross == null) return;
+          const net = gross - computeStrokesOnHole(memberHandicaps[mi], h.stroke_index);
+          best = best == null ? net : Math.min(best, net);
+        });
+        holeNet[h.hole_number] = best;
+        if (best != null) { thru += 1; playedNet += best; playedPar += h.par; }
+      }
+      return {
+        team,
+        members,
+        memberHandicaps,
+        holeNet,
+        thru,
+        netTotal: thru > 0 ? playedNet : null,
+        scoreToPar: thru > 0 ? playedNet - playedPar : null,
+      };
+    });
+  }, [isBestBall2, teams, tournamentPlayers, scores, displayedHoles, bestBallCourseHandicap]);
+
+  const rankedBestBall = useMemo(() => {
+    return [...bestBallGroups].sort((a, b) => {
+      if (a.thru === 0 && b.thru === 0) return 0;
+      if (a.thru === 0) return 1;
+      if (b.thru === 0) return -1;
+      return (a.scoreToPar ?? 0) - (b.scoreToPar ?? 0);
+    });
+  }, [bestBallGroups]);
+
+  const anyBestBallScores = useMemo(() => bestBallGroups.some(g => g.thru > 0), [bestBallGroups]);
+
   useEffect(() => {
     const fetchData = async () => {
       if (!tournamentId || !roundId) return;
@@ -160,6 +243,13 @@ const TournamentScorecardViewer = () => {
 
         if (roundData.course_id) {
           setCourseHoles(await tournamentRepo.getCourseHoles(roundData.course_id));
+        }
+
+        // Per-player tee slope/rating/par are needed to compute best-ball net.
+        if (roundData.course_id && tournamentData.scoring_type === 'best_ball_2') {
+          const { data: teesData } = await (supabase as any)
+            .rpc('get_course_tees', { p_course_id: roundData.course_id });
+          setCourseTees(Array.isArray(teesData) ? teesData : []);
         }
       } finally {
         setLoading(false);
@@ -258,7 +348,7 @@ const TournamentScorecardViewer = () => {
                   {!isScramble6 && (
                     <>
                       <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 44 }}>HCP</TableCell>
-                      <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 44 }}>NET</TableCell>
+                      <TableCell sx={{ ...cellSx, color: 'primary.contrastText', fontWeight: 'bold', minWidth: 44 }}>{isBestBall2 ? '+/−' : 'NET'}</TableCell>
                     </>
                   )}
                 </TableRow>
@@ -290,7 +380,7 @@ const TournamentScorecardViewer = () => {
               </TableHead>
 
               <TableBody>
-                {rankedGroups.length === 0 && (
+                {((isBestBall2 && !anyBestBallScores) || (!isBestBall2 && rankedGroups.length === 0)) && (
                   <TableRow>
                     <TableCell colSpan={displayedHoles.length + 4} sx={{ textAlign: 'center', py: 4 }}>
                       <Typography color="text.secondary">No scores entered yet.</Typography>
@@ -298,7 +388,124 @@ const TournamentScorecardViewer = () => {
                   </TableRow>
                 )}
 
-                {rankedGroups.map((group, idx) => {
+                {/* ── 2-person best ball: per-hole best NET per team ── */}
+                {isBestBall2 && anyBestBallScores && rankedBestBall.map((group, idx) => {
+                  const isLeader = idx === 0 && group.netTotal != null;
+                  const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : null;
+                  const frontNet = displayedHoles.slice(0, 9).reduce((s, h) => {
+                    const v = group.holeNet[h.hole_number];
+                    return v != null ? s + v : s;
+                  }, 0);
+                  const backNet = displayedHoles.slice(9, 18).reduce((s, h) => {
+                    const v = group.holeNet[h.hole_number];
+                    return v != null ? s + v : s;
+                  }, 0);
+                  const toPar = group.scoreToPar;
+                  const toParLabel = toPar == null ? '' : toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : `${toPar}`;
+
+                  return (
+                    <TableRow
+                      key={group.team.id}
+                      sx={{
+                        bgcolor: isLeader ? 'success.light' : undefined,
+                        '&:hover': { filter: 'brightness(0.97)' },
+                      }}
+                    >
+                      {/* Team name */}
+                      <TableCell sx={{ ...cellSx, textAlign: 'left' }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                          {medal && <span>{medal}</span>}
+                          <Box>
+                            <Typography variant="body2" fontWeight="bold">{group.team.name}</Typography>
+                            {formatTeeTime(teamTeeTimes[group.team.id]) && (
+                              <Typography variant="caption" color="text.secondary" display="block">
+                                Tee Time: {formatTeeTime(teamTeeTimes[group.team.id])}
+                              </Typography>
+                            )}
+                            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.25 }}>
+                              {group.members.map((m, i) => (
+                                <React.Fragment key={m.player_id ?? i}>
+                                  {i > 0 && <Typography variant="caption" color="text.secondary">{' & '}</Typography>}
+                                  <PlayerLink
+                                    playerId={m.player_id}
+                                    playerName={m.player?.name ?? '?'}
+                                    variant="caption"
+                                    color="text.secondary"
+                                  />
+                                </React.Fragment>
+                              ))}
+                              <Typography variant="caption" color="text.secondary">{' · Best Net'}</Typography>
+                            </Box>
+                            {group.thru > 0 && group.thru < displayedHoles.length && (
+                              <Typography variant="caption" color="text.secondary" display="block">
+                                Thru {group.thru}
+                              </Typography>
+                            )}
+                          </Box>
+                        </Box>
+                      </TableCell>
+
+                      {/* Per-hole best net */}
+                      {displayedHoles.map((h, hIdx) => {
+                        const net = group.holeNet[h.hole_number] ?? null;
+                        return (
+                          <React.Fragment key={h.hole_number}>
+                            {is18Hole && hIdx === 9 && (
+                              <TableCell sx={{ ...cellSx, fontWeight: 'bold' }}>{frontNet || ''}</TableCell>
+                            )}
+                            <TableCell sx={{ ...cellSx, fontWeight: 'bold' }}>
+                              {net != null
+                                ? <GrossScore score={net} par={h.par} />
+                                : ''}
+                            </TableCell>
+                          </React.Fragment>
+                        );
+                      })}
+
+                      {/* Back-nine net (18-hole) or single 9-hole net total */}
+                      <TableCell sx={{ ...cellSx, fontWeight: 'bold' }}>
+                        {is18Hole ? (backNet || '') : (
+                          <>{group.netTotal ?? ''}
+                          {toPar != null && (
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              {toParLabel}
+                            </Typography>
+                          )}</>
+                        )}
+                      </TableCell>
+                      {/* 18-hole net total */}
+                      {is18Hole && (
+                        <TableCell sx={{ ...cellSx, fontWeight: 'bold' }}>
+                          {group.netTotal ?? ''}
+                          {toPar != null && (
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              {toParLabel}
+                            </Typography>
+                          )}
+                        </TableCell>
+                      )}
+
+                      {/* Team course handicaps (85% allowance) */}
+                      <TableCell sx={{ ...cellSx, color: 'text.secondary' }}>
+                        {group.memberHandicaps.join(' / ')}
+                      </TableCell>
+                      {/* Score to par */}
+                      <TableCell
+                        sx={{
+                          ...cellSx,
+                          fontWeight: 'bold',
+                          color: isLeader ? 'success.dark'
+                            : toPar != null && toPar < 0 ? 'success.main'
+                            : 'text.primary',
+                        }}
+                      >
+                        {toParLabel || '—'}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+
+                {!isBestBall2 && rankedGroups.map((group, idx) => {
                   const teamScore = scores.find(s => s.player_id === group.representative?.player_id);
                   const gross = teamScore?.gross_score ?? null;
                   const net = teamScore?.net_score ?? null;
@@ -328,9 +535,19 @@ const TournamentScorecardViewer = () => {
                                 Tee Time: {formatTeeTime(teamTeeTimes[group.team.id])}
                               </Typography>
                             )}
-                            <Typography variant="caption" color="text.secondary" display="block" noWrap>
-                              {group.members.map(m => m.player?.name ?? '?').join(', ')}
-                            </Typography>
+                            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.25 }}>
+                              {group.members.map((m, i) => (
+                                <React.Fragment key={m.player_id ?? i}>
+                                  {i > 0 && <Typography variant="caption" color="text.secondary">{', '}</Typography>}
+                                  <PlayerLink
+                                    playerId={m.player_id}
+                                    playerName={m.player?.name ?? '?'}
+                                    variant="caption"
+                                    color="text.secondary"
+                                  />
+                                </React.Fragment>
+                              ))}
+                            </Box>
                           </Box>
                           {dnf && <Chip label="DNF" size="small" color="error" sx={{ ml: 0.5 }} />}
                         </Box>
@@ -339,7 +556,6 @@ const TournamentScorecardViewer = () => {
                       {/* Per-hole scores */}
                       {displayedHoles.map((h, idx) => {
                         const score = holeScores[h.hole_number] ?? null;
-                        const diff = score != null ? score - h.par : null;
                         const outGross = is18Hole && idx === 9
                           ? displayedHoles.slice(0, 9).reduce((s, fh) => {
                               const hs = holeScores[fh.hole_number];
@@ -353,20 +569,10 @@ const TournamentScorecardViewer = () => {
                                 {dnf ? '—' : (outGross ?? '')}
                               </TableCell>
                             )}
-                            <TableCell
-                              sx={{
-                                ...cellSx,
-                                fontWeight: 'bold',
-                                color:
-                                  diff == null ? 'text.disabled'
-                                  : diff <= -2 ? '#c0392b'
-                                  : diff === -1 ? '#e74c3c'
-                                  : diff === 0 ? 'text.primary'
-                                  : diff === 1 ? 'text.secondary'
-                                  : 'warning.dark',
-                              }}
-                            >
-                              {score ?? (dnf ? '—' : '')}
+                            <TableCell sx={{ ...cellSx, fontWeight: 'bold' }}>
+                              {score != null
+                                ? <GrossScore score={score} par={h.par} />
+                                : (dnf ? '—' : '')}
                             </TableCell>
                           </React.Fragment>
                         );

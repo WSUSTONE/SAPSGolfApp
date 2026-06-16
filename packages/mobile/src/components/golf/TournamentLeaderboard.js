@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,12 +7,14 @@ import {
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { AppState } from 'react-native';
 import { supabase } from '../../config/supabase';
 import { Colors, Spacing, BorderRadius, Typography } from '../../styles/CommonStyles';
 import { useTheme } from '../../contexts/ThemeContext';
 
 const ScoringTypeRequiresTeams = (scoringType) =>
-  ['combined_net', 'combined_gross', 'best_ball', 'scramble', 'scramble_6', 'team_cup', 'best_3_of_4', 'best_3_of_4_net'].includes(scoringType);
+  ['combined_net', 'combined_gross', 'best_ball', 'scramble', 'scramble_6', 'team_cup', 'best_3_of_4', 'best_3_of_4_net', 'best_ball_2'].includes(scoringType);
 
 const getOrdinalSuffix = (n, isTied = false) => {
   if (n === undefined || n === null) return '—';
@@ -64,24 +66,36 @@ export default function TournamentLeaderboard({
   const [viewMode, setViewMode] = useState(
     ScoringTypeRequiresTeams(tournament?.scoring_type) ? 'team' : 'individual'
   );
+  // best_ball_2 specific — data from get_best_ball_leaderboard RPC
+  const [bbTeams, setBbTeams] = useState([]);
+  const [bbIndividuals, setBbIndividuals] = useState([]);
+  const isBestBall2 = tournament?.scoring_type === 'best_ball_2';
+  const initialLoadDone = useRef(false);
 
   // Use stable primitive keys to avoid re-fetching on every parent re-render
   const tournamentId = tournament?.id;
   const playerIds = players.map((p) => p.player_id).join(',');
-  const teamIds = teams.map((t) => t.id).join(',');
+  const teamIdsKey = teams.map((t) => t.id).join(',');
   const roundIds = rounds.map((r) => r.id).join(',');
 
-  useEffect(() => {
-    if (tournament && rounds.length > 0) {
-      fetchScores();
-    } else {
-      setLoading(false);
-    }
-  }, [tournamentId, playerIds, teamIds, roundIds]);
-
-  const fetchScores = async () => {
-    setLoading(true);
+  const fetchScores = useCallback(async () => {
+    // Only show full loading spinner on first load; silent refresh after that
+    if (!initialLoadDone.current) setLoading(true);
     try {
+      // best_ball_2: use dedicated RPC for accurate hole-by-hole best-net calc
+      if (isBestBall2) {
+        const roundId = roundFilter !== 'all' ? roundFilter : null;
+        const { data, error } = await supabase.rpc('get_best_ball_leaderboard', {
+          p_tournament_id: tournamentId,
+          p_round_id: roundId,
+        });
+        if (!error && data?.success) {
+          setBbTeams(data.teams ?? []);
+          setBbIndividuals(data.individuals ?? []);
+        }
+        return;
+      }
+
       let assignmentMap = {};
       if (tournament?.scoring_type === 'scramble_6' && rounds.length > 0) {
         const roundIds = rounds.map((r) => r.id).filter(Boolean);
@@ -327,7 +341,65 @@ export default function TournamentLeaderboard({
     } finally {
       setLoading(false);
     }
-  };
+  }, [tournamentId, isBestBall2, roundFilter, playerIds, teamIdsKey, roundIds]);
+
+  // Initial load + re-fetch when key data changes
+  useEffect(() => {
+    if (tournament && rounds.length > 0) {
+      initialLoadDone.current = false;
+      fetchScores().finally(() => { initialLoadDone.current = true; });
+    } else {
+      setLoading(false);
+    }
+  }, [tournamentId, playerIds, teamIdsKey, roundIds]);
+
+  // Re-fetch best_ball_2 when round filter changes
+  useEffect(() => {
+    if (isBestBall2 && tournamentId && rounds.length > 0) fetchScores();
+  }, [roundFilter]);
+
+  // Stable ref to latest fetchScores — lets polling / realtime / focus effects
+  // call the freshest version without resetting their timers on every re-render.
+  const fetchScoresRef = useRef(fetchScores);
+  useEffect(() => { fetchScoresRef.current = fetchScores; }, [fetchScores]);
+
+  // 15-second polling — primary auto-refresh path
+  useEffect(() => {
+    if (!tournamentId || !rounds.length) return;
+    const interval = setInterval(() => fetchScoresRef.current(), 15_000);
+    return () => clearInterval(interval);
+  }, [tournamentId, rounds.length]);
+
+  // Refetch when the screen regains focus (user navigates back from scoring)
+  useFocusEffect(
+    useCallback(() => {
+      if (tournamentId && rounds.length) fetchScoresRef.current();
+    }, [tournamentId, rounds.length])
+  );
+
+  // Refetch when the app returns to foreground
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && tournamentId && rounds.length) {
+        fetchScoresRef.current();
+      }
+    });
+    return () => sub.remove();
+  }, [tournamentId, rounds.length]);
+
+  // Realtime bonus: instant update when any score row changes for this tournament
+  useEffect(() => {
+    if (!tournamentId) return;
+    const channel = supabase
+      .channel(`leaderboard-scores-${tournamentId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tournament_scores' },
+        (payload) => {
+          const changed = payload?.new ?? payload?.old;
+          if (changed?.tournament_id === tournamentId) fetchScoresRef.current();
+        })
+      .subscribe();
+    return () => supabase.removeChannel(channel);
+  }, [tournamentId]);
 
   const getTeamRoundScore = (teamId, roundId) => {
     const team = teamScores.find((t) => t.id === teamId);
@@ -356,7 +428,10 @@ export default function TournamentLeaderboard({
     );
   }
 
-  if (playerScores.length === 0 && teamScores.length === 0) {
+  // best_ball_2 stores its leaderboard in bbTeams / bbIndividuals; everything
+  // else uses playerScores / teamScores. Skip the global empty state for
+  // best_ball_2 — the per-section empty handlers below render the right copy.
+  if (!isBestBall2 && playerScores.length === 0 && teamScores.length === 0) {
     return (
       <View style={styles.center}>
         <Text style={styles.emptyIcon}>📊</Text>
@@ -417,8 +492,95 @@ export default function TournamentLeaderboard({
         </View>
       )}
 
-      {/* Team leaderboard */}
-      {viewMode === 'team' && isTeamTournament && (
+      {/* ── best_ball_2 team leaderboard ── */}
+      {isBestBall2 && viewMode === 'team' && (
+        <View>
+          <View style={styles.headerRow}>
+            <Text style={[styles.hCell, styles.posCol]}>Pos</Text>
+            <Text style={[styles.hCell, styles.nameCol]}>Team</Text>
+            <Text style={[styles.hCell, styles.scoreCol]}>Gross</Text>
+            <Text style={[styles.hCell, styles.scoreCol]}>Net</Text>
+            <Text style={[styles.hCell, styles.scoreCol]}>+/-</Text>
+            <Text style={[styles.hCell, styles.scoreCol]}>Thru</Text>
+          </View>
+          {bbTeams.length === 0 ? (
+            <View style={styles.center}>
+              <Text style={styles.emptyText}>No scores recorded yet</Text>
+            </View>
+          ) : (
+            bbTeams.map((team, idx) => {
+              const toPar = team.score_to_par;
+              const toParLabel = toPar == null ? '—' : toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : `${toPar}`;
+              const thruText = team.holes_completed > 0
+                ? (team.holes_completed >= 18 ? 'F' : `${team.holes_completed}`)
+                : 'NS';
+              const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : null;
+              return (
+                <View key={team.team_id} style={[styles.row, idx < 3 && styles.topRow]}>
+                  <Text style={[styles.cell, styles.posCol, styles.posText]}>
+                    {medal ?? getOrdinalSuffix(idx + 1)}
+                  </Text>
+                  <View style={[styles.nameCol, { paddingHorizontal: 6 }]}>
+                    <Text style={styles.nameText}>{team.team_name}</Text>
+                    <Text style={styles.subText} numberOfLines={1}>
+                      {(team.players ?? []).map(p => p.player_name).join(' & ')}
+                    </Text>
+                  </View>
+                  <Text style={[styles.cell, styles.scoreCol]}>{team.team_gross ?? '—'}</Text>
+                  <Text style={[styles.cell, styles.scoreCol]}>{team.team_net ?? '—'}</Text>
+                  <Text style={[styles.cell, styles.scoreCol, styles.totalText,
+                    toPar < 0 ? { color: Colors.success } : toPar === 0 ? { color: Colors.primary } : {}]}>
+                    {toParLabel}
+                  </Text>
+                  <Text style={[styles.cell, styles.scoreCol, { color: colors.textSecondary }]}>
+                    {thruText}
+                  </Text>
+                </View>
+              );
+            })
+          )}
+        </View>
+      )}
+
+      {/* ── best_ball_2 individual leaderboard ── */}
+      {isBestBall2 && viewMode === 'individual' && (
+        <View>
+          <View style={styles.headerRow}>
+            <Text style={[styles.hCell, styles.posCol]}>Pos</Text>
+            <Text style={[styles.hCell, styles.nameCol]}>Player</Text>
+            <Text style={[styles.hCell, styles.scoreCol]}>Gross</Text>
+            <Text style={[styles.hCell, styles.scoreCol]}>Net</Text>
+            <Text style={[styles.hCell, styles.scoreCol]}>+/-</Text>
+            <Text style={[styles.hCell, styles.scoreCol]}>Thru</Text>
+          </View>
+          {bbIndividuals.map((ind, idx) => {
+            const toPar = ind.net_to_par;
+            const toParLabel = toPar == null ? '—' : toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : `${toPar}`;
+            const isMe = ind.player_id === currentPlayerId;
+            return (
+              <View key={ind.player_id} style={[styles.row, idx < 3 && styles.topRow, isMe && styles.meRow]}>
+                <Text style={[styles.cell, styles.posCol, styles.posText]}>{idx + 1}</Text>
+                <View style={[styles.nameCol, { paddingHorizontal: 6 }]}>
+                  <Text style={[styles.nameText, isMe && styles.meName]}>{ind.player_name}</Text>
+                  <Text style={styles.subText}>{ind.team_name} · HCP {ind.course_handicap ?? '?'}</Text>
+                </View>
+                <Text style={[styles.cell, styles.scoreCol]}>{ind.gross_total ?? '—'}</Text>
+                <Text style={[styles.cell, styles.scoreCol]}>{ind.net_total ?? '—'}</Text>
+                <Text style={[styles.cell, styles.scoreCol, styles.totalText,
+                  toPar < 0 ? { color: Colors.success } : toPar === 0 ? { color: Colors.primary } : {}]}>
+                  {toParLabel}
+                </Text>
+                <Text style={[styles.cell, styles.scoreCol, { color: colors.textSecondary }]}>
+                  {ind.holes_completed > 0 ? (ind.holes_completed >= 18 ? 'F' : `${ind.holes_completed}`) : 'NS'}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
+
+      {/* Team leaderboard (non best_ball_2) */}
+      {!isBestBall2 && viewMode === 'team' && isTeamTournament && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <View>
             {/* Table header */}
@@ -534,8 +696,8 @@ export default function TournamentLeaderboard({
         </ScrollView>
       )}
 
-      {/* Individual leaderboard */}
-      {(viewMode === 'individual' || !isTeamTournament) && (
+      {/* Individual leaderboard (non best_ball_2) */}
+      {!isBestBall2 && (viewMode === 'individual' || !isTeamTournament) && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <View>
             {/* Header */}
@@ -629,10 +791,10 @@ export default function TournamentLeaderboard({
   );
 }
 
-const COL_POS = 48;
-const COL_NAME = 140;
+const COL_POS = 36;
+const COL_NAME = 130;
 const COL_TEAM_LABEL = 110;
-const COL_SCORE = 72;
+const COL_SCORE = 48;
 
 const makeStyles = (colors) => StyleSheet.create({
   container: { flex: 1 },

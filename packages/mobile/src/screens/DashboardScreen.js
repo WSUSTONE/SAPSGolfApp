@@ -335,7 +335,35 @@ export default function DashboardScreen({ navigation }) {
 
   const enterTournamentScore = async (tournament) => {
     try {
-      // Find the player's team in this tournament
+      // best_ball_2: find the player's playing group and go straight to it
+      if (tournament.scoring_type === 'best_ball_2') {
+        const { data: groups } = await supabase
+          .from('tournament_playing_group_players')
+          .select('group_id, tournament_playing_groups(round_id, tee_time, tournament_rounds(name, round_number))')
+          .eq('player_id', player.id)
+          .eq('tournament_playing_groups.tournament_id', tournament.id);
+
+        if (groups?.length === 1) {
+          const g = groups[0];
+          const groupInfo = g.tournament_playing_groups;
+          navigation.navigate('PlayingGroupScorecard', {
+            groupId: g.group_id,
+            tournamentName: tournament.name,
+            roundName: groupInfo?.tournament_rounds?.name ?? `Round ${groupInfo?.tournament_rounds?.round_number ?? ''}`,
+            teeTime: groupInfo?.tee_time ?? null,
+          });
+          return;
+        }
+        // Multiple rounds or no group yet — fall through to rounds tab
+        navigation.navigate('TournamentDetails', {
+          tournamentId: tournament.id,
+          tournamentName: tournament.name,
+          initialTab: 'rounds',
+        });
+        return;
+      }
+
+      // Find the player's team in this tournament (scramble_6 / other)
       const { data: tp } = await supabase
         .from('tournament_players')
         .select('team_id')
@@ -367,7 +395,6 @@ export default function DashboardScreen({ navigation }) {
       }
 
       // Mirror web logic: show Enter Score for rounds where my team is assigned
-      // (or if no assignments exist yet, show for all rounds)
       const myRounds = rounds.filter(r => {
         const assigned = rtMap[r.id];
         return myTeamId && (!assigned?.length || assigned.includes(myTeamId));

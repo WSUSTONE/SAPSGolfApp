@@ -997,11 +997,15 @@ export default function TournamentDetailsScreen({ route, navigation }) {
         }
       >
         {activeTab === 'overview' && (
-          <OverviewTab 
-            tournament={tournament} 
-            players={players} 
-            teams={teams} 
+          <OverviewTab
+            tournament={tournament}
+            players={players}
+            teams={teams}
             teamPoints={teamPoints}
+            rounds={rounds}
+            navigation={navigation}
+            currentPlayerId={player?.id}
+            onSwitchToLeaderboard={() => setActiveTab('leaderboard')}
             isRegistrationOpen={isRegistrationOpen}
             mySignup={mySignup}
             myDecline={myDecline}
@@ -1047,6 +1051,7 @@ export default function TournamentDetailsScreen({ route, navigation }) {
             myTeamId={myTeamId}
             roundTeamIds={roundTeamIds}
             onLeaderboardPress={() => setActiveTab('leaderboard')}
+            currentPlayerId={player?.id}
           />
         )}
       </ScrollView>
@@ -1072,11 +1077,94 @@ function LeaderboardTab({ tournament, players, teams, rounds, currentPlayerId })
 }
 
 // Overview Tab Component
-function OverviewTab({ 
-  tournament, 
-  players, 
-  teams, 
+/**
+ * Score-entry shortcut card shown on the Overview tab once the tournament has started.
+ * Lists every non-completed round and offers a one-tap path to the player's
+ * playing-group scorecard (only for scoring formats that route through it).
+ */
+function ScoreEntryCard({ tournament, rounds, currentPlayerId, navigation, onSwitchToLeaderboard }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const isBestBall2 = tournament?.scoring_type === 'best_ball_2';
+
+  // Only formats that use the PlayingGroupScorecard route are linked from here today.
+  if (!isBestBall2) return null;
+
+  const enterableRounds = rounds.filter((r) => r.status !== 'completed');
+  if (enterableRounds.length === 0) return null;
+
+  const handleEnter = async (round) => {
+    if (!currentPlayerId || !navigation) return;
+    try {
+      const { data: groups } = await supabase
+        .from('tournament_playing_group_players')
+        .select('group_id, tournament_playing_groups(tee_time)')
+        .eq('player_id', currentPlayerId)
+        .eq('tournament_playing_groups.round_id', round.id);
+      if (groups?.length > 0) {
+        navigation.navigate('PlayingGroupScorecard', {
+          groupId: groups[0].group_id,
+          tournamentName: tournament.name,
+          roundName: round.name || `Round ${round.round_number}`,
+          teeTime: groups[0].tournament_playing_groups?.tee_time ?? null,
+        });
+      } else {
+        Alert.alert('Not Assigned', 'You have not been assigned to a playing group for this round yet.');
+      }
+    } catch {
+      Alert.alert('Error', 'Failed to find your playing group.');
+    }
+  };
+
+  return (
+    <View style={[styles.card, { backgroundColor: colors.cardBackground, borderLeftWidth: 4, borderLeftColor: Colors.primary }]}>
+      <Text style={[styles.cardTitle, { marginBottom: Spacing.sm }]}>Enter Score</Text>
+      {enterableRounds.map((round) => {
+        const label = round.name || `Round ${round.round_number}`;
+        const cfg = getStatusConfig(round.status);
+        return (
+          <View key={round.id} style={{ marginBottom: Spacing.sm }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.xs }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flex: 1 }}>
+                <Text style={{ fontSize: Typography.md, fontWeight: '700', color: colors.textPrimary }}>{label}</Text>
+                <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: BorderRadius.sm, backgroundColor: cfg.bgColor }}>
+                  <Text style={{ fontSize: Typography.xs, fontWeight: '600', color: cfg.color }}>{cfg.label}</Text>
+                </View>
+              </View>
+              {round.date && (
+                <Text style={{ fontSize: Typography.xs, color: colors.textSecondary }}>{formatDateLocal(round.date)}</Text>
+              )}
+            </View>
+            <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
+              <TouchableOpacity
+                onPress={() => handleEnter(round)}
+                style={{ flex: 1, backgroundColor: Colors.primary, paddingVertical: Spacing.sm, borderRadius: BorderRadius.md, alignItems: 'center' }}
+              >
+                <Text style={{ color: Colors.textOnPrimary, fontWeight: '700' }}>⛳ Enter Score</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => onSwitchToLeaderboard?.()}
+                style={{ flex: 1, paddingVertical: Spacing.sm, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.primary, alignItems: 'center' }}
+              >
+                <Text style={{ color: Colors.primary, fontWeight: '700' }}>🏆 Leaderboard</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function OverviewTab({
+  tournament,
+  players,
+  teams,
   teamPoints = {},
+  rounds = [],
+  navigation,
+  currentPlayerId,
+  onSwitchToLeaderboard,
   isRegistrationOpen,
   mySignup,
   myDecline,
@@ -1177,8 +1265,20 @@ function OverviewTab({
         </View>
       </View>
 
-      {/* Registration / Decline UI — always show when registration open OR player already has a state */}
-      {(tournament.is_registration_open || mySignup || myDecline) && (
+      {/* Score-entry shortcut — show once the tournament has started, for any round
+          that the signed-in player has been assigned to a playing group for. */}
+      {computedStatus !== 'upcoming' && currentPlayerId && rounds.length > 0 && (
+        <ScoreEntryCard
+          tournament={tournament}
+          rounds={rounds}
+          currentPlayerId={currentPlayerId}
+          navigation={navigation}
+          onSwitchToLeaderboard={onSwitchToLeaderboard}
+        />
+      )}
+
+      {/* Registration / Decline UI — only relevant before the tournament starts. */}
+      {computedStatus === 'upcoming' && (tournament.is_registration_open || mySignup || myDecline) && (
         <View style={[styles.card, {
           backgroundColor: mySignup
             ? Colors.successLight
@@ -2023,10 +2123,11 @@ function HorseRaceBracketTab({ rounds, teams, roundTeams, scores }) {
 }
 
 // Rounds Tab Component (for regular tournaments)
-function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}, onLeaderboardPress }) {
+function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}, onLeaderboardPress, currentPlayerId }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const isScramble6 = tournament?.scoring_type === 'scramble_6';
+  const isBestBall2 = tournament?.scoring_type === 'best_ball_2';
 
   if (rounds.length === 0) {
     return (
@@ -2046,6 +2147,29 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
         const canEnterScore = isScramble6 && myTeamId &&
           (assignedIds.length === 0 || assignedIds.includes(myTeamId));
 
+        const handleEnterBestBall = async () => {
+          if (!currentPlayerId || !navigation) return;
+          try {
+            const { data: groups } = await supabase
+              .from('tournament_playing_group_players')
+              .select('group_id, tournament_playing_groups(tee_time)')
+              .eq('player_id', currentPlayerId)
+              .eq('tournament_playing_groups.round_id', round.id);
+            if (groups?.length > 0) {
+              navigation.navigate('PlayingGroupScorecard', {
+                groupId: groups[0].group_id,
+                tournamentName: tournament.name,
+                roundName: roundLabel,
+                teeTime: groups[0].tournament_playing_groups?.tee_time ?? null,
+              });
+            } else {
+              Alert.alert('Not Assigned', 'You have not been assigned to a playing group for this round yet.');
+            }
+          } catch {
+            Alert.alert('Error', 'Failed to find your playing group.');
+          }
+        };
+
         return (
           <View key={round.id} style={[styles.roundCard, { backgroundColor: colors.cardBackground }]}>
             <View style={styles.roundHeader}>
@@ -2061,6 +2185,24 @@ function RoundsTab({ rounds, tournament, navigation, myTeamId, roundTeamIds = {}
             )}
             {round.course?.name && (
               <Text style={styles.roundCourse}>{round.course.name}</Text>
+            )}
+            {isBestBall2 && navigation && (
+              <View style={styles.roundActions}>
+                <TouchableOpacity
+                  style={styles.roundActionBtn}
+                  onPress={handleEnterBestBall}
+                >
+                  <Text style={styles.roundActionBtnText}>⛳ Enter Score</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.roundActionBtn, styles.roundActionBtnSecondary]}
+                  onPress={() => onLeaderboardPress?.()}
+                >
+                  <Text style={[styles.roundActionBtnText, styles.roundActionBtnTextSecondary]}>
+                    🏆 Leaderboard
+                  </Text>
+                </TouchableOpacity>
+              </View>
             )}
             {isScramble6 && navigation && (
               <View style={styles.roundActions}>

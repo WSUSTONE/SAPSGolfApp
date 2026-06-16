@@ -81,6 +81,9 @@ export interface PlayerLeaderboardEntry {
   matches_played: number;
   matches_won: number;
   total_points: number;
+  times_absent?: number;
+  first_half_absences?: number;
+  second_half_absences?: number;
   average_points: number;
   average_gross_score: number;
   average_net_score: number;

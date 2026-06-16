@@ -3,6 +3,7 @@ import { Box, Link, Typography, TypographyProps } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { styled } from '@mui/material/styles';
 import { RookieChip } from './RookieChip';
+import { useAuth } from '../contexts/AuthContext';
 
 interface PlayerLinkProps {
   playerId: string;
@@ -13,6 +14,8 @@ interface PlayerLinkProps {
   onClick?: () => void;
   disabled?: boolean;
   isRookie?: boolean;
+  /** Render as plain text when playerId matches the signed-in player. Default true. */
+  suppressSelfLink?: boolean;
 }
 
 const StyledPlayerLink = styled(Link)(({ theme }) => ({
@@ -46,8 +49,11 @@ export const PlayerLink: React.FC<PlayerLinkProps> = ({
   onClick,
   disabled = false,
   isRookie = false,
+  suppressSelfLink = true,
 }) => {
   const navigate = useNavigate();
+  const { player } = useAuth();
+  const isSelf = suppressSelfLink && player?.id === playerId;
 
   const handleClick = (event: React.MouseEvent) => {
     if (disabled) {
@@ -66,12 +72,12 @@ export const PlayerLink: React.FC<PlayerLinkProps> = ({
     navigate(`/players/${playerId}`);
   };
 
-  if (disabled) {
+  if (disabled || isSelf) {
     return (
       <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
         <Typography
           variant={variant}
-          color="textSecondary"
+          color={disabled ? 'textSecondary' : color}
           className={className}
         >
           {playerName}

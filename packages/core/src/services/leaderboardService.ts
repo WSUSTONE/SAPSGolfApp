@@ -161,10 +161,21 @@ export class LeaderboardService {
         }
       });
 
-      // Step 3: Get completed match stats for the season in one query
+      // Step 3a: Fetch split_week_number for this season (0 = no split)
+      let splitWeek = 0;
+      if (seasonId) {
+        const { data: seasonRow } = await this.supabase
+          .from('seasons')
+          .select('split_week_number')
+          .eq('id', seasonId)
+          .single();
+        splitWeek = seasonRow?.split_week_number ?? 0;
+      }
+
+      // Step 3b: Get completed match stats for the season in one query
       let matchQuery = this.supabase
         .from('player_matches')
-        .select('player_id, opponent_id, points, opponent_points, gross_score, net_score, opponent_gross_score, opponent_net_score, matches!inner(season_id, status)')
+        .select('player_id, opponent_id, points, opponent_points, gross_score, net_score, opponent_gross_score, opponent_net_score, player_absent, opponent_absent, matches!inner(season_id, status, week_number)')
         .eq('matches.status', 'completed');
       if (seasonId) matchQuery = matchQuery.eq('matches.season_id', seasonId);
       const { data: matchRows, error: matchError } = await matchQuery;
@@ -174,11 +185,12 @@ export class LeaderboardService {
       const statsMap = new Map<string, {
         total_points: number; matches_played: number; matches_won: number;
         gross_scores: number[]; net_scores: number[];
+        times_absent: number; first_half_absences: number; second_half_absences: number;
       }>();
 
       const ensureStats = (pid: string) => {
         if (!statsMap.has(pid)) {
-          statsMap.set(pid, { total_points: 0, matches_played: 0, matches_won: 0, gross_scores: [], net_scores: [] });
+          statsMap.set(pid, { total_points: 0, matches_played: 0, matches_won: 0, gross_scores: [], net_scores: [], times_absent: 0, first_half_absences: 0, second_half_absences: 0 });
         }
         return statsMap.get(pid)!;
       };
@@ -191,6 +203,12 @@ export class LeaderboardService {
           if ((row.points ?? 0) > (row.opponent_points ?? 0)) s.matches_won++;
           if (row.gross_score) s.gross_scores.push(row.gross_score);
           if (row.net_score) s.net_scores.push(row.net_score);
+          if (row.player_absent) {
+            s.times_absent++;
+            const wk = row.matches?.week_number ?? 0;
+            if (splitWeek > 0 && wk >= splitWeek) s.second_half_absences++;
+            else s.first_half_absences++;
+          }
         }
         if (row.opponent_id) {
           const s = ensureStats(row.opponent_id);
@@ -199,6 +217,12 @@ export class LeaderboardService {
           if ((row.opponent_points ?? 0) > (row.points ?? 0)) s.matches_won++;
           if (row.opponent_gross_score) s.gross_scores.push(row.opponent_gross_score);
           if (row.opponent_net_score) s.net_scores.push(row.opponent_net_score);
+          if (row.opponent_absent) {
+            s.times_absent++;
+            const wk = row.matches?.week_number ?? 0;
+            if (splitWeek > 0 && wk >= splitWeek) s.second_half_absences++;
+            else s.first_half_absences++;
+          }
         }
       });
 
@@ -218,6 +242,9 @@ export class LeaderboardService {
           matches_played: stats?.matches_played ?? 0,
           matches_won: stats?.matches_won ?? 0,
           total_points: stats?.total_points ?? 0,
+          times_absent: stats?.times_absent ?? 0,
+          first_half_absences: stats?.first_half_absences ?? 0,
+          second_half_absences: stats?.second_half_absences ?? 0,
           average_points: stats && stats.matches_played > 0
             ? Math.round((stats.total_points / stats.matches_played) * 100) / 100 : 0,
           average_gross_score: grossScores.length > 0

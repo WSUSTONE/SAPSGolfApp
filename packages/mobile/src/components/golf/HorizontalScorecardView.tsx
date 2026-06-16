@@ -10,7 +10,7 @@ import {
   Animated,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing } from '../../styles/theme';
+import { Colors, Spacing, BorderRadius, Typography } from '../../styles/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import ScorePad from './ScorePad';
 import ScorecardPhoto from './ScorecardPhoto';
@@ -18,6 +18,7 @@ import { CommonStyles } from '../../styles/CommonStyles';
 import { formatDateLocal, formatTeeTime } from '../../utils/dateUtils';
 import { formatPlayerNameShort } from '../../utils/playerNameUtils';
 import TeeBadge from './TeeBadge';
+import GrossScore from './GrossScore';
 
 // SAPS Scoring Utility Functions - USGA-compliant implementation
 // Based on shared/src/utils/scoreCalculations.ts
@@ -225,6 +226,7 @@ interface HorizontalScorecardViewProps {
   scorecardImageUrl?: string | null;
   playerAbsent?: boolean;
   opponentAbsent?: boolean;
+  onShowHoleByHole?: () => void;
 }
 
 export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = ({
@@ -243,6 +245,7 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
   scorecardImageUrl,
   playerAbsent = false,
   opponentAbsent = false,
+  onShowHoleByHole,
 }) => {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -442,6 +445,18 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
         </View>
       </View>
 
+      {/* View toggle — Hole by Hole / Full Scorecard */}
+      {onShowHoleByHole && (
+        <View style={styles.viewTabs}>
+          <TouchableOpacity style={styles.viewTab} onPress={onShowHoleByHole}>
+            <Text style={styles.viewTabText}>Hole by Hole</Text>
+          </TouchableOpacity>
+          <View style={[styles.viewTab, styles.viewTabActive]}>
+            <Text style={[styles.viewTabText, styles.viewTabTextActive]}>Full Scorecard</Text>
+          </View>
+        </View>
+      )}
+
       <View style={styles.scorecard}>
         {/* Header with sticky Player/Total and scrollable holes */}
         <View style={styles.stickyRow}>
@@ -524,7 +539,11 @@ export const HorizontalScorecardView: React.FC<HorizontalScorecardViewProps> = (
                       >
                         {score ? (
                           <>
-                            <Text style={[styles.scoreText, { color: isCapped ? Colors.warning : getScoreColor(score, hole.par) }]}>{score}</Text>
+                            {isCapped ? (
+                              <Text style={[styles.scoreText, { color: Colors.warning }]}>{score}</Text>
+                            ) : (
+                              <GrossScore score={score} par={hole.par} size={20} textStyle={styles.scoreText} />
+                            )}
                             {net !== null && net < score && (
                               <Text style={styles.netScoreText}>{net}</Text>
                             )}
@@ -1049,5 +1068,32 @@ const makeStyles = (colors: any) => StyleSheet.create({
   readOnlyCell: {
     opacity: 0.7,
     backgroundColor: colors.backgroundSecondary,
+  },
+  // View toggle (Hole by Hole / Full Scorecard)
+  viewTabs: {
+    flexDirection: 'row',
+    backgroundColor: colors.cardBackground,
+    padding: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+    gap: Spacing.sm,
+  },
+  viewTab: {
+    flex: 1,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.md,
+    backgroundColor: colors.borderLight,
+    alignItems: 'center',
+  },
+  viewTabActive: {
+    backgroundColor: Colors.primary,
+  },
+  viewTabText: {
+    fontSize: Typography.fontSize.sm,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  viewTabTextActive: {
+    color: Colors.textOnPrimary,
   },
 });

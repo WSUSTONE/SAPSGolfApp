@@ -40,6 +40,7 @@ import TournamentsScreen from './src/screens/TournamentsScreen';
 import TournamentDetailsScreen from './src/screens/TournamentDetailsScreen';
 import TournamentScorecardScreen from './src/screens/TournamentScorecardScreen';
 import TeamScorecardScreen from './src/screens/TeamScorecardScreen';
+import PlayingGroupScorecardScreen from './src/screens/PlayingGroupScorecardScreen';
 import PlayerDirectoryScreen from './src/screens/PlayerDirectoryScreen';
 import NotificationsScreen from './src/screens/NotificationsScreen';
 import FeedbackScreen from './src/screens/FeedbackScreen';
@@ -366,6 +367,7 @@ const SCREEN_TITLES = {
   Feedback: 'Send Feedback',
   Notifications: 'Notifications',
   WeeklyTeeSheet: 'Weekly Tee Sheet',
+  PlayingGroupScorecard: 'Hole-by-Hole Scoring',
 };
 
 const ROOT_TAB_SCREENS = new Set(['Dashboard', 'Leaderboard', 'Play', 'Team', 'More']);
@@ -408,6 +410,7 @@ function HomeStack() {
       <Stack.Screen name="SeasonSignup" component={SeasonSignupScreen} />
       <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />
       {/* Cross-tab targets: Dashboard and TournamentDetails navigate to these */}
+      <Stack.Screen name="PlayingGroupScorecard" component={PlayingGroupScorecardScreen} />
       <Stack.Screen name="TeamScorecard" component={TeamScorecardScreen} />
       <Stack.Screen name="TeamsBrowser" component={TeamsBrowserScreen} />
       <Stack.Screen name="Team" component={TeamScreen} />
@@ -457,6 +460,7 @@ function MoreStack() {
       <Stack.Screen name="More" component={MoreScreen} />
       <Stack.Screen name="Tournaments" component={TournamentsScreen} />
       <Stack.Screen name="TournamentDetails" component={TournamentDetailsScreen} />
+      <Stack.Screen name="PlayingGroupScorecard" component={PlayingGroupScorecardScreen} />
       <Stack.Screen name="TeamScorecard" component={TeamScorecardScreen} />
       <Stack.Screen name="PlayerDirectory" component={PlayerDirectoryScreen} />
       <Stack.Screen name="PlayerDetails" component={PlayerDetailsScreen} />

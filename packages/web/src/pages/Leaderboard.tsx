@@ -490,6 +490,22 @@ const Leaderboard: React.FC = () => {
     });
   };
 
+  const hasSplit = !!currentSeason?.split_week_number;
+
+  const teamAbsenceMap = useMemo(() => {
+    const map = new Map<string, { total: number; first: number; second: number }>();
+    playerLeaderboard.forEach(p => {
+      if (!p.team_id) return;
+      const cur = map.get(p.team_id) ?? { total: 0, first: 0, second: 0 };
+      map.set(p.team_id, {
+        total: cur.total + (p.times_absent ?? 0),
+        first: cur.first + (p.first_half_absences ?? 0),
+        second: cur.second + (p.second_half_absences ?? 0),
+      });
+    });
+    return map;
+  }, [playerLeaderboard]);
+
   // --- Event Handlers ---
   const handlePlayerSort = (field: PlayerSortField) => {
     const isAsc = playerSortField === field && playerSortDirection === 'asc';
@@ -636,6 +652,15 @@ const Leaderboard: React.FC = () => {
                 ))}
                 {showTeamColumns && <TableCell>Team</TableCell>}
                 {showTeamColumns && <TableCell>Position</TableCell>}
+                {hasSplit ? (
+                  <TableCell>
+                    {halfSeasonView === 'combined' && 'Absences'}
+                    {halfSeasonView === 'first' && '1st Absent'}
+                    {halfSeasonView === 'second' && '2nd Absent'}
+                  </TableCell>
+                ) : (
+                  <TableCell>Absences</TableCell>
+                )}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -655,6 +680,17 @@ const Leaderboard: React.FC = () => {
                   {showTeamColumns && <TableCell>{player.team_name ?? '-'}</TableCell>}
                   {showTeamColumns && <TableCell>{player.team_position ?? '-'}</TableCell>}
                   {!showTeamColumns && <TableCell>{player.team_position ?? '-'}</TableCell>}
+                  <TableCell>
+                    {hasSplit ? (
+                      halfSeasonView === 'combined'
+                        ? (player.times_absent ?? 0)
+                        : halfSeasonView === 'first'
+                          ? (player.first_half_absences ?? 0)
+                          : (player.second_half_absences ?? 0)
+                    ) : (
+                      player.times_absent ?? 0
+                    )}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -887,6 +923,15 @@ const Leaderboard: React.FC = () => {
                     </TableSortLabel>
                   </TableCell>
                 ))}
+                {hasSplit ? (
+                  <TableCell>
+                    {halfSeasonView === 'combined' && 'Absences'}
+                    {halfSeasonView === 'first' && '1st Absent'}
+                    {halfSeasonView === 'second' && '2nd Absent'}
+                  </TableCell>
+                ) : (
+                  <TableCell>Absences</TableCell>
+                )}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -898,12 +943,19 @@ const Leaderboard: React.FC = () => {
                                    isSecondHalf ? (team.second_half_rank || '-') : team.rank;
                 const displayPoints = isFirstHalf ? (team.first_half_points || 0) :
                                      isSecondHalf ? (team.second_half_points || 0) : team.total_points;
+                const absences = teamAbsenceMap.get(team.team_id);
+                const displayAbsences = isFirstHalf
+                  ? (absences?.first ?? 0)
+                  : isSecondHalf
+                    ? (absences?.second ?? 0)
+                    : (absences?.total ?? 0);
 
                 return (
                   <TableRow key={team.team_id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/teams/${team.team_id}`)}>
                     <TableCell>{displayRank}</TableCell>
                     <TableCell>{team.team_name}</TableCell>
                     <TableCell sx={{ fontWeight: 'bold' }}>{displayPoints}</TableCell>
+                    <TableCell>{displayAbsences}</TableCell>
                   </TableRow>
                 );
               })}

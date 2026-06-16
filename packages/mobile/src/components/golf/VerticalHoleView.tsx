@@ -9,12 +9,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Colors, Spacing } from '../../styles/theme';
+import { Colors, Spacing, BorderRadius, Typography } from '../../styles/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import ScorePad from './ScorePad';
 import { CommonStyles } from '../../styles/CommonStyles';
 import { formatDateLocal, formatTeeTime } from '../../utils/dateUtils';
 import TeeBadge from './TeeBadge';
+import GrossScore from './GrossScore';
 
 interface Player {
   id: string;
@@ -53,6 +54,7 @@ interface VerticalHoleViewProps {
   scorecardImageUrl?: string | null;
   playerAbsent?: boolean;
   opponentAbsent?: boolean;
+  onShowFullScorecard?: () => void;
 }
 
 export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
@@ -71,6 +73,7 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
   scorecardImageUrl,
   playerAbsent = false,
   opponentAbsent = false,
+  onShowFullScorecard,
 }) => {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -346,6 +349,18 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
         </TouchableOpacity>
       </View>
 
+      {/* View toggle — Hole by Hole / Full Scorecard */}
+      {onShowFullScorecard && (
+        <View style={styles.viewTabs}>
+          <View style={[styles.viewTab, styles.viewTabActive]}>
+            <Text style={[styles.viewTabText, styles.viewTabTextActive]}>Hole by Hole</Text>
+          </View>
+          <TouchableOpacity style={styles.viewTab} onPress={onShowFullScorecard}>
+            <Text style={styles.viewTabText}>Full Scorecard</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       <ScrollView
         style={styles.scrollArea}
         contentContainerStyle={styles.scrollContent}
@@ -515,9 +530,16 @@ export const VerticalHoleView: React.FC<VerticalHoleViewProps> = ({
                 >
                   {score != null && score > 0 ? (
                     <>
-                      <Text style={[styles.scoreDisplay, { color: isCapped ? Colors.warning : getScoreColor(score, currentHole.par) }]}>
-                        {score}
-                      </Text>
+                      {isCapped ? (
+                        <Text style={[styles.scoreDisplay, { color: Colors.warning }]}>{score}</Text>
+                      ) : (
+                        <GrossScore
+                          score={score}
+                          par={currentHole.par}
+                          size={44}
+                          textStyle={{ fontSize: 26, fontWeight: '700', lineHeight: 28, textAlign: 'center' }}
+                        />
+                      )}
                       {net !== null && net < score && (
                         <Text style={styles.netScore}>Net {net}</Text>
                       )}
@@ -1035,5 +1057,32 @@ const makeStyles = (colors: any) => StyleSheet.create({
   scoreDisplayArea: {
     alignItems: 'center',
     minWidth: 64,
+  },
+  // View toggle (Hole by Hole / Full Scorecard)
+  viewTabs: {
+    flexDirection: 'row',
+    backgroundColor: colors.cardBackground,
+    padding: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+    gap: Spacing.sm,
+  },
+  viewTab: {
+    flex: 1,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.md,
+    backgroundColor: colors.borderLight,
+    alignItems: 'center',
+  },
+  viewTabActive: {
+    backgroundColor: Colors.primary,
+  },
+  viewTabText: {
+    fontSize: Typography.fontSize.sm,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  viewTabTextActive: {
+    color: Colors.textOnPrimary,
   },
 });

@@ -391,11 +391,9 @@ const TeamScorecard = () => {
                             fontWeight: 'bold',
                             color:
                               diff == null ? undefined
-                              : diff <= -2 ? '#c0392b'
-                              : diff === -1 ? '#e74c3c'
-                              : diff === 0 ? undefined
-                              : diff === 1 ? '#888'
-                              : '#e67e22',
+                              : diff < 0 ? '#d32f2f'
+                              : diff === 0 ? '#1976d2'
+                              : '#000000',
                           },
                         }}
                         sx={{ width: 44 }}

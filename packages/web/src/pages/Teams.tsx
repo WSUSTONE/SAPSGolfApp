@@ -34,8 +34,8 @@ import SearchIcon from '@mui/icons-material/Search';
 import EditIcon from '@mui/icons-material/Edit';
 import { AdminTeamService } from '@saps-golf/core';
 import MainHero from '../components/common/MainHero';
-import { RookieChip } from '../components/RookieChip';
 import PositionBadge from '../components/match/PositionBadge';
+import PlayerLink from '../components/PlayerLink';
 
 interface Season {
   id: string;
@@ -245,13 +245,15 @@ const Teams: React.FC = () => {
                     </Box>
                     <ListItemText
                       primary={
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                          <span>{member.name}</span>
-                          {member.year_joined === new Date().getFullYear() && <RookieChip />}
-                        </Box>
+                        <PlayerLink
+                          playerId={member.player_id}
+                          playerName={member.name}
+                          variant="body1"
+                          color="text.primary"
+                          isRookie={member.year_joined === new Date().getFullYear()}
+                        />
                       }
                       secondary={`Index: ${member.index}`}
-                      primaryTypographyProps={{ fontSize: { xs: '0.875rem', sm: '1rem' } }}
                       secondaryTypographyProps={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}
                     />
                   </ListItem>
@@ -297,13 +299,15 @@ const Teams: React.FC = () => {
                         </Box>
                         <ListItemText
                           primary={
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                              <span>{member.name}</span>
-                              {member.year_joined === new Date().getFullYear() && <RookieChip />}
-                            </Box>
+                            <PlayerLink
+                              playerId={member.player_id}
+                              playerName={member.name}
+                              variant="body2"
+                              color="text.primary"
+                              isRookie={member.year_joined === new Date().getFullYear()}
+                            />
                           }
                           secondary={`Index: ${member.index}`}
-                          primaryTypographyProps={{ fontSize: { xs: '0.8rem', sm: '0.875rem' } }}
                           secondaryTypographyProps={{ fontSize: { xs: '0.7rem', sm: '0.75rem' } }}
                         />
                       </ListItem>

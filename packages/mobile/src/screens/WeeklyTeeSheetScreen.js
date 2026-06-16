@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -32,6 +32,28 @@ export default function WeeklyTeeSheetScreen({ route }) {
   const [loadingMatches, setLoadingMatches] = useState(false);
   const [error, setError] = useState(null);
   const [rookiePlayerIds, setRookiePlayerIds] = useState(new Set());
+
+  const weekScrollRef = useRef(null);
+  const weekChipXRef = useRef({});
+  const weekChipWidthRef = useRef({});
+  const weekScrollWidthRef = useRef(0);
+
+  const scrollSelectedWeekIntoView = useCallback((weekNumber, animated = true) => {
+    if (weekNumber == null) return;
+    const x = weekChipXRef.current[weekNumber];
+    const w = weekChipWidthRef.current[weekNumber];
+    if (x == null || w == null || !weekScrollRef.current) return;
+    const viewportW = weekScrollWidthRef.current || 0;
+    // Center the chip if we know the viewport width, otherwise just bring it in.
+    const target = viewportW > 0 ? Math.max(0, x - viewportW / 2 + w / 2) : Math.max(0, x - 12);
+    weekScrollRef.current.scrollTo({ x: target, animated });
+  }, []);
+
+  useEffect(() => {
+    // After layouts settle, scroll the selected chip into view.
+    const t = setTimeout(() => scrollSelectedWeekIntoView(selectedWeek, false), 50);
+    return () => clearTimeout(t);
+  }, [selectedWeek, weeks.length, scrollSelectedWeekIntoView]);
 
   const resolveSeasonAndWeeks = useCallback(async () => {
     setLoadingWeeks(true);
@@ -212,7 +234,13 @@ export default function WeeklyTeeSheetScreen({ route }) {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>Weekly Tee Sheet</Text>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.weekScroll}>
+        <ScrollView
+          ref={weekScrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.weekScroll}
+          onLayout={(e) => { weekScrollWidthRef.current = e.nativeEvent.layout.width; }}
+        >
           <View style={styles.weekRow}>
             {weeks.map((week) => {
               const selected = selectedWeek === week.week_number;
@@ -222,6 +250,13 @@ export default function WeeklyTeeSheetScreen({ route }) {
               return (
                 <TouchableOpacity
                   key={week.week_number}
+                  onLayout={(e) => {
+                    weekChipXRef.current[week.week_number] = e.nativeEvent.layout.x;
+                    weekChipWidthRef.current[week.week_number] = e.nativeEvent.layout.width;
+                    if (week.week_number === selectedWeek) {
+                      scrollSelectedWeekIntoView(week.week_number, false);
+                    }
+                  }}
                   style={[
                     styles.weekChip,
                     selected && styles.weekChipSelected,

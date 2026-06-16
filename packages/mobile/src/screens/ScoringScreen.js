@@ -959,6 +959,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           scorecardImageUrl={scorecardImageUrl}
           playerAbsent={playerAbsent}
           opponentAbsent={opponentAbsent}
+          onShowHoleByHole={() => setIsLandscape(false)}
         />
       ) : (
         <VerticalHoleView
@@ -976,6 +977,7 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           scorecardImageUrl={scorecardImageUrl}
           playerAbsent={playerAbsent}
           opponentAbsent={opponentAbsent}
+          onShowFullScorecard={() => setIsLandscape(true)}
         />
       )}
 

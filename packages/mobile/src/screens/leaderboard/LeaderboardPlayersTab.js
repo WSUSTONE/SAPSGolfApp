@@ -14,6 +14,7 @@ export default function LeaderboardPlayersTab({
   styles,
   navigation,
   rookiePlayerIds,
+  halfSeasonView,
 }) {
   return (
     <>
@@ -94,6 +95,16 @@ export default function LeaderboardPlayersTab({
                   </Text>
                   <Text style={[CommonStyles.cardDetail, { fontSize: Typography.xs }]}>
                     {player.matches_played || 0} played · {player.matches_won || 0} wins
+                    {(() => {
+                      const absText = (halfSeasonView === 'combined' || !halfSeasonView)
+                        ? ((player.times_absent || 0) > 0 ? `${player.times_absent} abs` : '')
+                        : halfSeasonView === 'first'
+                          ? ((player.first_half_absences || 0) > 0 ? `${player.first_half_absences} 1st abs` : '')
+                          : ((player.second_half_absences || 0) > 0 ? `${player.second_half_absences} 2nd abs` : '');
+                      return absText ? (
+                        <Text style={{ color: Colors.error || '#ef4444' }}> · {absText}</Text>
+                      ) : null;
+                    })()}
                   </Text>
                 </View>
               </View>

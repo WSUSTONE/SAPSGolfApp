@@ -44,6 +44,7 @@ export * from './services/logging';
 // Export utilities
 export * from './utils/b3o4';
 export * from './utils/scoreCalculations';
+export * from './utils/scoreVsPar';
 export * from './utils/dateUtils';
 export * from './utils/teamNameUtils';
 export * from './utils/authValidation';

@@ -3,6 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { CommonStyles, Colors, Spacing } from '../../styles/CommonStyles';
 import EnhancedCard from '../../components/ui/EnhancedCard';
 import LoadingSpinner from '../../components/ui/LoadingSpinner';
+import { PlayerLink } from '../../components/PlayerLink';
 
 function ordinal(n) {
   const s = ['th', 'st', 'nd', 'rd'];
@@ -50,7 +51,8 @@ export default function LeaderboardGamesTab({
           <View style={styles.kpChips}>
             {gamesKpWinners.map(w => (
               <View key={`${w.hole_number}-${w.player_id ?? 'none'}`} style={styles.kpChip}>
-                <Text style={styles.kpChipText}>Hole {w.hole_number} - {w.player_name}</Text>
+                <Text style={styles.kpChipText}>Hole {w.hole_number} - </Text>
+                <PlayerLink playerId={w.player_id} playerName={w.player_name} textStyle={styles.kpChipText} />
               </View>
             ))}
           </View>
@@ -98,7 +100,7 @@ export default function LeaderboardGamesTab({
                   <Text style={styles.rankText}>{g?.gross_position != null ? ordinal(g.gross_position) : ''}</Text>
                 </View>
                 <View style={styles.nameCol}>
-                  <Text style={styles.entryName} numberOfLines={1}>{g?.player_name ?? ''}</Text>
+                  {g ? <PlayerLink playerId={g.player_id} playerName={g.player_name ?? ''} textStyle={styles.entryName} /> : <Text style={styles.entryName} />}
                 </View>
                 <View style={styles.scoreCol}>
                   <Text style={styles.scoreValue}>{g?.gross_score ?? ''}</Text>
@@ -108,7 +110,7 @@ export default function LeaderboardGamesTab({
                   <Text style={styles.rankText}>{n?.net_position != null ? ordinal(n.net_position) : ''}</Text>
                 </View>
                 <View style={styles.nameCol}>
-                  <Text style={styles.entryName} numberOfLines={1}>{n?.player_name ?? ''}</Text>
+                  {n ? <PlayerLink playerId={n.player_id} playerName={n.player_name ?? ''} textStyle={styles.entryName} /> : <Text style={styles.entryName} />}
                 </View>
                 <View style={styles.scoreCol}>
                   <Text style={styles.scoreValue}>{n?.net_score ?? ''}</Text>
