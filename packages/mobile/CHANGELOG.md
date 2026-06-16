@@ -1,3 +1,24 @@
+## v1.4.9 — June 16, 2026
+
+_Changes since v1.4.9_
+
+### Features
+- Add horse race tournament support with decline functionality and bracket view
+
+### Other Changes
+- ``` feat(mobile,core,web): add hole-by-hole scorecard view with score vs par visualization
+- ``` feat(web): add unmark absence functionality to AdminScoreEntry with dialog updates
+- ``` feat(web): update PlayingGroupScorecard to use get_course_tees/holes RPCs and improve handicap display
+- ``` feat(web): add fallback course tee loading for tournaments without course_id
+- ``` feat(web,core): add best ball tournament pairings management and tee assignment
+- ``` feat(web): add admin force complete button for matches stuck in_progress despite both confirmations
+- ``` feat(web): exclude declined players from admin add player dropdown in tournament signups
+- ``` feat(web): add admin manual player signup for tournaments with payment tracking
+- ``` feat(web): update Android app download links from testing to production release
+- ``` feat(web,core): add tournament decline functionality and horse race format support
+
+---
+
 ## v1.4.8 — May 26, 2026
 
 _Changes since v1.4.8_
