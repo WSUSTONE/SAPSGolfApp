@@ -99,10 +99,11 @@ const TournamentScores = () => {
       // Sort by handicap index (low to high) for USGA scramble formula
       const sorted = [...members].sort((a, b) => (a.index_override ?? 99) - (b.index_override ?? 99));
       const representative = sorted[0]; // lowest handicap = "A" player
+      // SAPS indexes are 9-hole; double to 18-hole for scramble calculation.
       const playerInputs: PlayerIndexInput[] = sorted.map(p => ({
         playerId: p.player_id,
         name: p.player?.name ?? 'Unknown',
-        index: p.index_override ?? 0,
+        index: (p.index_override ?? 0) * 2,
       }));
       const handicapResult = calculateSessionHandicaps(playerInputs, {
         format: 'scramble',

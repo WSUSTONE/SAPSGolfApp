@@ -73,10 +73,11 @@ const TeamScorecard = () => {
   const teamHandicap = useMemo(() => {
     if (!members.length) return 0;
     const sorted = [...members].sort((a, b) => (a.index_override ?? 99) - (b.index_override ?? 99));
+    // SAPS indexes are 9-hole; double to 18-hole for scramble calculation.
     const inputs: PlayerIndexInput[] = sorted.map(p => ({
       playerId: p.player_id,
       name: p.player?.name ?? 'Unknown',
-      index: p.index_override ?? 0,
+      index: (p.index_override ?? 0) * 2,
     }));
     const { teamHandicap: hcp } = calculateSessionHandicaps(inputs, {
       format: 'scramble',

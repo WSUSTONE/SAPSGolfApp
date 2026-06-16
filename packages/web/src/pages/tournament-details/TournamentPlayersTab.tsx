@@ -174,8 +174,10 @@ const TournamentPlayersTab: React.FC<Props> = ({
                         let adjustedIndex: number | null = null;
                         let rawCalc: number | null = null;
 
-                        if (rawIndex != null) {
-                          adjustedIndex = Number(rawIndex) * session.multiplier;
+                        const is18HoleFormat = ['best_ball', 'shamble', 'scramble'].includes(session.matchFormat);
+                        const index18 = rawIndex != null ? Number(rawIndex) * (is18HoleFormat ? 2 : 1) : null;
+                        if (index18 != null) {
+                          adjustedIndex = index18 * session.multiplier;
                           if (useSlope != null && useRating != null) {
                             rawCalc = (adjustedIndex * useSlope) / 113 + (useRating - usePar);
                             courseHcp = Math.round(rawCalc);
@@ -183,8 +185,8 @@ const TournamentPlayersTab: React.FC<Props> = ({
                             courseHcp = Math.round(adjustedIndex);
                           }
                         }
-                        const projectedHcp = rawIndex != null
-                          ? Math.round(Number(rawIndex) * session.multiplier)
+                        const projectedHcp = index18 != null
+                          ? Math.round(index18 * session.multiplier)
                           : null;
 
                         const tooltipContent = rawIndex != null && useSlope != null && useRating != null ? (
@@ -200,7 +202,7 @@ const TournamentPlayersTab: React.FC<Props> = ({
                               (AdjIndex × Slope ÷ 113) + (Rating − Par)
                             </Typography>
                             <Typography variant="caption" sx={{ display: 'block' }}>
-                              Index: {Number(rawIndex).toFixed(1)} × {(session.multiplier * 100).toFixed(0)}% = {adjustedIndex?.toFixed(2)}
+                              {is18HoleFormat ? `Index: ${Number(rawIndex).toFixed(1)} × 2 = ${index18?.toFixed(1)} × ${(session.multiplier * 100).toFixed(0)}% = ${adjustedIndex?.toFixed(2)}` : `Index: ${Number(rawIndex).toFixed(1)} × ${(session.multiplier * 100).toFixed(0)}% = ${adjustedIndex?.toFixed(2)}`}
                             </Typography>
                             <Typography variant="caption" sx={{ display: 'block' }}>
                               ({adjustedIndex?.toFixed(2)} × {useSlope} ÷ 113) + ({useRating} − {usePar})

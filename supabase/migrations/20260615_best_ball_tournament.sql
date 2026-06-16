@@ -189,14 +189,15 @@ BEGIN
       t.rating,
       t.par_total,
       -- Step 1: full course handicap from index
+      -- SAPS indexes are 9-hole; double to 18-hole for best ball calculation.
       ROUND(
-        (COALESCE(tp.index_override, 0) * COALESCE(t.slope, 113)) / 113.0
+        (COALESCE(tp.index_override, 0) * 2 * COALESCE(t.slope, 113)) / 113.0
         + (COALESCE(t.rating, 72) - COALESCE(t.par_total, 72))
       )::integer AS full_course_handicap,
       -- Step 2: 85% allowance applied to course handicap (USGA 2-person best ball)
       ROUND(
         ROUND(
-          (COALESCE(tp.index_override, 0) * COALESCE(t.slope, 113)) / 113.0
+          (COALESCE(tp.index_override, 0) * 2 * COALESCE(t.slope, 113)) / 113.0
           + (COALESCE(t.rating, 72) - COALESCE(t.par_total, 72))
         ) * 0.85
       )::integer AS course_handicap

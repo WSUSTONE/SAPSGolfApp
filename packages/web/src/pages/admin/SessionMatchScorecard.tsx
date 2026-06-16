@@ -543,10 +543,12 @@ const SessionMatchScorecard: React.FC = () => {
         })();
 
         // Helper to compute adjusted index (raw × multiplier)
-        // Keep full precision for course handicap calculation (matches projections)
+        // SAPS indexes are 9-hole; double to 18-hole for team formats before applying multiplier.
         const getAdjustedIndex = (rawIndex: number | null): number | null => {
           if (rawIndex === null) return null;
-          return rawIndex * multiplier;
+          const is18HoleFormat = ['best_ball', 'shamble', 'scramble'].includes(matchFormat);
+          const baseIndex = is18HoleFormat ? rawIndex * 2 : rawIndex;
+          return baseIndex * multiplier;
         };
 
         // Determine primary tee for displaying course par (use first assigned tee)

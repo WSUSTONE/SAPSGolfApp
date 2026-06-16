@@ -72,10 +72,11 @@ const TournamentScorecardViewer = () => {
         .filter(p => p.team_id === team.id)
         .sort((a, b) => (a.index_override ?? 99) - (b.index_override ?? 99));
       const representative = members[0];
+      // SAPS indexes are 9-hole; double to 18-hole for scramble calculation.
       const playerInputs: PlayerIndexInput[] = members.map(p => ({
         playerId: p.player_id,
         name: p.player?.name ?? 'Unknown',
-        index: p.index_override ?? 0,
+        index: (p.index_override ?? 0) * 2,
       }));
       const { teamHandicap } = calculateSessionHandicaps(playerInputs, {
         format: 'scramble',

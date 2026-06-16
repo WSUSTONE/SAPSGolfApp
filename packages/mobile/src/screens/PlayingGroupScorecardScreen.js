@@ -620,21 +620,8 @@ export default function PlayingGroupScorecardScreen({ route, navigation }) {
             <Text style={styles.navBtnText}>← Prev</Text>
           </TouchableOpacity>
           <View style={styles.navCenter}>
-            {myTeamStats && myTeamStats.thru > 0 ? (
-              <>
-                <Text style={styles.navCenterText}>
-                  {myTeamStats.toPar === 0 ? 'E' : myTeamStats.toPar > 0 ? `+${myTeamStats.toPar}` : `${myTeamStats.toPar}`}
-                </Text>
-                <Text style={styles.navCenterLabel} numberOfLines={1}>
-                  {myTeamStats.teamName} · Thru {myTeamStats.thru}
-                </Text>
-              </>
-            ) : (
-              <>
-                <Text style={styles.navCenterText}>{holeIndex + 1} / {totalHoles}</Text>
-                <Text style={styles.navCenterLabel}>Hole</Text>
-              </>
-            )}
+            <Text style={styles.navCenterText}>{holeIndex + 1} / {totalHoles}</Text>
+            <Text style={styles.navCenterLabel}>Hole</Text>
           </View>
           <TouchableOpacity
             style={[styles.navBtn, holeIndex === totalHoles - 1 && { opacity: 0.4 }]}

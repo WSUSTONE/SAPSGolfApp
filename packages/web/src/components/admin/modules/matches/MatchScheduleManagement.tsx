@@ -1262,15 +1262,18 @@ const MatchScheduleManagement: React.FC = () => {
       // Returns index for each player, defaulting to 0 if not set
       const buildPlayerInputs = (playerIds: string[]): PlayerIndexInput[] => {
         const results: PlayerIndexInput[] = [];
+        const is18HoleFormat = ['best_ball', 'shamble', 'scramble'].includes(handicapFormat);
         for (const playerId of playerIds) {
           const tp = tournamentPlayers.find((p) => p.id === playerId);
           if (!tp) continue;
-          const idx =
+          let idx =
             typeof tp.index_override === 'number'
               ? tp.index_override
               : typeof tp.player?.index === 'number'
               ? tp.player.index
               : 0; // Default to 0 if no index set
+          // SAPS indexes are 9-hole; double to 18-hole for team formats
+          if (is18HoleFormat) idx = idx * 2;
           results.push({ playerId: tp.id, name: tp.player?.name, index: idx });
         }
         return results;

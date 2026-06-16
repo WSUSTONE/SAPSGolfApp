@@ -49,9 +49,12 @@ const getFormatMultiplier = (matchFormat) => {
 };
 
 // Calculate course handicap using USGA formula
-const calculateCourseHandicap = (indexOverride, multiplier, slope, rating, par = 72) => {
+// SAPS indexes are 9-hole; double to 18-hole for team formats.
+const calculateCourseHandicap = (indexOverride, multiplier, slope, rating, par = 72, matchFormat = '') => {
   if (indexOverride == null || slope == null || rating == null) return null;
-  const adjustedIndex = indexOverride * multiplier;
+  const is18HoleFormat = ['best_ball', 'shamble', 'scramble'].includes((matchFormat || '').toLowerCase());
+  const baseIndex = is18HoleFormat ? indexOverride * 2 : indexOverride;
+  const adjustedIndex = baseIndex * multiplier;
   return Math.round((adjustedIndex * slope) / 113 + (rating - par));
 };
 
@@ -587,13 +590,13 @@ export default function TournamentScorecardScreen({ route, navigation }) {
             }
             
             // Calculate course handicap
-            const courseHandicap = calculateCourseHandicap(handicapIndex, multiplier, slope, rating, par);
+            const courseHandicap = calculateCourseHandicap(handicapIndex, multiplier, slope, rating, par, matchFormat);
 
             matchPlayers.push({
               playerId: player.id,
               name: playerMeta?.name || player.name,
               handicapIndex,
-              courseHandicap: courseHandicap ?? Math.round(handicapIndex * multiplier),
+              courseHandicap: courseHandicap ?? Math.round((['best_ball', 'shamble', 'scramble'].includes((matchFormat || '').toLowerCase()) ? handicapIndex * 2 : handicapIndex) * multiplier),
               teeName,
               teamId: isHome ? matchData.home_team_id : matchData.away_team_id,
               teamName: isHome ? homeTeam?.name : awayTeam?.name,
@@ -618,7 +621,10 @@ export default function TournamentScorecardScreen({ route, navigation }) {
             const isHome = tp.team_id === matchData.home_team_id;
             const handicapIndex = tp.index_override ?? tp.player.index ?? 0;
             // Apply format multiplier for fallback calculation
-            const courseHandicap = Math.round(handicapIndex * multiplier);
+            // SAPS indexes are 9-hole; double to 18-hole for team formats.
+            const is18HoleFormat = ['best_ball', 'shamble', 'scramble'].includes((matchFormat || '').toLowerCase());
+            const baseIndex = is18HoleFormat ? handicapIndex * 2 : handicapIndex;
+            const courseHandicap = Math.round(baseIndex * multiplier);
             
             matchPlayers.push({
               playerId: tp.player_id,
