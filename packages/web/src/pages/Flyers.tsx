@@ -17,6 +17,7 @@ import {
   OpenInNew as OpenIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
+import MainHero from '../components/common/MainHero';
 import { format } from 'date-fns';
 
 interface Flyer {
@@ -128,14 +129,10 @@ const Flyers: React.FC = () => {
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
-      <Box mb={4}>
-        <Typography variant="h4" gutterBottom>
-          League Documents
-        </Typography>
-        <Typography variant="body1" color="text.secondary">
-          View and download league flyers, announcements, and shared documents
-        </Typography>
-      </Box>
+      <MainHero
+        title="League Documents"
+        subtitle="View and download league flyers, announcements, and shared documents"
+      />
 
       <Grid container spacing={3}>
         {flyers.map((flyer) => (

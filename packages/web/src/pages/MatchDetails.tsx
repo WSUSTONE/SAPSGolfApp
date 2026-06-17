@@ -28,6 +28,7 @@ import {
   Chip,
 } from '@mui/material';
 import { ArrowBack, NavigateBefore, NavigateNext, PlayArrow, TrendingUp, CameraAlt, PersonOff } from '@mui/icons-material';
+import MainHero from '../components/common/MainHero';
 import { useSupabase } from '../contexts/SupabaseContext';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
@@ -741,18 +742,15 @@ const MatchDetailsPage: React.FC = () => {
 
   const isCompleted = match.status === MatchStatus.Completed;
   const tableTitle = isCompleted ? 'Match Results' : 'Player Matchups';
+  const matchTitle = `${match.home_team_name || 'Home'} vs ${match.away_team_name || 'Away'}`;
+  const matchDateObj = parseDateLocal(match.date);
+  const matchDateStr = matchDateObj ? matchDateObj.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : '';
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+      <MainHero title={matchTitle} subtitle={matchDateStr} showBackButton backButtonText="Back" onBackClick={() => navigate(`/schedule?season=${match.season_id}`)} />
       <Box display="flex" alignItems="center" justifyContent="space-between" mb={{ xs: 1, sm: 2 }} gap={1}>
-        <Button
-          startIcon={<ArrowBack />}
-          onClick={() => navigate(`/schedule?season=${match.season_id}`)}
-          variant="outlined"
-          size="small"
-        >
-          Back
-        </Button>
+        <Box />
         <Box display="flex" gap={1}>
           <Button
             startIcon={<NavigateBefore />}

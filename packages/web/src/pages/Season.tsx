@@ -24,6 +24,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLeague } from '../contexts/LeagueContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
+import MainHero from '../components/common/MainHero';
 
 interface Season {
   id: string;
@@ -232,13 +233,7 @@ const Season = () => {
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-      <Typography
-        variant="h4"
-        gutterBottom
-        sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}
-      >
-        Season Signup
-      </Typography>
+      <MainHero title="Season Signup" subtitle="Join or manage your season registration" />
 
       {/* Season Selector */}
       <Paper sx={{ p: { xs: 1.5, sm: 2 }, mb: { xs: 2, sm: 3 } }}>

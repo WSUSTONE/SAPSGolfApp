@@ -53,6 +53,8 @@ import WeeklyTeeSheetScreen from './src/screens/WeeklyTeeSheetScreen';
 import MessageBanner from './src/components/MessageBanner';
 import { CommonStyles } from './src/styles/CommonStyles';
 import { MenuProvider } from './src/contexts/MenuContext';
+import HamburgerButton from './src/components/ui/HamburgerButton';
+import GlobalMenu from './src/components/ui/GlobalMenu';
 import { navigationRef } from './src/navigation/navigationRef';
 import { Provider as PaperProvider } from 'react-native-paper';
 import { ChatProvider, useChatContext } from './src/contexts/ChatContext';
@@ -644,6 +646,12 @@ function AppContent() {
           />
         </Stack.Navigator>
       </NavigationContainer>
+
+      {/* Global hamburger + menu overlay — available on every screen */}
+      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 100 }]}>
+        <HamburgerButton />
+        <GlobalMenu />
+      </View>
     </View>
   );
 }

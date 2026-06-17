@@ -32,6 +32,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLeague } from '../contexts/LeagueContext';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
+import MainHero from '../components/common/MainHero';
 
 interface Tournament {
   id: string;
@@ -550,13 +551,7 @@ const TournamentSignup = () => {
 
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-      <Typography
-        variant="h4"
-        gutterBottom
-        sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}
-      >
-        Tournament Signup
-      </Typography>
+      <MainHero title="Tournament Signup" subtitle="Sign up or decline upcoming tournaments" />
 
       {/* Picker view — show tournament cards when nothing's selected yet */}
       {!selectedTournamentId ? (

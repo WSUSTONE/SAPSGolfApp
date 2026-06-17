@@ -6,6 +6,7 @@ import {
 } from '@mui/material';
 import { ArrowBack as ArrowBackIcon } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
+import MainHero from '../components/common/MainHero';
 
 // ── types ─────────────────────────────────────────────────────────────────────
 
@@ -124,18 +125,12 @@ const TeamScorecardB3O4: React.FC = () => {
 
   return (
     <Box sx={{ p: { xs: 1, sm: 3 } }}>
-      {/* Header */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2, flexWrap: 'wrap' }}>
-        <Button startIcon={<ArrowBackIcon />} component={Link} to={`/tournaments/${tournamentId}`} size="small">
-          Back
-        </Button>
-        <Box>
-          <Typography variant="h6">{teamName} — Team Scorecard</Typography>
-          <Typography variant="body2" color="text.secondary">
-            {tournamentName} · {roundName}
-          </Typography>
-        </Box>
-      </Box>
+      <MainHero
+        title={`${teamName} — Team Scorecard`}
+        subtitle={`${tournamentName} · ${roundName}`}
+        showBackButton
+        backHref={`/tournaments/${tournamentId}`}
+      />
 
       <Paper elevation={2}>
         <TableContainer sx={{ overflowX: 'auto' }}>

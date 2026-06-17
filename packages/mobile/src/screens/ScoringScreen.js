@@ -11,7 +11,6 @@ import {
   Dimensions,
 } from 'react-native';
 import { Platform, ToastAndroid } from 'react-native';
-import * as ScreenOrientation from 'expo-screen-orientation';
 import { Vibration } from 'react-native';
 import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';

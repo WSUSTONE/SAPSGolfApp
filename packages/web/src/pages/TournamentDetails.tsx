@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useDebugLogger } from '../contexts/DebugLoggingContext';
 import { useSupabase } from '../contexts/SupabaseContext';
+import MainHero from '../components/common/MainHero';
 import {
   AdminService,
   Tournament as SharedTournament,
@@ -484,59 +485,39 @@ const TournamentDetails = () => {
 
   // ── render ─────────────────────────────────────────────────────────────────
 
+  const headerActions = (
+    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+      {tournament.scoring_type === 'best_ball_2' && (
+        <Button
+          variant="outlined"
+          component={Link}
+          to={`/tournaments/${tournament.id}/best-ball-leaderboard`}
+          size={isMobile ? 'small' : 'medium'}
+          startIcon={<LeaderboardIcon />}
+        >
+          Leaderboard
+        </Button>
+      )}
+      {isAdmin && (
+        <Button
+          variant="outlined"
+          component={Link}
+          to={`/admin/tournaments/${tournament.id}`}
+          size={isMobile ? 'small' : 'medium'}
+        >
+          Admin Hub
+        </Button>
+      )}
+    </Box>
+  );
+
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-      {/* Header */}
-      <Box sx={{
-        display: 'flex',
-        flexDirection: { xs: 'column', sm: 'row' },
-        justifyContent: 'space-between',
-        alignItems: { xs: 'flex-start', sm: 'center' },
-        gap: { xs: 1, sm: 2 },
-        mb: { xs: 2, sm: 3 },
-      }}>
-        <Box>
-          <Typography
-            variant="h5"
-            component="h1"
-            sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, fontSize: { xs: '1.25rem', sm: '1.5rem' } }}
-          >
-            <EventIcon sx={{ mr: 0.5, fontSize: { xs: '1.25rem', sm: '1.5rem' } }} />
-            {tournament.name}
-            <Chip
-              label={getStatusLabel(computedStatus)}
-              color={getStatusChipColor(computedStatus) as any}
-              size="small"
-            />
-          </Typography>
-          <Typography variant="subtitle1" color="text.secondary" sx={{ mt: 0.5, fontSize: { xs: '0.875rem', sm: '1rem' } }}>
-            {tournament.season?.name}
-          </Typography>
-        </Box>
-        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-          {tournament.scoring_type === 'best_ball_2' && (
-            <Button
-              variant="outlined"
-              component={Link}
-              to={`/tournaments/${tournament.id}/best-ball-leaderboard`}
-              size={isMobile ? 'small' : 'medium'}
-              startIcon={<LeaderboardIcon />}
-            >
-              Leaderboard
-            </Button>
-          )}
-          {isAdmin && (
-            <Button
-              variant="outlined"
-              component={Link}
-              to={`/admin/tournaments/${tournament.id}`}
-              size={isMobile ? 'small' : 'medium'}
-            >
-              Admin Hub
-            </Button>
-          )}
-        </Box>
-      </Box>
+      <MainHero
+        title={tournament.name}
+        subtitle={tournament.season?.name}
+        customActions={headerActions}
+      />
 
       {/* Info card */}
       <Paper elevation={2} sx={{ mb: { xs: 2, sm: 3 } }}>

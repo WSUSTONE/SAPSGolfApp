@@ -6,6 +6,7 @@ import 'react-pdf/dist/Page/TextLayer.css';
 import pdfWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useDebugLogger } from '../../contexts/DebugLoggingContext';
+import MainHero from '../common/MainHero';
 import {
   DOCUMENTS_BUCKET,
   DocumentMetadata,
@@ -170,12 +171,8 @@ const DocumentViewer: React.FC<DocumentViewerProps> = ({ docType, heading, intro
   return (
     <Container maxWidth="lg" sx={{ py: 6 }}>
       <Stack spacing={4}>
-        <Box>
-          <Typography variant="h3" component="h1" gutterBottom>
-            {heading}
-          </Typography>
-          {intro}
-        </Box>
+        <MainHero title={heading} />
+        {intro}
 
         {error && <Alert severity="error">{error}</Alert>}
         {downloadError && <Alert severity="error">{downloadError}</Alert>}

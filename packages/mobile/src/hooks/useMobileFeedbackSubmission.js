@@ -113,7 +113,6 @@ export const useMobileFeedbackSubmission = () => {
         platformVersion: Platform.Version,
         appVersion:
           Constants?.expoConfig?.version ||
-          Constants?.manifest?.version ||
           null,
         deviceName: Constants?.deviceName ?? null,
         viewport: {

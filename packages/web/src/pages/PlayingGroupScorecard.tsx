@@ -8,6 +8,7 @@ import {
 import { ArrowBack as ArrowBackIcon, Lock as LockIcon, Groups as GroupsIcon } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAuth } from '../contexts/AuthContext';
+import MainHero from '../components/common/MainHero';
 import { computeStrokesOnHole } from '@saps-golf/core';
 import GrossScore from '../components/GrossScore';
 import PlayerLink from '../components/PlayerLink';
@@ -451,30 +452,17 @@ const PlayingGroupScorecard: React.FC = () => {
 
   const readOnly = isSubmitted || !callerInGroup;
 
+  const subtitle = `${roundName}${teeTime ? ` · Tee ${fmtTeeTime(teeTime)}` : ''}${` · Hole ${startingHole}`}`;
+
   return (
     <Box sx={{ p: { xs: 1, sm: 3 } }}>
-      {/* Header */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2, flexWrap: 'wrap' }}>
-        <Button
-          startIcon={<ArrowBackIcon />}
-          component={Link}
-          to={`/tournaments/${tournamentId}`}
-          size="small"
-        >
-          Back
-        </Button>
-        <Box sx={{ flex: 1 }}>
-          <Typography variant="h6">{tournamentName}</Typography>
-          <Typography variant="body2" color="text.secondary">
-            {roundName}
-            {teeTime && ` · Tee ${fmtTeeTime(teeTime)}`}
-            {` · Hole ${startingHole}`}
-          </Typography>
-        </Box>
-        {isSubmitted && (
-          <Chip icon={<LockIcon />} label="Submitted" color="success" size="small" />
-        )}
-      </Box>
+      <MainHero
+        title={tournamentName}
+        subtitle={subtitle}
+        showBackButton
+        backHref={`/tournaments/${tournamentId}`}
+        customActions={isSubmitted ? <Chip icon={<LockIcon />} label="Submitted" color="success" size="small" /> : undefined}
+      />
 
       {!isAdmin && !callerInGroup && !isSubmitted && (
         <Alert severity="info" sx={{ mb: 2 }}>

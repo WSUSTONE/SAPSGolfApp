@@ -6,6 +6,7 @@ import {
 } from '@mui/material';
 import { ArrowBack as ArrowBackIcon, Print as PrintIcon, Refresh as RefreshIcon } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
+import MainHero from '../components/common/MainHero';
 import {
   TournamentRepository,
   calculateSessionHandicaps,
@@ -286,38 +287,28 @@ const TournamentScorecardViewer = () => {
 
   const cellSx = { px: { xs: 0.5, sm: 1 }, py: 0.75, textAlign: 'center' as const, borderRight: '1px solid', borderColor: 'divider' };
 
+  const headerActions = (
+    <Box sx={{ display: 'flex', gap: 1 }}>
+      <Button startIcon={<RefreshIcon />} onClick={() => setRefreshKey(k => k + 1)} variant="outlined" size="small" disabled={loading}>
+        Refresh
+      </Button>
+      <Button startIcon={<PrintIcon />} onClick={() => window.print()} variant="outlined" size="small">
+        Print
+      </Button>
+    </Box>
+  );
+
+  const subtitle = [round.name || `Round ${round.round_number}`, round.course?.name, round.date].filter(Boolean).join(' · ');
+
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
-      {/* Nav row */}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Button startIcon={<ArrowBackIcon />} component={Link} to={`/tournaments/${tournamentId}`}>
-          Back
-        </Button>
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button startIcon={<RefreshIcon />} onClick={() => setRefreshKey(k => k + 1)} variant="outlined" size="small" disabled={loading}>
-            Refresh
-          </Button>
-          <Button startIcon={<PrintIcon />} onClick={() => window.print()} variant="outlined" size="small">
-            Print
-          </Button>
-        </Box>
-      </Box>
-
-      {/* Tournament / round info */}
-      <Paper elevation={2} sx={{ p: { xs: 1.5, sm: 2 }, mb: 2 }}>
-        <Typography variant="h5" fontWeight="bold">{tournament.name}</Typography>
-        <Typography variant="subtitle1" color="text.secondary">
-          {[
-            round.name || `Round ${round.round_number}`,
-            round.course?.name,
-            round.date
-              ? parseDateLocal(round.date)?.toLocaleDateString(undefined, {
-                  weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
-                })
-              : null,
-          ].filter(Boolean).join(' · ')}
-        </Typography>
-      </Paper>
+      <MainHero
+        title={tournament.name}
+        subtitle={subtitle}
+        showBackButton
+        backHref={`/tournaments/${tournamentId}`}
+        customActions={headerActions}
+      />
 
       {displayedHoles.length === 0 ? (
         <Paper elevation={2} sx={{ p: 3, textAlign: 'center' }}>

@@ -81,7 +81,7 @@ const ScorecardPhoto = ({ playerMatchId, existingImageUrl, canEdit, onImageChang
     if (!ImagePicker) return;
 
     const options = {
-      mediaTypes: ['images'],
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: false,
       quality: 0.8,
     };

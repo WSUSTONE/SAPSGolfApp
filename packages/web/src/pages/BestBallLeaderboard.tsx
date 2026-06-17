@@ -12,6 +12,7 @@ import {
   ArrowBack as ArrowBackIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
+import MainHero from '../components/common/MainHero';
 
 // ── helpers ────────────────────────────────────────────────────────────────────
 
@@ -133,30 +134,24 @@ const BestBallLeaderboard: React.FC = () => {
     );
   }
 
+  const subtitle = lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()}` : '';
+  const refreshButton = (
+    <Tooltip title="Refresh scores">
+      <IconButton onClick={() => fetchLeaderboard(true)} disabled={refreshing} size="small">
+        {refreshing ? <CircularProgress size={18} /> : <RefreshIcon />}
+      </IconButton>
+    </Tooltip>
+  );
+
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 }, maxWidth: 900, mx: 'auto' }}>
-      {/* Header */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-        <IconButton component={Link} to={`/tournaments/${id}`} size="small">
-          <ArrowBackIcon />
-        </IconButton>
-        <TrophyIcon color="primary" />
-        <Box sx={{ flex: 1 }}>
-          <Typography variant="h5" component="h1" lineHeight={1.2}>
-            {tournamentName || 'Best Ball'} Leaderboard
-          </Typography>
-          {lastUpdated && (
-            <Typography variant="caption" color="text.secondary">
-              Updated {lastUpdated.toLocaleTimeString()}
-            </Typography>
-          )}
-        </Box>
-        <Tooltip title="Refresh scores">
-          <IconButton onClick={() => fetchLeaderboard(true)} disabled={refreshing} size="small">
-            {refreshing ? <CircularProgress size={18} /> : <RefreshIcon />}
-          </IconButton>
-        </Tooltip>
-      </Box>
+      <MainHero
+        title={`${tournamentName || 'Best Ball'} Leaderboard`}
+        subtitle={subtitle}
+        showBackButton
+        backHref={`/tournaments/${id}`}
+        customActions={refreshButton}
+      />
 
       <Chip
         label="Auto-refreshes every 30s"

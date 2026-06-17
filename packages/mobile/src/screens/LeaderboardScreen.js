@@ -4,7 +4,6 @@ import {
   Text,
   ScrollView,
   RefreshControl,
-  Platform,
   StyleSheet,
   TouchableOpacity,
   Modal,
@@ -12,8 +11,6 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { CommonStyles, Colors, Spacing, Typography } from '../styles/CommonStyles';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
-import HamburgerButton from '../components/ui/HamburgerButton';
-import GlobalMenu from '../components/ui/GlobalMenu';
 import { supabase, serviceFactory } from '../config/supabase';
 import { useTheme } from '../contexts/ThemeContext';
 import LeaderboardPlayersTab from './leaderboard/LeaderboardPlayersTab';
@@ -743,13 +740,6 @@ export default function LeaderboardScreen({ navigation }) {
         </View>
       </Modal>
 
-      {/* Local overlays to ensure visibility above native-stack modal on iOS */}
-      {Platform.OS === 'ios' && (
-        <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 2 }]}> 
-          <HamburgerButton />
-          <GlobalMenu />
-        </View>
-      )}
     </View>
   );
 }

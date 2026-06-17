@@ -8,6 +8,7 @@ import {
 import { ArrowBack as ArrowBackIcon, Save as SaveIcon } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAuth } from '../contexts/AuthContext';
+import MainHero from '../components/common/MainHero';
 import {
   TournamentRepository,
   calculateSessionHandicaps,
@@ -292,26 +293,29 @@ const TeamScorecard = () => {
   const totalPar = displayedHoles.reduce((s, h) => s + h.par, 0);
   const cellSx = { px: { xs: 0.5, sm: 1 }, py: 0.75, textAlign: 'center' as const };
 
+  const saveButton = (
+    <Button
+      variant="contained"
+      startIcon={<SaveIcon />}
+      onClick={handleSave}
+      disabled={saving || !representative}
+    >
+      {saving ? 'Saving…' : 'Save Score'}
+    </Button>
+  );
+
   return (
     <Box sx={{ p: { xs: 1, sm: 2, md: 3 }, maxWidth: 900, mx: 'auto' }}>
-      {/* Nav */}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Button startIcon={<ArrowBackIcon />} component={Link} to={`/tournaments/${tournamentId}`}>
-          Back
-        </Button>
-        <Button
-          variant="contained"
-          startIcon={<SaveIcon />}
-          onClick={handleSave}
-          disabled={saving || !representative}
-        >
-          {saving ? 'Saving…' : 'Save Score'}
-        </Button>
-      </Box>
+      <MainHero
+        title={myTeam.name}
+        subtitle={`${tournament.name} · ${round.name || `Round ${round.round_number}`}`}
+        showBackButton
+        backHref={`/tournaments/${tournamentId}`}
+        customActions={saveButton}
+      />
 
-      {/* Header */}
+      {/* Header info */}
       <Paper elevation={2} sx={{ p: { xs: 1.5, sm: 2 }, mb: 2 }}>
-        <Typography variant="h5" fontWeight="bold">{myTeam.name}</Typography>
         <Typography variant="body2" color="text.secondary">
           {tournament.name} · {round.name || `Round ${round.round_number}`}
           {round.date ? ` · ${parseDateLocal(round.date)?.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}` : ''}

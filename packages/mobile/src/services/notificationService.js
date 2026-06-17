@@ -236,7 +236,7 @@ export const notificationService = {
 
     return () => {
       unsubscribeForeground();
-      Notifications.removeNotificationSubscription(unsubscribePressed);
+      unsubscribePressed.remove();
     };
   },
 
