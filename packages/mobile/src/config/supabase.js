@@ -461,27 +461,50 @@ export const leaderboardService = {
     return await this.getPlayerLeaderboard();
   },
 
-  // Get a team's rank in the active season leaderboard
+  // Get a team's rank in the active season leaderboard (uses current half when split)
   async getTeamRank(teamId) {
     if (!teamId) return null;
     try {
       const { data: seasons } = await supabase
         .from('seasons')
-        .select('id')
+        .select('id, split_week_number')
         .eq('is_active', true)
         .limit(1);
-      const seasonId = seasons?.[0]?.id;
+      const season = seasons?.[0];
+      const seasonId = season?.id;
+      const splitWeek = season?.split_week_number ?? 0;
       if (!seasonId) return null;
 
       const { data, error } = await supabase
         .from('team_leaderboard_view')
-        .select('rank')
+        .select('rank, has_split, first_half_rank, second_half_rank')
         .eq('team_id', teamId)
         .eq('season_id', seasonId)
         .maybeSingle();
 
       if (error || !data) return null;
-      return data.rank ?? null;
+
+      let teamRank = data.rank ?? null;
+
+      // If season has a split, return the rank for the current half
+      if (splitWeek > 0 && data.has_split) {
+        const { data: maxWeekRow } = await supabase
+          .from('matches')
+          .select('week_number')
+          .eq('season_id', seasonId)
+          .eq('status', 'completed')
+          .order('week_number', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        const maxWeek = maxWeekRow?.week_number ?? 0;
+        const isSecondHalf = maxWeek >= splitWeek;
+
+        teamRank = isSecondHalf
+          ? (data.second_half_rank ?? teamRank)
+          : (data.first_half_rank ?? teamRank);
+      }
+
+      return teamRank;
     } catch {
       return null;
     }
