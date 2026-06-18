@@ -20,6 +20,7 @@
     "@emotion/styled": "^11.11.3",
     "@mui/icons-material": "^5.15.15",
     "@mui/material": "^5.15.15",
+    "@mui/system": "^5.15.15",
     "@mui/x-date-pickers": "^7.24.0",
     "@saps-golf/core": "file:../core",
     "@supabase/auth-helpers-react": "^0.5.0",
