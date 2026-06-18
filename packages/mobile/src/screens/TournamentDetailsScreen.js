@@ -1476,13 +1476,13 @@ const getFormatMultiplier = (matchFormat) => {
   }
 };
 
-// Calculate course handicap using USGA formula
-// SAPS indexes are 9-hole; double to 18-hole for team formats.
-const calculateCourseHandicap = (indexOverride, multiplier, slope, rating, par = 72, matchFormat = '') => {
+// Calculate course handicap using USGA formula.
+// SAPS 9-hole player indexes are always doubled here. Previously gated on
+// matchFormat being best_ball/shamble/scramble — missed singles/fourball/
+// foursomes/individual, which are also 18-hole session formats.
+const calculateCourseHandicap = (indexOverride, multiplier, slope, rating, par = 72) => {
   if (indexOverride == null || slope == null || rating == null) return null;
-  const is18HoleFormat = ['best_ball', 'shamble', 'scramble'].includes((matchFormat || '').toLowerCase());
-  const baseIndex = is18HoleFormat ? indexOverride * 2 : indexOverride;
-  const adjustedIndex = baseIndex * multiplier;
+  const adjustedIndex = indexOverride * 2 * multiplier;
   return Math.round((adjustedIndex * slope) / 113 + (rating - par));
 };
 
@@ -1729,8 +1729,7 @@ function PlayersTab({ players, teams, tournament, schedule }) {
                       session.multiplier,
                       teeData?.tee_slope,
                       teeData?.tee_rating,
-                      teeData?.par_total || 72,
-                      session.matchFormat
+                      teeData?.par_total || 72
                     );
                     const teeName = teeData?.tee_name;
 

@@ -542,13 +542,14 @@ const SessionMatchScorecard: React.FC = () => {
           }
         })();
 
-        // Helper to compute adjusted index (raw × multiplier)
-        // SAPS indexes are 9-hole; double to 18-hole for team formats before applying multiplier.
+        // Helper to compute adjusted index (raw × 2 × format multiplier).
+        // Team Cup sessions are always 18 holes in SAPS; the stored player
+        // index is 9-hole so it's always doubled here. Previously this only
+        // doubled for ['best_ball','shamble','scramble'] match formats, which
+        // missed singles/fourball/foursomes/individual — all 18-hole too.
         const getAdjustedIndex = (rawIndex: number | null): number | null => {
           if (rawIndex === null) return null;
-          const is18HoleFormat = ['best_ball', 'shamble', 'scramble'].includes(matchFormat);
-          const baseIndex = is18HoleFormat ? rawIndex * 2 : rawIndex;
-          return baseIndex * multiplier;
+          return rawIndex * 2 * multiplier;
         };
 
         // Determine primary tee for displaying course par (use first assigned tee)

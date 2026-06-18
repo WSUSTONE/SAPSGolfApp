@@ -48,13 +48,14 @@ const getFormatMultiplier = (matchFormat) => {
   }
 };
 
-// Calculate course handicap using USGA formula
-// SAPS indexes are 9-hole; double to 18-hole for team formats.
-const calculateCourseHandicap = (indexOverride, multiplier, slope, rating, par = 72, matchFormat = '') => {
+// Calculate course handicap using USGA formula.
+// SAPS player indexes are 9-hole, always doubled here for 18-hole CH math.
+// Team Cup sessions are always 18 holes, so doubling is unconditional —
+// previously this was gated on matchFormat being one of best_ball/shamble/
+// scramble, which incorrectly skipped singles/fourball/foursomes/individual.
+const calculateCourseHandicap = (indexOverride, multiplier, slope, rating, par = 72) => {
   if (indexOverride == null || slope == null || rating == null) return null;
-  const is18HoleFormat = ['best_ball', 'shamble', 'scramble'].includes((matchFormat || '').toLowerCase());
-  const baseIndex = is18HoleFormat ? indexOverride * 2 : indexOverride;
-  const adjustedIndex = baseIndex * multiplier;
+  const adjustedIndex = indexOverride * 2 * multiplier;
   return Math.round((adjustedIndex * slope) / 113 + (rating - par));
 };
 
@@ -590,13 +591,13 @@ export default function TournamentScorecardScreen({ route, navigation }) {
             }
             
             // Calculate course handicap
-            const courseHandicap = calculateCourseHandicap(handicapIndex, multiplier, slope, rating, par, matchFormat);
+            const courseHandicap = calculateCourseHandicap(handicapIndex, multiplier, slope, rating, par);
 
             matchPlayers.push({
               playerId: player.id,
               name: playerMeta?.name || player.name,
               handicapIndex,
-              courseHandicap: courseHandicap ?? Math.round((['best_ball', 'shamble', 'scramble'].includes((matchFormat || '').toLowerCase()) ? handicapIndex * 2 : handicapIndex) * multiplier),
+              courseHandicap: courseHandicap ?? Math.round(handicapIndex * 2 * multiplier),
               teeName,
               teamId: isHome ? matchData.home_team_id : matchData.away_team_id,
               teamName: isHome ? homeTeam?.name : awayTeam?.name,
@@ -620,11 +621,8 @@ export default function TournamentScorecardScreen({ route, navigation }) {
           if (tp.player) {
             const isHome = tp.team_id === matchData.home_team_id;
             const handicapIndex = tp.index_override ?? tp.player.index ?? 0;
-            // Apply format multiplier for fallback calculation
-            // SAPS indexes are 9-hole; double to 18-hole for team formats.
-            const is18HoleFormat = ['best_ball', 'shamble', 'scramble'].includes((matchFormat || '').toLowerCase());
-            const baseIndex = is18HoleFormat ? handicapIndex * 2 : handicapIndex;
-            const courseHandicap = Math.round(baseIndex * multiplier);
+            // SAPS 9-hole indexes doubled; Team Cup sessions are 18 holes.
+            const courseHandicap = Math.round(handicapIndex * 2 * multiplier);
             
             matchPlayers.push({
               playerId: tp.player_id,
