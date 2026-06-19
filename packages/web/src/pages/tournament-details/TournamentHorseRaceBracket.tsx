@@ -25,6 +25,7 @@ import { useSupabase } from '../../contexts/SupabaseContext';
 import { TournamentTeam } from '@saps-golf/core';
 import {
   groupRoundsBySession,
+  ordinal,
   type HRRoundLike,
   type HRRoundTeamLike,
 } from '../admin/horse-race/horseRaceUtils';
@@ -47,6 +48,10 @@ interface BracketRoundTeam extends HRRoundTeamLike {
   id: string;
   advancement_notes: string | null;
   eliminated_at_round: number | null;
+  // Per-hole elimination + finishing-position fields (20260618 migration).
+  // Optional until generated supabase types are regenerated.
+  eliminated_at_hole?: number | null;
+  finishing_position?: number | null;
 }
 
 const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams }) => {
@@ -85,7 +90,7 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams }) =>
         const [rtRes, sRes] = await Promise.all([
           supabase
             .from('tournament_round_teams')
-            .select('id, round_id, team_id, advanced, eliminated_at_round, advancement_notes')
+            .select('id, round_id, team_id, advanced, eliminated_at_round, eliminated_at_hole, finishing_position, advancement_notes')
             .in('round_id', roundIds),
           supabase
             .from('horse_race_scores')
@@ -161,6 +166,28 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams }) =>
     teamsById.get(teamId)?.name ?? `Team ${teamId.slice(0, 6)}`;
 
   const statusChip = (rt: BracketRoundTeam) => {
+    // Per-hole elimination and finishing position take precedence over the
+    // legacy advanced bool so the public bracket reflects per-hole horse-races
+    // (admin marked "Out at H2" or "1st place") instead of just "Eliminated".
+    if (rt.finishing_position != null) {
+      return (
+        <Chip
+          size="small"
+          icon={<AdvancedIcon />}
+          label={ordinal(rt.finishing_position)}
+          color="success"
+        />
+      );
+    }
+    if (rt.eliminated_at_hole != null) {
+      return (
+        <Chip
+          size="small"
+          icon={<EliminatedIcon />}
+          label={`Out at H${rt.eliminated_at_hole}`}
+        />
+      );
+    }
     if (rt.advanced === true) {
       return <Chip size="small" icon={<AdvancedIcon />} label="Advanced" color="success" />;
     }
@@ -248,13 +275,15 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams }) =>
                             <TableBody>
                               {rTeams.map(rt => {
                                 const score = scoresByRoundTeam.get(`${rt.round_id}.${rt.team_id}`);
+                                // Dim eliminated rows (either per-hole or legacy)
+                                const isOut =
+                                  rt.eliminated_at_hole != null || rt.advanced === false;
                                 return (
                                   <TableRow
                                     key={rt.id}
                                     sx={{
-                                      backgroundColor:
-                                        rt.advanced === false ? 'action.hover' : 'inherit',
-                                      opacity: rt.advanced === false ? 0.7 : 1,
+                                      backgroundColor: isOut ? 'action.hover' : 'inherit',
+                                      opacity: isOut ? 0.7 : 1,
                                     }}
                                   >
                                     <TableCell>
@@ -273,9 +302,15 @@ const TournamentHorseRaceBracket: React.FC<Props> = ({ tournamentId, teams }) =>
                                     </TableCell>
                                     {holes.map(h => {
                                       const v = score?.hole_scores?.[String(h)];
+                                      // Holes after a team's elimination hole
+                                      // are shown as a clear "—" rather than
+                                      // a missing score, even if the admin
+                                      // had earlier entered something there.
+                                      const lockedOut =
+                                        rt.eliminated_at_hole != null && h > rt.eliminated_at_hole;
                                       return (
                                         <TableCell key={h} align="center">
-                                          {v != null ? v : '—'}
+                                          {lockedOut ? '—' : v != null ? v : '—'}
                                         </TableCell>
                                       );
                                     })}

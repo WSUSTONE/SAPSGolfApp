@@ -7,6 +7,7 @@ import {
   sumCellValues,
   survivorsOfSession,
   eliminatedTeams,
+  ordinal,
   type HRRoundLike,
   type HRRoundTeamLike,
   type HRTeamLike,
@@ -197,5 +198,32 @@ describe('eliminatedTeams', () => {
   test('returns empty when no team is eliminated', () => {
     const roundTeams = [rt('r1', 'A', true), rt('r2', 'B', null)];
     expect(eliminatedTeams(roundTeams)).toEqual(new Set());
+  });
+});
+
+describe('ordinal', () => {
+  test('1st 2nd 3rd 4th', () => {
+    expect(ordinal(1)).toBe('1st');
+    expect(ordinal(2)).toBe('2nd');
+    expect(ordinal(3)).toBe('3rd');
+    expect(ordinal(4)).toBe('4th');
+  });
+
+  test('teens are all "th"', () => {
+    expect(ordinal(11)).toBe('11th');
+    expect(ordinal(12)).toBe('12th');
+    expect(ordinal(13)).toBe('13th');
+  });
+
+  test('21st 22nd 23rd 24th', () => {
+    expect(ordinal(21)).toBe('21st');
+    expect(ordinal(22)).toBe('22nd');
+    expect(ordinal(23)).toBe('23rd');
+    expect(ordinal(24)).toBe('24th');
+  });
+
+  test('non-positive falls back to string', () => {
+    expect(ordinal(0)).toBe('0');
+    expect(ordinal(-1)).toBe('-1');
   });
 });

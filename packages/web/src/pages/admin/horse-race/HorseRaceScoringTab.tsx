@@ -15,8 +15,6 @@ import {
   TableRow,
   Paper,
   TextField,
-  ToggleButton,
-  ToggleButtonGroup,
   Tooltip,
   Chip,
   IconButton,
@@ -30,7 +28,7 @@ import {
 import { Save as SaveIcon, EmojiEvents as AdvanceIcon } from '@mui/icons-material';
 import { Tournament, TournamentTeam, TournamentPlayer, TournamentRound } from '@saps-golf/core';
 import { useSupabase } from '../../../contexts/SupabaseContext';
-import { sumCellValues } from './horseRaceUtils';
+import { sumCellValues, ordinal } from './horseRaceUtils';
 
 interface RoundTeam {
   id: string;
@@ -39,6 +37,11 @@ interface RoundTeam {
   advanced: boolean | null;
   eliminated_at_round: number | null;
   advancement_notes: string | null;
+  // Per-hole elimination + finishing-position fields (20260618 migration).
+  // Optional in case the migration hasn't been applied yet — the UI degrades
+  // gracefully to the legacy advanced/eliminated_at_round model.
+  eliminated_at_hole?: number | null;
+  finishing_position?: number | null;
 }
 
 interface HRScore {
@@ -197,13 +200,69 @@ const HorseRaceScoringTab: React.FC<Props> = ({ tournament, teams, rounds, round
     }
   };
 
-  const handleAdvanceToggle = (rt: RoundTeam, next: 'advance' | 'eliminate' | null) => {
+  // Outcome value encoding for the per-row Select:
+  //   ''            → pending (clear both fields, reset advanced to NULL)
+  //   'out:{hole}'  → eliminated_at_hole = hole
+  //   'pos:{rank}'  → finishing_position = rank
+  // The two RPCs handle resetting the *other* field so admins don't have to
+  // toggle through "pending" between an elimination and a position pick.
+  const handleOutcomeChange = async (rt: RoundTeam, value: string) => {
+    if (!round) return;
     const teamId = rt.team_id;
     const notes = notesEdits[teamId] ?? rt.advancement_notes ?? '';
-    const advancedValue = next === 'advance' ? true : next === 'eliminate' ? false : null;
-    setAdvancement(teamId, advancedValue, notes || null);
+    setSaving(true);
+    setError(null);
+    try {
+      if (value === '') {
+        // Clear both — call hole-elimination RPC with NULL hole; it nulls
+        // advanced/eliminated_at_round too. finishing_position is preserved
+        // by the RPC when p_hole_number is NULL, so we have to clear it
+        // explicitly with the position RPC.
+        const { error: e1 } = await (supabase as any).rpc('hr_set_team_hole_elimination', {
+          p_round_id: round.id,
+          p_team_id: teamId,
+          p_hole_number: null,
+          p_notes: notes || null,
+        });
+        if (e1) throw e1;
+        if (rt.finishing_position != null) {
+          const { error: e2 } = await (supabase as any).rpc('hr_set_team_finishing_position', {
+            p_round_id: round.id,
+            p_team_id: teamId,
+            p_position: null,
+            p_notes: notes || null,
+          });
+          if (e2) throw e2;
+        }
+      } else if (value.startsWith('out:')) {
+        const hole = parseInt(value.slice(4), 10);
+        const { error: err } = await (supabase as any).rpc('hr_set_team_hole_elimination', {
+          p_round_id: round.id,
+          p_team_id: teamId,
+          p_hole_number: hole,
+          p_notes: notes || null,
+        });
+        if (err) throw err;
+      } else if (value.startsWith('pos:')) {
+        const pos = parseInt(value.slice(4), 10);
+        const { error: err } = await (supabase as any).rpc('hr_set_team_finishing_position', {
+          p_round_id: round.id,
+          p_team_id: teamId,
+          p_position: pos,
+          p_notes: notes || null,
+        });
+        if (err) throw err;
+      }
+      onChange();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to update outcome');
+    } finally {
+      setSaving(false);
+    }
   };
 
+  // Notes blur still flows through the legacy advancement RPC so we don't
+  // disturb the team's current outcome — only the notes field changes.
   const handleNotesBlur = (rt: RoundTeam) => {
     const teamId = rt.team_id;
     const draft = notesEdits[teamId];
@@ -329,7 +388,7 @@ const HorseRaceScoringTab: React.FC<Props> = ({ tournament, teams, rounds, round
                   </TableCell>
                 ))}
                 <TableCell align="center" sx={{ width: 70, fontWeight: 700 }}>Total</TableCell>
-                <TableCell align="center" sx={{ width: 220, fontWeight: 700 }}>Advancement</TableCell>
+                <TableCell align="center" sx={{ width: 200, fontWeight: 700 }}>Outcome</TableCell>
                 <TableCell sx={{ minWidth: 200, fontWeight: 700 }}>Notes</TableCell>
                 <TableCell sx={{ width: 60 }} />
               </TableRow>
@@ -340,9 +399,28 @@ const HorseRaceScoringTab: React.FC<Props> = ({ tournament, teams, rounds, round
                 const teamName = team?.name ?? `Team ${rt.team_id.slice(0, 6)}`;
                 const savedNotes = rt.advancement_notes ?? '';
                 const notesValue = notesEdits[rt.team_id] ?? savedNotes;
-                const advState: 'advance' | 'eliminate' | null =
-                  rt.advanced === true ? 'advance' : rt.advanced === false ? 'eliminate' : null;
                 const dirty = holes.some(h => cellKey(rt.team_id, h) in cellEdits);
+
+                // Compute current outcome encoding for the Select. Per-hole
+                // elimination and finishing position take priority over the
+                // legacy advanced bool.
+                const outcomeValue =
+                  rt.eliminated_at_hole != null ? `out:${rt.eliminated_at_hole}`
+                  : rt.finishing_position != null ? `pos:${rt.finishing_position}`
+                  : '';
+
+                // Status chip text + color
+                const status = (() => {
+                  if (rt.finishing_position != null) {
+                    return { label: ordinal(rt.finishing_position), color: 'success' as const };
+                  }
+                  if (rt.eliminated_at_hole != null) {
+                    return { label: `Out at H${rt.eliminated_at_hole}`, color: 'default' as const };
+                  }
+                  if (rt.advanced === true) return { label: 'Advanced', color: 'success' as const };
+                  if (rt.advanced === false) return { label: 'Eliminated', color: 'default' as const };
+                  return null;
+                })();
 
                 return (
                   <TableRow key={rt.id} hover>
@@ -351,51 +429,62 @@ const HorseRaceScoringTab: React.FC<Props> = ({ tournament, teams, rounds, round
                         <Typography variant="body2" fontWeight={600}>
                           {teamName}
                         </Typography>
-                        {rt.advanced === true && (
-                          <Chip size="small" label="Advanced" color="success" />
-                        )}
-                        {rt.advanced === false && (
-                          <Chip size="small" label="Eliminated" />
-                        )}
+                        {status && <Chip size="small" label={status.label} color={status.color} />}
                       </Box>
                     </TableCell>
-                    {holes.map(h => (
-                      <TableCell key={h} align="center" sx={{ p: 0.5 }}>
-                        <TextField
-                          size="small"
-                          type="number"
-                          value={cellValue(rt.team_id, h)}
-                          onChange={e => setCellValue(rt.team_id, h, e.target.value)}
-                          inputProps={{ min: 0, max: 20, style: { textAlign: 'center', padding: '6px 0', width: 50 } }}
-                          sx={{
-                            '& .MuiInputBase-root': {
-                              backgroundColor: cellKey(rt.team_id, h) in cellEdits
-                                ? 'warning.light'
-                                : 'transparent',
-                            },
-                          }}
-                        />
-                      </TableCell>
-                    ))}
+                    {holes.map(h => {
+                      // Lock out holes past the team's elimination hole.
+                      const lockedOut =
+                        rt.eliminated_at_hole != null && h > rt.eliminated_at_hole;
+                      return (
+                        <TableCell key={h} align="center" sx={{ p: 0.5 }}>
+                          {lockedOut ? (
+                            <Typography variant="body2" color="text.disabled">—</Typography>
+                          ) : (
+                            <TextField
+                              size="small"
+                              type="number"
+                              value={cellValue(rt.team_id, h)}
+                              onChange={e => setCellValue(rt.team_id, h, e.target.value)}
+                              inputProps={{ min: 0, max: 20, style: { textAlign: 'center', padding: '6px 0', width: 50 } }}
+                              sx={{
+                                '& .MuiInputBase-root': {
+                                  backgroundColor: cellKey(rt.team_id, h) in cellEdits
+                                    ? 'warning.light'
+                                    : 'transparent',
+                                },
+                              }}
+                            />
+                          )}
+                        </TableCell>
+                      );
+                    })}
                     <TableCell align="center">
                       <Typography variant="body2" fontWeight={700}>
                         {grossTotal(rt.team_id) || '—'}
                       </Typography>
                     </TableCell>
                     <TableCell align="center">
-                      <ToggleButtonGroup
+                      <Select
                         size="small"
-                        exclusive
-                        value={advState}
-                        onChange={(_e, val) => handleAdvanceToggle(rt, val)}
+                        value={outcomeValue}
+                        displayEmpty
+                        disabled={saving}
+                        onChange={e => handleOutcomeChange(rt, e.target.value as string)}
+                        sx={{ minWidth: 160 }}
                       >
-                        <ToggleButton value="advance" disabled={saving}>
-                          Advance
-                        </ToggleButton>
-                        <ToggleButton value="eliminate" disabled={saving}>
-                          Eliminate
-                        </ToggleButton>
-                      </ToggleButtonGroup>
+                        <MenuItem value=""><em>Pending</em></MenuItem>
+                        {holes.map(h => (
+                          <MenuItem key={`out-${h}`} value={`out:${h}`}>
+                            Out at H{h}
+                          </MenuItem>
+                        ))}
+                        {Array.from({ length: roundTeamsInRound.length }, (_, i) => i + 1).map(p => (
+                          <MenuItem key={`pos-${p}`} value={`pos:${p}`}>
+                            {ordinal(p)} place
+                          </MenuItem>
+                        ))}
+                      </Select>
                     </TableCell>
                     <TableCell>
                       <TextField

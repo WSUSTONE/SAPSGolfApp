@@ -139,3 +139,19 @@ export function eliminatedTeams(roundTeams: HRRoundTeamLike[]): Set<string> {
   }
   return out;
 }
+
+/**
+ * English ordinal for a positive integer (1st, 2nd, 3rd, 4th, 11th, 21st…).
+ * Used by the horse race scoring/bracket UIs to label finishing positions.
+ */
+export function ordinal(n: number): string {
+  if (!Number.isFinite(n) || n < 1) return String(n);
+  const rem100 = n % 100;
+  if (rem100 >= 11 && rem100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1: return `${n}st`;
+    case 2: return `${n}nd`;
+    case 3: return `${n}rd`;
+    default: return `${n}th`;
+  }
+}
