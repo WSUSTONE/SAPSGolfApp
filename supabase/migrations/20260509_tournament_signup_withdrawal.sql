@@ -12,6 +12,7 @@ RETURNS TABLE (
     signup_id uuid,
     player_id uuid,
     player_name text,
+    player_index numeric,
     signed_up_at timestamptz,
     paid_in_full boolean,
     amount_paid numeric
@@ -25,6 +26,7 @@ AS $$
         ts.id AS signup_id,
         ts.player_id,
         p.name AS player_name,
+        p.index AS player_index,
         ts.signed_up_at,
         ts.paid_in_full,
         ts.amount_paid

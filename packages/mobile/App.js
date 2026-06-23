@@ -51,6 +51,7 @@ import DeleteAccountScreen from './src/screens/DeleteAccountScreen';
 import MoreScreen from './src/screens/MoreScreen';
 import WeeklyTeeSheetScreen from './src/screens/WeeklyTeeSheetScreen';
 import MessageBanner from './src/components/MessageBanner';
+import AppUpdateBanner from './src/components/AppUpdateBanner';
 import { CommonStyles } from './src/styles/CommonStyles';
 import { MenuProvider } from './src/contexts/MenuContext';
 import HamburgerButton from './src/components/ui/HamburgerButton';
@@ -622,6 +623,8 @@ function AppContent() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      {/* Mobile update banner — shows when installed app is behind app_releases.latest_version */}
+      <AppUpdateBanner />
       {/* Admin-managed banner */}
       {banner && (
         <MessageBanner

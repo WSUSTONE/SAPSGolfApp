@@ -9,6 +9,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   Chip,
   IconButton,
   Button,
@@ -36,7 +37,9 @@ import {
   PersonAdd as PersonAddIcon,
   AssignmentInd as RosterIcon,
   HowToReg as RosteredIcon,
+  PictureAsPdf as PdfIcon,
 } from '@mui/icons-material';
+import jsPDF from 'jspdf';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { useDebugLogger } from '../../contexts/DebugLoggingContext';
 
@@ -51,6 +54,7 @@ interface TournamentSignup {
   signup_id: string;
   player_id: string;
   player_name: string;
+  player_index: number | null;
   signed_up_at: string;
   paid_in_full: boolean;
   amount_paid: number;
@@ -117,6 +121,8 @@ export default function TournamentSignupsTab({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'player_name' | 'player_index' | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
   // Add player dialog state
   const [addDialogOpen, setAddDialogOpen] = useState(false);
@@ -217,9 +223,22 @@ export default function TournamentSignupsTab({
 
   const filteredSignups = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return signups;
-    return signups.filter((s) => s.player_name.toLowerCase().includes(q));
-  }, [signups, searchQuery]);
+    let result = q ? signups.filter((s) => s.player_name.toLowerCase().includes(q)) : [...signups];
+    if (sortBy) {
+      result.sort((a, b) => {
+        const dir = sortDir === 'asc' ? 1 : -1;
+        if (sortBy === 'player_name') {
+          return a.player_name.localeCompare(b.player_name) * dir;
+        }
+        // sortBy === 'player_index'
+        const ai = a.player_index ?? Infinity;
+        const bi = b.player_index ?? Infinity;
+        if (ai === bi) return 0;
+        return (ai < bi ? -1 : 1) * dir;
+      });
+    }
+    return result;
+  }, [signups, searchQuery, sortBy, sortDir]);
 
   const handleEditClick = async (signup: TournamentSignup) => {
     try {
@@ -276,6 +295,65 @@ export default function TournamentSignupsTab({
     setAddPaymentMethod('');
     setAddNotes('');
     setAddDialogOpen(true);
+  };
+
+  const handleExportPdf = () => {
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'letter' });
+    const pageW = doc.internal.pageSize.getWidth();
+    const margin = 36;
+    const colW = (pageW - margin * 2) / 3;
+    const rowH = 16;
+    const hdrH = 20;
+    let y = margin;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text('Tournament Signups', pageW / 2, y, { align: 'center' });
+    y += 24;
+
+    doc.setFontSize(10);
+    doc.text(`Total Players: ${filteredSignups.length}`, margin, y);
+    y += 20;
+
+    // Header background
+    doc.setFillColor(60, 100, 60);
+    doc.rect(margin, y, pageW - margin * 2, hdrH, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(255, 255, 255);
+    doc.text('Player', margin + 6, y + 13);
+    doc.text('Index', margin + colW + 6, y + 13);
+    doc.text('Paid', margin + colW * 2 + 6, y + 13);
+    y += hdrH;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(0, 0, 0);
+
+    filteredSignups.forEach((signup, i) => {
+      // Alternate row background
+      if (i % 2 === 1) {
+        doc.setFillColor(240, 240, 240);
+        doc.rect(margin, y, pageW - margin * 2, rowH, 'F');
+      }
+      doc.text(signup.player_name, margin + 6, y + 12);
+      doc.text(
+        signup.player_index != null ? signup.player_index.toFixed(1) : '—',
+        margin + colW + 6,
+        y + 12
+      );
+      doc.text(
+        signup.paid_in_full ? 'Yes' : (signup.amount_paid > 0 ? `Partial (${signup.amount_paid})` : 'No'),
+        margin + colW * 2 + 6,
+        y + 12
+      );
+      y += rowH;
+    });
+
+    // Bottom border
+    doc.setDrawColor(200, 200, 200);
+    doc.line(margin, y, pageW - margin, y);
+
+    doc.save('tournament-signups.pdf');
   };
 
   const handleConfirmAdd = async () => {
@@ -422,6 +500,15 @@ export default function TournamentSignupsTab({
             );
           })()}
           <Button
+            variant="outlined"
+            size="small"
+            startIcon={<PdfIcon />}
+            onClick={handleExportPdf}
+            disabled={signups.length === 0}
+          >
+            Export PDF
+          </Button>
+          <Button
             variant="contained"
             size="small"
             startIcon={<PersonAddIcon />}
@@ -437,7 +524,38 @@ export default function TournamentSignupsTab({
         <Table size="small">
           <TableHead>
             <TableRow>
-              <TableCell>Player</TableCell>
+              <TableCell>
+                <TableSortLabel
+                  active={sortBy === 'player_name'}
+                  direction={sortBy === 'player_name' ? sortDir : 'asc'}
+                  onClick={() => {
+                    if (sortBy === 'player_name') {
+                      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+                    } else {
+                      setSortBy('player_name');
+                      setSortDir('asc');
+                    }
+                  }}
+                >
+                  Player
+                </TableSortLabel>
+              </TableCell>
+              <TableCell>
+                <TableSortLabel
+                  active={sortBy === 'player_index'}
+                  direction={sortBy === 'player_index' ? sortDir : 'asc'}
+                  onClick={() => {
+                    if (sortBy === 'player_index') {
+                      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+                    } else {
+                      setSortBy('player_index');
+                      setSortDir('asc');
+                    }
+                  }}
+                >
+                  Index
+                </TableSortLabel>
+              </TableCell>
               <TableCell>Signed Up</TableCell>
               {entryFee !== null && entryFee > 0 && (
                 <>
@@ -452,7 +570,7 @@ export default function TournamentSignupsTab({
           <TableBody>
             {filteredSignups.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={entryFee ? 5 : 3} align="center">
+                <TableCell colSpan={entryFee ? 7 : 5} align="center">
                   <Typography variant="body2" color="text.secondary" sx={{ py: 3 }}>
                     {searchQuery ? 'No players match your search.' : 'No players have signed up yet.'}
                   </Typography>
@@ -462,6 +580,7 @@ export default function TournamentSignupsTab({
               filteredSignups.map((signup) => (
                 <TableRow key={signup.signup_id} hover>
                   <TableCell>{signup.player_name}</TableCell>
+                  <TableCell>{signup.player_index != null ? signup.player_index.toFixed(1) : '—'}</TableCell>
                   <TableCell>{formatDate(signup.signed_up_at)}</TableCell>
                   {entryFee !== null && entryFee > 0 && (
                     <>

@@ -52,6 +52,7 @@ interface TournamentSignup {
   signup_id: string;
   player_id: string;
   player_name: string;
+  player_index: number | null;
   signed_up_at: string;
   paid_in_full: boolean;
   amount_paid: number;

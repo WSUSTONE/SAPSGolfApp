@@ -31,6 +31,7 @@
     "bump:major": "node scripts/bump-version.js major",
     "release:notes": "node scripts/generate-release-notes.js",
     "release:notes:preview": "node scripts/generate-release-notes.js --dry-run",
+    "release:notify": "node scripts/sync-app-releases.js",
     "release": "bash scripts/release_mac.sh production all patch",
     "release:android": "bash scripts/release_mac.sh production android patch",
     "release:ios": "bash scripts/release_mac.sh production ios patch",
