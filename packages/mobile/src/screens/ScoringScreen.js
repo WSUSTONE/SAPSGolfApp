@@ -135,6 +135,26 @@ const makeStyles = (colors) => StyleSheet.create({
     color: colors.textSecondary,
     fontWeight: '500',
   },
+  markAbsentButton: {
+    backgroundColor: '#fff7ed',
+    borderWidth: 1.5,
+    borderColor: '#f97316',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  markAbsentButtonText: {
+    color: '#c2410c',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  markAbsentHint: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 6,
+  },
 });
 
 const ScoringScreen = ({ match, onClose, readOnly = false }) => {
@@ -991,6 +1011,67 @@ const ScoringScreen = ({ match, onClose, readOnly = false }) => {
           onTriggerHandled={() => setPhotoModalVisible(false)}
         />
       </View>
+
+      {/* Mark-opponent-absent — portrait only.
+          Surfaces when one side has all 9 holes scored and the other side
+          has zero scores entered (neither already marked absent). Lets the
+          present player flag the no-show so the Finalize section below
+          unlocks. The flag persists at finish time via update_player_match_totals;
+          we don't write it eagerly so a misclick can be undone by entering
+          a score for that side. */}
+      {!isLandscape && !isMatchCompleted && canEditScores && !playerAbsent && !opponentAbsent && (() => {
+        const p1 = players[0];
+        const p2 = players[1];
+        if (!p1 || !p2 || holes.length === 0) return null;
+        const countScored = (pid) => holes.reduce((n, h) => {
+          const s = scores.find(sc => sc.holeNumber === h.number && sc.playerId === pid);
+          return n + ((s?.strokes || 0) > 0 ? 1 : 0);
+        }, 0);
+        const p1Count = countScored(p1.id);
+        const p2Count = countScored(p2.id);
+        const total = holes.length;
+
+        // Only show when exactly one side is fully scored and the other is empty.
+        let absentSide = null; // 'player' or 'opponent'
+        if (p1Count === total && p2Count === 0) absentSide = 'opponent';
+        else if (p2Count === total && p1Count === 0) absentSide = 'player';
+        if (!absentSide) return null;
+
+        const absentName = absentSide === 'player' ? (p1.name || 'Player') : (p2.name || 'Opponent');
+        return (
+          <View style={styles.bottomActions}>
+            <TouchableOpacity
+              style={styles.markAbsentButton}
+              disabled={isSaving}
+              onPress={() => {
+                Alert.alert(
+                  `Mark ${absentName} as absent?`,
+                  `${absentName} will receive 0 points and the present player will receive 8 points. You can undo this by entering a score for them before finishing.`,
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Mark absent',
+                      style: 'destructive',
+                      onPress: () => {
+                        if (absentSide === 'player') setPlayerAbsent(true);
+                        else setOpponentAbsent(true);
+                        try { Vibration.vibrate(10); } catch {}
+                      },
+                    },
+                  ]
+                );
+              }}
+            >
+              <Text style={styles.markAbsentButtonText}>
+                Mark {absentName} as absent
+              </Text>
+            </TouchableOpacity>
+            <Text style={styles.markAbsentHint}>
+              You've scored every hole and {absentName} has no scores.
+            </Text>
+          </View>
+        );
+      })()}
 
       {/* Finalize Round — portrait only.
           Shows when either both players are fully scored, OR one side is
