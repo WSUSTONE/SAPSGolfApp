@@ -15,6 +15,13 @@ import {
   CardActions,
   Grid,
   Alert,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
+  Snackbar,
+  Tooltip,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -27,6 +34,7 @@ import {
   DateRange as DateIcon,
   DirectionsRun as HorseRaceIcon,
   Leaderboard as LeaderboardIcon,
+  Calculate as CalculateIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import TournamentSignupsTab from '../../components/tournament/TournamentSignupsTab';
@@ -59,6 +67,13 @@ const AdminTournamentHub = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState(0);
+  const [recalcOpen, setRecalcOpen] = useState(false);
+  const [recalcRunning, setRecalcRunning] = useState(false);
+  const [recalcToast, setRecalcToast] = useState<{
+    open: boolean;
+    message: string;
+    severity: 'success' | 'error';
+  }>({ open: false, message: '', severity: 'success' });
 
   const fetchData = useCallback(async () => {
     if (!id) return;
@@ -112,6 +127,43 @@ const AdminTournamentHub = () => {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // Re-run the per-round aggregator + index update for every player in the
+  // tournament. Use case: after applying the 20260619 pipeline fix or after
+  // toggling exclude_from_index on a closed tournament. Touches every score
+  // row + every player's index, so it's behind a confirmation dialog.
+  const handleRecalcIndexContributions = async () => {
+    if (!id) return;
+    setRecalcRunning(true);
+    try {
+      const { data, error: rpcErr } = await (supabase as any).rpc(
+        'admin_recalc_tournament_results',
+        { p_tournament_id: id }
+      );
+      if (rpcErr) throw rpcErr;
+      const result = (data || {}) as {
+        success?: boolean;
+        message?: string;
+        scores_touched?: number;
+        result_rows?: number;
+      };
+      if (!result.success) throw new Error(result.message || 'Recalc failed');
+      setRecalcToast({
+        open: true,
+        message: `Recalculated. ${result.scores_touched ?? 0} score rows touched, ${result.result_rows ?? 0} round results.`,
+        severity: 'success',
+      });
+      setRecalcOpen(false);
+    } catch (err: any) {
+      setRecalcToast({
+        open: true,
+        message: err?.message || 'Recalc failed.',
+        severity: 'error',
+      });
+    } finally {
+      setRecalcRunning(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -195,6 +247,26 @@ const AdminTournamentHub = () => {
               Leaderboard
             </Button>
           )}
+          <Tooltip
+            title={
+              tournament.exclude_from_index
+                ? 'Tournament excluded from index — recalc still works (will clear out any prior contributions).'
+                : 'Re-aggregate this tournament’s scores and refresh every player’s index. Use after applying schema fixes or toggling exclude_from_index.'
+            }
+          >
+            <span>
+              <Button
+                variant="outlined"
+                size="small"
+                color="warning"
+                startIcon={<CalculateIcon />}
+                onClick={() => setRecalcOpen(true)}
+                disabled={recalcRunning}
+              >
+                Recalc Index
+              </Button>
+            </span>
+          </Tooltip>
           <Button
             variant="contained"
             size="small"
@@ -384,6 +456,51 @@ const AdminTournamentHub = () => {
           </Grid>
         </TabPanel>
       </Paper>
+
+      {/* Recalculate index contributions confirmation */}
+      <Dialog open={recalcOpen} onClose={() => !recalcRunning && setRecalcOpen(false)}>
+        <DialogTitle>Recalculate index contributions?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            This re-aggregates every score row in <strong>{tournament.name}</strong> and refreshes
+            the stored handicap index for every player who has a result. Run this after applying
+            a schema/trigger fix, or after toggling whether the tournament (or a specific round)
+            counts toward the index.
+          </DialogContentText>
+          <DialogContentText sx={{ mt: 1.5 }}>
+            Safe to run multiple times. It does not change any scores.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRecalcOpen(false)} disabled={recalcRunning}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            color="warning"
+            onClick={handleRecalcIndexContributions}
+            disabled={recalcRunning}
+            startIcon={recalcRunning ? <CircularProgress size={16} /> : <CalculateIcon />}
+          >
+            {recalcRunning ? 'Recalculating…' : 'Recalculate'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Snackbar
+        open={recalcToast.open}
+        autoHideDuration={5000}
+        onClose={() => setRecalcToast({ ...recalcToast, open: false })}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+      >
+        <Alert
+          onClose={() => setRecalcToast({ ...recalcToast, open: false })}
+          severity={recalcToast.severity}
+          variant="filled"
+        >
+          {recalcToast.message}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 };

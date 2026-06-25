@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useTheme } from '@mui/material/styles';
+import { alpha } from '@mui/material';
 import Typography from '@mui/material/Typography';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
@@ -8,25 +10,31 @@ import TextField from '@mui/material/TextField';
 import Grid from '@mui/material/Grid';
 import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
-// import Divider from '@mui/material/Divider'; // Unused for now
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import CardActions from '@mui/material/CardActions';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
-import List from '@mui/material/List';
-import ListItem from '@mui/material/ListItem';
-import ListItemText from '@mui/material/ListItemText';
-// import InputAdornment from '@mui/material/InputAdornment'; // Unused for now
+import Chip from '@mui/material/Chip';
+import Divider from '@mui/material/Divider';
+import Table from '@mui/material/Table';
+import TableBody from '@mui/material/TableBody';
+import TableCell from '@mui/material/TableCell';
+import TableContainer from '@mui/material/TableContainer';
+import TableHead from '@mui/material/TableHead';
+import TableRow from '@mui/material/TableRow';
 import {
   ArrowBack as ArrowBackIcon,
   Save as SaveIcon,
   Search as SearchIcon,
-  Add as AddIcon
-  // Place as PlaceIcon, // Unused for now
-  // GolfCourse as GolfCourseIcon // Unused for now
+  Add as AddIcon,
+  Male as MaleIcon,
+  Female as FemaleIcon,
 } from '@mui/icons-material';
 import { useSupabase } from '../../contexts/SupabaseContext';
+import AdminHero from '../../components/admin/common/AdminHero';
+import { adminPanelPaperSx } from '../../components/admin/common/adminModernStyles';
+import { getAdminButtonStyles } from '../../components/admin/common/adminThemeColors';
 // Import shared types and repositories
 import { ApiCourseResponse as ApiCourse } from '@saps-golf/core/api/golfCourse';
 import { Course, Tee } from '@saps-golf/core/types';
@@ -87,11 +95,21 @@ interface CourseFormState {
   longitude?: number;
 }
 
+interface CourseHoleData {
+  tee_id: string;
+  hole_number: number;
+  par: number;
+  yardage: number | null;
+  stroke_index: number | null;
+}
+
 const CourseForm = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const isNewCourse = !id;
   const supabase = useSupabase();
+  const muiTheme = useTheme();
+  const buttonStyles = getAdminButtonStyles('green');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +121,7 @@ const CourseForm = () => {
   // const [selectedApiCourse, setSelectedApiCourse] = useState<ApiCourse | null>(null); // This state is not used
   const [tees, setTees] = useState<Tee[]>([]);
   const [teesLoading, setTeesLoading] = useState<boolean>(false);
+  const [holeData, setHoleData] = useState<CourseHoleData[]>([]);
   
   
   // Course state
@@ -148,6 +167,14 @@ const CourseForm = () => {
       // Load tees for the course
       const courseTees = await courseRepository.getCourseTees(courseId);
       setTees(courseTees);
+
+      // Load hole data (par, yardage, stroke_index) for all tees
+      const { data: holes } = await (supabase as any)
+        .from('course_data')
+        .select('tee_id, hole_number, par, yardage, stroke_index')
+        .eq('course_id', courseId)
+        .order('hole_number');
+      setHoleData(Array.isArray(holes) ? holes : []);
 
     } catch (err) {
       console.error('Error loading course:', err);
@@ -343,31 +370,45 @@ const CourseForm = () => {
 
   if (loading) {
     return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '50vh' }}>
-        <CircularProgress />
-      </Box>
+      <>
+        <AdminHero
+          theme="green"
+          title={isNewCourse ? 'Add New Course' : (course.name || 'Course Details')}
+          subtitle="Manage course details, tee boxes, and scorecard data"
+          showReturnButton={false}
+        />
+        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '40vh' }}>
+          <CircularProgress />
+        </Box>
+      </>
     );
   }
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Paper elevation={3} sx={{ p: 3 }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-          <Typography variant="h5">
-            {isNewCourse ? 'Add New Course' : 'Edit Course'}
-          </Typography>
-          <Button 
-            startIcon={<ArrowBackIcon />} 
-            component={Link} 
+    <>
+      <AdminHero
+        theme="green"
+        title={isNewCourse ? 'Add New Course' : (course.name || 'Course Details')}
+        subtitle={isNewCourse ? 'Add a new golf course manually or import from the API' : `${[course.city, course.state, course.country].filter(Boolean).join(', ')}`}
+        showReturnButton={false}
+        actions={
+          <Button
+            variant="outlined"
+            color="inherit"
+            startIcon={<ArrowBackIcon />}
+            component={Link}
             to="/admin/courses"
+            sx={{ ...buttonStyles.base, ...buttonStyles.outlined }}
           >
             Back to Courses
           </Button>
-        </Box>
+        }
+      />
 
+      <Paper elevation={0} sx={theme => ({ ...adminPanelPaperSx(theme), mt: 0 })}>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {success && <Alert severity="success" sx={{ mb: 2 }}>Course saved successfully!</Alert>}
-        
+
         <Tabs value={tabValue} onChange={handleTabChange} aria-label="course form tabs">
           <Tab label="Basic Information" />
           <Tab label="Tees" />
@@ -434,34 +475,206 @@ const CourseForm = () => {
 
         <TabPanel value={tabValue} index={1}>
           <Box sx={{ my: 2 }}>
-            <Button 
-              variant="contained" 
-              startIcon={<AddIcon />} 
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
               onClick={handleAddTeeClick}
-              sx={{ mb: 2 }}
+              sx={{ mb: 3 }}
             >
               Add New Tee
             </Button>
+
             {teesLoading ? (
               <CircularProgress />
-            ) : tees.length > 0 ? (
-              <List>
-                {tees.map((tee) => (
-                  <ListItem key={tee.id}>
-                    <ListItemText 
-                      primary={tee.name} 
-                      secondary={`Color: ${tee.color}, Rating: ${tee.rating}, Slope: ${tee.slope}, Yardage: ${tee.yardage}`}
-                    />
-                    {/* TODO: Add Edit and Delete buttons here */}
-                  </ListItem>
-                ))}
-              </List>
+            ) : tees.length === 0 ? (
+              <Typography color="text.secondary">
+                No tees added yet. Import from the Search tab or add manually.
+              </Typography>
             ) : (
-              <Typography>No tees added yet. Import from API or add manually.</Typography>
+              <Grid container spacing={3}>
+                {tees
+                  .slice()
+                  .sort((a, b) => {
+                    // Sort: men first, then women; within gender by yardage desc
+                    const ga = (a as any).gender ?? '';
+                    const gb = (b as any).gender ?? '';
+                    if (ga !== gb) return ga === 'women' ? 1 : -1;
+                    return ((b as any).yardage ?? 0) - ((a as any).yardage ?? 0);
+                  })
+                  .map((tee) => {
+                    const teeHoles = holeData
+                      .filter(h => h.tee_id === tee.id)
+                      .sort((a, b) => a.hole_number - b.hole_number);
+                    const gender = (tee as any).gender as string | null;
+                    const parTotal = (tee as any).par_total as number | null;
+                    const parFront = (tee as any).par_front as number | null;
+                    const parBack = (tee as any).par_back as number | null;
+                    const frontHoles = teeHoles.filter(h => h.hole_number <= 9);
+                    const backHoles = teeHoles.filter(h => h.hole_number >= 10);
+                    const totalYards = teeHoles.reduce((s, h) => s + (h.yardage ?? 0), 0);
+                    const frontYards = frontHoles.reduce((s, h) => s + (h.yardage ?? 0), 0);
+                    const backYards = backHoles.reduce((s, h) => s + (h.yardage ?? 0), 0);
+                    const teeColor = getTeeColorFromName(tee.name);
+                    const teeDisplayColor = teeColor === 'white' ? '#e0e0e0'
+                      : teeColor === 'gold' ? '#FFD700'
+                      : teeColor === 'grey' ? '#9e9e9e'
+                      : teeColor;
+                    const isDark = muiTheme.palette.mode === 'dark';
+
+                    return (
+                      <Grid item xs={12} key={tee.id}>
+                        <Card
+                          variant="outlined"
+                          sx={{
+                            borderLeft: `6px solid ${teeDisplayColor}`,
+                            bgcolor: isDark ? alpha('#1e293b', 0.96) : '#ffffff',
+                            borderColor: isDark ? alpha('#334155', 0.6) : alpha('#e2e8f0', 1),
+                          }}
+                        >
+                          <CardContent sx={{ pb: 1 }}>
+                            {/* Header row */}
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, flexWrap: 'wrap' }}>
+                              <Box
+                                sx={{
+                                  width: 18, height: 18, borderRadius: '50%',
+                                  bgcolor: teeDisplayColor,
+                                  border: '1px solid rgba(0,0,0,0.2)',
+                                  flexShrink: 0,
+                                }}
+                              />
+                              <Typography variant="h6" fontWeight={700}>{tee.name}</Typography>
+                              {gender === 'men' && (
+                                <Chip icon={<MaleIcon />} label="Men" size="small" color="primary" variant="outlined" />
+                              )}
+                              {gender === 'women' && (
+                                <Chip icon={<FemaleIcon />} label="Women" size="small" color="secondary" variant="outlined" />
+                              )}
+                              <Box sx={{ ml: 'auto', display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
+                                <Box sx={{ textAlign: 'center' }}>
+                                  <Typography variant="caption" color="text.secondary" display="block">Rating</Typography>
+                                  <Typography variant="body1" fontWeight={700}>{tee.rating}</Typography>
+                                </Box>
+                                <Box sx={{ textAlign: 'center' }}>
+                                  <Typography variant="caption" color="text.secondary" display="block">Slope</Typography>
+                                  <Typography variant="body1" fontWeight={700}>{tee.slope}</Typography>
+                                </Box>
+                                <Box sx={{ textAlign: 'center' }}>
+                                  <Typography variant="caption" color="text.secondary" display="block">Par</Typography>
+                                  <Typography variant="body1" fontWeight={700}>
+                                    {parTotal ?? (teeHoles.reduce((s, h) => s + h.par, 0) || '—')}
+                                  </Typography>
+                                </Box>
+                                <Box sx={{ textAlign: 'center' }}>
+                                  <Typography variant="caption" color="text.secondary" display="block">Yards</Typography>
+                                  <Typography variant="body1" fontWeight={700}>
+                                    {totalYards > 0 ? totalYards.toLocaleString() : (tee.yardage ? tee.yardage.toLocaleString() : '—')}
+                                  </Typography>
+                                </Box>
+                              </Box>
+                            </Box>
+
+                            <Divider sx={{ mb: 1.5, borderColor: isDark ? alpha('#334155', 0.6) : alpha('#e2e8f0', 1) }} />
+
+                            {/* Hole-by-hole scorecard */}
+                            {teeHoles.length > 0 ? (
+                              <TableContainer>
+                                <Table size="small" sx={{ '& th, & td': { px: 0.75, py: 0.4, textAlign: 'center', fontSize: '0.75rem' } }}>
+                                  <TableHead>
+                                    <TableRow sx={{ bgcolor: isDark ? alpha('#334155', 0.5) : alpha('#f1f5f9', 0.9) }}>
+                                      <TableCell sx={{ textAlign: 'left !important', fontWeight: 700, minWidth: 48 }}>Hole</TableCell>
+                                      {frontHoles.map(h => (
+                                        <TableCell key={h.hole_number} sx={{ fontWeight: 700 }}>{h.hole_number}</TableCell>
+                                      ))}
+                                      {frontHoles.length > 0 && <TableCell sx={{ fontWeight: 700, bgcolor: isDark ? alpha('#334155', 0.7) : alpha('#e2e8f0', 0.8) }}>OUT</TableCell>}
+                                      {backHoles.map(h => (
+                                        <TableCell key={h.hole_number} sx={{ fontWeight: 700 }}>{h.hole_number}</TableCell>
+                                      ))}
+                                      {backHoles.length > 0 && <TableCell sx={{ fontWeight: 700, bgcolor: isDark ? alpha('#334155', 0.7) : alpha('#e2e8f0', 0.8) }}>IN</TableCell>}
+                                      {teeHoles.length > 9 && <TableCell sx={{ fontWeight: 700, bgcolor: isDark ? alpha('#475569', 0.7) : alpha('#cbd5e1', 0.8) }}>TOT</TableCell>}
+                                    </TableRow>
+                                  </TableHead>
+                                  <TableBody>
+                                    {/* Par row */}
+                                    <TableRow>
+                                      <TableCell sx={{ textAlign: 'left !important', fontWeight: 600, color: 'text.secondary' }}>Par</TableCell>
+                                      {frontHoles.map(h => <TableCell key={h.hole_number}>{h.par}</TableCell>)}
+                                      {frontHoles.length > 0 && (
+                                        <TableCell sx={{ fontWeight: 700, bgcolor: isDark ? alpha('#1e293b', 0.6) : alpha('#f8fafc', 1) }}>
+                                          {parFront ?? frontHoles.reduce((s, h) => s + h.par, 0)}
+                                        </TableCell>
+                                      )}
+                                      {backHoles.map(h => <TableCell key={h.hole_number}>{h.par}</TableCell>)}
+                                      {backHoles.length > 0 && (
+                                        <TableCell sx={{ fontWeight: 700, bgcolor: isDark ? alpha('#1e293b', 0.6) : alpha('#f8fafc', 1) }}>
+                                          {parBack ?? backHoles.reduce((s, h) => s + h.par, 0)}
+                                        </TableCell>
+                                      )}
+                                      {teeHoles.length > 9 && (
+                                        <TableCell sx={{ fontWeight: 700, bgcolor: isDark ? alpha('#334155', 0.4) : alpha('#f1f5f9', 1) }}>
+                                          {parTotal ?? teeHoles.reduce((s, h) => s + h.par, 0)}
+                                        </TableCell>
+                                      )}
+                                    </TableRow>
+                                    {/* Yardage row */}
+                                    {teeHoles.some(h => h.yardage) && (
+                                      <TableRow sx={{ bgcolor: 'rgba(0,0,0,0.02)' }}>
+                                        <TableCell sx={{ textAlign: 'left !important', fontWeight: 600, color: 'text.secondary' }}>Yards</TableCell>
+                                        {frontHoles.map(h => <TableCell key={h.hole_number}>{h.yardage ?? '—'}</TableCell>)}
+                                        {frontHoles.length > 0 && (
+                                          <TableCell sx={{ fontWeight: 700, bgcolor: isDark ? alpha('#1e293b', 0.6) : alpha('#f8fafc', 1) }}>
+                                            {frontYards > 0 ? frontYards : '—'}
+                                          </TableCell>
+                                        )}
+                                        {backHoles.map(h => <TableCell key={h.hole_number}>{h.yardage ?? '—'}</TableCell>)}
+                                        {backHoles.length > 0 && (
+                                          <TableCell sx={{ fontWeight: 700, bgcolor: isDark ? alpha('#1e293b', 0.6) : alpha('#f8fafc', 1) }}>
+                                            {backYards > 0 ? backYards : '—'}
+                                          </TableCell>
+                                        )}
+                                        {teeHoles.length > 9 && (
+                                          <TableCell sx={{ fontWeight: 700, bgcolor: isDark ? alpha('#334155', 0.4) : alpha('#f1f5f9', 1) }}>
+                                            {totalYards > 0 ? totalYards.toLocaleString() : '—'}
+                                          </TableCell>
+                                        )}
+                                      </TableRow>
+                                    )}
+                                    {/* Stroke index row */}
+                                    {teeHoles.some(h => h.stroke_index != null) && (
+                                      <TableRow>
+                                        <TableCell sx={{ textAlign: 'left !important', fontWeight: 600, color: 'text.secondary' }}>H'cap</TableCell>
+                                        {frontHoles.map(h => (
+                                          <TableCell key={h.hole_number} sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
+                                            {h.stroke_index ?? '—'}
+                                          </TableCell>
+                                        ))}
+                                        {frontHoles.length > 0 && <TableCell sx={{ bgcolor: isDark ? alpha('#1e293b', 0.6) : alpha('#f8fafc', 1) }} />}
+                                        {backHoles.map(h => (
+                                          <TableCell key={h.hole_number} sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
+                                            {h.stroke_index ?? '—'}
+                                          </TableCell>
+                                        ))}
+                                        {backHoles.length > 0 && <TableCell sx={{ bgcolor: isDark ? alpha('#1e293b', 0.6) : alpha('#f8fafc', 1) }} />}
+                                        {teeHoles.length > 9 && <TableCell sx={{ bgcolor: isDark ? alpha('#334155', 0.4) : alpha('#f1f5f9', 1) }} />}
+                                      </TableRow>
+                                    )}
+                                  </TableBody>
+                                </Table>
+                              </TableContainer>
+                            ) : (
+                              <Typography variant="caption" color="text.secondary">
+                                No hole data available for this tee.
+                              </Typography>
+                            )}
+                          </CardContent>
+                        </Card>
+                      </Grid>
+                    );
+                  })}
+              </Grid>
             )}
           </Box>
         </TabPanel>
-        
+
         <TabPanel value={tabValue} index={2}>
           <Box sx={{ mt: 2 }}>
             <Typography variant="h6" gutterBottom>
@@ -524,7 +737,7 @@ const CourseForm = () => {
           </Grid>
         </TabPanel>
       </Paper>
-    </Box>
+    </>
   );
 };
 

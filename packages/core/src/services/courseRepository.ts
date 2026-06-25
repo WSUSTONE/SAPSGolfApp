@@ -80,8 +80,8 @@ export class CourseRepository {
    * Get tees for a specific course
    */
   async getCourseTees(courseId: string): Promise<Tee[]> {
-    const { data, error } = await this.supabase
-      .from('course_tees')
+    const { data, error } = await (this.supabase as any)
+      .from('tees')
       .select('*')
       .eq('course_id', courseId)
       .order('name');

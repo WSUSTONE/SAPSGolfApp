@@ -58,16 +58,17 @@ interface TournamentSignup {
   signed_up_at: string;
   paid_in_full: boolean;
   amount_paid: number;
+  notes: string | null;
 }
 
 interface SignupDetails {
   id: string;
   player_id: string;
+  player_name: string;
   tournament_id: string;
   signed_up_at: string;
   paid_in_full: boolean;
   amount_paid: number;
-  payment_method: string | null;
   notes: string | null;
 }
 
@@ -88,15 +89,6 @@ interface TournamentDecline {
   declined_at: string;
   reason: string | null;
 }
-
-const PAYMENT_METHODS = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'check', label: 'Check' },
-  { value: 'venmo', label: 'Venmo' },
-  { value: 'paypal', label: 'PayPal' },
-  { value: 'stripe', label: 'Stripe' },
-  { value: 'other', label: 'Other' },
-];
 
 export default function TournamentSignupsTab({
   tournamentId,
@@ -131,7 +123,6 @@ export default function TournamentSignupsTab({
   const [addPlayerId, setAddPlayerId] = useState('');
   const [addPaidInFull, setAddPaidInFull] = useState(false);
   const [addAmount, setAddAmount] = useState('0');
-  const [addPaymentMethod, setAddPaymentMethod] = useState('');
   const [addNotes, setAddNotes] = useState('');
   const [adding, setAdding] = useState(false);
 
@@ -140,8 +131,6 @@ export default function TournamentSignupsTab({
   const [selectedSignup, setSelectedSignup] = useState<SignupDetails | null>(null);
   const [editAmount, setEditAmount] = useState('');
   const [editPaidInFull, setEditPaidInFull] = useState(false);
-  const [editPaymentMethod, setEditPaymentMethod] = useState('');
-  const [editNotes, setEditNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
   // Delete dialog state
@@ -240,24 +229,21 @@ export default function TournamentSignupsTab({
     return result;
   }, [signups, searchQuery, sortBy, sortDir]);
 
-  const handleEditClick = async (signup: TournamentSignup) => {
-    try {
-      const { data } = await rpc<SignupDetails>('get_player_tournament_signup', {
-        p_tournament_id: tournamentId,
-      });
-      // Find the matching signup in the detailed data
-      const signupDetail = data && 'id' in data ? data : null;
-      if (signupDetail && signupDetail.id === signup.signup_id) {
-        setSelectedSignup(signupDetail);
-        setEditAmount(signupDetail.amount_paid.toString());
-        setEditPaidInFull(signupDetail.paid_in_full);
-        setEditPaymentMethod(signupDetail.payment_method || '');
-        setEditNotes(signupDetail.notes || '');
-        setEditDialogOpen(true);
-      }
-    } catch (err) {
-      log('Error fetching signup details:', err);
-    }
+  const handleEditClick = (signup: TournamentSignup) => {
+    const detail: SignupDetails = {
+      id: signup.signup_id,
+      player_id: signup.player_id,
+      player_name: signup.player_name,
+      tournament_id: tournamentId,
+      signed_up_at: signup.signed_up_at,
+      paid_in_full: signup.paid_in_full,
+      amount_paid: signup.amount_paid,
+      notes: signup.notes,
+    };
+    setSelectedSignup(detail);
+    setEditAmount(signup.amount_paid.toString());
+    setEditPaidInFull(signup.paid_in_full);
+    setEditDialogOpen(true);
   };
 
   const handleSaveEdit = async () => {
@@ -270,8 +256,7 @@ export default function TournamentSignupsTab({
       const { error: updateError } = await rpc('admin_update_tournament_signup_payment', {
         p_signup_id: selectedSignup.id,
         p_amount_paid: amount,
-        p_paid_in_full: editPaidInFull,
-        p_payment_method: editPaymentMethod || null,
+        p_paid_in_full: editPaidInFull
       });
 
       if (updateError) throw updateError;
@@ -292,7 +277,6 @@ export default function TournamentSignupsTab({
     setAddPlayerOption(null);
     setAddPaidInFull(false);
     setAddAmount('0');
-    setAddPaymentMethod('');
     setAddNotes('');
     setAddDialogOpen(true);
   };
@@ -312,7 +296,10 @@ export default function TournamentSignupsTab({
     y += 24;
 
     doc.setFontSize(10);
-    doc.text(`Total Players: ${filteredSignups.length}`, margin, y);
+    const paidCount = filteredSignups.filter(s => s.paid_in_full).length;
+    const partialCount = filteredSignups.filter(s => !s.paid_in_full && s.amount_paid > 0).length;
+    const unpaidCount = filteredSignups.length - paidCount - partialCount;
+    doc.text(`Total: ${filteredSignups.length}  |  Paid: ${paidCount}  |  Partial: ${partialCount}  |  Unpaid: ${unpaidCount}`, margin, y);
     y += 20;
 
     // Header background
@@ -327,7 +314,6 @@ export default function TournamentSignupsTab({
     y += hdrH;
 
     doc.setFont('helvetica', 'normal');
-    doc.setTextColor(0, 0, 0);
 
     filteredSignups.forEach((signup, i) => {
       // Alternate row background
@@ -335,17 +321,24 @@ export default function TournamentSignupsTab({
         doc.setFillColor(240, 240, 240);
         doc.rect(margin, y, pageW - margin * 2, rowH, 'F');
       }
+      doc.setTextColor(0, 0, 0);
       doc.text(signup.player_name, margin + 6, y + 12);
       doc.text(
         signup.player_index != null ? signup.player_index.toFixed(1) : '—',
         margin + colW + 6,
         y + 12
       );
-      doc.text(
-        signup.paid_in_full ? 'Yes' : (signup.amount_paid > 0 ? `Partial (${signup.amount_paid})` : 'No'),
-        margin + colW * 2 + 6,
-        y + 12
-      );
+      // Color-code payment status
+      if (signup.paid_in_full) {
+        doc.setTextColor(0, 128, 0);
+        doc.text('Yes', margin + colW * 2 + 6, y + 12);
+      } else if (signup.amount_paid > 0) {
+        doc.setTextColor(200, 130, 0);
+        doc.text(`Partial ($${signup.amount_paid})`, margin + colW * 2 + 6, y + 12);
+      } else {
+        doc.setTextColor(200, 0, 0);
+        doc.text('No', margin + colW * 2 + 6, y + 12);
+      }
       y += rowH;
     });
 
@@ -364,9 +357,7 @@ export default function TournamentSignupsTab({
         p_tournament_id: tournamentId,
         p_player_id: addPlayerId,
         p_paid_in_full: addPaidInFull,
-        p_amount_paid: parseFloat(addAmount) || 0,
-        p_payment_method: addPaymentMethod || null,
-        p_notes: addNotes || null,
+        p_amount_paid: parseFloat(addAmount) || 0
       });
       if (addError) throw addError;
       setAddDialogOpen(false);
@@ -744,18 +735,6 @@ export default function TournamentSignupsTab({
                     startAdornment: <Typography sx={{ mr: 1 }}>$</Typography>,
                   }}
                 />
-                <FormControl fullWidth>
-                  <InputLabel>Payment Method</InputLabel>
-                  <Select
-                    value={addPaymentMethod}
-                    label="Payment Method"
-                    onChange={(e) => setAddPaymentMethod(e.target.value)}
-                  >
-                    {PAYMENT_METHODS.map((method) => (
-                      <MenuItem key={method.value} value={method.value}>{method.label}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
                 <FormControlLabel
                   control={
                     <Checkbox
@@ -792,7 +771,7 @@ export default function TournamentSignupsTab({
 
       {/* Edit Dialog */}
       <Dialog open={editDialogOpen} onClose={() => setEditDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Edit Payment for {selectedSignup?.player_id}</DialogTitle>
+        <DialogTitle>Edit Payment for {selectedSignup?.player_name}</DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField
@@ -805,20 +784,6 @@ export default function TournamentSignupsTab({
                 startAdornment: <Typography sx={{ mr: 1 }}>$</Typography>,
               }}
             />
-            <FormControl fullWidth>
-              <InputLabel>Payment Method</InputLabel>
-              <Select
-                value={editPaymentMethod}
-                label="Payment Method"
-                onChange={(e) => setEditPaymentMethod(e.target.value)}
-              >
-                {PAYMENT_METHODS.map((method) => (
-                  <MenuItem key={method.value} value={method.value}>
-                    {method.label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
             <FormControlLabel
               control={
                 <Checkbox
@@ -827,14 +792,6 @@ export default function TournamentSignupsTab({
                 />
               }
               label="Paid in Full"
-            />
-            <TextField
-              label="Notes"
-              multiline
-              rows={2}
-              value={editNotes}
-              onChange={(e) => setEditNotes(e.target.value)}
-              fullWidth
             />
           </Box>
         </DialogContent>

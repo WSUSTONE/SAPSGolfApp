@@ -146,25 +146,30 @@ const TournamentScorecardViewer = () => {
   }, [teesById, fallbackTee]);
 
   // Per-team rows: the best NET of the two partners on each hole.
+  // Ghost players (ghost_for_team_id set) contribute their score to both teams.
   const bestBallGroups = useMemo(() => {
     if (!isBestBall2 || !teams.length || !tournamentPlayers.length) return [];
     const scoreByPlayer = new Map(scores.map(s => [s.player_id, s]));
     return teams.map(team => {
-      const members = tournamentPlayers
+      const primaryMembers = tournamentPlayers
         .filter(p => p.team_id === team.id)
         .sort((a, b) => (a.index_override ?? a.player?.index ?? 99) - (b.index_override ?? b.player?.index ?? 99));
-      const memberHandicaps = members.map(m => bestBallCourseHandicap(m));
+      // Ghost players whose secondary team is this team
+      const ghostMembers = (tournamentPlayers as any[])
+        .filter((p: any) => p.ghost_for_team_id === team.id && p.team_id !== team.id) as TournamentPlayer[];
+      const allContributors = [...primaryMembers, ...ghostMembers];
+      const allHandicaps = allContributors.map(m => bestBallCourseHandicap(m));
       const holeNet: Record<number, number | null> = {};
       let thru = 0;
       let playedNet = 0;
       let playedPar = 0;
       for (const h of displayedHoles) {
         let best: number | null = null;
-        members.forEach((m, mi) => {
+        allContributors.forEach((m, mi) => {
           const sc = scoreByPlayer.get(m.player_id);
           const gross = sc?.hole_scores?.[h.hole_number];
           if (gross == null) return;
-          const net = gross - computeStrokesOnHole(memberHandicaps[mi], h.stroke_index);
+          const net = gross - computeStrokesOnHole(allHandicaps[mi], h.stroke_index);
           best = best == null ? net : Math.min(best, net);
         });
         holeNet[h.hole_number] = best;
@@ -172,8 +177,9 @@ const TournamentScorecardViewer = () => {
       }
       return {
         team,
-        members,
-        memberHandicaps,
+        members: primaryMembers,
+        ghostMembers,
+        memberHandicaps: allHandicaps,
         holeNet,
         thru,
         netTotal: thru > 0 ? playedNet : null,

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Button,
@@ -18,6 +19,7 @@ import {
   Language as ApiIcon,
   Refresh as RefreshIcon,
   Add as AddIcon,
+  GolfCourse as ScorecardIcon,
 } from '@mui/icons-material';
 import { Course } from '@saps-golf/core';
 import { useAdmin } from '../../../../contexts/AdminContext';
@@ -31,6 +33,7 @@ import GolfCourseSearch from './GolfCourseSearch';
 
 const CourseManagement: React.FC = () => {
   const { courses, adminService, showNotification, showConfirmDialog, fetchData } = useAdmin();
+  const navigate = useNavigate();
   
   // Get centralized button styles
   const buttonStyles = getAdminButtonStyles('green');
@@ -218,6 +221,17 @@ const CourseManagement: React.FC = () => {
             align: 'right',
             format: (_value: any, row: any) => (
               <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
+                <IconButton
+                  size="small"
+                  title="View scorecard / tees"
+                  onClick={() => navigate(`/admin/course/${row.id}`)}
+                  sx={{
+                    color: '#64748b',
+                    '&:hover': { color: '#0369a1', backgroundColor: alpha('#0369a1', 0.06) },
+                  }}
+                >
+                  <ScorecardIcon fontSize="small" />
+                </IconButton>
                 <IconButton
                   size="small"
                   onClick={() => handleOpenDialog(row)}

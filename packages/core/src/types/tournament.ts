@@ -437,6 +437,9 @@ export interface TournamentPlayer {
   /** Tee the player plays from in this tournament */
   tee_id?: string | null;
 
+  /** Secondary team this player ghosts for (scores count for both teams) */
+  ghost_for_team_id?: string | null;
+
   /** Total score in the tournament */
   total_score?: number;
   

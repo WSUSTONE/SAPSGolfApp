@@ -42,7 +42,9 @@ import {
   PersonAdd as PersonAddIcon,
   AutoAwesome as AutoBuildIcon,
   Warning as WarningIcon,
+  PictureAsPdf as PdfIcon,
 } from '@mui/icons-material';
+import jsPDF from 'jspdf';
 import { useAdmin } from '../../contexts/AdminContext';
 import { useSupabase } from '../../contexts/SupabaseContext';
 import { normalizeTeamName } from '@saps-golf/core';
@@ -118,9 +120,18 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
   const [rosterDialogMode, setRosterDialogMode] = useState<'add' | 'edit'>('add');
   const [rosterSaving, setRosterSaving] = useState(false);
 
+  // Age-based tee assignment state
+  const [ageTeeDialogOpen, setAgeTeeDialogOpen] = useState(false);
+  const [ageTeeRules, setAgeTeeRules] = useState<Array<{
+    teeId: string;
+    operator: '<' | '>=' ;
+    age: string;
+  }>>([{ teeId: '', operator: '<', age: '60' }]);
+  const [ageTeeApplying, setAgeTeeApplying] = useState(false);
+
   // Auto-build teams state
   const [autoBuildDialogOpen, setAutoBuildDialogOpen] = useState(false);
-  const [autoBuildMethod, setAutoBuildMethod] = useState<'zipper'>('zipper');
+  const [autoBuildMethod, setAutoBuildMethod] = useState<'zipper' | 'bucket_random'>('zipper');
   const [autoBuildLoading, setAutoBuildLoading] = useState(false);
   const [rosterForm, setRosterForm] = useState<{
     tournamentPlayerId?: string;
@@ -129,7 +140,8 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
     indexOverride: number | null;
     isActive: boolean;
     teeId: string | null;
-  }>({ playerId: '', teamId: null, indexOverride: null, isActive: true, teeId: null });
+    ghostForTeamId: string | null;
+  }>({ playerId: '', teamId: null, indexOverride: null, isActive: true, teeId: null, ghostForTeamId: null });
 
   // Course tees for this tournament
   const [courseTees, setCourseTees] = useState<Array<{
@@ -464,6 +476,69 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
     loadSignups();
   }, [adminService, id, showNotification, loadAllPlayers, loadSignups, loadCourseTees]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const handleOpenAgeTeeDialog = () => {
+    if (courseTees.length > 0 && ageTeeRules.every(r => !r.teeId)) {
+      setAgeTeeRules([
+        { teeId: courseTees[0]?.id ?? '', operator: '<', age: '60' },
+        { teeId: courseTees[Math.min(1, courseTees.length - 1)]?.id ?? '', operator: '>=', age: '60' },
+      ]);
+    }
+    setAgeTeeDialogOpen(true);
+  };
+
+  const handleApplyAgeTees = async () => {
+    if (!adminService || !id) return;
+    const validRules = ageTeeRules.filter(r => r.teeId && r.age.trim() !== '');
+    if (validRules.length === 0) {
+      showToast('Add at least one valid rule', 'error');
+      return;
+    }
+    setAgeTeeApplying(true);
+    let updated = 0;
+    let skipped = 0;
+    try {
+      for (const tp of tournamentPlayers) {
+        const player = allPlayers.find(p => p.id === tp.player_id);
+        if (!player?.date_of_birth) { skipped++; continue; }
+        const dob = new Date(player.date_of_birth);
+        const today = new Date();
+        let age = today.getFullYear() - dob.getFullYear();
+        if (
+          today.getMonth() < dob.getMonth() ||
+          (today.getMonth() === dob.getMonth() && today.getDate() < dob.getDate())
+        ) age--;
+        // Find the LAST matching rule (lower rules override earlier ones)
+        let matchedTeeId: string | null = null;
+        for (const rule of validRules) {
+          const ruleAge = parseInt(rule.age, 10);
+          if (isNaN(ruleAge)) continue;
+          const matches = rule.operator === '<' ? age < ruleAge : age >= ruleAge;
+          if (matches) matchedTeeId = rule.teeId;
+        }
+        if (!matchedTeeId) { skipped++; continue; }
+        const result = await adminService.updateTournamentPlayer(tp.id, id, { teeId: matchedTeeId } as any);
+        if (result.success) updated++; else skipped++;
+      }
+      await refreshTournamentPlayers();
+      showNotification?.(`Tees assigned: ${updated} updated, ${skipped} skipped (no DOB or no rule match)`, 'success');
+      setAgeTeeDialogOpen(false);
+    } catch (err: any) {
+      showToast(err.message || 'Failed to assign tees', 'error');
+    } finally {
+      setAgeTeeApplying(false);
+    }
+  };
+
+  const calcAdjHcp = (player: TournamentPlayerWithTee): number | null => {
+    const tee = courseTees.find(t => t.id === player.tee_id);
+    if (!tee) return null;
+    const index = player.index_override ?? player.player?.index;
+    if (index == null) return null;
+    // players.index is a 9-hole index — double it for 18-hole course handicap, cap at 40
+    const raw = Math.round(Number(index) * 2 * (tee.slope / 113) + (tee.rating - tee.par_total));
+    return Math.min(raw, 40);
+  };
+
   const suggestTeeForPlayer = (playerId: string): string | null => {
     if (courseTees.length === 0) return null;
     const player = allPlayers.find(p => p.id === playerId);
@@ -483,9 +558,10 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         indexOverride: player.index_override ?? null,
         isActive: player.is_active,
         teeId: player.tee_id ?? null,
+        ghostForTeamId: (player as any).ghost_for_team_id ?? null,
       });
     } else {
-      setRosterForm({ playerId: '', teamId: null, indexOverride: null, isActive: true, teeId: null });
+      setRosterForm({ playerId: '', teamId: null, indexOverride: null, isActive: true, teeId: null, ghostForTeamId: null });
     }
     setRosterDialogOpen(true);
   };
@@ -515,7 +591,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
 
   const handleRosterDialogClose = () => {
     setRosterDialogOpen(false);
-    setRosterForm({ playerId: '', teamId: null, indexOverride: null, isActive: true, teeId: null });
+    setRosterForm({ playerId: '', teamId: null, indexOverride: null, isActive: true, teeId: null, ghostForTeamId: null });
   };
 
   const handleRosterSubmit = async () => {
@@ -548,6 +624,7 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
             indexOverride: rosterForm.indexOverride,
             isActive: rosterForm.isActive,
             teeId: rosterForm.teeId,
+            ghostForTeamId: rosterForm.ghostForTeamId,
           } as any
         );
         if (!result.success) throw result.error ?? new Error('Failed to update player');
@@ -683,6 +760,157 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
     });
   }, [playerSortMode, tournamentPlayers, teams]);
 
+  const handleExportTeamsPdf = () => {
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'letter' });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const margin = 36;
+    const colW = (pageW - margin * 2) / 2;
+    const cardPadding = 10;
+    const cardHeaderH = 22;
+    const rowH = 16;
+    const cardGapY = 12;
+    const cardGapX = 12;
+
+    // Sort teams by position/name
+    const sortedTeams = [...teams].sort((a, b) =>
+      (a.position ?? 999) - (b.position ?? 999) || a.name.localeCompare(b.name)
+    );
+
+    // Page title
+    let y = margin;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.text(tournament!.name, pageW / 2, y, { align: 'center' });
+    y += 18;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(100, 100, 100);
+    doc.text(`${sortedTeams.length} Teams  ·  ${tournamentPlayers.filter(p => p.is_active).length} Players`, pageW / 2, y, { align: 'center' });
+    doc.setTextColor(0, 0, 0);
+    y += 20;
+
+    // Draw two-column card grid
+    let col = 0; // 0 = left, 1 = right
+    let rowStartY = y;
+
+    // Column header labels
+    const COL_LABEL_TEE = 'Tee';
+    const COL_LABEL_IDX = '18h Idx';
+    const COL_LABEL_HCP = '18h HCP';
+    // Right-side column widths (from right edge of card)
+    const hcpW = 28;
+    const idxW = 28;
+    const statsGap = 4;
+
+    sortedTeams.forEach((team) => {
+      const members = tournamentPlayers
+        .filter(p => p.team_id === team.id && p.is_active)
+        .sort((a, b) => (a.player?.name ?? '').localeCompare(b.player?.name ?? ''));
+
+      const cardH = cardHeaderH + (members.length + 1) * rowH + cardPadding * 2;
+      const x = margin + col * (colW + cardGapX);
+
+      // Page break check
+      if (rowStartY + cardH > pageH - margin) {
+        doc.addPage();
+        rowStartY = margin;
+        y = margin;
+        col = 0;
+      }
+
+      const cardY = rowStartY;
+
+      // Card background
+      doc.setFillColor(245, 245, 245);
+      doc.roundedRect(x, cardY, colW, cardH, 4, 4, 'F');
+
+      // Card header bar
+      doc.setFillColor(34, 85, 34);
+      doc.roundedRect(x, cardY, colW, cardHeaderH, 4, 4, 'F');
+      // Re-cover bottom corners of header so it looks flat at bottom
+      doc.setFillColor(34, 85, 34);
+      doc.rect(x, cardY + cardHeaderH - 4, colW, 4, 'F');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.setTextColor(255, 255, 255);
+      doc.text(team.name, x + cardPadding, cardY + 14);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.text(`${members.length} player${members.length !== 1 ? 's' : ''}`, x + colW - cardPadding, cardY + 14, { align: 'right' });
+
+      // Column sub-header row
+      const subHdrY = cardY + cardHeaderH + cardPadding;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+      doc.setTextColor(120, 120, 120);
+      doc.text('Player', x + cardPadding, subHdrY + 9);
+      const hcpX = x + colW - cardPadding;
+      const idxX = hcpX - hcpW - statsGap;
+      const teeX = idxX - idxW - statsGap;
+      doc.text(COL_LABEL_HCP, hcpX, subHdrY + 9, { align: 'right' });
+      doc.text(COL_LABEL_IDX, idxX, subHdrY + 9, { align: 'right' });
+      doc.text(COL_LABEL_TEE, teeX, subHdrY + 9, { align: 'right' });
+      // Thin separator line
+      doc.setDrawColor(200, 200, 200);
+      doc.line(x + cardPadding, subHdrY + 11, x + colW - cardPadding, subHdrY + 11);
+
+      // Player rows
+      doc.setTextColor(0, 0, 0);
+      doc.setFontSize(9);
+      members.forEach((tp, i) => {
+        const ry = subHdrY + rowH + i * rowH;
+        const name = tp.player?.name ?? 'Unknown';
+
+        const rawIndex = tp.index_override != null
+          ? tp.index_override
+          : (tp.player?.index != null ? tp.player.index : null);
+        const idxStr = rawIndex != null ? (Number(rawIndex) * 2).toFixed(1) : '—';
+
+        const tee = courseTees.find(t => t.id === tp.tee_id);
+        const teeStr = tee ? tee.name : '—';
+
+        const adjHcp = tee && rawIndex != null
+          ? Math.min(Math.round(Number(rawIndex) * 2 * (tee.slope / 113) + (tee.rating - tee.par_total)), 40)
+          : null;
+        const hcpStr = adjHcp != null ? String(adjHcp) : '—';
+
+        doc.setFont('helvetica', 'normal');
+        doc.text(name, x + cardPadding, ry + 11);
+        doc.setFont('helvetica', 'bold');
+        doc.text(hcpStr, hcpX, ry + 11, { align: 'right' });
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(60, 60, 60);
+        doc.text(idxStr, idxX, ry + 11, { align: 'right' });
+        doc.text(teeStr, teeX, ry + 11, { align: 'right' });
+        doc.setFontSize(9);
+        doc.setTextColor(0, 0, 0);
+      });
+
+      if (col === 0) {
+        col = 1;
+      } else {
+        col = 0;
+        rowStartY += cardH + cardGapY;
+      }
+    });
+
+    // Page numbers
+    const pageCount = (doc as any).internal.getNumberOfPages();
+    for (let i = 1; i <= pageCount; i++) {
+      doc.setPage(i);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(150, 150, 150);
+      doc.text(`Page ${i} of ${pageCount}`, pageW / 2, pageH - 18, { align: 'center' });
+    }
+
+    const safeName = (tournament!.name ?? 'teams').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
+    doc.save(`${safeName}_teams.pdf`);
+  };
+
   // Render loading state
   if (loading) {
     return (
@@ -718,6 +946,15 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
         </IconButton>
         <Typography variant="h4">{tournament.name} - Teams</Typography>
         <Box flexGrow={1} />
+        <Button
+          variant="outlined"
+          startIcon={<PdfIcon />}
+          onClick={handleExportTeamsPdf}
+          disabled={teams.length === 0}
+          sx={{ mr: 1 }}
+        >
+          Export PDF
+        </Button>
         <Button
           variant="outlined"
           startIcon={<AutoBuildIcon />}
@@ -763,6 +1000,11 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
             <ToggleButton value="team">Sort by Team</ToggleButton>
           </ToggleButtonGroup>
           <Box flexGrow={1} />
+          {courseTees.length > 0 && (
+            <Button variant="outlined" startIcon={<AutoBuildIcon />} onClick={handleOpenAgeTeeDialog}>
+              Assign Tees by Age
+            </Button>
+          )}
           <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenRosterDialog('add')}>
             Add Tournament Player
           </Button>
@@ -774,7 +1016,8 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
                 <TableCell>Player</TableCell>
                 <TableCell>Team</TableCell>
                 <TableCell>Tee</TableCell>
-                <TableCell>Index Override</TableCell>
+                <TableCell>18h Index</TableCell>
+                <TableCell>18h HCP</TableCell>
                 <TableCell>Status</TableCell>
                 <TableCell align="right">Actions</TableCell>
               </TableRow>
@@ -791,7 +1034,17 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
                         </Typography>
                       </Box>
                     </TableCell>
-                    <TableCell>{teamNameById(player.team_id)}</TableCell>
+                    <TableCell>
+                      {teamNameById(player.team_id)}
+                      {(player as any).ghost_for_team_id && (
+                        <Chip
+                          size="small"
+                          label={`Ghost: ${teamNameById((player as any).ghost_for_team_id)}`}
+                          color="warning"
+                          sx={{ ml: 1, fontSize: '0.65rem' }}
+                        />
+                      )}
+                    </TableCell>
                     <TableCell>
                       {(() => {
                         const tee = courseTees.find(t => t.id === player.tee_id);
@@ -800,7 +1053,24 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
                           : <Typography variant="caption" color="text.secondary">—</Typography>;
                       })()}
                     </TableCell>
-                    <TableCell>{player.index_override ?? player.player?.index ?? '—'}</TableCell>
+                    <TableCell>
+                      {(() => {
+                        const raw = player.index_override ?? player.player?.index;
+                        if (raw == null) return '—';
+                        const idx18 = (Number(raw) * 2).toFixed(1);
+                        return player.index_override != null
+                          ? <><Typography component="span" fontWeight={700}>{idx18}</Typography><Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>(ovr)</Typography></>
+                          : idx18;
+                      })()}
+                    </TableCell>
+                    <TableCell>
+                      {(() => {
+                        const adj = calcAdjHcp(player);
+                        return adj != null
+                          ? <Typography fontWeight={600}>{adj}</Typography>
+                          : <Typography variant="caption" color="text.secondary">—</Typography>;
+                      })()}
+                    </TableCell>
                     <TableCell>
                       <Chip
                         size="small"
@@ -1002,13 +1272,21 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
             select
             fullWidth
             value={autoBuildMethod}
-            onChange={(e) => setAutoBuildMethod(e.target.value as 'zipper')}
+            onChange={(e) => setAutoBuildMethod(e.target.value as 'zipper' | 'bucket_random')}
           >
             <MenuItem value="zipper">
               <Box>
                 <Typography variant="body2" fontWeight={600}>Zipper</Typography>
                 <Typography variant="caption" color="text.secondary">
-                  Sort by handicap index, split into low/high halves, pair lowest-low with lowest-high
+                  Sort by index, split into low/high halves, pair lowest-low with lowest-high
+                </Typography>
+              </Box>
+            </MenuItem>
+            <MenuItem value="bucket_random">
+              <Box>
+                <Typography variant="body2" fontWeight={600}>Bucket Random</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Divide into 4 skill buckets, then randomly draw one player from two different buckets per team
                 </Typography>
               </Box>
             </MenuItem>
@@ -1259,6 +1537,27 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
             </TextField>
           )}
 
+          {rosterDialogMode === 'edit' && (
+            <TextField
+              select
+              fullWidth
+              margin="normal"
+              label="Ghost For Team (optional)"
+              value={rosterForm.ghostForTeamId ?? ''}
+              onChange={(event) =>
+                setRosterForm((prev) => ({ ...prev, ghostForTeamId: event.target.value || null }))
+              }
+              helperText="Ghost: this player's scores also count for this second team. Leave blank if not a ghost."
+            >
+              <MenuItem value="">Not a ghost</MenuItem>
+              {teams
+                .filter((t) => t.id !== rosterForm.teamId)
+                .map((t) => (
+                  <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>
+                ))}
+            </TextField>
+          )}
+
           <FormControlLabel
             control={
               <Switch
@@ -1277,6 +1576,76 @@ const TournamentTeams: React.FC<AdminTournamentTeamsProps> = ({}) => {
           </Button>
           <Button onClick={handleRosterSubmit} variant="contained" disabled={rosterSaving}>
             {rosterDialogMode === 'add' ? 'Add Player' : 'Save Changes'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Age-based tee assignment dialog */}
+      <Dialog open={ageTeeDialogOpen} onClose={() => setAgeTeeDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Assign Tees by Age</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Rules are evaluated top-to-bottom. The last matching rule wins. Players without a date of birth will be skipped.
+          </Typography>
+          {ageTeeRules.map((rule, idx) => (
+            <Box key={idx} sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 1.5 }}>
+              <TextField
+                select
+                label="Tee"
+                size="small"
+                sx={{ flex: 2 }}
+                value={rule.teeId}
+                onChange={e => setAgeTeeRules(prev => prev.map((r, i) => i === idx ? { ...r, teeId: e.target.value } : r))}
+              >
+                {courseTees.map(t => (
+                  <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>
+                ))}
+              </TextField>
+              <Typography sx={{ flexShrink: 0 }}>if age</Typography>
+              <TextField
+                select
+                size="small"
+                sx={{ width: 72 }}
+                value={rule.operator}
+                onChange={e => setAgeTeeRules(prev => prev.map((r, i) => i === idx ? { ...r, operator: e.target.value as '<' | '>=' } : r))}
+              >
+                <MenuItem value="<">&lt;</MenuItem>
+                <MenuItem value=">=">&ge;</MenuItem>
+              </TextField>
+              <TextField
+                size="small"
+                label="Age"
+                type="number"
+                sx={{ width: 80 }}
+                value={rule.age}
+                onChange={e => setAgeTeeRules(prev => prev.map((r, i) => i === idx ? { ...r, age: e.target.value } : r))}
+                inputProps={{ min: 0, max: 120 }}
+              />
+              <IconButton
+                size="small"
+                color="error"
+                disabled={ageTeeRules.length === 1}
+                onClick={() => setAgeTeeRules(prev => prev.filter((_, i) => i !== idx))}
+              >
+                <DeleteIcon fontSize="small" />
+              </IconButton>
+            </Box>
+          ))}
+          <Button
+            size="small"
+            startIcon={<AddIcon />}
+            onClick={() => setAgeTeeRules(prev => [...prev, { teeId: courseTees[0]?.id ?? '', operator: '>=', age: '60' }])}
+          >
+            Add Rule
+          </Button>
+          <Alert severity="info" sx={{ mt: 2 }}>
+            Example: <strong>Blue if age &lt; 60</strong> → <strong>White if age ≥ 60</strong> → <strong>Pink if age ≥ 70</strong>
+          </Alert>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAgeTeeDialogOpen(false)} disabled={ageTeeApplying}>Cancel</Button>
+          <Button onClick={handleApplyAgeTees} variant="contained" disabled={ageTeeApplying}>
+            {ageTeeApplying ? 'Applying…' : `Apply to ${tournamentPlayers.length} Players`}
           </Button>
         </DialogActions>
       </Dialog>

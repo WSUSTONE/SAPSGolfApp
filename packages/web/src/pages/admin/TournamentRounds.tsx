@@ -30,6 +30,7 @@ import {
   FormControlLabel,
   FormGroup,
   Divider,
+  Switch,
 } from '@mui/material';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { LocalizationProvider, DatePicker } from '@mui/x-date-pickers';
@@ -452,6 +453,32 @@ const TournamentRounds = () => {
     }
   };
 
+  // Toggle exclude_from_index for a single round. Optimistic update with a
+  // revert on RPC failure so the Switch feels instant even when offline.
+  const handleToggleRoundIndex = async (round: TournamentRound, nextExclude: boolean) => {
+    const original = (round as any).exclude_from_index ?? false;
+    setRounds((prev) =>
+      prev.map((r) => (r.id === round.id ? ({ ...r, exclude_from_index: nextExclude } as any) : r))
+    );
+    try {
+      const { data, error } = await (supabase as any).rpc(
+        'admin_set_tournament_round_exclude_from_index',
+        { p_round_id: round.id, p_exclude: nextExclude }
+      );
+      if (error) throw error;
+      const result = (data || {}) as { success?: boolean; message?: string };
+      if (!result.success) throw new Error(result.message || 'Failed to update round');
+      setSaveError(null);
+    } catch (err) {
+      console.error('Error toggling exclude_from_index:', err);
+      // Revert local state
+      setRounds((prev) =>
+        prev.map((r) => (r.id === round.id ? ({ ...r, exclude_from_index: original } as any) : r))
+      );
+      setSaveError(err instanceof Error ? err.message : 'Failed to update round');
+    }
+  };
+
   const handleDeleteRound = async () => {
     if (!roundToDelete || !id) return;
     
@@ -573,6 +600,7 @@ const TournamentRounds = () => {
                   <TableCell>Date</TableCell>
                   <TableCell>Course</TableCell>
                   <TableCell>Holes</TableCell>
+                  <TableCell align="center">Counts toward index?</TableCell>
                   <TableCell align="right">Actions</TableCell>
                 </TableRow>
               </TableHead>
@@ -584,6 +612,32 @@ const TournamentRounds = () => {
                     <TableCell>{formatDate(round.date)}</TableCell>
                     <TableCell>{round.course?.name || 'N/A'}</TableCell>
                     <TableCell>{round.num_holes ?? 18}</TableCell>
+                    <TableCell align="center">
+                      <Tooltip
+                        title={
+                          tournament?.exclude_from_index
+                            ? 'Whole tournament is excluded from index — turn that off on the tournament first.'
+                            : ((round as any).exclude_from_index
+                                ? 'This round is excluded — toggle on to count'
+                                : 'This round counts toward player indexes')
+                        }
+                      >
+                        <span>
+                          <Switch
+                            size="small"
+                            color="success"
+                            checked={
+                              !tournament?.exclude_from_index &&
+                              !((round as any).exclude_from_index ?? false)
+                            }
+                            disabled={!!tournament?.exclude_from_index}
+                            onChange={(_e, checked) =>
+                              handleToggleRoundIndex(round, !checked /* exclude = !counts */)
+                            }
+                          />
+                        </span>
+                      </Tooltip>
+                    </TableCell>
                     <TableCell align="right">
                       <Tooltip title="Preview Scorecard">
                         <IconButton

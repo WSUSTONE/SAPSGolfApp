@@ -841,7 +841,7 @@ async cleanupOrphanedPlayers() {
   async updateTournamentPlayer(
     tournamentPlayerId: string,
     tournamentId: string,
-    input: { teamId?: string | null; indexOverride?: number | null; position?: number | null; isActive?: boolean; teeId?: string | null }
+    input: { teamId?: string | null; indexOverride?: number | null; position?: number | null; isActive?: boolean; teeId?: string | null; ghostForTeamId?: string | null }
   ): Promise<AdminOperationResult<SharedTournamentPlayer>> {
     return this.tournamentService.updateTournamentPlayer(tournamentPlayerId, tournamentId, input);
   }

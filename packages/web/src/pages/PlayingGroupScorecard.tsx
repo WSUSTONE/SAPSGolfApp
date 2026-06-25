@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import {
   Box, Typography, Paper, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, TextField, Button, CircularProgress, Alert, Chip,
   Dialog, DialogTitle, DialogContent, DialogActions, Snackbar, Tooltip,
 } from '@mui/material';
-import { ArrowBack as ArrowBackIcon, Lock as LockIcon, Groups as GroupsIcon } from '@mui/icons-material';
+import { Lock as LockIcon, Groups as GroupsIcon, Visibility as VisibilityIcon, VisibilityOff as VisibilityOffIcon } from '@mui/icons-material';
 import { useSupabase } from '../contexts/SupabaseContext';
 import { useAuth } from '../contexts/AuthContext';
 import MainHero from '../components/common/MainHero';
@@ -20,6 +20,8 @@ interface ScorecardPlayer {
   player_name: string;
   team_id: string | null;
   team_name: string | null;
+  ghost_for_team_id?: string | null;
+  ghost_for_team_name?: string | null;
   handicap_index: number | null;
   gross_score: number | null;
   net_score: number | null;
@@ -147,6 +149,17 @@ const PlayingGroupScorecard: React.FC = () => {
   const [submitDialogOpen, setSubmitDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [snack, setSnack] = useState<{ msg: string; sev: 'success' | 'error' } | null>(null);
+  const [showGhostScores, setShowGhostScores] = useState<boolean>(() => {
+    try { return localStorage.getItem('bb_show_ghost_scores') !== 'false'; } catch { return true; }
+  });
+
+  const toggleGhostScores = () => {
+    setShowGhostScores(prev => {
+      const next = !prev;
+      try { localStorage.setItem('bb_show_ghost_scores', String(next)); } catch {}
+      return next;
+    });
+  };
 
   const realtimeRef = useRef<any>(null);
 
@@ -335,12 +348,11 @@ const PlayingGroupScorecard: React.FC = () => {
   };
 
   // Per-hole best net per team (keyed by team_id) — for best_ball_2 live team scoring.
-  // team_id is the Roster & Teams source of truth (best_ball_team_id is legacy/unused here).
+  // Includes ghost player scores on their secondary team (ghost_for_team_id).
   const bestBallNetByTeam = useMemo(() => {
     const result: Record<string, Record<number, number>> = {}; // teamId -> hole -> bestNet
     if (!isBestBall2 || courseHoles.length === 0) return result;
-    for (const p of players) {
-      if (!p.team_id) continue;
+    const applyPlayer = (p: ScorecardPlayer, teamId: string) => {
       const ch = courseHandicap(p);
       for (const h of holes) {
         const raw = inputs[`${p.player_id}-${h}`];
@@ -348,10 +360,14 @@ const PlayingGroupScorecard: React.FC = () => {
         const hole = holeMap[h];
         if (!hole) continue;
         const net = netOnHole(Number(raw), ch, hole.stroke_index);
-        if (!result[p.team_id]) result[p.team_id] = {};
-        const prev = result[p.team_id][h];
-        result[p.team_id][h] = prev == null ? net : Math.min(prev, net);
+        if (!result[teamId]) result[teamId] = {};
+        const prev = result[teamId][h];
+        result[teamId][h] = prev == null ? net : Math.min(prev, net);
       }
+    };
+    for (const p of players) {
+      if (p.team_id) applyPlayer(p, p.team_id);
+      if (p.ghost_for_team_id) applyPlayer(p, p.ghost_for_team_id);
     }
     return result;
   }, [isBestBall2, players, inputs, holes, holeMap, courseHoles.length]);
@@ -369,7 +385,21 @@ const PlayingGroupScorecard: React.FC = () => {
 
   const teamNameById = useMemo(() => {
     const m: Record<string, string> = {};
-    players.forEach(p => { if (p.team_id) m[p.team_id] = p.team_name ?? 'Team'; });
+    players.forEach(p => {
+      if (p.team_id) m[p.team_id] = p.team_name ?? 'Team';
+      if (p.ghost_for_team_id && p.ghost_for_team_name) m[p.ghost_for_team_id] = p.ghost_for_team_name;
+    });
+    return m;
+  }, [players]);
+
+  // Ghost players keyed by their secondary team id
+  const ghostsBySecondaryTeam = useMemo(() => {
+    const m: Record<string, ScorecardPlayer[]> = {};
+    for (const p of players) {
+      if (!p.ghost_for_team_id) continue;
+      if (!m[p.ghost_for_team_id]) m[p.ghost_for_team_id] = [];
+      m[p.ghost_for_team_id].push(p);
+    }
     return m;
   }, [players]);
 
@@ -483,6 +513,17 @@ const PlayingGroupScorecard: React.FC = () => {
           <Typography variant="caption" color="text.secondary">
             Green = the net score currently counting toward the team's best ball on that hole
           </Typography>
+          {players.some(p => p.ghost_for_team_id) && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={showGhostScores ? <VisibilityOffIcon /> : <VisibilityIcon />}
+              onClick={toggleGhostScores}
+              sx={{ ml: 1, fontSize: '0.7rem', py: 0.25, px: 1 }}
+            >
+              {showGhostScores ? 'Hide Ghost Rows' : 'Show Ghost Rows'}
+            </Button>
+          )}
         </Box>
       )}
 
@@ -568,6 +609,9 @@ const PlayingGroupScorecard: React.FC = () => {
                       </TableCell>
                     </TableRow>
                   )}
+                  {/* Ghost mirror row: if this player is a ghost for another team and showGhostScores is on,
+                      render a read-only row tagged with the secondary team name BEFORE the regular player row
+                      but only when we are rendering that secondary team's section */}
                   <TableRow key={p.player_id} sx={{ bgcolor: pIdx % 2 === 0 ? 'transparent' : 'grey.50' }}>
                     <TableCell sx={{ position: 'sticky', left: 0, bgcolor: pIdx % 2 === 0 ? 'background.paper' : 'grey.50', zIndex: 1 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -740,6 +784,118 @@ const PlayingGroupScorecard: React.FC = () => {
                 );
               })}
               {/* Best Ball team rows — only for best_ball_2 tournaments */}
+              {/* Ghost player read-only rows — shown in each secondary-team section */}
+              {isBestBall2 && showGhostScores && players
+                .filter(p => p.ghost_for_team_id)
+                .map(ghost => {
+                  const ch = courseHandicap(ghost);
+                  const colCount = holeCount + (holeCount === 18 ? 4 : 2);
+                  return (
+                    <React.Fragment key={`ghost-row-${ghost.player_id}`}>
+                      <TableRow sx={{ bgcolor: 'warning.50' }}>
+                        <TableCell
+                          colSpan={colCount}
+                          sx={{ py: 0.5, px: 1.5, fontWeight: 'bold', fontSize: '0.75rem',
+                                color: 'warning.dark', borderBottom: '2px solid', borderColor: 'warning.light' }}
+                        >
+                          👻 Ghost for {ghost.ghost_for_team_name ?? 'another team'}
+                        </TableCell>
+                      </TableRow>
+                      <TableRow sx={{ bgcolor: 'rgba(255,167,38,0.07)' }}>
+                        <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'rgba(255,167,38,0.07)', zIndex: 1 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                            <PlayerLink playerId={ghost.player_id} playerName={ghost.player_name} variant="body2" color="text.primary" />
+                            <Chip label="Ghost" size="small" color="warning" sx={{ fontSize: '0.6rem', height: 16 }} />
+                          </Box>
+                          <Typography variant="caption" color="text.secondary" noWrap display="block">
+                            {ghost.ghost_for_team_name ?? ''}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" noWrap display="block">
+                            {`Idx ${(ghost.handicap_index ?? 0).toFixed(1)} → ${ch}`}
+                          </Typography>
+                        </TableCell>
+                        {holes.map(h => {
+                          const key = `${ghost.player_id}-${h}`;
+                          const grossVal = inputs[key];
+                          const grossNum = grossVal && !isNaN(Number(grossVal)) ? Number(grossVal) : null;
+                          const hole = holeMap[h];
+                          const net = grossNum !== null && hole ? netOnHole(grossNum, ch, hole.stroke_index) : null;
+                          const teamBestNet = ghost.ghost_for_team_id ? bestBallNetByTeam[ghost.ghost_for_team_id]?.[h] : undefined;
+                          const isCounting = net !== null && teamBestNet != null && net === teamBestNet;
+                          const outTotal = holeCount === 18 && h === 10 ? (() => {
+                            let s = 0;
+                            for (let i = 1; i <= 9; i++) {
+                              const v = inputs[`${ghost.player_id}-${i}`];
+                              if (!v || isNaN(Number(v))) return null;
+                              s += Number(v);
+                            }
+                            return s;
+                          })() : undefined;
+                          return (
+                            <React.Fragment key={h}>
+                              {holeCount === 18 && h === 10 && (
+                                <TableCell align="center" sx={{ px: 0.25, py: 0.5, fontWeight: 'bold' }}>
+                                  <Typography variant="body2" fontWeight="bold">{outTotal ?? '—'}</Typography>
+                                </TableCell>
+                              )}
+                              <TableCell align="center" sx={{ px: 0.25, py: 0.5,
+                                bgcolor: isCounting ? 'rgba(46,125,50,0.12)' : undefined,
+                                boxShadow: isCounting ? 'inset 0 0 0 2px rgba(46,125,50,0.55)' : undefined,
+                              }}>
+                                <Box sx={{ textAlign: 'center' }}>
+                                  <GrossScore score={grossNum} par={hole?.par} emptyPlaceholder="—" />
+                                  {net !== null && (
+                                    <Typography variant="caption" sx={{
+                                      fontWeight: isCounting ? 700 : 400,
+                                      color: isCounting ? 'success.main' : 'text.disabled',
+                                    }}>
+                                      {net}
+                                    </Typography>
+                                  )}
+                                </Box>
+                              </TableCell>
+                            </React.Fragment>
+                          );
+                        })}
+                        {holeCount === 18 && (
+                          <TableCell align="center" sx={{ px: 0.25, py: 0.5, fontWeight: 'bold' }}>
+                            <Typography variant="body2" fontWeight="bold">
+                              {(() => {
+                                let s = 0;
+                                for (let i = 10; i <= 18; i++) {
+                                  const v = inputs[`${ghost.player_id}-${i}`];
+                                  if (!v || isNaN(Number(v))) return '—';
+                                  s += Number(v);
+                                }
+                                return s;
+                              })()}
+                            </Typography>
+                          </TableCell>
+                        )}
+                        <TableCell align="center">
+                          <Typography variant="body2" fontWeight="bold">
+                            {(() => { let s = 0; for (const h of holes) { const v = inputs[`${ghost.player_id}-${h}`]; if (!v || isNaN(Number(v))) return '—'; s += Number(v); } return s; })()}
+                          </Typography>
+                        </TableCell>
+                        <TableCell align="center">
+                          <Typography variant="body2" color="primary" fontWeight="bold">
+                            {(() => {
+                              let s = 0;
+                              for (const h of holes) {
+                                const v = inputs[`${ghost.player_id}-${h}`];
+                                if (!v || isNaN(Number(v))) return '—';
+                                const hole = holeMap[h];
+                                s += hole ? netOnHole(Number(v), ch, hole.stroke_index) : Number(v);
+                              }
+                              return s;
+                            })()}
+                          </Typography>
+                        </TableCell>
+                      </TableRow>
+                    </React.Fragment>
+                  );
+                })
+              }
               {isBestBall2 && bestBallTeamIds.map(teamId => {
                 const teamHoles = bestBallNetByTeam[teamId] ?? {};
                 const teamPlayers = players.filter(p => p.team_id === teamId);
@@ -762,6 +918,13 @@ const PlayingGroupScorecard: React.FC = () => {
                               <Typography variant="caption" color="text.secondary">{' & '}</Typography>
                             )}
                             <PlayerLink playerId={p.player_id} playerName={p.player_name} variant="caption" color="text.secondary" />
+                          </React.Fragment>
+                        ))}
+                        {(ghostsBySecondaryTeam[teamId] ?? []).map(g => (
+                          <React.Fragment key={g.player_id}>
+                            <Typography variant="caption" color="text.secondary">{' & '}</Typography>
+                            <PlayerLink playerId={g.player_id} playerName={g.player_name} variant="caption" color="warning.main" />
+                            <Typography variant="caption" color="warning.main"> 👻</Typography>
                           </React.Fragment>
                         ))}
                         <Typography variant="caption" color="text.secondary">{' · Best Net'}</Typography>

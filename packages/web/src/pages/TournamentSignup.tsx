@@ -56,6 +56,7 @@ interface TournamentSignup {
   signed_up_at: string;
   paid_in_full: boolean;
   amount_paid: number;
+  notes: string | null;
 }
 
 interface TournamentDeclineRow {
