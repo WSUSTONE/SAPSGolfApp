@@ -89,6 +89,7 @@ const TournamentDetails = () => {
   const [roundTeamIds, setRoundTeamIds] = useState<Record<string, string[]>>({});
   const [roundTeamTeeTimes, setRoundTeamTeeTimes] = useState<Record<string, Record<string, string>>>({});
   const [playerGroupByRound, setPlayerGroupByRound] = useState<Record<string, string>>({});
+  const [playingGroupsByRound, setPlayingGroupsByRound] = useState<Record<string, any[]>>({});
   const [schedule, setSchedule] = useState<TournamentDaySchedule[]>([]);
   const [sessionMatches, setSessionMatches] = useState<Record<string, TournamentSessionMatch[]>>({});
   const [teamPoints, setTeamPoints] = useState<Record<string, number>>({});
@@ -183,22 +184,39 @@ const TournamentDetails = () => {
           logger('Error fetching tournament rounds', roundsResult.error);
         }
 
-        if (
-          (tournamentResult.data.scoring_type === 'best_3_of_4_net' ||
-           tournamentResult.data.scoring_type === 'best_ball_2') &&
-          authPlayer?.id &&
-          roundsResult.data?.length
-        ) {
-          const { data: pgpRows } = await (supabase as any)
-            .from('tournament_playing_group_players')
-            .select('round_id, group_id')
-            .eq('player_id', authPlayer.id)
-            .in('round_id', roundsResult.data.map((r: any) => r.id));
-          if (pgpRows) {
-            const groupMap: Record<string, string> = {};
-            for (const row of pgpRows as any[]) groupMap[row.round_id] = row.group_id;
-            setPlayerGroupByRound(groupMap);
+        const hasPlayingGroups =
+          tournamentResult.data.scoring_type === 'best_3_of_4_net' ||
+          tournamentResult.data.scoring_type === 'best_ball_2' ||
+          tournamentResult.data.scoring_type === 'net' ||
+          tournamentResult.data.scoring_type === 'gross' ||
+          tournamentResult.data.scoring_type === 'horse_race';
+
+        if (hasPlayingGroups && roundsResult.data?.length) {
+          if (authPlayer?.id) {
+            const { data: pgpRows } = await (supabase as any)
+              .from('tournament_playing_group_players')
+              .select('round_id, group_id')
+              .eq('player_id', authPlayer.id)
+              .in('round_id', roundsResult.data.map((r: any) => r.id));
+            if (pgpRows) {
+              const groupMap: Record<string, string> = {};
+              for (const row of pgpRows as any[]) groupMap[row.round_id] = row.group_id;
+              setPlayerGroupByRound(groupMap);
+            }
           }
+
+          // Fetch all playing groups for tee sheet display
+          const groupsByRound: Record<string, any[]> = {};
+          for (const round of roundsResult.data) {
+            const { data: groups } = await (supabase as any).rpc('get_playing_groups', {
+              p_tournament_id: id,
+              p_round_id: round.id,
+            });
+            if (Array.isArray(groups) && groups.length > 0) {
+              groupsByRound[round.id] = groups;
+            }
+          }
+          setPlayingGroupsByRound(groupsByRound);
         }
 
         if (tournamentResult.data.format_subtype === 'team_cup_play') {
@@ -584,7 +602,7 @@ const TournamentDetails = () => {
           >
             <Tab label="Overview" id="tournament-tab-0" />
             <Tab label="Players" id="tournament-tab-1" />
-            {teams.length > 0 && <Tab label="Teams" id="tournament-tab-2" />}
+            {teams.length > 0 && tournament.scoring_type !== 'best_ball_2' && <Tab label="Teams" id="tournament-tab-2" />}
             {isTeamCupTournament ? (
               <Tab label="Schedule" id="tournament-tab-3" />
             ) : (
@@ -605,6 +623,8 @@ const TournamentDetails = () => {
             rounds={rounds}
             getTeamColor={getTeamColor}
             playerGroupByRound={playerGroupByRound}
+            playingGroupsByRound={playingGroupsByRound}
+            authPlayerId={authPlayer?.id ?? null}
           />
         </TabPanel>
 
@@ -621,7 +641,7 @@ const TournamentDetails = () => {
           />
         </TabPanel>
 
-        {teams.length > 0 && (
+        {teams.length > 0 && tournament.scoring_type !== 'best_ball_2' && (
           <TabPanel value={tabValue} index={2}>
             <TournamentTeamsTab
               teams={teams}
@@ -636,7 +656,7 @@ const TournamentDetails = () => {
           </TabPanel>
         )}
 
-        <TabPanel value={tabValue} index={teams.length > 0 ? 3 : 2}>
+        <TabPanel value={tabValue} index={teams.length > 0 && tournament.scoring_type !== 'best_ball_2' ? 3 : 2}>
           <TournamentRoundsTab
             isTeamCupTournament={isTeamCupTournament}
             schedule={schedule}

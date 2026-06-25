@@ -12,6 +12,7 @@ import {
   ScoreboardOutlined as ScorecardIcon,
   CalendarToday as CalendarIcon,
   Leaderboard as LeaderboardIcon,
+  AccessTime as TeeTimeIcon,
 } from '@mui/icons-material';
 import {
   Tournament as SharedTournament,
@@ -32,12 +33,26 @@ interface Props {
   rounds: SharedTournamentRound[];
   getTeamColor: (team?: SharedTournamentTeam, fallbackIndex?: number) => string;
   playerGroupByRound?: Record<string, string>;
+  playingGroupsByRound?: Record<string, any[]>;
+  authPlayerId?: string | null;
 }
+
+const formatTeeTimeFull = (time: string | null | undefined): string => {
+  if (!time) return 'TBD';
+  try {
+    const [hours, minutes] = time.split(':').map(Number);
+    const period = hours >= 12 ? 'PM' : 'AM';
+    const displayHours = hours % 12 || 12;
+    return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+  } catch { return String(time); }
+};
 
 const TournamentOverviewTab: React.FC<Props> = ({
   isTeamCupTournament, computedStatus, teams, teamPoints,
   playerPoints, players, tournament, rounds, getTeamColor,
   playerGroupByRound = {},
+  playingGroupsByRound = {},
+  authPlayerId = null,
 }) => {
   return (
     <Box>
@@ -145,6 +160,77 @@ const TournamentOverviewTab: React.FC<Props> = ({
           </TableContainer>
         </Paper>
       )}
+
+      {/* Tee Sheet */}
+      {rounds.map(round => {
+        const groups: any[] = playingGroupsByRound[round.id] ?? [];
+        if (groups.length === 0) return null;
+        const myGroupId = playerGroupByRound[round.id];
+        return (
+          <Paper key={`teesheet-${round.id}`} variant="outlined" sx={{ p: 2, mb: 2 }}>
+            <Typography variant="subtitle1" fontWeight="bold" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
+              <TeeTimeIcon color="primary" fontSize="small" />
+              Tee Sheet — {round.name || `Round ${round.round_number}`}
+            </Typography>
+            {/* Grid header */}
+            <Box sx={{
+              display: 'grid',
+              gridTemplateColumns: '80px 1fr',
+              px: 1, py: 0.5,
+              bgcolor: 'grey.800',
+              color: 'common.white',
+              borderRadius: '4px 4px 0 0',
+            }}>
+              <Typography variant="caption" fontWeight="bold" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>Time</Typography>
+              <Typography variant="caption" fontWeight="bold" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>Players</Typography>
+            </Box>
+            {groups.map((group: any, idx: number) => {
+              const isMyGroup = group.group_id === myGroupId;
+              const isMyGroupByPlayer = !myGroupId && authPlayerId &&
+                group.players?.some((p: any) => p.player_id === authPlayerId);
+              const highlight = isMyGroup || isMyGroupByPlayer;
+              return (
+                <Box
+                  key={group.group_id}
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: '80px 1fr',
+                    px: 1,
+                    py: 1,
+                    bgcolor: highlight ? 'primary.50' : idx % 2 === 0 ? 'background.paper' : 'action.hover',
+                    borderBottom: '1px solid',
+                    borderColor: highlight ? 'primary.main' : 'divider',
+                    borderLeft: highlight ? '3px solid' : '3px solid transparent',
+                    borderLeftColor: highlight ? 'primary.main' : 'transparent',
+                  }}
+                >
+                  <Box>
+                    <Typography variant="body2" fontWeight={highlight ? 'bold' : 'medium'} color={group.tee_time ? 'text.primary' : 'text.disabled'}>
+                      {formatTeeTimeFull(group.tee_time)}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">Hole {group.starting_hole}</Typography>
+                  </Box>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
+                    {(group.players ?? []).map((p: any) => {
+                      const isMe = p.player_id === authPlayerId;
+                      return (
+                        <Chip
+                          key={p.player_id}
+                          label={p.team_name ? `${p.player_name} · ${p.team_name}` : p.player_name}
+                          size="small"
+                          variant={isMe ? 'filled' : 'outlined'}
+                          color={isMe ? 'primary' : 'default'}
+                          sx={{ fontSize: '0.7rem' }}
+                        />
+                      );
+                    })}
+                  </Box>
+                </Box>
+              );
+            })}
+          </Paper>
+        );
+      })}
 
       {/* My Scorecard */}
       {rounds.length > 0 && Object.keys(playerGroupByRound).length > 0 && (
